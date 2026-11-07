@@ -24,7 +24,8 @@ import io.github.noamcohen48.tap.api.v1.Error as CommandError
  * indeterminate: its effect is unknown, never proof that no input occurred. An app or device call is also written to the device's
  * log when it starts and when it ends ([io.github.noamcohen48.tap.daemon.core.DeviceLog.hostAction]). Its start/finish boundaries are on [MediaClock], the
  * clock video frames are received on, so a viewer can line the two up. The step the call carried
- * ([STEP]) is copied to the event and to those log entries.
+ * ([STEP]) is copied to the event and to those log entries. Watchers also see a kept call when it
+ * starts ([io.github.noamcohen48.tap.daemon.core.EventLog.started]).
  *
  * An input ([changesTheScreen]) gets the screens [rules] ask for around it, and the one before it when
  * an app is learned ([AttachedDevice.learning]). The one before is read
@@ -91,6 +92,7 @@ internal suspend fun <T> AttachedDevice.recorded(
             null
         }
     if (operation != null) logs?.hostAction(operation, target, step = step)
+    if (keepEvent) events.started(event.build())
 
     fun finish(aimed: InputTarget? = null) {
         val finished = MediaClock.nowNs()
