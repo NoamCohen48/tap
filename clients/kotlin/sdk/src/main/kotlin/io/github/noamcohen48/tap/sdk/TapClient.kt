@@ -7,7 +7,9 @@ import io.github.noamcohen48.tap.api.v1.ConnectRequest
 import io.github.noamcohen48.tap.api.v1.DeviceLogServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DisconnectRequest
+import io.github.noamcohen48.tap.api.v1.Hold
 import io.github.noamcohen48.tap.api.v1.InfoRequest
+import io.github.noamcohen48.tap.api.v1.ListConnectionsRequest
 import io.github.noamcohen48.tap.api.v1.ListDevicesRequest
 import io.github.noamcohen48.tap.api.v1.UnquarantineRequest
 import io.github.noamcohen48.tap.api.v1.ObserveRequest
@@ -159,7 +161,68 @@ class TapClient public constructor(
                     .clientConnectionId
             }
         // observe() closes the new id itself when it fails before the first event.
-        return TapConnection(this, id).also { it.observe() }
+        return TapConnection(this, id, name = name).also { it.observe() }
+    }
+
+    /**
+     * Opens a *held* [TapConnection] named [name]: it has no liveness stream and outlives this
+     * process, so a later process (or another language's client, or `tap-agent`) picks it up with
+     * [resume]. Every call naming it restarts its idle clock; it ends after [hold] (1 s to 24 h)
+     * without one, on [TapConnection.close] from any process, or when the daemon stops. Its name
+     * must be unique among held connections, else [ServerException] (`DAEMON_PRECONDITION`).
+     *
+     * Tests should use [connect] without a hold: a crashed run would otherwise keep its devices
+     * until the timeout. Checks the server's version like [connect].
+     */
+    @ExperimentalTapApi
+    suspend fun connect(
+        name: String,
+        hold: Duration,
+    ): TapConnection {
+        checkServerVersion()
+        val id =
+            mapped {
+                clientConnections
+                    .withDeadlineAfter(10, TimeUnit.SECONDS)
+                    .connect(
+                        ConnectRequest
+                            .newBuilder()
+                            .setName(name)
+                            .setHold(Hold.newBuilder().setIdleTimeoutMs(hold.inWholeMilliseconds))
+                            .build(),
+                    ).clientConnectionId
+            }
+        return TapConnection(this, id, name = name, hold = hold)
+    }
+
+    /** Every live client connection, held or observed, with the devices attached to it. */
+    @ExperimentalTapApi
+    suspend fun connections(): List<ConnectionEntry> =
+        mapped {
+            clientConnections
+                .withDeadlineAfter(10, TimeUnit.SECONDS)
+                .listConnections(ListConnectionsRequest.getDefaultInstance())
+                .connectionsList
+                .map { it.toModel() }
+        }
+
+    /**
+     * The held connection named [name] (see [connect] with a hold), for this process to use: a
+     * script joining a session `tap-agent attach` (or another process) opened, whose devices
+     * [TapConnection.attachedDevices] returns without attaching anything again. Fails with
+     * [TapException] when no held connection has that name (closed, or idle past its timeout).
+     *
+     * The resumed connection is shared: [TapConnection.close] ends it for every process, and
+     * [Device.detach] detaches the device for all of them. A script that only borrows the session
+     * leaves both alone and closes just this [TapClient]. Checks the server's version like [connect].
+     */
+    @ExperimentalTapApi
+    suspend fun resume(name: String): TapConnection {
+        checkServerVersion()
+        val entry =
+            connections().firstOrNull { it.hold != null && it.name == name }
+                ?: throw TapException("no held connection named '$name' (closed, or idle past its timeout)")
+        return TapConnection(this, entry.id, name = entry.name, hold = entry.hold)
     }
 
     /** Fails when the server is older than this client's stubs ([ServerVersion]); once per client. */
@@ -255,6 +318,13 @@ class TapConnection internal constructor(
     val id: String,
     private val bounds: TapConnectionBounds = TapConnectionBounds(),
     private val deviceBounds: DeviceBounds = DeviceBounds(),
+    /** The name given to [TapClient.connect]; null for a connection built from a bare id. */
+    val name: String? = null,
+    /**
+     * The idle timeout of a held connection ([TapClient.connect] with a hold, [TapClient.resume]);
+     * null for an observed one.
+     */
+    @property:ExperimentalTapApi val hold: Duration? = null,
 ) {
     private val events = CopyOnWriteArrayList<String>()
     private val observeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -267,7 +337,7 @@ class TapConnection internal constructor(
     private val closeStarted = AtomicBoolean(false)
     private var closeDeferred: CompletableDeferred<Unit>? = null
     private val duplicateCloseObserved = AtomicInteger(0)
-    private val attachedDevices = CopyOnWriteArrayList<Device>()
+    private val liveDevices = CopyOnWriteArrayList<Device>()
 
     /**
      * The liveness stream's events so far (diagnostics, last 200): `observing` and
@@ -402,7 +472,7 @@ class TapConnection internal constructor(
         val device = Device.attachDevice(this, serial, timeouts, options, deviceBounds)
         val terminal: Throwable? =
             stateMutex.withLock {
-                attachedDevices.add(device)
+                liveDevices.add(device)
                 unusableCause.get()
             }
         // A concurrent invalidation between the pre-RPC gate and registration must still
@@ -412,7 +482,7 @@ class TapConnection internal constructor(
         // past close ownership: drop it from the registry and fail locally. The server-side
         // attachment is already covered by the connection Disconnect (or best-effort detached here).
         if (closeStarted.get()) {
-            stateMutex.withLock { attachedDevices.remove(device) }
+            stateMutex.withLock { liveDevices.remove(device) }
             runCatching { device.markConnectionInvalid(TapUsageException("TapConnection($id) is closed")) }
             throw TapUsageException("TapConnection($id) is closed; Device.attachDevice rejected")
         }
@@ -440,13 +510,40 @@ class TapConnection internal constructor(
     }
 
     /**
+     * The devices attached to this connection now, as [Device] handles: for a resumed held
+     * connection, the ones another process attached. Nothing is re-attached: each keeps its
+     * session and generation, and [timeouts] are this process's defaults for them. Like every
+     * device call, using them needs `tapScope { }`. Fails with [TapException] when the
+     * connection no longer exists at the server.
+     */
+    @ExperimentalTapApi
+    suspend fun attachedDevices(timeouts: Timeouts = Timeouts()): List<Device> {
+        ensureUsable("TapConnection.attachedDevices")
+        val entry =
+            client.connections().firstOrNull { it.id == id }
+                ?: throw TapException("connection $id no longer exists at the server")
+        return stateMutex.withLock {
+            ensureUsable("TapConnection.attachedDevices")
+            val devices =
+                entry.attachedDevices.map { attached ->
+                    liveDevices.firstOrNull { it.attachedDeviceId == attached.attachedDeviceId && it.timeouts == timeouts }
+                        ?: Device(this, attached.attachedDeviceId, attached.serial, attached.generation, timeouts, deviceBounds)
+                            .also { liveDevices.add(it) }
+                }
+            unusableCause.get()?.let { cause -> devices.forEach { it.markConnectionInvalid(cause) } }
+            devices
+        }
+    }
+
+    /**
      * Runs [block] with this connection, then [close]s it. A [block] failure wins; a close
      * failure after it is added as suppressed.
      */
     suspend fun <R> use(block: suspend (TapConnection) -> R): R = closing({ close() }) { block(this) }
 
     /**
-     * Closes explicitly (recorded as a client request), then drops the liveness stream.
+     * Closes explicitly (recorded as a client request), then drops the liveness stream. For a
+     * held connection this ends it for every process that resumed it.
      * Single-flight and idempotent: concurrent and repeated callers share one `Disconnect` RPC
      * (60 s gRPC deadline, mapped, under a longer outer bound that maps distinctly) and one
      * shared completion that resolves only after the RPC plus the bounded observe
@@ -576,21 +673,21 @@ class TapConnection internal constructor(
     private fun markUnusable(cause: Throwable) {
         if (unusable.compareAndSet(false, true)) {
             unusableCause.compareAndSet(null, cause)
-            attachedDevices.forEach { it.markConnectionInvalid(cause) }
+            liveDevices.forEach { it.markConnectionInvalid(cause) }
         }
     }
 
     internal fun register(device: Device) {
-        attachedDevices.add(device)
+        liveDevices.add(device)
     }
 
     /** Removes a closed handle so the registry retains only live handles. Test-observable. */
     internal fun unregister(device: Device) {
-        attachedDevices.remove(device)
+        liveDevices.remove(device)
     }
 
     /** Live (attached, not yet detached) handles. Internal observer for tests. */
-    internal val liveDeviceCount: Int get() = attachedDevices.size
+    internal val liveDeviceCount: Int get() = liveDevices.size
 
     /**
      * Duplicates that observed the shared close completion after the owner published it.

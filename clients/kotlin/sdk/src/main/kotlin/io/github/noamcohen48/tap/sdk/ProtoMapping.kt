@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.sdk
 
+import io.github.noamcohen48.tap.api.v1.ConnectionEntry as ConnectionEntryProto
 import io.github.noamcohen48.tap.api.v1.Defaults as DefaultsProto
 import io.github.noamcohen48.tap.api.v1.DeviceEntry as DeviceEntryProto
 import io.github.noamcohen48.tap.api.v1.DeviceInfo as DeviceInfoProto
@@ -170,6 +171,15 @@ internal fun DeviceEntryProto.toModel(): DeviceEntry =
     )
 
 internal fun ProcessIdentity.toModel(): AppProcess = AppProcess(pid, startToken)
+
+internal fun ConnectionEntryProto.toModel(): ConnectionEntry =
+    ConnectionEntry(
+        id = clientConnectionId,
+        name = name,
+        hold = if (hasHold()) hold.idleTimeoutMs.milliseconds else null,
+        idle = idleMs.milliseconds,
+        attachedDevices = attachedDevicesList.map { AttachedDeviceEntry(it.attachedDeviceId, it.serial, it.generation) },
+    )
 
 internal fun InfoResponse.toModel(): ServerInfo =
     ServerInfo(

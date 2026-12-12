@@ -551,6 +551,26 @@ data class DeviceProperties(
     val emulator: Boolean,
 )
 
+/** A device attached to a connection ([ConnectionEntry.attachedDevices]). */
+data class AttachedDeviceEntry(
+    val attachedDeviceId: String,
+    val serial: String,
+    val generation: Long,
+)
+
+/**
+ * A live client connection ([TapClient.connections]), held or observed, with its devices.
+ * [hold] is the idle timeout of a held connection, null for an observed one; [idle] is how long
+ * no call has named it (zero while one is running).
+ */
+data class ConnectionEntry(
+    val id: String,
+    val name: String,
+    val hold: Duration?,
+    val idle: Duration,
+    val attachedDevices: List<AttachedDeviceEntry>,
+)
+
 /** What the server reports about itself ([TapClient.info]). */
 data class ServerInfo(
     val daemonVersion: String,
