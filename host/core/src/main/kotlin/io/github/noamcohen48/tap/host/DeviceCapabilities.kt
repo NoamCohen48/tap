@@ -113,6 +113,7 @@ object DeviceCapabilities {
             "PushFile" to setOf(CAPABILITY_PUSH_FILE),
             "PullFile" to setOf(CAPABILITY_PULL_FILE),
             "AddMedia" to setOf(CAPABILITY_ADD_MEDIA),
+            "InjectMicrophone" to setOf(CAPABILITY_INJECT_MICROPHONE),
         )
 
     /** AwaitIdle is intentionally excluded: synchronization is a separate work in progress. */
@@ -170,6 +171,7 @@ object DeviceCapabilities {
                     CAPABILITY_APP_SET_LOCALES, CAPABILITY_APP_GET_LOCALES -> APP_LOCALES_API
                     CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_MIC -> OperationRequirements.RECORD_AUDIO_API
                     CAPABILITY_RECORD_AUDIO_PLAYBACK -> OperationRequirements.RECORD_PLAYBACK_API
+                    CAPABILITY_INJECT_MICROPHONE -> MICROPHONE_INJECTION_API
                     else -> null
                 }
             val requirements =
@@ -181,6 +183,7 @@ object DeviceCapabilities {
                     if (id == CAPABILITY_RECORD_AUDIO_PLAYBACK) add(CAPABILITY_REQUIREMENT_CAPTURE_NOT_EXCLUDED)
                     if (id == CAPABILITY_DEVICE_SET_NETWORK && overNetwork(facts.serial)) add(CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES)
                     if (id == CAPABILITY_STOP_RECORDING) add(CAPABILITY_REQUIREMENT_RECORDING_ACTIVE)
+                    if (id == CAPABILITY_INJECT_MICROPHONE) add(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED)
                 }
             val wire =
                 when (id) {
@@ -252,6 +255,9 @@ object DeviceCapabilities {
                         add("Over network ADB, Wi-Fi off and airplane mode on are refused.")
                     }
                     if (id == CAPABILITY_STOP_RECORDING) add("A recording must have been started on this attachment.")
+                    if (id == CAPABILITY_INJECT_MICROPHONE) {
+                        add("Firmware may refuse the shell's audio policy, and an app may record with another preset; check what it recorded.")
+                    }
                     if (id ==
                         CAPABILITY_CLIPBOARD_READ
                     ) {

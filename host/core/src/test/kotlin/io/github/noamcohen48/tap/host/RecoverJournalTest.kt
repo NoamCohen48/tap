@@ -323,4 +323,51 @@ class RecoverJournalTest {
             assertEquals(JournalState.QUARANTINED, inspected?.state)
             assertTrue(inspected?.quarantineReason?.startsWith("SESSION_JOURNAL_CORRUPT") == true, inspected?.quarantineReason)
         }
+
+    @Test
+    fun `a journaled microphone helper is stopped by its token and cleared`() =
+        runBlocking {
+            val token = "0123456789abcdef01234567"
+            store.write(record(JournalState.ACTIVE, hostPort = 40000).copy(microphoneToken = token))
+            val adb = adb()
+            adb.responder.let { base ->
+                adb.responder = { s, command -> if ("pidof tap-mic-$token" in command) ok("") else base?.invoke(s, command) }
+            }
+            assertEquals(JournalState.CLOSED, recoverJournal(adb, serial, "boot-1", store)?.state)
+            assertNull(store.read()?.microphoneToken)
+            assertTrue(adb.calls.any { "tap-mic-$token" in it }, "${adb.calls}")
+        }
+
+    @Test
+    fun `a microphone helper from another boot is not looked for`() =
+        runBlocking {
+            store.write(record(JournalState.QUARANTINED).copy(quarantineReason = "why", microphoneToken = "0123456789abcdef01234567"))
+            val adb = adb()
+            assertFailsWith<DeviceQuarantinedException> { recoverJournal(adb, serial, "boot-2", store) }
+            assertNull(store.read()?.microphoneToken)
+            assertEquals("why", store.read()?.quarantineReason)
+            assertTrue(adb.calls.none { "tap-mic-" in it }, "${adb.calls}")
+        }
+
+    @Test
+    fun `a microphone helper that cannot be proven stopped quarantines and keeps its token`() =
+        runBlocking {
+            val token = "0123456789abcdef01234567"
+            store.write(record(JournalState.ACTIVE).copy(microphoneToken = token))
+            val adb = adb()
+            adb.responder.let { base ->
+                adb.responder = { s, command -> if ("pidof tap-mic-$token" in command) Adb.Result(42, "") else base?.invoke(s, command) }
+            }
+            assertFailsWith<DeviceQuarantinedException> { recoverJournal(adb, serial, "boot-1", store) }
+            val quarantined = store.read()!!
+            assertEquals(JournalState.QUARANTINED, quarantined.state)
+            assertEquals(token, quarantined.microphoneToken)
+            assertTrue(quarantined.quarantineReason!!.startsWith("MICROPHONE_CLEANUP_UNCERTAIN"), quarantined.quarantineReason)
+        }
+
+    @Test
+    fun `a malformed or closed microphone token is not a valid journal`() {
+        assertFailsWith<IllegalArgumentException> { store.write(record(JournalState.ACTIVE).copy(microphoneToken = "x; reboot")) }
+        assertFailsWith<IllegalArgumentException> { store.write(record(JournalState.CLOSED).copy(microphoneToken = "0123456789abcdef01234567")) }
+    }
 }

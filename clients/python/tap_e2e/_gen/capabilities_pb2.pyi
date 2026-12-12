@@ -105,6 +105,7 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_READ_TOAST_HISTORY: _ClassVar[CapabilityId]
     CAPABILITY_DEVICE_EVENTS: _ClassVar[CapabilityId]
     CAPABILITY_DEVICE_SET_SHOW_IME_WITH_HARD_KEYBOARD: _ClassVar[CapabilityId]
+    CAPABILITY_INJECT_MICROPHONE: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -134,6 +135,7 @@ class CapabilityRequirement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_REQUIREMENT_CAPTURE_NOT_EXCLUDED: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_RECORDING_ACTIVE: _ClassVar[CapabilityRequirement]
+    CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED: _ClassVar[CapabilityRequirement]
 CAPABILITY_UNSPECIFIED: CapabilityId
 CAPABILITY_DEVICE_INFO: CapabilityId
 CAPABILITY_PRESS_KEY: CapabilityId
@@ -229,6 +231,7 @@ CAPABILITY_SNAPSHOTS: CapabilityId
 CAPABILITY_READ_TOAST_HISTORY: CapabilityId
 CAPABILITY_DEVICE_EVENTS: CapabilityId
 CAPABILITY_DEVICE_SET_SHOW_IME_WITH_HARD_KEYBOARD: CapabilityId
+CAPABILITY_INJECT_MICROPHONE: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus
@@ -249,6 +252,7 @@ CAPABILITY_REQUIREMENT_RECORDING_RUNTIME: CapabilityRequirement
 CAPABILITY_REQUIREMENT_CAPTURE_NOT_EXCLUDED: CapabilityRequirement
 CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES: CapabilityRequirement
 CAPABILITY_REQUIREMENT_RECORDING_ACTIVE: CapabilityRequirement
+CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED: CapabilityRequirement
 
 class DeviceCapability(_message.Message):
     __slots__ = ("id", "status", "reasons", "required_api", "requirements", "detail")

@@ -19,6 +19,8 @@ actions and stability signals.
 
 ::: tap_e2e.models.StabilitySignal
 
+::: tap_e2e.models.MicrophonePreset
+
 ::: tap_e2e.capabilities.Capability
 
 ::: tap_e2e.capabilities.CapabilityStatus

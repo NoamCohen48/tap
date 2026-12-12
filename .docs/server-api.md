@@ -126,7 +126,7 @@ report their sources `UNAVAILABLE`. Remaining evidence boundaries:
 ## Device capability discovery
 
 `DeviceService.GetDeviceCapabilities` takes the owning `client_connection_id` and
-`attached_device_id`. `capabilities.proto` defines 91 operation IDs, typed status/reason /
+`attached_device_id`. `capabilities.proto` defines 95 operation IDs, typed status/reason /
 requirement enums and entries sorted by ID, including unsupported operations. A known ID
 missing from a response maps to UNKNOWN in the SDKs; future numeric IDs remain in entries
 with their raw IDs preserved. This additive RPC does not change the compatibility epoch or
@@ -395,6 +395,7 @@ connection is `PERMISSION_DENIED`, and an unknown id is `NOT_FOUND`.
 | `PushFile(stream {header{…, device_path, size_bytes} \| chunk})` → `{}` | Copies the streamed bytes (≤ 512 MiB, spooled to an owner-only file under the state dir, size checked against the header) to `device_path` with `adb push`. The path must be absolute and normalised, its directory must exist; a file already there is refused unless this attached device pushed it; the size is read back (`stat`). Captured as absent first, so detach (or the next attach after a crash) deletes it. A malformed upload or path is `INVALID_ARGUMENT`; a device-side refusal `FAILED_PRECONDITION` / `DEVICE_FILE`. Logged with `device_path`/`size_bytes`. |
 | `PullFile(…, device_path)` → `stream {size_bytes (first), chunk}` | The regular file at `device_path` (≤ 512 MiB), pulled into an owner-only spool file and streamed in 256 KiB chunks. No file, not a regular file or too large: `DEVICE_FILE`. |
 | `AddMedia(stream {header{…, file_name, size_bytes} \| chunk})` → `{device_path}` | A photo or video for the gallery: `file_name` (1..127 of letters, digits, `.`, `_`, `-`, space, with a photo or video extension; else `INVALID_ARGUMENT`) is written to `/sdcard/Pictures/Tap/` or `/sdcard/Movies/Tap/`, indexed by the media scanner (`content call … scan_file` on API 30+, the scan broadcast on API 29 and below, polled until indexed for up to 10 s) and read back from MediaProvider (`DEVICE_FILE` when it is not indexed). Same no-overwrite rule and detach removal as `PushFile`; removal also rescans and removes an empty `Tap` folder. |
+| `InjectMicrophone(stream {header{…, preset} \| pcm})` → `{frames}` | Experimental, Android 13+ (`UNSUPPORTED_API` below). Plays the streamed PCM (48 kHz stereo signed 16-bit little-endian; each chunk 4..32768 bytes of whole frames, ≤ 60 s in all; else `INVALID_ARGUMENT`) to apps recording with `preset` (`MIC`, `CAMCORDER`, `VOICE_RECOGNITION`, `VOICE_COMMUNICATION`) in place of the microphone. The header comes first; the host starts a shell-uid `app_process` helper from the installed driver APK (`MicrophoneInjectionMain`) on the first chunk, which registers a hidden-API AudioPolicy loopback mix with an injector role (`.docs/microphone-injection.md`). Half-closing the stream drains it and returns the frames the device confirmed played; cancelling, a 5 s gap between chunks, detach or connection loss stops it and the device microphone comes back. One per attached device. The helper's token is journaled before launch so a crashed daemon's helper is killed on the next attach (quarantine `MICROPHONE_CLEANUP_UNCERTAIN` when that cannot be proven). A refused policy or a helper failure is `FAILED_PRECONDITION` / `MICROPHONE_INJECTION`. Logged as `inject_microphone` with `microphone_preset`, from the header to the call's end, failures included. A helper that stops on its own (5 s without PCM, 90 s from start) fails the call at once, without waiting for the client's next chunk. Capability `CAPABILITY_INJECT_MICROPHONE`, requirement `AUDIO_POLICY_ACCEPTED`. |
 
 `Command`:
 
@@ -730,6 +731,7 @@ failure, a client-side deadline).
 | Device below the call's API level | `FAILED_PRECONDITION` | `UNSUPPORTED_API` (detail `REQUIRES_API_<n>`) |
 | A device setting did not read back as written | `FAILED_PRECONDITION` | `DEVICE_SETTING` |
 | A device file exists and is not this session's, its directory is missing, it is not a regular file, or it did not read back | `FAILED_PRECONDITION` | `DEVICE_FILE` |
+| The device refused the microphone audio policy, or the injection helper failed or stopped | `FAILED_PRECONDITION` | `MICROPHONE_INJECTION` |
 | Session unusable (poisoned driver connection) | `ABORTED` | `SESSION_UNUSABLE` |
 | Driver start failure | `UNAVAILABLE` | `DRIVER_START_FAILED` |
 | ADB command failure, gated ADB runner | `UNAVAILABLE` | `ADB_FAILED` |

@@ -28,6 +28,8 @@ import io.github.noamcohen48.tap.api.v1.OpenNotification
 import io.github.noamcohen48.tap.api.v1.OpenSystemPanel
 import io.github.noamcohen48.tap.api.v1.PressKey
 import io.github.noamcohen48.tap.api.v1.PullFileRequest
+import io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader
+import io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest
 import io.github.noamcohen48.tap.api.v1.PushFileHeader
 import io.github.noamcohen48.tap.api.v1.PushFileRequest
 import io.github.noamcohen48.tap.api.v1.ScreenshotRequest
@@ -102,6 +104,9 @@ private const val FILE_CHUNK_BYTES = 1 shl 20
 
 /** A file transfer's whole-call deadline: the server's 5-minute adb transfer plus the upload. */
 private const val FILE_DEADLINE_MS = 10 * 60_000L
+
+/** Microphone injection's whole-call deadline: 60 s of real-time audio, the helper's start and drain. */
+private const val MICROPHONE_DEADLINE_MS = 120_000L
 
 const val DEFAULT_GESTURE_PERCENT = 80
 
@@ -922,6 +927,72 @@ class Device internal constructor(
                 }
             }
         }.flowOn(Dispatchers.IO)
+
+    /**
+     * Plays [pcm] to apps as if it reached the microphone and returns the frames played.
+     * Experimental, Android 13+.
+     *
+     * [pcm] is 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]), at most 60 s.
+     * While it plays, an app recording with [preset] hears it instead of the microphone; before
+     * and after, the microphone. Returns once every frame played (real time); the whole call must
+     * end within 90 s of the first chunk, whatever was sent. Cancelling or the deadline stops it
+     * at once; [detach] waits for it to end. One at a time per device.
+     *
+     * Android may refuse it ([FailureReason.MICROPHONE_INJECTION]: the firmware refused the
+     * shell's audio policy), and an app may record with another preset or route, so assert on
+     * what the app recorded. [FailureReason.UNSUPPORTED_API] below Android 13.
+     */
+    suspend fun injectMicrophone(
+        pcm: ByteArray,
+        preset: MicrophonePreset = MicrophonePreset.MIC,
+    ): Long {
+        MicrophonePcm.checkPcm(pcm)
+        return injectMicrophone(
+            flow {
+                for (offset in pcm.indices step MicrophonePcm.CHUNK_BYTES) {
+                    emit(pcm.copyOfRange(offset, minOf(pcm.size, offset + MicrophonePcm.CHUNK_BYTES)))
+                }
+            },
+            preset,
+        )
+    }
+
+    /** [injectMicrophone] with a local 16-bit PCM WAV file, converted with [MicrophonePcm.fromWav]. */
+    suspend fun injectMicrophone(
+        wav: Path,
+        preset: MicrophonePreset = MicrophonePreset.MIC,
+    ): Long = injectMicrophone(MicrophonePcm.fromWav(withContext(Dispatchers.IO) { Files.readAllBytes(wav) }), preset)
+
+    /**
+     * [injectMicrophone] streamed live from [chunks] (each 4 to 32768 bytes of whole frames), for
+     * example from a speech synthesizer. The stream must not pause 5 s or more between chunks.
+     */
+    suspend fun injectMicrophone(
+        chunks: Flow<ByteArray>,
+        preset: MicrophonePreset = MicrophonePreset.MIC,
+    ): Long {
+        val header =
+            InjectMicrophoneHeader
+                .newBuilder()
+                .setClientConnectionId(ownerConnection.id)
+                .setAttachedDeviceId(attachedDeviceId)
+                .setPreset(io.github.noamcohen48.tap.api.v1.MicrophonePreset.valueOf("MICROPHONE_PRESET_${preset.name}"))
+                .build()
+        val parts =
+            flow {
+                emit(InjectMicrophoneRequest.newBuilder().setHeader(header).build())
+                chunks.collect { chunk ->
+                    MicrophonePcm.checkChunk(chunk)
+                    emit(InjectMicrophoneRequest.newBuilder().setPcm(ByteString.copyFrom(chunk)).build())
+                }
+            }
+        ensureTapBound("Device.injectMicrophone")
+        return admitted("Device.injectMicrophone") {
+            mapped(serial) {
+                client.devices.withDeadlineAfter(MICROPHONE_DEADLINE_MS, TimeUnit.MILLISECONDS).injectMicrophone(parts).frames
+            }
+        }
+    }
 
     private suspend fun fileCall(
         operation: String,

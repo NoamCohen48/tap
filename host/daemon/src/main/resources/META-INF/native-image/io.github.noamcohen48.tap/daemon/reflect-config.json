@@ -102,6 +102,18 @@
     "name": "com.sun.jndi.dns.DnsContextFactory"
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.AddMediaHeader",
     "allDeclaredFields": true
   },

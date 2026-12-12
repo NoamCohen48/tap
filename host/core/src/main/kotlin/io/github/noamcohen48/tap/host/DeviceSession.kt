@@ -239,6 +239,103 @@ class DeviceSession private constructor(
         return apps.computeIfAbsent(packageName) { AppLifecycle(this, it) }
     }
 
+    private val microphoneMutex = Mutex()
+    private var microphone: MicrophoneInput? = null
+
+    /** Launch the bundled shell helper under this attachment's serial lease. */
+    suspend fun startMicrophoneInjection(preset: MicrophonePreset): MicrophoneStream {
+        requireApi(MICROPHONE_INJECTION_API, "Microphone injection")
+        return guardAdb {
+            microphoneMutex.withLock {
+                if (microphone != null || journal.microphoneToken != null) {
+                    throw MicrophoneInjectionException("This device already has an active microphone injection")
+                }
+                val apk = adb.installedDriverBaseApk(serial)
+                val token =
+                    UUID
+                        .randomUUID()
+                        .toString()
+                        .replace("-", "")
+                        .take(24)
+                setMicrophoneToken(token)
+                try {
+                    val stream =
+                        withContext(Dispatchers.IO + NonCancellable) {
+                            MicrophoneInput(adb.startMicrophoneInjector(serial, apk, preset, token), token)
+                                .also { microphone = it }
+                        }
+                    stream.start(MICROPHONE_START_TIMEOUT_MS)
+                    object : MicrophoneStream {
+                        override suspend fun write(pcm: ByteArray) = stream.write(pcm)
+
+                        override suspend fun finish() = stream.finish()
+
+                        override suspend fun stop() = stopMicrophoneInjection(stream)
+
+                        override suspend fun awaitStopped(): Nothing = stream.awaitStopped()
+                    }
+                } catch (failure: Exception) {
+                    withContext(NonCancellable) {
+                        try {
+                            stopMicrophoneLocked()
+                        } catch (cleanup: Exception) {
+                            failure.addSuppressed(cleanup)
+                        }
+                    }
+                    throw failure
+                }
+            }
+        }
+    }
+
+    /**
+     * Stop only the caller's stream; a late cancellation cannot tear down its successor. Once close
+     * has started it owns the cleanup (and the journal): a stop arriving then does nothing.
+     */
+    private suspend fun stopMicrophoneInjection(stream: MicrophoneInput) {
+        try {
+            guardAdb {
+                microphoneMutex.withLock {
+                    if (journal.microphoneToken == stream.token) stopMicrophoneLocked()
+                }
+            }
+        } catch (_: SessionClosingException) {
+            // close() stops it under its own bound.
+        }
+    }
+
+    /**
+     * Kill the journaled helper and prove it gone; only then forget the token. The local ADB child
+     * is reaped either way, and a reap failure after a proven kill does not keep the token.
+     */
+    private suspend fun stopMicrophoneLocked() {
+        val token = journal.microphoneToken ?: return
+        val input = microphone
+        try {
+            adb.stopMicrophoneInjector(serial, token)
+        } catch (failure: Exception) {
+            withContext(NonCancellable) {
+                try {
+                    input?.reap()
+                } catch (reap: Exception) {
+                    failure.addSuppressed(reap)
+                }
+            }
+            throw failure
+        }
+        microphone = null
+        setMicrophoneToken(null)
+        withContext(NonCancellable) { input?.reap() }
+    }
+
+    private suspend fun setMicrophoneToken(token: String?) {
+        savedStateMutex.withLock {
+            val next = journal.copy(microphoneToken = token, updatedAtEpochMs = System.currentTimeMillis())
+            store.write(next)
+            journal = next
+        }
+    }
+
     /** The device's API level, read once per session. */
     internal suspend fun apiLevel(): Int = cachedApiLevel ?: guardAdb { adb.apiLevel(serial) }.also { cachedApiLevel = it }
 
@@ -361,6 +458,7 @@ class DeviceSession private constructor(
                     // bound and quarantines on expiry.
                     val drainFailure = timings.measure("detach_drain") { awaitAdmittedOperations(timeoutMs) }
                     if (drainFailure != null) failed(drainFailure)
+                    cleanupStep(failed) { microphoneMutex.withLock { stopMicrophoneLocked() } }
                     // Read before client.close(): a deliberate close never poisons, so this is
                     // exactly "the transport failed while the session was in use".
                     clientPoison = if (client.isPoisoned) client.poisonCause ?: IllegalStateException("poisoned") else null

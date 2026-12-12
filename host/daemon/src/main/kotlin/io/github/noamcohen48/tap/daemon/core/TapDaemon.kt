@@ -23,6 +23,8 @@ import io.github.noamcohen48.tap.host.DeviceSessionConfig
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.host.JournalState
 import io.github.noamcohen48.tap.host.LogcatCapture
+import io.github.noamcohen48.tap.host.MicrophonePreset
+import io.github.noamcohen48.tap.host.MicrophoneStream
 import io.github.noamcohen48.tap.host.ScrcpyRecorder
 import io.github.noamcohen48.tap.host.ScrcpyVideoSource
 import io.github.noamcohen48.tap.host.SessionJournalStore
@@ -212,6 +214,10 @@ internal interface DaemonDeviceSession {
     /** The resumed activity on top; fakes without a device leave the default. */
     suspend fun foregroundActivity(): Pair<String, String>? = throw UnsupportedOperationException("no foreground activity in this session")
 
+    /** [DeviceSession.startMicrophoneInjection]; fakes without a device leave the default. */
+    suspend fun startMicrophoneInjection(preset: MicrophonePreset): MicrophoneStream =
+        throw UnsupportedOperationException("no microphone injection in this session")
+
     /** Rejects use after sticky reap quarantine; cleanup still runs via [close]. */
     fun checkUsable()
 
@@ -245,6 +251,8 @@ private class CoreDeviceSessionAdapter(
     override val files: DeviceFiles get() = delegate.files
 
     override suspend fun foregroundActivity(): Pair<String, String>? = delegate.foregroundActivity()
+
+    override suspend fun startMicrophoneInjection(preset: MicrophonePreset): MicrophoneStream = delegate.startMicrophoneInjection(preset)
 
     override fun checkUsable() = delegate.checkUsable()
 

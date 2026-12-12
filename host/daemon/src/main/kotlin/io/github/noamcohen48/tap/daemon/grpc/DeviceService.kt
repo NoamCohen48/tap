@@ -33,6 +33,8 @@ import io.github.noamcohen48.tap.api.v1.MatchMode
 import io.github.noamcohen48.tap.api.v1.Node
 import io.github.noamcohen48.tap.api.v1.PullFileRequest
 import io.github.noamcohen48.tap.api.v1.PullFileResponse
+import io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest
+import io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse
 import io.github.noamcohen48.tap.api.v1.PushFileRequest
 import io.github.noamcohen48.tap.api.v1.PushFileResponse
 import io.github.noamcohen48.tap.api.v1.ResolveRefRequest
@@ -82,6 +84,10 @@ import io.github.noamcohen48.tap.host.DeviceCapabilities
 import io.github.noamcohen48.tap.host.DeviceConditions
 import io.github.noamcohen48.tap.host.DeviceFiles
 import io.github.noamcohen48.tap.host.DriverClient
+import io.github.noamcohen48.tap.host.MICROPHONE_SAMPLE_RATE
+import io.github.noamcohen48.tap.host.MicrophoneInput
+import io.github.noamcohen48.tap.host.MicrophonePreset
+import io.github.noamcohen48.tap.host.MicrophoneStream
 import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.canonicalLocales
 import io.github.noamcohen48.tap.protocol.CommandValidation
@@ -102,6 +108,11 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -794,6 +805,102 @@ class DeviceService(
                 }
                 AddMediaResponse.newBuilder().setDevicePath(path).build()
             }
+        }
+
+    /**
+     * Header first, then PCM forwarded chunk by chunk as it arrives (the device paces it). A normal
+     * end drains and confirms every frame; any failure or cancellation stops the helper at once.
+     * The event log holds the whole call, from the header to its end, failures included.
+     */
+    override suspend fun injectMicrophone(requests: Flow<InjectMicrophoneRequest>): InjectMicrophoneResponse =
+        reply {
+            coroutineScope {
+                val parts = requests.produceIn(this)
+                try {
+                    val first = parts.receiveCatching().getOrNull() ?: throw InvalidArgumentException("the header is required")
+                    argument(first.partCase == InjectMicrophoneRequest.PartCase.HEADER) { "the header must come before any PCM" }
+                    val h = first.header
+                    val preset = microphonePreset(h.preset)
+                    val device = daemon.attachedDevice(h.attachedDeviceId, h.clientConnectionId)
+                    val logged =
+                        DeviceCall
+                            .newBuilder()
+                            .setOperation("inject_microphone")
+                            .setMicrophonePreset(preset.argument)
+                            .build()
+                    val played = device.recorded({ setDevice(logged) }) { injectMicrophone(device, preset, parts) }
+                    InjectMicrophoneResponse.newBuilder().setFrames(played.toLong()).build()
+                } finally {
+                    parts.cancel()
+                }
+            }
+        }
+
+    private suspend fun injectMicrophone(
+        device: AttachedDevice,
+        preset: MicrophonePreset,
+        parts: ReceiveChannel<InjectMicrophoneRequest>,
+    ): Int {
+        var stream: MicrophoneStream? = null
+        var failure: Throwable? = null
+        try {
+            return coroutineScope {
+                var frames = 0
+                var watcher: Job? = null
+                for (part in parts) {
+                    argument(part.partCase == InjectMicrophoneRequest.PartCase.PCM) {
+                        if (part.partCase == InjectMicrophoneRequest.PartCase.HEADER) "the header must be sent exactly once, first" else "part must be set"
+                    }
+                    val pcm = part.pcm
+                    argument(
+                        pcm.size() in MicrophoneInput.FRAME_BYTES..MicrophoneInput.MAX_CHUNK_BYTES &&
+                            pcm.size() % MicrophoneInput.FRAME_BYTES == 0,
+                    ) { "pcm must be 4..${MicrophoneInput.MAX_CHUNK_BYTES} bytes of whole 4-byte frames, not ${pcm.size()}" }
+                    argument(frames + pcm.size() / MicrophoneInput.FRAME_BYTES <= MicrophoneInput.MAX_FRAMES) {
+                        "pcm exceeds ${MicrophoneInput.MAX_FRAMES / MICROPHONE_SAMPLE_RATE} s of audio"
+                    }
+                    // Started on the first PCM, not the header: the helper's stall bound starts
+                    // with it, and a header alone changes nothing on the device.
+                    val active =
+                        stream ?: device.deviceSession.startMicrophoneInjection(preset).also {
+                            stream = it
+                            // A helper that stops on its own (a stall) fails the call now, not
+                            // when the client sends its next chunk or its deadline expires.
+                            watcher = launch { it.awaitStopped() }
+                        }
+                    active.write(pcm.toByteArray())
+                    frames += pcm.size() / MicrophoneInput.FRAME_BYTES
+                }
+                watcher?.cancelAndJoin()
+                argumentNotNull(stream) { "send at least one pcm chunk" }.finish()
+            }
+        } catch (error: Throwable) {
+            failure = error
+            throw error
+        } finally {
+            val active = stream
+            if (active != null) {
+                withContext(NonCancellable) {
+                    try {
+                        active.stop()
+                    } catch (stopFailure: Throwable) {
+                        // Detach retries the stop; a failed one never replaces the call's own
+                        // outcome, least of all a completed injection (a retry would play twice).
+                        failure?.addSuppressed(stopFailure)
+                            ?: System.err.println("[tap] microphone stop after a completed injection failed: $stopFailure")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun microphonePreset(preset: io.github.noamcohen48.tap.api.v1.MicrophonePreset): MicrophonePreset =
+        when (preset) {
+            io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_MIC -> MicrophonePreset.MIC
+            io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_CAMCORDER -> MicrophonePreset.CAMCORDER
+            io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_RECOGNITION -> MicrophonePreset.VOICE_RECOGNITION
+            io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_COMMUNICATION -> MicrophonePreset.VOICE_COMMUNICATION
+            else -> throw InvalidArgumentException("preset must be set")
         }
 
     private fun argumentDevicePath(path: String) {

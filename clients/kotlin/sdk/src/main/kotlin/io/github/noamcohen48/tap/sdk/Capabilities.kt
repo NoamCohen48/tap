@@ -97,6 +97,7 @@ enum class Capability {
     APP_PROCESS,
     APP_IS_RUNNING,
     TAP_OUTSIDE_PANEL,
+    INJECT_MICROPHONE,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */
@@ -114,6 +115,7 @@ enum class CapabilityRequirement {
     CAPTURE_NOT_EXCLUDED,
     SAFE_NETWORK_VALUES,
     RECORDING_ACTIVE,
+    AUDIO_POLICY_ACCEPTED,
     UNKNOWN,
 }
 

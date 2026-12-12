@@ -202,6 +202,8 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.foreground: tuple[str, str] | None = None
         # Device files by path; the headers and chunk sizes the uploads carried.
         self.files: dict[str, bytes] = {}
+        self.microphone: list = []
+        self.microphone_refused = False
         self.file_headers: list = []
         self.file_chunks: list[int] = []
         self.capabilities = pb.GetDeviceCapabilitiesResponse()
@@ -495,6 +497,19 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         path = f"/sdcard/Pictures/Tap/{header.file_name}"
         self.files[path] = data
         return pb.AddMediaResponse(device_path=path)
+
+    def InjectMicrophone(self, request_iterator, context):
+        header, chunks = None, []
+        for part in request_iterator:
+            if part.HasField("header"):
+                header = part.header
+            else:
+                chunks.append(bytes(part.pcm))
+        self._own("inject_microphone", header, context)
+        self.microphone.append((header.preset, chunks))
+        if self.microphone_refused:
+            fail(context, grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_MICROPHONE_INJECTION, "policy refused")
+        return pb.InjectMicrophoneResponse(frames=sum(len(c) for c in chunks) // 4)
 
     def Detach(self, request, context):
         self._own("detach", request, context)

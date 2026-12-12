@@ -2823,6 +2823,99 @@ class TapClientTest {
     }
 
     @Test
+    fun `microphone injection chunks PCM, converts WAV and keeps the failure reason`() {
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                val device = tapScope { connection.attachDevice("emulator-5554") }
+                val wav = Files.createTempFile("tap-sdk-mic", ".wav")
+                try {
+                    // 0.2 s of 24 kHz mono: 9600 frames once converted to 48 kHz stereo.
+                    Files.write(wav, wav(channels = 1, rate = 24_000, samples = ShortArray(4_800) { if (it % 2 == 0) 1000 else -1000 }))
+                    tapScope {
+                        assertEquals(9_600L, device.injectMicrophone(wav, MicrophonePreset.CAMCORDER))
+                        assertEquals(2L, device.injectMicrophone(ByteArray(8)))
+                        assertEquals(101L, device.injectMicrophone(kotlinx.coroutines.flow.flowOf(ByteArray(4), ByteArray(400))))
+                        assertFailsWith<IllegalArgumentException> { device.injectMicrophone(ByteArray(6)) }
+                        assertFailsWith<IllegalArgumentException> { device.injectMicrophone(kotlinx.coroutines.flow.flowOf(ByteArray(6))) }
+                        val refused = assertFailsWith<ServerException> { device.injectMicrophone(ByteArray(8), MicrophonePreset.VOICE_COMMUNICATION) }
+                        assertEquals(io.github.noamcohen48.tap.sdk.FailureReason.MICROPHONE_INJECTION, refused.reason)
+                    }
+                    val (preset, chunks) = fakeDevices.microphone.first()
+                    assertEquals(io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_CAMCORDER, preset)
+                    assertEquals(List(10) { 3_840 }, chunks)
+                    assertEquals(io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_MIC, fakeDevices.microphone[1].first)
+                } finally {
+                    Files.deleteIfExists(wav)
+                    tapScope { device.detach() }
+                }
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    @Test
+    fun `a mono WAV is duplicated to both channels and resampled to 48 kHz`() {
+        val pcm = MicrophonePcm.fromWav(wav(channels = 1, rate = 48_000, samples = shortArrayOf(1000, -2000)))
+        val samples = java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        assertEquals(listOf<Short>(1000, 1000, -2000, -2000), List(samples.remaining()) { samples.get(it) })
+        assertEquals(8, MicrophonePcm.fromWav(wav(channels = 2, rate = 96_000, samples = ShortArray(8))).size)
+        assertFailsWith<IllegalArgumentException> { MicrophonePcm.fromWav(ByteArray(44)) }
+    }
+
+    @Test
+    fun `a piped WAV size means to the end, and bad sizes or formats are refused, never looped on`() {
+        fun withDataSize(
+            bytes: ByteArray,
+            size: Int,
+        ) = bytes.copyOf().also { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(40, size) }
+        val stereo = wav(channels = 2, rate = 48_000, samples = ShortArray(8))
+        assertEquals(16, MicrophonePcm.fromWav(withDataSize(stereo, -1)).size) // 0xFFFFFFFF: written to a pipe
+        assertEquals(16, MicrophonePcm.fromWav(withDataSize(stereo, -8)).size) // 0xFFFFFFF8 once looped forever
+        val unknownChunkFirst =
+            stereo.copyOfRange(0, 12) + "LIST".toByteArray() + byteArrayOf(-8, -1, -1, 127) + stereo.copyOfRange(12, stereo.size)
+        assertFailsWith<IllegalArgumentException> { MicrophonePcm.fromWav(unknownChunkFirst) } // ends the scan before fmt
+        val shortFmt = stereo.copyOf().also { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(16, 12) }
+        assertFailsWith<IllegalArgumentException> { MicrophonePcm.fromWav(shortFmt) }
+        val eightBit = stereo.copyOf().also { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).putShort(34, 8) }
+        assertFailsWith<IllegalArgumentException> { MicrophonePcm.fromWav(eightBit) }
+    }
+
+    private fun wav(
+        channels: Int,
+        rate: Int,
+        samples: ShortArray,
+        extensible: Boolean = false,
+    ): ByteArray {
+        val data = samples.size * 2
+        val formatSize = if (extensible) 40 else 16
+        return java.nio.ByteBuffer
+            .allocate(28 + formatSize + data)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .apply {
+                put("RIFF".toByteArray()).putInt(20 + formatSize + data).put("WAVE".toByteArray())
+                put("fmt ".toByteArray()).putInt(formatSize).putShort(if (extensible) 0xfffe.toShort() else 1)
+                putShort(channels.toShort()).putInt(rate)
+                putInt(rate * channels * 2).putShort((channels * 2).toShort()).putShort(16)
+                if (extensible) {
+                    putShort(22).putShort(16).putInt(3)
+                    putLong(0x0010000000000001).putLong(0x719b3800aa000080)
+                }
+                put("data".toByteArray()).putInt(data)
+                samples.forEach { putShort(it) }
+            }.array()
+    }
+
+    @Test
+    fun `an extensible WAV has to identify the PCM subformat`() {
+        val extensible = wav(channels = 2, rate = 48_000, samples = ShortArray(8), extensible = true)
+        assertEquals(16, MicrophonePcm.fromWav(extensible).size)
+        extensible[59] = 0 // Same leading format tag, different GUID.
+        assertFailsWith<IllegalArgumentException> { MicrophonePcm.fromWav(extensible) }
+    }
+
+    @Test
     fun `files stream in chunks both ways, name the attached device and keep the failure reason`() {
         runBlocking {
             val connection = client().connect("test")
@@ -3692,6 +3785,26 @@ class TapClientTest {
         val files = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
         val fileHeaders = CopyOnWriteArrayList<Any>()
         val fileChunks = CopyOnWriteArrayList<Int>()
+
+        /** Microphone injections: the preset and chunk sizes each carried. */
+        val microphone = CopyOnWriteArrayList<Pair<io.github.noamcohen48.tap.api.v1.MicrophonePreset, List<Int>>>()
+
+        override suspend fun injectMicrophone(
+            requests: kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest>,
+        ): io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse {
+            var preset = io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_UNSPECIFIED
+            val chunks = mutableListOf<Int>()
+            requests.collect { if (it.hasHeader()) preset = it.header.preset else chunks += it.pcm.size() }
+            microphone += preset to chunks
+            // Stands in for firmware that refuses the shell's audio policy.
+            if (preset == io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_COMMUNICATION) {
+                throw daemonFailure(Status.FAILED_PRECONDITION, FailureReason.FAILURE_REASON_MICROPHONE_INJECTION, "policy refused", "emulator-5554")
+            }
+            return io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse
+                .newBuilder()
+                .setFrames(chunks.sum() / 4L)
+                .build()
+        }
 
         override suspend fun pushFile(
             requests: kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.PushFileRequest>,

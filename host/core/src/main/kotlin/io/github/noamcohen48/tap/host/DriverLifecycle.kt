@@ -365,7 +365,7 @@ suspend fun recoverJournal(
     allowResetRecovery: Boolean = false,
     inspect: Boolean = false,
 ): SessionJournal? {
-    val record =
+    var record =
         try {
             store.read()
         } catch (foreign: ForeignJournalException) {
@@ -396,6 +396,21 @@ suspend fun recoverJournal(
     // Both are enforced by SessionJournalStore.read's validation; a violation here is a bug.
     check(record.serial == serial) { "Journal serial does not match leased device" }
     check(record.version == 1) { "Unsupported journal version: ${record.version}" }
+    // A shell helper that may still hold a device-wide microphone policy is stopped first, by its
+    // journaled token, whatever the journal state; a reboot already ended it.
+    val microphoneToken = record.microphoneToken
+    if (microphoneToken != null) {
+        try {
+            if (record.bootId == bootId) adb.stopMicrophoneInjector(serial, microphoneToken)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // An existing quarantine keeps its own reason; the token stays for the next attempt.
+            if (record.state != JournalState.QUARANTINED) store.write(record.quarantined("MICROPHONE_CLEANUP_UNCERTAIN: ${failure.message}"))
+            throw DeviceQuarantinedException(serial, "Could not recover microphone injection on $serial", failure)
+        }
+        record = record.copy(microphoneToken = null).also(store::write)
+    }
     if (record.state == JournalState.QUARANTINED) {
         if (
             allowResetRecovery && record.resetRequired &&

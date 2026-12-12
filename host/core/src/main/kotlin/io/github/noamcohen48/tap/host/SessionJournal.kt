@@ -6,6 +6,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.nio.channels.FileChannel
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
@@ -13,7 +14,6 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.util.Base64
-import kotlinx.serialization.json.jsonObject
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -59,6 +59,9 @@ data class SessionJournal(
      * The device lock is free. Other processes stop it and remove its exact forward on attach. */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val runtimeIdle: Boolean = false,
+    /** Intent recorded before a shell helper may register a device-wide microphone policy. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val microphoneToken: String? = null,
 )
 
 @Serializable
@@ -203,7 +206,13 @@ class SessionJournalStore(
     /** The top-level keys of [text] that [SessionJournal] does not have; empty when only nested ones differ. */
     private fun unknownFields(text: String): List<String> {
         val known = SessionJournal.serializer().descriptor.let { d -> (0 until d.elementsCount).map(d::getElementName).toSet() }
-        return runCatching { json.parseToJsonElement(text).jsonObject.keys.filterNot { it in known }.sorted() }.getOrDefault(emptyList())
+        return runCatching {
+            json
+                .parseToJsonElement(text)
+                .jsonObject.keys
+                .filterNot { it in known }
+                .sorted()
+        }.getOrDefault(emptyList())
     }
 
     fun preserveCorrupt(): Path? {
@@ -252,6 +261,7 @@ class SessionJournalStore(
                 (record.state == JournalState.QUARANTINED && record.savedState.isNotEmpty() && !record.resetRequired),
         )
         require(record.inspectedQuarantine == null || record.state != JournalState.QUARANTINED)
+        record.microphoneToken?.let { require(MICROPHONE_TOKEN.matches(it) && record.state != JournalState.CLOSED) }
         require(
             !record.runtimeIdle || (
                 record.state == JournalState.CLOSED && record.savedState.isEmpty() &&

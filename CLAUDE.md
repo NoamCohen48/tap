@@ -63,6 +63,9 @@ See `CONTRIBUTING.md` for build/run commands.
 - `.docs/audio-recording.md` — research + decision record: device audio/video recording through a
   host-owned scrcpy child (`StartRecording`), its measured timing limits, the pre-merge review,
   and what is deferred (start readiness, shutdown-budget overrun, bundling scrcpy).
+- `.docs/microphone-injection.md` — decision record: audio into the device microphone
+  (`InjectMicrophone`, experimental, Android 13+) through a shell-uid `app_process` helper that
+  registers a hidden AudioPolicy injector mix; journaled helper token, cleanup and quarantine.
 - `.docs/app-deaths.md` — decision record + work plan: crashes and ANRs as results (the server's
   per-attachment record from a followed crash log, `ListAppDeaths`, waits ended early, client
   `guard` / `expectDeath`, the end-of-test check, tap-agent's per-step deaths).

@@ -53,6 +53,14 @@ class WindowKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WINDOW_KIND_MAGNIFICATION_OVERLAY: _ClassVar[WindowKind]
     WINDOW_KIND_STATUS_BAR: _ClassVar[WindowKind]
     WINDOW_KIND_NAVIGATION_BAR: _ClassVar[WindowKind]
+
+class MicrophonePreset(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    MICROPHONE_PRESET_UNSPECIFIED: _ClassVar[MicrophonePreset]
+    MICROPHONE_PRESET_MIC: _ClassVar[MicrophonePreset]
+    MICROPHONE_PRESET_CAMCORDER: _ClassVar[MicrophonePreset]
+    MICROPHONE_PRESET_VOICE_RECOGNITION: _ClassVar[MicrophonePreset]
+    MICROPHONE_PRESET_VOICE_COMMUNICATION: _ClassVar[MicrophonePreset]
 DEVICE_STATE_UNSPECIFIED: DeviceState
 DEVICE_FREE: DeviceState
 DEVICE_LEASED: DeviceState
@@ -80,6 +88,11 @@ WINDOW_KIND_SPLIT_SCREEN_DIVIDER: WindowKind
 WINDOW_KIND_MAGNIFICATION_OVERLAY: WindowKind
 WINDOW_KIND_STATUS_BAR: WindowKind
 WINDOW_KIND_NAVIGATION_BAR: WindowKind
+MICROPHONE_PRESET_UNSPECIFIED: MicrophonePreset
+MICROPHONE_PRESET_MIC: MicrophonePreset
+MICROPHONE_PRESET_CAMCORDER: MicrophonePreset
+MICROPHONE_PRESET_VOICE_RECOGNITION: MicrophonePreset
+MICROPHONE_PRESET_VOICE_COMMUNICATION: MicrophonePreset
 
 class DeviceEntry(_message.Message):
     __slots__ = ("serial", "state", "client_connection_id", "quarantine_reason", "properties", "retry_on_attach", "under_inspection")
@@ -610,6 +623,30 @@ class AddMediaHeader(_message.Message):
     file_name: str
     size_bytes: int
     def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., file_name: _Optional[str] = ..., size_bytes: _Optional[int] = ...) -> None: ...
+
+class InjectMicrophoneHeader(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "preset")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    PRESET_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    preset: MicrophonePreset
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., preset: _Optional[_Union[MicrophonePreset, str]] = ...) -> None: ...
+
+class InjectMicrophoneRequest(_message.Message):
+    __slots__ = ("header", "pcm")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    PCM_FIELD_NUMBER: _ClassVar[int]
+    header: InjectMicrophoneHeader
+    pcm: bytes
+    def __init__(self, header: _Optional[_Union[InjectMicrophoneHeader, _Mapping]] = ..., pcm: _Optional[bytes] = ...) -> None: ...
+
+class InjectMicrophoneResponse(_message.Message):
+    __slots__ = ("frames",)
+    FRAMES_FIELD_NUMBER: _ClassVar[int]
+    frames: int
+    def __init__(self, frames: _Optional[int] = ...) -> None: ...
 
 class AddMediaRequest(_message.Message):
     __slots__ = ("header", "chunk")

@@ -1,0 +1,274 @@
+package io.github.noamcohen48.tap.host
+
+import kotlinx.coroutines.runBlocking
+import java.io.DataInputStream
+import java.io.EOFException
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.io.PrintStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/** The host half of the helper pipe protocol, against an in-memory helper speaking the device half. */
+class MicrophoneInputTest {
+    private val token = "0123456789abcdef01234567"
+
+    /** A child whose stdin/stdout are pipes to [helper], run on its own thread like the device process. */
+    private class PipedChild(
+        private val stdinFailsAfterExit: Boolean = false,
+        helper: (DataInputStream, PrintStream) -> Int,
+    ) : Process() {
+        private val toHelper = PipedInputStream(1 shl 20)
+        private val hostOut = PipedOutputStream(toHelper)
+        private val fromHelper = PipedInputStream(1 shl 20)
+        private val helperOut = PipedOutputStream(fromHelper)
+        private val exited = CountDownLatch(1)
+
+        @Volatile private var exit = -1
+
+        @Volatile var destroyed = false
+        val frames = mutableListOf<Int>()
+
+        init {
+            thread(isDaemon = true) {
+                val out = PrintStream(helperOut, true)
+                exit =
+                    try {
+                        helper(DataInputStream(toHelper), out)
+                    } catch (_: Exception) {
+                        1
+                    }
+                out.close()
+                exited.countDown()
+            }
+        }
+
+        // Like the JDK's process stdin once the child exited: closing it flushes into a dead pipe.
+        private val stdin =
+            object : OutputStream() {
+                override fun write(b: Int) = hostOut.write(b)
+
+                override fun write(
+                    b: ByteArray,
+                    off: Int,
+                    len: Int,
+                ) = hostOut.write(b, off, len)
+
+                override fun flush() = hostOut.flush()
+
+                override fun close() {
+                    if (stdinFailsAfterExit && !isAlive) throw IOException("Stream closed")
+                    hostOut.close()
+                }
+            }
+
+        override fun getOutputStream(): OutputStream = stdin
+
+        override fun getInputStream(): InputStream = fromHelper
+
+        override fun getErrorStream(): InputStream = InputStream.nullInputStream()
+
+        override fun waitFor(): Int {
+            exited.await()
+            return exit
+        }
+
+        override fun waitFor(
+            timeout: Long,
+            unit: TimeUnit,
+        ): Boolean = exited.await(timeout, unit)
+
+        override fun exitValue(): Int = if (exited.count == 0L) exit else throw IllegalThreadStateException()
+
+        override fun isAlive(): Boolean = exited.count != 0L
+
+        override fun destroy() {
+            destroyed = true
+            runCatching { helperOut.close() }
+            runCatching { toHelper.close() }
+            exit = 137
+            exited.countDown()
+        }
+    }
+
+    /** The device half: boot, authorization, readiness, length-prefixed frames, END, FINISHED. */
+    private fun conformingHelper(child: () -> PipedChild): (DataInputStream, PrintStream) -> Int =
+        { input, out ->
+            out.println("noise from app_process")
+            out.println("TAP_MIC_BOOT $token 4242")
+            check(input.readInt() == -1)
+            out.println("TAP_MIC_READY $token")
+            var frames = 0
+            while (true) {
+                val length = input.readInt()
+                if (length == 0) break
+                input.readFully(ByteArray(length))
+                child().frames += length
+                frames += length / 4
+            }
+            out.println("TAP_MIC_FINISHED $token $frames")
+            0
+        }
+
+    @Test
+    fun `a stream authorizes the helper, frames its PCM and confirms every frame`() =
+        runBlocking {
+            lateinit var child: PipedChild
+            child = PipedChild(helper = conformingHelper { child })
+            val stream = MicrophoneInput(child, token)
+            stream.start(5_000)
+            stream.write(ByteArray(4_800))
+            stream.write(ByteArray(MicrophoneInput.MAX_CHUNK_BYTES))
+            assertEquals((4_800 + MicrophoneInput.MAX_CHUNK_BYTES) / 4, stream.finish())
+            assertEquals(listOf(4_800, MicrophoneInput.MAX_CHUNK_BYTES), child.frames)
+        }
+
+    @Test
+    fun `reaping a killed helper whose stdin cannot be closed still succeeds`() =
+        runBlocking {
+            lateinit var child: PipedChild
+            child = PipedChild(stdinFailsAfterExit = true, helper = conformingHelper { child })
+            val stream = MicrophoneInput(child, token)
+            stream.start(5_000)
+            stream.write(ByteArray(4_800))
+            stream.reap()
+            assertTrue(child.destroyed)
+        }
+
+    @Test
+    fun `a helper that exits on its own is reported by awaitStopped`() =
+        runBlocking {
+            val child =
+                PipedChild { input, out ->
+                    out.println("TAP_MIC_BOOT $token 9")
+                    input.readInt()
+                    out.println("TAP_MIC_READY $token")
+                    out.println("Tap microphone injection: AudioTrack write failed (-6)")
+                    1
+                }
+            val stream = MicrophoneInput(child, token)
+            stream.start(5_000)
+            val failure = assertFailsWith<MicrophoneInjectionException> { stream.awaitStopped() }
+            assertEquals("Tap microphone injection: AudioTrack write failed (-6)", failure.message)
+        }
+
+    @Test
+    fun `cancelling a write blocked on a helper that reads nothing returns at once and kills the child`() =
+        runBlocking {
+            val child =
+                PipedChild { input, out ->
+                    out.println("TAP_MIC_BOOT $token 9")
+                    input.readInt()
+                    out.println("TAP_MIC_READY $token")
+                    Thread.sleep(60_000) // never reads the PCM: the 1 MiB pipe fills and writes block
+                    0
+                }
+            val stream = MicrophoneInput(child, token)
+            stream.start(5_000)
+            val started = System.nanoTime()
+            val written =
+                kotlinx.coroutines.withTimeoutOrNull(500) {
+                    repeat(300) { stream.write(ByteArray(MicrophoneInput.MAX_CHUNK_BYTES)) }
+                }
+            assertEquals(null, written)
+            assertTrue(System.nanoTime() - started < 3_000_000_000L, "cancellation waited for the blocked write")
+            assertTrue(child.destroyed)
+        }
+
+    @Test
+    fun `invalid chunks and an empty stream are refused before the helper sees them`() =
+        runBlocking {
+            lateinit var child: PipedChild
+            child = PipedChild(helper = conformingHelper { child })
+            val stream = MicrophoneInput(child, token)
+            stream.start(5_000)
+            assertFailsWith<IllegalArgumentException> { stream.write(ByteArray(6)) }
+            assertFailsWith<IllegalArgumentException> { stream.write(ByteArray(MicrophoneInput.MAX_CHUNK_BYTES + 4)) }
+            assertFailsWith<IllegalArgumentException> { stream.finish() }
+            assertTrue(child.frames.isEmpty())
+            stream.reap()
+        }
+
+    @Test
+    fun `a helper failure before readiness is reported with its own message`() =
+        runBlocking {
+            val child =
+                PipedChild { _, out ->
+                    out.println("Tap microphone injection: java.lang.IllegalStateException: Android refused the audio policy (-1)")
+                    1
+                }
+            val failure = assertFailsWith<MicrophoneInjectionException> { MicrophoneInput(child, token).start(5_000) }
+            assertTrue("refused the audio policy" in failure.message!!, failure.message)
+        }
+
+    @Test
+    fun `a helper that never becomes ready is killed at the bound`() =
+        runBlocking {
+            val child =
+                PipedChild { input, _ ->
+                    try {
+                        input.readInt()
+                    } catch (_: EOFException) {
+                    }
+                    0
+                }
+            val failure = assertFailsWith<MicrophoneInjectionException> { MicrophoneInput(child, token).start(200) }
+            assertTrue("not ready within 200ms" in failure.message!!, failure.message)
+            assertTrue(child.destroyed)
+        }
+
+    @Test
+    fun `a status for another token is not accepted`() =
+        runBlocking {
+            val child =
+                PipedChild { _, out ->
+                    out.println("TAP_MIC_BOOT ffffffffffffffffffffffff 1")
+                    0
+                }
+            assertFailsWith<MicrophoneInjectionException> { MicrophoneInput(child, token).start(5_000) }
+            Unit
+        }
+
+    @Test
+    fun `a helper that confirms fewer frames than were sent fails the finish`() =
+        runBlocking {
+            val child =
+                PipedChild { input, out ->
+                    out.println("TAP_MIC_BOOT $token 7")
+                    input.readInt()
+                    out.println("TAP_MIC_READY $token")
+                    while (input.readInt().also { if (it > 0) input.readFully(ByteArray(it)) } != 0) Unit
+                    out.println("TAP_MIC_FINISHED $token 1")
+                    0
+                }
+            val stream = MicrophoneInput(child, token)
+            stream.start(5_000)
+            stream.write(ByteArray(400))
+            assertFailsWith<MicrophoneInjectionException> { stream.finish() }
+            Unit
+        }
+
+    @Test
+    fun `cancelling the caller during start kills the child instead of leaving the read blocked`() =
+        runBlocking {
+            val child =
+                PipedChild { input, _ ->
+                    try {
+                        input.readInt()
+                    } catch (_: Exception) {
+                    }
+                    0
+                }
+            val started = kotlinx.coroutines.withTimeoutOrNull(200) { MicrophoneInput(child, token).start(60_000) }
+            assertEquals(null, started)
+            assertTrue(child.destroyed)
+        }
+}

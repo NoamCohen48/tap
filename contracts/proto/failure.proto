@@ -72,6 +72,9 @@ enum FailureReason {
   FAILURE_REASON_APP_DATA = 25;
   // No marker with that name was written to the attachment's log (NOT_FOUND).
   FAILURE_REASON_UNKNOWN_LOG_MARKER = 26;
+  // Microphone injection did not start or did not finish (FAILED_PRECONDITION): one is already
+  // running on the device, Android refused the audio policy, or the helper stopped or stalled.
+  FAILURE_REASON_MICROPHONE_INJECTION = 27;
 }
 
 message Failure {

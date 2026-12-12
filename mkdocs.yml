@@ -139,6 +139,7 @@ nav:
           - Device conditions: guide/device-conditions.md
           - Notifications and toasts: guide/notifications.md
           - Files and the gallery: guide/files.md
+          - Audio into the microphone: guide/microphone.md
       - Tests:
           - Multi-device tests: guide/multi-device.md
           - Errors: guide/errors.md
