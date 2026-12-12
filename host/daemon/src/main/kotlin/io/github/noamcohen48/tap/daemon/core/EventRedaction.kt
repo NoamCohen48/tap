@@ -154,6 +154,7 @@ internal fun redactDeviceCall(value: io.github.noamcohen48.tap.api.v1.DeviceCall
         if (value.hasBoldText()) setBoldText(value.getBoldText())
         if (value.hasAccuracyM()) setAccuracyM(value.getAccuracyM())
         if (value.hasAltitudeM()) setAltitudeM(value.getAltitudeM())
+        if (value.hasMicrophonePreset()) setMicrophonePreset(redactedString(value.getMicrophonePreset(), redact))
     }.build()
 
 internal fun redactDeviceInfoQuery(value: io.github.noamcohen48.tap.api.v1.DeviceInfoQuery, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.DeviceInfoQuery =

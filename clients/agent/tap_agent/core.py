@@ -36,6 +36,7 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     LocationAccuracy,
     Long,
     MatchMode,
+    MicrophonePreset,
     Notification,
     Orientation,
     OutsideTouch,
@@ -47,6 +48,7 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     TapConnection,
     TapError,
     WaitTimeoutError,
+    wav_to_microphone_pcm,
 )
 
 from . import deaths as deaths_output
@@ -74,6 +76,7 @@ DEFAULT_WAIT = 10.0
 DEATH_WAIT_CHUNK = 600.0
 MAX_COMMAND_TIMEOUT = 120.0
 WAIT_STATES = ("visible", "gone", "one", "enabled", "disabled", "checked", "unchecked", "focused", "text", "text-contains", "count")
+MICROPHONE_PRESETS = ("mic", "camcorder", "voice-recognition", "voice-communication")
 SETTLE_STABLE_FOR = 0.5
 SETTLE_TIMEOUT = 10.0
 AFTER_INPUT_SETTLE_TIMEOUT = 3.0
@@ -1391,6 +1394,29 @@ class Agent:
             with sending():
                 path = d.add_media(source, name)
             return f"added {path} to the gallery (removed on release)"
+
+        return self._run(step)
+
+    def microphone(self, local: str | os.PathLike[str], preset: str = "mic", device: str | None = None) -> str:
+        """Plays the local 16-bit PCM WAV ``local`` to apps as if it reached the device microphone
+        (experimental, Android 13+); an app recording with ``preset`` hears it. Returns once all of
+        it played (real time, at most 60 s)."""
+        source = pathlib.Path(local)
+        if not source.is_file():
+            raise AgentError(f"{source} is not a file", EXIT_USAGE)
+        if preset not in MICROPHONE_PRESETS:
+            raise AgentError(f"unknown preset {preset!r}; one of {', '.join(MICROPHONE_PRESETS)}", EXIT_USAGE)
+        chosen = MicrophonePreset[preset.upper().replace("-", "_")]
+        try:
+            pcm = wav_to_microphone_pcm(source)
+        except (OSError, ValueError) as error:
+            raise AgentError(f"{source}: {error}", EXIT_USAGE) from None
+
+        def step() -> str:
+            d = self._device(device)
+            with sending():
+                frames = d.inject_microphone(pcm, preset=chosen)
+            return f"played {frames / 48_000:.2f}s into the microphone ({chosen.name.lower().replace('_', '-')} preset)"
 
         return self._run(step)
 

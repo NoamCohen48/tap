@@ -335,6 +335,12 @@ enum class FailureReason {
 
     /** Debuggable-app private data was refused or failed; [AppDataException.detail] identifies why. */
     APP_DATA,
+
+    /**
+     * Microphone injection did not start or finish: one is already running on the device,
+     * Android refused the audio policy, or the helper stopped or stalled.
+     */
+    MICROPHONE_INJECTION,
 }
 
 /** Why a device-side wait timed out ([WaitTimeoutException.reason]). */

@@ -118,6 +118,17 @@ service DeviceService {
   // indexed by the media scanner (read back); a name already there is refused unless this attached
   // device added it. Deleted, and dropped from the index, on detach.
   rpc AddMedia(stream AddMediaRequest) returns (AddMediaResponse);
+
+  // Microphone input (Android 13+, experimental). Feeds PCM to apps as microphone input: an
+  // InjectMicrophoneHeader first, then PCM chunks, then the client half-closes. A shell helper
+  // registers an audio policy that serves the header's capture preset from the stream; apps
+  // recording with that preset hear it instead of the microphone, only while frames play. The
+  // device paces the stream in real time. Half-close drains every frame and returns the count;
+  // cancelling the call, a 5 s stall or detach stops it at once and drops what is buffered.
+  // One at a time per attached device. At most 60 s of audio. FAILED_PRECONDITION /
+  // MICROPHONE_INJECTION when Android refuses the policy or the helper fails, UNSUPPORTED_API
+  // below 33. Firmware may refuse it, and an app may bypass the preset: check what it recorded.
+  rpc InjectMicrophone(stream InjectMicrophoneRequest) returns (InjectMicrophoneResponse);
 }
 
 // State of a listed device.
@@ -575,6 +586,34 @@ message AddMediaHeader {
   // heic, heif, bmp) or video (mp4, 3gp, webm, mkv, mov) extension.
   string file_name = 3;
   int64 size_bytes = 4;
+}
+
+// Which recordings the injected audio replaces: the capture preset an app opens its stream with.
+enum MicrophonePreset {
+  MICROPHONE_PRESET_UNSPECIFIED = 0;
+  MICROPHONE_PRESET_MIC = 1; // MediaRecorder.AudioSource.MIC, the default for most recorders
+  MICROPHONE_PRESET_CAMCORDER = 2;
+  MICROPHONE_PRESET_VOICE_RECOGNITION = 3;
+  MICROPHONE_PRESET_VOICE_COMMUNICATION = 4;
+}
+
+message InjectMicrophoneHeader {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  MicrophonePreset preset = 3; // required
+}
+
+message InjectMicrophoneRequest {
+  oneof part {
+    InjectMicrophoneHeader header = 1; // first message only
+    // 48 kHz, 2-channel interleaved, signed 16-bit little-endian PCM: 4 to 32768 bytes, whole
+    // frames (a multiple of 4).
+    bytes pcm = 2;
+  }
+}
+
+message InjectMicrophoneResponse {
+  int64 frames = 1; // frames the virtual input played, equal to the frames sent
 }
 
 message AddMediaRequest {

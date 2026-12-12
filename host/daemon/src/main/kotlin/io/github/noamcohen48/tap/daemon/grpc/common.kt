@@ -31,6 +31,7 @@ import io.github.noamcohen48.tap.host.DeviceSettingException
 import io.github.noamcohen48.tap.host.DriverBuildMismatchException
 import io.github.noamcohen48.tap.host.DriverStartException
 import io.github.noamcohen48.tap.host.HostWaitTimeoutException
+import io.github.noamcohen48.tap.host.MicrophoneInjectionException
 import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.RemoteCommandException
 import io.github.noamcohen48.tap.host.SessionUnusableException
@@ -187,6 +188,10 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
 
             is RecordingException -> {
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is MicrophoneInjectionException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_MICROPHONE_INJECTION }
             }
 
             is UnsupportedApiException -> {

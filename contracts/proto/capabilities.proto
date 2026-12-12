@@ -107,6 +107,7 @@ enum CapabilityId {
   CAPABILITY_READ_TOAST_HISTORY = 92;
   CAPABILITY_DEVICE_EVENTS = 93;
   CAPABILITY_DEVICE_SET_SHOW_IME_WITH_HARD_KEYBOARD = 94;
+  CAPABILITY_INJECT_MICROPHONE = 95;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport
@@ -139,6 +140,9 @@ enum CapabilityRequirement {
   CAPABILITY_REQUIREMENT_CAPTURE_NOT_EXCLUDED = 5; // playback apps may exclude their audio
   CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES = 6;
   CAPABILITY_REQUIREMENT_RECORDING_ACTIVE = 7;
+  // The firmware lets the ADB shell register an audio policy, and the app records with the
+  // injected capture preset.
+  CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED = 8;
 }
 
 message DeviceCapability {

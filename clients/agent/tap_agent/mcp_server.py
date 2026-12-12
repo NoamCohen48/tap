@@ -666,6 +666,18 @@ def create_server(agent_for: Callable[[str], Agent] | None = None, default_sessi
         gallery apps and photo pickers list it) until release."""
         return await call(session, lambda a: a.media(local_path, name, device or None))
 
+    @mcp.tool(name="inject_microphone")
+    async def inject_microphone(
+        local_path: Annotated[str, Field(description="A 16-bit PCM WAV on this machine (mono or stereo, any sample rate, at most 60 s).")],
+        preset: Annotated[Literal["mic", "camcorder", "voice-recognition", "voice-communication"], Field(description="The recordings it replaces: the capture preset the app records with.")] = "mic",
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Play a WAV to apps as if someone spoke into the device microphone (experimental,
+        Android 13+). Returns once it all played. An app recording with another preset or route
+        hears the real microphone, so check what the app recorded."""
+        return await call(session, lambda a: a.microphone(local_path, preset, device or None))
+
     @mcp.tool(name="clipboard")
     async def clipboard(
         text: Annotated[str | None, Field(description="Put this on the clipboard; omit to read it.")] = None,

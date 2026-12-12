@@ -143,6 +143,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.DeviceCall): Json
     if (value.hasBoldText()) put("bold_text", JsonPrimitive(value.getBoldText()))
     if (value.hasAccuracyM()) put("accuracy_m", if (value.getAccuracyM().isFinite()) JsonPrimitive(value.getAccuracyM()) else JsonPrimitive(value.getAccuracyM().toString()))
     if (value.hasAltitudeM()) put("altitude_m", if (value.getAltitudeM().isFinite()) JsonPrimitive(value.getAltitudeM()) else JsonPrimitive(value.getAltitudeM().toString()))
+    if (value.hasMicrophonePreset()) put("microphone_preset", JsonPrimitive(value.getMicrophonePreset()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.DeviceInfoQuery): JsonObject = buildJsonObject {

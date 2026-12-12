@@ -232,6 +232,8 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "pull": [("tap-agent pull /sdcard/Download/receipt.pdf", ".tap/agent/out/receipt.pdf")],
     "media": [("tap-agent media ./fixtures/receipt.jpg",
                "added /sdcard/Pictures/tap/receipt.jpg to the gallery (removed on release)")],
+    "mic": [("tap-agent mic ./fixtures/order-pizza.wav --preset voice-recognition",
+             "played 2.40s into the microphone (voice-recognition preset)")],
     # Turning a session into a test
     "history": [
         ("tap-agent history --last 1m",

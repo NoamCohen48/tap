@@ -18,6 +18,8 @@ import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.host.FakeDriverServer
+import io.github.noamcohen48.tap.host.MicrophonePreset
+import io.github.noamcohen48.tap.host.MicrophoneStream
 import io.github.noamcohen48.tap.protocol.Responses
 import io.github.noamcohen48.tap.protocol.stamped
 import io.grpc.ManagedChannel
@@ -108,11 +110,14 @@ internal class AttachedHarness private constructor(
     private class Session(
         override val client: DriverClient,
         private val apps: (String) -> AppLifecycle,
+        private val microphone: (MicrophonePreset) -> MicrophoneStream,
     ) : DaemonDeviceSession {
         override val serial = SERIAL
         override val generation = GENERATION
 
         override fun app(packageName: String): AppLifecycle = apps(packageName)
+
+        override suspend fun startMicrophoneInjection(preset: MicrophonePreset) = microphone(preset)
 
         override fun checkUsable() = Unit
 
@@ -126,6 +131,7 @@ internal class AttachedHarness private constructor(
         suspend fun <T> with(
             adb: Adb,
             apps: (String) -> AppLifecycle = { error("no app in this fake") },
+            microphone: (MicrophonePreset) -> MicrophoneStream = { error("no microphone in this fake") },
             captureLogs: Boolean = false,
             holdIdleMs: Long? = null,
             block: suspend AttachedHarness.() -> T,
@@ -144,7 +150,7 @@ internal class AttachedHarness private constructor(
                 val config = DaemonConfig(adb = adb, stateDir = Files.createTempDirectory("tap-harness"), driver = null, log = {})
                 val opener =
                     object : DeviceSessionOpener {
-                        override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps)
+                        override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone)
                     }
                 val daemon = TapDaemon(config, opener)
                 val connection = daemon.connectClient("harness", holdIdleMs)

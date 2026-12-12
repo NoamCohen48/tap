@@ -473,6 +473,20 @@ val log = device.pullFile("/sdcard/Android/data/com.example.shop/files/log.txt")
 device.pullFile("/data/local/tmp/trace.txt", Path.of("out/trace.txt"))
 ```
 
+### Audio into the microphone
+
+From [Audio into the microphone](../guide/microphone.md). A `Path` is a 16-bit PCM WAV, a
+`ByteArray` is 48 kHz stereo 16-bit PCM (`MicrophonePcm`), and a `Flow<ByteArray>` streams live
+chunks.
+
+```kotlin
+app.element(res("voice_search")).tap()
+device.injectMicrophone(Path.of("fixtures/order-a-pizza.wav"), MicrophonePreset.VOICE_RECOGNITION)
+app.element(res("query")).await().textEquals("order a pizza")
+
+device.injectMicrophone(synthesizer.stream("turn on the lights"), MicrophonePreset.VOICE_RECOGNITION)
+```
+
 ### Screenshots and artifacts
 
 From [Screenshots and artifacts](../guide/artifacts.md).
