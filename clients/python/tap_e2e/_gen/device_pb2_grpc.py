@@ -186,6 +186,11 @@ class DeviceServiceStub:
                 request_serializer=device__pb2.AddMediaRequest.SerializeToString,
                 response_deserializer=device__pb2.AddMediaResponse.FromString,
                 _registered_method=True)
+        self.InjectMicrophone = channel.stream_unary(
+                '/tap.v1.DeviceService/InjectMicrophone',
+                request_serializer=device__pb2.InjectMicrophoneRequest.SerializeToString,
+                response_deserializer=device__pb2.InjectMicrophoneResponse.FromString,
+                _registered_method=True)
 
 
 class DeviceServiceServicer:
@@ -440,6 +445,21 @@ class DeviceServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def InjectMicrophone(self, request_iterator, context):
+        """Microphone input (Android 13+, experimental). Feeds PCM to apps as microphone input: an
+        InjectMicrophoneHeader first, then PCM chunks, then the client half-closes. A shell helper
+        registers an audio policy that serves the header's capture preset from the stream; apps
+        recording with that preset hear it instead of the microphone, only while frames play. The
+        device paces the stream in real time. Half-close drains every frame and returns the count;
+        cancelling the call, a 5 s stall or detach stops it at once and drops what is buffered.
+        One at a time per attached device. At most 60 s of audio. FAILED_PRECONDITION /
+        MICROPHONE_INJECTION when Android refuses the policy or the helper fails, UNSUPPORTED_API
+        below 33. Firmware may refuse it, and an app may bypass the preset: check what it recorded.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_DeviceServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -592,6 +612,11 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     servicer.AddMedia,
                     request_deserializer=device__pb2.AddMediaRequest.FromString,
                     response_serializer=device__pb2.AddMediaResponse.SerializeToString,
+            ),
+            'InjectMicrophone': grpc.stream_unary_rpc_method_handler(
+                    servicer.InjectMicrophone,
+                    request_deserializer=device__pb2.InjectMicrophoneRequest.FromString,
+                    response_serializer=device__pb2.InjectMicrophoneResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -1404,6 +1429,33 @@ class DeviceService:
             '/tap.v1.DeviceService/AddMedia',
             device__pb2.AddMediaRequest.SerializeToString,
             device__pb2.AddMediaResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def InjectMicrophone(request_iterator,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.stream_unary(
+            request_iterator,
+            target,
+            '/tap.v1.DeviceService/InjectMicrophone',
+            device__pb2.InjectMicrophoneRequest.SerializeToString,
+            device__pb2.InjectMicrophoneResponse.FromString,
             options,
             channel_credentials,
             insecure,

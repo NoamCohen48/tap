@@ -878,3 +878,68 @@ def test_press_key_sends_long_held_and_counted_presses(fake, device):
         with pytest.raises(ValueError):
             device.long_press_key(25, **bad)
     assert len(commands) == 4
+
+
+def test_inject_microphone_converts_wav_streams_pcm_and_keeps_the_failure_reason(fake, device, tmp_path):
+    import array
+    import wave
+
+    from tap_e2e import MicrophonePreset
+
+    mono = tmp_path / "tone.wav"
+    with wave.open(str(mono), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(24_000)
+        wav.writeframes(array.array("h", [1000, -1000] * 2_400).tobytes())  # 0.2 s
+    frames = device.inject_microphone(mono, preset=MicrophonePreset.CAMCORDER)
+    assert frames == 9_600  # 0.2 s at 48 kHz
+    preset, chunks = fake.devices.microphone[-1]
+    assert preset == pb.MICROPHONE_PRESET_CAMCORDER
+    assert all(len(c) == 3_840 for c in chunks)  # 20 ms each
+    pcm = array.array("h", b"".join(chunks))
+    assert pcm[0] == pcm[1] == 1000  # mono duplicated to both channels
+
+    assert device.inject_microphone(b"\x00" * 8) == 2
+    assert fake.devices.microphone[-1][0] == pb.MICROPHONE_PRESET_MIC
+    assert device.inject_microphone(iter([b"\x00" * 4, b"\x00" * 400])) == 101
+    with pytest.raises(ValueError):
+        device.inject_microphone(b"\x00" * 6)
+    with pytest.raises(ValueError):
+        device.inject_microphone(iter([b"\x00" * 6]))
+    fake.devices.microphone_refused = True
+    with pytest.raises(ServerError) as refused:
+        device.inject_microphone(b"\x00" * 4)
+    assert refused.value.reason is FailureReason.MICROPHONE_INJECTION
+
+
+def _wav_bytes(channels=2, rate=48_000, bits=16, frames=4, tag=1, data_size=None):
+    """A minimal RIFF/WAVE: fmt (16 bytes, or 40 for the extensible ``tag`` 0xFFFE) and data."""
+    import struct
+
+    block = channels * bits // 8
+    data = bytes(frames * block)
+    if tag == 0xFFFE:
+        fmt = struct.pack("<HHIIHHHHI", tag, channels, rate, rate * block, block, bits, 22, bits, 3)
+        fmt += bytes.fromhex("01000000 0000 1000 8000 00aa00389b71")
+    else:
+        fmt = struct.pack("<HHIIHH", tag, channels, rate, rate * block, block, bits)
+    size = len(data) if data_size is None else data_size
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", size) + data
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+def test_wav_conversion_refuses_bad_files_with_value_error_and_reads_piped_and_extensible_ones():
+    from tap_e2e import wav_to_microphone_pcm
+
+    assert len(wav_to_microphone_pcm(_wav_bytes())) == 16
+    assert len(wav_to_microphone_pcm(_wav_bytes(data_size=0xFFFFFFFF))) == 16  # written to a pipe
+    extensible = bytearray(_wav_bytes(tag=0xFFFE))
+    assert len(wav_to_microphone_pcm(extensible)) == 16
+    extensible[59] = 0  # Same leading format tag, different GUID.
+    with pytest.raises(ValueError, match="extensible PCM subformat"):
+        wav_to_microphone_pcm(extensible)
+    for bad in (b"not a wav", _wav_bytes(bits=8), _wav_bytes(bits=24), _wav_bytes(frames=0), _wav_bytes(channels=3),
+                _wav_bytes()[:30], _wav_bytes(rate=8_000, frames=8_000 * 61)):
+        with pytest.raises(ValueError):
+            wav_to_microphone_pcm(bad)

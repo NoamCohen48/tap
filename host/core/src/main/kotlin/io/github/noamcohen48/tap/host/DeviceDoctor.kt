@@ -193,6 +193,14 @@ object DeviceDoctor {
         val bootId = adb.bootId(serial)
         val cleaned = mutableListOf<String>()
         val remaining = mutableListOf<String>()
+        val microphoneToken = record?.microphoneToken
+        if (microphoneToken != null && record.bootId == bootId) {
+            // The journaled microphone helper (a reboot already ended it on another boot).
+            attempt(remaining, "the microphone injection helper could not be stopped") {
+                adb.stopMicrophoneInjector(serial, microphoneToken)
+                cleaned += "stopped the microphone injection helper"
+            }
+        }
         attempt(remaining, "the driver could not be stopped") {
             forceStopDriverAndVerify(adb, serial)
             cleaned += "stopped the driver"

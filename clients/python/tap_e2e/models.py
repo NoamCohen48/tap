@@ -234,6 +234,21 @@ class FailureReason(enum.Enum):
     DEVICE_FILE = "DEVICE_FILE"
     """A device file was not written or read as asked: it exists and this device handle did not
     create it, its directory is missing, it is not a regular file, or it did not read back."""
+    MICROPHONE_INJECTION = "MICROPHONE_INJECTION"
+    """Microphone injection did not start or finish: one is already running on the device,
+    Android refused the audio policy, or the helper stopped or stalled."""
+
+
+class MicrophonePreset(enum.Enum):
+    """Which recordings ``Device.inject_microphone`` replaces: the capture preset (Android
+    ``MediaRecorder.AudioSource``) an app opens its microphone stream with."""
+
+    MIC = "MIC"
+    """``AudioSource.MIC``: what most recorders and ``SpeechRecognizer``-free apps use."""
+    CAMCORDER = "CAMCORDER"
+    VOICE_RECOGNITION = "VOICE_RECOGNITION"
+    VOICE_COMMUNICATION = "VOICE_COMMUNICATION"
+    """Calls and VoIP apps."""
 
 
 class WaitReason(enum.Enum):

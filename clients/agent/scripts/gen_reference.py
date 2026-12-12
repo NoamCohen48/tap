@@ -95,10 +95,11 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         ["notification", "toast", "clipboard"],
     ),
     (
-        "Files and the gallery",
+        "Files, the gallery and the microphone",
         "The bytes stream through the server. What Tap created on the device is removed on "
-        "release, and an existing file is never overwritten.",
-        ["push", "pull", "media"],
+        "release, and an existing file is never overwritten. `mic` plays audio to apps in place "
+        "of the microphone while it runs (experimental, Android 13+).",
+        ["push", "pull", "media", "mic"],
     ),
     (
         "Turning a session into a test",
@@ -141,6 +142,7 @@ MCP_NAMES: dict[str, str | None] = {
     "push": "push_file",
     "pull": "pull_file",
     "media": "add_media",
+    "mic": "inject_microphone",
     "key": "press_key",
     "panel": "open_panel",
     "wait": "wait_for",

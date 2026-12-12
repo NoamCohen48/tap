@@ -18,6 +18,7 @@ from .core import (
     EXIT_OK,
     EXIT_USAGE,
     KEYBOARD_ACTIONS,
+    MICROPHONE_PRESETS,
     NOTIFICATION_ACTIONS,
     PANELS,
     PERMISSION_CHOICES,
@@ -253,6 +254,11 @@ def parser() -> argparse.ArgumentParser:
     p = verb("media", "add a photo or video to the device gallery until release", on_device)
     p.add_argument("local", help="the image or video on this machine (jpg, png, gif, webp, heic, bmp, mp4, 3gp, webm, mkv, mov)")
     p.add_argument("--name", help="file name on the device (default the local name)")
+
+    p = verb("mic", "play a WAV to apps as if it reached the device microphone (experimental, Android 13+)", on_device)
+    p.add_argument("local", help="16-bit PCM WAV on this machine, mono or stereo, any rate, at most 60 s")
+    p.add_argument("--preset", choices=MICROPHONE_PRESETS, default="mic",
+                   help="the recordings it replaces: an app's capture preset (default mic)")
 
     p = verb("clipboard", "print the device clipboard, or set it", on_device)
     p.add_argument("text", nargs="?", help="put this on the clipboard (omit to print it)")
@@ -539,6 +545,8 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.pull(args.device_path, args.out, device)
     if v == "media":
         return agent.media(args.local, args.name, device)
+    if v == "mic":
+        return agent.microphone(args.local, args.preset, device)
     if v == "clipboard":
         return agent.clipboard(args.text, device, as_json=args.as_json)
     if v == "notification":

@@ -36,6 +36,7 @@ class FailureReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     FAILURE_REASON_DEVICE_FILE: _ClassVar[FailureReason]
     FAILURE_REASON_APP_DATA: _ClassVar[FailureReason]
     FAILURE_REASON_UNKNOWN_LOG_MARKER: _ClassVar[FailureReason]
+    FAILURE_REASON_MICROPHONE_INJECTION: _ClassVar[FailureReason]
 FAILURE_REASON_UNSPECIFIED: FailureReason
 FAILURE_REASON_INTERNAL: FailureReason
 FAILURE_REASON_INVALID_ARGUMENT: FailureReason
@@ -63,6 +64,7 @@ FAILURE_REASON_DEVICE_SETTING: FailureReason
 FAILURE_REASON_DEVICE_FILE: FailureReason
 FAILURE_REASON_APP_DATA: FailureReason
 FAILURE_REASON_UNKNOWN_LOG_MARKER: FailureReason
+FAILURE_REASON_MICROPHONE_INJECTION: FailureReason
 
 class Failure(_message.Message):
     __slots__ = ("reason", "serial", "waited_ms", "error_code", "detail")

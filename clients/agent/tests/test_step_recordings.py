@@ -7,6 +7,7 @@ import inspect
 import json
 import pathlib
 import uuid
+import wave
 
 import pytest
 from tap_e2e import Device, FailureReason, ServerError, TapClient, TapError, res
@@ -281,7 +282,13 @@ def test_every_recorded_action_marks_input_before_sending(fake, agent, monkeypat
     monkeypatch.setattr(capture, "outcome", spy)
     local = tmp_path / "f"
     local.write_bytes(b"x")
-    calls = ACTION_CALLS + [("push", ((local, "/sdcard/f"), {})), ("media", ((local,), {})),
+    wav = tmp_path / "f.wav"
+    with wave.open(str(wav), "wb") as out:
+        out.setnchannels(2)
+        out.setsampwidth(2)
+        out.setframerate(48_000)
+        out.writeframes(bytes(4800))
+    calls = ACTION_CALLS + [("push", ((local, "/sdcard/f"), {})), ("media", ((local,), {})), ("microphone", ((wav,), {})),
         ("app_data", (("write", "com.example", "f", str(local)), {})), ("app", (("install", "com.example", str(local)), {}))]
     agent.attach("first")
     covered = set()

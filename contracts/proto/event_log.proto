@@ -104,4 +104,7 @@ message DeviceCall {
   // set_location: the accuracy and altitude the call gave.
   optional float accuracy_m = 16;
   optional double altitude_m = 17;
+  // inject_microphone: the capture preset ("mic", "camcorder", "voice-recognition",
+  // "voice-communication").
+  optional string microphone_preset = 18;
 }

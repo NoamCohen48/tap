@@ -10,13 +10,13 @@ import math
 import os
 import tempfile
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
 from . import _gen as pb
-from . import _deaths, _proto
+from . import _deaths, _microphone, _proto
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from .app import App
 from .capabilities import DeviceCapabilities, _from_proto as _capabilities_from_proto
@@ -45,6 +45,7 @@ from .models import (
     Toast,
     ToastEvent,
     ToastHistory,
+    MicrophonePreset,
 )
 from .events import DeviceEvents
 from .keys import Key
@@ -82,6 +83,9 @@ FILE_CHUNK_BYTES = 1 << 20
 """Size of each chunk the file uploads stream."""
 
 _T = TypeVar("_T")
+
+MICROPHONE_DEADLINE = 120.0
+"""Microphone injection's whole-call deadline: 60 s of real-time audio, the helper's start and drain."""
 
 FILE_DEADLINE = 600.0
 """A file transfer's whole-call deadline: the server's 5-minute adb transfer plus the upload."""
@@ -746,6 +750,54 @@ class Device:
         parts = _upload(pb.AddMediaRequest(header=header), chunks, lambda c: pb.AddMediaRequest(chunk=c))
         response = self._file_call("add_media", lambda: self.client.device_stub.AddMedia(parts, timeout=FILE_DEADLINE))
         return response.device_path
+
+    def inject_microphone(
+        self,
+        audio: str | os.PathLike[str] | bytes | bytearray | memoryview | Iterable[bytes],
+        *,
+        preset: MicrophonePreset = MicrophonePreset.MIC,
+    ) -> int:
+        """Play ``audio`` to apps as if it reached the microphone; return the frames played.
+        Experimental, Android 13+.
+
+        ``audio`` is a 16-bit PCM WAV file on *this* machine (mono or stereo, any sample rate:
+        converted to 48 kHz stereo), raw 48 kHz stereo signed 16-bit little-endian PCM
+        (``bytes``), or an iterable of such PCM chunks (4 to 32768 bytes of whole 4-byte frames
+        each) to stream live, for example from a speech synthesizer. At most 60 s.
+
+        While it plays, an app recording with ``preset`` hears it instead of the microphone;
+        before and after, the microphone. The call returns once every frame played (real time).
+        A live stream must not pause for 5 s or more between chunks, and the whole call must end
+        within 90 s of the first chunk. Raising from the iterable, a deadline or ``detach()``
+        from another thread stops it at once. One at a time per device. ``ValueError`` for a WAV
+        or PCM it cannot use, before anything is sent.
+
+        Android may refuse it (``ServerError``, reason ``MICROPHONE_INJECTION``: the firmware
+        refused the shell's audio policy), and an app may record with another preset or route,
+        so assert on what the app recorded. ``UNSUPPORTED_API`` below Android 13.
+        """
+        if isinstance(audio, (str, os.PathLike)):
+            pcm_chunks: Iterator[bytes] = _microphone.chunks(_microphone.wav_to_microphone_pcm(audio))
+        elif isinstance(audio, (bytes, bytearray, memoryview)):
+            pcm_chunks = _microphone.chunks(audio)
+        else:
+            pcm_chunks = _microphone.checked(audio)
+        header = pb.InjectMicrophoneHeader(
+            client_connection_id=self.owner_connection.id,
+            attached_device_id=self.attached_device_id,
+            preset=pb.MicrophonePreset.Value(f"MICROPHONE_PRESET_{MicrophonePreset(preset).value}"),
+        )
+        source = _microphone.Source(pcm_chunks)
+        parts = _upload(pb.InjectMicrophoneRequest(header=header), source, lambda c: pb.InjectMicrophoneRequest(pcm=c))
+        try:
+            response = self._file_call(
+                "inject_microphone", lambda: self.client.device_stub.InjectMicrophone(parts, timeout=MICROPHONE_DEADLINE)
+            )
+        except TapError:
+            if source.failure is not None:
+                raise source.failure from None
+            raise
+        return response.frames
 
     def _file_call(self, operation: str, call: Callable[[], _T]) -> _T:
         self._ensure_usable(operation)

@@ -116,6 +116,7 @@ tap/
 |   |   +-- src/main/AndroidManifest.xml   app shell (package io.github.noamcohen48.tap.driver, <queries> for sync/fault providers; CHANGE_CONFIGURATION, WRITE_SETTINGS, ACCESS_MOCK_LOCATION)
 |   |   +-- src/main/kotlin/.../SystemLocaleReceiver.kt  device-wide locale (receiver only shell/system may send to: CHANGE_CONFIGURATION), as Settings' language picker
 |   |   +-- src/main/kotlin/.../MockLocationReceiver.kt  removes LocationManager test providers on detach (shell-only, like SystemLocaleReceiver)
+|   |   +-- src/main/java/.../MicrophoneInjectionMain.java  shell `app_process` helper: hidden AudioPolicy injector mix fed from the host pipe (microphone-injection.md)
 |   |   +-- src/main/kotlin/.../TapNotificationListener.kt  NotificationListenerService (access given by the host per session); driver core reads its bound instance by reflection
 |   |   +-- src/androidTest/kotlin/io/github/noamcohen48/tap/driver/
 |   |   |   +-- TapDriverServerTest.kt   instrumentation entry point (keeps the process alive)
@@ -175,6 +176,7 @@ tap/
 |   |   |   +-- DeviceConditions.kt  setAnimations/setDarkMode/setFontScale/setDensity/setNetwork/setSystemLocales/setLocation/setStayAwake/setAccessibilityDisplay, notification-listener access: capture once, write, read back (DeviceSession.change)
 |   |   |   +-- DeviceFiles.kt       push/pull/addMedia: path rules, never overwrite a device's file, size and media-index read-back; created files captured as absent (removed on detach)
 |   |   |   +-- ScrcpyRecorder.kt        optional host-owned, serial-scoped scrcpy child; bounded Opus/MP4/Matroska capture and cleanup
+|   |   |   +-- MicrophoneInjection.kt  shell-uid microphone injector helper: launch protocol, PCM framing, bounds (InjectMicrophone)
 |   |   |   +-- Logcat.kt            LogcatLine + parseLogcatLine (`-v threadtime -v epoch -v uid`), LogcatCapture: one long-lived `logcat` child per attachment, restarted from the last line with backoff
 |   |   |   +-- BlobReceiver.kt      verifying blob reassembly
 |   |   |   +-- CommandException.kt  RemoteCommandException / CommandTransportException, selector rendering

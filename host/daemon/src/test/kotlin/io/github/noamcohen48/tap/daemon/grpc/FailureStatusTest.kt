@@ -52,6 +52,8 @@ class FailureStatusTest {
                 HostWaitTimeoutException("idle", "s", 7, 1, null) to (Status.Code.DEADLINE_EXCEEDED to FailureReason.FAILURE_REASON_HOST_WAIT_TIMEOUT),
                 DeviceQuarantinedException("s", "q") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_DEVICE_QUARANTINED),
                 AppLifecycleException("x") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_APP_LIFECYCLE),
+                io.github.noamcohen48.tap.host.MicrophoneInjectionException("x") to
+                    (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_MICROPHONE_INJECTION),
                 DriverBuildMismatchException("a", "b", "c", "s") to
                     (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_DRIVER_BUILD_MISMATCH),
                 DriverStartException("x") to (Status.Code.UNAVAILABLE to FailureReason.FAILURE_REASON_DRIVER_START_FAILED),

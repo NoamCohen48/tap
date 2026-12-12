@@ -148,6 +148,31 @@ class DeviceDoctorTest {
         }
 
     @Test
+    fun `unquarantine stops a journaled microphone helper of this boot and says so`(): Unit =
+        runBlocking {
+            val token = "0123456789abcdef01234567"
+            val root = Files.createTempDirectory("tap-doctor")
+            SessionJournalStore(root, serial).write(
+                SessionJournal(
+                    state = JournalState.QUARANTINED, serial = serial, bootId = "boot-1", sessionId = "s", generation = 3, devicePort = DEVICE_PORT,
+                    quarantineReason = "MICROPHONE_CLEANUP_UNCERTAIN: adb failed", microphoneToken = token,
+                ),
+            )
+            var helperStops = 0
+            val adb =
+                leftovers().apply {
+                    responder.let { base ->
+                        responder = { s, command -> if ("pidof tap-mic-$token" in command) ok("").also { helperStops++ } else base?.invoke(s, command) }
+                    }
+                }
+            val outcome = DeviceDoctor.unquarantine(adb, root, serial) as UnquarantineOutcome.Unquarantined
+            assertEquals(1, helperStops, adb.calls.toString())
+            assertEquals("stopped the microphone injection helper", outcome.cleaned.first())
+            assertTrue(outcome.remaining.isEmpty(), outcome.toString())
+            assertEquals(null, SessionJournalStore(root, serial).read()!!.microphoneToken)
+        }
+
+    @Test
     fun `unquarantine keeps an unreadable journal beside a closed one`(): Unit =
         runBlocking {
             val root = Files.createTempDirectory("tap-doctor")

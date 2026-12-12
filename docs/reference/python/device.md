@@ -12,3 +12,5 @@ elements. Guide: [Keys, screen and rotation](../../guide/device-control.md),
         - "!^(owner_connection|attached_device_id|client)$"
 
 ::: tap_e2e.device.Timeouts
+
+::: tap_e2e._microphone.wav_to_microphone_pcm

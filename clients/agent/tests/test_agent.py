@@ -732,13 +732,53 @@ def test_files_push_pull_and_media(fake, agent, tmp_path):
     assert taken.value.exit_code == EXIT_FAILED
 
 
+def test_mic_plays_a_wav_with_the_chosen_preset_and_refuses_bad_input(fake, agent, tmp_path):
+    import wave
+
+    from tap_e2e import _gen as pb
+
+    agent.attach("emulator-5554")
+    local = tmp_path / "hello.wav"
+    with wave.open(str(local), "wb") as out:
+        out.setnchannels(2)
+        out.setsampwidth(2)
+        out.setframerate(48_000)
+        out.writeframes(b"\x01\x00\x02\x00" * 24_000)
+    assert agent.microphone(local, "voice-recognition") == "played 0.50s into the microphone (voice-recognition preset)"
+    preset, chunks = fake.devices.microphone[-1]
+    assert preset == pb.MICROPHONE_PRESET_VOICE_RECOGNITION
+    assert sum(len(c) for c in chunks) == 96_000
+    with pytest.raises(AgentError) as unknown:
+        agent.microphone(local, "speaker")
+    assert unknown.value.exit_code == EXIT_USAGE
+    with pytest.raises(AgentError) as missing:
+        agent.microphone(tmp_path / "nope.wav")
+    assert missing.value.exit_code == EXIT_USAGE
+    eight_bit = tmp_path / "eight.wav"
+    with wave.open(str(eight_bit), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(1)
+        out.setframerate(8_000)
+        out.writeframes(bytes(800))
+    sent = len(fake.devices.microphone)
+    with pytest.raises(AgentError) as bad:
+        agent.microphone(eight_bit)
+    assert bad.value.exit_code == EXIT_USAGE and "16-bit" in str(bad.value)
+    assert len(fake.devices.microphone) == sent  # refused before anything was sent
+    fake.devices.microphone_refused = True
+    with pytest.raises(AgentError) as refused:
+        agent.microphone(local)
+    assert refused.value.exit_code == EXIT_FAILED
+    assert "policy refused" in str(refused.value)
+
+
 # --- MCP ---------------------------------------------------------------------------------------
 
 EXPECTED_TOOLS = {
     "devices", "attach", "sessions", "release", "snapshot", "tap", "fill", "type_text", "clear",
     "scroll", "swipe", "fling", "drag", "pinch", "press_key", "open_panel", "rotate", "screen", "permission",
     "submit", "keyboard", "clipboard", "toast", "wait_for", "settle", "screenshot", "capture", "app",
-    "condition", "accessibility_action", "set_progress", "set_location", "push_file", "pull_file", "add_media",
+    "condition", "accessibility_action", "set_progress", "set_location", "push_file", "pull_file", "add_media", "inject_microphone",
     "foreground_activity", "notification", "app_data", "inspect", "exists", "count", "elements",
     "detach", "server_info", "device_info", "capabilities", "media_record", "scroll_until", "history", "history_keep",
     "unquarantine", "deaths", "watch",
