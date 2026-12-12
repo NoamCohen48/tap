@@ -95,6 +95,9 @@ def test_cli_and_mcp_have_the_same_practical_parameter_surface(tools):
         ignored = set(REGISTRY["cli_only_fields"].get(name, []))
         assert ignored <= cli_fields
         normalized = {aliases.get(field, field) for field in cli_fields - ignored}
+        # The CLI takes the file as the first positional; MCP has an explicit path field.
+        if name == "run":
+            normalized.add("path")
         assert normalized == set(tools[tool_name].input_schema["properties"]), name
     assert set(tools["app"].input_schema["properties"]["action"]["enum"]) == set(APP_ACTIONS)
     assert set(tools["wait_for"].input_schema["properties"]["state"]["enum"]) == set(WAIT_STATES)

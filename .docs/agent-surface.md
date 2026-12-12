@@ -164,11 +164,35 @@ limits (clipped labels, positional refs, opt-in filtering) are recorded with the
    Kotlin SDK (0.15.0) pulls Ktor server, kotlin-logging, Kotlin stdlib 2.4 and
    coroutines/serialization 1.11 into the native binary.
 
-At the original decision, deliberately not done: cheaper attach by keeping the driver
+At the original decision, deferred work included cheaper attach by keeping the driver
 instrumentation alive (a separate performance TODO), Kotlin SDK APIs for held connections and
-snapshots (follow-up; the proto is there), recording evidence video, coordinate taps. Owned-device
+snapshots, recording evidence video, and coordinate taps. Owned-device
 recording was subsequently approved and added in the SDK coverage follow-up above; it is not a
 passive watcher stream, and coordinate taps remain excluded.
+
+### Python scripts and cross-SDK sessions
+
+`tap-agent run` runs Python files, inline source (`-c`), or source from stdin (`-`) in a
+subprocess using tap-agent's interpreter. The bootstrap binds the client, held connection,
+attached devices, and selector helpers. A session with multiple attached devices can run
+with no primary device. `run variables` documents the bindings without daemon access. The
+parent pins the connection and any primary attachment, renews the
+connection with incremental event-log reads while Python runs, and terminates the child
+process group at the script deadline on POSIX. It reports calls and watched app deaths before
+cleanup, and propagates the script's exit code when the script fails. The parent owns cleanup
+for attachments it acquired. A newly created session is temporary by default. `--keep`
+retains the attachment in the selected session.
+
+Run steps use the existing `tap-step` metadata on child RPCs and the agent's local step
+catalog. The summary counts only calls tagged with the run's step id, even when other calls
+interleave in the same connection. The catalog saves the script's label and outcome.
+`tap-agent mcp --allow-run` exposes `run_python` explicitly because it executes code on the
+MCP host.
+
+Kotlin supports held `connect(name, hold)`, `connections()`, `resume(name)`, and
+`attachedDevices()`. Programs in other languages use their own runtime and resume by name
+after the agent attaches. The same server ownership, idle timeout, and history stay in
+effect. This uses the existing connection and device RPCs.
 
 Amended 2026-11-14: bounded clean instrumentation reuse is implemented as an opt-in daemon
 optimization (`fast-attach.md`, pool decision 5), not held-session reuse. CLI/MCP attach accept

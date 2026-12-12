@@ -303,6 +303,23 @@ class Agent:
         with self._errors():
             return step()
 
+    def _run_script(
+        self, script: str, connection: TapConnection, device: Device | None, execute: Callable[[], str], *, settle: bool,
+    ) -> str:
+        """Record subprocess activity on the selected connection as one action."""
+        def run() -> str:
+            capture = CURRENT.get()
+            if capture is None or capture.connection_id != connection.id:
+                raise AgentError("the session changed before the script started")
+            if device is not None:
+                self._selected_device(device)
+                if settle:
+                    device.screen_snapshot()
+            with sending(compound=True):
+                return execute()
+
+        return self._run(run)
+
     # --- app deaths -----------------------------------------------------------------------------
 
     def reporting_deaths(self, step: Callable[[], str], *, expect: bool = False, expect_timeout: float | None = None) -> str:

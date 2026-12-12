@@ -109,11 +109,12 @@ class _CallHeaders(
     ``tap-step: <id>`` to every unary, server-streaming (Observe) and client-streaming (Install)
     call."""
 
-    def __init__(self, token: str | None):
+    def __init__(self, token: str | None, step_id: str | None = None):
         self._headers = (("authorization", f"Bearer {token}"),) if token else ()
+        self._step_id = step_id
 
     def _details(self, details: grpc.ClientCallDetails) -> _CallDetails:
-        current = current_step()
+        current = current_step() or self._step_id
         metadata = (*(details.metadata or ()), *self._headers, *((("tap-step", current),) if current else ()))
         return _CallDetails(
             details.method,
@@ -134,9 +135,9 @@ class _CallHeaders(
         return continuation(self._details(client_call_details), request_iterator)
 
 
-def _channel(endpoint: Endpoint, options: list | None = None) -> grpc.Channel:
+def _channel(endpoint: Endpoint, options: list | None = None, *, step_id: str | None = None) -> grpc.Channel:
     channel = grpc.insecure_channel(endpoint.address, options=options or [])
-    return grpc.intercept_channel(channel, _CallHeaders(endpoint.token))
+    return grpc.intercept_channel(channel, _CallHeaders(endpoint.token, step_id))
 
 
 def _alive(endpoint: Endpoint, timeout: float = 2.0) -> bool:
@@ -355,16 +356,17 @@ class TapClient:
     :meth:`create` is the usual entry point: it resolves the endpoint (see
     :func:`resolve_endpoint`) and, when discovering from ``daemon.json``, checks that the
     server answers ``Info``. The constructor takes an already-resolved :class:`Endpoint` and
-    does no I/O. Use it as a context manager, or call :meth:`close` when done.
+    does no I/O. Pass ``step_id`` to tag calls made outside an explicit ``step()`` scope,
+    including calls from worker threads. Use it as a context manager, or call :meth:`close` when done.
     """
 
-    def __init__(self, endpoint: Endpoint):
+    def __init__(self, endpoint: Endpoint, *, step_id: str | None = None):
         self.endpoint: Endpoint = endpoint
         """The server address and bearer token this client uses."""
         self.address: str = endpoint.address
         """The server's ``host:port``."""
         self.channel = _channel(
-            endpoint, options=[("grpc.max_receive_message_length", 64 * 1024 * 1024)]
+            endpoint, options=[("grpc.max_receive_message_length", 64 * 1024 * 1024)], step_id=step_id
         )
         self.client_connections = client_connection_pb2_grpc.ClientConnectionServiceStub(
             self.channel
@@ -707,20 +709,20 @@ class TapConnection:
                 self._stream.cancel()
                 self._stream = None
 
-    def event_log(self, after_seq: int = 0) -> EventLog:
+    def event_log(self, after_seq: int = 0, *, timeout: float = 10) -> EventLog:
         """The device calls this connection made, as the server logged them: every command
         except the diagnostic ``device_info`` / ``dump_hierarchy``, and the app calls that change
         the device (install, uninstall, force-stop, clear-data, grant, launch, cold launch).
         Only events with ``seq > after_seq``. A selector appears as sent, so a snapshot ref shows
         as the selector it named. The log is data, for turning a session into a test in any
         language; nothing renders code from it. Typed text is recorded verbatim, passwords
-        included.
+        included. ``timeout`` is the RPC budget in seconds.
 
         Experimental: not covered by the compatibility promise; it may change in any release."""
         with mapped_errors():
             return _proto.event_log(
                 self.client.client_connections.Events(
-                    pb.EventsRequest(client_connection_id=self.id, after_seq=after_seq), timeout=10
+                    pb.EventsRequest(client_connection_id=self.id, after_seq=after_seq), timeout=timeout
                 )
             )
 

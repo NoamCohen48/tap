@@ -31,7 +31,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "CLI and the MCP server, and ends on `release` or after 15 idle minutes. `--session NAME` "
         "(or `TAP_AGENT_SESSION`) keeps several apart. A device is held by one session at a time, "
         "exactly as a test holds it.",
-        ["devices", "attach", "sessions", "detach", "release", "server-info", "device-info", "capabilities"],
+        ["devices", "attach", "sessions", "detach", "release", "server-info", "device-info", "capabilities", "run"],
     ),
     (
         "Reading the screen",
@@ -147,6 +147,7 @@ MCP_NAMES: dict[str, str | None] = {
     "panel": "open_panel",
     "wait": "wait_for",
     "mcp": None,
+    "run": "run_python",
     "skill": None,
 }
 
@@ -162,7 +163,7 @@ def subparsers(root: argparse.ArgumentParser) -> dict[str, argparse.ArgumentPars
 
 
 def mcp_tools() -> dict[str, Tool]:
-    server = create_server(default_session="agent")
+    server = create_server(default_session="agent", allow_run=True)
     return {tool.name: tool for tool in anyio.run(server.list_tools)}
 
 

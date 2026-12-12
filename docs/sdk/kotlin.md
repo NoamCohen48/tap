@@ -170,6 +170,29 @@ test.
 `TapDaemonProcess.start()` / `stop()` start and stop the server from code, and report whether
 the call started it ([Who starts it](../guide/server.md#who-starts-it)).
 
+### Join a tap-agent session
+
+Run `tap-agent attach emulator-5554` in the default `agent` session, then run a Kotlin program
+configured for the same daemon. Resume the held connection by name and select a device already
+attached to it. The script closes its own client when it finishes, and tap-agent can continue
+using the same device.
+
+```kotlin
+@OptIn(ExperimentalTapApi::class)
+fun main() = runBlocking {
+    TapClient.create().use { client ->
+        val connection = client.resume("agent")
+        val device = connection.attachedDevices().single { it.serial == "emulator-5554" }
+        tapScope { device.pressBack() }
+    }
+}
+```
+
+Kotlin can also open a held connection with `client.connect("agent", hold = 15.minutes)` and
+list connections with `client.connections()`. Calls naming a held connection reset its idle
+timeout. Closing the connection or detaching a device takes effect for every process that
+uses it. Calls from a Kotlin script appear in the session's Tap history.
+
 ## Timeouts and session options
 
 Timeouts are per device, not global: `Timeouts(action = 10.seconds, wait = 10.seconds,

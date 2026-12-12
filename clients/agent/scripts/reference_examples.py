@@ -26,6 +26,13 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "sessions": [("tap-agent sessions", "agent  idle 2s of 15m  emulator-5554\nci  idle 4m of 15m  85e49002")],
     "detach": [("tap-agent detach -d 85e49002", "detached 85e49002 from session 'agent'")],
     "release": [("tap-agent release", "released session 'agent' (detached emulator-5554)")],
+    "run": [
+        ("tap-agent run variables", ""),
+        ("tap-agent run -c 'print([d.serial for d in devices])'", ""),
+        ("tap-agent run --device emulator-5554 -c 'device.press_back()'",
+         "run -c on emulator-5554 (session 'run-1234-b456c789') exited 0 · 1 logged calls, 0 failed"),
+        ("tap-agent run --keep --for 90s flow.py --checkout", ""),
+    ],
     "server-info": [
         ("tap-agent server-info",
          "daemon version     0.3.0\n"
@@ -257,7 +264,7 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
          'window state com.shop.ReceiptActivity "Receipt" (com.shop)'),
     ],
     # Agent setup
-    "mcp": [("tap-agent mcp", "")],
+    "mcp": [("tap-agent mcp", ""), ("tap-agent mcp --allow-run", "")],
     "skill": [("tap-agent skill", "---\nname: tap-agent\n…")],
 }
 
@@ -291,4 +298,6 @@ NOTES: dict[str, list[str]] = {
     ],
     "deaths": ["Any step that makes a watched app crash exits with code 4 and prints the crash under its output."],
     "mcp": ["Serves MCP on stdin and stdout until the client disconnects. CLI and MCP share sessions and history."],
+    "run": ["Put runner options before the Python file or stdin marker. Use devices directly in a multi-device session, or pass --device to choose a primary.",
+            "Script output goes to stdout and stderr, and the run summary goes to stderr."],
 }

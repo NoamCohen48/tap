@@ -57,6 +57,7 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
         self.devices: FakeDevices | None = None
         # Event log per connection id, as the daemon records it (Execute and app changes).
         self.logs: dict[str, list[pb.LoggedEvent]] = {}
+        self.event_reads = 0
 
     def record(self, cid: str, serial: str, **call) -> None:
         log = self.logs.setdefault(cid, [])
@@ -72,6 +73,7 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
         )
 
     def Events(self, request, context):
+        self.event_reads += 1
         events = [e for e in self.logs.get(request.client_connection_id, []) if e.seq > request.after_seq]
         return pb.EventsResponse(events=events)
 
