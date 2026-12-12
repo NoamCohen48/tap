@@ -213,7 +213,7 @@ def create_server(
             session: Session = "",
             device: Device = "",
         ) -> CallToolResult:
-            """Execute Python on the MCP host with Tap handles for the selected device. Requires --allow-run."""
+            """Execute Python on the MCP host with Tap handles for the session's devices. Requires --allow-run."""
             try:
                 result = await anyio.to_thread.run_sync(functools.partial(
                     execute_python, agent(session), code=code, path=path, args=args or (), device=device or None,

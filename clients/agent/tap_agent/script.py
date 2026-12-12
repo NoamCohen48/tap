@@ -25,6 +25,21 @@ from .targets import format_duration
 DEFAULT_RUN_TIMEOUT = 300.0
 OUTPUT_LIMIT = 64 * 1024
 
+RUN_VARIABLES = """\
+device      Primary Device, or None when several are attached and no --device is given.
+devices     List of all Device handles attached to the session.
+app         Shortcut for device.app(package_name), or None when device is None.
+connection  TapConnection for the held session.
+client      TapClient for the daemon.
+Selector    Selector type.
+text        Match text.
+desc        Match a content description.
+res         Match a resource name.
+res_id      Match a resource ID.
+all_of      Combine selectors with AND.
+any_of      Combine selectors with OR.
+"""
+
 
 @dataclass(frozen=True)
 class RunResult:
@@ -62,10 +77,9 @@ class CallCounts:
 
 
 def _execute(
-    agent: Agent, device: Device, source: Path, filename: str, args: Sequence[str],
+    agent: Agent, connection: TapConnection, device: Device | None, source: Path, filename: str, args: Sequence[str],
     timeout: float, settle: bool, stdout: BinaryIO | None, stderr: BinaryIO | None,
 ) -> str:
-    connection = device.owner_connection
     step_id = current_step()
     assert step_id is not None
     before = connection.event_log()
@@ -78,7 +92,8 @@ def _execute(
         env.pop("TAP_TOKEN", None)
     invocation = [
         sys.executable, "-u", "-m", "tap_agent.script_child", str(source), filename,
-        connection.id, agent.session, str(connection.hold or DEFAULT_IDLE), device.attached_device_id, step_id, *args,
+        connection.id, agent.session, str(connection.hold or DEFAULT_IDLE),
+        device.attached_device_id if device is not None else "", step_id, *args,
     ]
     posix = os.name == "posix"
     process = subprocess.Popen(
@@ -122,7 +137,10 @@ def _execute(
         counts.collect(connection, step_id)
     except TapError:
         counts.missing = True
-    summary = f"run {filename} on {device.serial} (session {agent.session!r})"
+    summary = f"run {filename}"
+    if device is not None:
+        summary += f" on {device.serial}"
+    summary += f" (session {agent.session!r})"
     status = process.returncode
     if timed_out:
         summary += f" timed out after {format_duration(timeout)}"
@@ -136,7 +154,7 @@ def _execute(
     summary += f" · {counts.summary()}"
     if timed_out or renewal_error is not None or counts.indeterminate:
         summary += "\nAn in-flight device mutation may be INDETERMINATE. Inspect the device before retrying."
-    if settle:
+    if settle and device is not None:
         summary += "\n" + agent._settled_after_input(device)
     if status:
         raise AgentError(summary, status)
@@ -193,10 +211,11 @@ def run_python(
                 active = Agent(name, client=agent.client, out_dir=agent.out_dir)
                 connection = TapConnection(active.client, entry.id, name=name, hold=entry.hold) if entry else None
                 devices = connection.attached_devices() if connection is not None else []
-                if device is None and len(devices) > 1:
-                    raise AgentError("session has several attached devices; pass --device", EXIT_USAGE)
-                selected = next((item for item in devices if device is None or item.serial == device), None)
-                if selected is None:
+                if device is None:
+                    selected = devices[0] if len(devices) == 1 else None
+                else:
+                    selected = next((item for item in devices if item.serial == device), None)
+                if selected is None and (device is not None or not devices):
                     if device is None:
                         free = [item.serial for item in active.client.devices() if item.state is DeviceState.FREE]
                         if len(free) != 1:
@@ -205,9 +224,12 @@ def run_python(
                     if connection is None:
                         created = connection = active.client.connect(name, hold=DEFAULT_IDLE)
                     attached = selected = connection.attach_device(device)
+                if settle and selected is None:
+                    raise AgentError("--settle needs --device when the session has several attached devices", EXIT_USAGE)
+                assert connection is not None
                 summary = active.reporting_deaths(lambda: active._run_script(
-                    Path(path).name if path is not None else filename, selected,
-                    lambda: _execute(active, selected, source, filename, args, timeout, settle, stdout, stderr),
+                    Path(path).name if path is not None else filename, connection, selected,
+                    lambda: _execute(active, connection, selected, source, filename, args, timeout, settle, stdout, stderr),
                     settle=settle,
                 ))
         except AgentError as error:

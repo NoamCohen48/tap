@@ -174,7 +174,9 @@ passive watcher stream, and coordinate taps remain excluded.
 
 `tap-agent run` runs Python files, inline source (`-c`), or source from stdin (`-`) in a
 subprocess using tap-agent's interpreter. The bootstrap binds the client, held connection,
-selected device, and selector helpers. The parent chooses the exact attachment, renews the
+attached devices, and selector helpers. A session with multiple attached devices can run
+with no primary device. `run variables` documents the bindings without daemon access. The
+parent pins the connection and any primary attachment, renews the
 connection with incremental event-log reads while Python runs, and terminates the child
 process group at the script deadline on POSIX. It reports calls and watched app deaths before
 cleanup, and propagates the script's exit code when the script fails. The parent owns cleanup

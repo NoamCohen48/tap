@@ -56,30 +56,35 @@ MCP: `attach` with `inspect_quarantined`, then `unquarantine`. A device marked
 ## Run Python against a device
 
 ```sh
+tap-agent run variables
 tap-agent run --device emulator-5554 -c 'device.press_back()'
+tap-agent run -c 'print([d.serial for d in devices])'
 tap-agent run --for 90s --settle flow.py --checkout
 tap-agent run --keep --device emulator-5554 - <<'PY'
 device.screen.element(text("Continue")).tap()
 PY
 ```
 
-The file, inline code, or source from stdin runs in tap-agent's Python environment. Each
-script starts with `device`, `devices`, `connection`, `client`, `app` (the selected device's
+The file, inline code, or source from stdin runs in tap-agent's Python environment.
+`tap-agent run variables` lists the predefined Python names without connecting to the daemon.
+These include `device`, `devices`, `connection`, `client`, `app` (the selected device's
 `app` method), and selector helpers including `text`, `desc`, and `res_id`. Put runner options
 before the file or stdin marker. Use `-c CODE -- ARGS` to pass flag-like arguments to inline
 code. Scripts can import other modules installed in the same Python environment.
 
-`run` reuses a device already in the selected session. With no attachment to reuse, it
-attaches the specified serial or the only free device. If the session has several devices,
-pass `--device`. It detaches the device it acquired when the script finishes. With no existing
-session, it uses a temporary session and releases it at the end. With `--keep`, it leaves the
-device attached in the selected session so the next command can use it.
+`run` reuses the selected session's attachments. With one attached device, it becomes `device`
+automatically. With several, use the `devices` list directly. In that case `device` and `app`
+are `None` unless you select a primary with `--device`. With no attachment to reuse, `run`
+attaches the only free device or the serial you specify. It detaches the device it acquired
+when the script finishes. With no existing session, it uses a temporary session and releases
+it at the end. With `--keep`, it leaves the device attached in the selected session.
 
 The default time limit for Python is five minutes. Tap keeps the session alive while the script
 runs and terminates the child process group on timeout on Linux and macOS. An in-flight device
 mutation can have an indeterminate outcome. The script's stdout and stderr pass through, and a
 summary on stderr gives the exit status, logged calls, failures, and any watched app deaths.
-`--settle` adds the screen diff. A nonzero script exit code is preserved. If Python succeeds
+`--settle` adds the primary device's screen diff and requires `--device` in a multi-device
+session. A nonzero script exit code is preserved. If Python succeeds
 but a watched app died, `run` exits with code 4. The run and its Tap calls are grouped as one
 step in `history`. Other commands sharing the session can interleave with the script.
 

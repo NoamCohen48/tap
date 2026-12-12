@@ -31,7 +31,7 @@ from .core import (
     command_timeout,
 )
 from .events import KIND_NAMES as EVENT_KINDS
-from .script import DEFAULT_RUN_TIMEOUT, run_python
+from .script import DEFAULT_RUN_TIMEOUT, RUN_VARIABLES, run_python
 from .targets import SELECTOR_KEYS, UsageError, parse_duration
 
 DESCRIPTION = f"""\
@@ -439,15 +439,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", dest="as_json", action="store_true", help="JSON (tap-history/2) instead of text, on stdout; keep list: the kept ranges")
 
     p = verb("run", "run a Python file, inline code, or stdin against a device", common)
-    p.usage = "%(prog)s [options] (FILE.py | - | -c CODE) [ARGS ...]"
-    p.add_argument("-d", "--device", help="serial; select explicitly when several devices are available")
+    p.usage = "%(prog)s [options] (FILE.py | - | -c CODE) [ARGS ...]\n       %(prog)s variables"
+    p.epilog = ("Use 'tap-agent run variables' to list the Python bindings. "
+                "When several devices are attached, use devices or select a primary device with --device.")
+    p.add_argument("-d", "--device", help="serial to attach or select as the primary device")
     p.add_argument("-c", dest="code", metavar="CODE", help="inline Python")
     p.add_argument("--for", dest="duration", type=_duration, default=DEFAULT_RUN_TIMEOUT, metavar="DURATION",
                    help="time limit for Python (default 5m)")
     p.add_argument("--settle", action="store_true", help="print what changed on screen after the script")
     p.add_argument("--keep", action="store_true", help="keep the device attached to the named session")
     p.add_argument("script_args", nargs=argparse.REMAINDER, metavar="SCRIPT [ARGS ...]",
-                   help="Python file or - for stdin, followed by script arguments. With -c, use -- before flag-like arguments.")
+                   help="Python file or - for stdin, followed by script arguments. "
+                        "With -c, use -- before flag-like arguments. Use variables to list bindings.")
 
     p = verb("mcp", "run the MCP server on stdio (same sessions as the CLI)")
     p.add_argument("--allow-run", action="store_true", help="enable run_python, which executes Python on this host")
@@ -629,6 +632,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             parts = args.script_args
             if parts[:1] == ["--"]:
                 parts = parts[1:]
+            if args.code is None and parts[:1] == ["variables"]:
+                if len(parts) > 1:
+                    raise UsageError("run variables takes no script arguments")
+                print(RUN_VARIABLES, end="")
+                return EXIT_OK
             if args.code is not None:
                 path, code = None, args.code
             elif parts:

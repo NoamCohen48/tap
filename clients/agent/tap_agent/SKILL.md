@@ -24,10 +24,11 @@ tap-agent release                                   # when done: frees the devic
 
 ## Python scripts
 
-Use `tap-agent run --device SERIAL -c 'device.press_back()'` for a scripted flow. Pass a
-`.py` file and its arguments, or `-` to read Python from stdin. The script has `device`,
-`devices`, `connection`, `client`, `app`, and selector helpers such as `text` in scope.
-Tap reuses the selected session's attachment or attaches for the duration of the run.
+Use `tap-agent run -c 'device.press_back()'` for a scripted flow on one device. Pass a
+`.py` file and its arguments, or `-` to read Python from stdin. Run `tap-agent run variables`
+to list the names available inside the script. With multiple attached devices, use `devices`
+directly or pass `--device SERIAL` to bind `device` and `app` to one of them. `--settle` needs
+a primary device. Tap reuses attachments or attaches for the duration of the run.
 Use `--keep` to continue on the device afterward, `--for DURATION` to change the five-minute
 limit, and `--settle` for the screen diff. Check the exit code and summary before issuing the
 next action. `history` groups the script's calls under one step.

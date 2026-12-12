@@ -11,6 +11,7 @@ import pytest
 from mcp import Client
 from tap_e2e import _gen as pb
 
+from tap_agent import cli
 from tap_agent.mcp_server import create_server
 from tap_agent.script import run_python
 
@@ -53,9 +54,38 @@ def test_run_borrows_existing_device_and_detaches_only_its_own(fake, agent):
 
     assert run_python(agent, code="pass", device="second", keep=True, capture_output=True).exit_code == 0
     assert {d.serial for d in agent.client.resume("agent").attached_devices()} == {"first", "second"}
-    ambiguous = run_python(agent, code="pass", capture_output=True)
-    assert ambiguous.exit_code == 2
-    assert "--device" in ambiguous.summary
+    needs_primary = run_python(agent, code="raise AssertionError('must not run')", settle=True, capture_output=True)
+    assert needs_primary.exit_code == 2
+    assert "--settle needs --device" in needs_primary.summary
+
+
+def test_cli_without_primary_runs_against_all_attached_devices(fake, agent):
+    agent.attach("first")
+    agent.attach("second")
+    env = dict(os.environ, TAP_SERVER=fake.address, TAP_TOKEN=TOKEN, TAP_AGENT_DIR=str(agent.out_dir))
+    code = """\
+assert device is None and app is None
+for item in devices:
+    print(item.serial)
+    item.press_back()
+"""
+    result = subprocess.run([sys.executable, "-m", "tap_agent", "run", "-c", code],
+                            env=env, capture_output=True, text=True, timeout=10, check=True)
+    assert result.stdout.splitlines() == ["first", "second"]
+    assert "2 logged calls, 0 failed" in result.stderr
+    (step,) = json.loads(agent.history(as_json=True))["steps"]
+    assert not step.get("serial")
+    assert fake.devices.steps[-2:] == [step["id"], step["id"]]
+    assert not fake.devices.detaches and not fake.connections.disconnects
+
+
+def test_run_variables_lists_live_bindings_without_daemon(monkeypatch, capsys, agent):
+    monkeypatch.setenv("TAP_SERVER", "127.0.0.1:1")
+    assert cli.main(["run", "variables"]) == 0
+    names = [line.split()[0] for line in capsys.readouterr().out.splitlines()]
+    assert {"device", "devices", "app", "connection", "client", "text"} <= set(names)
+    result = run_python(agent, code=f"assert set({names!r}) <= globals().keys()", device="first", capture_output=True)
+    assert result.exit_code == 0, result.stderr
 
 
 def test_run_keep_places_new_attachment_in_requested_session(fake, agent):
