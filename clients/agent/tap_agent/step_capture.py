@@ -38,6 +38,7 @@ ACTIONS = frozenset({"tap", "fill", "clear", "scroll", "swipe", "fling", "pinch"
 WAITS = frozenset({"wait", "settle", "toast", "watch_first"})
 CONDITIONAL = frozenset({"key", "action", "keyboard", "screen", "condition", "clipboard", "notification", "permission", "app", "app_data"})
 EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "capture", "recording", "pull", "activity", "history"})
+INTERNAL_ACTIONS = frozenset({"_run_script"})
 
 
 def _word(value: Any) -> Any:
@@ -47,7 +48,7 @@ def _word(value: Any) -> Any:
 
 def category(name: str, parameters: dict[str, Any]) -> str | None:
     parameters = {key: _word(value) if key == "action" else value for key, value in parameters.items()}
-    if name in ACTIONS:
+    if name in ACTIONS or name in INTERNAL_ACTIONS:
         return "action"
     if name in WAITS:
         return None if name == "toast" and not parameters.get("wait") else "wait"
@@ -240,7 +241,8 @@ def _wrap(method: Callable[..., str]) -> Callable[..., str]:
         try:
             with agent._errors():
                 sensitive = bool(parameters.get("sensitive")) or (name == "clipboard")
-                saved = _value(parameters)
+                # A script step records its label, never its source, arguments, or output.
+                saved = {"script": parameters["script"]} if name == "_run_script" else _value(parameters)
                 # Never retain transient refs or raw selector strings. _element captures the
                 # package-bound SDK selectors actually used, before any mutation is sent.
                 for slot in ("target", "destination"):
@@ -248,7 +250,8 @@ def _wrap(method: Callable[..., str]) -> Callable[..., str]:
                         saved[slot] = {"selector_ref": slot}
                 if sensitive and "text" in saved:
                     saved["text"] = {"redacted": True}
-                sequence = agent.records.begin(recording, name.replace("_", "-"), saved, kind=kind, step_id=step_id)
+                action = "run" if name == "_run_script" else name.replace("_", "-")
+                sequence = agent.records.begin(recording, action, saved, kind=kind, step_id=step_id)
         except BaseException:
             lease.__exit__(None, None, None)
             raise
@@ -300,6 +303,6 @@ C = TypeVar("C", bound=type)
 
 def instrument(cls: C) -> C:
     """Wrap only declared high-level operations; helpers remain invisible to recordings."""
-    for name in ACTIONS | WAITS | CONDITIONAL:
+    for name in ACTIONS | WAITS | CONDITIONAL | INTERNAL_ACTIONS:
         setattr(cls, name, _wrap(getattr(cls, name)))
     return cls

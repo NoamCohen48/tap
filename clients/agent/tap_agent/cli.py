@@ -31,6 +31,7 @@ from .core import (
     command_timeout,
 )
 from .events import KIND_NAMES as EVENT_KINDS
+from .script import DEFAULT_RUN_TIMEOUT, run_python
 from .targets import SELECTOR_KEYS, UsageError, parse_duration
 
 DESCRIPTION = f"""\
@@ -437,7 +438,19 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=200, metavar="N", help="at most N server entries per page, 1 to 5000 (default 200); a step's calls print as its one line")
     p.add_argument("--json", dest="as_json", action="store_true", help="JSON (tap-history/2) instead of text, on stdout; keep list: the kept ranges")
 
-    verb("mcp", "run the MCP server on stdio (same sessions as the CLI)")
+    p = verb("run", "run a Python file, inline code, or stdin against a device", common)
+    p.usage = "%(prog)s [options] (FILE.py | - | -c CODE) [ARGS ...]"
+    p.add_argument("-d", "--device", help="serial; select explicitly when several devices are available")
+    p.add_argument("-c", dest="code", metavar="CODE", help="inline Python")
+    p.add_argument("--for", dest="duration", type=_duration, default=DEFAULT_RUN_TIMEOUT, metavar="DURATION",
+                   help="time limit for Python (default 5m)")
+    p.add_argument("--settle", action="store_true", help="print what changed on screen after the script")
+    p.add_argument("--keep", action="store_true", help="keep the device attached to the named session")
+    p.add_argument("script_args", nargs=argparse.REMAINDER, metavar="SCRIPT [ARGS ...]",
+                   help="Python file or - for stdin, followed by script arguments. With -c, use -- before flag-like arguments.")
+
+    p = verb("mcp", "run the MCP server on stdio (same sessions as the CLI)")
+    p.add_argument("--allow-run", action="store_true", help="enable run_python, which executes Python on this host")
     verb("skill", "print the agent skill (SKILL.md)")
     return root
 
@@ -605,13 +618,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.verb == "mcp":
         from .mcp_server import serve
 
-        serve()
+        serve(allow_run=args.allow_run)
         return EXIT_OK
     if args.verb == "skill":
         print(skill_text(), end="")
         return EXIT_OK
     agent = Agent(args.session)
     try:
+        if args.verb == "run":
+            parts = args.script_args
+            if parts[:1] == ["--"]:
+                parts = parts[1:]
+            if args.code is not None:
+                path, code = None, args.code
+            elif parts:
+                path, *parts = parts
+                code = None
+            else:
+                raise UsageError("run needs a Python file, -c CODE, or - for stdin")
+            stdin_source = path == "-"
+            if stdin_source:
+                path, code = None, sys.stdin.buffer.read()
+            result = run_python(
+                agent, code=code, path=path, args=parts, device=args.device, timeout=args.duration,
+                settle=args.settle, keep=args.keep, stdin_source=stdin_source,
+            )
+            print(result.summary, file=sys.stderr)
+            return result.exit_code
         if args.verb == "key" and args.list_keys:
             # A table, not a step: no server, device or death report, so it works without `tap start`.
             print(run(args, agent))

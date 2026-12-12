@@ -16,6 +16,7 @@ import anyio  # pyright: ignore[reportMissingImports]
 from mcp.server.mcpserver import MCPServer  # pyright: ignore[reportMissingImports]
 from mcp_types import (  # pyright: ignore[reportMissingImports]
     CallToolResult,
+    ContentBlock,
     ImageContent,
     TextContent,
     ToolAnnotations,
@@ -23,6 +24,7 @@ from mcp_types import (  # pyright: ignore[reportMissingImports]
 from pydantic import Field, StrictInt
 
 from . import render
+from .script import DEFAULT_RUN_TIMEOUT, run_python as execute_python
 from .core import (
     APP_SETTLES,
     CONDITIONS,
@@ -155,7 +157,9 @@ def _error(error: AgentError) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
 
 
-def create_server(agent_for: Callable[[str], Agent] | None = None, default_session: str | None = None) -> MCPServer:
+def create_server(
+    agent_for: Callable[[str], Agent] | None = None, default_session: str | None = None, *, allow_run: bool = False,
+) -> MCPServer:
     """The MCP server. ``agent_for(session)`` builds the agent for a session name (tests pass
     one over a fake daemon); agents are kept per session for the server's lifetime."""
     agents: dict[str, Agent] = {}
@@ -196,6 +200,34 @@ def create_server(agent_for: Callable[[str], Agent] | None = None, default_sessi
             return _error(error)
 
     mcp: MCPServer = MCPServer("tap", instructions=INSTRUCTIONS)
+
+    if allow_run:
+        @mcp.tool(name="run_python", annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False))
+        async def run_python(
+            code: Annotated[str | None, Field(description="Inline Python. Supply exactly one of code or path.")] = None,
+            path: Annotated[str | None, Field(description="Path to a .py file on the MCP host.")] = None,
+            args: Annotated[list[str] | None, Field(description="Arguments passed to the script.")] = None,
+            duration_seconds: Annotated[float, Field(gt=0, description="Time limit for Python, in seconds.")] = DEFAULT_RUN_TIMEOUT,
+            settle: Annotated[bool, Field(description="Include the screen diff after the script.")] = False,
+            keep: Annotated[bool, Field(description="Keep the device attached to the named session.")] = False,
+            session: Session = "",
+            device: Device = "",
+        ) -> CallToolResult:
+            """Execute Python on the MCP host with Tap handles for the selected device. Requires --allow-run."""
+            try:
+                result = await anyio.to_thread.run_sync(functools.partial(
+                    execute_python, agent(session), code=code, path=path, args=args or (), device=device or None,
+                    timeout=duration_seconds, settle=settle, keep=keep, capture_output=True,
+                ))
+            except AgentError as error:
+                return _error(error)
+            content: list[ContentBlock] = [TextContent(type="text", text=result.summary)]
+            for name, output in (("stdout", result.stdout), ("stderr", result.stderr)):
+                if output:
+                    content.append(TextContent(type="text", text=f"{name}\n{output}"))
+            return CallToolResult(content=content, is_error=bool(result.exit_code), structured_content={
+                "exit_code": result.exit_code, "stdout": result.stdout, "stderr": result.stderr, "summary": result.summary,
+            })
 
     @mcp.tool(name="devices", annotations=READ_ONLY)
     async def devices(as_json: AsJson = False) -> CallToolResult:
@@ -1065,5 +1097,5 @@ def create_server(agent_for: Callable[[str], Agent] | None = None, default_sessi
     return mcp
 
 
-def serve(default_session: str | None = None) -> None:
-    create_server(default_session=default_session).run("stdio")
+def serve(default_session: str | None = None, *, allow_run: bool = False) -> None:
+    create_server(default_session=default_session, allow_run=allow_run).run("stdio")

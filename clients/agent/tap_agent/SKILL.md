@@ -22,6 +22,20 @@ tap-agent wait text=Welcome
 tap-agent release                                   # when done: frees the device
 ```
 
+## Python scripts
+
+Use `tap-agent run --device SERIAL -c 'device.press_back()'` for a scripted flow. Pass a
+`.py` file and its arguments, or `-` to read Python from stdin. The script has `device`,
+`devices`, `connection`, `client`, `app`, and selector helpers such as `text` in scope.
+Tap reuses the selected session's attachment or attaches for the duration of the run.
+Use `--keep` to continue on the device afterward, `--for DURATION` to change the five-minute
+limit, and `--settle` for the screen diff. Check the exit code and summary before issuing the
+next action. `history` groups the script's calls under one step.
+
+MCP provides `run_python` when the server was started with `--allow-run`. To run a program
+in another language, use `tap-agent attach SERIAL` and resume the held connection by name
+from that SDK, for example `client.resume("agent")` in Kotlin.
+
 ## Discovering support
 
 `tap-agent capabilities` explains SDK operation support on the attached device; `--json` gives

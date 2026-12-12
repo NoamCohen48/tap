@@ -300,6 +300,19 @@ class Agent:
         with self._errors():
             return step()
 
+    def _run_script(self, script: str, device: Device, execute: Callable[[], str], *, settle: bool) -> str:
+        """Record subprocess activity on the selected attachment as one action."""
+        def run() -> str:
+            if CURRENT.get() is None:
+                raise AgentError("the session ended before the script started")
+            self._selected_device(device)
+            if settle:
+                device.screen_snapshot()
+            with sending(compound=True):
+                return execute()
+
+        return self._run(run)
+
     # --- app deaths -----------------------------------------------------------------------------
 
     def reporting_deaths(self, step: Callable[[], str], *, expect: bool = False, expect_timeout: float | None = None) -> str:
