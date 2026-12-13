@@ -37,6 +37,7 @@ class DeviceRecordingTest {
     private class Source : VideoSource {
         val packets = Channel<VideoSample>(64)
         val started = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
 
         override fun interrupt() {
             packets.close()
@@ -44,7 +45,11 @@ class DeviceRecordingTest {
 
         override suspend fun run(receive: suspend (VideoSample) -> Unit) {
             started.complete(Unit)
-            for (packet in packets) receive(packet)
+            try {
+                for (packet in packets) receive(packet)
+            } finally {
+                stopped.complete(Unit)
+            }
         }
 
         suspend fun send(packet: VideoPacket) = packets.send(VideoSample(packet, MediaClock.nowNs(), 0, MediaClock.id))
@@ -227,6 +232,62 @@ class DeviceRecordingTest {
             recording.close()
             hub.stop()
             hub.awaitStop(5000)
+        }
+
+    @Test fun `the duration limit releases a static video stream before stop`() =
+        runBlocking {
+            val source = Source()
+            val hub = SharedVideo { _, _ -> source }
+            val recording = recording(hub)
+            try {
+                val start = async { recording.start(video = true, audioSource = null, maxSeconds = 1) }
+                withTimeout(5_000) { source.started.await() }
+                source.begin()
+                source.stream(0, 1)
+                start.await()
+                withTimeout(5_000) { source.stopped.await() }
+                recording.finish { file, _ -> assertEquals(1, samples(file)) }
+            } finally {
+                recording.close()
+                hub.stop()
+                hub.awaitStop(5_000)
+            }
+        }
+
+    @Test fun `cancelling a start before the first frame cleans up the recording`() =
+        runBlocking {
+            val source = Source()
+            val hub = SharedVideo { _, _ -> source }
+            val recording = recording(hub)
+            try {
+                val start = async { recording.start(video = true, audioSource = null, maxSeconds = 0) }
+                withTimeout(5_000) { source.started.await() }
+                start.cancelAndJoin()
+                assertEquals(0L, Files.list(temp.resolve("recordings")).use { it.count() })
+            } finally {
+                recording.close()
+                hub.stop()
+                hub.awaitStop(5_000)
+            }
+        }
+
+    @Test fun `capability discovery checks the configured server without a scrcpy executable`() =
+        runBlocking {
+            val server = temp.resolve("scrcpy-server.jar")
+            val recording = DeviceRecording(
+                "serial",
+                temp,
+                ScrcpyRecorder("serial", temp, temp.resolve("missing-scrcpy").toString()),
+                null,
+                scrcpyServer = server,
+            )
+            try {
+                assertEquals(false, recording.captureAvailable())
+                Files.createFile(server)
+                assertEquals(true, recording.captureAvailable())
+            } finally {
+                recording.close()
+            }
         }
 
     @Test fun `a second recording on the same device is refused and another size gets its own encoder`() =

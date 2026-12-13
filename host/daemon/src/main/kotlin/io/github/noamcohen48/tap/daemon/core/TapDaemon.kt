@@ -1128,6 +1128,7 @@ class TapDaemon internal constructor(
                                             { settings: AudioSettings -> ScrcpyAudioSource(config.adb, serial, server, settings) }
                                         },
                                         config.log,
+                                        scrcpyServer = config.scrcpyServer,
                                     ),
                                     attachedAt,
                                     AppDeaths(config.adb, serial, attachedAt, config.log),

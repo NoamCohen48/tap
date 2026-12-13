@@ -304,7 +304,7 @@ class DeviceService(
                     apiLevel = client.driverContract.androidApiLevel.takeIf { it > 0 },
                     serial = attached.deviceSession.serial,
                     negotiatedCapabilities = client.enabledCapabilities,
-                    scrcpyAvailable = attached.recording.executableAvailable(),
+                    scrcpyAvailable = attached.recording.captureAvailable(),
                 )
             GetDeviceCapabilitiesResponse.newBuilder().addAllCapabilities(DeviceCapabilities.discover(facts)).build()
         }

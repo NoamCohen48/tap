@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -60,6 +61,7 @@ class DeviceRecording internal constructor(
     private val audio: ((AudioSettings) -> AudioStreamSource)? = null,
     private val log: (String) -> Unit = {},
     private val firstFrameMs: Long = RECORDING_FIRST_FRAME_MS,
+    private val scrcpyServer: Path? = null,
 ) {
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -68,8 +70,9 @@ class DeviceRecording internal constructor(
     private var draining: HostRecording? = null
     private var closed = false
 
-    /** Whether the scrcpy executable (used without a configured scrcpy server) is there. */
-    suspend fun executableAvailable(): Boolean? = recorder.executableAvailable()
+    /** Checks the configured capture backend without starting anything on the device. */
+    suspend fun captureAvailable(): Boolean? =
+        scrcpyServer?.let { withContext(Dispatchers.IO) { Files.isRegularFile(it) } } ?: recorder.executableAvailable()
 
     /**
      * Starts one recording. A host recording returns once its first video frame is in the file
@@ -103,8 +106,10 @@ class DeviceRecording internal constructor(
                 draining?.let { previous -> withContext(NonCancellable) { previous.awaitStopped() } }
                 draining = null
                 val directory =
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        Files.createTempDirectory(Files.createDirectories(stateDir.resolve("recordings")), "tap-recording-")
+                    withContext(NonCancellable) {
+                        withContext(Dispatchers.IO) {
+                            Files.createTempDirectory(Files.createDirectories(stateDir.resolve("recordings")), "tap-recording-")
+                        }
                     }
                 HostRecording(
                     serial,
@@ -119,16 +124,21 @@ class DeviceRecording internal constructor(
         val failure: Throwable? =
             try {
                 recording.awaitStart(firstFrameMs)
+                currentCoroutineContext().ensureActive()
                 null
             } catch (error: Throwable) {
                 error
             }
         if (failure != null) {
-            mutex.withLock {
-                if (host === recording) host = null
-                draining = recording
+            withContext(NonCancellable) {
+                val owned = mutex.withLock {
+                    if (host !== recording) return@withLock false
+                    host = null
+                    draining = recording
+                    true
+                }
+                if (owned) recording.discard()
             }
-            withContext(NonCancellable) { recording.discard() }
             if (failure is CancellationException) throw failure
             throw failure as? RecordingException ?: RecordingException("Cannot start recording on $serial: ${failure.message}", failure)
         }
@@ -250,6 +260,13 @@ internal class HostRecording(
 
     private val videoJob: Job? = video?.let { (hub, settings) -> scope.launch { collectVideo(hub, settings) } }
     private val audioJob: Job? = audio?.let { factory -> scope.launch { collectAudio(factory) } }
+
+    private val deadlineJob = limitUs?.let { limit ->
+        scope.launch {
+            delay(limit / 1_000)
+            requestStop()
+        }
+    }
 
     /** Returns once video has its first frame and audio its configuration (so the file has its header). */
     suspend fun awaitStart(timeoutMs: Long) {
@@ -422,12 +439,18 @@ internal class HostRecording(
     }
 
     /** Stops taking samples now and asks both streams to end, without waiting for their cleanup. */
-    private suspend fun stopStreams() {
+    private fun requestStop() {
         stopping = true
         synchronized(lock) { accepting = false }
         audioSource?.interrupt()
         audioJob?.cancel()
-        videoJob?.cancelAndJoin() // leaving the shared stream is local and quick
+        videoJob?.cancel()
+    }
+
+    private suspend fun stopStreams() {
+        deadlineJob?.cancel()
+        requestStop()
+        videoJob?.join()
     }
 
     /** Waits until the audio server has been stopped and cleaned up on the device. */
