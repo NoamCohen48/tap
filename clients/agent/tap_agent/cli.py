@@ -321,6 +321,15 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("value", nargs="?", help="animations/dark-mode/airplane-mode/wifi/mobile-data/stay-awake/ime-with-hard-keyboard/high-contrast-text/color-inversion/bold-text: on|off; font-scale: 0.5..2.0; density: dpi or reset; locale: comma-separated BCP-47 tags, e.g. fr-FR,en (omit to print)")
     p.add_argument("--json", dest="as_json", action="store_true", help="read: an object keyed by name (switches as booleans)")
 
+    p = verb("wifi", "experimental: scan or list Wi-Fi networks, or switch on USB devices and local emulators", on_device)
+    p.add_argument("action", choices=("scan", "list", "connect"))
+    p.add_argument("ssid", nargs="?", help="connect: exact Wi-Fi network name")
+    p.add_argument("--saved", action="store_true", help="list: show saved networks instead of the latest nearby scan results")
+    p.add_argument("--wait", action="store_true", help="scan: wait for fresh results and print them")
+    p.add_argument("--security", choices=("open", "owe", "wpa2", "wpa3"), help="join with this security type (omit to select a saved network in Settings)")
+    p.add_argument("--password-stdin", action="store_true", help="read one password line from stdin, required with wpa2 or wpa3")
+    p.add_argument("--timeout", type=_command_duration, help="time to wait for scan results with --wait or verify a connection (default 30s)")
+
     p = verb("permission", "list the permission dialog's buttons, or press one", on_device, settle)
     p.add_argument("choice", choices=PERMISSION_CHOICES, nargs="?", help="the button to press (omit to list them)")
     p.add_argument("--timeout", type=_command_duration, default=10.0, help="dialog wait/action budget, at most 120s (default 10s)")
@@ -578,6 +587,27 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.rotate(args.how, device, settle=settle)
     if v == "condition":
         return agent.condition(args.name, args.value, device, as_json=args.as_json)
+    if v == "wifi":
+        if args.action != "connect" and (args.ssid is not None or args.security is not None or args.password_stdin):
+            raise UsageError("SSID, --security and --password-stdin apply to wifi connect")
+        if args.saved and args.action != "list":
+            raise UsageError("--saved applies to wifi list")
+        if args.wait and args.action != "scan":
+            raise UsageError("--wait applies to wifi scan")
+        if args.timeout is not None and args.action != "connect" and not args.wait:
+            raise UsageError("--timeout requires wifi connect or wifi scan --wait")
+        timeout = 30.0 if args.timeout is None else args.timeout
+        if args.action == "scan":
+            return agent.scan_wifi(device, wait_timeout=timeout if args.wait else None)
+        if args.action == "list":
+            return agent.wifi_networks(device, saved=args.saved)
+        if args.ssid is None:
+            raise UsageError("wifi connect requires an SSID")
+        secured = args.security in ("wpa2", "wpa3")
+        if secured != args.password_stdin:
+            raise UsageError("--password-stdin is required for wpa2 or wpa3 and applies only to those security types")
+        password = sys.stdin.readline().removesuffix("\n") if secured else None
+        return agent.connect_wifi(args.ssid, device, security=args.security, password=password, timeout=timeout)
     if v == "screen":
         return agent.screen(args.action, device, settle=settle, as_json=args.as_json)
     if v == "permission":

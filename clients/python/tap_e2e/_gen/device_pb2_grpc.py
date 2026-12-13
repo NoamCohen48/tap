@@ -141,6 +141,21 @@ class DeviceServiceStub:
                 request_serializer=device__pb2.SetNetworkRequest.SerializeToString,
                 response_deserializer=device__pb2.SetNetworkResponse.FromString,
                 _registered_method=True)
+        self.ListWifiNetworks = channel.unary_unary(
+                '/tap.v1.DeviceService/ListWifiNetworks',
+                request_serializer=device__pb2.ListWifiNetworksRequest.SerializeToString,
+                response_deserializer=device__pb2.ListWifiNetworksResponse.FromString,
+                _registered_method=True)
+        self.ScanWifi = channel.unary_unary(
+                '/tap.v1.DeviceService/ScanWifi',
+                request_serializer=device__pb2.ScanWifiRequest.SerializeToString,
+                response_deserializer=device__pb2.ScanWifiResponse.FromString,
+                _registered_method=True)
+        self.ConnectWifi = channel.unary_unary(
+                '/tap.v1.DeviceService/ConnectWifi',
+                request_serializer=device__pb2.ConnectWifiRequest.SerializeToString,
+                response_deserializer=device__pb2.ConnectWifiResponse.FromString,
+                _registered_method=True)
         self.SetSystemLocales = channel.unary_unary(
                 '/tap.v1.DeviceService/SetSystemLocales',
                 request_serializer=device__pb2.SetSystemLocalesRequest.SerializeToString,
@@ -361,6 +376,26 @@ class DeviceServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListWifiNetworks(self, request, context):
+        """Android 11+. Tables are the attached device's Android Wi-Fi shell output.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ScanWifi(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ConnectWifi(self, request, context):
+        """USB ADB or a local emulator. A saved network is selected in Settings when security is absent.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def SetSystemLocales(self, request, context):
         """The device-wide locale list (Settings › Languages), 1 to 16 BCP-47 tags in preference order
         (INVALID_ARGUMENT otherwise). Android has no shell command for it: the driver app applies it
@@ -567,6 +602,21 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     servicer.SetNetwork,
                     request_deserializer=device__pb2.SetNetworkRequest.FromString,
                     response_serializer=device__pb2.SetNetworkResponse.SerializeToString,
+            ),
+            'ListWifiNetworks': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListWifiNetworks,
+                    request_deserializer=device__pb2.ListWifiNetworksRequest.FromString,
+                    response_serializer=device__pb2.ListWifiNetworksResponse.SerializeToString,
+            ),
+            'ScanWifi': grpc.unary_unary_rpc_method_handler(
+                    servicer.ScanWifi,
+                    request_deserializer=device__pb2.ScanWifiRequest.FromString,
+                    response_serializer=device__pb2.ScanWifiResponse.SerializeToString,
+            ),
+            'ConnectWifi': grpc.unary_unary_rpc_method_handler(
+                    servicer.ConnectWifi,
+                    request_deserializer=device__pb2.ConnectWifiRequest.FromString,
+                    response_serializer=device__pb2.ConnectWifiResponse.SerializeToString,
             ),
             'SetSystemLocales': grpc.unary_unary_rpc_method_handler(
                     servicer.SetSystemLocales,
@@ -1186,6 +1236,87 @@ class DeviceService:
             '/tap.v1.DeviceService/SetNetwork',
             device__pb2.SetNetworkRequest.SerializeToString,
             device__pb2.SetNetworkResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListWifiNetworks(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/ListWifiNetworks',
+            device__pb2.ListWifiNetworksRequest.SerializeToString,
+            device__pb2.ListWifiNetworksResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ScanWifi(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/ScanWifi',
+            device__pb2.ScanWifiRequest.SerializeToString,
+            device__pb2.ScanWifiResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ConnectWifi(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/ConnectWifi',
+            device__pb2.ConnectWifiRequest.SerializeToString,
+            device__pb2.ConnectWifiResponse.FromString,
             options,
             channel_credentials,
             insecure,

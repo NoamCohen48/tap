@@ -39,6 +39,31 @@ in one device command; `snapshots()` includes checkbox and other element state. 
 [Reading a collection](../guide/elements.md#reading-a-collection-python) for examples, scope,
 ordering, limits and consistency guarantees.
 
+## Wi-Fi networks
+
+On Android 11+, the Python SDK can query and scan for Wi-Fi networks on an attached device.
+The Tap daemon uses its configured ADB connection for each operation.
+
+```python
+print(device.list_wifi_networks())            # Android's latest nearby scan results
+print(device.list_wifi_networks(saved=True))  # saved networks, including those out of range
+device.scan_wifi()                            # request a scan and return immediately
+print(device.scan_wifi(wait=True, timeout=15))  # wait for fresh results from a scan request
+```
+
+To switch networks, attach an unlocked device over USB ADB or a local emulator on the Tap daemon host:
+
+```python
+device.connect_wifi("Lab Wi-Fi")  # select a saved network visible in Android Settings
+device.connect_wifi("Guest Wi-Fi", security="open")
+```
+
+For WPA2 or WPA3 Personal, pass `security="wpa2"` or `security="wpa3"` and a `password`
+from your secret source. `connect_wifi` waits up to `timeout` seconds to verify the SSID
+after requesting the connection. Android keeps the saved profiles after detach. If Tap
+enabled Wi-Fi for the connection, detach restores the original Wi-Fi switch state. Catch
+`tap_e2e.WifiError` for Wi-Fi command failures and unverified results.
+
 ## Fixtures and marker
 
 | Fixture | What it is |

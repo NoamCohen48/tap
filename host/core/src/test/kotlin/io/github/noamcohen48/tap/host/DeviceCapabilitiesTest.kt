@@ -107,6 +107,20 @@ class DeviceCapabilitiesTest {
         assertEquals(CAPABILITY_STATUS_SUPPORTED, report().getValue(CAPABILITY_NETWORK_DISABLE_WIFI).status)
     }
 
+    @Test fun `wifi discovery allows switching over USB and on local emulators`() {
+        for (serial in listOf("192.0.2.1:5555", "adb-phone._adb-tls-connect._tcp")) {
+            val entries = report(facts(api = 30, serial = serial))
+            assertEquals(CAPABILITY_STATUS_SUPPORTED, entries.getValue(CAPABILITY_LIST_WIFI_NETWORKS).status)
+            assertEquals(CAPABILITY_STATUS_SUPPORTED, entries.getValue(CAPABILITY_SCAN_WIFI).status)
+            assertEquals(CAPABILITY_STATUS_UNSUPPORTED, entries.getValue(CAPABILITY_CONNECT_WIFI).status)
+            assertTrue(CAPABILITY_REASON_NETWORK_ADB in entries.getValue(CAPABILITY_CONNECT_WIFI).reasonsList)
+        }
+        for (serial in listOf("usb-device", "emulator-5554")) {
+            assertEquals(CAPABILITY_STATUS_SUPPORTED, report(facts(api = 30, serial = serial)).getValue(CAPABILITY_CONNECT_WIFI).status)
+        }
+        assertEquals(CAPABILITY_STATUS_UNSUPPORTED, report(facts(api = 29, serial = "usb-device")).getValue(CAPABILITY_SCAN_WIFI).status)
+    }
+
     @Test fun `unnegotiated screenshot and hierarchy are not advertised`() {
         val entries = report(facts().copy(negotiatedCapabilities = emptySet()))
         for (id in listOf(CAPABILITY_SCREENSHOT, CAPABILITY_SCREEN_SNAPSHOT, CAPABILITY_DUMP_HIERARCHY, CAPABILITY_PRESS_KEY)) {

@@ -20,6 +20,19 @@ class FakeAdb(
     /** Stateful override consulted before [replies]; lets a test change answers over time. */
     var responder: ((serial: String, command: String) -> Adb.Result?)? = null
 
+    /** Answers a Wi-Fi shell join: true when Android accepted the command, false when it refused shell access. */
+    var wifiJoin: ((serial: String, ssid: String, security: String, password: String?) -> Boolean)? = null
+
+    internal override suspend fun requestWifiConnection(
+        serial: String,
+        ssid: String,
+        security: String,
+        password: String?,
+    ): Boolean {
+        synchronized(recorded) { recorded += "$serial: wifi connect-network $ssid $security" }
+        return wifiJoin?.invoke(serial, ssid, security, password) ?: error("unexpected Wi-Fi join on $serial")
+    }
+
     internal override suspend fun readRotationSettings(
         serial: String,
         keys: List<String>,

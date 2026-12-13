@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Executors
@@ -315,6 +316,7 @@ open class Adb internal constructor(
     private suspend fun runAdbProcess(
         command: List<String>,
         timeoutMs: Long,
+        input: ByteArray? = null,
         timeoutMessage: () -> String,
     ): Pair<Int, String> {
         val attemptSerial = serialOf(command)
@@ -336,7 +338,11 @@ open class Adb internal constructor(
                 Thread(task, "adb-output-drain").apply { isDaemon = true }
             }
         val drainScope = CoroutineScope(SupervisorJob() + drainExecutor.asCoroutineDispatcher())
-        val drain = drainScope.async { process.inputStream.bufferedReader().use { it.readText() } }
+        val drain =
+            drainScope.async {
+                if (input != null) process.outputStream.use { it.write(input) }
+                process.inputStream.bufferedReader().use { it.readText() }
+            }
         try {
             var primary: Throwable? = null
             var outcome: Pair<Int, String>? = null
@@ -1723,6 +1729,50 @@ open class Adb internal constructor(
             shellQuote(packageName),
         ).lineSequence().map(String::trim).lastOrNull { it.startsWith("$packageName/") }
 
+    internal suspend fun wifiNetworks(serial: String, saved: Boolean, timeoutMs: Long): String =
+        exec(serial, "shell", "cmd", "wifi", if (saved) "list-networks" else "list-scan-results", timeoutMs = timeoutMs)
+
+    internal suspend fun wifiStatus(serial: String, timeoutMs: Long): String =
+        exec(serial, "shell", "cmd", "wifi", "status", timeoutMs = timeoutMs)
+
+    internal suspend fun startWifiScan(serial: String) {
+        exec(serial, "shell", "cmd", "wifi", "start-scan", timeoutMs = 10_000)
+    }
+
+    /** Starts the resolved Wi-Fi settings activity and returns its package for selector scoping. */
+    internal suspend fun openWifiSettings(serial: String): String {
+        val action = "android.settings.WIFI_SETTINGS"
+        val component =
+            exec(serial, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", action, timeoutMs = 10_000)
+                .lineSequence().map(String::trim).lastOrNull { '/' in it }
+                ?: throw DeviceSettingException(serial, "Android did not resolve a Wi-Fi settings activity")
+        val output = exec(serial, "shell", "am", "start", "-a", action, "-n", shellQuote(component), timeoutMs = 10_000)
+        if (AmStartOutput.failure(output) != null) throw DeviceSettingException(serial, "Android did not open Wi-Fi settings")
+        return component.substringBefore('/')
+    }
+
+    /** Returns false if Android explicitly refuses shell access. A passphrase is sent on stdin. */
+    internal open suspend fun requestWifiConnection(serial: String, ssid: String, security: String, password: String?): Boolean {
+        val arguments = listOfNotNull("cmd", "wifi", "connect-network", ssid, security, password)
+        val input = (arguments.joinToString(" ", transform = ::shellQuote) + "\n").encodeToByteArray()
+        val command = listOf(executable, "-s", serial, "shell", "-T", "sh -s")
+        val (exitCode, output) =
+            try {
+                runAdbProcess(command, 10_000, input) { "ADB timed out requesting Wi-Fi on $serial" }
+            } catch (_: AdbTimeoutException) {
+                throw WifiConnectionIndeterminateException(serial)
+            } catch (_: IOException) {
+                throw WifiConnectionIndeterminateException(serial)
+            }
+        val lines = output.lineSequence().map(String::trim)
+        if (lines.any { it == "Unknown command: connect-network" || WIFI_SHELL_DENIED.matches(it) }) return false
+        if (lines.any { it == "Connection failed" }) {
+            throw DeviceSettingException(serial, "Android declined the Wi-Fi connection request")
+        }
+        if (exitCode != 0) throw WifiConnectionIndeterminateException(serial)
+        return true
+    }
+
     // ---- microphone injection ---------------------------------------------------------------
 
     internal suspend fun installedDriverBaseApk(serial: String): String {
@@ -2059,6 +2109,7 @@ private fun extraArguments(extra: IntentExtra): List<String> {
 }
 
 private val SHELL_SAFE = Regex("[A-Za-z0-9_@%+=:,./-]+")
+private val WIFI_SHELL_DENIED = Regex("""java\.lang\.SecurityException: Uid \d+ does not have access to connect-network wifi command(?: \(or such command doesn't exist\))?""")
 
 /**
  * Quotes one argument for the device shell that `adb shell` hands its joined command line to

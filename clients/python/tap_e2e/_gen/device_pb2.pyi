@@ -536,6 +536,58 @@ class SetNetworkResponse(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
+class ListWifiNetworksRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "saved")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    SAVED_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    saved: bool
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., saved: _Optional[bool] = ...) -> None: ...
+
+class ListWifiNetworksResponse(_message.Message):
+    __slots__ = ("networks",)
+    NETWORKS_FIELD_NUMBER: _ClassVar[int]
+    networks: str
+    def __init__(self, networks: _Optional[str] = ...) -> None: ...
+
+class ScanWifiRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "wait_timeout_ms")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    WAIT_TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    wait_timeout_ms: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., wait_timeout_ms: _Optional[int] = ...) -> None: ...
+
+class ScanWifiResponse(_message.Message):
+    __slots__ = ("networks",)
+    NETWORKS_FIELD_NUMBER: _ClassVar[int]
+    networks: str
+    def __init__(self, networks: _Optional[str] = ...) -> None: ...
+
+class ConnectWifiRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "ssid", "security", "password", "verification_timeout_ms")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    SSID_FIELD_NUMBER: _ClassVar[int]
+    SECURITY_FIELD_NUMBER: _ClassVar[int]
+    PASSWORD_FIELD_NUMBER: _ClassVar[int]
+    VERIFICATION_TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    ssid: str
+    security: str
+    password: str
+    verification_timeout_ms: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., ssid: _Optional[str] = ..., security: _Optional[str] = ..., password: _Optional[str] = ..., verification_timeout_ms: _Optional[int] = ...) -> None: ...
+
+class ConnectWifiResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
 class SetSystemLocalesRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "locales")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]

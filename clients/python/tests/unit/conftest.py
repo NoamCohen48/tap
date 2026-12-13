@@ -201,6 +201,8 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.death_requests: list[pb.ListAppDeathsRequest] = []
         self.acknowledged: list[int] = []
         self.conditions: list = []
+        self.wifi_requests: list = []
+        self.wifi_failure: tuple | None = None
         self.foreground: tuple[str, str] | None = None
         # Device files by path; the headers and chunk sizes the uploads carried.
         self.files: dict[str, bytes] = {}
@@ -429,6 +431,24 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self._own("set_network", request, context)
         self.conditions.append(request)
         return pb.SetNetworkResponse()
+
+    def _wifi(self, operation, request, context):
+        self._own(operation, request, context)
+        self.wifi_requests.append(request)
+        if self.wifi_failure is not None:
+            fail(context, *self.wifi_failure)
+
+    def ListWifiNetworks(self, request, context):
+        self._wifi("list_wifi_networks", request, context)
+        return pb.ListWifiNetworksResponse(networks="Lab Wi-Fi (saved)" if request.saved else "Lab Wi-Fi (nearby)")
+
+    def ScanWifi(self, request, context):
+        self._wifi("scan_wifi", request, context)
+        return pb.ScanWifiResponse(networks="Lab Wi-Fi (fresh)" if request.HasField("wait_timeout_ms") else None)
+
+    def ConnectWifi(self, request, context):
+        self._wifi("connect_wifi", request, context)
+        return pb.ConnectWifiResponse()
 
     def SetSystemLocales(self, request, context):
         self._own("set_system_locales", request, context)

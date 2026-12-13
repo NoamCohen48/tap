@@ -117,3 +117,8 @@ class DeviceSettingException(
     val serial: String,
     message: String,
 ) : TapHostException(message)
+
+/** The connection request may have reached Android before ADB returned a terminal result. */
+class WifiConnectionIndeterminateException(
+    val serial: String,
+) : TapHostException("Wi-Fi connection outcome is unknown on $serial after the ADB request failed; check the connected network before retrying")

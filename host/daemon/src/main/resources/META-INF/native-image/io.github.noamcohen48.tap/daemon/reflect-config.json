@@ -102,6 +102,14 @@
     "name": "com.sun.jndi.dns.DnsContextFactory"
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.ConnectWifiRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.ConnectWifiResponse",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader",
     "allDeclaredFields": true
   },
@@ -158,6 +166,14 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.ListWifiNetworksRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.ListWifiNetworksResponse",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.LogAction",
     "allDeclaredFields": true
   },
@@ -191,6 +207,14 @@
   },
   {
     "name": "io.github.noamcohen48.tap.api.v1.RedactLogResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.ScanWifiRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.ScanWifiResponse",
     "allDeclaredFields": true
   },
   {

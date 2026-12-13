@@ -54,6 +54,33 @@ tap-agent release
 - `tap-agent mcp` serves the same steps as MCP tools over stdio, e.g. for Claude Code:
   `claude mcp add tap -- tap-agent mcp`.
 
+## Experimental Wi-Fi commands
+
+The [Python SDK](../../docs/sdk/python.md#wi-fi-networks) also exposes these actions on `Device`.
+
+On an attached Android 11+ device, `tap-agent wifi list` shows Android's latest
+nearby scan results. Results may be cached, and one SSID can appear multiple times if several
+access points broadcast it. Use `tap-agent wifi list --saved` to see saved profiles, including
+networks that are out of range.
+
+Run `tap-agent wifi scan` to ask Android for a fresh scan and return immediately. Use
+`tap-agent wifi scan --wait` to print access points observed after the request. The wait defaults
+to 30 seconds and accepts `--timeout`, for example `--timeout 15s`. It exits with an error if no
+fresh access points appear, including when Android defers a scan or no access points are in range.
+
+Attach an unlocked Android 11+ device over USB ADB or use a local Android emulator on the Tap
+daemon host. To select an already-saved network by its exact SSID, run `tap-agent wifi connect "Lab Wi-Fi"`.
+The network needs to be visible in the Android Wi-Fi settings list. This command opens Settings
+and leaves it in the foreground.
+
+To join an open network, use `tap-agent wifi connect "Guest Wi-Fi" --security open`. For WPA2 or
+WPA3 Personal, use `tap-agent wifi connect "Lab Wi-Fi" --security wpa2 --password-stdin` and supply
+one line through stdin from your secret source. Joining can save or update the network profile.
+If a local emulator denies the shell join, Tap selects the network in Settings and fills in the
+password there. Tap verifies the connected SSID before printing success. `--timeout` applies
+to that verification step. When Tap enables Wi-Fi to connect, release restores the original
+Wi-Fi switch state. Android keeps any saved Wi-Fi profiles.
+
 ## Collection reads
 
 `elements TARGET` prints one snapshot-style line per current match; `--json` returns the array

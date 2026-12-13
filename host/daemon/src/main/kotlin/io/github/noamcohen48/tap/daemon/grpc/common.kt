@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.daemon.grpc
 
 import io.github.noamcohen48.tap.api.v1.Failure
 import io.github.noamcohen48.tap.api.v1.FailureReason
+import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.daemon.core.ActivityReaderOverflowException
 import io.github.noamcohen48.tap.daemon.core.DaemonPreconditionException
 import io.github.noamcohen48.tap.daemon.core.LogReadSelectionLimitException
@@ -21,6 +22,7 @@ import io.github.noamcohen48.tap.host.AdbCommandException
 import io.github.noamcohen48.tap.host.AdbReapUncertainException
 import io.github.noamcohen48.tap.host.AdbRunnerGatedException
 import io.github.noamcohen48.tap.host.AdbTimeoutException
+import io.github.noamcohen48.tap.host.WifiConnectionIndeterminateException
 import io.github.noamcohen48.tap.host.AppDataException
 import io.github.noamcohen48.tap.host.AppLifecycleException
 import io.github.noamcohen48.tap.host.CommandTransportException
@@ -207,6 +209,11 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
             is DeviceSettingException -> {
                 failure.setReason(FailureReason.FAILURE_REASON_DEVICE_SETTING).setSerial(serial)
                 Status.FAILED_PRECONDITION
+            }
+
+            is WifiConnectionIndeterminateException -> {
+                failure.setReason(FailureReason.FAILURE_REASON_DEVICE_SETTING).setSerial(serial).setErrorCode(ErrorCode.ERR_INDETERMINATE)
+                Status.UNAVAILABLE
             }
 
             is DeviceEventsUnsupportedException -> {
