@@ -356,8 +356,9 @@ is the SDK snapshot with selector candidates; use the default view. `condition`,
 action or a change (`screen on`, `condition wifi off`) is a usage error.
 
 `media-record start --for 10s` explicitly starts silent video through the daemon's scrcpy;
-`media-record stop [-o NEW_FILE]` verifies and saves it privately. Default limits: video 30s/16 MiB,
-audio-only 60s/3 MiB. Start can select `--audio-source output` (API 30+, mutes speakers), playback
+`media-record stop [-o NEW_FILE]` verifies and saves it privately. Video runs until stopped by
+default. Use `--max-size 512` to reduce the long edge from 1024 px, or `--max-size 0` for native
+resolution. Audio-only is limited to 60s/3 MiB. Start can select `--audio-source output` (API 30+, mutes speakers), playback
 (API 33+, apps can opt out), or mic (captures microphone); `--no-video` selects audio only.
 Start acknowledgement is not first-frame readiness. Stop before detach/release; unfinished
 capture is discarded. Failed start/stop is never replayed. Stop retains a private canonical copy

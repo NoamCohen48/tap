@@ -73,6 +73,8 @@ import io.github.noamcohen48.tap.api.v1.StartRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StartRecordingResponse
 import io.github.noamcohen48.tap.api.v1.StopRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
+import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
+import io.github.noamcohen48.tap.api.v1.StopRecordingStreamResponse
 import io.github.noamcohen48.tap.api.v1.TextProperty
 import io.github.noamcohen48.tap.api.v1.UnquarantineRequest
 import io.github.noamcohen48.tap.api.v1.UnquarantineResponse
@@ -502,9 +504,11 @@ class DeviceService(
             val source = request.audioSource.takeIf { it.isNotBlank() }
             argument(request.video || source != null) { "video or audio_source must be set" }
             argument(source == null || source in setOf("output", "playback", "mic")) { "audio_source must be output, playback, or mic" }
-            val max = if (request.video) 30 else 60
-            val seconds = request.maxSeconds.takeIf { it != 0 } ?: max
-            argument(seconds in 1..max) { "max_seconds must be in 1..$max" }
+            argument(request.maxSeconds >= 0 && (request.video || request.maxSeconds <= 60)) {
+                "max_seconds must be nonnegative (at most 60 for audio only)"
+            }
+            val maxSize = request.maxSize.takeIf { request.hasMaxSize() }
+            argument(maxSize == null || (request.video && maxSize >= 0)) { "max_size must be nonnegative and requires video" }
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
             if (source != null) {
                 val api =
@@ -517,7 +521,7 @@ class DeviceService(
                     throw RecordingException("$source audio capture is unsupported on Android API $api")
                 }
             }
-            attached.recording.start(request.video, source, seconds)
+            attached.recording.start(request.video, source, request.maxSeconds, maxSize)
             StartRecordingResponse.getDefaultInstance()
         }
 
@@ -531,6 +535,29 @@ class DeviceService(
                 .setFormat(media.format)
                 .setSha256(hash)
                 .build()
+        }
+
+    override fun stopRecordingStream(request: StopRecordingStreamRequest): Flow<StopRecordingStreamResponse> =
+        flow {
+            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
+            attached.recording.finish { file, format ->
+                val digest = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(PULL_CHUNK_BYTES)
+                Files.newInputStream(file).use { input ->
+                    while (true) {
+                        val read = withContext(Dispatchers.IO) { input.read(buffer) }
+                        if (read < 0) break
+                        digest.update(buffer, 0, read)
+                        emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(buffer, 0, read)).build())
+                    }
+                }
+                val result = StopRecordingResponse.newBuilder()
+                    .setFormat(format)
+                    .setSha256(digest.digest().joinToString("") { "%02x".format(it) })
+                emit(StopRecordingStreamResponse.newBuilder().setResult(result).build())
+            }
+        }.catch { error ->
+            throw if (error is CancellationException) error else error.toStatus()
         }
 
     override suspend fun driverLog(request: DriverLogRequest): DriverLogResponse =

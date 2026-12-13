@@ -8,6 +8,7 @@ import enum
 import json
 import os
 import secrets
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -48,7 +49,7 @@ def json_text(value: Any) -> str:
     return json.dumps(json_value(value), ensure_ascii=False, indent=2, allow_nan=False)
 
 
-def save_private(path: Path, data: bytes) -> Path:
+def save_private(path: Path, data: bytes | Path) -> Path:
     """Create a new mode-0600 file, refusing existing outputs including symlinks. The file
     appears complete or not at all: the bytes go to a hidden temporary file in the same directory,
     are flushed to disk, and are then hard-linked to ``path``, which fails if anything is there."""
@@ -60,7 +61,11 @@ def save_private(path: Path, data: bytes) -> Path:
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
+            if isinstance(data, Path):
+                with data.open("rb") as source:
+                    shutil.copyfileobj(source, stream)
+            else:
+                stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
         try:

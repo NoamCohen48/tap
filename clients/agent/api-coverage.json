@@ -8,7 +8,7 @@
     "tap.v1.DeviceService": {
       "ListDevices": ["devices"], "Unquarantine": ["unquarantine"], "Attach": ["attach"], "Detach": ["detach"], "Execute": ["tap"],
       "GetDeviceCapabilities": ["capabilities"], "Screenshot": ["screenshot"], "DriverLog": ["capture"], "DeviceLogs": ["capture"], "ListAppDeaths": ["deaths", "tap"], "AcknowledgeAppDeaths": ["tap"],
-      "StartRecording": ["media_record"], "StopRecording": ["media_record"],
+      "StartRecording": ["media_record"], "StopRecordingStream": ["media_record"],
       "ScreenSnapshot": ["snapshot", "settle"], "ResolveRef": ["tap"], "WatchDeviceEvents": ["watch", "tap"],
       "SetAnimations": ["condition"], "SetDarkMode": ["condition"], "SetFontScale": ["condition"], "SetDensity": ["condition"], "SetNetwork": ["condition"], "SetSystemLocales": ["condition"], "SetLocation": ["set_location"], "SetStayAwake": ["condition"], "SetShowImeWithHardKeyboard": ["condition"], "SetAccessibilityDisplay": ["condition"],
       "GetForegroundActivity": ["foreground_activity"], "PushFile": ["push_file"], "PullFile": ["pull_file"], "AddMedia": ["add_media"], "InjectMicrophone": ["inject_microphone"]
@@ -28,6 +28,7 @@
     }
   },
   "excluded_rpcs": {
+    "tap.v1.DeviceService.StopRecording": "Legacy unary download for older clients. The agent uses StopRecordingStream.",
     "tap.v1.ClientConnectionService.Events": "Bounded live SDK diagnostic ring; history reads the server's kept calls instead.",
     "tap.v1.ClientConnectionService.Observe": "Observed test-client liveness is infrastructure; agents use held connections.",
     "tap.v1.DeviceService.ConnectWifi": "Experimental Wi-Fi actions are exposed through the CLI and SDK.",
@@ -124,7 +125,7 @@
     "Lifecycle commands expose timeout only where the SDK has an explicit parameter. Uninstall, permissions, locale and other fixed-budget SDK calls retain those budgets; unsupported app timeout arguments fail locally.",
     "Scroll-until bounds iterations and time, not end-of-list detection. Input acceptance does not prove an app-specific effect.",
     "Collection reads return only exposed accessibility nodes in accessibility order, not a backing dataset or atomic UI transaction; no refs, positional picks, auto-scroll or silent truncation.",
-    "Media recordings use the existing host scrcpy capture, API/timing limits and checksum verification; no implicit app lifecycle. Start readiness and recorder shutdown-budget limits remain deferred. Stop saves privately before an optional custom copy; local errors never trigger replay.",
+    "Media recordings use host scrcpy. Video runs until stopped by default and supports a resolution limit. Stop streams the checksum-verified file into private storage before an optional custom copy; local errors never trigger replay.",
     "Device events are accessibility hints, not UI state: --events/--expect and wait-event listen from the start of the call only (no history). The CLI watch streams until stopped; the MCP watch collects for at most 120 s, since a tool call returns once.",
     "No arbitrary shell, SQL, root, coordinates, XPath, persistent node handles or raw Execute RPC. Agent sessions are held, never observed. Watcher internals and awaitIdle remain excluded."
   ]

@@ -159,11 +159,12 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--timeout", type=parse_duration, help="with --wait: give up after this long (default: until the session ends)")
 
-    p = verb("media-record", "explicit bounded video/audio recording; save bytes privately on stop", on_device)
+    p = verb("media-record", "record video/audio and save privately on stop", on_device)
     p.add_argument("action", choices=("start", "stop"))
     p.add_argument("--no-video", action="store_false", dest="video", help="start: audio only")
     p.add_argument("--audio-source", choices=("output", "playback", "mic"), help="start: output mutes speakers; mic captures microphone")
-    p.add_argument("--for", dest="duration", type=_whole_seconds, metavar="DURATION", help="start: stop after this long, whole seconds: 1s..30s with video, 1s..60s audio only")
+    p.add_argument("--for", dest="duration", type=_whole_seconds, metavar="DURATION", help="start: stop after this many whole seconds (audio only: at most 60s)")
+    p.add_argument("--max-size", type=int, help="start: video's long edge in pixels (default 1024; 0 for native resolution)")
     p.add_argument("-o", "--out", help="stop: additional new output; a private canonical copy is retained")
 
     p = verb("snapshot", "print the screen, one node per line with its ref", on_device)
@@ -517,7 +518,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
             raise UsageError("--timeout needs --wait")
         return agent.deaths(device, package=args.package, all_apps=args.all_apps, trace=args.trace, as_json=args.as_json)
     if v == "media-record":
-        return agent.recording(args.action, device, video=args.video, audio_source=args.audio_source, max_seconds=args.duration, out=args.out)
+        return agent.recording(args.action, device, video=args.video, audio_source=args.audio_source, max_seconds=args.duration, max_size=args.max_size, out=args.out)
     if v == "snapshot":
         return agent.snapshot(device, args.level or render.DEFAULT, as_json=args.as_json,
                               package=args.package, window=args.window, keyboard=args.keyboard,

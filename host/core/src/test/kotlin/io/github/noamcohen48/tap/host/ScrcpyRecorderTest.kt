@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -69,17 +70,24 @@ class ScrcpyRecorderTest {
         assertFalse(child.isAlive)
     }
 
-    @Test fun `video without audio uses MP4`() = runBlocking {
+    @Test fun `video streams beyond the old size limit with no default time limit`() = runBlocking {
         var args = emptyList<String>()
         val recorder = ScrcpyRecorder("emulator-5554", directory, launch = { cmd, _ ->
             args = cmd
-            Files.write(Path.of(cmd.last().removePrefix("--record=")), byteArrayOf(1))
+            RandomAccessFile(cmd.last().removePrefix("--record="), "rw").use {
+                it.setLength(17L * 1024 * 1024)
+            }
             Child()
         })
-        recorder.start(video = true, audioSource = null, maxSeconds = 30)
+        recorder.start(video = true, audioSource = null, maxSeconds = 0, maxSize = 512)
         assertTrue("--no-audio" in args)
-        assertEquals("mp4", recorder.stop().format)
-        assertFailsWith<RecordingException> { recorder.start(video = true, audioSource = null, maxSeconds = 31) }
+        assertTrue(args.none { it.startsWith("--time-limit") })
+        assertTrue("--max-size=512" in args && "--video-bit-rate=1000000" in args)
+        recorder.finish { file, format ->
+            assertEquals("mp4", format)
+            assertEquals(17L * 1024 * 1024, Files.size(file))
+        }
+        assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
     }
 
     @Test fun `detach closes and discards a running capture`() = runBlocking {

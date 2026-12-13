@@ -151,6 +151,10 @@ def test_capture_saves_private_new_outputs_and_references_them(fake, agent, tmp_
 
 @pytest.fixture
 def recorder(client, monkeypatch):
+    class RecordingCall(list):
+        def cancel(self):
+            pass
+
     class Stub:
         payload = b"recording content"
         digest = hashlib.sha256(payload).hexdigest()
@@ -163,14 +167,17 @@ def recorder(client, monkeypatch):
             if self.start_failure:
                 raise TapError("lost start acknowledgement")
             return pb.StartRecordingResponse()
-        def stop(self, request, timeout):
+        def stop(self, request):
             self.stops.append(request)
             if self.failure:
                 raise TapError("lost recording acknowledgement")
-            return pb.StopRecordingResponse(data=self.payload, format="mkv", sha256=self.digest)
+            return RecordingCall([
+                pb.StopRecordingStreamResponse(chunk=self.payload),
+                pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="mkv", sha256=self.digest)),
+            ])
     stub = Stub()
     monkeypatch.setattr(client.device_stub, "StartRecording", stub.start)
-    monkeypatch.setattr(client.device_stub, "StopRecording", stub.stop)
+    monkeypatch.setattr(client.device_stub, "StopRecordingStream", stub.stop)
     return stub
 
 
@@ -263,7 +270,7 @@ def test_recording_failures_never_replay_and_custom_copy_keeps_canonical(agent, 
     ("wait", {"target": "id=input", "state": "count", "value": "9" * 5000}),
     ("wait", {"target": "id=input", "state": "count", "value": 10**5000}),
     ("recording", {"action": "start", "video": False}),
-    ("recording", {"action": "start", "max_seconds": 31}),
+    ("recording", {"action": "start", "video": False, "audio_source": "mic", "max_seconds": 61}),
     ("recording", {"action": "stop", "audio_source": "mic"}),
     ("app", {"action": "installed", "package": "com.example", "timeout": 2}),
 ])

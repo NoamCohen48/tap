@@ -32,6 +32,9 @@ import io.github.noamcohen48.tap.api.v1.ObserveResponse
 import io.github.noamcohen48.tap.api.v1.Observing
 import io.github.noamcohen48.tap.api.v1.ScreenshotRequest
 import io.github.noamcohen48.tap.api.v1.ScreenshotResponse
+import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
+import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
+import io.github.noamcohen48.tap.api.v1.StopRecordingStreamResponse
 import com.google.protobuf.ByteString
 import io.grpc.ManagedChannel
 import io.grpc.Status
@@ -233,7 +236,8 @@ class WireContractTest {
                     devices.mediaStart = null
                     assertFailsWith<IllegalArgumentException> { device.startRecording(video = false) }
                     assertFailsWith<IllegalArgumentException> { device.startRecording(audioSource = "call") }
-                    assertFailsWith<IllegalArgumentException> { device.startRecording(maxSeconds = 31) }
+                    assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audioSource = "mic", maxSeconds = 61) }
+                    assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audioSource = "mic", maxSize = 512) }
                     assertNull(devices.mediaStart)
                     device.detach()
                 }
@@ -248,13 +252,19 @@ class WireContractTest {
         try {
             tapScope {
                 val device = connection.attachDevice("emulator-5554")
-                device.startRecording(audioSource = "playback", maxSeconds = 12)
+                device.startRecording(audioSource = "playback", maxSeconds = 120, maxSize = 512)
                 assertEquals("conn-1", devices.mediaStart?.clientConnectionId)
                 assertTrue(devices.mediaStart!!.video)
                 assertEquals("playback", devices.mediaStart!!.audioSource)
-                assertEquals(12, devices.mediaStart!!.maxSeconds)
-                assertEquals("mkv", device.stopRecording().extension)
+                assertEquals(120, devices.mediaStart!!.maxSeconds)
+                assertEquals(512, devices.mediaStart!!.maxSize)
+                val recording = device.stopRecording()
+                assertEquals("mkv", recording.extension)
+                assertTrue(recording.bytes.contentEquals(byteArrayOf(4, 5, 6)))
                 assertEquals("conn-1", devices.mediaStop?.clientConnectionId)
+                device.startRecording()
+                assertEquals(0, devices.mediaStart!!.maxSeconds)
+                assertFalse(devices.mediaStart!!.hasMaxSize())
                 devices.corruptMedia = true
                 assertFailsWith<IllegalStateException> { device.stopRecording() }
                 device.detach()
@@ -302,7 +312,7 @@ class WireContractTest {
         @Volatile var corruptScreenshot = false
         @Volatile var corruptMedia = false
         @Volatile var mediaStart: io.github.noamcohen48.tap.api.v1.StartRecordingRequest? = null
-        @Volatile var mediaStop: io.github.noamcohen48.tap.api.v1.StopRecordingRequest? = null
+        @Volatile var mediaStop: StopRecordingStreamRequest? = null
 
         override suspend fun startRecording(
             request: io.github.noamcohen48.tap.api.v1.StartRecordingRequest,
@@ -311,14 +321,14 @@ class WireContractTest {
             return io.github.noamcohen48.tap.api.v1.StartRecordingResponse.getDefaultInstance()
         }
 
-        override suspend fun stopRecording(
-            request: io.github.noamcohen48.tap.api.v1.StopRecordingRequest,
-        ): io.github.noamcohen48.tap.api.v1.StopRecordingResponse {
+        override fun stopRecordingStream(request: StopRecordingStreamRequest): Flow<StopRecordingStreamResponse> = flow {
             mediaStop = request
             val bytes = byteArrayOf(4, 5, 6)
-            return io.github.noamcohen48.tap.api.v1.StopRecordingResponse.newBuilder()
-                .setData(ByteString.copyFrom(bytes)).setFormat("mkv")
-                .setSha256(if (corruptMedia) "bad" else sha256Hex(bytes)).build()
+            emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(bytes, 0, 2)).build())
+            emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(bytes, 2, 1)).build())
+            val result = StopRecordingResponse.newBuilder().setFormat("mkv")
+                .setSha256(if (corruptMedia) "bad" else sha256Hex(bytes))
+            emit(StopRecordingStreamResponse.newBuilder().setResult(result).build())
         }
 
         override suspend fun attach(request: AttachRequest): AttachResponse {

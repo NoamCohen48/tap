@@ -43,21 +43,27 @@ for part, why in capture.failures.items():
 
 ## Recordings
 
-`device.start_recording()` and `device.stop_recording()` return a `Recording` artifact
-(`bytes`, `media_type`, `extension`, `save(path)`). Nothing is recorded unless you ask; this is
-not a live screen stream or an automatic failure artifact.
+Use `device.start_recording()` to begin a capture and `device.stop_recording()` to retrieve it.
+Passing a destination saves the file directly. With no destination, stop returns a `Recording`
+artifact (`bytes`, `media_type`, `extension`, `save(path)`).
 
 ```python
-device.start_recording(audio_source="output")
-app.element(res("play")).tap()
-app.wait(text("0:05")).visible()
-device.stop_recording().save("build/recordings/playback.mkv")
+device.start_recording(max_size=512)
+try:
+    app.element(res("play")).tap()
+    app.wait(text("0:05")).visible()
+finally:
+    device.stop_recording(to="build/recordings/playback.mp4")
 ```
 
-- **Tracks.** The default is video only (MP4, up to 30 seconds or 16 MiB; 1024 px, at most
-  15 fps). Add `audio_source="output"` for video and audio in one Matroska file, or
+- **Tracks.** The default is video only (MP4, up to 15 fps) and runs until stopped. Add
+  `audio_source="output"` for video and audio in one Matroska file, or
   `video=False` with an audio source for Opus audio only (up to 60 seconds or 3 MiB).
   `max_seconds` ends the capture early.
+- **Resolution and file size.** `max_size` sets the long edge in pixels while preserving the aspect
+  ratio. It defaults to 1024, and zero requests native resolution. Smaller values also lower the
+  target bitrate. For long recordings, pass a destination to `stop_recording(to=...)` in Python
+  or `stopRecording(path)` in Kotlin to stream straight to disk and verify the checksum.
 - **Audio sources.** `output` (Android 11+) records device playback but redirects it away from
   the device speakers; `playback` (Android 13+) keeps local playback, but apps may opt out;
   `mic` records the device microphone. Android 10 and earlier can record video only. `output`
