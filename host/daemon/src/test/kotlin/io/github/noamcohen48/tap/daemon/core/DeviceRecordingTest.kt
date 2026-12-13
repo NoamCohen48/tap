@@ -193,6 +193,31 @@ class DeviceRecordingTest {
             hub.awaitStop(5000)
         }
 
+    @Test fun `a muxer failure stops the capture and prevents a successful download`() =
+        runBlocking {
+            val source = Source()
+            val hub = SharedVideo { _, _ -> source }
+            val recording = recording(hub)
+            try {
+                val started = async { recording.start(video = true, audioSource = null, maxSeconds = 0) }
+                withTimeout(5_000) { source.started.await() }
+                source.begin()
+                source.stream(0, 1)
+                started.await()
+                source.send(VideoPacket.Data(byteArrayOf(0, 0, 0, 1, 0x67), 0, false, true))
+                withTimeout(5_000) { source.stopped.await() }
+                val failure = assertThrows(RecordingException::class.java) {
+                    runBlocking { recording.finish { _, _ -> error("A failed recording was offered for download") } }
+                }
+                assertTrue(failure.message!!.contains("Cannot write recording"))
+                assertEquals(0L, Files.list(temp.resolve("recordings")).use { it.count() })
+            } finally {
+                recording.close()
+                hub.stop()
+                hub.awaitStop(5_000)
+            }
+        }
+
     @Test fun `a recording keeps its file across a lost stream and re-joins the device`() =
         runBlocking {
             val sources = Channel<Source>(Channel.UNLIMITED)

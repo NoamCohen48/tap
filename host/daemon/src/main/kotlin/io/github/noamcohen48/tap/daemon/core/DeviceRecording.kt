@@ -15,6 +15,7 @@ import io.github.noamcohen48.tap.host.VideoSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -257,14 +258,43 @@ internal class HostRecording(
 
     /** Guarded by [lock]: false once [finish] or [discard] began, so no sample lands after the end. */
     private var accepting = true
+    private var writeFailure: RecordingException? = null
 
-    private val videoJob: Job? = video?.let { (hub, settings) -> scope.launch { collectVideo(hub, settings) } }
-    private val audioJob: Job? = audio?.let { factory -> scope.launch { collectAudio(factory) } }
+    private val videoJob: Job? = video?.let { (hub, settings) -> scope.launch(start = CoroutineStart.LAZY) { collectVideo(hub, settings) } }
+    private val audioJob: Job? = audio?.let { factory -> scope.launch(start = CoroutineStart.LAZY) { collectAudio(factory) } }
 
     private val deadlineJob = limitUs?.let { limit ->
         scope.launch {
             delay(limit / 1_000)
             requestStop()
+        }
+    }
+
+    init {
+        videoJob?.start()
+        audioJob?.start()
+    }
+
+    private fun writeSample(write: () -> Unit): Boolean {
+        try {
+            return synchronized(lock) {
+                if (!accepting) return@synchronized false
+                try {
+                    write()
+                    true
+                } catch (error: Exception) {
+                    accepting = false
+                    val failure = RecordingException("Cannot write recording on $serial: ${error.message}", error)
+                    writeFailure = failure
+                    throw failure
+                }
+            }
+        } catch (failure: RecordingException) {
+            videoStarted.completeExceptionally(failure)
+            audioStarted.completeExceptionally(failure)
+            deadlineJob?.cancel()
+            requestStop()
+            throw failure
         }
     }
 
@@ -327,7 +357,7 @@ internal class HostRecording(
             lastPtsUs = null
             needKey = true
         }
-        synchronized(lock) { if (accepting) writer.configureVideo(header.configuration.toByteArray(), header.width, header.height) }
+        writeSample { writer.configureVideo(header.configuration.toByteArray(), header.width, header.height) }
     }
 
     private fun frame(frame: VideoFrame) {
@@ -355,10 +385,7 @@ internal class HostRecording(
                 videoTimeUs + delta
             }
         if (limitUs != null && next >= limitUs) throw LimitReached()
-        synchronized(lock) {
-            if (!accepting) return
-            writer.writeVideo(frame.data.toByteArray(), frame.keyFrame, next)
-        }
+        if (!writeSample { writer.writeVideo(frame.data.toByteArray(), frame.keyFrame, next) }) return
         videoTimeUs = next
         lastSeq = frame.seq
         lastReceiptNs = at
@@ -408,8 +435,7 @@ internal class HostRecording(
     private fun audio(sample: AudioSample) {
         val packet = sample.packet
         if (packet.configuration) {
-            synchronized(lock) { if (accepting) writer.configureAudio(packet.bytes) }
-            audioStarted.complete(Unit)
+            if (writeSample { writer.configureAudio(packet.bytes) }) audioStarted.complete(Unit)
             return
         }
         if (!audioStarted.isCompleted) return
@@ -429,10 +455,7 @@ internal class HostRecording(
                 if (pause > AUDIO_PAUSE_US) contiguous + pause.coerceAtMost((receivedUs - contiguous).coerceAtLeast(0)) else contiguous
             }
         if (limitUs != null && time >= limitUs) throw LimitReached()
-        synchronized(lock) {
-            if (!accepting) return
-            writer.writeAudio(packet.bytes, time)
-        }
+        if (!writeSample { writer.writeAudio(packet.bytes, time) }) return
         audioTimeUs = time
         audioDurationUs = durationUs
         audioPtsUs = packet.ptsUs
@@ -467,6 +490,7 @@ internal class HostRecording(
         stopStreams()
         return withContext(Dispatchers.IO) {
             synchronized(lock) {
+                writeFailure?.let { throw it }
                 if (video != null && videoTimeUs < 0) {
                     writer.close()
                     throw RecordingException("No video frame was recorded on $serial")
