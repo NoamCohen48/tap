@@ -7,6 +7,7 @@ import io.github.noamcohen48.tap.host.VideoCleanupException
 import io.github.noamcohen48.tap.host.VideoException
 import io.github.noamcohen48.tap.host.VideoPacket
 import io.github.noamcohen48.tap.host.VideoSample
+import io.github.noamcohen48.tap.host.VideoSettings
 import io.github.noamcohen48.tap.host.VideoSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +26,11 @@ import io.github.noamcohen48.tap.api.v1.WatchVideoResponse as VideoResponse
 /** A video reader fell [VIDEO_READER_UPDATES] updates or [VIDEO_READER_BYTES] behind and was dropped. */
 class VideoReaderOverflowException : RuntimeException("video reader fell behind; reconnect to resume from the latest key frame")
 
-/** Producers at once: each is a scrcpy server encoding on its device. */
-const val VIDEO_MAX_PRODUCERS = 4
+/**
+ * Producers at once: each is a scrcpy server encoding on its device. Every attached device may be
+ * recorded for the whole test, and a recording at another size has its own producer.
+ */
+const val VIDEO_MAX_PRODUCERS = 16
 
 /** Readers sharing one producer. */
 const val VIDEO_MAX_READERS = 8
@@ -44,16 +48,17 @@ const val VIDEO_READER_BYTES = 4L * 1024 * 1024
 const val VIDEO_JOIN_BYTES = 16L * 1024 * 1024
 
 /**
- * Independent, bounded fan-out. No owner/session methods, journals or liveness refreshes.
+ * Independent, bounded fan-out: watchers and video recordings of a device that ask for the same
+ * [VideoSettings] share one producer, so the device encodes once. No owner/session methods, journals or liveness refreshes.
  * Keeps no history: only the header and the current GOP (frames since the latest key frame),
  * so a reader that joins can decode at once. Looking back is the reader's business.
  */
 internal class SharedVideo(
-    private val factory: (String) -> VideoSource,
+    private val factory: (String, VideoSettings) -> VideoSource,
 ) {
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val producers = HashMap<String, Producer>()
+    private val producers = HashMap<Pair<String, VideoSettings>, Producer>()
     private val gated = HashSet<String>()
     private var closed = false
 
@@ -82,7 +87,10 @@ internal class SharedVideo(
         lateinit var job: Job
     }
 
-    fun watch(serial: String): Flow<VideoResponse> =
+    fun watch(
+        serial: String,
+        settings: VideoSettings = VideoSettings(),
+    ): Flow<VideoResponse> =
         flow {
             val reader = Reader()
             val producer: Producer
@@ -90,12 +98,13 @@ internal class SharedVideo(
             synchronized(lock) {
                 if (closed) throw VideoException("Video service is closing")
                 if (serial in gated) throw VideoException("Video cleanup unproven on $serial; reconcile before restarting")
-                val existing = producers[serial]
+                val key = serial to settings
+                val existing = producers[key]
                 if (existing?.stopping == true) throw VideoException("Video producer is stopping; retry shortly")
                 if (existing != null && existing.readers.size >= VIDEO_MAX_READERS) throw VideoException("Video reader limit reached")
                 if (existing == null && producers.size >= VIDEO_MAX_PRODUCERS) throw VideoException("Video producer limit reached")
-                producer = existing ?: Producer(serial, factory(serial)).also { created ->
-                    producers[serial] = created
+                producer = existing ?: Producer(serial, factory(serial, settings)).also { created ->
+                    producers[key] = created
                     created.job =
                         scope.launch {
                             try {
@@ -108,7 +117,7 @@ internal class SharedVideo(
                             } finally {
                                 synchronized(lock) {
                                     created.readers.forEach { it.channel.close() }
-                                    if (producers[serial] === created) producers.remove(serial)
+                                    if (producers[key] === created) producers.remove(key)
                                 }
                             }
                         }

@@ -74,29 +74,113 @@ class ScrcpyVideoProtocol(
     }
 }
 
-/** Fixed, passive server invocation. Keeping its argv below 256 bytes avoids a tested Samsung native crash. */
-/** The scrcpy server version [ScrcpyVideoProtocol] speaks; the server refuses any other client version. */
+/** The scrcpy server version Tap launches first; [SCRCPY_SERVER_VERSIONS] lists every one it speaks. */
 const val SCRCPY_SERVER_VERSION = "4.1"
 
-internal fun videoServerArguments(scid: String): List<String> {
+/**
+ * Server releases whose video socket is byte-identical to 4.1's (`Streamer`, `DesktopConnection`
+ * handshake and the options Tap passes are unchanged through 5.1). The server refuses a client of
+ * another version, so [ScrcpyVideoSource] relaunches once with the version the server names.
+ */
+val SCRCPY_SERVER_VERSIONS = setOf("4.1", "5.0", "5.0.1", "5.1")
+
+/** What one scrcpy server launch captures: a shared video stream ([VideoSettings]) or one recording's audio ([AudioSettings]). */
+sealed interface ScrcpyCapture
+
+/**
+ * What one capture asks the device encoder for. Producers are shared only between readers that
+ * ask for the same settings: a recording at another size runs its own encoder.
+ */
+data class VideoSettings(
+    /** Long edge in pixels; 0 = the display's own size. */
+    val maxSize: Int = DEFAULT_MAX_SIZE,
+    val maxFps: Int = DEFAULT_MAX_FPS,
+    val bitRate: Int = DEFAULT_BIT_RATE,
+) : ScrcpyCapture {
+    init {
+        require(maxSize in 0..8192) { "max_size must be between 0 and 8192" }
+        require(maxFps in 1..120) { "max_fps must be between 1 and 120" }
+        require(bitRate in 100_000..100_000_000) { "bit rate must be between 100 kbit/s and 100 Mbit/s" }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_SIZE = 1024
+        const val DEFAULT_MAX_FPS = 15
+        const val DEFAULT_BIT_RATE = 2_000_000
+
+        /** A recording's settings: a smaller long edge gets a proportionally lower bit rate (≥ 500 kbit/s). */
+        fun forRecording(maxSize: Int?): VideoSettings {
+            val size = maxSize ?: DEFAULT_MAX_SIZE
+            val rate =
+                if (size in 1 until DEFAULT_MAX_SIZE) {
+                    (DEFAULT_BIT_RATE.toLong() * size / DEFAULT_MAX_SIZE).toInt().coerceAtLeast(500_000)
+                } else {
+                    DEFAULT_BIT_RATE
+                }
+            return VideoSettings(size, DEFAULT_MAX_FPS, rate)
+        }
+    }
+}
+
+/**
+ * One recording's Opus audio. [source] is scrcpy's: `output` (remote submix; local playback is
+ * redirected away from the speakers), `playback` (Android 13+ playback capture, duplicated so
+ * the device keeps playing) or `mic`.
+ */
+data class AudioSettings(
+    val source: String,
+    val bitRate: Int = DEFAULT_BIT_RATE,
+) : ScrcpyCapture {
+    init {
+        require(source in SOURCES) { "audio source must be one of ${SOURCES.joinToString()}" }
+        require(bitRate in 6_000..510_000) { "Opus bit rate must be between 6 and 510 kbit/s" }
+    }
+
+    companion object {
+        val SOURCES = setOf("output", "playback", "mic")
+        const val DEFAULT_BIT_RATE = 128_000
+    }
+}
+
+/** Fixed, passive server invocation. Keeping its argv below 256 bytes avoids a tested Samsung native crash. */
+internal fun videoServerArguments(
+    scid: String,
+    version: String = SCRCPY_SERVER_VERSION,
+    capture: ScrcpyCapture = VideoSettings(),
+): List<String> {
     require(scid.matches(Regex("[0-7][0-9a-f]{7}")))
+    require(version in SCRCPY_SERVER_VERSIONS) { "unsupported scrcpy server version $version" }
+    val stream =
+        when (capture) {
+            is VideoSettings ->
+                listOf(
+                    "audio=false",
+                    "max_size=${capture.maxSize}",
+                    "max_fps=${capture.maxFps}",
+                    "video_bit_rate=${capture.bitRate}",
+                    "video_codec_options=i-frame-interval=1",
+                )
+            is AudioSettings ->
+                listOfNotNull(
+                    "video=false",
+                    "audio_source=${capture.source}",
+                    "audio_codec=opus",
+                    "audio_bit_rate=${capture.bitRate}",
+                    "audio_dup=true".takeIf { capture.source == "playback" },
+                )
+        }
     return listOf(
         "app_process",
         "/",
         "--nice-name=tapv-$scid",
         "com.genymobile.scrcpy.Server",
-        SCRCPY_SERVER_VERSION,
+        version,
         "scid=$scid",
         "tunnel_forward=true",
-        "audio=false",
         "control=false",
         "power_on=false",
         "cleanup=false",
-        "max_size=1024",
-        "max_fps=15",
-        "video_bit_rate=2000000",
-        "video_codec_options=i-frame-interval=1",
-    ).also { require(it.joinToString(" ").toByteArray(Charsets.UTF_8).size < 256) }
+    ).plus(stream).also { require(it.joinToString(" ").toByteArray(Charsets.UTF_8).size < 256) }
 }
 
 internal fun videoServerPath(scid: String): String {

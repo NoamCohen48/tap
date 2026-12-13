@@ -1179,14 +1179,17 @@ class Device internal constructor(
     }
 
     /**
-     * Begin recording this device with scrcpy on the server host (`tap start --scrcpy`, default
-     * `scrcpy` on `PATH`). [video] defaults to silent H.264 MP4; [audioSource] may be `output`
-     * (Android 11+, redirects local playback), `playback` (Android 13+, keeps local sound but
-     * apps can opt out), or `mic`. Audio only (`video = false`) is Opus; both tracks are
-     * Matroska. Video records until stopped when [maxSeconds] is zero. Audio only is limited
-     * to 60 seconds/3 MiB. One recording per attached device; detach discards
-     * an unfinished one. Capture begins shortly after this returns, and a capture the device
-     * refuses is reported by [stopRecording].
+     * Begin recording this device through scrcpy on the server host. On a server started with
+     * `--scrcpy-server JAR`, video joins the server's shared capture of the device, the server
+     * writes one MP4 (with audio, if asked) and this returns once the first frame is recorded and
+     * the audio is running, so every later action is recorded. Otherwise the server runs its
+     * scrcpy executable (`tap start --scrcpy`, default `scrcpy` on `PATH`): then capture begins
+     * shortly after this returns, a capture the device refuses is reported by [stopRecording],
+     * both tracks are Matroska and audio only is Opus. [video] defaults to silent H.264;
+     * [audioSource] may be `output` (Android 11+, redirects local playback), `playback`
+     * (Android 13+, keeps local sound but apps can opt out), or `mic`. Video records until
+     * stopped when [maxSeconds] is zero. Audio only is limited to 60 seconds. One recording per attached device; detach discards
+     * an unfinished one.
      */
     suspend fun startRecording(
         video: Boolean = true,

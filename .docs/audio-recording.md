@@ -2,6 +2,8 @@
 
 Date: 2026-09-29. Research and implementation record. The owner chose a **scrcpy trial** first and subsequently approved testing. Other agents share the devices: any future device run must respect Tap's per-serial lock. This is device *media* recording, not the Tap Studio action recorder (`recorder.md`), the daemon event log, or the deferred live screen-video stream (`screen-streaming.md`).
 
+Update 2026-12-13: on a daemon with `--scrcpy-server` no recording uses the scrcpy child described here any more. Video joins the shared capture, audio runs its own scrcpy server launch, the host muxes both into one MP4 (H.264 + Opus), and Start waits for the first frame and the audio's config packet (`shared-video.md`, "Recordings on the shared capture"). The child stays the path without a configured server.
+
 ## What is being captured
 
 - **Output**: the device's playback, not the host machine's sound. scrcpy's default `output` forwards remote-submix audio and stops local playback on the phone while recording. This is a significant observable side effect; make the choice explicit.

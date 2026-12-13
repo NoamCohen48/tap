@@ -100,7 +100,8 @@ internal fun serve(
 
     val token = DaemonDescriptor.newToken()
     val scrcpy = startup.values.getValue("--scrcpy")
-    // The scrcpy 4.1 server JAR WatchVideo pushes; without it the daemon serves no video.
+    // The scrcpy server JAR (4.1 to 5.1) WatchVideo and video recordings push; without it the daemon
+    // serves no video and recordings use the scrcpy executable.
     val scrcpyServer = startup.values["--scrcpy-server"]?.let(Path::of)
     val daemon =
         TapDaemon(

@@ -85,7 +85,8 @@ Retention: none beyond the current GOP, which a joining reader needs to decode a
 (otherwise it waits up to scrcpy's ~10 s key-frame interval); a GOP over 16 MiB
 (`VIDEO_JOIN_BYTES`) is dropped. Decided 2026-10-03: the daemon stays stateless, look-back
 is the watcher's (it was a 120 s / 32 MiB window, a second copy of the watcher's history). Limits:
-four producers, eight readers per producer, 128 updates / 4 MiB per reader. Slow readers are
+sixteen producers (keyed by serial and `VideoSettings`; video recordings are readers too, see
+`DeviceRecording`), eight readers per producer, 128 updates / 4 MiB per reader. Slow readers are
 closed (`VideoReaderOverflowException`) without blocking; last-reader exit stops capture.
 Cleanup failure gates restart. Daemon shutdown interrupts producers within the existing
 shutdown budget.
@@ -105,6 +106,74 @@ cancellation of one left the other alive, H.264 decoded, and no connection was
 created/changed. These were passive reads only. The reworked watcher (2026-10-03) was
 verified against a fake daemon streaming real H.264 (unit suites and Playwright: live, seek,
 Before/After, clip save, library playback); it has not been re-run against devices.
+
+## Recordings on the shared capture (video and audio) — implemented 2026-12-13
+
+Why: every test keeps a video of each of its devices as proof, often while a watcher shows the
+same device. Before this, `StartRecording` always launched a scrcpy child, a second encoder next
+to the watcher's, returned after a fixed 500 ms check (the first moment could be missing) and
+reported a refused capture only at Stop.
+
+- A video-only `StartRecording` on a daemon with `--scrcpy-server` is a reader of `SharedVideo`
+  (`DeviceRecording` → `SharedVideoRecording`). Producers are keyed by serial and
+  `VideoSettings` (long edge, fps, bit rate): a recording at the default 1024 px shares the
+  watcher's encoder, another size gets its own. Every recording without a configured server
+  still uses the `ScrcpyRecorder` child. The producer limit went from 4 to 16.
+- Audio (`audio_source`, alone or with video) on such a daemon runs its own scrcpy server launch
+  (`ScrcpyAudioSource`: `video=false audio=true audio_codec=opus`, the same launch/connect/cleanup
+  and version relaunch as video through `ScrcpyServerSession`; `audio_dup=true` for `playback`).
+  Codec id 0 (the device cannot capture that source) or a stream that ends before its `OpusHead`
+  config fails Start with nothing left behind. Audio is not shared: one recording, one launch.
+- The host muxes what it receives into a fragmented MP4 (`Mp4Writer`, written independently:
+  `ftyp`/`moov` once every declared track has its configuration, then per track `moof`+`mdat`:
+  H.264 one per GOP up to 30 samples, Opus up to 50 packets, 2 MiB pending at most; Opus as an
+  `Opus` sample entry with `dOps` built from the `OpusHead`). No decode or re-encode. A file cut short by a killed daemon plays up to its last
+  fragment; `finish` writes the held sample and patches the durations. A changed SPS/PPS
+  (rotation, encoder reset) is written in-band before the next key frame.
+- Start returns once the first frame is in the file (15 s limit, else `FAILED_PRECONDITION` and
+  nothing left behind). The joining GOP (decoder preroll, possibly old on a still screen) gets
+  no screen time. The timeline follows host receipt, so a still screen lasts as long as it did and
+  the file runs until Stop; between two live frames the device PTS delta is used when it agrees
+  with receipt within 1 s. A stream lost after the first frame is re-joined (1 s pause) into the
+  same file, holding the last frame across the gap; only frames after the last written `seq`
+  are taken, and after a re-join only from a key frame (or the next `seq`).
+- Audio timing: the first packet is placed at its receipt less its own length; after it packets
+  are laid back to back by their TOC duration (RFC 6716 §3.1), because the device's audio PTS
+  jitter badly under load (measured deltas of 1 to 4 679 ticks for 960-tick packets). The PTS only
+  mark a real pause (gap > 150 ms beyond the previous packet's length), kept up to the next
+  packet's receipt. A lost audio stream is relaunched (1 s pause) into the same file, re-anchored
+  by receipt no earlier than what is written. With both tracks, Start also waits for the audio's
+  config packet.
+- Stop stops taking samples at once, ends the video at the stop moment and returns without
+  waiting for the audio server's device-side cleanup; the next Start, and the device's release on
+  detach, wait for it, so two audio captures never overlap.
+- The server JAR may be scrcpy 4.1, 5.0, 5.0.1 or 5.1: their `Streamer`, connection handshake
+  and the options Tap passes are unchanged (checked against the upstream diffs v4.1…v5.1). The
+  server refuses another client version and names its own; `ScrcpyVideoSource` relaunches once
+  with that version and remembers it per server file (path, size, mtime).
+
+Evidence (private API 34 emulator, `Medium_Phone`, host scrcpy 5.0.1 server, heavily loaded
+host): with a `WatchVideo` reader open, `start_recording()` returned in 6 ms and the device ran
+one `tapv-` process for both; an 11.6 s recording with a 5 s still screen gave an 11.49 s,
+136-frame 460×1024 H.264 MP4; stop + streamed download took 0.28 s (the scrcpy child path:
+~1.0 s). `max_size=512` ran a second encoder (230×512). With no watcher, start (encoder launch,
+4.1 refused, 5.0.1 relaunch, first frame) took 1.1 s, and every `tapv-` process was gone after
+the last stop. All files decode with ffmpeg. Unit: `Mp4WriterTest` (including ffprobe of a
+finished and of an unfinished file), `DeviceRecordingTest`, `ScrcpyVideoSourceTest` (version
+relaunch). Not run: the physical-device matrix, rotation during a recording, several devices
+recording at once.
+
+Audio evidence (same emulator and host, `--scrcpy-server` 5.0.1, a 3 s 1 kHz tone injected with
+`inject_microphone`): video + `mic` with a watcher open started in 0.69 s with two `tapv-`
+processes (the shared video and the audio launch, so one video encoder); stop took 0.09 s
+(2.4 s before Stop stopped waiting for the audio cleanup); the MP4 held 86 H.264 frames over
+6.93 s for 6.98 s of wall time and 310 Opus packets (48 kHz stereo), all exactly 960 ticks; the
+tone measured 2.97 s at −20.4 dB with silence around it. Audio only (`output`): start 0.80 s,
+151 packets. Cold video + `output`: start 0.45 s, stop 0.21 s. No `tapv-` process was left, no
+relaunch was logged, and ffmpeg found no audio errors (the video preroll's 1-tick DTS warnings
+remain). Unit: `Mp4WriterTest` (Opus durations, late audio, audio only, ffmpeg H.264 + libopus
+mux decoded), `ScrcpyAudioProtocolTest`, `DeviceRecordingTest` (combined start, refused audio,
+relaunch, jittery PTS, pause, fast stop, cleanup before the next start).
 
 ## Still to verify / separate scope
 

@@ -51,8 +51,11 @@ service DeviceService {
   // expected them, an end-of-test check), so they explain no later failure. Unknown sequences
   // (never recorded, or evicted) are ignored.
   rpc AcknowledgeAppDeaths(AcknowledgeAppDeathsRequest) returns (AcknowledgeAppDeathsResponse);
-  // One optional host-managed scrcpy capture per attachment (video, audio or both); the driver
-  // never encodes media. Requires scrcpy on the daemon host.
+  // One optional host-managed capture per attachment (video, audio or both); the driver never
+  // encodes media. With a scrcpy server configured, video joins the daemon's shared capture of
+  // the device (`WatchVideo`), audio runs its own server launch, the daemon muxes both to MP4
+  // and Start returns once the first frame is recorded and the audio has started; otherwise the
+  // scrcpy executable on the daemon host records.
   rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
   rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
   // Finalizes the recording and transfers it in chunks, followed by its format and checksum.
@@ -273,8 +276,9 @@ message ScreenshotResponse {
   optional int32 height = 4;
 }
 
-// Video is H.264 MP4, audio is Opus, combined is Matroska (H.264+Opus).
-// Clients select tracks at Start; Stop returns their one muxed file (never two scrcpy children).
+// Clients select tracks at Start; Stop returns their one muxed file. With a scrcpy server
+// configured it is always a fragmented MP4 (H.264 and/or Opus). The scrcpy executable writes
+// H.264 MP4 for video, Opus for audio and Matroska (H.264+Opus) for both.
 message StartRecordingRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;

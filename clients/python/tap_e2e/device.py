@@ -1061,17 +1061,20 @@ class Device:
         self, *, video: bool = True, audio_source: str | None = None,
         max_seconds: int | None = None, max_size: int | None = None,
     ) -> None:
-        """Begin recording this device with scrcpy on the server host.
+        """Begin recording this device through scrcpy on the server host.
 
-        The server runs ``tap start --scrcpy PATH`` (default ``scrcpy`` on its ``PATH``).
-        Defaults to silent H.264 MP4 video. Set ``audio_source`` to ``output`` (Android 11+,
+        On a server started with ``--scrcpy-server JAR``, video joins the server's shared
+        capture of the device, the server writes one MP4 (with audio, if asked) and this returns
+        once the first frame is recorded and the audio is running, so every later action is
+        recorded. Otherwise the server runs ``tap start --scrcpy PATH`` (default ``scrcpy`` on
+        its ``PATH``); then capture begins shortly after this returns, a capture the device
+        refuses is reported by ``stop_recording``, both tracks are Matroska and audio only is
+        Opus. Defaults to silent H.264 video. Set ``audio_source`` to ``output`` (Android 11+,
         mutes device playback), ``playback`` (Android 13+, retains local audio but apps may
-        opt out) or ``mic``. With both tracks the result is Matroska; ``video=False`` records
-        Opus audio only. Video records until stopped unless ``max_seconds`` is set. Audio-only
-        capture is limited to 60 seconds/3 MiB. ``max_size`` limits the video's long edge in
+        opt out) or ``mic``; ``video=False`` records audio only. Video records until stopped
+        unless ``max_seconds`` is set. Audio-only capture is limited to 60 seconds. ``max_size`` limits the video's long edge in
         pixels (default 1024, or 0 for native resolution). One recording per attached device; detach
-        discards an unfinished one. Capture begins shortly after this returns, and a capture
-        the device refuses is reported by ``stop_recording``.
+        discards an unfinished one.
         """
         self._ensure_usable("start_recording")
         limit = 2**31 - 1 if video else 60

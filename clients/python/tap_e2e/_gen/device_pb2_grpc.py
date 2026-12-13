@@ -310,8 +310,11 @@ class DeviceServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def StartRecording(self, request, context):
-        """One optional host-managed scrcpy capture per attachment (video, audio or both); the driver
-        never encodes media. Requires scrcpy on the daemon host.
+        """One optional host-managed capture per attachment (video, audio or both); the driver never
+        encodes media. With a scrcpy server configured, video joins the daemon's shared capture of
+        the device (`WatchVideo`), audio runs its own server launch, the daemon muxes both to MP4
+        and Start returns once the first frame is recorded and the audio has started; otherwise the
+        scrcpy executable on the daemon host records.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

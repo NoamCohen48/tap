@@ -47,6 +47,9 @@ class ScrcpyRecorder(
     private var active: Active? = null
     private var closed = false
 
+    /** A capture is running (started and not yet finished or closed). */
+    val busy: Boolean get() = active != null
+
     /**
      * Start one capture. Video-only works on Android 21+; scrcpy audio requires 11+,
      * while playback with device-side duplication requires 13+. Both tracks share one muxer.

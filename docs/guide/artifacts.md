@@ -57,9 +57,11 @@ finally:
 ```
 
 - **Tracks.** The default is video only (MP4, up to 15 fps) and runs until stopped. Add
-  `audio_source="output"` for video and audio in one Matroska file, or
-  `video=False` with an audio source for Opus audio only (up to 60 seconds or 3 MiB).
-  `max_seconds` ends the capture early.
+  `audio_source="output"` for video and audio in one file, or `video=False` with an audio source
+  for Opus audio only (up to 60 seconds). `max_seconds` ends the capture early. With a scrcpy
+  server configured (below) every recording is an MP4; with the scrcpy executable, video and
+  audio together are Matroska and audio only is an Opus file (at most 3 MiB). The returned
+  format says which.
 - **Resolution and file size.** `max_size` sets the long edge in pixels while preserving the aspect
   ratio. It defaults to 1024, and zero requests native resolution. Smaller values also lower the
   target bitrate. For long recordings, pass a destination to `stop_recording(to=...)` in Python
@@ -71,13 +73,27 @@ finally:
   5 of 15 a test tone comes out about 32 dB quieter); `playback` records the app's sound before
   volume. Use `playback` on Android 13+ when levels matter, or set the media volume while an
   `output` recording runs.
-- **scrcpy.** The server's machine needs [scrcpy](https://github.com/Genymobile/scrcpy)
+- **scrcpy.** With a scrcpy server configured (`tap start --scrcpy-server JAR`, or
+  `TAP_SCRCPY_SERVER`; scrcpy 4.1 to 5.1), the server records itself: video joins its own
+  capture of the device, so the device encodes once however many recordings and
+  [watchers](../watcher/index.md) at the same size look at it; audio runs a second, audio-only
+  capture for that recording; and the server writes both into one MP4. Without a configured
+  server, the [scrcpy](https://github.com/Genymobile/scrcpy) executable records
   (`tap start --scrcpy PATH`, default `scrcpy` on `PATH`). One recording per attached device;
   detach discards an unfinished one.
-- **Timing.** The start call returns while scrcpy is still starting on the device (about half a
-  second), so the first moment can be missing, and a capture the device refuses is reported by
-  the stop call. Do not stop a recording immediately after starting it. A static screen produces
-  no new frames, so a video file can be shorter than the time it was recording.
+- **Timing.** Through the server's capture, the start call returns once the first frame is in the
+  file and the audio capture is running, so everything the test does afterwards is recorded; a
+  device that sends no frame, or whose audio does not start, within 15 seconds fails the start.
+  The video follows the wall clock: a still screen stays on screen for as long as it was still,
+  and the file runs until the stop call. Audio keeps the device's own timing and lines up with the
+  video to within the transfer jitter (tens of milliseconds). If a stream drops mid-recording, the
+  server picks it up again and keeps writing to the same file, holding the last frame across the
+  gap. The file is a fragmented MP4, so even a server killed mid-recording leaves a file that plays
+  up to its last second or so.
+  With the scrcpy executable, the start call returns while scrcpy is still starting (about half a
+  second), so the first moment can be missing, a capture the device refuses is reported by the
+  stop call, and a static screen produces no new frames, so the file can be shorter than the time
+  it was recording.
 
 ## Run records
 

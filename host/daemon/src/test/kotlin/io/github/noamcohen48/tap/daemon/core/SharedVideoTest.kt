@@ -53,7 +53,7 @@ class SharedVideoTest {
             val opened = CompletableDeferred<Unit>()
             val count = AtomicInteger()
             val hub =
-                SharedVideo {
+                SharedVideo { _, _ ->
                     count.incrementAndGet()
                     opened.complete(Unit)
                     source
@@ -97,7 +97,7 @@ class SharedVideoTest {
     @Test fun `a joining reader gets the header and only the current GOP`() =
         runBlocking {
             val source = Source()
-            val hub = SharedVideo { source }
+            val hub = SharedVideo { _, _ -> source }
             val live = Channel<WatchVideoResponse>(Channel.UNLIMITED)
             val first = async { hub.watch("serial").collect { live.send(it) } }
             source.send(VideoPacket.Session(100, 200))
@@ -125,7 +125,7 @@ class SharedVideoTest {
         runBlocking {
             val count = AtomicInteger()
             val hub =
-                SharedVideo {
+                SharedVideo { _, _ ->
                     count.incrementAndGet()
                     object : VideoSource {
                         override fun interrupt() {}

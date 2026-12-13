@@ -561,15 +561,18 @@ tap-agent media-record start --for 10s
 tap-agent media-record stop -o evidence.mp4
 ```
 
-Recording uses the daemon's configured scrcpy, never a watcher or an implicit app lifecycle.
+Recording uses the daemon's configured scrcpy, never an implicit app lifecycle. With a scrcpy
+server configured, video shares the capture a watcher of the same device uses, the daemon writes
+one MP4 (audio included), and `start` returns once the first frame is recorded and audio runs.
 Silent video runs until stopped by default. Add `--max-size 512` for a smaller video
 (1024 px on the long edge by default, or `0` for native resolution). Add `--audio-source output` (API 30+, **mutes
 speakers**), `playback` (API 33+, retains sound but apps can opt out) or `mic` (**captures the
 microphone**). `--no-video --audio-source mic` records audio only, up to 60 seconds/3 MiB.
 `--for` sets an optional duration in whole seconds. Track, resolution, and duration options belong to start;
-`-o` belongs to stop. Video-only is MP4, video+audio MKV, audio-only Opus.
+`-o` belongs to stop. With a scrcpy server every recording is MP4; with the scrcpy executable,
+video-only is MP4, video+audio MKV, audio-only Opus.
 
-Start acknowledges spawning, not first-frame readiness; refusal can surface on stop. Stop before
+With the scrcpy executable, start acknowledges spawning, not first-frame readiness; refusal can surface on stop. Stop before
 detach/release to retrieve the clip: unfinished recordings are discarded. The SDK verifies bytes,
 then the agent saves a private canonical copy (0700 directory, 0600 file) under `.tap/agent/`.
 An optional new `-o` copy never overwrites. If that copy fails, the error names the retained

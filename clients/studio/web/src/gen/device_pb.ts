@@ -481,8 +481,9 @@ export const ScreenshotResponseSchema: GenMessage<ScreenshotResponse> = /*@__PUR
   messageDesc(file_device, 13);
 
 /**
- * Video is H.264 MP4, audio is Opus, combined is Matroska (H.264+Opus).
- * Clients select tracks at Start; Stop returns their one muxed file (never two scrcpy children).
+ * Clients select tracks at Start; Stop returns their one muxed file. With a scrcpy server
+ * configured it is always a fragmented MP4 (H.264 and/or Opus). The scrcpy executable writes
+ * H.264 MP4 for video, Opus for audio and Matroska (H.264+Opus) for both.
  *
  * @generated from message tap.v1.StartRecordingRequest
  */
@@ -2546,8 +2547,11 @@ export const DeviceService: GenService<{
     output: typeof AcknowledgeAppDeathsResponseSchema;
   },
   /**
-   * One optional host-managed scrcpy capture per attachment (video, audio or both); the driver
-   * never encodes media. Requires scrcpy on the daemon host.
+   * One optional host-managed capture per attachment (video, audio or both); the driver never
+   * encodes media. With a scrcpy server configured, video joins the daemon's shared capture of
+   * the device (`WatchVideo`), audio runs its own server launch, the daemon muxes both to MP4
+   * and Start returns once the first frame is recorded and the audio has started; otherwise the
+   * scrcpy executable on the daemon host records.
    *
    * @generated from rpc tap.v1.DeviceService.StartRecording
    */

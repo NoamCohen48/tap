@@ -10,6 +10,7 @@ import io.github.noamcohen48.tap.host.AdbDeviceState
 import io.github.noamcohen48.tap.host.AdbReapUncertainException
 import io.github.noamcohen48.tap.host.AdbRunnerGatedException
 import io.github.noamcohen48.tap.host.AppLifecycle
+import io.github.noamcohen48.tap.host.AudioSettings
 import io.github.noamcohen48.tap.host.DEVICE_SESSION_CLOSE_TIMEOUT_MS
 import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
 import io.github.noamcohen48.tap.host.DRIVER_TEST_PACKAGE
@@ -26,6 +27,7 @@ import io.github.noamcohen48.tap.host.JournalState
 import io.github.noamcohen48.tap.host.LogcatCapture
 import io.github.noamcohen48.tap.host.MicrophonePreset
 import io.github.noamcohen48.tap.host.MicrophoneStream
+import io.github.noamcohen48.tap.host.ScrcpyAudioSource
 import io.github.noamcohen48.tap.host.ScrcpyRecorder
 import io.github.noamcohen48.tap.host.ScrcpyVideoSource
 import io.github.noamcohen48.tap.host.SessionJournalStore
@@ -53,9 +55,9 @@ class DaemonConfig(
     /** The driver APKs attach installs (bundled in this build, or `tap serve --driver-apk`); null = none. */
     val driver: DriverApks?,
     val log: (String) -> Unit = ::println,
-    /** The scrcpy executable recordings launch (`tap serve --scrcpy`); only run on request. */
+    /** The scrcpy executable recordings launch when no [scrcpyServer] is configured (`tap serve --scrcpy`); only run on request. */
     val scrcpy: String = "scrcpy",
-    /** The scrcpy 4.1 server `WatchVideo` pushes (`tap serve --scrcpy-server`); null = no video. */
+    /** The scrcpy server (4.1 to 5.1) `WatchVideo` and recordings push (`tap serve --scrcpy-server`); null = no shared video, recordings use [scrcpy]. */
     val scrcpyServer: Path? = null,
     /** Experimental bounded instrumentation reuse; 0 disables it. */
     val driverIdleTimeoutMs: Long = 0,
@@ -278,7 +280,7 @@ class AttachedDevice internal constructor(
     val driverLog: DriverLogBuffer,
     /** The owning connection's log; calls on this device are recorded into it. */
     val events: EventLog,
-    val recording: ScrcpyRecorder,
+    val recording: DeviceRecording,
     /** The device clock when the attachment opened: logs for evidence start here (null: unknown). */
     val attachedAtEpochSeconds: Long? = null,
     /** Turns a command failure caused by a dead or hung app into `AUT_CRASHED` / `AUT_ANR`. */
@@ -398,11 +400,11 @@ class TapDaemon internal constructor(
 
     /** Shared screen video (`WatchService.WatchVideo`); one producer per watched serial. */
     internal val video =
-        SharedVideo { serial ->
+        SharedVideo { serial, settings ->
             val server =
                 config.scrcpyServer
                     ?: throw DaemonPreconditionException("No scrcpy server configured: start the daemon with --scrcpy-server")
-            ScrcpyVideoSource(config.adb, serial, server)
+            ScrcpyVideoSource(config.adb, serial, server, settings)
         }
     private var closing = false
 
@@ -1115,16 +1117,18 @@ class TapDaemon internal constructor(
                                     options.defaultTimeoutMs,
                                     log,
                                     owner.events,
-                                    deps.scrcpyLaunch?.let {
-                                        ScrcpyRecorder(
-                                            serial,
-                                            config.stateDir,
-                                            config.scrcpy,
-                                            config.adb.executable,
-                                            it,
-                                        )
-                                    }
-                                        ?: ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable),
+                                    DeviceRecording(
+                                        serial,
+                                        config.stateDir,
+                                        deps.scrcpyLaunch?.let {
+                                            ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable, it)
+                                        } ?: ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable),
+                                        video.takeIf { config.scrcpyServer != null },
+                                        config.scrcpyServer?.let { server ->
+                                            { settings: AudioSettings -> ScrcpyAudioSource(config.adb, serial, server, settings) }
+                                        },
+                                        config.log,
+                                    ),
                                     attachedAt,
                                     AppDeaths(config.adb, serial, attachedAt, config.log),
                                     if (options.captureLogs) {
