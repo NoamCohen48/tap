@@ -355,15 +355,20 @@ is the SDK snapshot with selector candidates; use the default view. `condition`,
 `action TARGET` (list), `devices`, `sessions` and `history keep list` too; `--json` with an
 action or a change (`screen on`, `condition wifi off`) is a usage error.
 
-`media-record start --for 10s` explicitly starts silent video through the daemon's scrcpy;
+`media-record start --for 10s` starts silent video through the daemon's scrcpy.
 `media-record stop [-o NEW_FILE]` verifies and saves it privately. Video runs until stopped by
 default. Use `--max-size 512` to reduce the long edge from 1024 px, or `--max-size 0` for native
-resolution. Audio-only is limited to 60s/3 MiB. Start can select `--audio-source output` (API 30+, mutes speakers), playback
-(API 33+, apps can opt out), or mic (captures microphone); `--no-video` selects audio only.
-Start acknowledgement is not first-frame readiness. Stop before detach/release; unfinished
-capture is discarded. Failed start/stop is never replayed. Stop retains a private canonical copy
-under `.tap/agent/` before an optional custom copy: if that copy fails, use the artifact named
-in the error, do not repeat stop. No automatic app stop, launch or restore.
+resolution. Start can select `--audio-source output` (API 30+, mutes speakers), `playback`
+(API 33+, apps can opt out), or `mic` (captures microphone). Use `--no-video` for audio only,
+which is limited to 60 seconds. The scrcpy executable also caps audio-only files at 3 MiB.
+
+With the scrcpy server JAR configured, start waits for the first video frame and for any
+requested audio to initialize. The daemon writes MP4 and shares video with watchers using the
+same capture settings. The scrcpy executable can return from start before capture begins.
+Stop before detach or release to retrieve the clip. If the daemon cannot write the MP4, stop
+reports the failure. Failed start or stop calls are never replayed. Stop retains a private
+canonical copy under `.tap/agent/` before an optional custom copy. If the custom copy fails,
+use the artifact named in the error. Your test controls app launch, stop, and restoration.
 
 ## Crashes and ANRs
 

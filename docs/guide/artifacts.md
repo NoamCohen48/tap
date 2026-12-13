@@ -85,11 +85,13 @@ finally:
   file and the audio capture is running, so everything the test does afterwards is recorded; a
   device that sends no frame, or whose audio does not start, within 15 seconds fails the start.
   The video follows the wall clock: a still screen stays on screen for as long as it was still,
-  and the file runs until the stop call. Audio keeps the device's own timing and lines up with the
+  and the file runs until the stop call or the configured duration limit. The limit stops
+  capture even when the screen is still. Audio keeps the device's own timing and lines up with the
   video to within the transfer jitter (tens of milliseconds). If a stream drops mid-recording, the
   server picks it up again and keeps writing to the same file, holding the last frame across the
   gap. The file is a fragmented MP4, so even a server killed mid-recording leaves a file that plays
-  up to its last second or so.
+  up to its last second or so. If writing the MP4 fails, Tap ends the capture and reports the
+  error when you call stop.
   With the scrcpy executable, the start call returns while scrcpy is still starting (about half a
   second), so the first moment can be missing, a capture the device refuses is reported by the
   stop call, and a static screen produces no new frames, so the file can be shorter than the time
