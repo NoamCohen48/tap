@@ -57,6 +57,12 @@ import io.github.noamcohen48.tap.api.v1.SetLocationRequest
 import io.github.noamcohen48.tap.api.v1.SetLocationResponse
 import io.github.noamcohen48.tap.api.v1.SetNetworkRequest
 import io.github.noamcohen48.tap.api.v1.SetNetworkResponse
+import io.github.noamcohen48.tap.api.v1.ConnectWifiRequest
+import io.github.noamcohen48.tap.api.v1.ConnectWifiResponse
+import io.github.noamcohen48.tap.api.v1.ListWifiNetworksRequest
+import io.github.noamcohen48.tap.api.v1.ListWifiNetworksResponse
+import io.github.noamcohen48.tap.api.v1.ScanWifiRequest
+import io.github.noamcohen48.tap.api.v1.ScanWifiResponse
 import io.github.noamcohen48.tap.api.v1.SetShowImeWithHardKeyboardRequest
 import io.github.noamcohen48.tap.api.v1.SetShowImeWithHardKeyboardResponse
 import io.github.noamcohen48.tap.api.v1.SetStayAwakeRequest
@@ -83,6 +89,7 @@ import io.github.noamcohen48.tap.host.CommandTransportException
 import io.github.noamcohen48.tap.host.DeviceCapabilities
 import io.github.noamcohen48.tap.host.DeviceConditions
 import io.github.noamcohen48.tap.host.DeviceFiles
+import io.github.noamcohen48.tap.host.DeviceWifi
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.host.MICROPHONE_SAMPLE_RATE
 import io.github.noamcohen48.tap.host.MicrophoneInput
@@ -670,6 +677,34 @@ class DeviceService(
             SetSystemLocalesResponse.getDefaultInstance()
         }
 
+    override suspend fun listWifiNetworks(request: ListWifiNetworksRequest): ListWifiNetworksResponse =
+        reply {
+            val networks = wifi(request.clientConnectionId, request.attachedDeviceId, "list_wifi_networks") {
+                it.listNetworks(request.saved)
+            }
+            ListWifiNetworksResponse.newBuilder().setNetworks(networks).build()
+        }
+
+    override suspend fun scanWifi(request: ScanWifiRequest): ScanWifiResponse =
+        reply {
+            val timeout = if (request.hasWaitTimeoutMs()) request.waitTimeoutMs else null
+            val networks = wifi(request.clientConnectionId, request.attachedDeviceId, "scan_wifi") { it.scan(timeout) }
+            ScanWifiResponse.newBuilder().apply { networks?.let(::setNetworks) }.build()
+        }
+
+    override suspend fun connectWifi(request: ConnectWifiRequest): ConnectWifiResponse =
+        reply {
+            wifi(request.clientConnectionId, request.attachedDeviceId, "connect_wifi") {
+                it.connect(
+                    request.ssid,
+                    if (request.hasSecurity()) request.security else null,
+                    if (request.hasPassword()) request.password else null,
+                    request.verificationTimeoutMs,
+                )
+            }
+            ConnectWifiResponse.getDefaultInstance()
+        }
+
     override suspend fun setLocation(request: SetLocationRequest): SetLocationResponse =
         reply {
             val accuracy = if (request.hasAccuracyM()) request.accuracyM else null
@@ -1004,6 +1039,24 @@ class DeviceService(
                 .apply(call)
                 .build()
         attachedDevice.recorded({ setDevice(logged) }) { block(attachedDevice.deviceSession.conditions) }
+    }
+
+    /** Log the operation only. Wi-Fi scan data and credentials are excluded from call history. */
+    private suspend fun <T> wifi(
+        clientConnectionId: String,
+        attachedDeviceId: String,
+        operation: String,
+        block: suspend (DeviceWifi) -> T,
+    ): T {
+        val attached = daemon.attachedDevice(attachedDeviceId, clientConnectionId)
+        val logged = DeviceCall.newBuilder().setOperation(operation).build()
+        return attached.recorded({ setDevice(logged) }) {
+            try {
+                block(attached.deviceSession.wifi)
+            } catch (bad: IllegalArgumentException) {
+                throw InvalidArgumentException(bad.message ?: "invalid Wi-Fi request")
+            }
+        }
     }
 
     private fun deviceEntry(entry: DeviceEntry): io.github.noamcohen48.tap.api.v1.DeviceEntry =

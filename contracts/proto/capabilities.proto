@@ -108,6 +108,9 @@ enum CapabilityId {
   CAPABILITY_DEVICE_EVENTS = 93;
   CAPABILITY_DEVICE_SET_SHOW_IME_WITH_HARD_KEYBOARD = 94;
   CAPABILITY_INJECT_MICROPHONE = 95;
+  CAPABILITY_LIST_WIFI_NETWORKS = 96;
+  CAPABILITY_SCAN_WIFI = 97;
+  CAPABILITY_CONNECT_WIFI = 98;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport

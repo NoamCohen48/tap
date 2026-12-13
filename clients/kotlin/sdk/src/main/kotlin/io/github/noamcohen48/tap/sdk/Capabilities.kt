@@ -98,6 +98,9 @@ enum class Capability {
     APP_IS_RUNNING,
     TAP_OUTSIDE_PANEL,
     INJECT_MICROPHONE,
+    LIST_WIFI_NETWORKS,
+    SCAN_WIFI,
+    CONNECT_WIFI,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */

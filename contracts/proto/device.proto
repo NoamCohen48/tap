@@ -78,6 +78,11 @@ service DeviceService {
   // all three are captured on the first change and restored airplane mode first. A device reached
   // over ADB on the network refuses Wi-Fi off / airplane mode on (FAILED_PRECONDITION).
   rpc SetNetwork(SetNetworkRequest) returns (SetNetworkResponse);
+  // Android 11+. Tables are the attached device's Android Wi-Fi shell output.
+  rpc ListWifiNetworks(ListWifiNetworksRequest) returns (ListWifiNetworksResponse);
+  rpc ScanWifi(ScanWifiRequest) returns (ScanWifiResponse);
+  // USB ADB or a local emulator. A saved network is selected in Settings when security is absent.
+  rpc ConnectWifi(ConnectWifiRequest) returns (ConnectWifiResponse);
   // The device-wide locale list (Settings › Languages), 1 to 16 BCP-47 tags in preference order
   // (INVALID_ARGUMENT otherwise). Android has no shell command for it: the driver app applies it
   // as Settings' language picker does, and it is read back (`system_locales`).
@@ -531,6 +536,40 @@ message SetNetworkRequest {
 }
 
 message SetNetworkResponse {}
+
+message ListWifiNetworksRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  bool saved = 3;
+}
+
+message ListWifiNetworksResponse {
+  string networks = 1;
+}
+
+message ScanWifiRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  // Unset requests a scan without waiting. Otherwise wait for fresh results.
+  optional int64 wait_timeout_ms = 3;
+}
+
+message ScanWifiResponse {
+  optional string networks = 1;
+}
+
+message ConnectWifiRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  string ssid = 3;
+  // Supported values are open, owe, wpa2 and wpa3.
+  optional string security = 4;
+  // Sensitive. Never record this field in call history or include it in errors.
+  optional string password = 5;
+  int64 verification_timeout_ms = 6;
+}
+
+message ConnectWifiResponse {}
 
 message SetSystemLocalesRequest {
   string client_connection_id = 1;

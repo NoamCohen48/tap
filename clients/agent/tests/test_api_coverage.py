@@ -58,6 +58,7 @@ def test_every_rpc_and_execute_operation_is_classified(tools):
         "tap.v1.ClientConnectionService.Observe", "tap.v1.ClientConnectionService.Events", "tap.v1.AppService.AwaitIdle",
         "tap.v1.WatchService.Watch", "tap.v1.WatchService.WatchVideo",
         "tap.v1.WatchService.WatchLog",
+        "tap.v1.DeviceService.ConnectWifi", "tap.v1.DeviceService.ListWifiNetworks", "tap.v1.DeviceService.ScanWifi",
     }
     assert all(excluded.values()) and not covered.intersection(excluded)
     assert covered | set(excluded) == actual

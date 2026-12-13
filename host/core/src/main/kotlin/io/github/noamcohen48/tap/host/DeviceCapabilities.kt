@@ -104,6 +104,9 @@ object DeviceCapabilities {
             "SetFontScale" to setOf(CAPABILITY_DEVICE_SET_FONT_SCALE),
             "SetDensity" to setOf(CAPABILITY_DEVICE_SET_DENSITY),
             "SetNetwork" to setOf(CAPABILITY_DEVICE_SET_NETWORK, CAPABILITY_NETWORK_DISABLE_WIFI, CAPABILITY_NETWORK_ENABLE_AIRPLANE_MODE),
+            "ListWifiNetworks" to setOf(CAPABILITY_LIST_WIFI_NETWORKS),
+            "ScanWifi" to setOf(CAPABILITY_SCAN_WIFI),
+            "ConnectWifi" to setOf(CAPABILITY_CONNECT_WIFI),
             "SetSystemLocales" to setOf(CAPABILITY_DEVICE_SET_SYSTEM_LOCALES),
             "SetLocation" to setOf(CAPABILITY_SET_LOCATION),
             "SetStayAwake" to setOf(CAPABILITY_DEVICE_SET_STAY_AWAKE),
@@ -167,6 +170,7 @@ object DeviceCapabilities {
                     CAPABILITY_ACCESSIBILITY_PRESS_AND_HOLD -> OperationRequirements.PRESS_AND_HOLD_API
                     CAPABILITY_DEVICE_SET_DARK_MODE -> DeviceConditions.DARK_MODE_API
                     CAPABILITY_DEVICE_SET_NETWORK, CAPABILITY_NETWORK_DISABLE_WIFI, CAPABILITY_NETWORK_ENABLE_AIRPLANE_MODE -> DeviceConditions.NETWORK_API
+                    CAPABILITY_LIST_WIFI_NETWORKS, CAPABILITY_SCAN_WIFI, CAPABILITY_CONNECT_WIFI -> DeviceWifi.WIFI_API
                     CAPABILITY_DEVICE_SET_BOLD_TEXT -> DeviceConditions.BOLD_TEXT_API
                     CAPABILITY_APP_SET_LOCALES, CAPABILITY_APP_GET_LOCALES -> APP_LOCALES_API
                     CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_MIC -> OperationRequirements.RECORD_AUDIO_API
@@ -201,7 +205,7 @@ object DeviceCapabilities {
                         add(CAPABILITY_REASON_REQUIRES_API)
                     }
                     if (id in recording && facts.scrcpyAvailable == false) add(CAPABILITY_REASON_MISSING_HOST_TOOL)
-                    if (id in setOf(CAPABILITY_NETWORK_DISABLE_WIFI, CAPABILITY_NETWORK_ENABLE_AIRPLANE_MODE) &&
+                    if (id in setOf(CAPABILITY_NETWORK_DISABLE_WIFI, CAPABILITY_NETWORK_ENABLE_AIRPLANE_MODE, CAPABILITY_CONNECT_WIFI) &&
                         overNetwork(facts.serial)
                     ) {
                         add(CAPABILITY_REASON_NETWORK_ADB)
@@ -234,6 +238,7 @@ object DeviceCapabilities {
                     if (minimum != null) add("Requires Android API $minimum; device API ${facts.apiLevel ?: "unknown"}.")
                     if (CAPABILITY_REASON_MISSING_HOST_TOOL in reasons) add("scrcpy is not executable on the daemon host.")
                     if (CAPABILITY_REASON_NETWORK_ADB in reasons) add("Refused: this change would disconnect network ADB.")
+                    if (id == CAPABILITY_CONNECT_WIFI) add("Requires USB ADB or a local emulator, and a reachable Wi-Fi network.")
                     if (CAPABILITY_REASON_NOT_NEGOTIATED in reasons) add("Driver did not negotiate $wire.")
                     if (CAPABILITY_REASON_FACT_UNAVAILABLE in reasons) add("A required device or host fact could not be established.")
                     if (id in actions) add("The target must offer the requested accessibility action; inspect the element's actions.")

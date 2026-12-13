@@ -14,6 +14,9 @@ import io.github.noamcohen48.tap.api.v1.SetFontScaleRequest
 import io.github.noamcohen48.tap.api.v1.GetForegroundActivityRequest
 import io.github.noamcohen48.tap.api.v1.SetAccessibilityDisplayRequest
 import io.github.noamcohen48.tap.api.v1.SetNetworkRequest
+import io.github.noamcohen48.tap.api.v1.ConnectWifiRequest
+import io.github.noamcohen48.tap.api.v1.ListWifiNetworksRequest
+import io.github.noamcohen48.tap.api.v1.ScanWifiRequest
 import io.github.noamcohen48.tap.api.v1.SetStayAwakeRequest
 import io.github.noamcohen48.tap.api.v1.SetLocationRequest
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesRequest
@@ -76,6 +79,9 @@ class DeviceServiceTest {
             code { stub.setNetwork(SetNetworkRequest.newBuilder().setClientConnectionId("c").setAttachedDeviceId("d").apply(build).build()) }
         assertEquals(Status.Code.INVALID_ARGUMENT, network {})
         assertEquals(Status.Code.NOT_FOUND, network { wifi = false })
+        assertEquals(Status.Code.NOT_FOUND, code { stub.listWifiNetworks(ListWifiNetworksRequest.getDefaultInstance()) })
+        assertEquals(Status.Code.NOT_FOUND, code { stub.scanWifi(ScanWifiRequest.getDefaultInstance()) })
+        assertEquals(Status.Code.NOT_FOUND, code { stub.connectWifi(ConnectWifiRequest.getDefaultInstance()) })
 
         fun display(build: SetAccessibilityDisplayRequest.Builder.() -> Unit) =
             code {

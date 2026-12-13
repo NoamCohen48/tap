@@ -40,6 +40,20 @@ polled often, so nothing slow goes there); slower or rarer reads get their own c
 `autoRotate` came from the Samsung: with auto-rotate on, the restored display follows the
 sensor, so the rotation-restore tests could only be written once the setting was readable.
 
+## Wi-Fi networks
+
+`DeviceService` routes inventory, scan and connect calls through the caller's device attachment.
+Host core runs each command through the same serial-specific ADB runner as the session. Saved
+networks use Android Settings and a unique, package-scoped selector. Credential-based joins send
+the passphrase to the ADB shell on stdin. A local emulator whose image denies the shell join
+(Play Store images refuse it to uid 2000) joins through Android Settings instead, entering the
+password with a sensitive text command. Other devices report the denial. The daemon records the
+operation name without the SSID or credentials. A connection request that loses its ADB result is indeterminate.
+
+Scanning and listing require Android 11+. Switching supports USB ADB and local Android emulators.
+Both transports stay available when Wi-Fi changes. Connect verifies the primary Wi-Fi SSID. The
+journal restores the Wi-Fi radio switch if Tap enabled it. Android retains the saved network profile.
+
 ## Done (phases A–D)
 
 | Phase | Actions | Proven by |

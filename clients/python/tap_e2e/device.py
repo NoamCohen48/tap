@@ -20,7 +20,7 @@ from . import _deaths, _microphone, _proto
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from .app import App
 from .capabilities import DeviceCapabilities, _from_proto as _capabilities_from_proto
-from .errors import CommandError, SettingsRestorationError, TapError, WaitTimeoutError
+from .errors import CommandError, ServerError, SettingsRestorationError, TapError, WaitTimeoutError, WifiError
 from .models import (
     AppDeath,
     AppDeathKind,
@@ -30,6 +30,7 @@ from .models import (
     DisplayRotation,
     DeviceLogs,
     DriverLog,
+    FailureReason,
     ForegroundActivity,
     Hierarchy,
     Orientation,
@@ -95,6 +96,16 @@ FILE_DEADLINE = 600.0
 def _or(value: float | None, default: float) -> float:
     """``value`` unless it is None (0 is a real timeout, not "use the default")."""
     return default if value is None else value
+
+
+def _wifi_timeout_ms(seconds: float) -> int:
+    if not 0.001 <= seconds <= 120:
+        raise ValueError("Wi-Fi timeout must be between 0.001 and 120 seconds")
+    return round(seconds * 1000)
+
+
+def _wifi_table(output: str) -> str:
+    return "".join(char if char.isprintable() or char in "\n\t" else ascii(char)[1:-1] for char in output)
 
 
 class Device:
@@ -545,6 +556,63 @@ class Device:
         if not fields:
             raise ValueError("set at least one of airplane_mode, wifi or mobile_data")
         self._condition("set_network", "SetNetwork", pb.SetNetworkRequest, **fields)
+
+    def list_wifi_networks(self, *, saved: bool = False) -> str:
+        """Return Android's latest nearby scan results or saved network table as text.
+
+        Nearby results can be cached and can contain multiple access points with the same SSID.
+        Requires Android 11+. The daemon queries the attached device through its configured ADB.
+        """
+        result = self._wifi_call("list_wifi_networks", self.client.device_stub.ListWifiNetworks,
+                                 pb.ListWifiNetworksRequest, 0, saved=saved)
+        return _wifi_table(result.networks)
+
+    def scan_wifi(self, *, wait: bool = False, timeout: float = 30.0) -> str | None:
+        """Request a Wi-Fi scan. With ``wait=True``, return the table of fresh access points.
+
+        By default the request returns ``None`` immediately. A waiting scan raises ``WifiError``
+        if Android reports no fresh access points within ``timeout`` seconds. Requires Android
+        11+. The optional wait is between 0.001 and 120 seconds.
+        """
+        budget = _wifi_timeout_ms(timeout) if wait else None
+        result = self._wifi_call("scan_wifi", self.client.device_stub.ScanWifi, pb.ScanWifiRequest,
+                                 timeout if wait else 0, wait_timeout_ms=budget)
+        return _wifi_table(result.networks) if result.HasField("networks") else None
+
+    def connect_wifi(
+        self, ssid: str, *, security: str | None = None, password: str | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        """Request a connection to the exact SSID, then wait up to ``timeout`` seconds to verify it.
+
+        Leave ``security`` unset to select a saved, visible network in Android Settings. Pass
+        ``open``, ``owe``, ``wpa2`` or ``wpa3`` to join. WPA2 and WPA3 Personal require
+        ``password``. Tap uses Android Settings on local emulators that deny the shell join.
+        Joining can save or update a Wi-Fi profile.
+
+        Requires Android 11+ and USB ADB or a local Android emulator on the daemon host. Android
+        keeps its saved profiles after detach. If Tap enabled Wi-Fi to connect, detach restores
+        the original Wi-Fi switch state. A failed or unverified switch raises ``WifiError``.
+        """
+        budget = _wifi_timeout_ms(timeout)
+        self._wifi_call("connect_wifi", self.client.device_stub.ConnectWifi, pb.ConnectWifiRequest,
+                        timeout + self.timeouts.lifecycle, ssid=ssid, security=security,
+                        password=password, verification_timeout_ms=budget)
+
+    def _wifi_call(self, operation: str, rpc, request_type, wait_timeout: float, **fields):
+        self._ensure_usable(operation)
+        request = request_type(client_connection_id=self.owner_connection.id,
+                               attached_device_id=self.attached_device_id, **fields)
+        try:
+            with mapped_errors(self.serial):
+                return rpc(request, timeout=wait_timeout + RPC_DEADLINE_SLACK)
+        except ServerError as error:
+            if error.reason is FailureReason.INVALID_ARGUMENT:
+                raise ValueError(error.details) from error
+            if error.reason in (FailureReason.DEVICE_SETTING, FailureReason.ADB_FAILED, FailureReason.ADB_TIMEOUT,
+                                FailureReason.UNSUPPORTED_API, FailureReason.DRIVER_COMMAND):
+                raise WifiError(error.details) from error
+            raise
 
     def set_system_locales(self, locales: Sequence[str]) -> None:
         """Set the device's languages (Settings › Languages) until ``detach()``, see

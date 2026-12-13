@@ -106,6 +106,9 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_DEVICE_EVENTS: _ClassVar[CapabilityId]
     CAPABILITY_DEVICE_SET_SHOW_IME_WITH_HARD_KEYBOARD: _ClassVar[CapabilityId]
     CAPABILITY_INJECT_MICROPHONE: _ClassVar[CapabilityId]
+    CAPABILITY_LIST_WIFI_NETWORKS: _ClassVar[CapabilityId]
+    CAPABILITY_SCAN_WIFI: _ClassVar[CapabilityId]
+    CAPABILITY_CONNECT_WIFI: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -232,6 +235,9 @@ CAPABILITY_READ_TOAST_HISTORY: CapabilityId
 CAPABILITY_DEVICE_EVENTS: CapabilityId
 CAPABILITY_DEVICE_SET_SHOW_IME_WITH_HARD_KEYBOARD: CapabilityId
 CAPABILITY_INJECT_MICROPHONE: CapabilityId
+CAPABILITY_LIST_WIFI_NETWORKS: CapabilityId
+CAPABILITY_SCAN_WIFI: CapabilityId
+CAPABILITY_CONNECT_WIFI: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus

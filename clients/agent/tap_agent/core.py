@@ -1327,6 +1327,30 @@ class Agent:
 
         return self._run(step)
 
+    def scan_wifi(self, device: str | None = None, *, wait_timeout: float | None = None) -> str:
+        def step() -> str:
+            attached = self._device(device)
+            output = attached.scan_wifi() if wait_timeout is None else attached.scan_wifi(wait=True, timeout=wait_timeout)
+            return "Wi-Fi scan requested" if output is None else output
+
+        return self._run(step)
+
+    def wifi_networks(self, device: str | None = None, *, saved: bool = False) -> str:
+        return self._run(lambda: self._device(device).list_wifi_networks(saved=saved))
+
+    def connect_wifi(
+        self, ssid: str, device: str | None = None, *, security: str | None = None,
+        password: str | None = None, timeout: float = 30.0,
+    ) -> str:
+        def step() -> str:
+            try:
+                self._device(device).connect_wifi(ssid, security=security, password=password, timeout=timeout)
+            except ValueError as error:
+                raise UsageError(str(error)) from error
+            return f"connected to Wi-Fi {ssid!r}"
+
+        return self._run(step)
+
     def location(
         self,
         latitude: float,

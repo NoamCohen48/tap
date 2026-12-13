@@ -221,6 +221,14 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
         ("tap-agent condition dark-mode on", "dark-mode on (restored on release)"),
     ],
     "location": [("tap-agent location 52.37 4.89", "location mocked at 52.37, 4.89 (ends on release)")],
+    "wifi": [
+        ("tap-agent wifi scan", "Wi-Fi scan requested"),
+        ("tap-agent wifi scan --wait --timeout 15s",
+         "BSSID              Frequency      RSSI      Age(sec)  SSID       Flags\n"
+         "02:15:b2:00:00:01   2437           -50       0.273     Lab Wi-Fi  [ESS]"),
+        ("tap-agent wifi list --saved", "Network Id SSID Security type\n4            Lab Wi-Fi                        WPA2"),
+        ("tap-agent wifi connect 'Lab Wi-Fi'", "connected to Wi-Fi 'Lab Wi-Fi'"),
+    ],
     # Notifications, toasts and the clipboard
     "notification": [
         ("tap-agent notification",

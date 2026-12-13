@@ -49,6 +49,7 @@ from .errors import (
     SettingsRestorationError,
     TapError,
     WaitTimeoutError,
+    WifiError,
 )
 from .events import (
     ContentChange,
@@ -319,6 +320,7 @@ __all__ = [
     "Timeouts",
     "WaitReason",
     "WaitTimeoutError",
+    "WifiError",
     "all_of",
     "any_of",
     "class_name",

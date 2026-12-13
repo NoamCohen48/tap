@@ -89,6 +89,14 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         ["condition", "location"],
     ),
     (
+        "Wi-Fi networks",
+        "Experimental CLI command for attached Android 11+ devices. "
+        "List Android's latest nearby scan results or saved networks with `--saved`. "
+        "The `scan` action requests a fresh scan. Use `--wait` to print fresh results or time out. "
+        "Switching supports USB ADB and local Android emulators. Release restores the Wi-Fi switch if Tap enabled it to connect.",
+        ["wifi"],
+    ),
+    (
         "Notifications, toasts and the clipboard",
         "Notifications are read as data: the shade stays closed. Toasts are caught when shown in "
         "the last 3.5 s or while waiting.",
@@ -146,6 +154,7 @@ MCP_NAMES: dict[str, str | None] = {
     "key": "press_key",
     "panel": "open_panel",
     "wait": "wait_for",
+    "wifi": None,
     "mcp": None,
     "run": "run_python",
     "skill": None,

@@ -38,6 +38,10 @@ class SettingsRestorationError(TapError):
         )
 
 
+class WifiError(TapError):
+    """A Wi-Fi operation failed on the selected device or timed out waiting for results."""
+
+
 class ServerError(TapError):
     """The host server rejected or failed a call (unknown connection or device, bad argument,
     driver start failure, ...). ``code`` is the gRPC status code name; ``reason`` is the server's

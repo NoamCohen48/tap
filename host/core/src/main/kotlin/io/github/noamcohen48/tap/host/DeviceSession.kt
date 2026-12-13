@@ -117,6 +117,8 @@ class DeviceSession private constructor(
     /** Device-wide conditions (animations, dark mode, font scale, density) on this session. */
     val conditions: DeviceConditions = DeviceConditions(this)
 
+    val wifi: DeviceWifi = DeviceWifi(this)
+
     /** Files pushed to and pulled from the device, and media added to its gallery. */
     val files: DeviceFiles = DeviceFiles(this)
 
