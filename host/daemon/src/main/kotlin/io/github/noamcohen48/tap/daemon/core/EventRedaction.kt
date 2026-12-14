@@ -189,12 +189,6 @@ internal fun redactDumpHierarchy(value: io.github.noamcohen48.tap.api.v1.DumpHie
 
 internal fun redactElementSnapshot(value: io.github.noamcohen48.tap.api.v1.ElementSnapshot, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.ElementSnapshot =
     io.github.noamcohen48.tap.api.v1.ElementSnapshot.newBuilder().apply {
-        if (value.hasClassName()) setClassName(redactedString(value.getClassName(), redact))
-        if (value.hasPackageName()) setPackageName(redactedString(value.getPackageName(), redact))
-        if (value.hasResourceName()) setResourceName(redactedString(value.getResourceName(), redact))
-        if (value.hasText()) setText(redactedString(value.getText(), redact))
-        if (value.hasContentDescription()) setContentDescription(redactedString(value.getContentDescription(), redact))
-        if (value.hasHint()) setHint(redactedString(value.getHint(), redact))
         if (value.hasBounds()) setBounds(redactBounds(value.getBounds(), redact))
         setCheckable(value.getCheckable())
         setChecked(value.getChecked())
@@ -208,7 +202,6 @@ internal fun redactElementSnapshot(value: io.github.noamcohen48.tap.api.v1.Eleme
         setChildCount(value.getChildCount())
         setShowingHint(value.getShowingHint())
         addAllActionsValue(value.getActionsValueList())
-        addAllCustomActions(value.getCustomActionsList().map { redactedString(it, redact) })
         if (value.hasRange()) setRange(redactRange(value.getRange(), redact))
         setEditable(value.getEditable())
     }.build()
@@ -218,7 +211,8 @@ internal fun redactError(value: io.github.noamcohen48.tap.api.v1.Error, redact: 
         setCodeValue(value.getCodeValue())
         if (value.hasDetail()) setDetail(redactedString(value.getDetail(), redact))
         if (value.hasMatchCount()) setMatchCount(value.getMatchCount())
-        addAllConditionHolds(value.getConditionHoldsList())
+        if (value.hasLastState()) setLastState(redactElementSnapshot(value.getLastState(), redact))
+        addAllConditionHolds(value.getConditionHoldsList().take(8))
         if (value.hasNarrowing()) setNarrowing(redactSelectorNarrowing(value.getNarrowing(), redact))
         if (value.hasAppDeath()) setAppDeath(redactAppDeath(value.getAppDeath(), redact))
     }.build()
@@ -426,7 +420,7 @@ internal fun redactSelectorNarrowing(value: io.github.noamcohen48.tap.api.v1.Sel
     io.github.noamcohen48.tap.api.v1.SelectorNarrowing.newBuilder().apply {
         setSelectorIndex(value.getSelectorIndex())
         setMatches(value.getMatches())
-        addAllParts(value.getPartsList().map { redactNarrowingPart(it, redact) })
+        addAllParts(value.getPartsList().take(8).map { redactNarrowingPart(it, redact) })
     }.build()
 
 internal fun redactSetClipboard(value: io.github.noamcohen48.tap.api.v1.SetClipboard, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.SetClipboard =
