@@ -21,6 +21,7 @@ import io.github.noamcohen48.tap.api.v1.Swipe
 import io.github.noamcohen48.tap.api.v1.Tap
 import io.github.noamcohen48.tap.api.v1.TapOutsidePanel
 import io.github.noamcohen48.tap.api.v1.TimedPress
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -428,9 +429,9 @@ class Element internal constructor(
      * so a later action cannot hit a duplicate elsewhere on screen; a container with
      * `first()`/`at()` cannot be carried into a relation, and then the bare [target] is used.
      *
-     * Throws [WaitTimeoutException] when the target never appeared. The list may have scrolled
-     * by then. Every step is an ordinary command, so a failing step throws its own
-     * [CommandException].
+     * Throws [WaitTimeoutException] at the time or scroll limit. An observed edge is diagnostic
+     * because the app may load another page. The time limit bounds reads and admission of new
+     * gestures. A gesture already in flight still reports its own outcome or failure.
      */
     suspend fun scrollUntil(
         target: Selector,
@@ -452,11 +453,14 @@ class Element internal constructor(
                 reason = "time limit reached"
                 break
             }
-            if (found.exists(minOf(queryBudget, 120.seconds))) return found
-            if (lastScroll?.edge == ScrollEdge.REACHED) {
-                reason = "observed the scroll edge"
+            val exists = withTimeoutOrNull(queryBudget) {
+                found.exists(minOf(queryBudget, device.timeouts.action, 120.seconds))
+            }
+            if (exists == null || started.elapsedNow() >= budget) {
+                reason = "time limit reached"
                 break
             }
+            if (exists) return found
             if (scrolls == maxScrolls) {
                 reason = "scroll limit reached"
                 break
@@ -466,15 +470,17 @@ class Element internal constructor(
                 reason = "time limit reached"
                 break
             }
-            lastScroll = scroll(direction, distancePercent, minOf(scrollBudget, 120.seconds))
+            lastScroll = scroll(direction, distancePercent, minOf(scrollBudget, device.timeouts.action, 120.seconds))
             scrolls++
         }
+        val observation = "$reason after $scrolls scrolls" +
+            if (lastScroll?.edge == ScrollEdge.REACHED) "; last scroll observed the edge" else ""
         throw WaitTimeoutException(
             "${target.render()} to scroll into view in ${selector.render()}",
             device.serial,
             started.elapsedNow().inWholeMilliseconds,
             polls = scrolls,
-            lastObservation = "$reason after $scrolls scrolls",
+            lastObservation = observation,
         )
     }
 

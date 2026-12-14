@@ -203,7 +203,7 @@ class Device:
 
     # --- protocol commands (private: the public API is the typed methods) ------------------------
 
-    def _execute(self, timeout: float | None = None, **op) -> pb.CommandResult:
+    def _execute(self, timeout: float | None = None, *, rpc_timeout: float | None = None, **op) -> pb.CommandResult:
         """Runs one protocol command and returns the result as data (the outcome may be ``error``).
         ``op`` is exactly one ``Command`` case: ``_execute(tap=pb.Tap(selector=...))``."""
         ((name, message),) = op.items()
@@ -217,7 +217,7 @@ class Device:
                     attached_device_id=self.attached_device_id,
                     command=command,
                 ),
-                timeout=command.timeout_ms / 1000 + RPC_DEADLINE_SLACK,
+                timeout=rpc_timeout if rpc_timeout is not None else command.timeout_ms / 1000 + RPC_DEADLINE_SLACK,
             ).result
 
     def _ensure_usable(self, operation: str) -> None:
@@ -227,10 +227,10 @@ class Device:
         self.owner_connection.ensure_usable(f"{operation} on {self.serial}")
 
     def _execute_or_raise(
-        self, timeout: float | None = None, selector: Selector | None = None, **op
+        self, timeout: float | None = None, selector: Selector | None = None, *, rpc_timeout: float | None = None, **op
     ) -> pb.CommandResult:
         """``_execute`` that raises ``CommandError`` (naming ``selector``) instead of returning an error outcome."""
-        result = self._execute(timeout, **op)
+        result = self._execute(timeout, rpc_timeout=rpc_timeout, **op)
         if result.HasField("error"):
             (name,) = op
             raise CommandError._from_result(

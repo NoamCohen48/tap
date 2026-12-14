@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 
 from . import _gen as pb
 from . import _proto
-from .errors import CommandError, WaitTimeoutError
-from .models import Direction, ElementSnapshot, OutsideTouch, StandardAction
+from .errors import CommandError, ServerError, WaitTimeoutError
+from .models import Direction, ElementSnapshot, ErrorCode, FailureReason, OutsideTouch, StandardAction
 from .scanning import K, ScanResult, ScrollEdge, ScrollResult
 from .selectors import Selector
 
@@ -324,9 +324,10 @@ class Element:
         elsewhere on screen; a container with ``first()``/``at()`` cannot be carried into a
         relation, and then the bare ``target`` is used.
 
-        Raises ``WaitTimeoutError`` at the time or scroll limit or after an observed edge
-        if the target is still absent. The list may have scrolled by then. Every step is an ordinary command, so a failing step raises its own
-        ``CommandError``."""
+        Raises ``WaitTimeoutError`` at the time or scroll limit if the target is still absent.
+        An observed edge is diagnostic because the app may load another page. The time limit
+        bounds queries and admission of further gestures. An in-flight gesture can take longer
+        to report its outcome, and a failing gesture still raises its own error."""
         if max_scrolls < 0:
             raise ValueError("max_scrolls must not be negative")
         container = self.selector
@@ -342,11 +343,23 @@ class Element:
             if remaining < 0.001:
                 reason = "time limit reached"
                 break
-            if found.exists(timeout=min(remaining, 120.0)):
-                return found
-            if last_scroll is not None and last_scroll.edge is ScrollEdge.REACHED:
-                reason = "observed the scroll edge"
+            try:
+                exists = self.device._execute_or_raise(
+                    min(remaining, self.device.timeouts.action, 120.0),
+                    found.selector,
+                    rpc_timeout=remaining,
+                    exists=pb.Exists(selector=found._target),
+                ).bool
+            except ServerError as error:
+                if error.code != "DEADLINE_EXCEEDED" or error.reason is not FailureReason.UNSPECIFIED:
+                    raise
+                reason = "time limit reached"
                 break
+            if time.monotonic() - started >= budget:
+                reason = "time limit reached"
+                break
+            if exists:
+                return found
             if scrolls == max_scrolls:
                 reason = "scroll limit reached"
                 break
@@ -354,14 +367,17 @@ class Element:
             if remaining < 0.001:
                 reason = "time limit reached"
                 break
-            last_scroll = self.scroll(direction, distance_percent, timeout=min(remaining, 120.0))
+            last_scroll = self.scroll(direction, distance_percent, timeout=min(remaining, self.device.timeouts.action, 120.0))
             scrolls += 1
+        observation = f"{reason} after {scrolls} scrolls"
+        if last_scroll is not None and last_scroll.edge is ScrollEdge.REACHED:
+            observation += "; last scroll observed the edge"
         raise WaitTimeoutError(
             f"{target.render()} to scroll into view in {container.render()}",
             self.device.serial,
             int((time.monotonic() - started) * 1000),
             polls=scrolls,
-            last=f"{reason} after {scrolls} scrolls",
+            last=observation,
         )
 
     # --- derived ----------------------------------------------------------------------------------
@@ -493,11 +509,30 @@ class ElementWait:
         """Wait until exactly ``expected`` nodes match."""
         if not 0 <= expected <= 1000:
             raise ValueError("expected count must be in 0..1000")
-        self._device_wait(
-            f"{self.selector.render()} count == {expected}",
-            wait_count=pb.WaitCount(selector=self.selector._proto, expected=expected),
-        )
-        return Element(self.device, self.selector)
+        description = f"{self.selector.render()} count == {expected}"
+        element = Element(self.device, self.selector)
+        try:
+            self._device_wait(description, wait_count=pb.WaitCount(selector=self.selector._proto, expected=expected))
+        except ServerError as error:
+            # Older daemons reject the unknown oneof before the command reaches a device.
+            if self._stable_ms or error.reason is not FailureReason.INVALID_ARGUMENT or error.details != "No command op is set":
+                raise
+            self._legacy_count(element, description, expected)
+        except CommandError as error:
+            if self._stable_ms or error.code is not ErrorCode.UNSUPPORTED:
+                raise
+            self._legacy_count(element, description, expected)
+        return element
+
+    def _legacy_count(self, element: Element, description: str, expected: int) -> None:
+        last = None
+
+        def matches() -> bool:
+            nonlocal last
+            last = element.count()
+            return last == expected
+
+        self.device.await_until(description, matches, self.timeout, observe=lambda: f"count={last}")
 
     def _device_wait(self, description: str, **op) -> None:
         (name,) = op

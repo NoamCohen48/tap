@@ -125,7 +125,9 @@ internal class WaitCommands(
             } else {
                 firstMatchRemaining = null
             }
-            if (remaining > 0) context.sleep(POLL_MS)
+            if (remaining <= 0) break
+            val untilEligible = firstMatchRemaining?.let { stableForMs - (it - remaining) }
+            context.sleep(minOf(POLL_MS, untilEligible ?: POLL_MS))
         } while (!context.isExpired())
         if (firstMatchRemaining != null) throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = "STABILITY_NOT_REACHED")
         return false
