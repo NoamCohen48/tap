@@ -902,8 +902,8 @@ class Agent:
                     self.records.stop(row["name"], row["session"], reason="connection ended")
         return True
 
-    def recording(self, action: str, device: str | None = None, *, video: bool = True, audio_source: str | None = None, max_seconds: int | None = None, out: str | None = None) -> str:
-        """Explicit bounded recording. Save verified stop bytes privately; never replay start/stop."""
+    def recording(self, action: str, device: str | None = None, *, video: bool = True, audio_source: str | None = None, max_seconds: int | None = None, max_size: int | None = None, out: str | None = None) -> str:
+        """Save verified recording bytes privately; never replay start/stop."""
         if action not in ("start", "stop"):
             raise AgentError("recording action must be start or stop", EXIT_USAGE)
         if not isinstance(video, bool) or audio_source not in (None, "output", "playback", "mic"):
@@ -912,15 +912,19 @@ class Agent:
             if out is not None or (not video and audio_source is None):
                 raise AgentError("start needs a track; --out is only for stop", EXIT_USAGE)
             if max_seconds is not None:
-                _integer(max_seconds, "max_seconds", 1, 30 if video else 60)
-        elif not video or audio_source is not None or max_seconds is not None:
-            raise AgentError("track/duration options are only for start", EXIT_USAGE)
+                _integer(max_seconds, "max_seconds", 1, 2**31 - 1 if video else 60)
+            if max_size is not None:
+                _integer(max_size, "max_size", 0, 2**31 - 1)
+                if not video:
+                    raise AgentError("max_size requires video", EXIT_USAGE)
+        elif not video or audio_source is not None or max_seconds is not None or max_size is not None:
+            raise AgentError("track, duration and resolution options are only for start", EXIT_USAGE)
 
         def step() -> str:
             d = self._device(device)
             if action == "start":
                 try:
-                    d.start_recording(video=video, audio_source=audio_source, max_seconds=max_seconds)
+                    d.start_recording(video=video, audio_source=audio_source, max_seconds=max_seconds, max_size=max_size)
                 except TapError as error:
                     raise AgentError(f"recording start failed: {_hint(error)}; do not repeat start automatically") from error
                 note = "; output audio mutes the device speakers" if audio_source == "output" else "; microphone capture enabled" if audio_source == "mic" else ""
@@ -932,19 +936,20 @@ class Agent:
             # error must not make the caller repeat the device stop to recover the artifact.
             directory = self.out_dir / f"recording-{d.serial}-{uuid.uuid4().hex}"
             directory.mkdir(mode=0o700, parents=True)
+            pending = directory / "recording"
             try:
-                recording = d.stop_recording()
-            except (TapError, ValueError) as error:
+                format = d.stop_recording(to=pending)
+            except (TapError, ValueError, OSError) as error:
                 detail = _hint(error) if isinstance(error, TapError) else str(error)
                 raise AgentError(f"recording stop failed: {detail}; do not repeat stop automatically") from error
-            canonical = directory / f"recording.{recording.extension}"
+            canonical = directory / f"recording.{format}"
             try:
-                save_private(canonical, recording.bytes)
+                pending.rename(canonical)
             except OSError as error:
                 raise AgentError(f"recording stopped but local artifact save failed: {error}; do not repeat stop") from error
             if target is not None:
                 try:
-                    save_private(target, recording.bytes)
+                    save_private(target, canonical)
                 except OSError as error:
                     raise AgentError(f"recording stopped; artifact is saved at {canonical}; custom output failed: {error}") from error
                 return f"saved recording to {target} (private canonical copy: {canonical})"

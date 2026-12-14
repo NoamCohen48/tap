@@ -35,11 +35,11 @@ pip install -e clients/python -e clients/watcher
 
 ## Run
 
-The screen video needs a **scrcpy 4.1 server JAR** on the server's machine, passed to
+The screen video needs a **scrcpy server JAR** (4.1 to 5.1) on the server's machine, passed to
 `tap start` (or `tap serve`) as `--scrcpy-server JAR`, or set as `TAP_SCRCPY_SERVER`. It is not
 bundled: it comes with [scrcpy](https://github.com/Genymobile/scrcpy) (for example
 `/usr/share/scrcpy/scrcpy-server`), and a server of another version is reported as a version
-mismatch. Without one, the watcher still shows the devices and their actions, and the screen
+mismatch. Video recordings of a device share the watcher's capture when they ask for the same size. Without one, the watcher still shows the devices and their actions, and the screen
 says why there is no video.
 
 ```bash

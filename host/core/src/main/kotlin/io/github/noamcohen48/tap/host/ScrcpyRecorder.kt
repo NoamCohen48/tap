@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 /** A failed or unsupported external capture, never a driver command failure. */
 class RecordingException(message: String, cause: Throwable? = null) : TapHostException(message, cause)
 
-/** An encoded, bounded recording. `format` is opus (audio), mp4 (video), or mkv (both). */
+/** An encoded recording for the legacy unary RPC. */
 data class RecordedMedia(val bytes: ByteArray, val format: String)
 
 /**
@@ -36,7 +36,6 @@ class ScrcpyRecorder(
         val file: Path,
         val log: Path,
         val format: String,
-        val maxBytes: Long,
     )
 
     /** Inspect the configured host executable without starting capture or a child process. */
@@ -48,45 +47,64 @@ class ScrcpyRecorder(
     private var active: Active? = null
     private var closed = false
 
+    /** A capture is running (started and not yet finished or closed). */
+    val busy: Boolean get() = active != null
+
     /**
-     * Start one bounded capture. Video-only works on Android 21+; scrcpy audio requires 11+,
+     * Start one capture. Video-only works on Android 21+; scrcpy audio requires 11+,
      * while playback with device-side duplication requires 13+. Both tracks share one muxer.
      */
-    suspend fun start(video: Boolean, audioSource: String?, maxSeconds: Int) = mutex.withLock {
+    suspend fun start(video: Boolean, audioSource: String?, maxSeconds: Int, maxSize: Int? = null) = mutex.withLock {
         if (closed) throw RecordingException("Recorder for $serial is closed")
         if (active != null) throw RecordingException("Recording already started on $serial")
         if (!video && audioSource == null) throw RecordingException("At least one recording track is required")
         if (audioSource != null && audioSource !in setOf("output", "playback", "mic")) {
             throw RecordingException("Unsupported audio source: $audioSource")
         }
-        if (maxSeconds !in 1..(if (video) MAX_VIDEO_SECONDS else MAX_AUDIO_SECONDS)) {
+        if (maxSeconds < 0 || (!video && maxSeconds > MAX_AUDIO_SECONDS)) {
             throw RecordingException("max_seconds is outside the recording limit")
+        }
+        if (maxSize != null && (!video || maxSize < 0)) {
+            throw RecordingException("max_size must be nonnegative and requires video")
         }
         val format = when {
             !video -> "opus"
             audioSource == null -> "mp4"
             else -> "mkv"
         }
-        val maximum = if (video) MAX_VIDEO_BYTES else MAX_AUDIO_BYTES
         // A cancelled dispatcher handoff must not lose an allocated directory or child process.
-        val directory = withContext(NonCancellable + Dispatchers.IO) {
-            Files.createTempDirectory(Files.createDirectories(stateDir.resolve("recordings")), "tap-recording-")
+        val directory = withContext(NonCancellable) {
+            withContext(Dispatchers.IO) {
+                Files.createTempDirectory(Files.createDirectories(stateDir.resolve("recordings")), "tap-recording-")
+            }
         }
         val file = directory.resolve("recording.$format")
         val log = directory.resolve("scrcpy.log")
         val command = buildList {
             addAll(listOf(executable, "-s", serial, "--no-control", "--no-window", "--no-playback"))
-            if (!video) add("--no-video") else addAll(listOf("--video-bit-rate=2M", "--max-size=1024", "--max-fps=15"))
+            if (video) {
+                val size = maxSize ?: DEFAULT_VIDEO_SIZE
+                val bitrate = if (size in 1 until DEFAULT_VIDEO_SIZE) {
+                    (2_000_000 * size / DEFAULT_VIDEO_SIZE).coerceAtLeast(500_000).toString()
+                } else {
+                    "2M"
+                }
+                addAll(listOf("--video-bit-rate=$bitrate", "--max-size=$size", "--max-fps=15"))
+            } else {
+                add("--no-video")
+            }
             if (audioSource == null) add("--no-audio") else {
                 addAll(listOf("--require-audio", "--audio-source=$audioSource", "--audio-codec=opus"))
                 if (audioSource == "playback") add("--audio-dup")
             }
-            add("--time-limit=$maxSeconds")
+            val duration = if (!video && maxSeconds == 0) MAX_AUDIO_SECONDS else maxSeconds
+            if (duration > 0) add("--time-limit=$duration")
             add("--record=$file")
         }
         try {
-            val process = withContext(NonCancellable + Dispatchers.IO) { launch(command, log) }
-            active = Active(process, directory, file, log, format, maximum)
+            val process = withContext(NonCancellable + Dispatchers.IO) {
+                launch(command, log).also { active = Active(it, directory, file, log, format) }
+            }
             delay(500)
             if (!process.isAlive && process.exitValue() != 0) {
                 throw RecordingException("scrcpy recording failed on $serial: ${logTail(log)}")
@@ -100,22 +118,40 @@ class ScrcpyRecorder(
         }
     }
 
-    /** Stop the capture and return its encoded bytes and file format. */
-    suspend fun stop(): RecordedMedia = mutex.withLock {
-        val current = active ?: throw RecordingException("No recording on $serial")
-        active = null
-        try {
-            withContext(NonCancellable + Dispatchers.IO) {
-                // Cancellation after Stop cannot abandon a live child or a temporary file.
-                val exit = reap(current.process)
-                if (exit != 0) throw RecordingException("scrcpy exited $exit on $serial: ${logTail(current.log)}")
-                if (!Files.exists(current.file)) throw RecordingException("scrcpy produced no recording on $serial: ${logTail(current.log)}")
-                val size = Files.size(current.file)
-                if (size == 0L || size > current.maxBytes) throw RecordingException("Invalid recording size $size on $serial")
-                RecordedMedia(Files.readAllBytes(current.file), current.format)
+    /** Stop and read a file through the legacy unary RPC's size limit. */
+    suspend fun stop(): RecordedMedia = finish { file, format ->
+        withContext(Dispatchers.IO) {
+            if (Files.size(file) > LEGACY_MAX_VIDEO_BYTES) {
+                throw RecordingException("Recording requires streaming download on $serial")
             }
+            RecordedMedia(Files.readAllBytes(file), format)
+        }
+    }
+
+    /** Finalize the capture, then keep the file available until its consumer finishes. */
+    suspend fun <T> finish(consume: suspend (Path, String) -> T): T {
+        var finished: Active? = null
+        try {
+            val current = mutex.withLock {
+                val capture = active ?: throw RecordingException("No recording on $serial")
+                finished = capture
+                active = null
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val exit = reap(capture.process)
+                    if (exit != 0) throw RecordingException("scrcpy exited $exit on $serial: ${logTail(capture.log)}")
+                    if (!Files.exists(capture.file)) throw RecordingException("scrcpy produced no recording on $serial: ${logTail(capture.log)}")
+                    val size = Files.size(capture.file)
+                    if (size == 0L || (capture.format == "opus" && size > MAX_AUDIO_BYTES)) {
+                        throw RecordingException("Invalid recording size $size on $serial")
+                    }
+                }
+                capture
+            }
+            return consume(current.file, current.format)
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) { clean(current.directory, current.file) }
+            finished?.let { capture ->
+                withContext(NonCancellable + Dispatchers.IO) { clean(capture.directory, capture.file) }
+            }
         }
     }
 
@@ -150,9 +186,9 @@ class ScrcpyRecorder(
 
     companion object {
         const val MAX_AUDIO_SECONDS = 60
-        const val MAX_VIDEO_SECONDS = 30
+        private const val DEFAULT_VIDEO_SIZE = 1024
         const val MAX_AUDIO_BYTES = 3L * 1024 * 1024
-        const val MAX_VIDEO_BYTES = 16L * 1024 * 1024
+        private const val LEGACY_MAX_VIDEO_BYTES = 16L * 1024 * 1024
     }
 }
 

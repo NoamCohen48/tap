@@ -328,15 +328,16 @@ def create_server(
         action: Literal["start", "stop"],
         video: bool = True,
         audio_source: Annotated[Literal["output", "playback", "mic"] | None, Field(description="Start: output mutes speakers; mic captures the microphone.")] = None,
-        duration_seconds: Annotated[StrictInt | None, Field(ge=1, le=60, description="Start: stop after this many seconds, at most 30 with video or 60 audio-only.")] = None,
+        duration_seconds: Annotated[StrictInt | None, Field(ge=1, le=2**31 - 1, description="Start: stop after this many seconds, at most 60 for audio only.")] = None,
         path: Annotated[str, Field(description="Stop: additional new local output; a private canonical copy is retained.")] = "",
         session: Session = "",
         device: Device = "",
+        max_size: Annotated[StrictInt | None, Field(ge=0, le=2**31 - 1, description="Start: video's long edge in pixels, 1024 by default or 0 for native resolution.")] = None,
     ) -> CallToolResult:
-        """Explicit bounded recording of an agent-owned device. Start needs scrcpy; video-only
+        """Explicit recording of an agent-owned device. Start needs scrcpy; video-only
         by default, audio needs API 30+. Stop saves SDK-verified bytes privately. Never replay
-        start/stop or relaunch an app on failure. Track/duration options are for start only."""
-        return await call(session, lambda a: a.recording(action, device or None, video=video, audio_source=audio_source, max_seconds=duration_seconds, out=path or None))
+        start/stop or relaunch an app on failure. Track, duration and resolution options are for start only."""
+        return await call(session, lambda a: a.recording(action, device or None, video=video, audio_source=audio_source, max_seconds=duration_seconds, max_size=max_size, out=path or None))
 
     @mcp.tool(name="scroll_until")
     async def scroll_until(

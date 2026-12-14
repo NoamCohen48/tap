@@ -21,9 +21,22 @@ class Stub:
         self.media_started = (request, timeout)
         return pb.StartRecordingResponse()
 
-    def StopRecording(self, request, timeout):
-        self.media_stopped = (request, timeout)
-        return pb.StopRecordingResponse(data=self.payload, format="mkv", sha256=self.hash)
+    def StopRecordingStream(self, request):
+        self.media_stopped = request
+        parts = [pb.StopRecordingStreamResponse(chunk=data) for data in (self.payload[:3], self.payload[3:])]
+        parts.append(pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="mkv", sha256=self.hash)))
+        return RecordingCall(parts)
+
+
+class RecordingCall:
+    def __init__(self, parts):
+        self.parts = parts
+
+    def __iter__(self):
+        return iter(self.parts)
+
+    def cancel(self):
+        pass
 
 
 def attached():
@@ -48,27 +61,38 @@ def test_audio_only_recording_sends_no_video_and_the_audio_limit():
 
 def test_recording_selects_tracks_and_checks_artifact():
     device, stub = attached()
-    device.start_recording(audio_source="playback", max_seconds=12)
+    device.start_recording(audio_source="playback", max_seconds=120, max_size=512)
     assert stub.media_started[0].video is True
     assert stub.media_started[0].audio_source == "playback"
-    assert stub.media_started[0].max_seconds == 12
+    assert stub.media_started[0].max_seconds == 120
+    assert stub.media_started[0].max_size == 512
     result = device.stop_recording()
     assert isinstance(result, Recording)
     assert result.extension == "mkv"
     assert result.media_type == "video/x-matroska"
     assert result.bytes == stub.payload
-    assert stub.media_stopped[0].client_connection_id == "owner"
+    assert stub.media_stopped.client_connection_id == "owner"
 
 
-def test_recording_validation_and_corrupt_checksum():
+def test_recording_validation_and_corrupt_checksum(tmp_path):
     device, stub = attached()
     with pytest.raises(ValueError):
         device.start_recording(video=False)
     with pytest.raises(ValueError):
-        device.start_recording(max_seconds=31)
+        device.start_recording(video=False, audio_source="mic", max_seconds=61)
+    with pytest.raises(ValueError):
+        device.start_recording(video=False, audio_source="mic", max_size=512)
     with pytest.raises(ValueError):
         device.start_recording(audio_source="call")
     assert stub.media_started is None
+    device.start_recording(max_size=0)
+    assert stub.media_started[0].max_seconds == 0
+    assert stub.media_started[0].HasField("max_size")
+    target = tmp_path / "clip.mkv"
+    assert device.stop_recording(target) == "mkv"
+    assert target.read_bytes() == stub.payload
     stub.hash = "bad"
     with pytest.raises(TapError, match="checksum"):
-        device.stop_recording()
+        device.stop_recording(target)
+    assert list(tmp_path.iterdir()) == [target]
+    assert target.read_bytes() == stub.payload

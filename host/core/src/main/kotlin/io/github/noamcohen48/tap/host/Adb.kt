@@ -1844,13 +1844,15 @@ open class Adb internal constructor(
             ?: throw VideoException("ADB did not allocate a video port on $serial: $output")
     }
 
-    /** Long-lived, video-only shell child; its caller must drain and reap it before removing its forward. */
+    /** Long-lived, one-stream (video or audio) shell child; its caller must drain and reap it before removing its forward. */
     open suspend fun startVideoServer(
         serial: String,
         scid: String,
+        version: String = SCRCPY_SERVER_VERSION,
+        capture: ScrcpyCapture = VideoSettings(),
     ): Process =
         withContext(NonCancellable + Dispatchers.IO) {
-            val arguments = videoServerArguments(scid)
+            val arguments = videoServerArguments(scid, version, capture)
             val command =
                 "printf 'TAP_VIDEO_PID=%s\\n' \$\$; exec env CLASSPATH=${videoServerPath(scid)} " +
                     arguments.joinToString(" ") { shellQuote(it) }

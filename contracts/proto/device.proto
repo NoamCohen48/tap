@@ -51,10 +51,15 @@ service DeviceService {
   // expected them, an end-of-test check), so they explain no later failure. Unknown sequences
   // (never recorded, or evicted) are ignored.
   rpc AcknowledgeAppDeaths(AcknowledgeAppDeathsRequest) returns (AcknowledgeAppDeathsResponse);
-  // One optional host-managed scrcpy capture per attachment (video, audio or both); the driver
-  // never encodes media. Requires scrcpy on the daemon host.
+  // One optional host-managed capture per attachment (video, audio or both); the driver never
+  // encodes media. With a scrcpy server configured, video joins the daemon's shared capture of
+  // the device (`WatchVideo`), audio runs its own server launch, the daemon muxes both to MP4
+  // and Start returns once the first frame is recorded and the audio has started; otherwise the
+  // scrcpy executable on the daemon host records.
   rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
   rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
+  // Finalizes the recording and transfers it in chunks, followed by its format and checksum.
+  rpc StopRecordingStream(StopRecordingStreamRequest) returns (stream StopRecordingStreamResponse);
   // A compact, ref-addressed outline of the screen, parsed from the diagnostic hierarchy dump
   // (`.docs/agent-surface.md`). Refs name selectors the daemon synthesised, never node handles.
   rpc ScreenSnapshot(ScreenSnapshotRequest) returns (ScreenSnapshotResponse);
@@ -271,8 +276,9 @@ message ScreenshotResponse {
   optional int32 height = 4;
 }
 
-// A bounded artifact: video is H.264 MP4, audio is Opus, combined is Matroska (H.264+Opus).
-// Clients select tracks at Start; Stop returns their one muxed file (never two scrcpy children).
+// Clients select tracks at Start; Stop returns their one muxed file. With a scrcpy server
+// configured it is always a fragmented MP4 (H.264 and/or Opus). The scrcpy executable writes
+// H.264 MP4 for video, Opus for audio and Matroska (H.264+Opus) for both.
 message StartRecordingRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
@@ -280,8 +286,10 @@ message StartRecordingRequest {
   // Empty means no audio. "output" (Android 11+; mutes the device speakers), "playback"
   // (Android 13+; keeps local playback, apps can opt out) or "mic" (the device microphone).
   string audio_source = 4;
-  // Absent/zero = 30 s with video, 60 s audio only. Max 30 s video / 60 s audio.
+  // Absent/zero = record until stopped with video, 60 s audio only. Max 60 s for audio only.
   int32 max_seconds = 5;
+  // Video only. Absent = 1024 px on the long edge. Zero requests native resolution.
+  optional int32 max_size = 6;
 }
 
 message StartRecordingResponse {}
@@ -292,9 +300,21 @@ message StopRecordingRequest {
 }
 
 message StopRecordingResponse {
-  bytes data = 1; // ≤16 MiB video, ≤3 MiB audio-only
+  bytes data = 1; // Legacy unary response: ≤16 MiB video, ≤3 MiB audio-only.
   string format = 2; // mp4, mkv, opus
   string sha256 = 3;
+}
+
+message StopRecordingStreamRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message StopRecordingStreamResponse {
+  oneof part {
+    bytes chunk = 1;
+    StopRecordingResponse result = 2; // Format and SHA-256 only. Sent once, after the final chunk.
+  }
 }
 
 message DriverLogRequest {

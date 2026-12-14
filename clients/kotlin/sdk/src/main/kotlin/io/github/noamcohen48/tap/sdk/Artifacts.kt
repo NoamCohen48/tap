@@ -30,7 +30,7 @@ interface Artifact {
     }
 }
 
-/** A bounded device recording ([Device.stopRecording]): MP4, Matroska, or Opus. */
+/** An in-memory device recording ([Device.stopRecording]): MP4, Matroska, or Opus. */
 class Recording(
     override val bytes: ByteArray,
     override val extension: String,

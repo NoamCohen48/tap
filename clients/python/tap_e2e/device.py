@@ -8,6 +8,7 @@ import hashlib
 import logging
 import math
 import os
+import pathlib
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -1057,26 +1058,32 @@ class Device:
         return Screenshot._png(png)
 
     def start_recording(
-        self, *, video: bool = True, audio_source: str | None = None, max_seconds: int | None = None
+        self, *, video: bool = True, audio_source: str | None = None,
+        max_seconds: int | None = None, max_size: int | None = None,
     ) -> None:
-        """Begin recording this device with scrcpy on the server host.
+        """Begin recording this device through scrcpy on the server host.
 
-        The server runs ``tap start --scrcpy PATH`` (default ``scrcpy`` on its ``PATH``).
-        Defaults to silent H.264 MP4 video. Set ``audio_source`` to ``output`` (Android 11+,
+        On a server started with ``--scrcpy-server JAR``, video joins the server's shared
+        capture of the device, the server writes one MP4 (with audio, if asked) and this returns
+        once the first frame is recorded and the audio is running, so every later action is
+        recorded. Otherwise the server runs ``tap start --scrcpy PATH`` (default ``scrcpy`` on
+        its ``PATH``); then capture begins shortly after this returns, a capture the device
+        refuses is reported by ``stop_recording``, both tracks are Matroska and audio only is
+        Opus. Defaults to silent H.264 video. Set ``audio_source`` to ``output`` (Android 11+,
         mutes device playback), ``playback`` (Android 13+, retains local audio but apps may
-        opt out) or ``mic``. With both tracks the result is Matroska; ``video=False`` records
-        Opus audio only. Video is limited to 30 seconds/16 MiB, audio only to 60 seconds/3 MiB,
-        and ``max_seconds`` ends the capture early. One recording per attached device; detach
-        discards an unfinished one. Capture begins shortly after this returns, and a capture
-        the device refuses is reported by ``stop_recording``.
+        opt out) or ``mic``; ``video=False`` records audio only. Video records until stopped
+        unless ``max_seconds`` is set. Audio-only capture is limited to 60 seconds. ``max_size`` limits the video's long edge in
+        pixels (default 1024, or 0 for native resolution). One recording per attached device; detach
+        discards an unfinished one.
         """
         self._ensure_usable("start_recording")
-        limit = 30 if video else 60
+        limit = 2**31 - 1 if video else 60
         if (not video and audio_source is None) or (audio_source is not None and audio_source not in ("output", "playback", "mic")):
             raise ValueError("select video or an audio_source of output/playback/mic")
-        duration = limit if max_seconds is None else max_seconds
-        if not 1 <= duration <= limit:
+        if max_seconds is not None and not 1 <= max_seconds <= limit:
             raise ValueError(f"max_seconds must be 1..{limit}")
+        if max_size is not None and (not video or not 0 <= max_size <= 2**31 - 1):
+            raise ValueError("max_size must be a nonnegative 32-bit integer and requires video")
         with mapped_errors(self.serial):
             self.client.device_stub.StartRecording(
                 pb.StartRecordingRequest(
@@ -1084,23 +1091,64 @@ class Device:
                     attached_device_id=self.attached_device_id,
                     video=video,
                     audio_source=audio_source or "",
-                    max_seconds=duration,
+                    max_seconds=max_seconds if max_seconds is not None else (0 if video else 60),
+                    max_size=max_size,
                 ), timeout=30,
             )
 
-    def stop_recording(self) -> Recording:
-        """Stop and return a checksummed, bounded MP4, Matroska or Opus artifact."""
+    @overload
+    def stop_recording(self) -> Recording: ...
+
+    @overload
+    def stop_recording(self, to: str | os.PathLike[str]) -> str: ...
+
+    def stop_recording(self, to: str | os.PathLike[str] | None = None) -> Recording | str:
+        """Stop and verify the recording. With ``to``, stream it to a local file and return its
+        format (``mp4``, ``mkv`` or ``opus``). The destination is replaced only after verification.
+        Without ``to``, return a ``Recording`` containing the bytes in memory.
+        """
         self._ensure_usable("stop_recording")
+        if to is None:
+            chunks: list[bytes] = []
+            format = self._download_recording(chunks.append)
+            return Recording(b"".join(chunks), format)
+        target = pathlib.Path(to).absolute()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        stream = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
+        partial = pathlib.Path(stream.name)
+        try:
+            with stream:
+                format = self._download_recording(stream.write)
+            os.replace(partial, target)
+        finally:
+            partial.unlink(missing_ok=True)
+        return format
+
+    def _download_recording(self, write: Callable[[bytes], object]) -> str:
+        request = pb.StopRecordingStreamRequest(
+            client_connection_id=self.owner_connection.id,
+            attached_device_id=self.attached_device_id,
+        )
+        digest = hashlib.sha256()
+        result = None
         with mapped_errors(self.serial):
-            response = self.client.device_stub.StopRecording(
-                pb.StopRecordingRequest(
-                    client_connection_id=self.owner_connection.id,
-                    attached_device_id=self.attached_device_id,
-                ), timeout=30,
-            )
-        if hashlib.sha256(response.data).hexdigest() != response.sha256:
+            parts = self.client.device_stub.StopRecordingStream(request)
+            try:
+                for part in parts:
+                    if result is not None:
+                        raise TapError(f"unexpected data after recording checksum for {self.serial}")
+                    if part.HasField("result"):
+                        result = part.result
+                    else:
+                        digest.update(part.chunk)
+                        write(part.chunk)
+            finally:
+                parts.cancel()
+        if result is None or digest.hexdigest() != result.sha256:
             raise TapError(f"recording of {self.serial} failed its checksum")
-        return Recording(response.data, response.format)
+        if result.format not in ("mp4", "mkv", "opus"):
+            raise TapError(f"unknown recording format: {result.format}")
+        return result.format
 
     def dump_hierarchy(self, timeout: float | None = None) -> Hierarchy:
         """The diagnostic accessibility ``Hierarchy``. Never used by selectors; keep it out of

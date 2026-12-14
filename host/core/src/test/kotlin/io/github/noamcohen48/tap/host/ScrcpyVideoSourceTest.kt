@@ -64,6 +64,8 @@ class ScrcpyVideoSourceTest {
                         override suspend fun startVideoServer(
                             serial: String,
                             scid: String,
+                            version: String,
+                            capture: ScrcpyCapture,
                         ): Process {
                             calls += "start:$serial:$scid"
                             return child
@@ -125,4 +127,91 @@ class ScrcpyVideoSourceTest {
             assertInstanceOf(VideoException::class.java, failure)
             assertTrue(failure!!.message!!.contains("--scrcpy-server"))
         }
+
+    @Test fun `a newer compatible server is relaunched once with the version it names`() =
+        runBlocking {
+            val versions = CopyOnWriteArrayList<String>()
+            val closed = ServerSocket(0).use { it.localPort } // nothing listens: the refused launch never connects
+            ServerSocket(0).use { listener ->
+                val sender =
+                    thread(isDaemon = true) {
+                        listener.accept().use { socket ->
+                            DataOutputStream(socket.getOutputStream()).apply {
+                                writeByte(0)
+                                write(ByteArray(64))
+                                writeInt(0x68323634)
+                                writeInt(Int.MIN_VALUE)
+                                writeInt(498)
+                                writeInt(1024)
+                                flush()
+                            }
+                            socket.getInputStream().read()
+                        }
+                    }
+                val adb =
+                    object : Adb() {
+                        override suspend fun pushVideoServer(
+                            serial: String,
+                            server: Path,
+                            scid: String,
+                        ) {}
+
+                        override suspend fun forwardVideoSocket(
+                            serial: String,
+                            scid: String,
+                        ): Int = if (versions.isEmpty()) closed else listener.localPort
+
+                        override suspend fun startVideoServer(
+                            serial: String,
+                            scid: String,
+                            version: String,
+                            capture: ScrcpyCapture,
+                        ): Process {
+                            versions += version
+                            return if (versions.size == 1) {
+                                FakeProcess(
+                                    stdout =
+                                        "TAP_VIDEO_PID=1234\nERROR: The server version (5.0.1) does not match the client (4.1)\n",
+                                    exitCode = 1,
+                                    exitDelayMs = 200,
+                                )
+                            } else {
+                                FakeProcess(stdout = "TAP_VIDEO_PID=1235\n", exitDelayMs = FakeProcess.NEVER)
+                            }
+                        }
+
+                        override suspend fun stopVideoServer(
+                            serial: String,
+                            scid: String,
+                            pid: Int,
+                        ) {}
+
+                        override suspend fun removeForward(
+                            serial: String,
+                            hostPort: Int,
+                        ) {}
+
+                        override suspend fun deleteVideoServer(
+                            serial: String,
+                            scid: String,
+                        ) {}
+                    }
+                val server = Files.createFile(temp.resolve("server"))
+                val source = ScrcpyVideoSource(adb, "serial", server, VideoSettings(maxSize = 512))
+                val session = CompletableDeferred<VideoPacket>()
+                val run = async { runCatching { source.run { session.complete(it.packet) } } }
+                val got = kotlinx.coroutines.withTimeoutOrNull(10_000) { session.await() }
+                assertEquals(VideoPacket.Session(498, 1024), got) { run.getCompleted().exceptionOrNull().toString() }
+                source.interrupt()
+                withTimeout(5000) { run.await() }
+                sender.join(1000)
+                assertEquals(listOf("4.1", "5.0.1"), versions)
+            }
+        }
+
+    @Test fun `an incompatible server version is refused by name`() {
+        assertThrows(IllegalArgumentException::class.java) { videoServerArguments("7fffffff", "3.3.4") }
+        val args = videoServerArguments("7fffffff", "5.1", VideoSettings(maxSize = 0, bitRate = 8_000_000))
+        assertTrue(args.containsAll(listOf("5.1", "max_size=0", "video_bit_rate=8000000")))
+    }
 }

@@ -97,6 +97,7 @@ object DeviceCapabilities {
                     CAPABILITY_RECORD_AUDIO_MIC,
                 ),
             "StopRecording" to setOf(CAPABILITY_STOP_RECORDING),
+            "StopRecordingStream" to setOf(CAPABILITY_STOP_RECORDING),
             "ScreenSnapshot" to setOf(CAPABILITY_SCREEN_SNAPSHOT),
             "ResolveRef" to setOf(CAPABILITY_RESOLVE_REF),
             "SetAnimations" to setOf(CAPABILITY_DEVICE_SET_ANIMATIONS),

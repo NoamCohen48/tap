@@ -6,7 +6,7 @@ action, the device log beside the screen (pick an entry to see the screen at tha
 and recordings saved to a local library (MP4 + `steps.json` + `log.json`, ZIP on download).
 Test-marker integration is deferred.
 
-Video needs a scrcpy **4.1 server JAR** on the daemon host: `tap start --scrcpy-server JAR`
+Video needs a scrcpy **server JAR** (4.1 to 5.1) on the daemon host: `tap start --scrcpy-server JAR`
 (or `TAP_SCRCPY_SERVER`). No binary is bundled. Use Chromium on localhost for H.264
 WebCodecs. Usage and limits: `docs/watcher/`.
 

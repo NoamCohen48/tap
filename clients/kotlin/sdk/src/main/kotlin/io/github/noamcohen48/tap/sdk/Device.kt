@@ -47,7 +47,8 @@ import io.github.noamcohen48.tap.api.v1.SetShowImeWithHardKeyboardRequest
 import io.github.noamcohen48.tap.api.v1.SetStayAwakeRequest
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesRequest
 import io.github.noamcohen48.tap.api.v1.StartRecordingRequest
-import io.github.noamcohen48.tap.api.v1.StopRecordingRequest
+import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
+import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
 import io.github.noamcohen48.tap.api.v1.SystemPanel
 import io.github.noamcohen48.tap.api.v1.TypeText
 import io.github.noamcohen48.tap.api.v1.UnfreezeRotation
@@ -80,6 +81,7 @@ import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -1177,24 +1179,36 @@ class Device internal constructor(
     }
 
     /**
-     * Begin recording this device with scrcpy on the server host (`tap start --scrcpy`, default
-     * `scrcpy` on `PATH`). [video] defaults to silent H.264 MP4; [audioSource] may be `output`
-     * (Android 11+, redirects local playback), `playback` (Android 13+, keeps local sound but
-     * apps can opt out), or `mic`. Audio only (`video = false`) is Opus; both tracks are
-     * Matroska. Video is bounded to 30 seconds/16 MiB, audio only to 60 seconds/3 MiB, and
-     * [maxSeconds] ends the capture early. One recording per attached device; detach discards
-     * an unfinished one. Capture begins shortly after this returns, and a capture the device
-     * refuses is reported by [stopRecording].
+     * Begin recording this device through scrcpy on the server host. On a server started with
+     * `--scrcpy-server JAR`, video joins the server's shared capture of the device, the server
+     * writes one MP4 (with audio, if asked) and this returns once the first frame is recorded and
+     * the audio is running, so every later action is recorded. Otherwise the server runs its
+     * scrcpy executable (`tap start --scrcpy`, default `scrcpy` on `PATH`): then capture begins
+     * shortly after this returns, a capture the device refuses is reported by [stopRecording],
+     * both tracks are Matroska and audio only is Opus. [video] defaults to silent H.264;
+     * [audioSource] may be `output` (Android 11+, redirects local playback), `playback`
+     * (Android 13+, keeps local sound but apps can opt out), or `mic`. Video records until
+     * stopped when [maxSeconds] is zero. Audio only is limited to 60 seconds. One recording per attached device; detach discards
+     * an unfinished one.
      */
     suspend fun startRecording(
         video: Boolean = true,
         audioSource: String? = null,
-        maxSeconds: Int = if (video) 30 else 60,
+        maxSeconds: Int = if (video) 0 else 60,
+    ) = startRecording(video, audioSource, maxSeconds, maxSize = null)
+
+    /** [maxSize] limits the video's long edge in pixels (null for 1024, zero for native resolution). */
+    suspend fun startRecording(
+        video: Boolean = true,
+        audioSource: String? = null,
+        maxSeconds: Int = if (video) 0 else 60,
+        maxSize: Int?,
     ) {
         ensureTapBound("Device.startRecording")
         require(video || audioSource != null) { "Select video or an audio source" }
         require(audioSource == null || audioSource in setOf("output", "playback", "mic")) { "Unknown audio source: $audioSource" }
-        require(maxSeconds in 1..(if (video) 30 else 60)) { "maxSeconds is outside the recording limit" }
+        require(maxSeconds >= 0 && (video || maxSeconds <= 60)) { "maxSeconds is outside the recording limit" }
+        require(maxSize == null || (video && maxSize >= 0)) { "maxSize must be nonnegative and requires video" }
         admitted("Device.startRecording") {
             mapped(serial) {
                 client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).startRecording(
@@ -1205,6 +1219,7 @@ class Device internal constructor(
                         .setVideo(video)
                         .setAudioSource(audioSource.orEmpty())
                         .setMaxSeconds(maxSeconds)
+                        .apply { if (maxSize != null) setMaxSize(maxSize) }
                         .build(),
                 )
             }
@@ -1213,22 +1228,54 @@ class Device internal constructor(
 
     /** Stop and return a checksummed [Recording], formatted as MP4, Matroska or Opus. */
     suspend fun stopRecording(): Recording {
+        val out = ByteArrayOutputStream()
+        val format = downloadRecording(out)
+        return Recording(out.toByteArray(), format)
+    }
+
+    /** Stream the recording to [target], replacing it after verification, and return the format. */
+    suspend fun stopRecording(target: Path): String {
+        val absolute = target.toAbsolutePath()
+        var partial: Path? = null
+        try {
+            withContext(Dispatchers.IO) {
+                Files.createDirectories(absolute.parent)
+                partial = Files.createTempFile(absolute.parent, ".tap-recording-", ".part")
+            }
+            val temporary = checkNotNull(partial)
+            val format = Files.newOutputStream(temporary).use { downloadRecording(it) }
+            withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
+            return format
+        } finally {
+            partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
+        }
+    }
+
+    private suspend fun downloadRecording(out: OutputStream): String {
         ensureTapBound("Device.stopRecording")
         return admitted("Device.stopRecording") {
-            val response =
-                mapped(serial) {
-                    client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).stopRecording(
-                        StopRecordingRequest
-                            .newBuilder()
-                            .setClientConnectionId(ownerConnection.id)
-                            .setAttachedDeviceId(attachedDeviceId)
-                            .build(),
-                    )
+            val digest = MessageDigest.getInstance("SHA-256")
+            val destination = DigestOutputStream(out, digest)
+            var result: StopRecordingResponse? = null
+            mapped(serial) {
+                val request = StopRecordingStreamRequest.newBuilder()
+                    .setClientConnectionId(ownerConnection.id)
+                    .setAttachedDeviceId(attachedDeviceId)
+                    .build()
+                client.devices.stopRecordingStream(request).collect { part ->
+                    check(result == null) { "Unexpected data after recording checksum for $serial" }
+                    if (part.hasResult()) {
+                        result = part.result
+                    } else {
+                        withContext(Dispatchers.IO) { part.chunk.writeTo(destination) }
+                    }
                 }
-            val bytes = response.data.toByteArray()
-            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-            if (hash != response.sha256) throw IllegalStateException("Recording checksum mismatch for $serial")
-            Recording(bytes, response.format)
+            }
+            val response = checkNotNull(result) { "Missing recording checksum for $serial" }
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            check(hash == response.sha256) { "Recording checksum mismatch for $serial" }
+            check(response.format in setOf("mp4", "mkv", "opus")) { "Unknown recording format: ${response.format}" }
+            response.format
         }
     }
 

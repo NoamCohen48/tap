@@ -243,18 +243,20 @@ class ScreenshotResponse(_message.Message):
     def __init__(self, png: _Optional[bytes] = ..., sha256: _Optional[str] = ..., width: _Optional[int] = ..., height: _Optional[int] = ...) -> None: ...
 
 class StartRecordingRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "video", "audio_source", "max_seconds")
+    __slots__ = ("client_connection_id", "attached_device_id", "video", "audio_source", "max_seconds", "max_size")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     VIDEO_FIELD_NUMBER: _ClassVar[int]
     AUDIO_SOURCE_FIELD_NUMBER: _ClassVar[int]
     MAX_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    MAX_SIZE_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
     video: bool
     audio_source: str
     max_seconds: int
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., video: _Optional[bool] = ..., audio_source: _Optional[str] = ..., max_seconds: _Optional[int] = ...) -> None: ...
+    max_size: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., video: _Optional[bool] = ..., audio_source: _Optional[str] = ..., max_seconds: _Optional[int] = ..., max_size: _Optional[int] = ...) -> None: ...
 
 class StartRecordingResponse(_message.Message):
     __slots__ = ()
@@ -277,6 +279,22 @@ class StopRecordingResponse(_message.Message):
     format: str
     sha256: str
     def __init__(self, data: _Optional[bytes] = ..., format: _Optional[str] = ..., sha256: _Optional[str] = ...) -> None: ...
+
+class StopRecordingStreamRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+
+class StopRecordingStreamResponse(_message.Message):
+    __slots__ = ("chunk", "result")
+    CHUNK_FIELD_NUMBER: _ClassVar[int]
+    RESULT_FIELD_NUMBER: _ClassVar[int]
+    chunk: bytes
+    result: StopRecordingResponse
+    def __init__(self, chunk: _Optional[bytes] = ..., result: _Optional[_Union[StopRecordingResponse, _Mapping]] = ...) -> None: ...
 
 class DriverLogRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id")
