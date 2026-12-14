@@ -234,3 +234,12 @@ def test_history_marks_redacts_and_refuses_mixed_arguments(fake, agent):
             agent.history(**kwargs)
     with pytest.raises(AgentError, match="never"):
         agent.history(since_marker="never")
+
+
+def test_wait_stable_gone_sends_a_single_device_wait(fake, agent):
+    agent.attach("emulator-5554")
+    parser = cli.parser()
+    cli.run(parser.parse_args(["wait", "id=spinner", "--gone", "--stable-for", "300ms"]), agent)
+    command, = fake.devices.commands
+    assert command.wait_stable.HasField("gone")
+    assert command.wait_stable.stable_for_ms == 300

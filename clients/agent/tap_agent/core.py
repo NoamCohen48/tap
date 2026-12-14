@@ -1763,12 +1763,19 @@ class Agent:
 
     def wait(
         self, target: str, device: str | None = None, state: str = "visible", timeout: float = DEFAULT_WAIT, *,
-        value: str | int | None = None, until: str | None = None,
+        value: str | int | None = None, until: str | None = None, stable_for: float | None = None,
     ) -> str:
         """Wait for visibility, uniqueness, state, text or count using SDK waits (no input). With
         ``until`` (a condition in the target grammar, such as ``enabled=true,text=Pay``), wait until
         the one node the target picks satisfies it: ``ElementWait.until``, polled on the device."""
         command_timeout(timeout)
+        if stable_for is not None and not 0.001 <= stable_for <= timeout:
+            raise AgentError("stable duration must be at least 1 ms and fit within the wait timeout", EXIT_USAGE)
+
+        def wait_for(element):
+            wait = element.wait(timeout)
+            return wait.stable_for(stable_for) if stable_for is not None else wait
+
         if until is not None:
             if state != "visible" or value is not None:
                 raise AgentError("wait --until takes no --state or --value", EXIT_USAGE)
@@ -1779,7 +1786,7 @@ class Agent:
 
             def satisfied() -> str:
                 element, described = self._element(self._device(device), target)
-                element.wait(timeout).until(condition)
+                wait_for(element).until(condition)
                 return f"{described} satisfies {until}"
 
             return self._run(satisfied)
@@ -1800,7 +1807,7 @@ class Agent:
 
         def step() -> str:
             element, described = self._element(self._device(device), target)
-            waiting = element.wait(timeout)
+            waiting = wait_for(element)
             if state == "count":
                 assert count_value is not None
                 waiting.count(count_value)

@@ -74,6 +74,7 @@ import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitGone
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
+import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
 import io.github.noamcohen48.tap.wire.v1.ArtifactInfo
@@ -144,7 +145,7 @@ val Command.isMutation: Boolean
             -> true
 
             OpCase.DEVICE_INFO, OpCase.DUMP_HIERARCHY, OpCase.EXISTS, OpCase.COUNT, OpCase.SNAPSHOT, OpCase.SNAPSHOTS,
-            OpCase.WAIT_VISIBLE, OpCase.WAIT_GONE, OpCase.WAIT_COUNT, OpCase.WAIT_STATE, OpCase.WAIT_APP_VISIBLE, OpCase.WAIT_SCREEN_STABLE,
+            OpCase.WAIT_VISIBLE, OpCase.WAIT_GONE, OpCase.WAIT_COUNT, OpCase.WAIT_STATE, OpCase.WAIT_STABLE, OpCase.WAIT_APP_VISIBLE, OpCase.WAIT_SCREEN_STABLE,
             OpCase.WAIT_PERMISSION_PROMPT, OpCase.GET_CLIPBOARD, OpCase.AWAIT_TOAST, OpCase.READ_TOAST_HISTORY,
             OpCase.AWAIT_NOTIFICATION, OpCase.LIST_NOTIFICATIONS, OpCase.OP_NOT_SET, null,
             -> false
@@ -172,6 +173,14 @@ val Command.targetSelector: Selector?
             OpCase.WAIT_COUNT -> waitCount.selector
 
             OpCase.WAIT_STATE -> waitState.selector
+
+            OpCase.WAIT_STABLE -> when (waitStable.predicateCase) {
+                WaitStable.PredicateCase.VISIBLE -> waitStable.visible.selector
+                WaitStable.PredicateCase.GONE -> waitStable.gone.selector
+                WaitStable.PredicateCase.COUNT -> waitStable.count.selector
+                WaitStable.PredicateCase.STATE -> waitStable.state.selector
+                WaitStable.PredicateCase.PREDICATE_NOT_SET, null -> null
+            }
 
             OpCase.TAP -> tap.selector
 
@@ -658,6 +667,8 @@ interface CommandHandler {
 
     fun waitState(command: WaitState)
 
+    fun waitStable(command: WaitStable)
+
     fun waitAppVisible(command: WaitAppVisible)
 
     fun waitScreenStable(command: WaitScreenStable)
@@ -790,6 +801,7 @@ private fun Command.dispatch(handler: CommandHandler): CommandResult.Builder {
         OpCase.WAIT_GONE -> result.setDone(done).also { handler.waitGone(waitGone) }
         OpCase.WAIT_COUNT -> result.setDone(done).also { handler.waitCount(waitCount) }
         OpCase.WAIT_STATE -> result.setDone(done).also { handler.waitState(waitState) }
+        OpCase.WAIT_STABLE -> result.setDone(done).also { handler.waitStable(waitStable) }
         OpCase.WAIT_APP_VISIBLE -> result.setDone(done).also { handler.waitAppVisible(waitAppVisible) }
         OpCase.WAIT_SCREEN_STABLE -> result.setDone(done).also { handler.waitScreenStable(waitScreenStable) }
         OpCase.TAP -> result.setDone(done).also { handler.tap(tap) }

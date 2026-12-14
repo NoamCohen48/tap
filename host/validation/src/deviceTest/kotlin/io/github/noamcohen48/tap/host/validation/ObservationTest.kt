@@ -4,6 +4,8 @@ import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.WaitCount
+import io.github.noamcohen48.tap.api.v1.WaitGone
+import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.ErrorDetail
 import io.github.noamcohen48.tap.protocol.KEYCODE_BACK
@@ -45,6 +47,15 @@ class ObservationTest {
                 ).errorOrNull
                 check(wrongCount?.detail == "COUNT_NOT_REACHED" && wrongCount.matchCount == 2) {
                     "WAIT_COUNT should report the last observed count: $wrongCount"
+                }
+
+                val stableGone = Command.newBuilder().setWaitStable(
+                    WaitStable.newBuilder().setStableForMs(200)
+                        .setGone(WaitGone.newBuilder().setSelector(Selectors.text("never on screen"))),
+                ).build()
+                val stableResult = client.send(stableGone, timeoutMs = 5_000)
+                check(stableResult.ok && stableResult.result.durationMs >= 200) {
+                    "WAIT_STABLE should observe absence across the requested interval: $stableResult"
                 }
 
                 val state = client.execute(Commands.snapshot(GESTURE_TARGET)).snapshot

@@ -377,6 +377,7 @@ def parser() -> argparse.ArgumentParser:
         help="until the target's node satisfies CONDITION, in the target grammar: enabled=true,text=Pay or a JSON selector",
     )
     p.add_argument("--value", help="expected text or count for --state text/text-contains/count")
+    p.add_argument("--stable-for", type=_command_duration, help="require consecutive matches for this duration")
     p.add_argument("--timeout", type=_command_duration, default=10.0, help="at most 120s; default 10s")
 
     p = verb("settle", "wait for the screen to stop changing, then print what changed", on_device)
@@ -614,7 +615,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     if v == "permission":
         return agent.permission(args.choice, device, args.timeout, settle=settle, accuracy=args.accuracy, as_json=args.as_json)
     if v == "wait":
-        return agent.wait(args.target, device, args.state or "visible", args.timeout, value=args.value, until=args.until)
+        return agent.wait(args.target, device, args.state or "visible", args.timeout, value=args.value, until=args.until, stable_for=args.stable_for)
     if v == "watch":  # --until-first; a plain watch streams from main
         if args.duration is not None or args.as_json or args.kinds:
             raise UsageError("--until-first KIND prints one event: it takes no other KIND, --for or --json")

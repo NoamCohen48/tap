@@ -286,6 +286,22 @@ object CommandValidation {
                 }
             }
 
+            OpCase.WAIT_STABLE -> {
+                val wait = command.waitStable
+                if (wait.stableForMs !in 1..MAX_REQUEST_TIMEOUT_MS ||
+                    (command.hasTimeoutMs() && wait.stableForMs > command.timeoutMs)
+                ) invalidRequest("wait_stable duration must be positive and fit within the timeout")
+                val predicate = Command.newBuilder()
+                when (wait.predicateCase) {
+                    io.github.noamcohen48.tap.api.v1.WaitStable.PredicateCase.VISIBLE -> predicate.waitVisible = wait.visible
+                    io.github.noamcohen48.tap.api.v1.WaitStable.PredicateCase.GONE -> predicate.waitGone = wait.gone
+                    io.github.noamcohen48.tap.api.v1.WaitStable.PredicateCase.COUNT -> predicate.waitCount = wait.count
+                    io.github.noamcohen48.tap.api.v1.WaitStable.PredicateCase.STATE -> predicate.waitState = wait.state
+                    else -> invalidRequest("wait_stable needs a predicate")
+                }
+                validate(predicate.build())
+            }
+
             OpCase.WAIT_COUNT -> {
                 if (command.waitCount.expected !in 0..1000) invalidRequest("wait_count expected must be in 0..1000")
             }

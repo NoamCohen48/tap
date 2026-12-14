@@ -60,6 +60,7 @@ import io.github.noamcohen48.tap.api.v1.WaitGone
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
 import io.github.noamcohen48.tap.api.v1.WaitCount
+import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
 import io.github.noamcohen48.tap.driver.engine.CommandContext
@@ -312,6 +313,17 @@ internal class DriverCommandEngine(
 
         override fun waitCount(command: WaitCount) =
             waits.waitCount(context, selectors[command.selector], command.expected)
+
+        override fun waitStable(command: WaitStable) {
+            val stable = command.stableForMs
+            when (command.predicateCase) {
+                WaitStable.PredicateCase.VISIBLE -> waits.waitVisible(context, selectors[command.visible.selector], command.visible.exactlyOne, stable)
+                WaitStable.PredicateCase.GONE -> waits.waitGone(context, selectors[command.gone.selector], stable)
+                WaitStable.PredicateCase.COUNT -> waits.waitCount(context, selectors[command.count.selector], command.count.expected, stable)
+                WaitStable.PredicateCase.STATE -> waits.waitState(context, selectors[command.state.selector], command.state, queries::snapshotOf, stable)
+                else -> error("Validated stable wait has no predicate")
+            }
+        }
 
         override fun waitState(command: WaitState) = waits.waitState(context, selectors[command.selector], command, queries::snapshotOf)
 

@@ -219,6 +219,17 @@ message WaitState {
   Selector selector = 1;
   Node condition = 2; // required; a predicate on the chosen node (it has no pick of its own)
 }
+// Require consecutive successful polls spanning stable_for_ms. A stale or
+// nonmatching poll resets the interval. Stability applies to the predicate.
+message WaitStable {
+  int64 stable_for_ms = 1;
+  oneof predicate {
+    WaitVisible visible = 2;
+    WaitGone gone = 3;
+    WaitCount count = 4;
+    WaitState state = 5;
+  }
+}
 message WaitAppVisible { string package_name = 1; }
 message WaitScreenStable {
   string package_name = 1;
@@ -457,6 +468,7 @@ message Command {
     Snapshots snapshots = 51;
     ReadToastHistory read_toast_history = 52;
     WaitCount wait_count = 53;
+    WaitStable wait_stable = 54;
   }
 }
 

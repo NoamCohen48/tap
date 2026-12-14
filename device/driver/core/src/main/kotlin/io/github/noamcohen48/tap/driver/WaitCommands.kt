@@ -26,10 +26,11 @@ internal class WaitCommands(
         context: CommandContext,
         target: CompiledSelector,
         exactlyOne: Boolean,
+        stableForMs: Long = 0,
     ) {
         var lastCount: Int? = null
         val satisfied =
-            pollUntil(context) {
+            pollUntil(context, stableForMs) {
                 if (exactlyOne) {
                     objects.count(target)?.also { lastCount = it } == 1
                 } else {
@@ -53,15 +54,16 @@ internal class WaitCommands(
     fun waitGone(
         context: CommandContext,
         target: CompiledSelector,
+        stableForMs: Long = 0,
     ) {
-        if (pollUntil(context) { objects.presence(target) == false }) return
+        if (pollUntil(context, stableForMs) { objects.presence(target) == false }) return
         val count = objects.count(target)?.takeIf { it > 0 }
         throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = ErrorDetail.STILL_PRESENT, matchCount = count)
     }
 
-    fun waitCount(context: CommandContext, target: CompiledSelector, expected: Int) {
+    fun waitCount(context: CommandContext, target: CompiledSelector, expected: Int, stableForMs: Long = 0) {
         var lastCount: Int? = null
-        if (pollUntil(context) { objects.count(target, limit = 1001)?.also { lastCount = it } == expected }) return
+        if (pollUntil(context, stableForMs) { objects.count(target, limit = 1001)?.also { lastCount = it } == expected }) return
         throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = "COUNT_NOT_REACHED", matchCount = lastCount)
     }
 
@@ -75,6 +77,7 @@ internal class WaitCommands(
         target: CompiledSelector,
         command: WaitState,
         snapshot: (UiObject2) -> ElementSnapshot,
+        stableForMs: Long = 0,
     ) {
         val condition = NodePredicate(command.condition)
         val operands =
@@ -91,7 +94,7 @@ internal class WaitCommands(
                 snapshot = snapshot,
                 recycle = UiObject2::recycle,
             )
-        if (pollUntil(context) { wait.poll() }) return
+        if (pollUntil(context, stableForMs) { wait.poll() }) return
         wait.timedOut()
     }
 
@@ -107,15 +110,25 @@ internal class WaitCommands(
     /** Polls [condition] every [POLL_MS] until it holds (true) or the deadline passes (false). */
     private inline fun pollUntil(
         context: CommandContext,
+        stableForMs: Long = 0,
         condition: () -> Boolean,
     ): Boolean {
-        var satisfied: Boolean
+        var firstMatchRemaining: Long? = null
         do {
             context.checkCancelled()
-            satisfied = condition()
-            if (!satisfied && context.remainingMs() > 0) context.sleep(POLL_MS)
-        } while (!satisfied && !context.isExpired())
-        return satisfied
+            val matches = condition()
+            val remaining = context.remainingMs()
+            if (matches) {
+                if (stableForMs == 0L) return true
+                val first = firstMatchRemaining ?: remaining.also { firstMatchRemaining = it }
+                if (remaining >= 0 && first - remaining >= stableForMs) return true
+            } else {
+                firstMatchRemaining = null
+            }
+            if (remaining > 0) context.sleep(POLL_MS)
+        } while (!context.isExpired())
+        if (firstMatchRemaining != null) throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = "STABILITY_NOT_REACHED")
+        return false
     }
 
     private companion object {

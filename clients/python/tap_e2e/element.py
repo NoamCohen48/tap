@@ -395,16 +395,25 @@ class Element:
 
 
 class ElementWait:
-    """Returned by ``Device.wait`` / ``Element.wait``. Every wait but ``count`` polls on the device
-    in a single RPC; ``count`` polls from the host."""
+    """Returned by ``Device.wait`` / ``Element.wait``. Waits poll on the device in one RPC."""
 
-    def __init__(self, device: Device, selector: Selector, timeout: float):
+    def __init__(self, device: Device, selector: Selector, timeout: float, *, stable_ms: int = 0):
         self.device: Device = device
         """The device the wait runs on."""
         self.selector: Selector = selector
         """The selector being waited for."""
         self.timeout: float = timeout
         """How long each wait may take, in seconds."""
+        self._stable_ms = stable_ms
+
+    def stable_for(self, seconds: float) -> ElementWait:
+        """Require successful polls spanning this many seconds within the wait timeout."""
+        if not 0.001 <= seconds <= min(self.timeout, 120):
+            raise ValueError("stability duration must be at least 1 ms and fit within the wait timeout")
+        stable_ms = math.ceil(seconds * 1000)
+        if stable_ms > int(self.timeout * 1000):
+            raise ValueError("stability duration exceeds the wait timeout at millisecond precision")
+        return ElementWait(self.device, self.selector, self.timeout, stable_ms=stable_ms)
 
     def visible(self) -> Element:
         """Wait until at least one node matches; polled on the device in one RPC. A timeout's
@@ -491,18 +500,22 @@ class ElementWait:
         return Element(self.device, self.selector)
 
     def _device_wait(self, description: str, **op) -> None:
+        (name,) = op
+        selectors = _proto.command_selectors(op)
+        condition = op["wait_state"].condition if name == "wait_state" else None
+        if self._stable_ms:
+            predicate = op[name]
+            op = {"wait_stable": pb.WaitStable(stable_for_ms=self._stable_ms, **{name.removeprefix("wait_"): predicate})}
+            name = "wait_stable"
+            description += f" for {self._stable_ms} ms"
         result = self.device._execute(self.timeout, **op)
         if not result.HasField("error"):
             return
         if result.error.code == pb.ERR_WAIT_TIMEOUT:
-            condition = op["wait_state"].condition if "wait_state" in op else None
             raise WaitTimeoutError._from_result(
-                result, description, self.device.serial, condition=condition, selectors=_proto.command_selectors(op)
+                result, description, self.device.serial, condition=condition, selectors=selectors
             )
-        (name,) = op
-        raise CommandError._from_result(
-            result, name, self.device.serial, self.selector.render(), _proto.command_selectors(op)
-        )
+        raise CommandError._from_result(result, name, self.device.serial, self.selector.render(), selectors)
 
     def _until(self, condition: pb.Node) -> Element:
         self._device_wait(

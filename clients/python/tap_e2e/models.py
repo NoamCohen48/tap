@@ -261,9 +261,12 @@ class WaitReason(enum.Enum):
     STILL_PRESENT = "STILL_PRESENT"
     """``gone``: the selector still matched."""
     STATE_NOT_REACHED = "STATE_NOT_REACHED"
-    COUNT_NOT_REACHED = "COUNT_NOT_REACHED"
     """A state wait (``enabled``, ``checked``, ``text_equals``, ...): the node was there but never
     in that state (``WaitTimeoutError.last_state`` is how it was at the end)."""
+    COUNT_NOT_REACHED = "COUNT_NOT_REACHED"
+    """The exact requested count was not observed."""
+    STABILITY_NOT_REACHED = "STABILITY_NOT_REACHED"
+    """A matching interval was shorter than the requested duration."""
     SCREEN_CHANGING = "SCREEN_CHANGING"
     """``await_screen_stable``: the screen kept changing."""
     APP_NOT_VISIBLE = "APP_NOT_VISIBLE"

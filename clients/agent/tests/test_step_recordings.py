@@ -74,7 +74,8 @@ def test_a_session_records_actions_and_waits_not_inspections_and_resolves_refs(f
     assert [step for call, step in calls if call.WhichOneof("op") == "tap"] == [ids[0]]
     assert [step for call, step in calls if call.WhichOneof("op") == "exists"] == [None]
     counts = [step for call, step in calls if call.WhichOneof("op") == "count"]
-    assert counts[0] is None and counts[1:] and set(counts[1:]) == {ids[1]}
+    assert counts == [None]
+    assert [step for call, step in calls if call.HasField("wait_count")] == [ids[1]]
     assert all(step is None for call, step in calls if call.WhichOneof("op") == "read_toast_history")
     agent.release()
     assert _statuses(agent) == ["succeeded", "succeeded"]

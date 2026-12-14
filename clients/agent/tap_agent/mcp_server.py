@@ -889,11 +889,12 @@ def create_server(
             str,
             Field(description="Instead of state: a condition in the target grammar (enabled=true,text=Pay or a JSON selector) the target's one node must satisfy, all parts at once."),
         ] = "",
+        stable_for_seconds: Annotated[float | None, Field(ge=0.001, le=120, description="Require consecutive matches for this duration.")] = None,
         session: Session = "",
         device: Device = "",
     ) -> CallToolResult:
         """Wait for visibility, state, text, count or a condition through SDK waits. Never sends input."""
-        return await call(session, lambda a: a.wait(target, device or None, state, timeout_seconds, value=value, until=until or None))
+        return await call(session, lambda a: a.wait(target, device or None, state, timeout_seconds, value=value, until=until or None, stable_for=stable_for_seconds))
 
     @mcp.tool(name="watch", annotations=READ_ONLY)
     async def watch(
