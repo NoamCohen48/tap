@@ -59,7 +59,11 @@ def generate() -> dict[pathlib.Path, str]:
             f"    {type_name}.newBuilder().apply {{"]
         for field in messages[name].field:
             # Free-form diagnostic output is not necessary to preserve the outcome code.
-            if (short in {"Error", "Failure"} and field.name in {"message", "last_state"}) or field.type == dp.FieldDescriptorProto.TYPE_BYTES:
+            if (short in {"Error", "Failure"} and field.name == "message") or field.type == dp.FieldDescriptorProto.TYPE_BYTES:
+                continue
+            # Historical failure snapshots keep classified state, even on password inputs.
+            # Never copy node strings (including custom accessibility action labels).
+            if short == "ElementSnapshot" and field.type == dp.FieldDescriptorProto.TYPE_STRING:
                 continue
             suffix = "".join(word[:1].upper() + word[1:] for word in field.name.split("_"))
             repeated = field.label == dp.FieldDescriptorProto.LABEL_REPEATED
@@ -73,6 +77,11 @@ def generate() -> dict[pathlib.Path, str]:
                 expression = f"{getter}.map {{ redactedString(it, {transform}) }}" if repeated else f"redactedString({getter}, {transform})"
             else:
                 expression = getter
+            # Bound repeated diagnostics even if a driver reports more than the usual limit.
+            if short == "Error" and field.name == "condition_holds":
+                expression += ".take(8)"
+            if short == "SelectorNarrowing" and field.name == "parts":
+                expression = expression.replace(".map ", ".take(8).map ")
             setter = f"{'addAll' if repeated else 'set'}{suffix}{'Value' if enum else ''}({expression})"
             presence = not repeated and (field.type == dp.FieldDescriptorProto.TYPE_MESSAGE or field.proto3_optional or field.HasField("oneof_index"))
             lines.append(f"        if (value.has{suffix}()) {setter}" if presence else f"        {setter}")

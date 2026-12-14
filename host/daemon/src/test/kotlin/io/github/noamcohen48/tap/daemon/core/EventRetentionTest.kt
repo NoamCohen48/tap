@@ -138,6 +138,30 @@ class EventRetentionTest {
             daemon.close()
         }
 
+    @Test fun `retained wait evidence keeps state flags and drops node strings`() {
+        val input = Error.newBuilder()
+            .setCode(ErrorCode.ERR_WAIT_TIMEOUT)
+            .setMessage("unclassified failure")
+            .setLastState(
+                io.github.noamcohen48.tap.api.v1.ElementSnapshot.newBuilder()
+                    .setText("private value")
+                    .setHint("private hint")
+                    .addCustomActions("private action")
+                    .setFocused(true)
+                    .setEditable(true),
+            )
+            .addAllConditionHolds(List(12) { false })
+            .build()
+        val retained = redactError(input) { it }
+        assertTrue(retained.lastState.focused)
+        assertTrue(retained.lastState.editable)
+        assertFalse(retained.lastState.hasText())
+        assertFalse(retained.lastState.hasHint())
+        assertTrue(retained.lastState.customActionsList.isEmpty())
+        assertFalse(retained.hasMessage())
+        assertEquals(8, retained.conditionHoldsCount)
+    }
+
     @Test fun `events persist in the shared store and survive connection close and restart`() =
         runBlocking {
             val daemon = TapDaemon(DaemonConfig(Adb("unused-adb"), root, driver = null))

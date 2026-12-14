@@ -191,7 +191,11 @@ class HistoryEntry:
             outcome = "unknown" if call.indeterminate else "ok" if call.ok else "failed"
             failure = call.error or call.failure or {}
             if failure:
-                outcome += f" ({failure.get('code') or failure.get('reason') or 'unknown'})"
+                reason = failure.get("code") or failure.get("reason") or "unknown"
+                detail = failure.get("detail") if call.error else None
+                outcome += f" ({reason}: {detail})" if detail else f" ({reason})"
+                if "match_count" in failure:
+                    outcome += f"; matches={failure['match_count']}"
             return f"call {_call_text(call)} → {outcome}"
         if self.death is not None:
             death = self.death
@@ -210,6 +214,17 @@ class HistoryEntry:
             trace = self.death.stack_trace
             lines = trace.splitlines() if trace else ["(no stack trace was captured)"]
             result += "".join(f"\n    | {line}" for line in lines)
+        if details and self.call is not None and self.call.error:
+            error = self.call.error
+            if (state := error.get("last_state")) is not None:
+                flags = ("enabled", "editable", "focused", "checkable", "checked", "selected")
+                result += "\n    | last state: " + " ".join(
+                    f"{flag}={'yes' if state.get(flag, False) else 'no'}" for flag in flags
+                )
+            for index, holds in enumerate(error.get("condition_holds", ()), 1):
+                result += f"\n    | condition part {index}: {'held' if holds else 'did not hold'}"
+            for index, part in enumerate(error.get("narrowing", {}).get("parts", ()), 1):
+                result += f"\n    | selector part {index}: alone={part.get('alone', 0)}, without={part.get('without', 0)}"
         return _terminal_safe(result)
 
     def __str__(self) -> str:
