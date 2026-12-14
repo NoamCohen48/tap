@@ -23,6 +23,7 @@ import io.github.noamcohen48.tap.api.v1.TapOutsidePanel
 import io.github.noamcohen48.tap.api.v1.TimedPress
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -443,10 +444,29 @@ class Element internal constructor(
         val started = TimeSource.Monotonic.markNow()
         val budget = timeout ?: device.timeouts.wait
         var scrolls = 0
+        var lastScroll: ScrollResult? = null
+        var reason: String
         while (true) {
-            if (found.exists()) return found
-            if (scrolls == maxScrolls || started.elapsedNow() >= budget) break
-            scroll(direction, distancePercent)
+            val queryBudget = budget - started.elapsedNow()
+            if (queryBudget < 1.milliseconds) {
+                reason = "time limit reached"
+                break
+            }
+            if (found.exists(minOf(queryBudget, 120.seconds))) return found
+            if (lastScroll?.edge == ScrollEdge.REACHED) {
+                reason = "observed the scroll edge"
+                break
+            }
+            if (scrolls == maxScrolls) {
+                reason = "scroll limit reached"
+                break
+            }
+            val scrollBudget = budget - started.elapsedNow()
+            if (scrollBudget < 1.milliseconds) {
+                reason = "time limit reached"
+                break
+            }
+            lastScroll = scroll(direction, distancePercent, minOf(scrollBudget, 120.seconds))
             scrolls++
         }
         throw WaitTimeoutException(
@@ -454,7 +474,7 @@ class Element internal constructor(
             device.serial,
             started.elapsedNow().inWholeMilliseconds,
             polls = scrolls,
-            lastObservation = "not found after $scrolls scrolls",
+            lastObservation = "$reason after $scrolls scrolls",
         )
     }
 
