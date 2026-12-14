@@ -974,3 +974,21 @@ def test_wav_conversion_refuses_bad_files_with_value_error_and_reads_piped_and_e
                 _wav_bytes()[:30], _wav_bytes(rate=8_000, frames=8_000 * 61)):
         with pytest.raises(ValueError):
             wav_to_microphone_pcm(bad)
+
+
+def test_scroll_until_checks_once_after_observed_edge(fake, device):
+    commands = []
+
+    def respond(command):
+        commands.append(command)
+        if command.HasField("scroll"):
+            return pb.CommandResult(scroll_observation=pb.ScrollObservation(
+                edge=pb.ScrollObservation.EDGE_REACHED,
+            ))
+        return pb.CommandResult(bool=False)
+
+    fake.devices.responder = respond
+    with pytest.raises(WaitTimeoutError, match="observed the scroll edge"):
+        device.screen.element(res("list")).scroll_until(text("row 40"), timeout=1)
+    assert [command.WhichOneof("op") for command in commands] == ["exists", "scroll", "exists"]
+    assert all(0 < command.timeout_ms <= 1000 for command in commands)

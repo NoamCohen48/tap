@@ -12,7 +12,7 @@ from . import _gen as pb
 from . import _proto
 from .errors import CommandError, WaitTimeoutError
 from .models import Direction, ElementSnapshot, OutsideTouch, StandardAction
-from .scanning import K, ScanResult, ScrollResult
+from .scanning import K, ScanResult, ScrollEdge, ScrollResult
 from .selectors import Selector
 
 if TYPE_CHECKING:
@@ -324,8 +324,8 @@ class Element:
         elsewhere on screen; a container with ``first()``/``at()`` cannot be carried into a
         relation, and then the bare ``target`` is used.
 
-        Raises ``WaitTimeoutError`` when the target never appeared. The list may have scrolled
-        by then. Every step is an ordinary command, so a failing step raises its own
+        Raises ``WaitTimeoutError`` at the time or scroll limit or after an observed edge
+        if the target is still absent. The list may have scrolled by then. Every step is an ordinary command, so a failing step raises its own
         ``CommandError``."""
         if max_scrolls < 0:
             raise ValueError("max_scrolls must not be negative")
@@ -336,19 +336,32 @@ class Element:
         budget = self.device.timeouts.wait if timeout is None else timeout
         started = time.monotonic()
         scrolls = 0
+        last_scroll = None
         while True:
-            if found.exists():
-                return found
-            if scrolls == max_scrolls or time.monotonic() - started >= budget:
+            remaining = budget - (time.monotonic() - started)
+            if remaining < 0.001:
+                reason = "time limit reached"
                 break
-            self.scroll(direction, distance_percent)
+            if found.exists(timeout=min(remaining, 120.0)):
+                return found
+            if last_scroll is not None and last_scroll.edge is ScrollEdge.REACHED:
+                reason = "observed the scroll edge"
+                break
+            if scrolls == max_scrolls:
+                reason = "scroll limit reached"
+                break
+            remaining = budget - (time.monotonic() - started)
+            if remaining < 0.001:
+                reason = "time limit reached"
+                break
+            last_scroll = self.scroll(direction, distance_percent, timeout=min(remaining, 120.0))
             scrolls += 1
         raise WaitTimeoutError(
             f"{target.render()} to scroll into view in {container.render()}",
             self.device.serial,
             int((time.monotonic() - started) * 1000),
             polls=scrolls,
-            last=f"not found after {scrolls} scrolls",
+            last=f"{reason} after {scrolls} scrolls",
         )
 
     # --- derived ----------------------------------------------------------------------------------
