@@ -128,6 +128,7 @@ internal fun redactCommand(value: io.github.noamcohen48.tap.api.v1.Command, reda
         if (value.hasTapOutsidePanel()) setTapOutsidePanel(redactTapOutsidePanel(value.getTapOutsidePanel(), redact))
         if (value.hasSnapshots()) setSnapshots(redactSnapshots(value.getSnapshots(), redact))
         if (value.hasReadToastHistory()) setReadToastHistory(redactReadToastHistory(value.getReadToastHistory(), redact))
+        if (value.hasWaitCount()) setWaitCount(redactWaitCount(value.getWaitCount(), redact))
     }.build()
 
 internal fun redactCount(value: io.github.noamcohen48.tap.api.v1.Count, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Count =
@@ -510,6 +511,12 @@ internal fun redactUnfreezeRotation(value: io.github.noamcohen48.tap.api.v1.Unfr
 internal fun redactWaitAppVisible(value: io.github.noamcohen48.tap.api.v1.WaitAppVisible, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.WaitAppVisible =
     io.github.noamcohen48.tap.api.v1.WaitAppVisible.newBuilder().apply {
         setPackageName(redactedString(value.getPackageName(), redact))
+    }.build()
+
+internal fun redactWaitCount(value: io.github.noamcohen48.tap.api.v1.WaitCount, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.WaitCount =
+    io.github.noamcohen48.tap.api.v1.WaitCount.newBuilder().apply {
+        if (value.hasSelector()) setSelector(redactSelector(value.getSelector(), redact))
+        setExpected(value.getExpected())
     }.build()
 
 internal fun redactWaitGone(value: io.github.noamcohen48.tap.api.v1.WaitGone, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.WaitGone =

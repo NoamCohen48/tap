@@ -59,6 +59,12 @@ internal class WaitCommands(
         throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = ErrorDetail.STILL_PRESENT, matchCount = count)
     }
 
+    fun waitCount(context: CommandContext, target: CompiledSelector, expected: Int) {
+        var lastCount: Int? = null
+        if (pollUntil(context) { objects.count(target, limit = 1001)?.also { lastCount = it } == expected }) return
+        throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = "COUNT_NOT_REACHED", matchCount = lastCount)
+    }
+
     /**
      * Polls until the one node [target] resolves to (its pick applied first) satisfies
      * [command]'s condition, evaluated on that node alone with the traversal predicate; the rules

@@ -286,6 +286,10 @@ object CommandValidation {
                 }
             }
 
+            OpCase.WAIT_COUNT -> {
+                if (command.waitCount.expected !in 0..1000) invalidRequest("wait_count expected must be in 0..1000")
+            }
+
             OpCase.WAIT_STATE -> {
                 val wait = command.waitState
                 if (!wait.hasCondition()) invalidSelector(ErrorDetail.EMPTY_NODE, "wait_state needs a condition")

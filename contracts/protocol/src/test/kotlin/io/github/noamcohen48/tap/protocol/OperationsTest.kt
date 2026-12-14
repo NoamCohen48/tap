@@ -64,6 +64,7 @@ import io.github.noamcohen48.tap.api.v1.Toast
 import io.github.noamcohen48.tap.api.v1.TypeText
 import io.github.noamcohen48.tap.api.v1.UnfreezeRotation
 import io.github.noamcohen48.tap.api.v1.WaitAppVisible
+import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitGone
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
@@ -334,6 +335,8 @@ class OperationsTest {
 
         override fun waitGone(command: WaitGone) = record("wait_gone", Unit)
 
+        override fun waitCount(command: WaitCount) = record("wait_count", Unit)
+
         override fun waitState(command: WaitState) = record("wait_state", Unit)
 
         override fun waitAppVisible(command: WaitAppVisible) = record("wait_app_visible", Unit)
@@ -430,6 +433,7 @@ class OperationsTest {
                 "snapshots" to Commands.snapshots(Selectors.of(Nodes.resource("title"))),
                 "wait_visible" to Commands.waitVisible(Selectors.text("Welcome")),
                 "wait_gone" to Commands.waitGone(Selectors.resource("spinner")),
+                "wait_count" to Command.newBuilder().setWaitCount(WaitCount.newBuilder().setSelector(button).setExpected(2)).build(),
                 "wait_state" to Commands.waitState(button, Nodes.flag(NodeFlag.FLAG_ENABLED)),
                 "wait_app_visible" to Commands.waitAppVisible(AUT),
                 "wait_screen_stable" to Commands.waitScreenStable(AUT, stableForMs = 750, signal = StabilitySignal.STABILITY_PIXELS),

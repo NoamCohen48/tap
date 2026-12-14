@@ -5,6 +5,7 @@ import io.github.noamcohen48.tap.api.v1.ErrorCode as ErrorCodeProto
 import io.github.noamcohen48.tap.api.v1.Node
 import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.TextProperty
+import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitGone
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
@@ -101,10 +102,9 @@ class ElementWait internal constructor(
 
     /** Waits until exactly [expected] matches are visible. */
     suspend fun count(expected: Int): Element {
-        var last: Int? = null
-        device.awaitUntil("${selector.render()} count == $expected", timeout, observe = { "count=$last" }) {
-            last = Element(device, selector).count()
-            last == expected
+        require(expected in 0..1000) { "expected count must be in 0..1000" }
+        deviceWait("wait_count", "${selector.render()} count == $expected") {
+            waitCount = WaitCount.newBuilder().setSelector(selector.proto).setExpected(expected).build()
         }
         return Element(device, selector)
     }

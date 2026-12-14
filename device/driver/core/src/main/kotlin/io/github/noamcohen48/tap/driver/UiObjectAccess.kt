@@ -47,9 +47,9 @@ internal class UiObjectAccess(
         }
 
     /** Number of matches in the searched windows, capped at [MAX_MATCH_COUNT]; null when stale (see [presence]). */
-    fun count(target: CompiledSelector): Int? =
+    fun count(target: CompiledSelector, limit: Int = MAX_MATCH_COUNT): Int? =
         try {
-            findObjects(target, MAX_MATCH_COUNT).onEach(UiObject2::recycle).size
+            findObjects(target, limit).onEach(UiObject2::recycle).size
         } catch (_: StaleObjectException) {
             null
         }

@@ -482,20 +482,13 @@ class ElementWait:
 
     def count(self, expected: int) -> Element:
         """Wait until exactly ``expected`` nodes match."""
-        element = Element(self.device, self.selector)
-        last: dict[str, int | None] = {"count": None}
-
-        def check() -> bool:
-            last["count"] = element.count()
-            return last["count"] == expected
-
-        self.device.await_until(
+        if not 0 <= expected <= 1000:
+            raise ValueError("expected count must be in 0..1000")
+        self._device_wait(
             f"{self.selector.render()} count == {expected}",
-            check,
-            self.timeout,
-            observe=lambda: f"count={last['count']}",
+            wait_count=pb.WaitCount(selector=self.selector._proto, expected=expected),
         )
-        return element
+        return Element(self.device, self.selector)
 
     def _device_wait(self, description: str, **op) -> None:
         result = self.device._execute(self.timeout, **op)

@@ -1,7 +1,9 @@
 package io.github.noamcohen48.tap.host.validation
 
+import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.NodeFlag
+import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.ErrorDetail
 import io.github.noamcohen48.tap.protocol.KEYCODE_BACK
@@ -34,6 +36,16 @@ class ObservationTest {
                 val duplicates = client.execute(Commands.count(Selectors.text("Duplicate action"))).count
                 check(duplicates == 2) { "COUNT should report 2 duplicates: $duplicates" }
                 check(client.execute(Commands.count(Selectors.text("never on screen"))).count == 0)
+
+                val countWait = WaitCount.newBuilder().setSelector(Selectors.text("Duplicate action"))
+                check(client.send(Command.newBuilder().setWaitCount(countWait.setExpected(2)).build(), timeoutMs = 5_000).ok)
+                val wrongCount = client.send(
+                    Command.newBuilder().setWaitCount(countWait.setExpected(3)).build(),
+                    timeoutMs = 500,
+                ).errorOrNull
+                check(wrongCount?.detail == "COUNT_NOT_REACHED" && wrongCount.matchCount == 2) {
+                    "WAIT_COUNT should report the last observed count: $wrongCount"
+                }
 
                 val state = client.execute(Commands.snapshot(GESTURE_TARGET)).snapshot
                 check(state.clickable && state.longClickable && state.enabled && state.bounds.right > state.bounds.left) {

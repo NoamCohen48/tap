@@ -1791,6 +1791,8 @@ class Agent:
         if state == "count":
             try:
                 count_value = parse_int32(value, "wait count value")
+                if not 0 <= count_value <= 1000:
+                    raise UsageError("wait count value must be in 0..1000")
             except UsageError as error:
                 raise AgentError(str(error), EXIT_USAGE) from error
         elif state not in ("text", "text-contains") and value is not None:
