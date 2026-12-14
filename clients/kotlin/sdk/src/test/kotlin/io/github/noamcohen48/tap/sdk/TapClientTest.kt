@@ -1462,6 +1462,35 @@ class TapClientTest {
     }
 
     @Test
+    fun `count waits fall back to the legacy count command after unsupported`() = runBlocking {
+        val connection = client().connect("legacy")
+        try {
+            fakeDevices.executeResponder = { request ->
+                when {
+                    request.command.hasWaitCount() -> CommandResult.newBuilder().setError(
+                        io.github.noamcohen48.tap.api.v1.Error.newBuilder().setCode(ErrorCode.ERR_UNSUPPORTED),
+                    ).build()
+                    request.command.hasCount() -> CommandResult.newBuilder().setCount(2).build()
+                    else -> null
+                }
+            }
+            tapScope {
+                val device = connection.attachDevice("emulator-5554")
+                device.screen.await(text("Row")).count(2)
+                assertEquals(
+                    listOf(Command.OpCase.WAIT_COUNT, Command.OpCase.COUNT),
+                    fakeDevices.executeRequests.map { it.command.opCase }.filter {
+                        it == Command.OpCase.WAIT_COUNT || it == Command.OpCase.COUNT
+                    },
+                )
+            }
+        } finally {
+            fakeDevices.executeResponder = null
+            connection.close()
+        }
+    }
+
+    @Test
     fun `a state wait is one device command on the picked selector`() {
         runBlocking {
             val sent = mutableListOf<Command>()

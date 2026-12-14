@@ -118,10 +118,29 @@ class ElementWait internal constructor(
     /** Waits until exactly [expected] matches are visible. */
     suspend fun count(expected: Int): Element {
         require(expected in 0..1000) { "expected count must be in 0..1000" }
-        deviceWait("wait_count", "${selector.render()} count == $expected") {
-            waitCount = WaitCount.newBuilder().setSelector(selector.proto).setExpected(expected).build()
+        val description = "${selector.render()} count == $expected"
+        val element = Element(device, selector)
+        try {
+            deviceWait("wait_count", description) {
+                waitCount = WaitCount.newBuilder().setSelector(selector.proto).setExpected(expected).build()
+            }
+        } catch (error: ServerException) {
+            // Older daemons reject the unknown oneof before the command reaches a device.
+            if (stableMs != 0L || error.reason != FailureReason.INVALID_ARGUMENT || error.details != "No command op is set") throw error
+            legacyCount(element, description, expected)
+        } catch (error: CommandException) {
+            if (stableMs != 0L || error.code != ErrorCode.UNSUPPORTED) throw error
+            legacyCount(element, description, expected)
         }
-        return Element(device, selector)
+        return element
+    }
+
+    private suspend fun legacyCount(element: Element, description: String, expected: Int) {
+        var last: Int? = null
+        device.awaitUntil(description, timeout, observe = { "count=$last" }) {
+            last = element.count()
+            last == expected
+        }
     }
 
     private suspend fun deviceWait(

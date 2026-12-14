@@ -36,7 +36,8 @@ app.wait(res("spinner"), timeout=30).gone()
 | `text_equals(s)`, `text_contains(s)` | `until(text(s))`, `until(text(s, CONTAINS))` |
 | `count(n)` | exactly `n` exposed matches (0–1000) |
 
-Each wait polls **on the device** in a single round trip. A miss raises `WaitTimeoutError` with a `reason` and what was seen last:
+Each wait polls **on the device** in a single round trip. With an older daemon that does not
+recognize the count wait, the SDK falls back to host polling for `count(n)` without a stability interval. A miss raises `WaitTimeoutError` with a `reason` and what was seen last:
 
 | Wait | `reason` on timeout | Also carries |
 |---|---|---|

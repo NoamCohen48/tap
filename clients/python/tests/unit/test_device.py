@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import datetime
+import time
 
 import grpc
 import pytest  # type: ignore[import-not-found]
@@ -976,19 +977,53 @@ def test_wav_conversion_refuses_bad_files_with_value_error_and_reads_piped_and_e
             wav_to_microphone_pcm(bad)
 
 
-def test_scroll_until_checks_once_after_observed_edge(fake, device):
-    commands = []
+def test_scroll_until_can_find_target_after_observed_edge(fake, device):
+    matches = iter((False, False, True))
 
     def respond(command):
-        commands.append(command)
         if command.HasField("scroll"):
             return pb.CommandResult(scroll_observation=pb.ScrollObservation(
                 edge=pb.ScrollObservation.EDGE_REACHED,
             ))
-        return pb.CommandResult(bool=False)
+        return pb.CommandResult(bool=next(matches))
 
     fake.devices.responder = respond
-    with pytest.raises(WaitTimeoutError, match="observed the scroll edge"):
-        device.screen.element(res("list")).scroll_until(text("row 40"), timeout=1)
-    assert [command.WhichOneof("op") for command in commands] == ["exists", "scroll", "exists"]
+    device.screen.element(res("list")).scroll_until(text("row 40"), timeout=1)
+    commands = fake.devices.commands
+    assert [command.WhichOneof("op") for command in commands] == ["exists", "scroll", "exists", "scroll", "exists"]
     assert all(0 < command.timeout_ms <= 1000 for command in commands)
+
+
+def test_scroll_until_rejects_a_late_successful_query(fake, device):
+    def respond(command):
+        assert command.HasField("exists")
+        time.sleep(0.08)
+        return pb.CommandResult(bool=True)
+
+    fake.devices.responder = respond
+    with pytest.raises(WaitTimeoutError, match="time limit reached"):
+        device.screen.element(res("list")).scroll_until(text("row 40"), timeout=0.02)
+
+
+def test_count_wait_falls_back_only_when_legacy_daemon_rejects_the_operation(fake, device, monkeypatch):
+    execute = device._execute
+
+    def legacy(timeout=None, **op):
+        if "wait_count" in op:
+            raise ServerError("INVALID_ARGUMENT", "No command op is set", FailureReason.INVALID_ARGUMENT)
+        return execute(timeout, **op)
+
+    monkeypatch.setattr(device, "_execute", legacy)
+    fake.devices.responder = lambda command: pb.CommandResult(count=2) if command.HasField("count") else None
+    device.screen.wait(text("Row")).count(2)
+    assert [command.WhichOneof("op") for command in fake.devices.commands] == ["count"]
+
+
+def test_count_wait_preserves_other_invalid_argument_errors(fake, device, monkeypatch):
+    def rejected(timeout=None, **op):
+        raise ServerError("INVALID_ARGUMENT", "Selector rejected", FailureReason.INVALID_ARGUMENT)
+
+    monkeypatch.setattr(device, "_execute", rejected)
+    with pytest.raises(ServerError, match="Selector rejected"):
+        device.screen.wait(text("Row")).count(2)
+    assert not fake.devices.commands
