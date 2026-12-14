@@ -14,15 +14,11 @@ include them without approval.
 
 ## Backlog
 
-- [ ] **Kotlin SDK: `client.history`.** The Kotlin SDK has no reader of the server's kept
-  history (`HistoryService`) yet; only the Python SDK (`client.history`) and `tap-agent`
-  (`history`, `record`) do. Add a typed `TapClient.history` mirroring Python: `read` (selection,
-  time or marker bounds, `step`, `logs` + log filter, `newestFirst`, `limit`), `resume(cursor)`,
-  `pages`, `sources`, `startRecording` / `stopRecording` / `recordings` / `deleteRecording`, and a
-  `HistoryPage` artifact (`tap-history/2` JSON, text with `WARNING:` issues). Reuse the generated
-  `EventJson.kt` (`scripts/gen_event_redaction.py`, currently unused by the SDK) for calls, and
-  `AppDeath.toModel` / `LogLine.toModel` / `LogAction.toModel` for entries. Needs a fake
-  `HistoryService` in the SDK tests and the Kotlin page in `docs/guide/logs.md`.
+- [x] **Kotlin SDK: `client.history`.** Typed reads, time and marker bounds, log filtering,
+  cursor pagination, source discovery and recording controls are available through
+  `TapClient.history`. The SDK guide includes a retained-history example.
+- [ ] **Kotlin history export.** Add a page-level `tap-history/2` artifact renderer for
+  interchange with Python and tap-agent. Individual calls already expose proto3 JSON.
 - [ ] **Agent event inbox beyond toasts.** Add `tap-agent events` / an MCP `events` tool only
   when it reports more than toast history. Today `toast` covers retained toast reads;
   snapshots and settle responses automatically deliver unread toasts. Candidate observations:

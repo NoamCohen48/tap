@@ -163,8 +163,9 @@ gaps. A **gap** is an entry: the capture was interrupted at that point. What the
 place in time is an **issue** on the page (`page.issues`: entries of the range that retention
 removed, a source that cannot be read, a recording whose capture failed, a package filter the
 server cannot resolve), printed as a `WARNING:` line. A read without `since` starts at the
-oldest kept entry, so it reports no removed entries for that. `page.render_text(details=True)` adds crash stacks.
-Kotlin has no `client.history` yet; read history from Python or `tap-agent history`.
+oldest kept entry, so it reports no removed entries for that. `page.render_text(details=True)` adds
+crash stacks and structured wait diagnostics. Kotlin exposes the same retained data through
+[`client.history`](../sdk/kotlin.md#read-retained-daemon-history).
 
 A recording belongs to its connection (two connections may use the same name) and keeps every
 source of that connection from start to stop, including devices attached after it started,
