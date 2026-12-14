@@ -362,6 +362,7 @@ enum class WaitReason {
 
     /** `count`: the exact requested count was not observed. */
     COUNT_NOT_REACHED,
+    STABILITY_NOT_REACHED,
 
     /** `awaitScreenStable`: the screen kept changing. */
     SCREEN_CHANGING,

@@ -63,6 +63,17 @@ element scrolled off-screen in a `RecyclerView` is usually absent from the tree,
 that another window (a dialog, the keyboard) covers completely: Android reports it as not
 visible ([Covered elements](app-or-screen.md#covered-elements)).
 
+### Require a condition to hold
+
+Use `app.wait(res("spinner")).stable_for(0.3).gone()` in Python or
+`app.await(res("spinner")).stableFor(300.milliseconds).gone()` in Kotlin.
+The agent equivalent is `tap-agent wait id=spinner --gone --stable-for 300ms`.
+
+The same option works with visibility, count, and node state. Consecutive successful polls
+must span the requested duration within the overall wait timeout. A stale or nonmatching
+poll restarts the interval. If the condition is true at the end but its interval is too
+short, the wait reports `STABILITY_NOT_REACHED`.
+
 ### Which node, then what it must become
 
 A state wait has two parts, and each goes in its own place:

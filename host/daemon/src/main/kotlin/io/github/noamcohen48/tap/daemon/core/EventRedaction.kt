@@ -129,6 +129,7 @@ internal fun redactCommand(value: io.github.noamcohen48.tap.api.v1.Command, reda
         if (value.hasSnapshots()) setSnapshots(redactSnapshots(value.getSnapshots(), redact))
         if (value.hasReadToastHistory()) setReadToastHistory(redactReadToastHistory(value.getReadToastHistory(), redact))
         if (value.hasWaitCount()) setWaitCount(redactWaitCount(value.getWaitCount(), redact))
+        if (value.hasWaitStable()) setWaitStable(redactWaitStable(value.getWaitStable(), redact))
     }.build()
 
 internal fun redactCount(value: io.github.noamcohen48.tap.api.v1.Count, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Count =
@@ -533,6 +534,15 @@ internal fun redactWaitScreenStable(value: io.github.noamcohen48.tap.api.v1.Wait
         setPackageName(redactedString(value.getPackageName(), redact))
         if (value.hasStableForMs()) setStableForMs(value.getStableForMs())
         setSignalValue(value.getSignalValue())
+    }.build()
+
+internal fun redactWaitStable(value: io.github.noamcohen48.tap.api.v1.WaitStable, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.WaitStable =
+    io.github.noamcohen48.tap.api.v1.WaitStable.newBuilder().apply {
+        setStableForMs(value.getStableForMs())
+        if (value.hasVisible()) setVisible(redactWaitVisible(value.getVisible(), redact))
+        if (value.hasGone()) setGone(redactWaitGone(value.getGone(), redact))
+        if (value.hasCount()) setCount(redactWaitCount(value.getCount(), redact))
+        if (value.hasState()) setState(redactWaitState(value.getState(), redact))
     }.build()
 
 internal fun redactWaitState(value: io.github.noamcohen48.tap.api.v1.WaitState, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.WaitState =

@@ -7,14 +7,15 @@ import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.TextProperty
 import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitGone
+import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * Wait builder returned by [App.await] / [Screen.await] / [Element.await]. Every wait but [count] polls on
- * the device in a single RPC; [count] polls from the host with `delay`-based polling, so test-root
- * cancellation and sibling failure cancel it promptly.
+ * Wait builder returned by [App.await] / [Screen.await] / [Element.await]. Waits poll on the device in a single RPC.
  *
  * All terminal methods are `suspend` and require an owning scope (`tapScope`/`tapTest`).
  */
@@ -22,7 +23,21 @@ class ElementWait internal constructor(
     private val device: Device,
     private val selector: Selector,
     private val timeout: Duration,
+    private val stableMs: Long = 0,
 ) {
+    /** Require successful polls spanning [duration] within the wait timeout. */
+    fun stableFor(duration: Duration): ElementWait {
+        require(duration >= 1.milliseconds && duration <= minOf(timeout, 120.seconds)) {
+            "stability duration must be at least 1 ms and fit within the wait timeout"
+        }
+        val wholeMs = duration.inWholeMilliseconds
+        val stableMs = if (duration == wholeMs.milliseconds) wholeMs else wholeMs + 1
+        require(stableMs <= timeout.inWholeMilliseconds) {
+            "stability duration exceeds the wait timeout at millisecond precision"
+        }
+        return ElementWait(device, selector, timeout, stableMs)
+    }
+
     /**
      * Waits until at least one match exists; returns the lazy element. A timeout's
      * [WaitTimeoutException.reason] is [WaitReason.NO_MATCH].
@@ -116,12 +131,26 @@ class ElementWait internal constructor(
         condition: Node? = null,
         build: Command.Builder.() -> Unit,
     ) {
-        val result = device.execute(timeout, build)
+        val result = device.execute(timeout) {
+            build.invoke(this)
+            if (stableMs > 0) {
+                val stable = WaitStable.newBuilder().setStableForMs(stableMs)
+                when (opCase) {
+                    Command.OpCase.WAIT_VISIBLE -> stable.visible = waitVisible
+                    Command.OpCase.WAIT_GONE -> stable.gone = waitGone
+                    Command.OpCase.WAIT_COUNT -> stable.count = waitCount
+                    Command.OpCase.WAIT_STATE -> stable.state = waitState
+                    else -> error("Expected an element wait")
+                }
+                waitStable = stable.build()
+            }
+        }
+        val waitDescription = if (stableMs > 0) "$description for $stableMs ms" else description
         if (!result.hasError()) return
         if (result.error.code == ErrorCodeProto.ERR_WAIT_TIMEOUT) {
-            throw WaitTimeoutException.of(result, description, device.serial, condition = condition, selectors = listOf(selector.proto))
+            throw WaitTimeoutException.of(result, waitDescription, device.serial, condition = condition, selectors = listOf(selector.proto))
         }
-        throw CommandException(result, operation, device.serial, selector.render(), listOf(selector.proto))
+        throw CommandException(result, if (stableMs > 0) "wait_stable" else operation, device.serial, selector.render(), listOf(selector.proto))
     }
 
     private suspend fun state(condition: Node): Element {

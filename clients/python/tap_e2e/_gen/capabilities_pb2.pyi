@@ -110,6 +110,7 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_SCAN_WIFI: _ClassVar[CapabilityId]
     CAPABILITY_CONNECT_WIFI: _ClassVar[CapabilityId]
     CAPABILITY_WAIT_COUNT: _ClassVar[CapabilityId]
+    CAPABILITY_WAIT_STABLE: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -240,6 +241,7 @@ CAPABILITY_LIST_WIFI_NETWORKS: CapabilityId
 CAPABILITY_SCAN_WIFI: CapabilityId
 CAPABILITY_CONNECT_WIFI: CapabilityId
 CAPABILITY_WAIT_COUNT: CapabilityId
+CAPABILITY_WAIT_STABLE: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus
