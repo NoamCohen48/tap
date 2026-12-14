@@ -111,6 +111,7 @@ enum CapabilityId {
   CAPABILITY_LIST_WIFI_NETWORKS = 96;
   CAPABILITY_SCAN_WIFI = 97;
   CAPABILITY_CONNECT_WIFI = 98;
+  CAPABILITY_WAIT_COUNT = 99;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport

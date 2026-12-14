@@ -37,7 +37,8 @@ class DeviceCapabilitiesServiceTest {
                 val first = devices.withDeadlineAfter(2, TimeUnit.SECONDS).getDeviceCapabilities(request)
                 val second = devices.withDeadlineAfter(2, TimeUnit.SECONDS).getDeviceCapabilities(request)
                 assertEquals(first, second)
-                assertEquals(98, first.capabilitiesCount)
+                val expected = CapabilityId.entries.toSet() - CapabilityId.CAPABILITY_UNSPECIFIED - CapabilityId.UNRECOGNIZED
+                assertEquals(expected, first.capabilitiesList.map { it.id }.toSet())
                 assertTrue(first.capabilitiesList.any { it.id == CapabilityId.CAPABILITY_SNAPSHOTS })
                 assertTrue(first.capabilitiesList.any { it.id == CapabilityId.CAPABILITY_READ_TOAST_HISTORY })
                 assertTrue(first.capabilitiesList.any { it.id == CapabilityId.CAPABILITY_APP_SET_LOCALES })

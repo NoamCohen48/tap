@@ -70,6 +70,7 @@ import io.github.noamcohen48.tap.api.v1.Toast
 import io.github.noamcohen48.tap.api.v1.TypeText
 import io.github.noamcohen48.tap.api.v1.UnfreezeRotation
 import io.github.noamcohen48.tap.api.v1.WaitAppVisible
+import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitGone
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
@@ -143,7 +144,7 @@ val Command.isMutation: Boolean
             -> true
 
             OpCase.DEVICE_INFO, OpCase.DUMP_HIERARCHY, OpCase.EXISTS, OpCase.COUNT, OpCase.SNAPSHOT, OpCase.SNAPSHOTS,
-            OpCase.WAIT_VISIBLE, OpCase.WAIT_GONE, OpCase.WAIT_STATE, OpCase.WAIT_APP_VISIBLE, OpCase.WAIT_SCREEN_STABLE,
+            OpCase.WAIT_VISIBLE, OpCase.WAIT_GONE, OpCase.WAIT_COUNT, OpCase.WAIT_STATE, OpCase.WAIT_APP_VISIBLE, OpCase.WAIT_SCREEN_STABLE,
             OpCase.WAIT_PERMISSION_PROMPT, OpCase.GET_CLIPBOARD, OpCase.AWAIT_TOAST, OpCase.READ_TOAST_HISTORY,
             OpCase.AWAIT_NOTIFICATION, OpCase.LIST_NOTIFICATIONS, OpCase.OP_NOT_SET, null,
             -> false
@@ -167,6 +168,8 @@ val Command.targetSelector: Selector?
             OpCase.WAIT_VISIBLE -> waitVisible.selector
 
             OpCase.WAIT_GONE -> waitGone.selector
+
+            OpCase.WAIT_COUNT -> waitCount.selector
 
             OpCase.WAIT_STATE -> waitState.selector
 
@@ -651,6 +654,8 @@ interface CommandHandler {
 
     fun waitGone(command: WaitGone)
 
+    fun waitCount(command: WaitCount)
+
     fun waitState(command: WaitState)
 
     fun waitAppVisible(command: WaitAppVisible)
@@ -783,6 +788,7 @@ private fun Command.dispatch(handler: CommandHandler): CommandResult.Builder {
         OpCase.SNAPSHOTS -> result.setSnapshots(handler.snapshots(snapshots))
         OpCase.WAIT_VISIBLE -> result.setDone(done).also { handler.waitVisible(waitVisible) }
         OpCase.WAIT_GONE -> result.setDone(done).also { handler.waitGone(waitGone) }
+        OpCase.WAIT_COUNT -> result.setDone(done).also { handler.waitCount(waitCount) }
         OpCase.WAIT_STATE -> result.setDone(done).also { handler.waitState(waitState) }
         OpCase.WAIT_APP_VISIBLE -> result.setDone(done).also { handler.waitAppVisible(waitAppVisible) }
         OpCase.WAIT_SCREEN_STABLE -> result.setDone(done).also { handler.waitScreenStable(waitScreenStable) }

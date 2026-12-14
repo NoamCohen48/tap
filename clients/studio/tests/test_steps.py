@@ -217,7 +217,7 @@ def test_secret_typing_marks_input_sensitive_on_every_run(daemon, device, skip_f
         ("CONDITION_FOCUSED", {}, ["wait_state"]),
         ("CONDITION_TEXT_EQUALS", {"text": "Wool socks"}, ["wait_state"]),
         ("CONDITION_TEXT_CONTAINS", {"text": "Wool"}, ["wait_state"]),
-        ("CONDITION_COUNT", {"count": 1}, ["count"]),
+        ("CONDITION_COUNT", {"count": 1}, ["wait_count"]),
         ("CONDITION_UNTIL", {"until": {"flag": {"property": "FLAG_ENABLED", "value": True}}}, ["wait_state"]),
     ],
 )

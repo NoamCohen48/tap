@@ -34,10 +34,9 @@ app.wait(res("spinner"), timeout=30).gone()
 | `enabled()`, `disabled()` | shortcuts: `until(enabled())`, `until(enabled(False))` |
 | `checked()`, `unchecked()`, `focused()` | `until(checked())`, `until(checked(False))`, `until(focused())` |
 | `text_equals(s)`, `text_contains(s)` | `until(text(s))`, `until(text(s, CONTAINS))` |
-| `count(n)` | exactly `n` matches |
+| `count(n)` | exactly `n` exposed matches (0–1000) |
 
-Every wait but `count(n)` polls **on the device** in a single round trip; `count(n)` polls from
-the host every 100 ms. A miss raises `WaitTimeoutError` with a `reason` and what was seen last:
+Each wait polls **on the device** in a single round trip. A miss raises `WaitTimeoutError` with a `reason` and what was seen last:
 
 | Wait | `reason` on timeout | Also carries |
 |---|---|---|
@@ -45,7 +44,7 @@ the host every 100 ms. A miss raises `WaitTimeoutError` with a `reason` and what
 | `one()` | `NO_MATCH` or `AMBIGUOUS` | `match_count` |
 | `gone()` | `STILL_PRESENT` | `match_count` |
 | `until` and its shortcuts | `STATE_NOT_REACHED`, or `NO_MATCH` if the node never appeared | `last_state`: the node's `ElementSnapshot` at the end; `condition_parts`: which part of the condition held |
-| `count(n)` | none | `polls`, `last_observation` (`count=…`) |
+| `count(n)` | `COUNT_NOT_REACHED` | `match_count` (1001 means at least 1001, absent if all reads were stale) |
 
 The message says it on its first line, and for a condition adds one line per part:
 

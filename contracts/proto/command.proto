@@ -201,6 +201,12 @@ message WaitVisible {
   bool exactly_one = 2;
 }
 message WaitGone { Selector selector = 1; }
+// Wait for an exact count of exposed matches. Counts greater than 1000 are
+// reported as 1001 (at least 1001); a selector pick does not affect the count.
+message WaitCount {
+  Selector selector = 1;
+  int32 expected = 2;
+}
 // Waits until the one node `selector` resolves to satisfies `condition`: the selector picks the
 // node (exactly one match, or its `first` / `at` pick), then `condition` is evaluated on that node
 // alone, as a selector predicate would evaluate it, so a pick keeps choosing among the selector's
@@ -450,6 +456,7 @@ message Command {
     TapOutsidePanel tap_outside_panel = 50;
     Snapshots snapshots = 51;
     ReadToastHistory read_toast_history = 52;
+    WaitCount wait_count = 53;
   }
 }
 
@@ -613,7 +620,7 @@ message Error {
   ErrorCode code = 1;
   optional string detail = 2; // stable sub-reason; see the errors guide
   optional string message = 3; // human-readable context; never branch on it
-  // WAIT_TIMEOUT of wait_visible / wait_gone: matches at the last poll (capped at 1000).
+  // Matches at the last usable poll for wait_visible, wait_gone or wait_count.
   optional int32 match_count = 4;
   // WAIT_TIMEOUT / STATE_NOT_REACHED of wait_state: the waited-on node after the deadline.
   optional ElementSnapshot last_state = 5;

@@ -111,6 +111,7 @@ object ActionLog {
         setOf(
             OpCase.WAIT_VISIBLE,
             OpCase.WAIT_GONE,
+            OpCase.WAIT_COUNT,
             OpCase.WAIT_STATE,
             OpCase.WAIT_APP_VISIBLE,
             OpCase.WAIT_SCREEN_STABLE,

@@ -119,6 +119,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Command): JsonObj
     if (value.hasTapOutsidePanel()) put("tap_outside_panel", eventJson(value.getTapOutsidePanel()))
     if (value.hasSnapshots()) put("snapshots", eventJson(value.getSnapshots()))
     if (value.hasReadToastHistory()) put("read_toast_history", eventJson(value.getReadToastHistory()))
+    if (value.hasWaitCount()) put("wait_count", eventJson(value.getWaitCount()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Count): JsonObject = buildJsonObject {
@@ -448,6 +449,11 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.UnfreezeRotation)
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitAppVisible): JsonObject = buildJsonObject {
     if (!value.getPackageName().isEmpty()) put("package_name", JsonPrimitive(value.getPackageName()))
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitCount): JsonObject = buildJsonObject {
+    if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
+    if (value.getExpected() != 0) put("expected", JsonPrimitive(value.getExpected()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitGone): JsonObject = buildJsonObject {

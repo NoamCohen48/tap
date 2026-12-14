@@ -59,6 +59,7 @@ import io.github.noamcohen48.tap.api.v1.WaitAppVisible
 import io.github.noamcohen48.tap.api.v1.WaitGone
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
+import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
 import io.github.noamcohen48.tap.driver.engine.CommandContext
@@ -308,6 +309,9 @@ internal class DriverCommandEngine(
             waits.waitVisible(context, selectors[command.selector], exactlyOne = command.exactlyOne)
 
         override fun waitGone(command: WaitGone) = waits.waitGone(context, selectors[command.selector])
+
+        override fun waitCount(command: WaitCount) =
+            waits.waitCount(context, selectors[command.selector], command.expected)
 
         override fun waitState(command: WaitState) = waits.waitState(context, selectors[command.selector], command, queries::snapshotOf)
 
