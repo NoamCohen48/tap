@@ -8,6 +8,7 @@ import io.github.noamcohen48.tap.api.v1.DeviceLogServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DisconnectRequest
 import io.github.noamcohen48.tap.api.v1.Hold
+import io.github.noamcohen48.tap.api.v1.HistoryServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.InfoRequest
 import io.github.noamcohen48.tap.api.v1.ListConnectionsRequest
 import io.github.noamcohen48.tap.api.v1.ListDevicesRequest
@@ -100,6 +101,10 @@ class TapClient public constructor(
     internal val apps = AppServiceGrpcKt.AppServiceCoroutineStub(callChannel)
     internal val appData = AppDataServiceGrpcKt.AppDataServiceCoroutineStub(callChannel)
     internal val deviceLog = DeviceLogServiceGrpcKt.DeviceLogServiceCoroutineStub(callChannel)
+    internal val historyStub = HistoryServiceGrpcKt.HistoryServiceCoroutineStub(callChannel)
+
+    /** Retained calls and device logs, including from ended sessions. */
+    val history: History = History(this)
 
     private val versionChecked = AtomicBoolean(false)
 

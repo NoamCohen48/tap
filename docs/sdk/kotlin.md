@@ -5,11 +5,26 @@ talks to a device is `suspend`; building selectors is not. The [Guide](../guide/
 shows each feature in Python; [The guide in Kotlin](#the-guide-in-kotlin) below has the same
 examples in Kotlin, and the [Kotlin API reference](../reference/kotlin.md) has every signature.
 
-## Post-script evidence
+## Read retained daemon history
 
-The Kotlin SDK has no reader of the server's kept history yet (Python's `client.history`).
-Read a finished script's calls, crashes and device logs with Python or
-`tap-agent history --recording NAME`; see [history and recordings](../agent/export.md).
+`client.history` reads retained calls, crashes, markers and optional device logs, including
+after the attachment ends. It uses the daemon's retention policy and needs no test scope.
+
+```kotlin
+val page = client.history.read(
+    HistoryQuery(
+        selection = HistorySelection(connectionIds = listOf(connectionId)),
+        from = HistoryBound.Marker("checkout"),
+        includeLogs = true,
+        logFilter = HistoryLogFilter(minPriority = LogPriority.WARN),
+    ),
+)
+for (entry in page.entries) println(entry.payload)
+```
+
+Use `client.history.pages(query)` to stream all pages or `resume(cursor)` to continue a
+previous read. Use `startRecording` and `stopRecording` to keep a selected connection's
+history past normal retention. See [device logs and history](../guide/logs.md).
 
 ## Install
 

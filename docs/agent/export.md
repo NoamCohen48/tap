@@ -168,7 +168,7 @@ with TapClient.create() as client:
 
 `read(connections=[connection_id], logs=True)` reads a connection's history without a
 recording; `since=` / `until=` take times (epoch seconds, a `datetime` or an ISO 8601 string)
-and `since_marker=` / `until_marker=` marker names. SDK history has calls but no agent steps. The Kotlin SDK has no history reader yet.
+and `since_marker=` / `until_marker=` marker names. SDK history has calls but no agent steps. Kotlin can also read [retained history](../sdk/kotlin.md#read-retained-daemon-history).
 Keep history-read failures separate from the script's own result, and never retry a mutation
 to repair a recording.
 
