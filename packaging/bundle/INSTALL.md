@@ -11,6 +11,7 @@ This bundle holds everything Tap ships, so you can install it from one download:
 | Tap Studio, inspector + recorder (`tap-studio`, experimental) | @STUDIO@ | `python/tap_studio-@STUDIO@-py3-none-any.whl` |
 | Watcher, read-only view of device actions and video (`tap-watcher`, experimental) | @WATCHER@ | `python/tap_watcher-@WATCHER@-py3-none-any.whl` |
 | App synchronization SDK (`tap-sync-sdk`, experimental, optional) | @ENGINE@ | `maven/` (AAR) |
+| Sample Android app and pytest test | @BUNDLE@ | `quickstart/` |
 | Documentation (guide and Kotlin, Python, gRPC references) | @BUNDLE@ | `docs/` |
 
 Every component uses the same Tap release version. `VERSIONS` records it for each part;
@@ -86,8 +87,8 @@ tap start        # starts the server; it keeps running until `tap stop`
 tap status
 ```
 
-Then follow `docs/guide/getting-started.md` (also at
-<https://noamcohen48.github.io/tap/guide/getting-started/>) from step 2 for Python, or
+Run the sample in `quickstart/` by following `docs/guide/getting-started.md` (also at
+<https://noamcohen48.github.io/tap/guide/getting-started/>). For Kotlin setup, see
 `docs/sdk/kotlin.md` (<https://noamcohen48.github.io/tap/sdk/kotlin/>) for Kotlin: the Gradle
 repository there is the GitHub one; with this bundle use the local one above, which needs no
 token.

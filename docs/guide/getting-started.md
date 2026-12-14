@@ -1,7 +1,7 @@
 # Getting started
 
 This page takes you from nothing to a passing test. The guide's examples are in Python; for
-Kotlin, follow [Kotlin + JUnit 5](../sdk/kotlin.md) after step 1.
+Kotlin, follow [Kotlin + JUnit 5](../sdk/kotlin.md) after starting the server.
 
 !!! info "Before you start"
 
@@ -10,12 +10,44 @@ Kotlin, follow [Kotlin + JUnit 5](../sdk/kotlin.md) after step 1.
       **JDK 17+** for the JVM build.
     - **Python 3.10+** and pytest, or a Gradle project with JUnit 5 for Kotlin.
 
-!!! tip "Everything in one download"
+## Run the bundled sample
 
-    The [Download](../download.md) page has one zip per platform with the server, both clients,
-    `tap-agent`, Tap Studio and these docs, plus an `install.sh` that sets it all up. With it,
-    Gradle reads Tap from a local Maven repository and needs no GitHub token. The steps below
-    install each part on its own instead.
+Download and extract the zip for your system from the [Download page](../download.md).
+Open a terminal inside the extracted directory. If it contains a `quickstart/` directory,
+you can run the sample below. For older bundles, continue to
+[Use Tap with your own app](#use-tap-with-your-own-app).
+
+On Linux or macOS, run:
+
+```bash
+./install.sh --prefix "$PWD/install" --venv "$PWD/.venv"
+export PATH="$PWD/install/bin:$PATH"
+tap start
+tap status
+
+export TAP_SERIALS=emulator-5554
+adb -s "$TAP_SERIALS" install -r quickstart/fixture-app-debug.apk
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest -q quickstart/test_first_tap.py
+```
+
+Replace `emulator-5554` with the serial shown by `adb devices`. On Windows, follow the
+bundle's manual server and Python setup in `INSTALL.md`, set `TAP_SERIALS` for your shell,
+and run the same `adb install` and pytest commands with Python from your virtual environment.
+
+The test opens the fixture app, taps **Tap View**, and waits for **View tapped**. To see
+what a failure looks like, change the expected text in `quickstart/test_first_tap.py` and run
+pytest again. Open `tap-artifacts/` for the screenshot, hierarchy, and logs. Run `tap stop`
+when you're done.
+
+## Use Tap with your own app
+
+If you already started Tap from the bundle, install the Python wheel into your project's
+virtual environment and skip to [Write a test](#3-write-a-test).
+
+```bash
+python -m pip install /path/to/extracted/bundle/python/tap_e2e-*.whl pytest
+```
 
 ## 1. The server
 
@@ -97,7 +129,7 @@ TAP_SERIALS=emulator-5554 pytest
 
 `tap_device` is a device attached for this test and detached after it. When the test fails, the
 plugin saves a screenshot, the hierarchy dump, the device info and the driver log under
-`tap-artifacts/<nodeid>/`.
+`tap-artifacts/`. See [Artifacts](artifacts.md) for the directory layout.
 
 ## Next
 
