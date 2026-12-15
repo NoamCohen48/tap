@@ -35,6 +35,7 @@ from .client import (
     stop_daemon,
 )
 from .device import Device, Timeouts
+from .visual import VisualFrame, VisualStep, capture_visual_checkpoints
 from .keys import Key
 from .element import DOWN, LEFT, RIGHT, UP, Element, ElementWait
 from .elements import Elements
@@ -318,12 +319,15 @@ __all__ = [
     "TapConnection",
     "TapError",
     "Timeouts",
+    "VisualFrame",
+    "VisualStep",
     "WaitReason",
     "WaitTimeoutError",
     "WifiError",
     "all_of",
     "any_of",
     "class_name",
+    "capture_visual_checkpoints",
     "checkable",
     "checked",
     "clickable",

@@ -78,6 +78,7 @@ internal class WaitCommands(
         command: WaitState,
         snapshot: (UiObject2) -> ElementSnapshot,
         stableForMs: Long = 0,
+        onSatisfied: ((UiObject2) -> Unit)? = null,
     ) {
         val condition = NodePredicate(command.condition)
         val operands =
@@ -93,6 +94,7 @@ internal class WaitCommands(
                 parts = { element -> operands.map { it.matches(element) } },
                 snapshot = snapshot,
                 recycle = UiObject2::recycle,
+                onSatisfied = onSatisfied,
             )
         if (pollUntil(context, stableForMs) { wait.poll() }) return
         wait.timedOut()

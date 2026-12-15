@@ -11,6 +11,8 @@ Configuration (ini option, or environment variable):
     tap_artifacts / TAP_ARTIFACTS  run records and failure artifact root (default tap-artifacts)
     tap_report    / TAP_REPORT     on (default) writes structured run records; off keeps legacy
                                    failure-artifact paths only
+    tap_visual_report / TAP_VISUAL_REPORT
+                                   on = save visual checkpoints in the run records (default off)
     tap_capture   / TAP_CAPTURE    onFailure (default) = Device.capture() every device of a
                                    failed test into that directory; off = capture nothing
     tap_device_scope / TAP_DEVICE_SCOPE
@@ -81,6 +83,8 @@ from .errors import AppDiedError, DeviceBusyError, DeviceQuarantinedError
 from .client import TapConnection, TapClient, start_daemon, stop_daemon
 from .models import DeviceEntry
 from ._run_records import RunRecords
+from ._visual_report import VisualReport
+from .visual import _active_capture
 
 DEFAULT_ROLE = "device"
 
@@ -98,6 +102,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--tap-execution", choices=("distribute", "matrix"), default=None,
         help="distribute tests once (default), or run each device test on every configured serial",
     )
+    parser.addini("tap_visual_report", "on or off: save visual checkpoints to a ZIP archive", default="off")
     parser.addini("tap_report", "on or off: write structured run records", default="on")
     parser.addini(
         "tap_artifacts", "failure artifact directory", default="tap-artifacts"
@@ -181,6 +186,7 @@ class TapConfig:
     execution: str = "distribute"
     app_deaths: bool = True
     """Run the end-of-test app death check (tap_app_deaths / TAP_APP_DEATHS)."""
+    visual_report: bool = False
 
     @classmethod
     def from_pytest(cls, config: pytest.Config) -> TapConfig:
@@ -208,6 +214,7 @@ class TapConfig:
             serials=serials,
             execution=execution,
             report=_report_mode(option("tap_report", "TAP_REPORT", "on")),
+            visual_report=_report_mode(option("tap_visual_report", "TAP_VISUAL_REPORT", "off"), "tap_visual_report"),
             artifacts=pathlib.Path(
                 option("tap_artifacts", "TAP_ARTIFACTS", "tap-artifacts")
             ),
@@ -433,11 +440,12 @@ _RUN_KEY = pytest.StashKey[str]()
 _OUTCOMES = pytest.StashKey[list[str]]()
 _ATTEMPT_FINISHED = pytest.StashKey[bool]()
 _ERROR_TYPE = pytest.StashKey[str | None]()
+_VISUAL = pytest.StashKey[VisualReport]()
 
 
-def _report_mode(value: str) -> bool:
+def _report_mode(value: str, setting: str = "tap_report") -> bool:
     if value.strip().lower() not in ("on", "off"):
-        raise pytest.UsageError("tap_report must be on or off")
+        raise pytest.UsageError(f"{setting} must be on or off")
     return value.strip().lower() == "on"
 
 
@@ -466,9 +474,18 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
                 item.stash[_OUTCOMES] = []
                 item.stash[_ATTEMPT_FINISHED] = False
                 item.stash[_ERROR_TYPE] = None
+                if config.visual_report:
+                    item.stash[_VISUAL] = VisualReport()
             _record(item.config, start)
-    yield
-    _finish_attempt(item, incomplete=True)
+    visual = item.stash.get(_VISUAL, None)
+    token = _active_capture.set(visual.capture) if visual is not None else None
+    try:
+        yield
+        _finish_attempt(item, incomplete=True)
+    finally:
+        if token is not None:
+            _active_capture.reset(token)
+            del item.stash[_VISUAL]
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -480,6 +497,9 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
             item.stash[_OUTCOMES] = []
             item.stash[_ATTEMPT_FINISHED] = False
             item.stash[_ERROR_TYPE] = None
+            if _VISUAL in item.stash:
+                item.stash[_VISUAL] = VisualReport()
+                _active_capture.set(item.stash[_VISUAL].capture)
         _record(item.config, start)
 
 
@@ -489,6 +509,13 @@ def _finish_attempt(item: pytest.Item, incomplete: bool = False) -> None:
         outcomes = item.stash.get(_OUTCOMES, [])
         status = "incomplete" if incomplete else "failed" if "failed" in outcomes else "skipped" if "skipped" in outcomes else "passed" if "passed" in outcomes else "incomplete"
         _record(item.config, lambda: item.config.stash[_RUN].finish_test(key, status, item.stash.get(_ERROR_TYPE, None)))
+        visual = item.stash.get(_VISUAL, None)
+        if visual is not None:
+            def save_visual() -> None:
+                data = visual.archive(item.nodeid, status)
+                if data is not None:
+                    item.config.stash[_RUN].artifact(key, "visual-report", data, "zip", "application/zip")
+            _record(item.config, save_visual)
         item.stash[_ATTEMPT_FINISHED] = True
 
 

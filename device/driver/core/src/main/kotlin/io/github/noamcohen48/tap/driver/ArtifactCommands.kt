@@ -20,6 +20,8 @@ internal class ArtifactCommands(
     private val instrumentation: Instrumentation,
     private val device: UiDevice,
 ) {
+    fun visualBitmap(): Bitmap? = instrumentation.uiAutomation.takeScreenshot()
+
     fun dumpHierarchy(): String =
         try {
             LimitedOutputStream(MAX_HIERARCHY_BYTES).use { output ->

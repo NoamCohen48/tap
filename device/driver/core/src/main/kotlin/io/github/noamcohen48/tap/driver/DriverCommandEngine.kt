@@ -157,13 +157,32 @@ internal class DriverCommandEngine(
             toastGeneration = generation
         }
         if (request.hasSyncBootstrap() || request.hasSyncPoll()) syncUsed = true
-        // A selector that does not compile has nothing to explain.
+        val command = request.command
+        val visual =
+            if (command.visualCheckpoint && (command.hasTap() || command.opCase in visualWaits)) TapVisualCheckpoint() else null
+        try {
+            return executeWithEvidence(context, request, generation, visual)
+        } finally {
+            visual?.close()
+        }
+    }
+
+    private fun executeWithEvidence(
+        context: CommandContext,
+        request: Request,
+        generation: Long,
+        visual: TapVisualCheckpoint?,
+    ): Response {
         var compiledOk = false
+        val op = request.command.opCase
         val response =
             try {
                 val compiled = compileSelectors(request).also { compiledOk = true }
                 context.checkpoint()
-                mappingStaleElements({ context.mutationStarted }) { request.dispatch(Handlers(context, compiled)) }
+                if (visual != null && op == Command.OpCase.TAP && context.remainingMs() >= MIN_VISUAL_BUDGET_MS) {
+                    visual.capture(artifacts)
+                }
+                mappingStaleElements({ context.mutationStarted }) { request.dispatch(Handlers(context, compiled, visual)) }
             } catch (failure: CommandFailure) {
                 Responses.failure(
                     failure.code,
@@ -175,7 +194,11 @@ internal class DriverCommandEngine(
                     narrowing = if (compiledOk) explainMiss(context, request, failure) else null,
                 )
             }
-        return response.stamped(context.elapsed(), context.requestId, generation)
+        val stamped = response.stamped(context.elapsed(), context.requestId, generation)
+        if (visual == null) return stamped
+        if (op in visualWaits && context.remainingMs() >= MIN_VISUAL_BUDGET_MS) visual.capture(artifacts)
+        val checkpoint = visual.build() ?: return stamped
+        return stamped.toBuilder().setResult(stamped.result.toBuilder().setVisualCheckpoint(checkpoint)).build()
     }
 
     /**
@@ -241,6 +264,7 @@ internal class DriverCommandEngine(
     private inner class Handlers(
         private val context: CommandContext,
         private val selectors: CompiledSelectors,
+        private val visual: TapVisualCheckpoint?,
     ) : CommandHandler {
         override fun health() = Unit
 
@@ -325,13 +349,14 @@ internal class DriverCommandEngine(
             }
         }
 
-        override fun waitState(command: WaitState) = waits.waitState(context, selectors[command.selector], command, queries::snapshotOf)
+        override fun waitState(command: WaitState) =
+            waits.waitState(context, selectors[command.selector], command, queries::snapshotOf, onSatisfied = visual?.let { it::observed })
 
         override fun waitAppVisible(command: WaitAppVisible) = waits.waitAppVisible(context, command)
 
         override fun waitScreenStable(command: WaitScreenStable) = screenStability.waitScreenStable(context, command)
 
-        override fun tap(command: Tap) = gestures.tap(context, command, selectors[command.selector])
+        override fun tap(command: Tap) = gestures.tap(context, command, selectors[command.selector], visual)
 
         override fun longTap(command: LongTap) = gestures.longTap(context, selectors[command.selector])
 
@@ -365,3 +390,6 @@ internal class DriverCommandEngine(
         override fun fling(command: Fling) = gestures.fling(context, command, selectors[command.selector])
     }
 }
+
+private const val MIN_VISUAL_BUDGET_MS = 250L
+private val visualWaits = setOf(Command.OpCase.WAIT_VISIBLE, Command.OpCase.WAIT_STATE, Command.OpCase.WAIT_GONE)

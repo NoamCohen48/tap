@@ -19,11 +19,20 @@ internal class UiObjectAccess(
     data class Resolution(val element: UiObject2?, val errorCode: ErrorCode?)
 
     /** Resolves an action target according to the selector's [SelectorPick]. */
-    fun resolve(target: CompiledSelector): Resolution {
+    fun resolve(
+        target: CompiledSelector,
+        onAmbiguous: ((List<UiObject2>) -> Unit)? = null,
+    ): Resolution {
         val elements = findObjects(target, target.pick.wanted)
         val outcome = target.pick.choose(elements.size)
         val chosenIndex = (outcome as? SelectorPick.Outcome.Chosen)?.index ?: -1
-        elements.forEachIndexed { i, element -> if (i != chosenIndex) element.recycle() }
+        try {
+            if (outcome is SelectorPick.Outcome.Failed && outcome.code == ErrorCode.ERR_AMBIGUOUS) {
+                onAmbiguous?.invoke(elements)
+            }
+        } finally {
+            elements.forEachIndexed { i, element -> if (i != chosenIndex) element.recycle() }
+        }
         return when (outcome) {
             is SelectorPick.Outcome.Chosen -> Resolution(elements[chosenIndex], null)
             is SelectorPick.Outcome.Failed -> Resolution(null, outcome.code)

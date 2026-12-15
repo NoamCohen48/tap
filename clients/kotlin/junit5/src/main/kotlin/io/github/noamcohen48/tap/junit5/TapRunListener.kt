@@ -17,6 +17,7 @@ class TapRunListener private constructor(private val configuration: () -> TapCon
     constructor() : this({ TapConfig.current })
     internal constructor(config: TapConfig) : this({ config })
     private var records: RunRecords? = null
+    private var visualReport = false
     private var plan: TestPlan? = null
     private val failed = AtomicBoolean(false)
     private val warned = AtomicBoolean(false)
@@ -30,6 +31,7 @@ class TapRunListener private constructor(private val configuration: () -> TapCon
         if (tap) {
             safe {
                 val config = configuration()
+                visualReport = TapConfig.visualReportEnabled()
                 if (config.report) records = RunRecords(config.artifactsDir)
             }
         }
@@ -40,7 +42,7 @@ class TapRunListener private constructor(private val configuration: () -> TapCon
         if (testIdentifier.isTest && isTap(testIdentifier)) {
             safe {
                 val key = run.startTest(testIdentifier.uniqueId)
-                RunReports.bind(Recording(run, testIdentifier.uniqueId, key))
+                RunReports.bind(Recording(run, testIdentifier.uniqueId, key, if (visualReport) VisualReport() else null))
             }
         }
     }
@@ -84,14 +86,17 @@ class TapRunListener private constructor(private val configuration: () -> TapCon
         }
         val recording = RunReports.current(testIdentifier.uniqueId) ?: return
         try {
+            val status =
+                when (testExecutionResult.status) {
+                    TestExecutionResult.Status.SUCCESSFUL -> "passed"
+                    TestExecutionResult.Status.ABORTED -> "skipped"
+                    else -> "failed"
+                }
+            safe { run.finishTest(recording.key, status, testExecutionResult.throwable.orElse(null)?.javaClass?.simpleName) }
             safe {
-                val status =
-                    when (testExecutionResult.status) {
-                        TestExecutionResult.Status.SUCCESSFUL -> "passed"
-                        TestExecutionResult.Status.ABORTED -> "skipped"
-                        else -> "failed"
-                    }
-                run.finishTest(recording.key, status, testExecutionResult.throwable.orElse(null)?.javaClass?.simpleName)
+                recording.visual?.archive(recording.identity, status)?.let { archive ->
+                    run.artifact(recording.key, "visual-report", archive, "zip", "application/zip")
+                }
             }
         } finally {
             RunReports.unbind(recording)
@@ -130,6 +135,7 @@ internal data class Recording(
     val run: RunRecords,
     val identity: String,
     val key: String,
+    val visual: VisualReport? = null,
 )
 
 /** A stack permits nested launcher invocations without borrowing an outer test's run. */
