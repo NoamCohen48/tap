@@ -32,7 +32,7 @@ from tap_e2e import (
     WifiError,
 )
 from tap_e2e import _gen as pb
-from tap_e2e import DOWN, STARTS_WITH, Key, Long, enabled, res, text
+from tap_e2e import DOWN, STARTS_WITH, Key, Long, capture_visual_checkpoints, enabled, res, text
 
 from .conftest import TOKEN
 
@@ -1027,3 +1027,36 @@ def test_count_wait_preserves_other_invalid_argument_errors(fake, device, monkey
     with pytest.raises(ServerError, match="Selector rejected"):
         device.screen.wait(text("Row")).count(2)
     assert not fake.devices.commands
+
+
+def test_sdk_visual_capture_delivers_command_errors_and_has_no_runner_limit(device, fake):
+    flags = []
+
+    def respond(command):
+        flags.append(command.visual_checkpoint)
+        return pb.CommandResult(
+            error=pb.Error(code=pb.ERR_AMBIGUOUS, detail="multiple"),
+            request_id=42,
+            visual_checkpoint=pb.VisualCheckpoint(jpeg=b"jpeg", screen_width=100, screen_height=200),
+        )
+
+    fake.devices.responder = respond
+    target = device.screen.element(res("target"))
+    received = []
+    with capture_visual_checkpoints(received.append):
+        for _ in range(41):
+            with pytest.raises(CommandError):
+                target.tap()
+    with pytest.raises(CommandError):
+        target.tap()
+
+    assert flags == [True] * 41 + [False]
+    assert [step.index for step in received] == list(range(1, 42))
+    first = received[0]
+    assert first.error == ErrorCode.AMBIGUOUS
+    assert first.error_detail == "multiple"
+    assert first.request_id == 42
+    assert first.started_monotonic_ns <= first.finished_monotonic_ns
+    assert first.frame is not None
+    assert first.frame.jpeg == b"jpeg"
+    assert first.frame.touch is None

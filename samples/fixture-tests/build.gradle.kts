@@ -39,7 +39,7 @@ tasks.test {
             .asFile.absolutePath,
     )
     // Optional overrides: -Ptap.acquireTimeoutSeconds=…, -Ptap.server=host:port (+ -Ptap.token=…)
-    listOf("tap.acquireTimeoutSeconds", "tap.server", "tap.token").forEach { name ->
+    listOf("tap.acquireTimeoutSeconds", "tap.server", "tap.token", "tap.visualReport").forEach { name ->
         providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
     }
     // Devices are the unit of parallelism. Do not queue every class's attach at once: on a

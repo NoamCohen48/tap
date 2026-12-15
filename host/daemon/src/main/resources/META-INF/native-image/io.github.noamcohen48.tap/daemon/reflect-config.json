@@ -554,6 +554,10 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.VisualCheckpoint",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.TextChanged",
     "allDeclaredFields": true
   },

@@ -20,6 +20,7 @@ internal class TestState(
     val devices: Map<String, Device>,
     val assignment: Map<String, String>,
     val method: String,
+    val visual: VisualReport? = null,
 )
 
 /**
@@ -75,7 +76,7 @@ fun tapTest(block: suspend CoroutineScope.() -> Unit) {
     // Propagate the nesting flag to child coroutines so `async { tapTest { } }` also fails.
     val context = state.rootJob + TapContext("junit:${state.method}") + TapTestBinding.inTapTest.asContextElement(true)
     try {
-        runBlocking(context) { block() }
+        runBlocking(state.visual?.let { context + it.checkpoints } ?: context) { block() }
     } catch (interrupted: InterruptedException) {
         state.rootJob.cancel(CancellationException("JUnit timeout/interruption", interrupted))
         // Consume, never reinterrupt: AfterEach runs runBlocking teardown on this same

@@ -63,9 +63,31 @@ internal class GestureCommands(
         context: CommandContext,
         command: Tap,
         target: CompiledSelector,
-    ) = gesture(context, target, ::center) { element, point ->
+        visual: TapVisualCheckpoint? = null,
+    ) = gesture(
+        context,
+        target,
+        touchDown = { element ->
+            val bounds = visibleBounds.of(element.accessibilityNodeInfo)
+            visual?.target(element) { bounds }
+            Point(bounds.centerX(), bounds.centerY())
+        },
+        onAmbiguous = visual?.let { checkpoint ->
+            { elements ->
+                elements.forEach { element ->
+                    checkpoint.target(element) { visibleBounds.of(element.accessibilityNodeInfo) }
+                }
+            }
+        },
+    ) { element, point ->
         faults.beforeTapClick(command, context.requestId)
-        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.tap(point) else element.click()
+        if (element.displayId == Display.DEFAULT_DISPLAY) {
+            pointer.tap(point)
+            visual?.touched(point)
+        } else {
+            visual?.close()
+            element.click()
+        }
         faults.afterTapClick(command, context.requestId)
     }
 
@@ -330,10 +352,12 @@ internal class GestureCommands(
         touchDown: (UiObject2) -> Point,
         minimumDurationMs: Long = 0,
         defaultDisplayOnly: Boolean = false,
+        noinline onAmbiguous: ((List<UiObject2>) -> Unit)? = null,
         action: (UiObject2, Point) -> Unit,
     ) {
         context.checkpoint()
-        val element = objects.resolveTarget(target)
+        val resolved = objects.resolve(target, onAmbiguous)
+        val element = resolved.element ?: throw CommandFailure(requireNotNull(resolved.errorCode))
         try {
             val point = touchDown(element)
             reachability.requireReachable(element, point)

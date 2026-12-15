@@ -423,6 +423,12 @@ connection is `PERMISSION_DENIED`, and an unknown id is `NOT_FOUND`.
 `CommandResult` is `duration_ms`, the driver's `request_id`/`session_generation`, and a
 `oneof outcome` of the public result kinds or `error`.
 
+A `Command.visual_checkpoint` request can add optional `CommandResult.visual_checkpoint`
+metadata on `tap`, `wait_visible`, `wait_gone`, and `wait_state` replies. It carries
+a bounded JPEG when available, original screen dimensions, target rectangles, completed
+touch coordinates, and optional observed text. Coordinates use unscaled screen pixels.
+The checkpoint is returned on the original RPC and is omitted from retained command history.
+
 `Selector`, `Node`, `ResourceId`, `ElementSnapshot`, `DeviceInfo` and the enums are likewise the
 wire types:
 

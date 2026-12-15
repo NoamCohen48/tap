@@ -420,6 +420,8 @@ message DismissNotification { NotificationMatch match = 1; }
 // request ids). Exactly one `op` must be set; its case name is the protocol `op`.
 message Command {
   optional int64 timeout_ms = 1; // absent = the attached device's default action timeout
+  // Request a bounded visual checkpoint for a supported action or wait.
+  bool visual_checkpoint = 55;
   oneof op {
     DeviceInfoQuery device_info = 3;
     PressKey press_key = 4;
@@ -721,10 +723,22 @@ message ScrollObservation {
   Edge edge = 2;
 }
 
+// Coordinates use the original default-display screenshot's pixel dimensions.
+message VisualCheckpoint {
+  bytes jpeg = 1;
+  int32 screen_width = 2;
+  int32 screen_height = 3;
+  repeated Bounds targets = 4;
+  optional int32 touch_x = 5;
+  optional int32 touch_y = 6;
+  optional string observed_text = 7;
+}
+
 // One protocol response: exactly one `outcome`, named like the protocol result `kind`.
 message CommandResult {
   // Optional metadata: older drivers omit it. Scroll still reports done.
   ScrollObservation scroll_observation = 21;
+  VisualCheckpoint visual_checkpoint = 22;
   int64 duration_ms = 1;
   // Identity of the protocol request the server issued, for diagnostics.
   int64 request_id = 2;
