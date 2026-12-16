@@ -38,6 +38,11 @@ Compared with 0.2.0:
 - **tap-agent `devices unquarantine SERIAL`** replaces `unquarantine SERIAL`, and `keyboard` and
   `screen` no longer take the `state` word.
 
+### Packaging
+
+- Platform bundles include a sample Android APK and a runnable pytest test. Release CI installs
+  the Linux bundle on an emulator and checks both a passing test and failure artifact capture.
+
 ### Engine
 
 - tap-agent `toast --after CURSOR` (MCP `after`) replaces `--after-seq N --stream ID`: a read ends

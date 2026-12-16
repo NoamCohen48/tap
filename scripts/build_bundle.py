@@ -65,6 +65,7 @@ def assemble(version: str, assets: pathlib.Path, maven: pathlib.Path, docs: path
                 raise ValueError(f"{wheel.name}: built browser page is missing")
     for name in expected:
         require(assets / name)
+    require(assets / "fixture-app-debug.apk")
     ns = {"m": "http://maven.apache.org/POM/4.0.0"}
     for artifact in MAVEN:
         directory = maven / GROUP / artifact / version
@@ -103,6 +104,10 @@ def assemble(version: str, assets: pathlib.Path, maven: pathlib.Path, docs: path
             for package in PACKAGES:
                 wheel = f"{package}-{py_version}-py3-none-any.whl"
                 shutil.copy2(assets / wheel, bundle / "python" / wheel)
+            quickstart = bundle / "quickstart"
+            quickstart.mkdir()
+            shutil.copy2(root / "packaging/quickstart/test_first_tap.py", quickstart)
+            shutil.copy2(assets / "fixture-app-debug.apk", quickstart)
             shutil.copytree(repository, bundle / "maven")
             shutil.copytree(docs, bundle / "docs")
             shutil.copy2(root / "LICENSE", bundle / "LICENSE")

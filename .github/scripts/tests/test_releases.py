@@ -182,6 +182,7 @@ class BundleTests(unittest.TestCase):
         self.root = pathlib.Path(self.temporary.name)
         self.assets = self.root / "assets"
         self.assets.mkdir()
+        (self.assets / "fixture-app-debug.apk").write_bytes(b"fixture APK")
         self.maven = self.root / "maven"
         self.docs = self.root / "docs"
         self.docs.mkdir()
@@ -216,6 +217,9 @@ class BundleTests(unittest.TestCase):
         for platform in bundles.PLATFORMS:
             name = f"tap-0.1.0-{platform}"
             with zipfile.ZipFile(self.out / f"{name}.zip") as zipped:
+                self.assertEqual(zipped.read(f"{name}/quickstart/fixture-app-debug.apk"), b"fixture APK")
+                self.assertEqual(zipped.read(f"{name}/quickstart/test_first_tap.py"),
+                                 (ROOT / "packaging/quickstart/test_first_tap.py").read_bytes())
                 self.assertIn("sync-sdk=0.1.0", zipped.read(f"{name}/VERSIONS").decode())
                 self.assertEqual(zipped.getinfo(f"{name}/install.sh").external_attr >> 16 & 0o777, 0o755)
                 for line in zipped.read(f"{name}/SHA256SUMS").decode().splitlines():

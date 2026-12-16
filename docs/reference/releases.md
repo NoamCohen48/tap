@@ -59,7 +59,10 @@ uses the shared **0.3.0** release version.
 The canonical version is `tap.version` in `gradle.properties`. Python package metadata
 mirrors it so source distributions build without the repository; CI rejects mismatches.
 After CI passes on `main`, the release workflow tags an unshipped version and builds all
-artifacts. Downloads stay on a draft until every build, bundle and registry upload succeeds.
+artifacts. Before publishing, the workflow installs the Linux bundle and runs its
+[quickstart test](../guide/getting-started.md#run-the-bundled-sample) on an Android emulator.
+It checks that an intentional test failure produces a screenshot and hierarchy dump.
+Downloads stay on a draft until every build, bundle check and registry upload succeeds.
 A version bump alone is not proof that a release is available: check its release page.
 
 - Releases and bundles: <https://github.com/NoamCohen48/tap/releases>
