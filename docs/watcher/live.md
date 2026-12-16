@@ -92,3 +92,80 @@ only connections and their actions.
 
 A reader that falls behind the video is disconnected instead of slowing the device down, and
 reconnects.
+
+## Accessibility bounds (experimental)
+
+Build the daemon, Python SDK, and Watcher from the same checkout. With a device attached,
+turn on **Bounds** in Watcher’s transport bar. The overlay shows the
+screen bounds Android exposes to accessibility. Hover over an outline to see its coordinates.
+The status shows the number of nodes and how long the daemon waited for the latest hierarchy
+dump, including driver queue time. The daemon tries a dump at most twice a second while someone
+watches. The video has its own stream.
+
+Live uses the latest sample. When scrubbing or replaying, Watcher uses a recent sample from
+the same daemon clock at or before the frame. Position can be approximate during scrolling,
+animations, or rotation. Samples stay in the open tab while Bounds is enabled.
+
+## Record an app's bounds with video (experimental)
+
+Add the Android SDK to the app's debug build and rebuild. The library initializes itself
+and records the resumed Activity's classic Android Views while a capture is active. It
+does not require changes to Activities or layouts.
+
+```kotlin
+debugImplementation("io.github.noamcohen48.tap:tap-bounds-sdk:<tap-version>")
+```
+
+Builds from this checkout can install the SDK into Maven Local with
+`./gradlew :device:bounds-sdk:publishToMavenLocal`. The fixture app already depends on it.
+
+Start the local Tap daemon with `--scrcpy-server`, install the debuggable app, and open the
+screen before running the command below. The command is installed with `tap-watcher`. Run
+it on the machine that runs the daemon and has ADB access to the device. Keep the app
+running during the recording.
+
+```sh
+tap-record-bounds --serial emulator-5554 --package com.example.app \
+  --seconds 15 --output checkout-trace
+```
+
+The output directory contains one MP4 per video segment, `bounds.jsonl`, and
+`timeline.json`. Video can start at a retained key frame shortly before bounds capture begins.
+The timeline preserves the stream ID, clock ID, packet sequence, and original timestamps,
+along with the MP4 presentation timestamp for each frame. It also records the measured
+device-to-host wall clock offsets at the beginning and end of the recording. After applying
+that offset to a bounds sample's `epochMs`, use the video frame receipt times to correlate
+the two. The match is approximate because video encoding and transport add delay.
+
+The first bounds record declares the format as `tap-bounds/1`. A sample with
+`baseline: true` replaces the tree. Other samples patch it through `upsert` and `remove`.
+An upsert is `[id, parent, childIndex, left, top, right, bottom]`. Bounds are clipped to the
+root and expressed in its coordinates. Use `screenOrigin` and `rotation` to map them to the
+capture. IDs refer to View instances within one `window`, including instances recycled by
+a list. A sequence gap starts a new baseline. The end record flags a trace that reached
+its size limit and reports the last attempted sample sequence and total dropped samples.
+Compose nodes and system UI require other capture paths.
+
+If the host recorder was killed and a later attempt reports an existing capture, remove
+`files/tap-bounds/capture` using `adb shell run-as <package> rm files/tap-bounds/capture`
+after confirming the previous recorder has stopped.
+
+### Use the streams from Python
+
+`TapClient.watch_video(serial)` yields the daemon's original protobuf headers and H.264
+packets, with no muxing or coordinate conversion. Close the iterator when finished. Use
+`TapClient.open_video(serial)` for the original cancellable gRPC call when another thread
+needs to interrupt a pending read.
+`tap_e2e.bounds.BoundsCapture` is the separate async API for an SDK-enabled app on a
+locally accessible ADB device. Call `start()` and `stop()` when you choose, or use it as
+an async context manager. `start()` requests capture and `wait_ready()` waits for the app
+to open the trace. `stop()` waits for that acknowledgement before releasing the request.
+
+During capture, `await capture.read(offset, limit)` returns the trace bytes, the next byte
+offset, and an end-of-file flag. Reads are repeatable and can split a JSON line. Use
+`capture.records()` for an async iterator of decoded records, or `await capture.collect()`
+after stopping to get the complete trace. A live iterator raises `TimeoutError` after 30
+seconds without data by default. Set `idle_timeout` for the workload, or pass `None` to
+follow until EOF or cancellation. Once you have saved it, call
+`await capture.discard()` to remove the finalized device copy. The CLI above handles these
+steps and MP4 export together.

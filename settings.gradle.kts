@@ -27,6 +27,7 @@ include(":device:driver")
 include(":device:driver:command-engine")
 include(":device:driver:core") // driver product code (Android library); :device:driver is the instrumentation shell
 include(":device:sync-sdk")
+include(":device:bounds-sdk")
 
 // Host daemon.
 include(":host:core")

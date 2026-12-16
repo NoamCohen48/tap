@@ -44,6 +44,11 @@ class WatchServiceStub:
                 request_serializer=watch__pb2.WatchVideoRequest.SerializeToString,
                 response_deserializer=watch__pb2.WatchVideoResponse.FromString,
                 _registered_method=True)
+        self.WatchHierarchy = channel.unary_stream(
+                '/tap.v1.WatchService/WatchHierarchy',
+                request_serializer=watch__pb2.WatchHierarchyRequest.SerializeToString,
+                response_deserializer=watch__pb2.WatchHierarchyResponse.FromString,
+                _registered_method=True)
         self.WatchLog = channel.unary_stream(
                 '/tap.v1.WatchService/WatchLog',
                 request_serializer=watch__pb2.WatchLogRequest.SerializeToString,
@@ -67,6 +72,13 @@ class WatchServiceServicer:
         """One device's screen as H.264, from a scrcpy server the daemon runs while anyone watches
         that serial; readers of one serial share it. Needs `tap start --scrcpy-server`. No input,
         no screen wake, no attachment.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def WatchHierarchy(self, request, context):
+        """Experimental bounds samples from an existing attachment. Reading does not renew it.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -96,6 +108,11 @@ def add_WatchServiceServicer_to_server(servicer, server):
                     servicer.WatchVideo,
                     request_deserializer=watch__pb2.WatchVideoRequest.FromString,
                     response_serializer=watch__pb2.WatchVideoResponse.SerializeToString,
+            ),
+            'WatchHierarchy': grpc.unary_stream_rpc_method_handler(
+                    servicer.WatchHierarchy,
+                    request_deserializer=watch__pb2.WatchHierarchyRequest.FromString,
+                    response_serializer=watch__pb2.WatchHierarchyResponse.SerializeToString,
             ),
             'WatchLog': grpc.unary_stream_rpc_method_handler(
                     servicer.WatchLog,
@@ -157,6 +174,33 @@ class WatchService:
             '/tap.v1.WatchService/WatchVideo',
             watch__pb2.WatchVideoRequest.SerializeToString,
             watch__pb2.WatchVideoResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def WatchHierarchy(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/tap.v1.WatchService/WatchHierarchy',
+            watch__pb2.WatchHierarchyRequest.SerializeToString,
+            watch__pb2.WatchHierarchyResponse.FromString,
             options,
             channel_credentials,
             insecure,

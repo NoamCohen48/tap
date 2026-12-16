@@ -22,6 +22,7 @@ service WatcherService {
   // One device's video: the header and the back end's retained history (whole GOPs, within
   // `StatusResponse.history`), then live frames. Readers of a serial share one daemon stream.
   rpc WatchVideo(tap.v1.WatchVideoRequest) returns (stream tap.v1.WatchVideoResponse);
+  rpc WatchHierarchy(tap.v1.WatchHierarchyRequest) returns (stream tap.v1.WatchHierarchyResponse);
   // One device's log (`tap.v1.WatchService.WatchLog`, for every attachment of the serial): the
   // back end's retained entries after `after_seq`, then live ones. The back end follows each
   // attached device whether or not a page reads it, and keeps the newest 50000 entries per

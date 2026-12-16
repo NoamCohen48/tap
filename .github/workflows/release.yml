@@ -168,7 +168,7 @@ jobs:
             :contracts:api:publishToMavenLocal \
             :clients:kotlin:sdk:publishToMavenLocal \
             :clients:kotlin:junit5:publishToMavenLocal \
-            :device:sync-sdk:publishToMavenLocal \
+            :device:sync-sdk:publishToMavenLocal :device:bounds-sdk:publishToMavenLocal \
             -Dmaven.repo.local="$PWD/build/release-maven"
           mkdir -p build/assets
           cp "host/daemon/build/distributions/tap-$VERSION.zip" \

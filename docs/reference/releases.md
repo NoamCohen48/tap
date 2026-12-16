@@ -14,6 +14,7 @@ but are no longer the release model.
 | **Tap Studio** (experimental) | `tap_studio-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **Tap watcher** (experimental) | `tap_watcher-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **App synchronization SDK** (experimental) | `tap-sync-sdk` AAR in `tap-X.Y.Z-maven.zip` | GitHub Packages (Maven) |
+| **In-app bounds SDK** (experimental) | `tap-bounds-sdk` AAR in `tap-X.Y.Z-maven.zip` | GitHub Packages (Maven) |
 
 The same release has **one complete bundle per platform**: `tap-X.Y.Z-linux-x86_64.zip`,
 `tap-X.Y.Z-macos-aarch64.zip` and `tap-X.Y.Z-jvm.zip`. Each includes its server, all four

@@ -21,7 +21,7 @@ import re
 import shutil
 import subprocess
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -36,6 +36,7 @@ from ._gen import (
     client_connection_pb2_grpc,
     device_pb2_grpc,
     history_pb2_grpc,
+    watch_pb2_grpc,
 )
 from ._gen.engine_version import API_COMPATIBILITY, ENGINE_VERSION
 from .errors import (
@@ -376,6 +377,7 @@ class TapClient:
         self.app_data = app_data_pb2_grpc.AppDataServiceStub(self.channel)
         self.device_log = device_log_pb2_grpc.DeviceLogServiceStub(self.channel)
         self.history_stub = history_pb2_grpc.HistoryServiceStub(self.channel)
+        self.watch_stub = watch_pb2_grpc.WatchServiceStub(self.channel)
         self._version_checked = False
 
     @classmethod
@@ -502,6 +504,22 @@ class TapClient:
         if entry is None:
             raise TapError(f"no held connection named {name!r} (closed, or idle past its timeout)")
         return TapConnection(self, entry.id, name=entry.name, hold=entry.hold)
+
+    def open_video(self, serial: str, *, timeout: float | None = None):
+        """Open the raw gRPC video iterator. Call cancel() to interrupt a pending read."""
+        return self.watch_stub.WatchVideo(pb.WatchVideoRequest(serial=serial), timeout=timeout)
+
+    def watch_video(self, serial: str, *, timeout: float | None = None) -> Generator[pb.WatchVideoResponse, None, None]:
+        """Yield original H.264 headers and packets, including clocks and timestamps.
+
+        No device attachment is needed. Close the iterator to cancel the subscription.
+        """
+        call = self.open_video(serial, timeout=timeout)
+        try:
+            with mapped_errors():
+                yield from call
+        finally:
+            call.cancel()
 
     def close(self) -> None:
         """Closes the channel. Close every ``TapConnection`` first."""

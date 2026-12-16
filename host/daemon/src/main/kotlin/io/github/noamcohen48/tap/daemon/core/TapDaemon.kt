@@ -5,6 +5,7 @@ import io.github.noamcohen48.tap.api.v1.ConnectionClosed
 import io.github.noamcohen48.tap.api.v1.ConnectionOpened
 import io.github.noamcohen48.tap.api.v1.DeviceAttached
 import io.github.noamcohen48.tap.api.v1.DeviceDetached
+import io.github.noamcohen48.tap.api.v1.WatchHierarchyResponse
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbDeviceState
 import io.github.noamcohen48.tap.host.AdbReapUncertainException
@@ -43,6 +44,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Path
@@ -288,6 +290,9 @@ class AttachedDevice internal constructor(
     /** The device's log since the attachment opened; null when the attachment captures none. */
     internal val logs: DeviceLog? = null,
 ) {
+    internal val hierarchyCapture = Mutex()
+    internal var hierarchySample: WatchHierarchyResponse? = null
+
     internal val eventRedactor = logs?.redactor ?: LogRedactor()
 
     /** The logcat reader feeding [logs]; started once the attachment is registered. */
@@ -580,9 +585,12 @@ class TapDaemon internal constructor(
      * driver need not be usable.
      */
     internal fun watchedLog(id: String): DeviceLog {
-        val found = synchronized(lifecycleLock) { attachedDevicesById[id] } ?: throw UnknownAttachedDeviceException(id)
+        val found = watchedAttachment(id)
         return found.logs ?: throw LogCaptureOffException(found.deviceSession.serial)
     }
+
+    internal fun watchedAttachment(id: String): AttachedDevice =
+        synchronized(lifecycleLock) { attachedDevicesById[id] } ?: throw UnknownAttachedDeviceException(id)
 
     /**
      * Marks a call naming held connection [id] as running until the calling coroutine's job

@@ -17,6 +17,7 @@ dev = ["pytest>=8", "httpx>=0.27", "grpcio-tools==1.84.0", "protoc-gen-connect-p
 
 [project.scripts]
 tap-watcher = "tap_watcher.cli:main"
+tap-record-bounds = "tap_watcher.bounds:main"
 
 [tool.setuptools.packages.find]
 include = ["tap_watcher", "tap_watcher.*"]

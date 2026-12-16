@@ -125,6 +125,7 @@ jobs:
           :clients:kotlin:sdk:publishToMavenLocal
           :clients:kotlin:junit5:publishToMavenLocal
           :device:sync-sdk:publishToMavenLocal
+          :device:bounds-sdk:publishToMavenLocal
       - name: Daemon version matches gradle.properties
         run: |
           expected=$(sed -n 's/^tap.version=//p' gradle.properties)

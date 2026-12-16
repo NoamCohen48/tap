@@ -24,6 +24,8 @@ service WatchService {
   // that serial; readers of one serial share it. Needs `tap start --scrcpy-server`. No input,
   // no screen wake, no attachment.
   rpc WatchVideo(WatchVideoRequest) returns (stream WatchVideoResponse);
+  // Experimental bounds samples from an existing attachment. Reading does not renew it.
+  rpc WatchHierarchy(WatchHierarchyRequest) returns (stream WatchHierarchyResponse);
   // The log of an attached device (`device_log.proto`) after `after_cursor`: what the daemon
   // still has, then new entries as they arrive, until the device is detached (the stream then
   // ends normally) or the client cancels. Redacted like `ReadLog`, unfiltered. A reader that
@@ -134,4 +136,26 @@ message WatchVideoResponse {
     VideoHeader header = 1;
     VideoFrame frame = 2;
   }
+}
+
+message WatchHierarchyRequest {
+  string attached_device_id = 1;
+}
+
+message WatchHierarchyResponse {
+  string clock_id = 1;
+  // Host monotonic time at the end of the hierarchy dump.
+  int64 host_monotonic_ns = 2;
+  int64 dump_duration_ns = 3;
+  uint32 width = 4;
+  uint32 height = 5;
+  uint32 rotation = 6;
+  repeated HierarchyNode nodes = 7;
+}
+
+// In pre-order, with parents indexed into the same sample (-1 for roots).
+message HierarchyNode {
+  int32 parent = 1;
+  // Four display-space coordinates (left, top, right, bottom), or empty.
+  repeated int32 bounds = 2;
 }

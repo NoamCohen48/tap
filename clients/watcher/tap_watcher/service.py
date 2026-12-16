@@ -124,6 +124,13 @@ class Watcher:
         async for response in self.video.feed(request.serial).read():
             yield response
 
+    async def watch_hierarchy(
+        self, request: watch.WatchHierarchyRequest, ctx: RequestContext
+    ) -> AsyncGenerator[watch.WatchHierarchyResponse, None]:
+        async with contextlib.aclosing(self.daemon.watch_hierarchy(request)) as samples:
+            async for sample in samples:
+                yield sample
+
     async def watch_log(
         self, request: pb.WatchLogRequest, ctx: RequestContext
     ) -> AsyncGenerator[pb.WatchLogResponse, None]:

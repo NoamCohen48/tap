@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name=".BoundsInitializer"
+            android:authorities="${applicationId}.tap-bounds-sdk"
+            android:exported="false" />
+    </application>
+</manifest>
