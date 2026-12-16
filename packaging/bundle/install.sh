@@ -48,7 +48,7 @@ bin="$prefix/bin"
 share="$prefix/share/tap"
 
 if [ "$uninstall" = 1 ]; then
-  for cmd in tap tap-agent tap-studio tap-watcher; do
+  for cmd in tap tap-agent tap-studio tap-watcher tap-record-bounds; do
     # Only what this script put there: a link into share/tap, or the native server it copied.
     if [ -L "$bin/$cmd" ]; then
       case "$(readlink "$bin/$cmd")" in "$share"/*) rm -f "$bin/$cmd" ;; esac
@@ -163,13 +163,13 @@ if [ "$python_tools" = 1 ]; then
     fi
     if [ -z "$venv" ]; then
       mkdir -p "$bin"
-      for cmd in tap-agent tap-studio tap-watcher; do
+      for cmd in tap-agent tap-studio tap-watcher tap-record-bounds; do
         if [ -x "$target/bin/$cmd" ]; then
           rm -f "$bin/$cmd"
           ln -s "$target/bin/$cmd" "$bin/$cmd"
         fi
       done
-      say "tap-agent, tap-studio, tap-watcher: $bin (virtual environment $target)"
+      say "tap-agent, tap-studio, tap-watcher, tap-record-bounds: $bin (virtual environment $target)"
     else
       say "Python packages installed into $target"
     fi

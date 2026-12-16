@@ -200,7 +200,7 @@ class BundleTests(unittest.TestCase):
         for artifact in bundles.MAVEN:
             directory = self.maven / bundles.GROUP / artifact / "0.1.0"
             directory.mkdir(parents=True)
-            for suffix in (".pom", ".module", "-sources.jar", ".aar" if artifact == "tap-sync-sdk" else ".jar"):
+            for suffix in (".pom", ".module", "-sources.jar", ".aar" if artifact in {"tap-sync-sdk", "tap-bounds-sdk"} else ".jar"):
                 (directory / f"{artifact}-0.1.0{suffix}").write_text("artifact")
             (directory / f"{artifact}-0.1.0.pom").write_text(
                 '<project xmlns="http://maven.apache.org/POM/4.0.0"><version>0.1.0</version></project>')
@@ -217,6 +217,7 @@ class BundleTests(unittest.TestCase):
             name = f"tap-0.1.0-{platform}"
             with zipfile.ZipFile(self.out / f"{name}.zip") as zipped:
                 self.assertIn("sync-sdk=0.1.0", zipped.read(f"{name}/VERSIONS").decode())
+                self.assertIn("bounds-sdk=0.1.0", zipped.read(f"{name}/VERSIONS").decode())
                 self.assertEqual(zipped.getinfo(f"{name}/install.sh").external_attr >> 16 & 0o777, 0o755)
                 for line in zipped.read(f"{name}/SHA256SUMS").decode().splitlines():
                     digest, path = line.split("  ")
@@ -289,7 +290,8 @@ class BundleTests(unittest.TestCase):
         with patch.object(publisher, "request", side_effect=request):
             publisher.upload(self.maven, "0.1.0", "https://example.test", "actor", "token")
             count = len(writes)
-            self.assertEqual(count, 80)  # five artifacts, four files, four checksums/content
+            self.assertEqual(publisher.ARTIFACTS, bundles.MAVEN)
+            self.assertEqual(count, 96)  # six artifacts, four files, four checksums/content
             publisher.upload(self.maven, "0.1.0", "https://example.test", "actor", "token")
             self.assertEqual(len(writes), count)
             published[next(iter(published))] = b"different published bytes"

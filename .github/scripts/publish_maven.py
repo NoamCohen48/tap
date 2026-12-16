@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 GROUP = pathlib.Path("io/github/noamcohen48/tap")
-ARTIFACTS = ("tap-schema", "tap-api", "tap-client", "tap-junit5", "tap-sync-sdk")
+ARTIFACTS = ("tap-schema", "tap-api", "tap-client", "tap-junit5", "tap-sync-sdk", "tap-bounds-sdk")
 
 
 def request(url: str, authorization: str, data: bytes | None = None) -> bytes | None:
@@ -35,7 +35,7 @@ def upload(maven: pathlib.Path, version: str, base: str, actor: str, token: str)
     files: list[tuple[pathlib.Path, bytes]] = []
     for artifact in ARTIFACTS:
         relative = GROUP / artifact / version
-        for suffix in (".pom", ".module", "-sources.jar", ".aar" if artifact == "tap-sync-sdk" else ".jar"):
+        for suffix in (".pom", ".module", "-sources.jar", ".aar" if artifact in {"tap-sync-sdk", "tap-bounds-sdk"} else ".jar"):
             path = relative / f"{artifact}-{version}{suffix}"
             content = (maven / path).read_bytes()
             if not content:

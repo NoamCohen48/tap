@@ -31,6 +31,9 @@ class WatcherService(Protocol):
     def watch_video(self, request: watch__pb2.WatchVideoRequest, ctx: RequestContext) -> AsyncIterator[watch__pb2.WatchVideoResponse]:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
+    def watch_hierarchy(self, request: watch__pb2.WatchHierarchyRequest, ctx: RequestContext) -> AsyncIterator[watch__pb2.WatchHierarchyResponse]:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
     def watch_log(self, request: watcher__pb2.WatchLogRequest, ctx: RequestContext) -> AsyncIterator[watcher__pb2.WatchLogResponse]:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
@@ -94,6 +97,16 @@ class WatcherServiceASGIApplication(ConnectASGIApplication[WatcherService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.watch_video,
+                ),
+                "/tap.watcher.v1.WatcherService/WatchHierarchy": Endpoint.server_stream(
+                    method=MethodInfo(
+                        name="WatchHierarchy",
+                        service_name="tap.watcher.v1.WatcherService",
+                        input=watch__pb2.WatchHierarchyRequest,
+                        output=watch__pb2.WatchHierarchyResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.watch_hierarchy,
                 ),
                 "/tap.watcher.v1.WatcherService/WatchLog": Endpoint.server_stream(
                     method=MethodInfo(
@@ -248,6 +261,26 @@ class WatcherServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    def watch_hierarchy(
+        self,
+        request: watch__pb2.WatchHierarchyRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> AsyncIterator[watch__pb2.WatchHierarchyResponse]:
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="WatchHierarchy",
+                service_name="tap.watcher.v1.WatcherService",
+                input=watch__pb2.WatchHierarchyRequest,
+                output=watch__pb2.WatchHierarchyResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     def watch_log(
         self,
         request: watcher__pb2.WatchLogRequest,
@@ -378,6 +411,8 @@ class WatcherServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def watch_video(self, request: watch__pb2.WatchVideoRequest, ctx: RequestContext) -> Iterator[watch__pb2.WatchVideoResponse]:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def watch_hierarchy(self, request: watch__pb2.WatchHierarchyRequest, ctx: RequestContext) -> Iterator[watch__pb2.WatchHierarchyResponse]:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def watch_log(self, request: watcher__pb2.WatchLogRequest, ctx: RequestContext) -> Iterator[watcher__pb2.WatchLogResponse]:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def start_recording(self, request: watcher__pb2.StartRecordingRequest, ctx: RequestContext) -> watcher__pb2.StartRecordingResponse:
@@ -435,6 +470,16 @@ class WatcherServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.watch_video,
+                ),
+                "/tap.watcher.v1.WatcherService/WatchHierarchy": EndpointSync.server_stream(
+                    method=MethodInfo(
+                        name="WatchHierarchy",
+                        service_name="tap.watcher.v1.WatcherService",
+                        input=watch__pb2.WatchHierarchyRequest,
+                        output=watch__pb2.WatchHierarchyResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.watch_hierarchy,
                 ),
                 "/tap.watcher.v1.WatcherService/WatchLog": EndpointSync.server_stream(
                     method=MethodInfo(
@@ -583,6 +628,26 @@ class WatcherServiceClientSync(ConnectClientSync):
                 service_name="tap.watcher.v1.WatcherService",
                 input=watch__pb2.WatchVideoRequest,
                 output=watch__pb2.WatchVideoResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def watch_hierarchy(
+        self,
+        request: watch__pb2.WatchHierarchyRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> Iterator[watch__pb2.WatchHierarchyResponse]:
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="WatchHierarchy",
+                service_name="tap.watcher.v1.WatcherService",
+                input=watch__pb2.WatchHierarchyRequest,
+                output=watch__pb2.WatchHierarchyResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

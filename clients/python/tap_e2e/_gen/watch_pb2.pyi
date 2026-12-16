@@ -141,3 +141,35 @@ class WatchVideoResponse(_message.Message):
     header: VideoHeader
     frame: VideoFrame
     def __init__(self, header: _Optional[_Union[VideoHeader, _Mapping]] = ..., frame: _Optional[_Union[VideoFrame, _Mapping]] = ...) -> None: ...
+
+class WatchHierarchyRequest(_message.Message):
+    __slots__ = ("attached_device_id",)
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    attached_device_id: str
+    def __init__(self, attached_device_id: _Optional[str] = ...) -> None: ...
+
+class WatchHierarchyResponse(_message.Message):
+    __slots__ = ("clock_id", "host_monotonic_ns", "dump_duration_ns", "width", "height", "rotation", "nodes")
+    CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
+    HOST_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    DUMP_DURATION_NS_FIELD_NUMBER: _ClassVar[int]
+    WIDTH_FIELD_NUMBER: _ClassVar[int]
+    HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    ROTATION_FIELD_NUMBER: _ClassVar[int]
+    NODES_FIELD_NUMBER: _ClassVar[int]
+    clock_id: str
+    host_monotonic_ns: int
+    dump_duration_ns: int
+    width: int
+    height: int
+    rotation: int
+    nodes: _containers.RepeatedCompositeFieldContainer[HierarchyNode]
+    def __init__(self, clock_id: _Optional[str] = ..., host_monotonic_ns: _Optional[int] = ..., dump_duration_ns: _Optional[int] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., rotation: _Optional[int] = ..., nodes: _Optional[_Iterable[_Union[HierarchyNode, _Mapping]]] = ...) -> None: ...
+
+class HierarchyNode(_message.Message):
+    __slots__ = ("parent", "bounds")
+    PARENT_FIELD_NUMBER: _ClassVar[int]
+    BOUNDS_FIELD_NUMBER: _ClassVar[int]
+    parent: int
+    bounds: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, parent: _Optional[int] = ..., bounds: _Optional[_Iterable[int]] = ...) -> None: ...

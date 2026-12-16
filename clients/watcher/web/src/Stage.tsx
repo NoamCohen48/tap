@@ -6,6 +6,7 @@ import type { Action } from "./activity";
 import { api, errorText } from "./api";
 import { bytes, clock, duration } from "./format";
 import type { ActiveRecording, Recording } from "./gen/watcher_pb";
+import { BoundsOverlay, hierarchyAt, useHierarchy } from "./hierarchy";
 import { useVideo } from "./hooks";
 import * as Icon from "./icons";
 import { tickLabel, ticks, type LogRow } from "./log";
@@ -25,6 +26,7 @@ export type SeekRequest = Moment & { id: number };
 
 type Props = {
   serial: string;
+  attachment?: string;
   limits?: Limits;
   actions: Action[];
   selected?: Action;
@@ -42,7 +44,7 @@ type Props = {
   onLogTick: (row: LogRow) => void;
 };
 
-export function Stage({ serial, limits, actions, selected, onSelect, recording, onRecordingChanged, onSaved, notify, log, logVersion, seekRequest, onPlayhead, onLogTick }: Props) {
+export function Stage({ serial, attachment, limits, actions, selected, onSelect, recording, onRecordingChanged, onSaved, notify, log, logVersion, seekRequest, onPlayhead, onLogTick }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const beforeCanvas = useRef<HTMLCanvasElement>(null);
   const afterCanvas = useRef<HTMLCanvasElement>(null);
@@ -56,6 +58,8 @@ export function Stage({ serial, limits, actions, selected, onSelect, recording, 
   // with its own canvas. Moving through the video (scrub, play, step, live) leaves it.
   const [comparing, setComparing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [inspectBounds, setInspectBounds] = useState(false);
+  const hierarchy = useHierarchy(inspectBounds ? attachment : undefined);
   const [decodeError, setDecodeError] = useState("");
 
   const setMode = useCallback((next: Mode) => {
@@ -166,6 +170,10 @@ export function Stage({ serial, limits, actions, selected, onSelect, recording, 
 
   const position = mode.kind === "live" ? buffer.end - 1 : Math.max(buffer.first, Math.min(mode.index, buffer.end - 1));
   const current = buffer.empty ? undefined : buffer.at(position);
+  const header = current ? buffer.headerAt(position) : undefined;
+  const bounds = header && hierarchy && (mode.kind !== "live" || !hierarchy.error)
+    ? hierarchyAt(hierarchy.samples, header, mode.kind === "live" ? undefined : current?.receivedMonotonicNs)
+    : undefined;
 
   // The selected action's Before / After frames, when the video still has them.
   const compare = useMemo(() => {
@@ -339,6 +347,7 @@ export function Stage({ serial, limits, actions, selected, onSelect, recording, 
       <div className={`screens${showCompare ? " comparing" : ""}`}>
         <figure className="screen" hidden={showCompare}>
           <canvas ref={canvas} hidden={empty} aria-label="Device screen" />
+          {!showCompare && bounds && header && <BoundsOverlay sample={bounds} header={header} />}
         </figure>
         <figure className="screen" hidden={!showCompare}>
           <canvas ref={beforeCanvas} aria-label="Screen before the action" />
@@ -382,6 +391,14 @@ export function Stage({ serial, limits, actions, selected, onSelect, recording, 
             {pending(buffer, selected)
               ? "Waiting for the video of this action…"
               : `The video of this action is not retained (the watcher keeps the last ${limits?.maxSeconds ?? 120} s while a page watches the device).`}
+          </p>
+        )}
+        {inspectBounds && !showCompare && (
+          <p className="note hierarchy-status" role="status">
+            {!attachment ? "Attach a device to inspect bounds."
+              : hierarchy?.error || (bounds
+                ? `${bounds.nodes.length} elements · ${Math.round(Number(bounds.dumpDurationNs) / 1e6)} ms last dump`
+                : mode.kind === "live" ? "Waiting for hierarchy…" : "No hierarchy sample for this frame.")}
           </p>
         )}
         {decodeError && (
@@ -456,6 +473,11 @@ export function Stage({ serial, limits, actions, selected, onSelect, recording, 
           aria-label="Compare"
         >
           <Icon.Compare /> <span className="label">Compare</span>
+        </button>
+        <button className={`button${inspectBounds ? " on" : ""}`}
+          aria-pressed={inspectBounds} disabled={!attachment && !inspectBounds}
+          onClick={() => setInspectBounds((on) => !on)} title="Inspect accessibility bounds">
+          Bounds
         </button>
         <button className={`button${clip ? " on" : ""}`} disabled={empty} aria-pressed={Boolean(clip)} onClick={() => (clip ? setClip(undefined) : startClip())} title="Save part of the retained video" aria-label="Clip">
           <Icon.Scissors /> <span className="label">Clip</span>

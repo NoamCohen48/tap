@@ -170,6 +170,7 @@ export function App() {
           />
           <Stage
             serial={serial}
+            attachment={store.owner(serial)?.attachedDevices.find((device) => device.serial === serial)?.attachedDeviceId}
             limits={limits}
             actions={deviceActivity.actions}
             selected={selected}

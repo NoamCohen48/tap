@@ -116,6 +116,20 @@ class Daemon:
         finally:
             call.cancel()
 
+    async def watch_hierarchy(
+        self, request: watch.WatchHierarchyRequest
+    ) -> AsyncGenerator[watch.WatchHierarchyResponse, None]:
+        await self._open()
+        assert self._watch is not None
+        call = self._watch.WatchHierarchy(request, metadata=self._metadata)
+        try:
+            async for sample in call:
+                yield sample
+        except grpc.aio.AioRpcError as error:
+            raise to_connect(error) from error
+        finally:
+            call.cancel()
+
     async def watch_log(
         self, attached_device_id: str, after_cursor: int
     ) -> AsyncGenerator[watch.WatchLogResponse, None]:

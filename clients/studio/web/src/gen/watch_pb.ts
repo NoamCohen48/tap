@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file watch.proto.
  */
 export const file_watch: GenFile = /*@__PURE__*/
-  fileDesc("Cgt3YXRjaC5wcm90bxIGdGFwLnYxIiEKDFdhdGNoUmVxdWVzdBIRCglhZnRlcl9zZXEYASABKAMidAoNV2F0Y2hSZXNwb25zZRIsCgtjb25uZWN0aW9ucxgBIAMoCzIXLnRhcC52MS5Db25uZWN0aW9uRW50cnkSJAoKYWN0aXZpdGllcxgCIAMoCzIQLnRhcC52MS5BY3Rpdml0eRIPCgdkcm9wcGVkGAMgASgDIswCCghBY3Rpdml0eRILCgNzZXEYASABKAMSEwoLYXRfZXBvY2hfbXMYAiABKAMSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYAyABKAkSNQoRY29ubmVjdGlvbl9vcGVuZWQYBCABKAsyGC50YXAudjEuQ29ubmVjdGlvbk9wZW5lZEgAEjUKEWNvbm5lY3Rpb25fY2xvc2VkGAUgASgLMhgudGFwLnYxLkNvbm5lY3Rpb25DbG9zZWRIABIxCg9kZXZpY2VfYXR0YWNoZWQYBiABKAsyFi50YXAudjEuRGV2aWNlQXR0YWNoZWRIABIxCg9kZXZpY2VfZGV0YWNoZWQYByABKAsyFi50YXAudjEuRGV2aWNlRGV0YWNoZWRIABIkCgVldmVudBgIIAEoCzITLnRhcC52MS5Mb2dnZWRFdmVudEgAQgYKBGtpbmQiLgoQQ29ubmVjdGlvbk9wZW5lZBIMCgRuYW1lGAEgASgJEgwKBGhlbGQYAiABKAgiIgoQQ29ubmVjdGlvbkNsb3NlZBIOCgZyZWFzb24YASABKAkiUAoORGV2aWNlQXR0YWNoZWQSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAEgASgJEg4KBnNlcmlhbBgCIAEoCRISCgpnZW5lcmF0aW9uGAMgASgDIkwKDkRldmljZURldGFjaGVkEhoKEmF0dGFjaGVkX2RldmljZV9pZBgBIAEoCRIOCgZzZXJpYWwYAiABKAkSDgoGcmVhc29uGAMgASgJIkMKD1dhdGNoTG9nUmVxdWVzdBIaChJhdHRhY2hlZF9kZXZpY2VfaWQYASABKAkSFAoMYWZ0ZXJfY3Vyc29yGAIgASgEIlgKEFdhdGNoTG9nUmVzcG9uc2USIQoHZW50cmllcxgBIAMoCzIQLnRhcC52MS5Mb2dFbnRyeRIPCgdkcm9wcGVkGAIgASgEEhAKCGNsb2NrX2lkGAMgASgJIiMKEVdhdGNoVmlkZW9SZXF1ZXN0Eg4KBnNlcmlhbBgBIAEoCSJoCgtWaWRlb0hlYWRlchIRCglzdHJlYW1faWQYASABKAkSEAoIY2xvY2tfaWQYAiABKAkSDQoFd2lkdGgYAyABKA0SDgoGaGVpZ2h0GAQgASgNEhUKDWNvbmZpZ3VyYXRpb24YBSABKAwihAEKClZpZGVvRnJhbWUSCwoDc2VxGAEgASgEEg4KBnB0c191cxgCIAEoAxIRCglrZXlfZnJhbWUYAyABKAgSDAoEZGF0YRgEIAEoDBIdChVyZWNlaXZlZF9tb25vdG9uaWNfbnMYBSABKAMSGQoRcmVjZWl2ZWRfZXBvY2hfbXMYBiABKAMiagoSV2F0Y2hWaWRlb1Jlc3BvbnNlEiUKBmhlYWRlchgBIAEoCzITLnRhcC52MS5WaWRlb0hlYWRlckgAEiMKBWZyYW1lGAIgASgLMhIudGFwLnYxLlZpZGVvRnJhbWVIAEIICgZ1cGRhdGUyzgEKDFdhdGNoU2VydmljZRI2CgVXYXRjaBIULnRhcC52MS5XYXRjaFJlcXVlc3QaFS50YXAudjEuV2F0Y2hSZXNwb25zZTABEkUKCldhdGNoVmlkZW8SGS50YXAudjEuV2F0Y2hWaWRlb1JlcXVlc3QaGi50YXAudjEuV2F0Y2hWaWRlb1Jlc3BvbnNlMAESPwoIV2F0Y2hMb2cSFy50YXAudjEuV2F0Y2hMb2dSZXF1ZXN0GhgudGFwLnYxLldhdGNoTG9nUmVzcG9uc2UwAUIwCiBpby5naXRodWIubm9hbWNvaGVuNDgudGFwLmFwaS52MUIKV2F0Y2hQcm90b1ABYgZwcm90bzM", [file_client_connection, file_device_log, file_event_log]);
+  fileDesc("Cgt3YXRjaC5wcm90bxIGdGFwLnYxIiEKDFdhdGNoUmVxdWVzdBIRCglhZnRlcl9zZXEYASABKAMidAoNV2F0Y2hSZXNwb25zZRIsCgtjb25uZWN0aW9ucxgBIAMoCzIXLnRhcC52MS5Db25uZWN0aW9uRW50cnkSJAoKYWN0aXZpdGllcxgCIAMoCzIQLnRhcC52MS5BY3Rpdml0eRIPCgdkcm9wcGVkGAMgASgDIswCCghBY3Rpdml0eRILCgNzZXEYASABKAMSEwoLYXRfZXBvY2hfbXMYAiABKAMSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYAyABKAkSNQoRY29ubmVjdGlvbl9vcGVuZWQYBCABKAsyGC50YXAudjEuQ29ubmVjdGlvbk9wZW5lZEgAEjUKEWNvbm5lY3Rpb25fY2xvc2VkGAUgASgLMhgudGFwLnYxLkNvbm5lY3Rpb25DbG9zZWRIABIxCg9kZXZpY2VfYXR0YWNoZWQYBiABKAsyFi50YXAudjEuRGV2aWNlQXR0YWNoZWRIABIxCg9kZXZpY2VfZGV0YWNoZWQYByABKAsyFi50YXAudjEuRGV2aWNlRGV0YWNoZWRIABIkCgVldmVudBgIIAEoCzITLnRhcC52MS5Mb2dnZWRFdmVudEgAQgYKBGtpbmQiLgoQQ29ubmVjdGlvbk9wZW5lZBIMCgRuYW1lGAEgASgJEgwKBGhlbGQYAiABKAgiIgoQQ29ubmVjdGlvbkNsb3NlZBIOCgZyZWFzb24YASABKAkiUAoORGV2aWNlQXR0YWNoZWQSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAEgASgJEg4KBnNlcmlhbBgCIAEoCRISCgpnZW5lcmF0aW9uGAMgASgDIkwKDkRldmljZURldGFjaGVkEhoKEmF0dGFjaGVkX2RldmljZV9pZBgBIAEoCRIOCgZzZXJpYWwYAiABKAkSDgoGcmVhc29uGAMgASgJIkMKD1dhdGNoTG9nUmVxdWVzdBIaChJhdHRhY2hlZF9kZXZpY2VfaWQYASABKAkSFAoMYWZ0ZXJfY3Vyc29yGAIgASgEIlgKEFdhdGNoTG9nUmVzcG9uc2USIQoHZW50cmllcxgBIAMoCzIQLnRhcC52MS5Mb2dFbnRyeRIPCgdkcm9wcGVkGAIgASgEEhAKCGNsb2NrX2lkGAMgASgJIiMKEVdhdGNoVmlkZW9SZXF1ZXN0Eg4KBnNlcmlhbBgBIAEoCSJoCgtWaWRlb0hlYWRlchIRCglzdHJlYW1faWQYASABKAkSEAoIY2xvY2tfaWQYAiABKAkSDQoFd2lkdGgYAyABKA0SDgoGaGVpZ2h0GAQgASgNEhUKDWNvbmZpZ3VyYXRpb24YBSABKAwihAEKClZpZGVvRnJhbWUSCwoDc2VxGAEgASgEEg4KBnB0c191cxgCIAEoAxIRCglrZXlfZnJhbWUYAyABKAgSDAoEZGF0YRgEIAEoDBIdChVyZWNlaXZlZF9tb25vdG9uaWNfbnMYBSABKAMSGQoRcmVjZWl2ZWRfZXBvY2hfbXMYBiABKAMiagoSV2F0Y2hWaWRlb1Jlc3BvbnNlEiUKBmhlYWRlchgBIAEoCzITLnRhcC52MS5WaWRlb0hlYWRlckgAEiMKBWZyYW1lGAIgASgLMhIudGFwLnYxLlZpZGVvRnJhbWVIAEIICgZ1cGRhdGUiMwoVV2F0Y2hIaWVyYXJjaHlSZXF1ZXN0EhoKEmF0dGFjaGVkX2RldmljZV9pZBgBIAEoCSK2AQoWV2F0Y2hIaWVyYXJjaHlSZXNwb25zZRIQCghjbG9ja19pZBgBIAEoCRIZChFob3N0X21vbm90b25pY19ucxgCIAEoAxIYChBkdW1wX2R1cmF0aW9uX25zGAMgASgDEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDRIQCghyb3RhdGlvbhgGIAEoDRIkCgVub2RlcxgHIAMoCzIVLnRhcC52MS5IaWVyYXJjaHlOb2RlIi8KDUhpZXJhcmNoeU5vZGUSDgoGcGFyZW50GAEgASgFEg4KBmJvdW5kcxgCIAMoBTKhAgoMV2F0Y2hTZXJ2aWNlEjYKBVdhdGNoEhQudGFwLnYxLldhdGNoUmVxdWVzdBoVLnRhcC52MS5XYXRjaFJlc3BvbnNlMAESRQoKV2F0Y2hWaWRlbxIZLnRhcC52MS5XYXRjaFZpZGVvUmVxdWVzdBoaLnRhcC52MS5XYXRjaFZpZGVvUmVzcG9uc2UwARJRCg5XYXRjaEhpZXJhcmNoeRIdLnRhcC52MS5XYXRjaEhpZXJhcmNoeVJlcXVlc3QaHi50YXAudjEuV2F0Y2hIaWVyYXJjaHlSZXNwb25zZTABEj8KCFdhdGNoTG9nEhcudGFwLnYxLldhdGNoTG9nUmVxdWVzdBoYLnRhcC52MS5XYXRjaExvZ1Jlc3BvbnNlMAFCMAogaW8uZ2l0aHViLm5vYW1jb2hlbjQ4LnRhcC5hcGkudjFCCldhdGNoUHJvdG9QAWIGcHJvdG8z", [file_client_connection, file_device_log, file_event_log]);
 
 /**
  * @generated from message tap.v1.WatchRequest
@@ -433,6 +433,98 @@ export const WatchVideoResponseSchema: GenMessage<WatchVideoResponse> = /*@__PUR
   messageDesc(file_watch, 12);
 
 /**
+ * @generated from message tap.v1.WatchHierarchyRequest
+ */
+export type WatchHierarchyRequest = Message<"tap.v1.WatchHierarchyRequest"> & {
+  /**
+   * @generated from field: string attached_device_id = 1;
+   */
+  attachedDeviceId: string;
+};
+
+/**
+ * Describes the message tap.v1.WatchHierarchyRequest.
+ * Use `create(WatchHierarchyRequestSchema)` to create a new message.
+ */
+export const WatchHierarchyRequestSchema: GenMessage<WatchHierarchyRequest> = /*@__PURE__*/
+  messageDesc(file_watch, 13);
+
+/**
+ * @generated from message tap.v1.WatchHierarchyResponse
+ */
+export type WatchHierarchyResponse = Message<"tap.v1.WatchHierarchyResponse"> & {
+  /**
+   * @generated from field: string clock_id = 1;
+   */
+  clockId: string;
+
+  /**
+   * Host monotonic time at the end of the hierarchy dump.
+   *
+   * @generated from field: int64 host_monotonic_ns = 2;
+   */
+  hostMonotonicNs: bigint;
+
+  /**
+   * @generated from field: int64 dump_duration_ns = 3;
+   */
+  dumpDurationNs: bigint;
+
+  /**
+   * @generated from field: uint32 width = 4;
+   */
+  width: number;
+
+  /**
+   * @generated from field: uint32 height = 5;
+   */
+  height: number;
+
+  /**
+   * @generated from field: uint32 rotation = 6;
+   */
+  rotation: number;
+
+  /**
+   * @generated from field: repeated tap.v1.HierarchyNode nodes = 7;
+   */
+  nodes: HierarchyNode[];
+};
+
+/**
+ * Describes the message tap.v1.WatchHierarchyResponse.
+ * Use `create(WatchHierarchyResponseSchema)` to create a new message.
+ */
+export const WatchHierarchyResponseSchema: GenMessage<WatchHierarchyResponse> = /*@__PURE__*/
+  messageDesc(file_watch, 14);
+
+/**
+ * In pre-order, with parents indexed into the same sample (-1 for roots).
+ *
+ * @generated from message tap.v1.HierarchyNode
+ */
+export type HierarchyNode = Message<"tap.v1.HierarchyNode"> & {
+  /**
+   * @generated from field: int32 parent = 1;
+   */
+  parent: number;
+
+  /**
+   * Four display-space coordinates (left, top, right, bottom), or empty.
+   *
+   * @generated from field: repeated int32 bounds = 2;
+   */
+  bounds: number[];
+};
+
+/**
+ * Describes the message tap.v1.HierarchyNode.
+ * Use `create(HierarchyNodeSchema)` to create a new message.
+ */
+export const HierarchyNodeSchema: GenMessage<HierarchyNode> = /*@__PURE__*/
+  messageDesc(file_watch, 15);
+
+/**
  * @generated from service tap.v1.WatchService
  */
 export const WatchService: GenService<{
@@ -459,6 +551,16 @@ export const WatchService: GenService<{
     methodKind: "server_streaming";
     input: typeof WatchVideoRequestSchema;
     output: typeof WatchVideoResponseSchema;
+  },
+  /**
+   * Experimental bounds samples from an existing attachment. Reading does not renew it.
+   *
+   * @generated from rpc tap.v1.WatchService.WatchHierarchy
+   */
+  watchHierarchy: {
+    methodKind: "server_streaming";
+    input: typeof WatchHierarchyRequestSchema;
+    output: typeof WatchHierarchyResponseSchema;
   },
   /**
    * The log of an attached device (`device_log.proto`) after `after_cursor`: what the daemon

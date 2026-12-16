@@ -17,7 +17,7 @@ python_version = runpy.run_path(str(ROOT / ".github/scripts/release_version.py")
 
 PLATFORMS = ("linux-x86_64", "macos-aarch64", "jvm")
 PACKAGES = ("tap_e2e", "tap_agent", "tap_studio", "tap_watcher")
-MAVEN = ("tap-schema", "tap-api", "tap-client", "tap-junit5", "tap-sync-sdk")
+MAVEN = ("tap-schema", "tap-api", "tap-client", "tap-junit5", "tap-sync-sdk", "tap-bounds-sdk")
 GROUP = pathlib.Path("io/github/noamcohen48/tap")
 
 
@@ -68,7 +68,7 @@ def assemble(version: str, assets: pathlib.Path, maven: pathlib.Path, docs: path
     ns = {"m": "http://maven.apache.org/POM/4.0.0"}
     for artifact in MAVEN:
         directory = maven / GROUP / artifact / version
-        for suffix in (".pom", ".module", "-sources.jar", ".aar" if artifact == "tap-sync-sdk" else ".jar"):
+        for suffix in (".pom", ".module", "-sources.jar", ".aar" if artifact in {"tap-sync-sdk", "tap-bounds-sdk"} else ".jar"):
             require(directory / f"{artifact}-{version}{suffix}")
         pom = ET.parse(directory / f"{artifact}-{version}.pom").getroot()
         if pom.findtext("m:version", namespaces=ns) != version:
@@ -110,7 +110,7 @@ def assemble(version: str, assets: pathlib.Path, maven: pathlib.Path, docs: path
             (bundle / "install.sh").chmod(0o755)
             fields = {"bundle": version, "platform": platform, "engine": version,
                       **{f"client-{part}": version for part in ("kotlin", "python", "agent", "studio", "watcher")},
-                      "sync-sdk": version}
+                      "sync-sdk": version, "bounds-sdk": version}
             (bundle / "VERSIONS").write_text("".join(f"{key}={value}\n" for key, value in fields.items()))
             install = (root / "packaging/bundle/INSTALL.md").read_text()
             for token in ("BUNDLE", "ENGINE", "KOTLIN", "PYTHON", "AGENT", "STUDIO", "WATCHER"):

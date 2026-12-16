@@ -27,6 +27,7 @@ android {
 
 dependencies {
     implementation(project(":device:sync-sdk"))
+    debugImplementation(project(":device:bounds-sdk"))
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
     implementation(libs.activity.compose)

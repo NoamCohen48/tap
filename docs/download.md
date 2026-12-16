@@ -35,8 +35,8 @@ The script:
 2. puts `tap` in `~/.local/bin` (with the jvm bundle, it unpacks the server to
    `~/.local/share/tap/server` and links it there; it needs Java 17+);
 3. installs `tap-e2e`, `tap-agent`, `tap-studio` and `tap-watcher` into their own virtual
-   environment (`~/.local/share/tap/venv`) and links `tap-agent`, `tap-studio` and
-   `tap-watcher` into `~/.local/bin`
+   environment (`~/.local/share/tap/venv`) and links `tap-agent`, `tap-studio`,
+   `tap-watcher`, and `tap-record-bounds` into `~/.local/bin`
    (it needs Python 3.10+; the packages' dependencies come from PyPI);
 4. copies the Kotlin artifacts (a local Maven repository), the wheels and the docs to
    `~/.local/share/tap`;
@@ -93,7 +93,7 @@ tap-0.3.0-<platform>/
 ├── VERSIONS          the version of each part
 ├── SHA256SUMS        a checksum for every file
 ├── server/           tap (native) or tap-0.3.0-jvm.zip
-├── maven/            tap-junit5, tap-client, tap-api, tap-schema, tap-sync-sdk
+├── maven/            tap-junit5, tap-client, tap-api, tap-schema, tap-sync-sdk, tap-bounds-sdk
 ├── python/           tap_e2e, tap_agent, tap_studio, tap_watcher wheels
 ├── docs/             this documentation as Markdown, with the API references
 └── LICENSE
