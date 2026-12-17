@@ -4,6 +4,11 @@ From 0.1.0, every Tap component shares one version (`docs/reference/releases.md`
 name the components affected. Earlier releases used independent version lines. Tap is alpha:
 0.x minor releases may change the API, and experimental parts may change in any release.
 
+## Unreleased
+
+- **Python SDK** adds `AsyncTapClient` for concurrent workflows across Android devices,
+  with async device leases, UI commands, screenshots, and event streams.
+
 ## 0.3.0 — 2026-11-22
 
 All components use 0.3.0. Install the server and clients from this release together: the

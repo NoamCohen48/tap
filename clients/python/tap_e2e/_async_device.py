@@ -1,0 +1,375 @@
+"""Async device commands and live event subscriptions."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+from collections import deque
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, Generic, TypeVar
+
+import grpc
+
+from . import _gen as pb, _proto
+from ._async_cleanup import _await_rpc, _finish
+from .client import _map_rpc_error
+from .device import RPC_DEADLINE_SLACK, Timeouts, _or
+from .element import _tap_command
+from .errors import CommandError, DeviceOperationInProgressError, TapError, WaitTimeoutError
+from .events import READY_TIMEOUT, DeviceEvent, _decode, _kind, _package, _TYPES
+from .keys import Key
+from .models import AppProcess, DeviceInfo, Long, Screenshot
+from .selectors import Selector
+
+if TYPE_CHECKING:
+    from ._async_client import AsyncTapConnection
+
+_E = TypeVar("_E", bound=DeviceEvent)
+_DETACH_TIMEOUT = 120.0
+
+
+def _screenshot(response: pb.ScreenshotResponse, serial: str) -> Screenshot:
+    if response.sha256 and hashlib.sha256(response.png).hexdigest() != response.sha256.lower():
+        raise TapError(f"screenshot of {serial} failed its checksum")
+    return Screenshot._png(response.png)
+
+
+class AsyncDevice:
+    """One device lease. Start only one command at a time; event streams are independent."""
+
+    def __init__(self, connection: AsyncTapConnection, response: pb.AttachResponse, timeouts: Timeouts):
+        self.owner_connection = connection
+        self.client = connection.client
+        self.serial = response.serial
+        self.generation = response.generation
+        self.attached_device_id = response.attached_device_id
+        self.driver_reused: bool | None = response.driver_reused if response.HasField("driver_reused") else None
+        self.quarantine_reason: str | None = response.quarantine_reason if response.HasField("quarantine_reason") else None
+        self.timeouts = timeouts
+        self.screen = AsyncScreen(self)
+        self.events = AsyncDeviceEvents(self)
+        self._active: tuple[str, grpc.aio.UnaryUnaryCall] | None = None
+        self._uncertain = False
+        self._stopped = False
+        self._stop_cause: TapError | None = None
+        self._detach_task: asyncio.Task[str | None] | None = None
+        self._streams: set[AsyncEventStream] = set()
+
+    def _identity(self) -> dict[str, str]:
+        return {"client_connection_id": self.owner_connection.id, "attached_device_id": self.attached_device_id}
+
+    def _ensure_attached(self) -> None:
+        self.owner_connection._ensure_usable()
+        if self._stopped:
+            raise TapError(f"device {self.serial} is detached")
+
+    async def _call(self, operation: str, method, request, timeout: float):
+        self._ensure_attached()
+        if self._uncertain:
+            raise TapError(f"device {self.serial} has an unconfirmed command; detach and attach again")
+        if self._active is not None:
+            raise DeviceOperationInProgressError(self.serial, self._active[0], operation)
+        call = method(request, timeout=timeout, metadata=self.client._metadata())
+        self._active = (operation, call)
+        try:
+            return await _await_rpc(call, self._command_stopped)
+        except asyncio.CancelledError:
+            if not self._stopped:
+                self._uncertain = True
+            raise
+        except grpc.aio.AioRpcError as error:
+            # A proxy, channel failure, or elapsed client deadline can hide a terminal reply.
+            if error.code() in {
+                grpc.StatusCode.CANCELLED, grpc.StatusCode.DEADLINE_EXCEEDED,
+                grpc.StatusCode.INTERNAL, grpc.StatusCode.UNKNOWN, grpc.StatusCode.UNAVAILABLE,
+            } and not any(key == "tap-failure-bin" for key, _ in (error.trailing_metadata() or ())):
+                self._uncertain = True
+            raise _map_rpc_error(error, self.serial) from error
+        finally:
+            self._active = None
+
+    async def _execute(
+        self, timeout: float | None, selector: Selector | None = None, *,
+        wait_description: str | None = None, **op,
+    ) -> pb.CommandResult:
+        (name,) = op
+        command = pb.Command(timeout_ms=int(_or(timeout, self.timeouts.action) * 1000), **op)
+        response = await self._call(
+            name, self.client._device_stub.Execute, pb.ExecuteRequest(command=command, **self._identity()),
+            command.timeout_ms / 1000 + RPC_DEADLINE_SLACK,
+        )
+        result = response.result
+        if result.HasField("error"):
+            selectors = _proto.command_selectors(op)
+            if wait_description is not None and result.error.code == pb.ERR_WAIT_TIMEOUT:
+                condition = op["wait_state"].condition if name == "wait_state" else None
+                raise WaitTimeoutError._from_result(
+                    result, wait_description, self.serial, condition=condition, selectors=selectors,
+                )
+            if result.error.code in (pb.ERR_INDETERMINATE, pb.ERR_TRANSPORT_LOST):
+                self._uncertain = True
+            raise CommandError._from_result(result, name, self.serial, selector.render() if selector else None, selectors)
+        return result
+
+    def app(self, package_name: str) -> AsyncApp:
+        return AsyncApp(self, package_name)
+
+    async def info(self) -> DeviceInfo:
+        result = await self._execute(None, device_info=pb.DeviceInfoQuery())
+        return _proto.device_info(result.device_info)
+
+    async def press_back(self) -> None:
+        await self._execute(None, press_key=pb.PressKey(key_code=Key.BACK))
+
+    async def screenshot(self, timeout: float | None = None) -> Screenshot:
+        seconds = _or(timeout, self.timeouts.lifecycle)
+        request = pb.ScreenshotRequest(timeout_ms=int(seconds * 1000), **self._identity())
+        response = await self._call("screenshot", self.client._device_stub.Screenshot, request, seconds + RPC_DEADLINE_SLACK)
+        return await asyncio.to_thread(_screenshot, response, self.serial)
+
+    def _stop(self, cause: TapError | None = None) -> None:
+        self._stopped = True
+        if cause is not None:
+            self._stop_cause = cause
+        if self._active is not None:
+            self._active[1].cancel()
+        for stream in tuple(self._streams):
+            stream._stop(cause)
+
+    def _command_stopped(self) -> TapError:
+        if self._stop_cause is not None:
+            return TapError(f"Command stopped on {self.serial}: {self._stop_cause}")
+        return TapError(f"Command stopped on {self.serial} during teardown")
+
+    async def _detach(self) -> str | None:
+        try:
+            response = await self.client._unary(
+                self.client._device_stub.Detach, pb.DetachRequest(**self._identity()), timeout=_DETACH_TIMEOUT,
+            )
+            return None if response.clean else response.detail or "daemon reported an unclean detach"
+        finally:
+            self.owner_connection._devices.discard(self)
+
+    async def detach(self) -> str | None:
+        """Release this lease, returning any quarantine detail."""
+        self.client._check_loop()
+        connection = self.owner_connection
+        if self._detach_task is None:
+            if connection._close_task is not None or connection.broken is not None:
+                await _finish(connection._start_close())
+                return None
+            self._stop()
+            self._detach_task = asyncio.create_task(self._detach())
+        try:
+            return await _finish(self._detach_task)
+        except BaseException as error:
+            if self._detach_task.done() and not self._detach_task.cancelled() and self._detach_task.exception() is not None:
+                # Detach can lose its reply after the daemon removed the ID. Preserve that
+                # error even if connection cleanup confirms it closed the remaining leases.
+                await _finish(connection._start_close(), error)
+            raise
+
+
+class AsyncScreen:
+    """Unscoped selectors for every window on the device."""
+
+    def __init__(self, device: AsyncDevice):
+        self.device = device
+
+    def element(self, selector: Selector) -> AsyncElement:
+        return AsyncElement(self.device, selector)
+
+    def wait(self, selector: Selector, timeout: float | None = None) -> AsyncElementWait:
+        return AsyncElementWait(self.device, selector, _or(timeout, self.device.timeouts.wait))
+
+
+class AsyncApp:
+    """An app and its package-scoped selectors."""
+
+    def __init__(self, device: AsyncDevice, package_name: str):
+        self.device = device
+        self.package_name = package_name
+
+    def element(self, selector: Selector) -> AsyncElement:
+        return self.device.screen.element(selector._in_package(self.package_name))
+
+    def wait(self, selector: Selector, timeout: float | None = None) -> AsyncElementWait:
+        return self.device.screen.wait(selector._in_package(self.package_name), timeout)
+
+    async def cold_launch(
+        self, activity: str | None = None, timeout: float | None = None, *,
+        extras: Mapping[str, str | bool | int | float | Long] | None = None,
+    ) -> AppProcess:
+        seconds = _or(timeout, self.device.timeouts.lifecycle)
+        request = pb.ColdLaunchRequest(
+            app=pb.AppTarget(package_name=self.package_name, **self.device._identity()),
+            timeout_ms=int(seconds * 1000), extras=_proto.intent_extras(extras or {}),
+        )
+        if activity:
+            request.activity = activity
+        response = await self.device._call(
+            "cold_launch", self.device.client._app_stub.ColdLaunch, request, seconds + RPC_DEADLINE_SLACK,
+        )
+        return _proto.app_process(response.process)
+
+    async def await_visible(self, timeout: float | None = None) -> None:
+        await self.device._execute(
+            _or(timeout, self.device.timeouts.wait), wait_description=f"package {self.package_name} to be in the foreground",
+            wait_app_visible=pb.WaitAppVisible(package_name=self.package_name),
+        )
+
+
+class AsyncElement:
+    """A lazy selector bound to an attached device."""
+
+    def __init__(self, device: AsyncDevice, selector: Selector):
+        self.device = device
+        self.selector = selector
+
+    async def tap(self, timeout: float | None = None, *, count: int = 1, interval: float = 0.1) -> None:
+        await self.device._execute(timeout, self.selector, **_tap_command(self.selector._proto, count, interval))
+
+    async def exists(self, timeout: float | None = None) -> bool:
+        result = await self.device._execute(timeout, self.selector, exists=pb.Exists(selector=self.selector._proto))
+        return result.bool
+
+    async def text(self, timeout: float | None = None) -> str | None:
+        result = await self.device._execute(timeout, self.selector, snapshot=pb.Snapshot(selector=self.selector._proto))
+        return _proto.element_snapshot(result.snapshot).text
+
+
+class AsyncElementWait:
+    """A driver-side wait for a selector."""
+
+    def __init__(self, device: AsyncDevice, selector: Selector, timeout: float):
+        self.device = device
+        self.selector = selector
+        self.timeout = timeout
+
+    async def visible(self) -> AsyncElement:
+        await self.device._execute(
+            self.timeout, self.selector, wait_description=f"{self.selector.render()} to be visible",
+            wait_visible=pb.WaitVisible(selector=self.selector._proto),
+        )
+        return AsyncElement(self.device, self.selector)
+
+    async def text_equals(self, expected: str) -> AsyncElement:
+        condition = pb.Node(match=pb.Match(property=pb.PROPERTY_TEXT, value=expected, mode=pb.MATCH_EXACT))
+        await self.device._execute(
+            self.timeout, self.selector, wait_description=f"{self.selector.render()} to satisfy {_proto.describe_node(condition)}",
+            wait_state=pb.WaitState(selector=self.selector._proto, condition=condition),
+        )
+        return AsyncElement(self.device, self.selector)
+
+
+class AsyncDeviceEvents:
+    """Live subscriptions that can run alongside a device command."""
+
+    def __init__(self, device: AsyncDevice):
+        self._device = device
+
+    @asynccontextmanager
+    async def stream(
+        self, kind: type[_E], *, package: str | None = None, ready_timeout: float = READY_TIMEOUT,
+        timeout: float | None = None,
+    ) -> AsyncIterator[AsyncEventStream[_E]]:
+        device = self._device
+        device._ensure_attached()
+        kind = _kind(kind)
+        package = _package(package)
+        request = pb.WatchDeviceEventsRequest(types=[_TYPES[kind]], **device._identity())
+        if package is not None:
+            request.package_name = package
+        call = device.client._device_stub.WatchDeviceEvents(request, timeout=timeout, metadata=device.client._metadata())
+        stream = AsyncEventStream(device, call, kind)
+        device._streams.add(stream)
+        try:
+            await stream._ready(ready_timeout)
+            yield stream
+        finally:
+            stream._stop()
+
+
+class AsyncEventStream(Generic[_E]):
+    """One consumer can iterate this subscription. Closing it wakes a pending read."""
+
+    def __init__(self, device: AsyncDevice, call: grpc.aio.UnaryStreamCall, kind: type[_E]):
+        self._device = device
+        self._call = call
+        self._kind = kind
+        self._batch: deque[pb.DeviceEvent] = deque()
+        self._closed = False
+        self._reading = False
+        self._failure: TapError | None = None
+
+    def _stop(self, failure: TapError | None = None) -> None:
+        if not self._closed:
+            self._closed = True
+            self._failure = failure
+            self._batch.clear()
+            self._device._streams.discard(self)
+            self._call.cancel()
+
+    async def _read(self):
+        try:
+            return await self._call.read()
+        except asyncio.CancelledError:
+            if not self._closed:
+                raise
+            if self._failure is not None:
+                raise self._failure
+            return grpc.aio.EOF
+        except grpc.aio.AioRpcError as error:
+            raise _map_rpc_error(error, self._device.serial) from error
+
+    async def _ready(self, timeout: float) -> None:
+        task = asyncio.create_task(self._read())
+        try:
+            done, _ = await asyncio.wait((task,), timeout=timeout)
+            if not done:
+                raise TapError(f"device {self._device.serial}: event subscription did not become ready within {timeout:g}s")
+            response = task.result()
+            if response is grpc.aio.EOF or response.WhichOneof("kind") != "ready" or not response.ready:
+                raise TapError(f"device {self._device.serial}: event stream ended before readiness")
+        except BaseException as error:
+            self._stop()
+            await _finish(task, error)
+            raise
+
+    def __aiter__(self) -> AsyncEventStream[_E]:
+        return self
+
+    async def __anext__(self) -> _E:
+        self._device.client._check_loop()
+        if self._reading:
+            raise TapError("an event stream has one consumer")
+        self._reading = True
+        try:
+            while not self._closed:
+                while self._batch:
+                    event = _decode(self._batch.popleft())
+                    if isinstance(event, self._kind):
+                        return event
+                # Shield the read to distinguish task cancellation from cancellation of
+                # the gRPC call by a normal stream close or device detach.
+                task = asyncio.create_task(self._read())
+                try:
+                    response = await asyncio.shield(task)
+                except BaseException as error:
+                    self._stop()
+                    await _finish(task, error)
+                    raise
+                if response is grpc.aio.EOF:
+                    self._stop()
+                    break
+                self._batch.extend(response.batch.events)
+            if self._failure is not None:
+                raise self._failure
+            raise StopAsyncIteration
+        finally:
+            self._reading = False
+
+    async def aclose(self) -> None:
+        self._device.client._check_loop()
+        self._stop()

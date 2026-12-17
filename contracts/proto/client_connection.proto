@@ -117,6 +117,8 @@ message InfoResponse {
   // Disconnect accepts an audit reason and returns per-device cleanup issues.
   // Administrative tools must require this before claiming a close was clean.
   bool administrative_disconnect_supported = 12;
+  // Cancelling Attach after the device is opened but before registration releases its lease.
+  bool attach_cancellation_safe = 13;
 }
 
 message Defaults {

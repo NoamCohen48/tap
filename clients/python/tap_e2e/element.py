@@ -26,6 +26,19 @@ RIGHT = Direction.RIGHT
 DEFAULT_GESTURE_PERCENT = 80
 
 
+def _tap_command(selector: pb.Selector, count: int, interval: float) -> dict[str, pb.Tap | pb.MultiTap]:
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 100:
+        raise ValueError("count must be an integer in 1..100")
+    if isinstance(interval, bool) or not math.isfinite(interval) or not 0.04 <= interval <= 1:
+        raise ValueError("interval must be in 0.04..1 seconds")
+    gap_ms = round(interval * 1000)
+    if count * 50 + (count - 1) * gap_ms > 30_000:
+        raise ValueError("The tap sequence must not exceed 30 seconds")
+    if count == 1:
+        return {"tap": pb.Tap(selector=selector)}
+    return {"multi_tap": pb.MultiTap(selector=selector, count=count, interval_ms=gap_ms)}
+
+
 class Element:
     """A selector bound to a device.
 
@@ -86,17 +99,7 @@ class Element:
         timeout, or no input is sent. Resolves once, never retries. Does not promise that an
         app recognizes a multi-click gesture. Counted taps require the default display.
         """
-        if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 100:
-            raise ValueError("count must be an integer in 1..100")
-        if isinstance(interval, bool) or not math.isfinite(interval) or not 0.04 <= interval <= 1:
-            raise ValueError("interval must be in 0.04..1 seconds")
-        gap_ms = round(interval * 1000)
-        if count * 50 + (count - 1) * gap_ms > 30_000:
-            raise ValueError("The tap sequence must not exceed 30 seconds")
-        if count == 1:
-            self._run(timeout, tap=pb.Tap(selector=self._target))
-        else:
-            self._run(timeout, multi_tap=pb.MultiTap(selector=self._target, count=count, interval_ms=gap_ms))
+        self._run(timeout, **_tap_command(self._target, count, interval))
 
     def triple_tap(self, timeout: float | None = None, *, interval: float = 0.1) -> None:
         """Three taps with ``interval`` seconds between releases and presses; see :meth:`tap`."""

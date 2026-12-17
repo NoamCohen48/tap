@@ -64,6 +64,74 @@ after requesting the connection. Android keeps the saved profiles after detach. 
 enabled Wi-Fi for the connection, detach restores the original Wi-Fi switch state. Catch
 `tap_e2e.WifiError` for Wi-Fi command failures and unverified results.
 
+## Asyncio SDK
+
+Use `AsyncTapClient` with a running Tap daemon from the same release and an app already
+installed on the device. The client, connection, and device belong to the event loop that
+opens them. The context managers release them on exit, including after task cancellation.
+
+```python
+from tap_e2e import AsyncTapClient, res, text
+
+
+async def smoke():
+    async with AsyncTapClient() as client:
+        async with client.connect("async smoke") as connection:
+            async with connection.attach_device("emulator-5554") as device:
+                app = device.app("io.github.noamcohen48.tap.fixture")
+                await app.cold_launch(".MainActivity")
+                await app.element(res("view_button")).tap()
+                await app.wait(text("View tapped"), timeout=5).visible()
+                return await device.screenshot()
+```
+
+`await client.devices()` lists devices. To run workflows concurrently, attach distinct serials
+and give each task its own device. Acquire multiple leases in serial order when waiting for
+them. Each attachment accepts one command at a time, including reads and waits. A second
+command raises `DeviceOperationInProgressError` before sending an RPC. Await dependent commands
+in order. If a dispatched command is cancelled and its outcome is unconfirmed, detach and
+attach again before issuing more commands. Tap never replays input.
+
+Device event streams can run alongside a command. Enter the stream's context before triggering
+the event. The stream is ready when entry completes and closes when you leave the block.
+
+```python
+from tap_e2e import ToastShownEvent, res
+
+
+async def save(app):
+    async with app.device.events.stream(ToastShownEvent, package=app.package_name, timeout=10) as toasts:
+        await app.element(res("toast_button")).tap()
+        return await anext(toasts)
+```
+
+If cancellation interrupts a dispatched attach and its result is unknown, Tap closes that
+connection and all its device leases. Use separate connections on one client when acquisition
+must be independently cancellable. If cleanup also fails after a primary exception, its
+`tap_cleanup_errors` attribute holds the cleanup exceptions.
+
+To use the async SDK in pytest, define a function-scoped fixture with `pytest-asyncio` and
+run the test on the same loop. The built-in Tap fixtures below provide the synchronous SDK.
+
+```python
+import pytest
+import pytest_asyncio
+from tap_e2e import AsyncTapClient
+
+
+@pytest_asyncio.fixture
+async def async_device():
+    async with AsyncTapClient() as client:
+        async with client.connect("pytest smoke") as connection:
+            async with connection.attach_device("emulator-5554") as device:
+                yield device
+
+
+@pytest.mark.asyncio
+async def test_screenshot(async_device):
+    assert (await async_device.screenshot()).width > 0
+```
+
 ## Fixtures and marker
 
 | Fixture | What it is |

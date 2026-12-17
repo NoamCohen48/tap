@@ -1,0 +1,499 @@
+"""Exercise async ownership over a real loopback gRPC transport."""
+
+import asyncio
+import threading
+from collections import Counter
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import grpc
+import pytest
+
+from tap_e2e import (
+    AsyncEventStream, AsyncTapClient, DeviceBusyError, DeviceOperationInProgressError, ServerError, TapError,
+    ToastShownEvent, text,
+)
+from tap_e2e import _gen as pb
+from tap_e2e._gen import app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc
+from tap_e2e._gen.engine_version import API_COMPATIBILITY, ENGINE_VERSION
+from tap_e2e.steps import step
+
+
+class FakeDaemon(
+    client_connection_pb2_grpc.ClientConnectionServiceServicer,
+    device_pb2_grpc.DeviceServiceServicer,
+    app_pb2_grpc.AppServiceServicer,
+):
+    def __init__(self):
+        self.connections = {}
+        self.attachments = {}
+        self.calls = []
+        self.disconnects = Counter()
+        self.observing = asyncio.Event()
+        self.delay_observe = False
+        self.keep_observe_open = False
+        self.delay_attach = None
+        self.attach_registered = asyncio.Event()
+        self.attach_cancelled = asyncio.Event()
+        self.disconnect_gate = None
+        self.detach_gate = None
+        self.detach_entered = asyncio.Event()
+        self.disconnect_entered = asyncio.Event()
+        self.disconnect_issues = {}
+        self.connect_gate = None
+        self.connect_entered = asyncio.Event()
+        self.command_gate = asyncio.Event()
+        self.commands = asyncio.Queue()
+        self.command_cancelled = asyncio.Event()
+        self.event = asyncio.Event()
+        self.event_cancelled = asyncio.Event()
+        self.event_status = None
+        self.attach_cancellation_safe = True
+        self.info_gate = None
+        self.info_entered = asyncio.Event()
+
+    async def Info(self, request, context):
+        self.info_entered.set()
+        if self.info_gate is not None:
+            await self.info_gate.wait()
+        return pb.InfoResponse(
+            daemon_version=ENGINE_VERSION, api_compatibility=API_COMPATIBILITY,
+            attach_cancellation_safe=self.attach_cancellation_safe,
+        )
+
+    async def ListDevices(self, request, context):
+        return pb.ListDevicesResponse()
+
+    async def Connect(self, request, context):
+        connection = request.name
+        self.connections[connection] = asyncio.Event()
+        self.connect_entered.set()
+        if self.connect_gate is not None:
+            await self.connect_gate.wait()
+        return pb.ConnectResponse(client_connection_id=connection)
+
+    async def Observe(self, request, context):
+        connection = request.client_connection_id
+        closing = self.connections[connection]
+        self.observing.set()
+        if not self.delay_observe:
+            yield pb.ObserveResponse(observing=pb.Observing(client_connection_id=connection))
+        if self.keep_observe_open:
+            await asyncio.Future()
+        await closing.wait()
+        yield pb.ObserveResponse(closing=pb.Closing(reason="client request"))
+
+    async def Disconnect(self, request, context):
+        connection = request.client_connection_id
+        self.disconnects[connection] += 1
+        self.disconnect_entered.set()
+        if self.disconnect_gate is not None:
+            await self.disconnect_gate.wait()
+        closing = self.connections.pop(connection, None)
+        if closing is not None:
+            closing.set()
+        self.attachments = {key: value for key, value in self.attachments.items() if value != connection}
+        return pb.DisconnectResponse(cleanup_issues=self.disconnect_issues)
+
+    async def Attach(self, request, context):
+        serial = request.serial
+        if serial in self.attachments:
+            await context.abort(
+                grpc.StatusCode.FAILED_PRECONDITION, "leased",
+                trailing_metadata=(("tap-failure-bin", pb.Failure(reason=pb.FAILURE_REASON_DEVICE_BUSY).SerializeToString()),),
+            )
+        self.attachments[serial] = request.client_connection_id
+        if self.delay_attach == serial:
+            self.attach_registered.set()
+            try:
+                await asyncio.Future()
+            finally:
+                self.attach_cancelled.set()
+        return pb.AttachResponse(serial=serial, attached_device_id=serial, generation=1)
+
+    async def Detach(self, request, context):
+        self.detach_entered.set()
+        if self.detach_gate is not None:
+            await self.detach_gate.wait()
+        assert self.attachments.pop(request.attached_device_id) == request.client_connection_id
+        return pb.DetachResponse(clean=True)
+
+    async def ColdLaunch(self, request, context):
+        self.calls.append(("launch", request.app.attached_device_id))
+        return pb.ColdLaunchResponse(process=pb.ProcessIdentity(pid=1))
+
+    async def Execute(self, request, context):
+        serial, operation = request.attached_device_id, request.command.WhichOneof("op")
+        self.calls.append((operation, serial))
+        if operation == "tap":
+            assert dict(context.invocation_metadata())["authorization"] == "Bearer token"
+            assert dict(context.invocation_metadata())["tap-step"] == "parallel"
+            self.commands.put_nowait(serial)
+            try:
+                await self.command_gate.wait()
+            except asyncio.CancelledError:
+                self.command_cancelled.set()
+                raise
+        return pb.ExecuteResponse(result=pb.CommandResult(bool=True))
+
+    async def WatchDeviceEvents(self, request, context):
+        try:
+            yield pb.WatchDeviceEventsResponse(ready=True)
+            await self.event.wait()
+            if self.event_status is not None:
+                await context.abort(self.event_status, "event stream lost")
+            yield pb.WatchDeviceEventsResponse(batch=pb.DeviceEventBatch(events=[
+                pb.DeviceEvent(toast_shown=pb.ToastShown(text="Saved")),
+            ]))
+            await asyncio.Future()
+        finally:
+            self.event_cancelled.set()
+
+
+@asynccontextmanager
+async def daemon():
+    fake = FakeDaemon()
+    server = grpc.aio.server()
+    client_connection_pb2_grpc.add_ClientConnectionServiceServicer_to_server(fake, server)
+    device_pb2_grpc.add_DeviceServiceServicer_to_server(fake, server)
+    app_pb2_grpc.add_AppServiceServicer_to_server(fake, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        yield fake, f"127.0.0.1:{port}"
+    finally:
+        await server.stop(grace=None)
+
+
+def run(test):
+    asyncio.run(asyncio.wait_for(test(), timeout=10))
+
+
+def test_same_device_rejected_before_rpc_different_devices_overlap():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address, "token") as client:
+            async with client.connect("test") as connection:
+                async with connection.attach_device("left") as left, connection.attach_device("right") as right:
+                    app = left.app("com.example")
+                    assert (await app.cold_launch()).pid == 1
+                    async with left.events.stream(ToastShownEvent) as events:
+                        with step("parallel"):
+                            first = asyncio.create_task(app.element(text("Save")).tap())
+                            second = asyncio.create_task(right.screen.element(text("Save")).tap())
+                            assert {await fake.commands.get(), await fake.commands.get()} == {"left", "right"}
+                            with pytest.raises(DeviceOperationInProgressError, match="await it"):
+                                await left.screen.wait(text("Saved")).visible()
+                            assert Counter(fake.calls) == Counter([("launch", "left"), ("tap", "left"), ("tap", "right")])
+                            fake.event.set()
+                            assert (await anext(events)).text == "Saved"
+                            assert not first.done() and not second.done()
+                            fake.command_gate.set()
+                            await asyncio.gather(first, second)
+                        await app.wait(text("Saved")).text_equals("Saved")
+                assert not fake.attachments
+            assert not fake.connections
+    run(test)
+
+
+def test_cancelled_command_was_sent_once_and_requires_reattach():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address, "token", step_id="parallel") as client:
+            async with client.connect("test") as connection:
+                async with connection.attach_device("phone") as device:
+                    task = asyncio.create_task(device.screen.element(text("Save")).tap())
+                    assert await fake.commands.get() == "phone"
+                    task.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await task
+                    await fake.command_cancelled.wait()
+                    with pytest.raises(TapError, match="unconfirmed command"):
+                        await device.info()
+                    assert fake.calls == [("tap", "phone")]
+                async with connection.attach_device("phone") as device:
+                    assert await device.screen.element(text("Save")).exists()
+    run(test)
+
+
+def test_cancelling_ambiguous_attach_closes_only_its_connection():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            async with client.connect("owner") as owner, client.connect("independent") as independent:
+                async with owner.attach_device("left"), independent.attach_device("other"):
+                    with pytest.raises(DeviceBusyError):
+                        async with owner.attach_device("other"):
+                            pytest.fail("second lease unexpectedly obtained")
+                    assert owner.usable
+                    fake.delay_attach = "right"
+
+                    async def attach_right():
+                        async with owner.attach_device("right"):
+                            pytest.fail("cancelled attachment was exposed")
+
+                    attaching = asyncio.create_task(attach_right())
+                    await fake.attach_registered.wait()
+                    attaching.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await attaching
+                    await fake.attach_cancelled.wait()
+                    assert not owner.usable
+                    assert fake.attachments == {"other": "independent"}
+                    assert independent.usable
+                    async with independent.attach_device("left"):
+                        pass
+            assert fake.disconnects == {"owner": 1, "independent": 1}
+    run(test)
+
+
+def test_setup_cancellation_joins_disconnect_after_repeated_cancellation():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            fake.delay_observe = True
+            fake.disconnect_gate = asyncio.Event()
+
+            async def connect():
+                async with client.connect("test"):
+                    pytest.fail("connection exposed before acknowledgement")
+
+            opening = asyncio.create_task(connect())
+            await fake.observing.wait()
+            opening.cancel()
+            await fake.disconnect_entered.wait()
+            opening.cancel()
+            fake.disconnect_gate.set()
+            with pytest.raises(asyncio.CancelledError):
+                await opening
+            assert not fake.connections
+            assert fake.disconnects == {"test": 1}
+    run(test)
+
+
+def test_connection_close_joins_open_observer_once():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            fake.keep_observe_open = True
+            async with client.connect("test") as connection:
+                await asyncio.gather(connection.aclose(), connection.aclose())
+            assert fake.disconnects == {"test": 1}
+    run(test)
+
+
+def test_cancelled_connect_disconnects_the_id_returned_after_cancellation():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            fake.connect_gate = asyncio.Event()
+
+            async def connect():
+                async with client.connect("late id"):
+                    pytest.fail("cancelled connection was exposed")
+
+            opening = asyncio.create_task(connect())
+            await fake.connect_entered.wait()
+            opening.cancel()
+            fake.connect_gate.set()
+            with pytest.raises(asyncio.CancelledError):
+                await opening
+            assert fake.disconnects == {"late id": 1}
+            assert not fake.observing.is_set()
+    run(test)
+
+
+def test_disconnect_cleanup_details_preserve_body_failure():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            fake.disconnect_issues = {"phone": "settings restoration failed"}
+            with pytest.raises(AssertionError, match="primary") as failed:
+                async with client.connect("test"):
+                    raise AssertionError("primary")
+            (cleanup,) = failed.value.tap_cleanup_errors
+            assert "phone: settings restoration failed" in str(cleanup)
+    run(test)
+
+
+def test_observer_loss_invalidates_device_and_wakes_event_consumer():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            async with client.connect("owner") as connection, connection.attach_device("phone") as device:
+                async with device.events.stream(ToastShownEvent) as events:
+                    next_event = asyncio.create_task(anext(events))
+                    await asyncio.sleep(0)
+                    fake.connections.pop("owner").set()
+                    fake.attachments.clear()
+                    with pytest.raises(TapError, match="daemon closed"):
+                        await next_event
+                    assert connection.broken is not None
+                    with pytest.raises(TapError, match="unusable"):
+                        await device.info()
+                    assert not fake.calls
+    run(test)
+
+
+def test_observer_loss_fails_active_command_and_attach():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address, "token", step_id="parallel") as client:
+            async with client.connect("owner") as connection, connection.attach_device("phone") as device:
+                async def attach():
+                    async with connection.attach_device("other"):
+                        pytest.fail("attach survived liveness loss")
+
+                fake.delay_attach = "other"
+                command = asyncio.create_task(device.screen.element(text("Save")).tap())
+                attaching = asyncio.create_task(attach())
+                await fake.commands.get()
+                await fake.attach_registered.wait()
+                fake.connections["owner"].set()
+                with pytest.raises(TapError, match="Command stopped.*daemon closed"):
+                    await command
+                with pytest.raises(TapError, match="Attach stopped.*daemon closed"):
+                    await attaching
+                await fake.command_cancelled.wait()
+                await fake.attach_cancelled.wait()
+                assert not fake.attachments
+    run(test)
+
+
+@pytest.mark.parametrize("resource", ["connection", "device"])
+def test_cleanup_inside_unrelated_exception_handler_preserves_cancellation(resource):
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            gate = asyncio.Event()
+            unrelated = RuntimeError("unrelated failure")
+            if resource == "connection":
+                fake.disconnect_gate = gate
+                entered = fake.disconnect_entered
+            else:
+                fake.detach_gate = gate
+                entered = fake.detach_entered
+
+            async def use_resource():
+                try:
+                    raise unrelated
+                except RuntimeError:
+                    async with client.connect("owner") as connection:
+                        if resource == "device":
+                            async with connection.attach_device("phone"):
+                                pass
+
+            caller = asyncio.create_task(use_resource())
+            await entered.wait()
+            caller.cancel()
+            gate.set()
+            with pytest.raises(asyncio.CancelledError):
+                await caller
+            assert not fake.connections and not fake.attachments
+            assert not hasattr(unrelated, "tap_cleanup_errors")
+    run(test)
+
+
+@pytest.mark.parametrize("phase", ["descriptor", "probe"])
+def test_client_close_during_discovery(monkeypatch, phase):
+    monkeypatch.delenv("TAP_SERVER", raising=False)
+
+    async def test():
+        async with daemon() as (fake, address):
+            client = AsyncTapClient()
+            descriptor_entered = asyncio.Event()
+            descriptor_gate = threading.Event()
+            loop = asyncio.get_running_loop()
+
+            def descriptor():
+                if phase == "descriptor":
+                    loop.call_soon_threadsafe(descriptor_entered.set)
+                    assert descriptor_gate.wait(timeout=5)
+                return Path("unused"), {"port": int(address.rsplit(":", 1)[1])}
+
+            monkeypatch.setattr(client, "_local_descriptor", descriptor)
+            if phase == "probe":
+                fake.info_gate = asyncio.Event()
+            entering = asyncio.create_task(client.__aenter__())
+            try:
+                entered = descriptor_entered if phase == "descriptor" else fake.info_entered
+                await entered.wait()
+                await client.aclose()
+            finally:
+                descriptor_gate.set()
+                if fake.info_gate is not None:
+                    fake.info_gate.set()
+            with pytest.raises(TapError):
+                await entering
+            if phase == "descriptor":
+                assert client._channel is None
+            else:
+                with pytest.raises(grpc.aio.UsageError, match="closed"):
+                    await client._connection_stub.Info(pb.InfoRequest())
+    run(test)
+
+
+def test_stream_readiness_cancellation_collects_simultaneous_failure(monkeypatch):
+    async def test():
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        stream_error = TapError("stream failed before readiness")
+
+        async def fail_read(stream):
+            entered.set()
+            await release.wait()
+            raise stream_error
+
+        monkeypatch.setattr(AsyncEventStream, "_read", fail_read)
+        async with daemon() as (_, address), AsyncTapClient(address) as client:
+            async with client.connect("owner") as connection, connection.attach_device("phone") as device:
+                async def subscribe():
+                    try:
+                        async with device.events.stream(ToastShownEvent):
+                            pytest.fail("stream entered before readiness")
+                    except asyncio.CancelledError as error:
+                        assert error.tap_cleanup_errors == (stream_error,)
+                        raise
+
+                caller = asyncio.create_task(subscribe())
+                await entered.wait()
+                release.set()
+                caller.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await caller
+    run(test)
+
+
+@pytest.mark.parametrize("termination", ["close", "detach", "cancel", "overflow", "driver-loss"])
+def test_pending_event_read_termination(termination):
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            async with client.connect("test") as connection, connection.attach_device("phone") as device:
+                async with device.events.stream(ToastShownEvent) as events:
+                    waiting = asyncio.create_task(anext(events))
+                    await asyncio.sleep(0)
+                    if termination == "close":
+                        await events.aclose()
+                    elif termination == "detach":
+                        await device.detach()
+                    elif termination == "cancel":
+                        waiting.cancel()
+                    else:
+                        fake.event_status = {
+                            "overflow": grpc.StatusCode.RESOURCE_EXHAUSTED,
+                            "driver-loss": grpc.StatusCode.ABORTED,
+                        }[termination]
+                        fake.event.set()
+                    if termination == "cancel":
+                        with pytest.raises(asyncio.CancelledError):
+                            await waiting
+                    elif fake.event_status is not None:
+                        with pytest.raises(ServerError) as failure:
+                            await waiting
+                        assert failure.value.code == fake.event_status.name
+                    else:
+                        with pytest.raises(StopAsyncIteration):
+                            await waiting
+                    await fake.event_cancelled.wait()
+    run(test)
+
+
+def test_daemon_must_prove_cancellation_safe_attach():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client:
+            fake.attach_cancellation_safe = False
+            with pytest.raises(TapError, match="cancellation-safe Attach"):
+                async with client.connect("test"):
+                    pytest.fail("unsupported daemon accepted")
+            assert not fake.connections
+    run(test)

@@ -631,6 +631,52 @@ class TapDaemonLifecycleTest {
         }
 
     @Test
+    fun `cancelling the clock probe releases the open lease before registration`() =
+        runBlocking {
+            val serial = "clock-probe"
+            val clockEntered = CompletableDeferred<Unit>()
+            val clockGate = CompletableDeferred<Unit>()
+            val adb =
+                object : Adb("fake-adb") {
+                    override suspend fun deviceEpochSeconds(serial: String): Long {
+                        clockEntered.complete(Unit)
+                        clockGate.await()
+                        return 1000L
+                    }
+                }
+            var leased = false
+            val opened = mutableListOf<FakeDevice>()
+            val opener =
+                object : DeviceSessionOpener {
+                    override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession {
+                        check(!leased) { "previous device session still holds $serial" }
+                        leased = true
+                        return FakeDevice(serial, closeAction = { leased = false }).also(opened::add)
+                    }
+                }
+            val daemon = TapDaemon(DaemonConfig(adb, Files.createTempDirectory("tap-clock-probe"), driver = null), opener)
+            try {
+                val owner = daemon.connectClient("first owner")
+                val attaching = async { daemon.attachDevice(owner.id, serial, testOptions()) }
+                withTimeout(2_000) { clockEntered.await() }
+                assertTrue(leased)
+                attaching.cancel()
+                assertFailsWith<CancellationException> { withTimeout(2_000) { attaching.await() } }
+                assertEquals(0, daemon.disconnectClient(owner.id, "cancelled attach"))
+                assertEquals(1, opened.single().closeCalls.get())
+                assertFalse(leased)
+
+                clockGate.complete(Unit)
+                val next = daemon.connectClient("next owner")
+                val attached = daemon.attachDevice(next.id, serial, testOptions())
+                daemon.detachDevice(attached.id, next.id)
+                assertFalse(leased)
+            } finally {
+                daemon.close()
+            }
+        }
+
+    @Test
     fun `disconnect winning over a suspended attach closes the orphan and registers nothing`() =
         runBlocking {
             val opener = FakeOpener()

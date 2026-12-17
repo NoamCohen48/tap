@@ -1103,12 +1103,14 @@ class TapDaemon internal constructor(
                 inspectQuarantined = options.inspectQuarantined,
             )
         val device: DaemonDeviceSession = opener.open(deviceConfig)
-        // One second earlier: `date +%s` truncates, and the logs of the open itself belong in.
-        val attachedAt = measureAttachmentStage(serial, "daemon_attach_clock") { deviceClock(serial)?.minus(1) }
+        val attachedAt: Long?
         // Registration is one lifecycle transaction. If disconnect wins while attachment is
         // suspended, the DeviceSession is closed before exposure: no orphan lease.
         val registered: AttachedDevice? =
             try {
+                // Include the clock probe in the guard: we already own the serial lease.
+                // One second earlier because `date +%s` truncates; keep the logs of open itself.
+                attachedAt = measureAttachmentStage(serial, "daemon_attach_clock") { deviceClock(serial)?.minus(1) }
                 measureAttachmentStage(serial, "daemon_attach_register") {
                     synchronized(lifecycleLock) {
                         val owner = clientConnectionsById[ownerConnectionId]?.takeUnless { it.closed }
