@@ -154,7 +154,12 @@ def _error(error: AgentError) -> CallToolResult:
         text += "\n(invalid arguments)"
     elif error.exit_code == EXIT_APP_DIED:
         text += "\n(the step ran, but a watched app died: after an ANR, stop it before launching again; do not replay the step)"
-    return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
+    evidence = error.evidence
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structuredContent={"command_evidence": evidence.to_dict()} if evidence is not None else None,
+        is_error=True,
+    )
 
 
 def create_server(

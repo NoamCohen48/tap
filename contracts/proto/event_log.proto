@@ -49,6 +49,7 @@ message LoggedEvent {
   bool indeterminate = 15;
   // Original attachment generation identity, never a persistent element handle.
   string attached_device_id = 16;
+  CommandEvidence evidence = 17; // Execute only. No image data is retained.
 }
 
 // An AppService call. `operation` is the RPC in snake_case: install, uninstall, force_stop,

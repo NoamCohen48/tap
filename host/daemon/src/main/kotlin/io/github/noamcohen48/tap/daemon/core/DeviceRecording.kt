@@ -1,5 +1,7 @@
 package io.github.noamcohen48.tap.daemon.core
 
+import io.github.noamcohen48.tap.api.v1.RecordingAnchor
+import io.github.noamcohen48.tap.api.v1.RecordingTimeline
 import io.github.noamcohen48.tap.api.v1.VideoFrame
 import io.github.noamcohen48.tap.api.v1.VideoHeader
 import io.github.noamcohen48.tap.host.AudioSample
@@ -146,26 +148,29 @@ class DeviceRecording internal constructor(
     }
 
     /** Stop and read the whole file (the legacy unary RPC and its 16 MiB limit). */
-    suspend fun stop(): RecordedMedia =
-        finish { file, format ->
+    suspend fun stop(): Pair<RecordedMedia, RecordingTimeline?> =
+        finishWithTimeline { file, format, timeline ->
             withContext(Dispatchers.IO) {
                 if (Files.size(file) > LEGACY_MAX_BYTES) throw RecordingException("Recording requires streaming download on $serial")
-                RecordedMedia(Files.readAllBytes(file), format)
+                RecordedMedia(Files.readAllBytes(file), format) to timeline
             }
         }
 
     /** Finalizes the recording, then keeps its file until [consume] returns. */
-    suspend fun <T> finish(consume: suspend (Path, String) -> T): T {
+    suspend fun <T> finish(consume: suspend (Path, String) -> T): T =
+        finishWithTimeline { file, format, _ -> consume(file, format) }
+
+    suspend fun <T> finishWithTimeline(consume: suspend (Path, String, RecordingTimeline?) -> T): T {
         val recording =
             mutex.withLock {
                 host?.also {
                     host = null
                     draining = it
                 }
-            } ?: return recorder.finish(consume)
+            } ?: return recorder.finish { file, format -> consume(file, format, null) }
         try {
-            val file = withContext(NonCancellable) { recording.finish() }
-            return consume(file, "mp4")
+            val (file, timeline) = withContext(NonCancellable) { recording.finish() }
+            return consume(file, "mp4", timeline)
         } finally {
             withContext(NonCancellable) { recording.discard() }
         }
@@ -247,6 +252,9 @@ internal class HostRecording(
     private var lastPtsUs: Long? = null
     private var videoTimeUs = -1L
     private var videoFailures = 0
+    private var hasLiveAnchor = false
+    private var anchorSpacingNs = 1_000_000_000L
+    private val anchors = mutableListOf(anchor(startNs, 0))
 
     // Audio collector state.
     @Volatile private var audioSource: AudioStreamSource? = null
@@ -259,6 +267,7 @@ internal class HostRecording(
     /** Guarded by [lock]: false once [finish] or [discard] began, so no sample lands after the end. */
     private var accepting = true
     private var writeFailure: RecordingException? = null
+    private var stoppedNs: Long? = null // Guarded by lock, including a stop at the configured limit.
 
     private val videoJob: Job? = video?.let { (hub, settings) -> scope.launch(start = CoroutineStart.LAZY) { collectVideo(hub, settings) } }
     private val audioJob: Job? = audio?.let { factory -> scope.launch(start = CoroutineStart.LAZY) { collectAudio(factory) } }
@@ -323,7 +332,7 @@ internal class HostRecording(
                 videoStarted.completeExceptionally(failure)
                 return
             }
-            videoFailures++
+            synchronized(lock) { if (accepting) videoFailures++ }
             log("recording on $serial lost its video stream (${failure.message}); re-joining")
             delay(RECORDING_RETRY_MS)
         }
@@ -385,7 +394,24 @@ internal class HostRecording(
                 videoTimeUs + delta
             }
         if (limitUs != null && next >= limitUs) throw LimitReached()
-        if (!writeSample { writer.writeVideo(frame.data.toByteArray(), frame.keyFrame, next) }) return
+        if (!writeSample {
+                writer.writeVideo(frame.data.toByteArray(), frame.keyFrame, next)
+                if (live && !hasLiveAnchor) {
+                    // The first live receipt can be later than the synthetic time-zero anchor.
+                    if (at > startNs) anchors.add(anchor(at, next))
+                    hasLiveAnchor = true
+                } else if (at - anchors.last().hostMonotonicNs >= anchorSpacingNs) {
+                    if (anchors.size >= 256) {
+                        // Keep the time origin and first live sample when thinning.
+                        for (index in anchors.lastIndex downTo 2) {
+                            if (index % 2 == 1) anchors.removeAt(index)
+                        }
+                        anchorSpacingNs *= 2
+                    }
+                    anchors.add(anchor(at, next))
+                }
+            }
+        ) return
         videoTimeUs = next
         lastSeq = frame.seq
         lastReceiptNs = at
@@ -402,11 +428,11 @@ internal class HostRecording(
                 audioStarted.completeExceptionally(failure)
                 return
             }
+            synchronized(lock) { if (accepting) audioFailures++ }
             if (failure is VideoCleanupException) {
                 log("recording on $serial stops its audio: ${failure.message}")
                 return
             }
-            audioFailures++
             log("recording on $serial lost its audio stream (${failure.message}); relaunching")
             delay(RECORDING_RETRY_MS)
         }
@@ -464,7 +490,10 @@ internal class HostRecording(
     /** Stops taking samples now and asks both streams to end, without waiting for their cleanup. */
     private fun requestStop() {
         stopping = true
-        synchronized(lock) { accepting = false }
+        synchronized(lock) {
+            accepting = false
+            if (stoppedNs == null) stoppedNs = MediaClock.nowNs()
+        }
         audioSource?.interrupt()
         audioJob?.cancel()
         videoJob?.cancel()
@@ -485,11 +514,10 @@ internal class HostRecording(
     }
 
     /** Stops both streams, ends the last frame now (at most at the time limit) and closes the file. */
-    suspend fun finish(): Path {
-        val stoppedNs = MediaClock.nowNs()
+    suspend fun finish(): Pair<Path, RecordingTimeline> {
         stopStreams()
         return withContext(Dispatchers.IO) {
-            synchronized(lock) {
+            val timeline = synchronized(lock) {
                 writeFailure?.let { throw it }
                 if (video != null && videoTimeUs < 0) {
                     writer.close()
@@ -499,19 +527,44 @@ internal class HostRecording(
                     writer.close()
                     throw RecordingException("The recording on $serial never started")
                 }
+                val stopped = checkNotNull(stoppedNs)
                 val end =
                     if (video != null) {
-                        videoTimeUs + ((stoppedNs - lastReceiptNs) / 1_000).coerceAtLeast(0)
+                        videoTimeUs + ((stopped - lastReceiptNs) / 1_000).coerceAtLeast(0)
                     } else {
-                        (stoppedNs - startNs) / 1_000
+                        (stopped - startNs) / 1_000
                     }
-                writer.finish(limitUs?.let { minOf(end, it) } ?: end)
+                val endUs = limitUs?.let { minOf(end, it) } ?: end
+                val endNs = if (video != null) {
+                    minOf(stopped, lastReceiptNs + (endUs - videoTimeUs).coerceAtLeast(0) * 1_000)
+                } else {
+                    minOf(stopped, startNs + endUs * 1_000)
+                }
+                writer.finish(endUs)
+                RecordingTimeline.newBuilder()
+                    .setClockId(MediaClock.id)
+                    .setStartedMonotonicNs(startNs)
+                    .setFinishedMonotonicNs(endNs)
+                    .setVideoInterruptions(videoFailures)
+                    .setAudioInterruptions(audioFailures)
+                    .apply {
+                        if (video != null) {
+                            addAllVideoAnchors(anchors.filter { it.hostMonotonicNs < endNs })
+                            if (lastReceiptNs > anchors.last().hostMonotonicNs && lastReceiptNs < endNs) {
+                                addVideoAnchors(anchor(lastReceiptNs, videoTimeUs))
+                            }
+                            addVideoAnchors(anchor(endNs, endUs))
+                        }
+                    }.build()
             }
             if (videoFailures > 0) log("recording on $serial finished after re-joining its video stream $videoFailures time(s)")
             if (audioFailures > 0) log("recording on $serial finished after relaunching its audio $audioFailures time(s)")
-            file
+            file to timeline
         }
     }
+
+    private fun anchor(hostNs: Long, videoUs: Long): RecordingAnchor =
+        RecordingAnchor.newBuilder().setHostMonotonicNs(hostNs).setVideoTimeUs(videoUs).build()
 
     /** Stops both streams and deletes the file and its directory. */
     suspend fun discard() {

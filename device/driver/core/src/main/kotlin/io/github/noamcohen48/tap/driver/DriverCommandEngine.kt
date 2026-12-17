@@ -64,6 +64,7 @@ import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
 import io.github.noamcohen48.tap.driver.engine.CommandContext
+import io.github.noamcohen48.tap.protocol.isMutation
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.CommandHandler
 import io.github.noamcohen48.tap.protocol.ErrorDetail
@@ -195,10 +196,15 @@ internal class DriverCommandEngine(
                 )
             }
         val stamped = response.stamped(context.elapsed(), context.requestId, generation)
-        if (visual == null) return stamped
-        if (op in visualWaits && context.remainingMs() >= MIN_VISUAL_BUDGET_MS) visual.capture(artifacts)
-        val checkpoint = visual.build() ?: return stamped
-        return stamped.toBuilder().setResult(stamped.result.toBuilder().setVisualCheckpoint(checkpoint)).build()
+        val mutation = request.hasCommand() && request.command.isMutation
+        if (!mutation && visual == null) return stamped
+        val result = stamped.result.toBuilder()
+        if (mutation) result.mutationStarted = context.mutationStarted
+        if (visual != null) {
+            if (op in visualWaits && context.remainingMs() >= MIN_VISUAL_BUDGET_MS) visual.capture(artifacts)
+            result.visualCheckpoint = visual.build()
+        }
+        return stamped.toBuilder().setResult(result).build()
     }
 
     /**

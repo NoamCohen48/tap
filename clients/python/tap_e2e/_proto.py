@@ -17,6 +17,8 @@ from .models import (
     AppProcess,
     AttachedDeviceEntry,
     Bounds,
+    CheckpointStatus,
+    CommandEvidence,
     ConnectionEntry,
     DeviceEntry,
     DeviceProperties,
@@ -30,6 +32,7 @@ from .models import (
     ErrorCode,
     EventLog,
     FailureReason,
+    InputOutcome,
     LoggedEvent,
     Long,
     MatchMode,
@@ -41,6 +44,9 @@ from .models import (
     PermissionPrompt,
     Range,
     RangeType,
+    RecordingAnchor,
+    RecordingInfo,
+    RecordingTimeline,
     StandardAction,
     ScreenNode,
     ScreenSnapshot,
@@ -473,6 +479,32 @@ def _json(message) -> dict:
     return json_format.MessageToDict(message, preserving_proto_field_name=True)
 
 
+def command_evidence(result: pb.CommandResult) -> CommandEvidence | None:
+    if not result.HasField("evidence"):
+        return None
+    evidence = result.evidence
+    return CommandEvidence(
+        evidence.clock_id, evidence.attached_device_id, evidence.session_generation,
+        evidence.request_id if evidence.HasField("request_id") else None,
+        evidence.started_monotonic_ns, evidence.finished_monotonic_ns,
+        _named(InputOutcome, pb.InputOutcome, evidence.input_outcome, "INPUT_OUTCOME_", InputOutcome.UNKNOWN),
+        _named(CheckpointStatus, pb.CheckpointStatus, evidence.checkpoint_status, "CHECKPOINT_STATUS_", None),
+    )
+
+
+def recording_info(result: pb.StopRecordingResponse) -> RecordingInfo:
+    timeline = result.timeline
+    return RecordingInfo(
+        result.format, result.sha256,
+        RecordingTimeline(
+            timeline.clock_id, timeline.attached_device_id,
+            timeline.started_monotonic_ns, timeline.finished_monotonic_ns,
+            tuple(RecordingAnchor(a.host_monotonic_ns, a.video_time_us) for a in timeline.video_anchors),
+            timeline.video_interruptions, timeline.audio_interruptions,
+        ) if result.HasField("timeline") else None,
+    )
+
+
 def logged_event(event: pb.LoggedEvent) -> LoggedEvent:
     return LoggedEvent(
         seq=event.seq,
@@ -488,6 +520,7 @@ def logged_event(event: pb.LoggedEvent) -> LoggedEvent:
         indeterminate=event.indeterminate,
         clock_id=event.clock_id,
         attached_device_id=event.attached_device_id,
+        evidence=_json(event.evidence) if event.HasField("evidence") else None,
         started_monotonic_ns=event.started_monotonic_ns if event.HasField("started_monotonic_ns") else None,
         finished_monotonic_ns=event.finished_monotonic_ns if event.HasField("finished_monotonic_ns") else None,
     )

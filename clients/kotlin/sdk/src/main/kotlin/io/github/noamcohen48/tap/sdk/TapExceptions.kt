@@ -41,6 +41,7 @@ class CommandException(
     val narrowing: SelectorNarrowing? = null,
     /** For `AUT_CRASHED` / `AUT_ANR`: the app's death that replaced the code; null otherwise. */
     val appDeath: AppDeath? = null,
+    val evidence: CommandEvidence? = null,
 ) : TapException(
         buildString {
             append(code.name)
@@ -53,6 +54,8 @@ class CommandException(
             if (narrowing != null) append('\n').append(narrowing.explain())
         },
     ) {
+    val inputOutcome: InputOutcome get() = evidence?.inputOutcome ?: InputOutcome.UNKNOWN
+
     internal constructor(
         result: CommandResult,
         operation: String,
@@ -71,6 +74,7 @@ class CommandException(
         durationMs = result.durationMs,
         narrowing = result.error.narrowingOrNull(selectors),
         appDeath = if (result.error.hasAppDeath()) result.error.appDeath.toModel(serial) else null,
+        evidence = result.evidenceOrNull(),
     )
 }
 
@@ -100,6 +104,7 @@ class WaitTimeoutException(
      * selector ruled the nodes out, read after the deadline. Null otherwise.
      */
     val narrowing: SelectorNarrowing? = null,
+    val evidence: CommandEvidence? = null,
 ) : TapException(
         buildString {
             append("Timed out after ${elapsedMs}ms waiting for $description on $serial")
@@ -135,6 +140,7 @@ class WaitTimeoutException(
                 lastState = state,
                 conditionParts = condition?.let { conditionParts(it, result.error) }.orEmpty(),
                 narrowing = result.error.narrowingOrNull(selectors),
+                evidence = result.evidenceOrNull(),
             )
         }
     }

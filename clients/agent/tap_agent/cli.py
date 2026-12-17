@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from collections.abc import Sequence
@@ -726,6 +727,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return died.exit_code
     except AgentError as error:
         print(f"error: {error}", file=sys.stderr)
+        if error.evidence is not None:
+            print(json.dumps({"command_evidence": error.evidence.to_dict()}), file=sys.stderr)
         return error.exit_code
     except UsageError as error:
         print(f"error: {error}", file=sys.stderr)

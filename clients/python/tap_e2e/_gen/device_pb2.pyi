@@ -270,15 +270,43 @@ class StopRecordingRequest(_message.Message):
     attached_device_id: str
     def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
 
+class RecordingAnchor(_message.Message):
+    __slots__ = ("host_monotonic_ns", "video_time_us")
+    HOST_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    VIDEO_TIME_US_FIELD_NUMBER: _ClassVar[int]
+    host_monotonic_ns: int
+    video_time_us: int
+    def __init__(self, host_monotonic_ns: _Optional[int] = ..., video_time_us: _Optional[int] = ...) -> None: ...
+
+class RecordingTimeline(_message.Message):
+    __slots__ = ("clock_id", "attached_device_id", "started_monotonic_ns", "finished_monotonic_ns", "video_anchors", "video_interruptions", "audio_interruptions")
+    CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    STARTED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    FINISHED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    VIDEO_ANCHORS_FIELD_NUMBER: _ClassVar[int]
+    VIDEO_INTERRUPTIONS_FIELD_NUMBER: _ClassVar[int]
+    AUDIO_INTERRUPTIONS_FIELD_NUMBER: _ClassVar[int]
+    clock_id: str
+    attached_device_id: str
+    started_monotonic_ns: int
+    finished_monotonic_ns: int
+    video_anchors: _containers.RepeatedCompositeFieldContainer[RecordingAnchor]
+    video_interruptions: int
+    audio_interruptions: int
+    def __init__(self, clock_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., started_monotonic_ns: _Optional[int] = ..., finished_monotonic_ns: _Optional[int] = ..., video_anchors: _Optional[_Iterable[_Union[RecordingAnchor, _Mapping]]] = ..., video_interruptions: _Optional[int] = ..., audio_interruptions: _Optional[int] = ...) -> None: ...
+
 class StopRecordingResponse(_message.Message):
-    __slots__ = ("data", "format", "sha256")
+    __slots__ = ("data", "format", "sha256", "timeline")
     DATA_FIELD_NUMBER: _ClassVar[int]
     FORMAT_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
+    TIMELINE_FIELD_NUMBER: _ClassVar[int]
     data: bytes
     format: str
     sha256: str
-    def __init__(self, data: _Optional[bytes] = ..., format: _Optional[str] = ..., sha256: _Optional[str] = ...) -> None: ...
+    timeline: RecordingTimeline
+    def __init__(self, data: _Optional[bytes] = ..., format: _Optional[str] = ..., sha256: _Optional[str] = ..., timeline: _Optional[_Union[RecordingTimeline, _Mapping]] = ...) -> None: ...
 
 class StopRecordingStreamRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id")

@@ -1229,12 +1229,15 @@ class Device internal constructor(
     /** Stop and return a checksummed [Recording], formatted as MP4, Matroska or Opus. */
     suspend fun stopRecording(): Recording {
         val out = ByteArrayOutputStream()
-        val format = downloadRecording(out)
-        return Recording(out.toByteArray(), format)
+        val info = downloadRecording(out)
+        return Recording(out.toByteArray(), info.format, info)
     }
 
     /** Stream the recording to [target], replacing it after verification, and return the format. */
-    suspend fun stopRecording(target: Path): String {
+    suspend fun stopRecording(target: Path): String = stopRecordingWithInfo(target).format
+
+    /** Stream verified media to [target] and return its checksum and available clock anchors. */
+    suspend fun stopRecordingWithInfo(target: Path): RecordingInfo {
         val absolute = target.toAbsolutePath()
         var partial: Path? = null
         try {
@@ -1243,15 +1246,15 @@ class Device internal constructor(
                 partial = Files.createTempFile(absolute.parent, ".tap-recording-", ".part")
             }
             val temporary = checkNotNull(partial)
-            val format = Files.newOutputStream(temporary).use { downloadRecording(it) }
+            val info = Files.newOutputStream(temporary).use { downloadRecording(it) }
             withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
-            return format
+            return info
         } finally {
             partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
         }
     }
 
-    private suspend fun downloadRecording(out: OutputStream): String {
+    private suspend fun downloadRecording(out: OutputStream): RecordingInfo {
         ensureTapBound("Device.stopRecording")
         return admitted("Device.stopRecording") {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -1275,7 +1278,7 @@ class Device internal constructor(
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
             check(hash == response.sha256) { "Recording checksum mismatch for $serial" }
             check(response.format in setOf("mp4", "mkv", "opus")) { "Unknown recording format: ${response.format}" }
-            response.format
+            response.recordingInfo()
         }
     }
 

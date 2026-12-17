@@ -16,6 +16,7 @@ class Stub:
         self.hash = hashlib.sha256(self.payload).hexdigest()
         self.media_started = None
         self.media_stopped = None
+        self.timeline = None
 
     def StartRecording(self, request, timeout):
         self.media_started = (request, timeout)
@@ -24,7 +25,7 @@ class Stub:
     def StopRecordingStream(self, request):
         self.media_stopped = request
         parts = [pb.StopRecordingStreamResponse(chunk=data) for data in (self.payload[:3], self.payload[3:])]
-        parts.append(pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="mkv", sha256=self.hash)))
+        parts.append(pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="mkv", sha256=self.hash, timeline=self.timeline)))
         return RecordingCall(parts)
 
 
@@ -96,3 +97,20 @@ def test_recording_validation_and_corrupt_checksum(tmp_path):
         device.stop_recording(target)
     assert list(tmp_path.iterdir()) == [target]
     assert target.read_bytes() == stub.payload
+
+
+def test_recording_file_exposes_timeline_without_loading_media(tmp_path):
+    device, stub = attached()
+    stub.timeline = pb.RecordingTimeline(
+        clock_id="daemon-clock", attached_device_id="device",
+        started_monotonic_ns=10, finished_monotonic_ns=40, video_interruptions=1,
+        video_anchors=[pb.RecordingAnchor(host_monotonic_ns=40, video_time_us=30)],
+    )
+    target = tmp_path / "clip.mkv"
+    result = device.stop_recording_with_info(target)
+    assert target.read_bytes() == stub.payload
+    assert result.sha256 == stub.hash
+    assert result.timeline is not None
+    assert result.timeline.clock_id == "daemon-clock"
+    assert result.timeline.video_interruptions == 1
+    assert result.timeline.video_anchors[0].video_time_us == 30

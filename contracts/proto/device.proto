@@ -299,10 +299,30 @@ message StopRecordingRequest {
   string attached_device_id = 2;
 }
 
+// A sample linking a daemon receipt time to the corresponding video presentation time.
+message RecordingAnchor {
+  int64 host_monotonic_ns = 1;
+  int64 video_time_us = 2;
+}
+
+// Available for host-muxed recordings. Anchors are bounded, sampled, and include the
+// recording's zero and end. Interpolation between anchors is approximate. A nonzero
+// interruption count means the corresponding track may have a gap.
+message RecordingTimeline {
+  string clock_id = 1;
+  string attached_device_id = 2;
+  int64 started_monotonic_ns = 3;
+  int64 finished_monotonic_ns = 4;
+  repeated RecordingAnchor video_anchors = 5;
+  uint32 video_interruptions = 6;
+  uint32 audio_interruptions = 7;
+}
+
 message StopRecordingResponse {
   bytes data = 1; // Legacy unary response: ≤16 MiB video, ≤3 MiB audio-only.
   string format = 2; // mp4, mkv, opus
   string sha256 = 3;
+  RecordingTimeline timeline = 4;
 }
 
 message StopRecordingStreamRequest {
@@ -313,7 +333,7 @@ message StopRecordingStreamRequest {
 message StopRecordingStreamResponse {
   oneof part {
     bytes chunk = 1;
-    StopRecordingResponse result = 2; // Format and SHA-256 only. Sent once, after the final chunk.
+    StopRecordingResponse result = 2; // Format, SHA-256 and optional timeline. Sent after the final chunk.
   }
 }
 

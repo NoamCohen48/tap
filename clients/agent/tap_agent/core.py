@@ -19,7 +19,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
-from typing import Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from tap_e2e import (  # pyright: ignore[reportMissingImports]
     App,
@@ -36,7 +36,6 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     LocationAccuracy,
     Long,
     MatchMode,
-    MicrophonePreset,
     Notification,
     Orientation,
     OutsideTouch,
@@ -48,7 +47,6 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     TapConnection,
     TapError,
     WaitTimeoutError,
-    wav_to_microphone_pcm,
 )
 
 from . import deaths as deaths_output
@@ -56,7 +54,7 @@ from . import events as device_events
 from . import render
 from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
-from .step_capture import CURRENT, instrument, sending
+from .step_capture import CURRENT, command_evidence, instrument, sending
 from .targets import (
     Target,
     UsageError,
@@ -68,6 +66,9 @@ from .targets import (
     parse_target,
 )
 from .toast_inbox import ToastInbox
+
+if TYPE_CHECKING:
+    from tap_e2e import CommandEvidence
 
 DEFAULT_SESSION = "agent"
 DEFAULT_IDLE = 15 * 60.0
@@ -165,6 +166,10 @@ class AgentError(Exception):
     def __init__(self, message: str, exit_code: int = EXIT_FAILED):
         super().__init__(message)
         self.exit_code = exit_code
+
+    @property
+    def evidence(self) -> CommandEvidence | None:
+        return command_evidence(self)
 
 
 class AppDiedStep(AgentError):
@@ -1452,6 +1457,10 @@ class Agent:
             raise AgentError(f"{source} is not a file", EXIT_USAGE)
         if preset not in MICROPHONE_PRESETS:
             raise AgentError(f"unknown preset {preset!r}; one of {', '.join(MICROPHONE_PRESETS)}", EXIT_USAGE)
+        try:
+            from tap_e2e import MicrophonePreset, wav_to_microphone_pcm
+        except ImportError as error:
+            raise AgentError("microphone injection requires a newer tap-e2e SDK") from error
         chosen = MicrophonePreset[preset.upper().replace("-", "_")]
         try:
             pcm = wav_to_microphone_pcm(source)

@@ -203,6 +203,35 @@ spawned threads using `contextvars.copy_context()`.
 A nested capture scope takes precedence for its commands. Leave the runner
 visual export off when using a custom sink for the whole run.
 
+## Correlate commands, recordings and logs
+
+The checkpoint callback's `evidence` carries the attachment ID, driver
+generation, request ID, and the command's start and end on the daemon's
+monotonic clock. It is also available on command errors and in connection call
+history. The original checkpoint start and finish fields still use the client
+process's clock.
+
+For a recording written to disk, use `device.stop_recording_with_info(path)`
+in Python or `device.stopRecordingWithInfo(path)` in Kotlin. For in-memory
+recordings, read `recording.info`. With the host scrcpy server configured, this
+returns a timeline and checksum along with the media format. Match the
+`clock_id` and attachment ID before joining evidence.
+
+1. Find driver action log entries by request ID within the same attachment.
+   Use their host timestamps or the command interval to locate nearby app log
+   lines. The interval includes queue and transport time.
+2. Bracket those host timestamps with the recording's video anchors. Each
+   anchor gives a media position in microseconds. Positions between anchors are
+   approximate. Values outside the timeline are outside the recording.
+3. Check the track interruption counts before interpreting a gap. Checkpoint
+   status distinguishes a captured frame, a checkpoint skipped before capture,
+   an unavailable frame, and a command interrupted before a
+   driver reply.
+
+The scrcpy-executable fallback does not return video clock anchors. Detach still
+discards a recording that was never finalized. The consumer decides when to
+record, where to store the media, and how to use or display it.
+
 ## Visual reports for JUnit and pytest
 
 Set `TAP_VISUAL_REPORT=on` to

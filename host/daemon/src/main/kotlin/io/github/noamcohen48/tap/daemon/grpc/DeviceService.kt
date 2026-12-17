@@ -7,8 +7,11 @@ import io.github.noamcohen48.tap.api.v1.AddMediaRequest
 import io.github.noamcohen48.tap.api.v1.AddMediaResponse
 import io.github.noamcohen48.tap.api.v1.AttachRequest
 import io.github.noamcohen48.tap.api.v1.AttachResponse
+import io.github.noamcohen48.tap.api.v1.CheckpointStatus
 import io.github.noamcohen48.tap.api.v1.Command
+import io.github.noamcohen48.tap.api.v1.CommandEvidence
 import io.github.noamcohen48.tap.api.v1.CommandResult
+import io.github.noamcohen48.tap.api.v1.InputOutcome
 import io.github.noamcohen48.tap.api.v1.DetachRequest
 import io.github.noamcohen48.tap.api.v1.DetachResponse
 import io.github.noamcohen48.tap.api.v1.DeviceCall
@@ -79,6 +82,7 @@ import io.github.noamcohen48.tap.api.v1.TextProperty
 import io.github.noamcohen48.tap.api.v1.UnquarantineRequest
 import io.github.noamcohen48.tap.api.v1.UnquarantineResponse
 import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
+import io.github.noamcohen48.tap.daemon.core.AppDeaths
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
 import io.github.noamcohen48.tap.daemon.core.DeviceEntry
 import io.github.noamcohen48.tap.daemon.core.DeviceEvidence
@@ -88,6 +92,7 @@ import io.github.noamcohen48.tap.daemon.snapshot.ScreenSnapshots
 import io.github.noamcohen48.tap.host.AdbDeviceState
 import io.github.noamcohen48.tap.host.CapabilityFacts
 import io.github.noamcohen48.tap.host.CommandTransportException
+import io.github.noamcohen48.tap.host.MediaClock
 import io.github.noamcohen48.tap.host.DeviceCapabilities
 import io.github.noamcohen48.tap.host.DeviceConditions
 import io.github.noamcohen48.tap.host.DeviceFiles
@@ -101,10 +106,12 @@ import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.canonicalLocales
 import io.github.noamcohen48.tap.protocol.CommandValidation
 import io.github.noamcohen48.tap.protocol.Commands
+import io.github.noamcohen48.tap.protocol.ErrorDetail
 import io.github.noamcohen48.tap.protocol.OperationRequirements
 import io.github.noamcohen48.tap.protocol.Requests
 import io.github.noamcohen48.tap.protocol.conjunction
 import io.github.noamcohen48.tap.protocol.isMutation
+import io.github.noamcohen48.tap.protocol.mayHaveMutated
 import io.github.noamcohen48.tap.protocol.selectors
 import io.grpc.Context
 import io.github.noamcohen48.tap.api.v1.DeviceEventBatch
@@ -378,17 +385,44 @@ class DeviceService(
                 if (command.hasTimeoutMs()) positive(command.timeoutMs, "command.timeout_ms") else attachedDevice.defaultTimeoutMs
             // Before it is typed: an app that logs what it was given must not leak it through the log.
             command.sensitiveText()?.let { attachedDevice.eventRedactor.literal(it) }
+            val evidence = CommandEvidence.newBuilder()
+                .setClockId(MediaClock.id)
+                .setAttachedDeviceId(attachedDevice.id)
+                .setSessionGeneration(attachedDevice.deviceSession.generation)
+                .setInputOutcome(if (command.isMutation) InputOutcome.INPUT_OUTCOME_UNKNOWN else InputOutcome.INPUT_OUTCOME_NOT_APPLICABLE)
+                .setCheckpointStatus(
+                    if (command.visualCheckpoint) CheckpointStatus.CHECKPOINT_STATUS_INTERRUPTED
+                    else CheckpointStatus.CHECKPOINT_STATUS_NOT_REQUESTED,
+                )
+            val keepEvent = command.opCase !in UNLOGGED_OPS
             val result =
-                if (command.opCase in UNLOGGED_OPS) {
-                    resultOf(attachedDevice.deviceSession.client.submit(Requests.of(command), timeoutMs))
-                } else {
-                    attachedDevice.recorded({ setCommand(command.forLog()) }, { it.takeIf { it.hasError() }?.error }) {
+                attachedDevice.recorded(
+                    { setCommand(command.forLog()) },
+                    { it.takeIf { it.hasError() }?.error },
+                    evidence = evidence,
+                    keepEvent = keepEvent,
+                ) {
+                    if (keepEvent) {
                         if (command.opCase in NOTIFICATION_OPS) attachedDevice.deviceSession.conditions.allowNotificationListener()
                         attachedDevice.appDeaths.watchNamed(command.packagesNamed())
-                        watchingDeaths(attachedDevice, command, timeoutMs)
+                    }
+                    val sentAt = System.currentTimeMillis()
+                    val pending =
+                        try {
+                            attachedDevice.deviceSession.client.submit(Requests.of(command), timeoutMs)
+                        } catch (loss: CommandTransportException) {
+                            return@recorded transportResult(loss, command, evidence)
+                        }
+                    evidence.requestId = pending.requestId
+                    if (keepEvent) {
+                        // Driver log lines identify the command by its request ID.
+                        STEP.get()?.let { step -> attachedDevice.logs?.commandStep(pending.requestId, step, sentAt) }
+                        watchingDeaths(attachedDevice.appDeaths, pending, command, evidence)
+                    } else {
+                        resultOf(pending, command, evidence)
                     }
                 }
-            ExecuteResponse.newBuilder().setResult(result).build()
+            ExecuteResponse.newBuilder().setResult(result.toBuilder().setEvidence(evidence)).build()
         }
 
     /**
@@ -397,25 +431,21 @@ class DeviceService(
      * every [CANCEL_RETRY_MS] until the driver answers) and the `CANCELLED` becomes the death.
      */
     private suspend fun watchingDeaths(
-        attachedDevice: AttachedDevice,
+        deaths: AppDeaths,
+        pending: DriverClient.PendingCommand,
         command: Command,
-        timeoutMs: Long,
+        evidence: CommandEvidence.Builder,
     ): CommandResult {
-        val deaths = attachedDevice.appDeaths
-        val sentAt = System.currentTimeMillis()
-        val pending = attachedDevice.deviceSession.client.submit(Requests.of(command), timeoutMs)
-        // The driver logs the command itself; its lines get the step by the request id.
-        STEP.get()?.let { step -> attachedDevice.logs?.commandStep(pending.requestId, step, sentAt) }
         if (command.isMutation) {
             val result =
                 try {
-                    resultOf(pending)
+                    resultOf(pending, command, evidence)
                 } finally {
                     deaths.inputSent()
                 }
             return deaths.explain(result)
         }
-        if (command.opCase !in WAIT_OPS || !deaths.watching) return deaths.explain(resultOf(pending))
+        if (command.opCase !in WAIT_OPS || !deaths.watching) return deaths.explain(resultOf(pending, command, evidence))
         val from = deaths.lastSequence
         val endedFor =
             java.util.concurrent.atomic
@@ -431,7 +461,7 @@ class DeviceService(
                         }
                     }
                 try {
-                    resultOf(pending)
+                    resultOf(pending, command, evidence)
                 } finally {
                     watcher.cancel()
                 }
@@ -446,22 +476,51 @@ class DeviceService(
      * `TRANSPORT_LOST` through the normal result path. Caller cancellation propagates as
      * cancellation: it is never mapped to a transport-loss result.
      */
-    private suspend fun resultOf(pending: DriverClient.PendingCommand): CommandResult =
+    private suspend fun resultOf(
+        pending: DriverClient.PendingCommand,
+        command: Command,
+        evidence: CommandEvidence.Builder,
+    ): CommandResult =
         try {
-            pending.await().result
+            pending.await().result.also { result ->
+                evidence.inputOutcome = inputOutcome(command, result)
+                if (command.visualCheckpoint) {
+                    val checkpoint = result.visualCheckpoint
+                    evidence.checkpointStatus =
+                        when {
+                            !checkpoint.jpeg.isEmpty && checkpoint.screenWidth > 0 && checkpoint.screenHeight > 0 ->
+                                CheckpointStatus.CHECKPOINT_STATUS_CAPTURED
+                            checkpoint.status == CheckpointStatus.CHECKPOINT_STATUS_SKIPPED ->
+                                CheckpointStatus.CHECKPOINT_STATUS_SKIPPED
+                            else -> CheckpointStatus.CHECKPOINT_STATUS_UNAVAILABLE
+                        }
+                }
+            }
         } catch (loss: CommandTransportException) {
-            CommandResult
-                .newBuilder()
-                .setRequestId(loss.requestId)
-                .setSessionGeneration(loss.sessionGeneration)
-                .setError(
-                    CommandError
-                        .newBuilder()
-                        .setCode(loss.code)
-                        .setDetail(loss.transmissionState.name)
-                        .apply { loss.message?.let { message = it } },
-                ).build()
+            transportResult(loss, command, evidence)
         }
+
+    private fun transportResult(
+        loss: CommandTransportException,
+        command: Command,
+        evidence: CommandEvidence.Builder,
+    ): CommandResult {
+        if (loss.requestId > 0) evidence.requestId = loss.requestId
+        if (command.isMutation && !loss.code.mayHaveMutated) {
+            evidence.inputOutcome = InputOutcome.INPUT_OUTCOME_NOT_SENT
+        }
+        return CommandResult
+            .newBuilder()
+            .setRequestId(loss.requestId)
+            .setSessionGeneration(loss.sessionGeneration)
+            .setError(
+                CommandError
+                    .newBuilder()
+                    .setCode(loss.code)
+                    .setDetail(loss.transmissionState.name)
+                    .apply { loss.message?.let { message = it } },
+            ).build()
+    }
 
     override suspend fun screenshot(request: ScreenshotRequest): ScreenshotResponse =
         reply {
@@ -529,20 +588,22 @@ class DeviceService(
 
     override suspend fun stopRecording(request: StopRecordingRequest): StopRecordingResponse =
         reply {
-            val media = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false).recording.stop()
+            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
+            val (media, timeline) = attached.recording.stop()
             val hash = MessageDigest.getInstance("SHA-256").digest(media.bytes).joinToString("") { "%02x".format(it) }
             StopRecordingResponse
                 .newBuilder()
                 .setData(ByteString.copyFrom(media.bytes))
                 .setFormat(media.format)
                 .setSha256(hash)
+                .apply { timeline?.let { setTimeline(it.toBuilder().setAttachedDeviceId(attached.id)) } }
                 .build()
         }
 
     override fun stopRecordingStream(request: StopRecordingStreamRequest): Flow<StopRecordingStreamResponse> =
         flow {
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-            attached.recording.finish { file, format ->
+            attached.recording.finishWithTimeline { file, format, timeline ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(PULL_CHUNK_BYTES)
                 Files.newInputStream(file).use { input ->
@@ -555,6 +616,7 @@ class DeviceService(
                 }
                 val result = StopRecordingResponse.newBuilder()
                     .setFormat(format)
+                    .apply { timeline?.let { setTimeline(it.toBuilder().setAttachedDeviceId(attached.id)) } }
                     .setSha256(digest.digest().joinToString("") { "%02x".format(it) })
                 emit(StopRecordingStreamResponse.newBuilder().setResult(result).build())
             }
@@ -1132,3 +1194,21 @@ class DeviceService(
 
 /** Most events one WatchDeviceEvents response carries. */
 const val EVENT_STREAM_BATCH = 128
+
+/** Classify the original driver result before app-death attribution can replace its code. */
+internal fun inputOutcome(command: Command, result: CommandResult): InputOutcome =
+    when {
+        !command.isMutation -> InputOutcome.INPUT_OUTCOME_NOT_APPLICABLE
+        result.hasMutationStarted() && !result.mutationStarted -> InputOutcome.INPUT_OUTCOME_NOT_SENT
+        result.mutationStarted && !result.hasError() &&
+            result.outcomeCase != CommandResult.OutcomeCase.OUTCOME_NOT_SET -> InputOutcome.INPUT_OUTCOME_COMPLETED
+        result.mutationStarted -> InputOutcome.INPUT_OUTCOME_UNKNOWN
+        result.hasError() && !result.error.code.mayHaveMutated -> InputOutcome.INPUT_OUTCOME_NOT_SENT
+        result.hasError() && result.error.code == io.github.noamcohen48.tap.api.v1.ErrorCode.ERR_ACTION_REJECTED &&
+            result.error.detail in ACTION_REJECTIONS_BEFORE_INPUT ->
+            InputOutcome.INPUT_OUTCOME_NOT_SENT
+        else -> InputOutcome.INPUT_OUTCOME_UNKNOWN
+    }
+
+private val ACTION_REJECTIONS_BEFORE_INPUT =
+    setOf(ErrorDetail.KEYGUARD_SECURE, ErrorDetail.ACTION_NOT_OFFERED, ErrorDetail.OUT_OF_RANGE, ErrorDetail.NOT_CLEARABLE)

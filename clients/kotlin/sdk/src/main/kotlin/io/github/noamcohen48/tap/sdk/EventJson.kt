@@ -124,6 +124,17 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Command): JsonObj
     if (value.hasWaitStable()) put("wait_stable", eventJson(value.getWaitStable()))
 }
 
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.CommandEvidence): JsonObject = buildJsonObject {
+    if (!value.getClockId().isEmpty()) put("clock_id", JsonPrimitive(value.getClockId()))
+    if (!value.getAttachedDeviceId().isEmpty()) put("attached_device_id", JsonPrimitive(value.getAttachedDeviceId()))
+    if (value.getSessionGeneration() != 0L) put("session_generation", JsonPrimitive(value.getSessionGeneration().toString()))
+    if (value.hasRequestId()) put("request_id", JsonPrimitive(value.getRequestId().toString()))
+    if (value.getStartedMonotonicNs() != 0L) put("started_monotonic_ns", JsonPrimitive(value.getStartedMonotonicNs().toString()))
+    if (value.getFinishedMonotonicNs() != 0L) put("finished_monotonic_ns", JsonPrimitive(value.getFinishedMonotonicNs().toString()))
+    if (value.getInputOutcomeValue() != 0) put("input_outcome", if (value.getInputOutcome().name == "UNRECOGNIZED") JsonPrimitive(value.getInputOutcomeValue()) else JsonPrimitive(value.getInputOutcome().name))
+    if (value.getCheckpointStatusValue() != 0) put("checkpoint_status", if (value.getCheckpointStatus().name == "UNRECOGNIZED") JsonPrimitive(value.getCheckpointStatusValue()) else JsonPrimitive(value.getCheckpointStatus().name))
+}
+
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Count): JsonObject = buildJsonObject {
     if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
 }
@@ -269,6 +280,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.LoggedEvent): Jso
     if (value.hasStep()) put("step", JsonPrimitive(value.getStep()))
     if (value.getIndeterminate()) put("indeterminate", JsonPrimitive(value.getIndeterminate()))
     if (!value.getAttachedDeviceId().isEmpty()) put("attached_device_id", JsonPrimitive(value.getAttachedDeviceId()))
+    if (value.hasEvidence()) put("evidence", eventJson(value.getEvidence()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.LongTap): JsonObject = buildJsonObject {
