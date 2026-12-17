@@ -45,6 +45,7 @@ from .errors import (
     AppLifecycleError,
     CommandError,
     DeviceBusyError,
+    DeviceOperationInProgressError,
     DeviceQuarantinedError,
     ServerError,
     SettingsRestorationError,
@@ -52,6 +53,8 @@ from .errors import (
     WaitTimeoutError,
     WifiError,
 )
+from ._async_client import AsyncTapClient, AsyncTapConnection
+from ._async_device import AsyncApp, AsyncDevice, AsyncDeviceEvents, AsyncElement, AsyncElementWait, AsyncEventStream, AsyncScreen
 from .events import (
     ContentChange,
     ContentChangedEvent,
@@ -191,6 +194,16 @@ from .selectors import (
 from .steps import current_step, step
 
 __all__ = [
+    "AsyncApp",
+    "AsyncDevice",
+    "AsyncDeviceEvents",
+    "AsyncElement",
+    "AsyncElementWait",
+    "AsyncEventStream",
+    "AsyncScreen",
+    "AsyncTapClient",
+    "AsyncTapConnection",
+    "DeviceOperationInProgressError",
     "Capability",
     "CapabilityReason",
     "CapabilityRequirement",

@@ -90,7 +90,7 @@ class InfoRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class InfoResponse(_message.Message):
-    __slots__ = ("daemon_version", "host_build_id", "protocol_version", "adb_executable", "state_dir", "driver_available", "pid", "defaults", "api_compatibility", "startup_options", "startup_option_sources", "administrative_disconnect_supported")
+    __slots__ = ("daemon_version", "host_build_id", "protocol_version", "adb_executable", "state_dir", "driver_available", "pid", "defaults", "api_compatibility", "startup_options", "startup_option_sources", "administrative_disconnect_supported", "attach_cancellation_safe")
     class StartupOptionsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -117,6 +117,7 @@ class InfoResponse(_message.Message):
     STARTUP_OPTIONS_FIELD_NUMBER: _ClassVar[int]
     STARTUP_OPTION_SOURCES_FIELD_NUMBER: _ClassVar[int]
     ADMINISTRATIVE_DISCONNECT_SUPPORTED_FIELD_NUMBER: _ClassVar[int]
+    ATTACH_CANCELLATION_SAFE_FIELD_NUMBER: _ClassVar[int]
     daemon_version: str
     host_build_id: str
     protocol_version: str
@@ -129,7 +130,8 @@ class InfoResponse(_message.Message):
     startup_options: _containers.ScalarMap[str, str]
     startup_option_sources: _containers.ScalarMap[str, str]
     administrative_disconnect_supported: bool
-    def __init__(self, daemon_version: _Optional[str] = ..., host_build_id: _Optional[str] = ..., protocol_version: _Optional[str] = ..., adb_executable: _Optional[str] = ..., state_dir: _Optional[str] = ..., driver_available: _Optional[bool] = ..., pid: _Optional[int] = ..., defaults: _Optional[_Union[Defaults, _Mapping]] = ..., api_compatibility: _Optional[int] = ..., startup_options: _Optional[_Mapping[str, str]] = ..., startup_option_sources: _Optional[_Mapping[str, str]] = ..., administrative_disconnect_supported: _Optional[bool] = ...) -> None: ...
+    attach_cancellation_safe: bool
+    def __init__(self, daemon_version: _Optional[str] = ..., host_build_id: _Optional[str] = ..., protocol_version: _Optional[str] = ..., adb_executable: _Optional[str] = ..., state_dir: _Optional[str] = ..., driver_available: _Optional[bool] = ..., pid: _Optional[int] = ..., defaults: _Optional[_Union[Defaults, _Mapping]] = ..., api_compatibility: _Optional[int] = ..., startup_options: _Optional[_Mapping[str, str]] = ..., startup_option_sources: _Optional[_Mapping[str, str]] = ..., administrative_disconnect_supported: _Optional[bool] = ..., attach_cancellation_safe: _Optional[bool] = ...) -> None: ...
 
 class Defaults(_message.Message):
     __slots__ = ("action_timeout_ms", "wait_timeout_ms", "lifecycle_timeout_ms", "idle_stable_ms", "acquire_timeout_ms")

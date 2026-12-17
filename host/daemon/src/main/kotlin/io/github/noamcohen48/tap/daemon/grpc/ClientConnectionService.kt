@@ -140,6 +140,7 @@ class ClientConnectionService(
                 .putAllStartupOptions(daemon.config.startupOptions)
                 .putAllStartupOptionSources(daemon.config.startupOptionSources)
                 .setAdministrativeDisconnectSupported(true)
+                .setAttachCancellationSafe(true)
                 .setDefaults(Defaults.message)
                 .build()
         }

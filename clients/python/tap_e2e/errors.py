@@ -276,6 +276,16 @@ class DeviceBusyError(TapError):
     was zero or ran out. The device is fine; try later or pick another serial."""
 
 
+class DeviceOperationInProgressError(TapError):
+    """An async device already has a command in flight. The new command was not sent."""
+
+    def __init__(self, serial: str, active_operation: str, operation: str):
+        self.serial = serial
+        self.active_operation = active_operation
+        self.operation = operation
+        super().__init__(f"{serial} is running {active_operation}; await it before starting {operation}")
+
+
 class DeviceQuarantinedError(TapError):
     """The device's session journal keeps it out of service (a mutation whose outcome could not
     be proven, a corrupt journal, an uncertain ADB cleanup). It stays unusable until an explicit

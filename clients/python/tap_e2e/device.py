@@ -101,6 +101,27 @@ def _or(value: float | None, default: float) -> float:
     return default if value is None else value
 
 
+def _attach_request(
+    connection_id: str, serial: str, timeouts: Timeouts, *, skip_driver_install: bool,
+    wait_for_device: float, inspect_quarantined: bool, capture_logs: bool, driver_start: Literal["auto", "cold"],
+) -> pb.AttachRequest:
+    if driver_start not in ("auto", "cold"):
+        raise ValueError("driver_start must be 'auto' or 'cold'")
+    request = pb.AttachRequest(
+        client_connection_id=connection_id, serial=serial, default_timeout_ms=int(timeouts.action * 1000),
+        driver_start=pb.DRIVER_START_COLD if driver_start == "cold" else pb.DRIVER_START_AUTO,
+    )
+    if wait_for_device > 0:
+        request.lease_timeout_ms = int(wait_for_device * 1000)
+    if skip_driver_install:
+        request.skip_driver_install = True
+    if inspect_quarantined:
+        request.inspect_quarantined = True
+    if not capture_logs:
+        request.capture_logs = False
+    return request
+
+
 def _wifi_timeout_ms(seconds: float) -> int:
     if not 0.001 <= seconds <= 120:
         raise ValueError("Wi-Fi timeout must be between 0.001 and 120 seconds")
@@ -168,23 +189,12 @@ class Device:
         it, attachment raises ``DeviceBusyError`` — at once, or after ``wait_for_device`` seconds.
         The driver is always the daemon's (bundled, or ``tap serve --driver-apk X
         --driver-test-apk Y``); ``skip_driver_install`` only skips reinstalling it."""
-        if driver_start not in ("auto", "cold"):
-            raise ValueError("driver_start must be 'auto' or 'cold'")
         timeouts = timeouts or Timeouts()
-        request = pb.AttachRequest(
-            client_connection_id=owner_connection.id,
-            serial=serial,
-            default_timeout_ms=int(timeouts.action * 1000),
-            driver_start=pb.DRIVER_START_COLD if driver_start == "cold" else pb.DRIVER_START_AUTO,
+        request = _attach_request(
+            owner_connection.id, serial, timeouts, skip_driver_install=skip_driver_install,
+            wait_for_device=wait_for_device, inspect_quarantined=inspect_quarantined,
+            capture_logs=capture_logs, driver_start=driver_start,
         )
-        if wait_for_device > 0:  # absent = fail at once when another session holds it
-            request.lease_timeout_ms = int(wait_for_device * 1000)
-        if skip_driver_install:
-            request.skip_driver_install = True
-        if inspect_quarantined:
-            request.inspect_quarantined = True
-        if not capture_logs:  # absent = the server captures the device log
-            request.capture_logs = False
         with mapped_errors(serial):
             response = owner_connection.client.device_stub.Attach(
                 request, timeout=180 + wait_for_device
