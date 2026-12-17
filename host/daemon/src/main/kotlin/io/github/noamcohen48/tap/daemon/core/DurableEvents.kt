@@ -27,6 +27,12 @@ internal fun durableEvent(
             .setClockId(event.clockId)
             .setAttachedDeviceId(event.attachedDeviceId)
     if (event.hasStep()) safe.step = event.step
+    if (event.hasEvidence()) {
+        safe.evidence = safe.evidence.toBuilder()
+            .setClockId(event.evidence.clockId)
+            .setAttachedDeviceId(event.evidence.attachedDeviceId)
+            .build()
+    }
     if (event.hasCommand() && (
             (event.command.hasSetText() && event.command.setText.sensitive) ||
                 (event.command.hasTypeText() && event.command.typeText.sensitive)

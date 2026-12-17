@@ -19,6 +19,7 @@ from tap_e2e import (
     CommandError,
     DeviceBusyError,
     DeviceQuarantinedError,
+    ErrorCode,
     FailureReason,
     ServerError,
     TapError,
@@ -30,6 +31,8 @@ from .output import json_value
 from .records import RecordError, RecordStore
 
 if TYPE_CHECKING:
+    from tap_e2e import CommandEvidence
+
     from .core import Agent
 
 # Explicit policies make mixed read/write commands reviewable. A coverage test classifies every
@@ -168,6 +171,11 @@ def error_code(error: BaseException) -> str:
     return type(cause or error).__name__
 
 
+def command_evidence(error: BaseException) -> CommandEvidence | None:
+    cause = _tap_error(error)
+    return getattr(cause, "evidence", None) if isinstance(cause, (CommandError, WaitTimeoutError)) else None
+
+
 def _sent_nothing(error: BaseException) -> bool:
     """Whether a typed error code proves the one command sent changed nothing. Reads only codes
     and reasons, never exception text or command output."""
@@ -175,6 +183,13 @@ def _sent_nothing(error: BaseException) -> bool:
     if isinstance(cause, (WaitTimeoutError, DeviceBusyError, DeviceQuarantinedError)):
         return True
     if isinstance(cause, CommandError):
+        # The recorded step describes device state, which a watched app death can change
+        # independently of whether the command dispatched any input.
+        if cause.code in (ErrorCode.AUT_CRASHED, ErrorCode.AUT_ANR):
+            return False
+        evidence = getattr(cause, "evidence", None)
+        if evidence is not None:
+            return evidence.input_outcome == "not_sent"
         return getattr(cause.code, "name", None) in _NO_INPUT_CODES
     if isinstance(cause, ServerError):
         return cause.reason in _NO_INPUT_REASONS

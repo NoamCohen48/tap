@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
+import io.github.noamcohen48.tap.api.v1.CheckpointStatus
 import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
@@ -10,12 +11,16 @@ import io.github.noamcohen48.tap.api.v1.Error as CommandError
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.EventsRequest
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
+import io.github.noamcohen48.tap.api.v1.InputOutcome
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.TypeText
+import io.github.noamcohen48.tap.api.v1.VisualCheckpoint
 import io.github.noamcohen48.tap.daemon.core.DaemonConfig
 import io.github.noamcohen48.tap.daemon.core.DaemonDeviceSession
 import io.github.noamcohen48.tap.daemon.core.DeviceSessionOpener
 import io.github.noamcohen48.tap.daemon.core.EventLog
+import io.github.noamcohen48.tap.daemon.core.LogRedactor
+import io.github.noamcohen48.tap.daemon.core.durableEvent
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AppLifecycle
@@ -122,10 +127,15 @@ class EventLogServiceTest {
                         connections.events(EventsRequest.newBuilder().setClientConnectionId(connection.id).setAfterSeq(after).build())
 
                     val tap = Commands.tap(Selectors.text("OK"))
-                    execute(tap, CommandResult.newBuilder().setDone(Done.getDefaultInstance()))
+                    val tapped = execute(tap, CommandResult.newBuilder().setDone(Done.getDefaultInstance()).setMutationStarted(true))
                     execute(Commands.deviceInfo(), CommandResult.newBuilder().setDeviceInfo(DeviceInfo.getDefaultInstance()))
                     val missing = Commands.tap(Selectors.text("Nope"))
-                    execute(missing, CommandResult.newBuilder().setError(CommandError.newBuilder().setCode(ErrorCode.ERR_NOT_FOUND)))
+                    val rejected = execute(
+                        missing.toBuilder().setVisualCheckpoint(true).build(),
+                        CommandResult.newBuilder()
+                            .setError(CommandError.newBuilder().setCode(ErrorCode.ERR_NOT_FOUND))
+                            .setVisualCheckpoint(VisualCheckpoint.newBuilder().setStatus(CheckpointStatus.CHECKPOINT_STATUS_SKIPPED)),
+                    )
 
                     val all = events()
                     assertEquals(0, all.dropped)
@@ -142,6 +152,15 @@ class EventLogServiceTest {
                         assertEquals((event.finishedMonotonicNs - event.startedMonotonicNs) / 1_000_000L, event.durationMs)
                     }
                     assertFalse(first.hasError() || first.hasFailure())
+                    assertEquals(tapped.evidence, first.evidence)
+                    assertEquals(rejected.evidence, second.evidence)
+                    assertEquals(InputOutcome.INPUT_OUTCOME_COMPLETED, first.evidence.inputOutcome)
+                    assertEquals(InputOutcome.INPUT_OUTCOME_NOT_SENT, second.evidence.inputOutcome)
+                    assertEquals(CheckpointStatus.CHECKPOINT_STATUS_SKIPPED, second.evidence.checkpointStatus)
+                    assertEquals(tapped.requestId, first.evidence.requestId)
+                    assertEquals(attached.id, first.evidence.attachedDeviceId)
+                    assertEquals(first.startedMonotonicNs, first.evidence.startedMonotonicNs)
+                    assertEquals(first.finishedMonotonicNs, first.evidence.finishedMonotonicNs)
                     assertEquals(missing, second.command)
                     assertEquals(ErrorCode.ERR_NOT_FOUND, second.error.code)
                     assertEquals(listOf(2L), events(after = 1).eventsList.map { it.seq })
@@ -170,6 +189,38 @@ class EventLogServiceTest {
                     assertEquals("", hiddenTyped.command.typeText.text)
                     assertTrue(hiddenTyped.command.typeText.sensitive)
                     assertEquals(password, plain.command)
+
+                    // Generated identifiers still join to the raw recording even if a caller
+                    // masks identical strings in user content.
+                    val redactor = LogRedactor().apply {
+                        literal(MediaClock.id)
+                        literal(attached.id)
+                    }
+                    val toRetain = first.toBuilder()
+                        .setCommand(Commands.tap(Selectors.text(attached.id)))
+                        .build()
+                    val retained = durableEvent(toRetain, redactor)
+                    assertEquals(first.evidence, retained.evidence)
+                    assertEquals(first.clockId, retained.clockId)
+                    assertEquals(first.attachedDeviceId, retained.attachedDeviceId)
+                    assertTrue(retained.command.toString().contains(LogRedactor.REDACTED))
+
+                    // Closing before submission exercises the transport refusal rather than
+                    // a response lost while awaiting the driver.
+                    client.close()
+                    val unsent = devices.execute(
+                        ExecuteRequest.newBuilder()
+                            .setClientConnectionId(connection.id)
+                            .setAttachedDeviceId(attached.id)
+                            .setCommand(tap.toBuilder().setVisualCheckpoint(true))
+                            .build(),
+                    ).result
+                    assertEquals(ErrorCode.ERR_TRANSPORT_LOST, unsent.error.code)
+                    assertEquals("NOT_WRITTEN", unsent.error.detail)
+                    assertEquals(InputOutcome.INPUT_OUTCOME_NOT_SENT, unsent.evidence.inputOutcome)
+                    assertEquals(CheckpointStatus.CHECKPOINT_STATUS_INTERRUPTED, unsent.evidence.checkpointStatus)
+                    assertFalse(unsent.evidence.hasRequestId())
+                    assertEquals(unsent.evidence, events().eventsList.last().evidence)
                 } finally {
                     channel.shutdownNow()
                     server.shutdownNow()

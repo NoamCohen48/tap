@@ -135,6 +135,23 @@ class RangeType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     RANGE_INT: _ClassVar[RangeType]
     RANGE_FLOAT: _ClassVar[RangeType]
     RANGE_PERCENT: _ClassVar[RangeType]
+
+class InputOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    INPUT_OUTCOME_UNSPECIFIED: _ClassVar[InputOutcome]
+    INPUT_OUTCOME_NOT_SENT: _ClassVar[InputOutcome]
+    INPUT_OUTCOME_COMPLETED: _ClassVar[InputOutcome]
+    INPUT_OUTCOME_UNKNOWN: _ClassVar[InputOutcome]
+    INPUT_OUTCOME_NOT_APPLICABLE: _ClassVar[InputOutcome]
+
+class CheckpointStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CHECKPOINT_STATUS_UNSPECIFIED: _ClassVar[CheckpointStatus]
+    CHECKPOINT_STATUS_NOT_REQUESTED: _ClassVar[CheckpointStatus]
+    CHECKPOINT_STATUS_CAPTURED: _ClassVar[CheckpointStatus]
+    CHECKPOINT_STATUS_UNAVAILABLE: _ClassVar[CheckpointStatus]
+    CHECKPOINT_STATUS_INTERRUPTED: _ClassVar[CheckpointStatus]
+    CHECKPOINT_STATUS_SKIPPED: _ClassVar[CheckpointStatus]
 ERR_UNSPECIFIED: ErrorCode
 ERR_INVALID_REQUEST: ErrorCode
 ERR_INVALID_SELECTOR: ErrorCode
@@ -229,6 +246,17 @@ RANGE_TYPE_UNSPECIFIED: RangeType
 RANGE_INT: RangeType
 RANGE_FLOAT: RangeType
 RANGE_PERCENT: RangeType
+INPUT_OUTCOME_UNSPECIFIED: InputOutcome
+INPUT_OUTCOME_NOT_SENT: InputOutcome
+INPUT_OUTCOME_COMPLETED: InputOutcome
+INPUT_OUTCOME_UNKNOWN: InputOutcome
+INPUT_OUTCOME_NOT_APPLICABLE: InputOutcome
+CHECKPOINT_STATUS_UNSPECIFIED: CheckpointStatus
+CHECKPOINT_STATUS_NOT_REQUESTED: CheckpointStatus
+CHECKPOINT_STATUS_CAPTURED: CheckpointStatus
+CHECKPOINT_STATUS_UNAVAILABLE: CheckpointStatus
+CHECKPOINT_STATUS_INTERRUPTED: CheckpointStatus
+CHECKPOINT_STATUS_SKIPPED: CheckpointStatus
 
 class DeviceInfoQuery(_message.Message):
     __slots__ = ()
@@ -1013,7 +1041,7 @@ class ScrollObservation(_message.Message):
     def __init__(self, movement: _Optional[_Union[ScrollObservation.Movement, str]] = ..., edge: _Optional[_Union[ScrollObservation.Edge, str]] = ...) -> None: ...
 
 class VisualCheckpoint(_message.Message):
-    __slots__ = ("jpeg", "screen_width", "screen_height", "targets", "touch_x", "touch_y", "observed_text")
+    __slots__ = ("jpeg", "screen_width", "screen_height", "targets", "touch_x", "touch_y", "observed_text", "status")
     JPEG_FIELD_NUMBER: _ClassVar[int]
     SCREEN_WIDTH_FIELD_NUMBER: _ClassVar[int]
     SCREEN_HEIGHT_FIELD_NUMBER: _ClassVar[int]
@@ -1021,6 +1049,7 @@ class VisualCheckpoint(_message.Message):
     TOUCH_X_FIELD_NUMBER: _ClassVar[int]
     TOUCH_Y_FIELD_NUMBER: _ClassVar[int]
     OBSERVED_TEXT_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
     jpeg: bytes
     screen_width: int
     screen_height: int
@@ -1028,12 +1057,35 @@ class VisualCheckpoint(_message.Message):
     touch_x: int
     touch_y: int
     observed_text: str
-    def __init__(self, jpeg: _Optional[bytes] = ..., screen_width: _Optional[int] = ..., screen_height: _Optional[int] = ..., targets: _Optional[_Iterable[_Union[Bounds, _Mapping]]] = ..., touch_x: _Optional[int] = ..., touch_y: _Optional[int] = ..., observed_text: _Optional[str] = ...) -> None: ...
+    status: CheckpointStatus
+    def __init__(self, jpeg: _Optional[bytes] = ..., screen_width: _Optional[int] = ..., screen_height: _Optional[int] = ..., targets: _Optional[_Iterable[_Union[Bounds, _Mapping]]] = ..., touch_x: _Optional[int] = ..., touch_y: _Optional[int] = ..., observed_text: _Optional[str] = ..., status: _Optional[_Union[CheckpointStatus, str]] = ...) -> None: ...
+
+class CommandEvidence(_message.Message):
+    __slots__ = ("clock_id", "attached_device_id", "session_generation", "request_id", "started_monotonic_ns", "finished_monotonic_ns", "input_outcome", "checkpoint_status")
+    CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    SESSION_GENERATION_FIELD_NUMBER: _ClassVar[int]
+    REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
+    STARTED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    FINISHED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    INPUT_OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    CHECKPOINT_STATUS_FIELD_NUMBER: _ClassVar[int]
+    clock_id: str
+    attached_device_id: str
+    session_generation: int
+    request_id: int
+    started_monotonic_ns: int
+    finished_monotonic_ns: int
+    input_outcome: InputOutcome
+    checkpoint_status: CheckpointStatus
+    def __init__(self, clock_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., session_generation: _Optional[int] = ..., request_id: _Optional[int] = ..., started_monotonic_ns: _Optional[int] = ..., finished_monotonic_ns: _Optional[int] = ..., input_outcome: _Optional[_Union[InputOutcome, str]] = ..., checkpoint_status: _Optional[_Union[CheckpointStatus, str]] = ...) -> None: ...
 
 class CommandResult(_message.Message):
-    __slots__ = ("scroll_observation", "visual_checkpoint", "duration_ms", "request_id", "session_generation", "done", "bool", "count", "text", "snapshot", "device_info", "error", "permission_prompt", "toast", "notification", "notifications", "outside_touch", "snapshots", "toast_history")
+    __slots__ = ("scroll_observation", "visual_checkpoint", "evidence", "mutation_started", "duration_ms", "request_id", "session_generation", "done", "bool", "count", "text", "snapshot", "device_info", "error", "permission_prompt", "toast", "notification", "notifications", "outside_touch", "snapshots", "toast_history")
     SCROLL_OBSERVATION_FIELD_NUMBER: _ClassVar[int]
     VISUAL_CHECKPOINT_FIELD_NUMBER: _ClassVar[int]
+    EVIDENCE_FIELD_NUMBER: _ClassVar[int]
+    MUTATION_STARTED_FIELD_NUMBER: _ClassVar[int]
     DURATION_MS_FIELD_NUMBER: _ClassVar[int]
     REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
     SESSION_GENERATION_FIELD_NUMBER: _ClassVar[int]
@@ -1053,6 +1105,8 @@ class CommandResult(_message.Message):
     TOAST_HISTORY_FIELD_NUMBER: _ClassVar[int]
     scroll_observation: ScrollObservation
     visual_checkpoint: VisualCheckpoint
+    evidence: CommandEvidence
+    mutation_started: bool
     duration_ms: int
     request_id: int
     session_generation: int
@@ -1070,4 +1124,4 @@ class CommandResult(_message.Message):
     outside_touch: OutsideTouch
     snapshots: ElementSnapshotList
     toast_history: ToastHistory
-    def __init__(self, scroll_observation: _Optional[_Union[ScrollObservation, _Mapping]] = ..., visual_checkpoint: _Optional[_Union[VisualCheckpoint, _Mapping]] = ..., duration_ms: _Optional[int] = ..., request_id: _Optional[int] = ..., session_generation: _Optional[int] = ..., done: _Optional[_Union[Done, _Mapping]] = ..., bool: _Optional[bool] = ..., count: _Optional[int] = ..., text: _Optional[str] = ..., snapshot: _Optional[_Union[ElementSnapshot, _Mapping]] = ..., device_info: _Optional[_Union[DeviceInfo, _Mapping]] = ..., error: _Optional[_Union[Error, _Mapping]] = ..., permission_prompt: _Optional[_Union[PermissionPrompt, _Mapping]] = ..., toast: _Optional[_Union[Toast, _Mapping]] = ..., notification: _Optional[_Union[DeviceNotification, _Mapping]] = ..., notifications: _Optional[_Union[NotificationList, _Mapping]] = ..., outside_touch: _Optional[_Union[OutsideTouch, _Mapping]] = ..., snapshots: _Optional[_Union[ElementSnapshotList, _Mapping]] = ..., toast_history: _Optional[_Union[ToastHistory, _Mapping]] = ...) -> None: ...
+    def __init__(self, scroll_observation: _Optional[_Union[ScrollObservation, _Mapping]] = ..., visual_checkpoint: _Optional[_Union[VisualCheckpoint, _Mapping]] = ..., evidence: _Optional[_Union[CommandEvidence, _Mapping]] = ..., mutation_started: _Optional[bool] = ..., duration_ms: _Optional[int] = ..., request_id: _Optional[int] = ..., session_generation: _Optional[int] = ..., done: _Optional[_Union[Done, _Mapping]] = ..., bool: _Optional[bool] = ..., count: _Optional[int] = ..., text: _Optional[str] = ..., snapshot: _Optional[_Union[ElementSnapshot, _Mapping]] = ..., device_info: _Optional[_Union[DeviceInfo, _Mapping]] = ..., error: _Optional[_Union[Error, _Mapping]] = ..., permission_prompt: _Optional[_Union[PermissionPrompt, _Mapping]] = ..., toast: _Optional[_Union[Toast, _Mapping]] = ..., notification: _Optional[_Union[DeviceNotification, _Mapping]] = ..., notifications: _Optional[_Union[NotificationList, _Mapping]] = ..., outside_touch: _Optional[_Union[OutsideTouch, _Mapping]] = ..., snapshots: _Optional[_Union[ElementSnapshotList, _Mapping]] = ..., toast_history: _Optional[_Union[ToastHistory, _Mapping]] = ...) -> None: ...

@@ -35,6 +35,35 @@ suspend fun <T> captureVisualCheckpoints(
     return withContext(VisualCheckpoints(index::incrementAndGet, onCheckpoint), block)
 }
 
+/** What Tap knows about dispatch. Completion says nothing about the app's reaction. */
+enum class InputOutcome { NOT_SENT, COMPLETED, UNKNOWN, NOT_APPLICABLE }
+
+enum class CheckpointStatus { NOT_REQUESTED, CAPTURED, UNAVAILABLE, INTERRUPTED, SKIPPED }
+
+/** A daemon-clock interval and request identity shared with the command event and logs. */
+data class CommandEvidence(
+    val clockId: String,
+    val attachedDeviceId: String,
+    val generation: Long,
+    val requestId: Long?,
+    val startedMonotonicNs: Long,
+    val finishedMonotonicNs: Long,
+    val inputOutcome: InputOutcome,
+    val checkpointStatus: CheckpointStatus?,
+)
+
+internal fun CommandResult.evidenceOrNull(): CommandEvidence? {
+    if (!hasEvidence()) return null
+    val evidence = evidence
+    return CommandEvidence(
+        evidence.clockId, evidence.attachedDeviceId, evidence.sessionGeneration,
+        evidence.requestId.takeIf { evidence.hasRequestId() },
+        evidence.startedMonotonicNs, evidence.finishedMonotonicNs,
+        InputOutcome.entries.firstOrNull { "INPUT_OUTCOME_${it.name}" == evidence.inputOutcome.name } ?: InputOutcome.UNKNOWN,
+        CheckpointStatus.entries.firstOrNull { "CHECKPOINT_STATUS_${it.name}" == evidence.checkpointStatus.name },
+    )
+}
+
 /** Coordinates in default-display pixels, before scaling to the report image. */
 data class VisualTouch(val x: Int, val y: Int)
 
@@ -67,6 +96,7 @@ data class VisualStep(
     val startedMonotonicNs: Long = 0L,
     val finishedMonotonicNs: Long = 0L,
     val errorDetail: String? = null,
+    val evidence: CommandEvidence? = null,
 )
 
 internal fun CommandResult.visualStep(
@@ -102,6 +132,7 @@ internal fun CommandResult.visualStep(
         startedMonotonicNs = startedNs,
         finishedMonotonicNs = finishedNs,
         errorDetail = error.takeIf { it.hasDetail() }?.detail,
+        evidence = evidenceOrNull(),
     )
 }
 

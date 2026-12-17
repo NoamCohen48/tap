@@ -1037,6 +1037,11 @@ def test_sdk_visual_capture_delivers_command_errors_and_has_no_runner_limit(devi
         return pb.CommandResult(
             error=pb.Error(code=pb.ERR_AMBIGUOUS, detail="multiple"),
             request_id=42,
+            evidence=pb.CommandEvidence(
+                clock_id="daemon", attached_device_id="device", request_id=42,
+                started_monotonic_ns=100, finished_monotonic_ns=200,
+                input_outcome=pb.INPUT_OUTCOME_NOT_SENT, checkpoint_status=pb.CHECKPOINT_STATUS_CAPTURED,
+            ),
             visual_checkpoint=pb.VisualCheckpoint(jpeg=b"jpeg", screen_width=100, screen_height=200),
         )
 
@@ -1045,8 +1050,10 @@ def test_sdk_visual_capture_delivers_command_errors_and_has_no_runner_limit(devi
     received = []
     with capture_visual_checkpoints(received.append):
         for _ in range(41):
-            with pytest.raises(CommandError):
+            with pytest.raises(CommandError) as refused:
                 target.tap()
+            assert refused.value.input_outcome == "not_sent"
+            assert refused.value.evidence == received[-1].evidence
     with pytest.raises(CommandError):
         target.tap()
 
@@ -1060,3 +1067,6 @@ def test_sdk_visual_capture_delivers_command_errors_and_has_no_runner_limit(devi
     assert first.frame is not None
     assert first.frame.jpeg == b"jpeg"
     assert first.frame.touch is None
+    assert first.evidence is not None
+    assert first.evidence.clock_id == "daemon"
+    assert first.evidence.finished_monotonic_ns == 200

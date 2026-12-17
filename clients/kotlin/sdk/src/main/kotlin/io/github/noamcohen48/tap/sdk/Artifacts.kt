@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.sdk
 
+import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -30,11 +31,44 @@ interface Artifact {
     }
 }
 
+data class RecordingAnchor(val hostMonotonicNs: Long, val videoTimeUs: Long)
+
+/** Clock anchors for host-muxed media. Interpolation between anchors is approximate. */
+data class RecordingTimeline(
+    val clockId: String,
+    val attachedDeviceId: String,
+    val startedMonotonicNs: Long,
+    val finishedMonotonicNs: Long,
+    val videoAnchors: List<RecordingAnchor>,
+    val videoInterruptions: Int,
+    val audioInterruptions: Int,
+)
+
+data class RecordingInfo(val format: String, val sha256: String, val timeline: RecordingTimeline?)
+
+internal fun StopRecordingResponse.recordingInfo(): RecordingInfo =
+    RecordingInfo(
+        format,
+        sha256,
+        if (hasTimeline()) {
+            RecordingTimeline(
+                timeline.clockId, timeline.attachedDeviceId, timeline.startedMonotonicNs, timeline.finishedMonotonicNs,
+                timeline.videoAnchorsList.map { RecordingAnchor(it.hostMonotonicNs, it.videoTimeUs) },
+                timeline.videoInterruptions, timeline.audioInterruptions,
+            )
+        } else {
+            null
+        },
+    )
+
 /** An in-memory device recording ([Device.stopRecording]): MP4, Matroska, or Opus. */
 class Recording(
     override val bytes: ByteArray,
     override val extension: String,
+    val info: RecordingInfo?,
 ) : Artifact {
+    constructor(bytes: ByteArray, extension: String) : this(bytes, extension, null)
+
     init {
         require(extension in setOf("mp4", "mkv", "opus")) { "Unknown recording format: $extension" }
     }

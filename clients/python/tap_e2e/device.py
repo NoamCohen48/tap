@@ -41,6 +41,7 @@ from .models import (
     PermissionChoice,
     PermissionPrompt,
     Recording,
+    RecordingInfo,
     ScreenSnapshot,
     Screenshot,
     StabilitySignal,
@@ -1122,21 +1123,26 @@ class Device:
         self._ensure_usable("stop_recording")
         if to is None:
             chunks: list[bytes] = []
-            format = self._download_recording(chunks.append)
-            return Recording(b"".join(chunks), format)
+            info = self._download_recording(chunks.append)
+            return Recording(b"".join(chunks), info.format, info)
+        return self.stop_recording_with_info(to).format
+
+    def stop_recording_with_info(self, to: str | os.PathLike[str]) -> RecordingInfo:
+        """Stream verified media to a file and return its checksum and available clock anchors."""
+        self._ensure_usable("stop_recording")
         target = pathlib.Path(to).absolute()
         target.parent.mkdir(parents=True, exist_ok=True)
         stream = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
         partial = pathlib.Path(stream.name)
         try:
             with stream:
-                format = self._download_recording(stream.write)
+                info = self._download_recording(stream.write)
             os.replace(partial, target)
         finally:
             partial.unlink(missing_ok=True)
-        return format
+        return info
 
-    def _download_recording(self, write: Callable[[bytes], object]) -> str:
+    def _download_recording(self, write: Callable[[bytes], object]) -> RecordingInfo:
         request = pb.StopRecordingStreamRequest(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
@@ -1160,7 +1166,7 @@ class Device:
             raise TapError(f"recording of {self.serial} failed its checksum")
         if result.format not in ("mp4", "mkv", "opus"):
             raise TapError(f"unknown recording format: {result.format}")
-        return result.format
+        return _proto.recording_info(result)
 
     def dump_hierarchy(self, timeout: float | None = None) -> Hierarchy:
         """The diagnostic accessibility ``Hierarchy``. Never used by selectors; keep it out of

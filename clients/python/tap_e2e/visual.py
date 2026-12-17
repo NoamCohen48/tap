@@ -9,8 +9,8 @@ from itertools import count
 from threading import Lock
 
 from . import _gen as pb
-from ._proto import describe_node, describe_selector, error_code
-from .models import Bounds, ErrorCode
+from ._proto import command_evidence, describe_node, describe_selector, error_code
+from .models import Bounds, CommandEvidence, ErrorCode
 
 _OPERATIONS = frozenset(("tap", "wait_visible", "wait_state", "wait_gone"))
 
@@ -44,6 +44,7 @@ class VisualStep:
     match_count: int | None
     observed_text: str | None
     frame: VisualFrame | None
+    evidence: CommandEvidence | None = None
 
 
 @dataclass(frozen=True)
@@ -116,4 +117,5 @@ def _step(
         error.match_count if error.HasField("match_count") else None,
         visual.observed_text if visual.HasField("observed_text") else None,
         frame,
+        command_evidence(result),
     )

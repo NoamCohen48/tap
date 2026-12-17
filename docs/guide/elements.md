@@ -146,3 +146,12 @@ input says so: `STALE_DURING_COMMAND` (the target changed mid-action), `ACTION_R
 refused issued input; this does not tell you whether earlier input took effect), `INDETERMINATE` (the transport dropped after the driver
 accepted the mutation). Tap never re-sends any of them for you. [Errors](errors.md) lists every
 code.
+
+For a device command, `CommandError.input_outcome` in Python and
+`CommandException.inputOutcome` in Kotlin expose what Tap knows about dispatch.
+`not_sent` means no input went out. `completed` means Tap finished dispatching
+the mutation. `unknown` includes partial input and unconfirmed outcomes. Reads
+and waits use `not_applicable`. The agent CLI prints command evidence as JSON
+on stderr for a failed command, and MCP returns it as structured error data.
+Recorded commands carry the same metadata in call history. See
+[correlating evidence](artifacts.md#correlate-commands-recordings-and-logs).

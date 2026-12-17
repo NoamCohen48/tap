@@ -358,6 +358,10 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.CommandEvidence",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.CommandResult",
     "allDeclaredFields": true
   },
@@ -1087,6 +1091,14 @@
   },
   {
     "name": "io.github.noamcohen48.tap.api.v1.StartRecordingResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.RecordingAnchor",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.RecordingTimeline",
     "allDeclaredFields": true
   },
   {

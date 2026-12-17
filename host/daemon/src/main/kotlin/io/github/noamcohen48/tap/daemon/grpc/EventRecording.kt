@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
 import io.github.noamcohen48.tap.api.v1.Command
+import io.github.noamcohen48.tap.api.v1.CommandEvidence
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
 import io.github.noamcohen48.tap.host.MediaClock
@@ -21,6 +22,8 @@ import io.github.noamcohen48.tap.api.v1.Error as CommandError
 internal suspend fun <T> AttachedDevice.recorded(
     call: LoggedEvent.Builder.() -> Unit,
     errorOf: (T) -> CommandError? = { null },
+    evidence: CommandEvidence.Builder? = null,
+    keepEvent: Boolean = true,
     block: suspend () -> T,
 ): T {
     val started = MediaClock.nowNs()
@@ -60,7 +63,11 @@ internal suspend fun <T> AttachedDevice.recorded(
     fun finish() {
         val finished = MediaClock.nowNs()
         val durationMs = (finished - started) / 1_000_000L
-        events.appendRedacted(event.setFinishedMonotonicNs(finished).setDurationMs(durationMs), eventRedactor)
+        if (evidence != null) {
+            evidence.setStartedMonotonicNs(started).setFinishedMonotonicNs(finished)
+            event.evidence = evidence.build()
+        }
+        if (keepEvent) events.appendRedacted(event.setFinishedMonotonicNs(finished).setDurationMs(durationMs), eventRedactor)
         if (operation != null) {
             val outcome =
                 when {

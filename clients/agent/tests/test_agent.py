@@ -853,6 +853,34 @@ async def test_mcp_tools_call_the_core(fake, server, agent):
         assert not result.is_error and "tap" in result.content[0].text and "→" in result.content[0].text
 
 
+@pytest.mark.anyio
+async def test_command_evidence_reaches_cli_and_mcp(fake, server, monkeypatch, capsys):
+    fake.devices.responder = lambda command: (
+        pb.CommandResult(
+            error=pb.Error(code=pb.ERR_INDETERMINATE),
+            evidence=pb.CommandEvidence(
+                clock_id="daemon", attached_device_id="device", request_id=42,
+                input_outcome=pb.INPUT_OUTCOME_UNKNOWN,
+            ),
+        )
+        if command.HasField("tap") else None
+    )
+    async with Client(server, mode="legacy") as client:
+        assert not (await client.call_tool("attach", {"serial": "emulator-5554"})).is_error
+        failed = await client.call_tool("tap", {"target": "text=Save"})
+        assert failed.is_error
+        evidence = failed.structured_content["command_evidence"]
+        assert evidence["input_outcome"] == "unknown"
+        assert evidence["request_id"] == "42"
+
+    monkeypatch.setenv("TAP_SERVER", fake.address)
+    monkeypatch.setenv("TAP_TOKEN", TOKEN)
+    assert cli.main(["attach", "emulator-5554", "-s", "evidence"]) == 0
+    capsys.readouterr()
+    assert cli.main(["tap", "text=Save", "-s", "evidence"]) == EXIT_FAILED
+    assert json.loads(capsys.readouterr().err.splitlines()[-1])["command_evidence"] == evidence
+
+
 def test_launch_extras_are_typed_and_checked(fake, agent, capsys):
     agent.attach("emulator-5554")
     assert agent.app("launch", "com.example", ".Item", extras=["user=ada", "n:int=3", "id:long=42", "ratio:float=0.5", "on:bool=true"]) == "launched com.example"

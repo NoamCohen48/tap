@@ -52,7 +52,8 @@ class DeviceRecordingTest {
             }
         }
 
-        suspend fun send(packet: VideoPacket) = packets.send(VideoSample(packet, MediaClock.nowNs(), 0, MediaClock.id))
+        suspend fun send(packet: VideoPacket, receivedNs: Long = MediaClock.nowNs()) =
+            packets.send(VideoSample(packet, receivedNs, 0, MediaClock.id))
 
         fun fail() = packets.close(VideoException("device went away"))
     }
@@ -181,8 +182,18 @@ class DeviceRecordingTest {
             source.stream(20, 20)
             delay(200)
             val saved = temp.resolve("saved.mp4")
-            val format = recording.finish { file, format -> Files.copy(file, saved).let { format } }
+            val (format, timeline) = recording.finishWithTimeline { file, format, timeline ->
+                Files.copy(file, saved)
+                format to checkNotNull(timeline)
+            }
             assertEquals("mp4", format)
+            assertEquals(MediaClock.id, timeline.clockId)
+            assertEquals(timeline.startedMonotonicNs, timeline.videoAnchorsList.first().hostMonotonicNs)
+            assertEquals(0L, timeline.videoAnchorsList.first().videoTimeUs)
+            assertEquals(timeline.finishedMonotonicNs, timeline.videoAnchorsList.last().hostMonotonicNs)
+            assertTrue(timeline.videoAnchorsList.zipWithNext().all { (a, b) ->
+                a.hostMonotonicNs < b.hostMonotonicNs && a.videoTimeUs <= b.videoTimeUs
+            })
             assertEquals(1, settings.size) // one encoder for the watcher and the recording
             // The joining GOP (frames 15..19) plus the 20 live frames.
             assertEquals(25, samples(saved))
@@ -191,6 +202,34 @@ class DeviceRecordingTest {
             recording.close()
             hub.stop()
             hub.awaitStop(5000)
+        }
+
+    @Test fun `the first live frame keeps its receipt anchor when later frames arrive within the sampling interval`() =
+        runBlocking {
+            val source = Source()
+            val hub = SharedVideo { _, _ -> source }
+            val recording = recording(hub)
+            try {
+                val started = async { recording.start(video = true, audioSource = null, maxSeconds = 0) }
+                withTimeout(5_000) { source.started.await() }
+                source.begin()
+                delay(30)
+                val firstReceipt = MediaClock.nowNs()
+                source.send(VideoPacket.Data(byteArrayOf(0, 0, 0, 1, 0x65), 0, true, false), firstReceipt)
+                started.await()
+                source.stream(1, 1)
+                delay(120)
+                val timeline = recording.finishWithTimeline { file, _, timeline ->
+                    assertEquals(2, samples(file))
+                    checkNotNull(timeline)
+                }
+                assertTrue(firstReceipt - timeline.startedMonotonicNs in 1 until 1_000_000_000L)
+                assertEquals(0L, timeline.videoAnchorsList.single { it.hostMonotonicNs == firstReceipt }.videoTimeUs)
+            } finally {
+                recording.close()
+                hub.stop()
+                hub.awaitStop(5_000)
+            }
         }
 
     @Test fun `a muxer failure stops the capture and prevents a successful download`() =
@@ -408,7 +447,12 @@ class DeviceRecordingTest {
             second.stream(0, 5) // a new server's clock starts over
             delay(200)
             val saved = temp.resolve("audio.mp4")
-            recording.finish { file, _ -> Files.copy(file, saved) }
+            val timeline = recording.finishWithTimeline { file, _, timeline ->
+                Files.copy(file, saved)
+                checkNotNull(timeline)
+            }
+            assertEquals(1, timeline.audioInterruptions)
+            assertTrue(timeline.videoAnchorsList.isEmpty())
             assertEquals(15, samples(saved))
             assertTrue(contains(saved, "Opus") && !contains(saved, "avc1"))
             recording.close()

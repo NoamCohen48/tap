@@ -638,6 +638,50 @@ class AppDeath:
         return f"{self.package_name} crashed (pid {self.pid}): {what}"
 
 
+class InputOutcome(str, enum.Enum):
+    """What Tap knows about input dispatch."""
+
+    NOT_SENT = "not_sent"
+    COMPLETED = "completed"
+    UNKNOWN = "unknown"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class CheckpointStatus(str, enum.Enum):
+    NOT_REQUESTED = "not_requested"
+    CAPTURED = "captured"
+    UNAVAILABLE = "unavailable"
+    INTERRUPTED = "interrupted"
+    SKIPPED = "skipped"
+
+
+@dataclass(frozen=True)
+class CommandEvidence:
+    """A daemon-clock interval and request identity shared with the command event and logs."""
+
+    clock_id: str
+    attached_device_id: str
+    generation: int
+    request_id: int | None
+    started_monotonic_ns: int
+    finished_monotonic_ns: int
+    input_outcome: InputOutcome
+    checkpoint_status: CheckpointStatus | None
+
+    def to_dict(self) -> dict:
+        """JSON-ready metadata with lossless 64-bit request IDs and times."""
+        return {
+            "clock_id": self.clock_id,
+            "attached_device_id": self.attached_device_id,
+            "session_generation": str(self.generation),
+            "request_id": str(self.request_id) if self.request_id is not None else None,
+            "started_monotonic_ns": str(self.started_monotonic_ns),
+            "finished_monotonic_ns": str(self.finished_monotonic_ns),
+            "input_outcome": self.input_outcome.value,
+            "checkpoint_status": self.checkpoint_status.value if self.checkpoint_status is not None else None,
+        }
+
+
 @dataclass(frozen=True)
 class LoggedEvent:
     """One device call from a connection's event log (``TapConnection.event_log()``).
@@ -668,6 +712,7 @@ class LoggedEvent:
     finished_monotonic_ns: int | None = None
     attached_device_id: str = ""
     """The original attachment identity, not a later attachment of the same serial."""
+    evidence: dict | None = None
 
     @property
     def ok(self) -> bool:
@@ -696,7 +741,7 @@ class LoggedEvent:
             value = getattr(self, key)
             if value is not None:
                 out[key] = str(value)
-        for key in ("command", "app", "device", "error", "failure", "step"):
+        for key in ("command", "app", "device", "error", "failure", "step", "evidence"):
             value = getattr(self, key)
             if value is not None:
                 out[key] = value
@@ -817,6 +862,32 @@ class Artifact:
         return target
 
 
+@dataclass(frozen=True)
+class RecordingAnchor:
+    host_monotonic_ns: int
+    video_time_us: int
+
+
+@dataclass(frozen=True)
+class RecordingTimeline:
+    """Clock anchors for host-muxed media. Interpolation between anchors is approximate."""
+
+    clock_id: str
+    attached_device_id: str
+    started_monotonic_ns: int
+    finished_monotonic_ns: int
+    video_anchors: tuple[RecordingAnchor, ...]
+    video_interruptions: int
+    audio_interruptions: int
+
+
+@dataclass(frozen=True)
+class RecordingInfo:
+    format: str
+    sha256: str
+    timeline: RecordingTimeline | None
+
+
 class Recording(Artifact):
     """An opt-in device recording: MP4 video, Matroska video+audio, or Opus audio.
 
@@ -824,11 +895,12 @@ class Recording(Artifact):
     keeps its artifacts. A recording is never started implicitly on failure.
     """
 
-    def __init__(self, data: builtins.bytes, format: str):  # noqa: A002
+    def __init__(self, data: builtins.bytes, format: str, info: RecordingInfo | None = None):  # noqa: A002
         if format not in ("mp4", "mkv", "opus"):
             raise ValueError(f"Unknown recording format: {format}")
         self._data = data
         self.extension = format
+        self.info = info
         self.media_type = {"mp4": "video/mp4", "mkv": "video/x-matroska", "opus": "audio/ogg"}[format]
 
     @property

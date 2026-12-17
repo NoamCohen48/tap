@@ -133,6 +133,18 @@ internal fun redactCommand(value: io.github.noamcohen48.tap.api.v1.Command, reda
         if (value.hasWaitStable()) setWaitStable(redactWaitStable(value.getWaitStable(), redact))
     }.build()
 
+internal fun redactCommandEvidence(value: io.github.noamcohen48.tap.api.v1.CommandEvidence, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.CommandEvidence =
+    io.github.noamcohen48.tap.api.v1.CommandEvidence.newBuilder().apply {
+        setClockId(redactedString(value.getClockId(), redact))
+        setAttachedDeviceId(redactedString(value.getAttachedDeviceId(), redact))
+        setSessionGeneration(value.getSessionGeneration())
+        if (value.hasRequestId()) setRequestId(value.getRequestId())
+        setStartedMonotonicNs(value.getStartedMonotonicNs())
+        setFinishedMonotonicNs(value.getFinishedMonotonicNs())
+        setInputOutcomeValue(value.getInputOutcomeValue())
+        setCheckpointStatusValue(value.getCheckpointStatusValue())
+    }.build()
+
 internal fun redactCount(value: io.github.noamcohen48.tap.api.v1.Count, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Count =
     io.github.noamcohen48.tap.api.v1.Count.newBuilder().apply {
         if (value.hasSelector()) setSelector(redactSelector(value.getSelector(), redact))
@@ -291,6 +303,7 @@ internal fun redactLoggedEvent(value: io.github.noamcohen48.tap.api.v1.LoggedEve
         if (value.hasStep()) setStep(redactedString(value.getStep(), redact))
         setIndeterminate(value.getIndeterminate())
         setAttachedDeviceId(redactedString(value.getAttachedDeviceId(), redact))
+        if (value.hasEvidence()) setEvidence(redactCommandEvidence(value.getEvidence(), redact))
     }.build()
 
 internal fun redactLongTap(value: io.github.noamcohen48.tap.api.v1.LongTap, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.LongTap =

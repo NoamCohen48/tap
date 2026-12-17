@@ -1018,7 +1018,7 @@ class TapDaemonLifecycleTest {
         }
 
     @Test
-    fun `execute validates, forwards the command unchanged and returns the driver result unchanged`(): Unit =
+    fun `execute preserves the forwarded command and adds evidence to the driver result`(): Unit =
         runBlocking {
             val sessionId = "forward-session"
             val generation = 9L
@@ -1074,7 +1074,10 @@ class TapDaemonLifecycleTest {
                                 .failure(ErrorCode.ERR_NOT_FOUND, detail = "SOME_DETAIL", message = "no row")
                                 .stamped(durationMs = 17, requestId = frame.requestId, generation = generation)
                         server.respond(frame.requestId, driverResult)
-                        assertEquals(driverResult.result, withTimeout(2_000) { call.await() }.result)
+                        val returned = withTimeout(2_000) { call.await() }.result
+                        assertEquals(driverResult.result, returned.toBuilder().clearEvidence().build())
+                        assertEquals(frame.requestId, returned.evidence.requestId)
+                        assertEquals(session.id, returned.evidence.attachedDeviceId)
 
                         // Pre-flight: a malformed command is INVALID_ARGUMENT and never reaches the driver.
                         val invalid =

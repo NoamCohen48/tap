@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from . import _proto
-from .models import AppDeath, ConditionPart, ElementSnapshot, ErrorCode, FailureReason, SelectorNarrowing, WaitReason
+from .models import AppDeath, CommandEvidence, ConditionPart, ElementSnapshot, ErrorCode, FailureReason, InputOutcome, SelectorNarrowing, WaitReason
 
 if TYPE_CHECKING:
     from . import _gen as pb
@@ -76,6 +76,7 @@ class CommandError(TapError):
         duration_ms: int,
         narrowing: SelectorNarrowing | None = None,
         app_death: AppDeath | None = None,
+        evidence: CommandEvidence | None = None,
     ):
         self.code = code
         self.detail = detail
@@ -89,6 +90,8 @@ class CommandError(TapError):
         self.narrowing = narrowing
         """Why the selector found no node, read on the device after a ``NOT_FOUND``; None
         otherwise."""
+        self.evidence = evidence
+        self.input_outcome = evidence.input_outcome if evidence is not None else InputOutcome.UNKNOWN
         self.app_death = app_death
         """For ``AUT_CRASHED`` / ``AUT_ANR``: the app's death that replaced the code; None
         otherwise."""
@@ -126,6 +129,7 @@ class CommandError(TapError):
             result.duration_ms,
             _proto.selector_narrowing(error, selectors),
             _proto.app_death(error.app_death, serial) if error.HasField("app_death") else None,
+            _proto.command_evidence(result),
         )
 
 
@@ -175,7 +179,9 @@ class WaitTimeoutError(TapError):
         last_state: ElementSnapshot | None = None,
         condition_parts: tuple[ConditionPart, ...] = (),
         narrowing: SelectorNarrowing | None = None,
+        evidence: CommandEvidence | None = None,
     ):
+        self.evidence = evidence
         self.description = description
         self.serial = serial
         self.elapsed_ms = elapsed_ms
@@ -241,6 +247,7 @@ class WaitTimeoutError(TapError):
                 else ()
             ),
             narrowing=_proto.selector_narrowing(error, selectors),
+            evidence=_proto.command_evidence(result),
         )
 
 
