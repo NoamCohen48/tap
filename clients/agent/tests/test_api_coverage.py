@@ -88,6 +88,7 @@ def test_cli_and_mcp_have_the_same_practical_parameter_surface(tools):
     verbs = gen.subparsers(cli.parser())
     assert set(REGISTRY["sdk"]) == {cls.__name__ for cls in SDK}
     assert set(REGISTRY["cli_only_fields"]) <= set(verbs)
+    assert set(REGISTRY["mcp_only_fields"]) <= set(tools)
     for name, parser in verbs.items():
         tool_name = gen.MCP_NAMES.get(name, name)
         if tool_name is None:
@@ -100,7 +101,10 @@ def test_cli_and_mcp_have_the_same_practical_parameter_surface(tools):
         # The CLI takes the file as the first positional; MCP has an explicit path field.
         if name == "run":
             normalized.add("path")
-        assert normalized == set(tools[tool_name].input_schema["properties"]), name
+        mcp_fields = set(tools[tool_name].input_schema["properties"])
+        mcp_only = set(REGISTRY["mcp_only_fields"].get(tool_name, []))
+        assert mcp_only <= mcp_fields
+        assert normalized == mcp_fields - mcp_only, name
     assert set(tools["app"].input_schema["properties"]["action"]["enum"]) == set(APP_ACTIONS)
     assert set(tools["wait_for"].input_schema["properties"]["state"]["enum"]) == set(WAIT_STATES)
 

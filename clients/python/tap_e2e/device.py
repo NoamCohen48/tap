@@ -1056,29 +1056,29 @@ class Device:
         """
         self._execute_or_raise(timeout, type_text=pb.TypeText(text=value, sensitive=sensitive))
 
-    def screenshot(self, timeout: float | None = None) -> Screenshot:
+    def screenshot(
+        self, timeout: float | None = None, *, element: Selector | None = None, include_snapshot: bool = False,
+    ) -> Screenshot:
         """A PNG ``Screenshot`` of the screen, with its size. The server verifies the bytes
         against the driver's checksum and the client checks the returned sha256 again. Keep it
-        with ``Screenshot.save(path)`` or use ``Screenshot.bytes`` directly."""
+        with ``Screenshot.save(path)`` or use ``Screenshot.bytes`` directly.
+
+        Pass ``element`` to crop to a selector's visible rectangle, or ``include_snapshot`` to
+        obtain the full PNG and its paired ref snapshot. These options are mutually exclusive and
+        return ``Screenshot.geometry`` in current-orientation display pixels."""
         self._ensure_usable("screenshot")
         request = pb.ScreenshotRequest(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
             timeout_ms=int(_or(timeout, self.timeouts.lifecycle) * 1000),
+            element=element.to_proto() if element is not None else None,
+            include_snapshot=include_snapshot,
         )
         with mapped_errors(self.serial):
             response = self.client.device_stub.Screenshot(
                 request, timeout=request.timeout_ms / 1000 + RPC_DEADLINE_SLACK
             )
-        png = response.png
-        if response.sha256:
-            actual = hashlib.sha256(png).hexdigest()
-            if actual != response.sha256.lower():
-                raise TapError(
-                    f"screenshot of {self.serial} failed its checksum: sha256 {actual}, "
-                    f"server said {response.sha256}"
-                )
-        return Screenshot._png(png)
+        return _proto.screenshot(response, self.serial, request)
 
     def start_recording(
         self, *, video: bool = True, audio_source: str | None = None,

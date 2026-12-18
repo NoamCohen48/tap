@@ -374,6 +374,29 @@ watched app crashed or stopped responding ([below](#when-the-app-crashes)).
 `screenshot` and `capture` (screenshot, hierarchy, device info, driver log) save evidence
 under `.tap/agent/` and print the paths.
 
+```sh
+tap-agent screenshot --crop-on 'text=Pay' -o pay.png --json
+tap-agent screenshot --overlay-refs -o checkout.png
+```
+
+Use `--crop-on` with a selector or an `@ref`. The driver resolves one target and crops to its
+visible region. A partial crop reports clipping. A missing or ambiguous target, an empty
+visible region, or a screen geometry change during capture fails the command.
+
+Use `--overlay-refs` to draw interactive nodes' bounds and labels from the screenshot's paired
+snapshot. The command lists the marked refs and that snapshot becomes current for subsequent
+ref commands. If the driver observes the hierarchy changing across capture, the export fails.
+Choose either crop or labels per call.
+
+CLI `--json` reports the path and PNG dimensions. For a crop or overlay it also reports
+display dimensions, rotation, and the region covered by the image. Coordinates are in pixels
+in the display's current orientation, with exclusive right and bottom edges. A crop includes
+the original target bounds. An overlay includes its snapshot ID and marked rectangles.
+
+The MCP `screenshot` tool accepts `crop_on` or `overlay_refs` and returns the PNG with
+structured metadata for those modes. Set `save=false` to receive image content without
+writing a file, or use `path` to name the saved PNG.
+
 ### When the app crashes
 
 The server keeps a record of every crash and ANR while the device is attached. Each step ends

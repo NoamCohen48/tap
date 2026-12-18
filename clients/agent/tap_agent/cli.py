@@ -33,6 +33,7 @@ from .core import (
     command_timeout,
 )
 from .events import KIND_NAMES as EVENT_KINDS
+from .output import json_text
 from .script import DEFAULT_RUN_TIMEOUT, RUN_VARIABLES, run_python
 from .targets import SELECTOR_KEYS, UsageError, parse_duration
 
@@ -390,6 +391,10 @@ def parser() -> argparse.ArgumentParser:
 
     p = verb("screenshot", "save a PNG and print its path", on_device)
     p.add_argument("-o", "--out", help="file (default .tap/agent/<serial>-<time>.png)")
+    screenshot_mode = p.add_mutually_exclusive_group()
+    screenshot_mode.add_argument("--crop-on", metavar="TARGET", help="crop to one target (selector or @ref)")
+    screenshot_mode.add_argument("--overlay-refs", action="store_true", help="label interactive nodes from the paired snapshot")
+    p.add_argument("--json", dest="as_json", action="store_true", help="print the path and image geometry as JSON")
 
     p = verb("capture", "save one evidence bundle (the screen, hierarchy, device/driver logs and activity/window state now, and the device's history as text and JSON); or list, show or clean the bundles taken", on_device)
     p.add_argument("action", nargs="?", choices=("list", "show", "clean"), help="omit to take a bundle; list, show NAME|ID or clean NAME|ID manage the ones taken")
@@ -625,7 +630,8 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     if v == "settle":
         return agent.settle(device, full=args.full, timeout=args.timeout, package=args.package, stable_for=args.stable_for, signal=args.signal)
     if v == "screenshot":
-        return str(agent.screenshot(device, args.out))
+        result = agent.screenshot_export(device, args.out, crop_on=args.crop_on, overlay_refs=args.overlay_refs)
+        return json_text(result.metadata()) if args.as_json else result.text()
     if v == "capture":
         if args.action is not None and args.name is not None:
             raise UsageError(f"--name labels a new bundle; capture {args.action} takes NAME|ID")

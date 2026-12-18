@@ -308,7 +308,11 @@ not an app-state assertion. None of this uses synchronization/awaitIdle.
 
 ## Evidence
 
-`screenshot` saves a PNG and prints its path (look at it only when the text is not enough);
+`screenshot` saves a PNG and prints its path. Use `--crop-on TARGET` to isolate one selector
+or ref, or `--overlay-refs` to draw interactive refs from the paired snapshot. CLI `--json`
+adds dimensions and geometry. MCP uses `crop_on` or `overlay_refs` and can return the image
+without saving it with `save=false`.
+
 `capture` saves one evidence bundle: screenshot, hierarchy, device info, driver diagnostics and
 device logs/crashes, including **current** activity/task/window state, the screen as a
 `snapshot.txt` outline with refs, plus the device's history
