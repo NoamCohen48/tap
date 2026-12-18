@@ -188,6 +188,8 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.log: FakeConnections | None = None
         self.deny: bool = False
         self.png = b"\x89PNG fake"
+        self.screenshot_requests: list[pb.ScreenshotRequest] = []
+        self.screenshot_responder: Callable[[pb.ScreenshotRequest, grpc.ServicerContext], pb.ScreenshotResponse] | None = None
         self.device_logs = pb.DeviceLogsResponse(
             logcat="I ActivityManager: Start proc\n", activities="ACTIVITIES", windows="WINDOWS"
         )
@@ -353,6 +355,9 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
 
     def Screenshot(self, request, context):
         self._own("screenshot", request, context)
+        self.screenshot_requests.append(request)
+        if self.screenshot_responder is not None:
+            return self.screenshot_responder(request, context)
         sent = self.png + b"!" if self.corrupt_png else self.png
         return pb.ScreenshotResponse(png=sent, sha256=hashlib.sha256(self.png).hexdigest())
 

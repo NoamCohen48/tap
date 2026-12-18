@@ -28,6 +28,20 @@ print(shot.width, shot.height)
 shot.save("build/shots/login.png")
 ```
 
+In the Python SDK, pass `element` to crop to one selector's visible bounds, or
+`include_snapshot=True` to get the full image and its paired ref snapshot.
+
+```python
+from tap_e2e import text
+
+cropped = device.screenshot(element=text("Pay"))
+paired = device.screenshot(include_snapshot=True)
+print(cropped.geometry.region, paired.snapshot.snapshot_id)
+```
+
+`geometry.region` gives the display area covered by the PNG. Subtract its left and top
+from display coordinates to get image coordinates. Both use the current display orientation.
+
 `device.capture()` takes all four at once, in parallel, each within a timeout (default 30 s),
 and returns a `Capture`: the `screenshot`, `hierarchy`, `info` and `driver_log` parts,
 `artifacts` (the produced ones by name) and `failures` (why a missing part is missing). It never

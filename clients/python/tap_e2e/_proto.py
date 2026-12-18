@@ -5,6 +5,7 @@ schema needs a matching model constant; until then it maps to the model's "unkno
 from __future__ import annotations
 
 import datetime
+import hashlib
 from collections.abc import Mapping
 from typing import cast
 
@@ -50,6 +51,8 @@ from .models import (
     StandardAction,
     ScreenNode,
     ScreenSnapshot,
+    Screenshot,
+    ScreenshotGeometry,
     SelectorCandidate,
     SelectorKind,
     WindowKind,
@@ -62,6 +65,50 @@ from .models import (
     Toast,
     WaitReason,
 )
+
+
+def screenshot(response: pb.ScreenshotResponse, serial: str, request: pb.ScreenshotRequest) -> Screenshot:
+    from .errors import TapError
+
+    if response.sha256:
+        actual = hashlib.sha256(response.png).hexdigest()
+        if actual != response.sha256.lower():
+            raise TapError(f"screenshot of {serial} failed its checksum: sha256 {actual}, server said {response.sha256}")
+    if not request.HasField("element") and not request.include_snapshot:
+        return Screenshot._png(response.png)
+    if not response.HasField("geometry"):
+        raise TapError("screenshot geometry is missing; use a daemon that supports cropped and paired screenshots")
+
+    def bounds(rect: pb.Bounds) -> Bounds:
+        return Bounds(rect.left, rect.top, rect.right, rect.bottom)
+
+    frame = response.geometry
+    region = bounds(frame.region)
+    full = Bounds(0, 0, frame.display_width, frame.display_height)
+    target = bounds(frame.target_bounds) if frame.HasField("target_bounds") else None
+    snapshot = screen_snapshot(response.snapshot) if response.HasField("snapshot") else None
+    shot = Screenshot._png(
+        response.png,
+        geometry=ScreenshotGeometry(full.width, full.height, frame.rotation, region, target),
+        snapshot=snapshot,
+    )
+    if (
+        frame.rotation not in range(4)
+        or not (0 <= region.left < region.right <= full.width and 0 <= region.top < region.bottom <= full.height)
+        or (shot.width, shot.height) != (region.width, region.height)
+        or (request.HasField("element") and (
+            target is None or not (
+                target.left <= region.left < region.right <= target.right
+                and target.top <= region.top < region.bottom <= target.bottom
+            )
+        ))
+        or (request.include_snapshot and (
+            region != full or snapshot is None
+            or (snapshot.display_width, snapshot.display_height, snapshot.rotation) != (full.width, full.height, frame.rotation)
+        ))
+    ):
+        raise TapError("invalid screenshot frame: image, region and display geometry disagree")
+    return shot
 
 
 def _named(enum_type, proto_enum, number: int, prefix: str, fallback):

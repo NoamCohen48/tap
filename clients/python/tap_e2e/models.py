@@ -923,22 +923,46 @@ class ImageFormat(enum.Enum):
         return {"PNG": "png"}[self.value]
 
 
+@dataclass(frozen=True)
+class ScreenshotGeometry:
+    """Mapping from current-orientation display pixels to image pixels.
+
+    Subtract the region's left and top to get image coordinates. Right and bottom are
+    exclusive. For an element crop, target_bounds is the original accessibility rectangle.
+    """
+
+    display_width: int
+    display_height: int
+    rotation: int
+    region: Bounds
+    target_bounds: Bounds | None = None
+
+
 class Screenshot(Artifact):
     """A screen capture (``Device.screenshot()``): the encoded image in ``format`` and its size
     in pixels."""
 
-    def __init__(self, data: builtins.bytes, format: ImageFormat, width: int, height: int):  # noqa: A002
+    def __init__(
+        self, data: builtins.bytes, format: ImageFormat, width: int, height: int, *,  # noqa: A002
+        geometry: ScreenshotGeometry | None = None, snapshot: ScreenSnapshot | None = None,
+    ):
         self._data = data
         self.format = format
         self.width = width
         self.height = height
+        self.geometry = geometry
+        self.snapshot = snapshot
 
     @classmethod
-    def _png(cls, data: builtins.bytes) -> Screenshot:
+    def _png(
+        cls, data: builtins.bytes, *, geometry: ScreenshotGeometry | None = None,
+        snapshot: ScreenSnapshot | None = None,
+    ) -> Screenshot:
         """A PNG with its size read from the ``IHDR`` chunk (0 x 0 when the header is not a PNG's)."""
+        width, height = 0, 0
         if len(data) >= 24 and data[:4] == b"\x89PNG":
-            return cls(data, ImageFormat.PNG, int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
-        return cls(data, ImageFormat.PNG, 0, 0)
+            width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        return cls(data, ImageFormat.PNG, width, height, geometry=geometry, snapshot=snapshot)
 
     @property
     def bytes(self) -> builtins.bytes:

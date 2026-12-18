@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from collections import deque
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
@@ -27,12 +26,6 @@ if TYPE_CHECKING:
 
 _E = TypeVar("_E", bound=DeviceEvent)
 _DETACH_TIMEOUT = 120.0
-
-
-def _screenshot(response: pb.ScreenshotResponse, serial: str) -> Screenshot:
-    if response.sha256 and hashlib.sha256(response.png).hexdigest() != response.sha256.lower():
-        raise TapError(f"screenshot of {serial} failed its checksum")
-    return Screenshot._png(response.png)
 
 
 class AsyncDevice:
@@ -122,11 +115,17 @@ class AsyncDevice:
     async def press_back(self) -> None:
         await self._execute(None, press_key=pb.PressKey(key_code=Key.BACK))
 
-    async def screenshot(self, timeout: float | None = None) -> Screenshot:
+    async def screenshot(
+        self, timeout: float | None = None, *, element: Selector | None = None, include_snapshot: bool = False,
+    ) -> Screenshot:
+        """Capture a PNG, optionally cropped or paired with its snapshot, as in Device.screenshot."""
         seconds = _or(timeout, self.timeouts.lifecycle)
-        request = pb.ScreenshotRequest(timeout_ms=int(seconds * 1000), **self._identity())
+        request = pb.ScreenshotRequest(
+            timeout_ms=int(seconds * 1000), element=element.to_proto() if element is not None else None,
+            include_snapshot=include_snapshot, **self._identity(),
+        )
         response = await self._call("screenshot", self.client._device_stub.Screenshot, request, seconds + RPC_DEADLINE_SLACK)
-        return await asyncio.to_thread(_screenshot, response, self.serial)
+        return await asyncio.to_thread(_proto.screenshot, response, self.serial, request)
 
     def _stop(self, cause: TapError | None = None) -> None:
         self._stopped = True

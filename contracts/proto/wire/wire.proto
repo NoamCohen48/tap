@@ -14,7 +14,9 @@ syntax = "proto3";
 package tap.wire.v1;
 
 import "command.proto";
+import "device.proto";
 import "device_event.proto";
+import "selector.proto";
 
 option java_multiple_files = true;
 option java_outer_classname = "WireProto";
@@ -97,8 +99,11 @@ message RuntimeParked {
 // Liveness probe; the reply is the only observation.
 message Health {}
 
-// PNG of the whole display; the bytes arrive in blob frames before the response.
-message CaptureScreenshot {}
+// PNG blob, optionally cropped or paired with the hierarchy from the same command.
+message CaptureScreenshot {
+  tap.v1.Selector element = 1;
+  bool include_snapshot = 2;
+}
 
 // First contact with one app's sync provider for the process the host observed.
 message SyncBootstrap {
@@ -155,6 +160,8 @@ message ArtifactInfo {
   string sha256 = 4; // lowercase hex
   optional int32 width = 5;
   optional int32 height = 6;
+  tap.v1.ScreenshotGeometry geometry = 7;
+  string hierarchy_xml = 8;
 }
 
 // RESPONSE payload: exactly one per request. `result` carries duration, request id, generation

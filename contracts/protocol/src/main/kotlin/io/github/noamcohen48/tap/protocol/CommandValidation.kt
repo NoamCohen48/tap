@@ -91,7 +91,15 @@ object CommandValidation {
                 if (poll.authority.isBlank()) invalidRequest("authority must not be blank")
             }
 
-            BodyCase.HEALTH, BodyCase.SCREENSHOT -> {
+            BodyCase.SCREENSHOT -> {
+                val screenshot = request.screenshot
+                if (screenshot.hasElement()) {
+                    if (screenshot.includeSnapshot) invalidRequest("element and include_snapshot are mutually exclusive")
+                    validateSelector(screenshot.element)
+                }
+            }
+
+            BodyCase.HEALTH -> {
                 Unit
             }
 

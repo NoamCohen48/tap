@@ -50,6 +50,18 @@ class CommandValidationTest {
     }
 
     @Test
+    fun screenshotValidatesItsSelectorAndRejectsTwoModes() {
+        CommandValidation.validate(Requests.screenshot(element = button))
+        CommandValidation.validate(Requests.screenshot(includeSnapshot = true))
+        assertInvalid(ErrorCode.ERR_INVALID_REQUEST) {
+            CommandValidation.validate(Requests.screenshot(element = button, includeSnapshot = true))
+        }
+        assertInvalid(ErrorCode.ERR_INVALID_SELECTOR, ErrorDetail.EMPTY_NODE) {
+            CommandValidation.validate(Requests.screenshot(element = Selector.getDefaultInstance()))
+        }
+    }
+
+    @Test
     fun bulkReadsRejectPicksAndMissingSelectors() {
         CommandValidation.validate(Commands.snapshots(button))
         for (picked in listOf(button.pickFirst(), button.pickAt(0))) {

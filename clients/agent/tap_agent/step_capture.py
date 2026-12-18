@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 ACTIONS = frozenset({"tap", "fill", "clear", "scroll", "swipe", "fling", "pinch", "submit", "progress", "drag", "type", "panel", "rotate", "location", "push", "media", "microphone", "scroll_until"})
 WAITS = frozenset({"wait", "settle", "toast", "watch_first"})
 CONDITIONAL = frozenset({"key", "action", "keyboard", "screen", "condition", "clipboard", "notification", "permission", "app", "app_data"})
-EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "capture", "recording", "pull", "activity", "history", "connect_wifi", "wifi_networks", "scan_wifi"})
+EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "screenshot_export", "capture", "recording", "pull", "activity", "history", "connect_wifi", "wifi_networks", "scan_wifi"})
 INTERNAL_ACTIONS = frozenset({"_run_script"})
 
 

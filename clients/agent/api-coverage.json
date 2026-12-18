@@ -119,7 +119,8 @@
     "*": {"timeout": "timeout_seconds", "focus_timeout": "focus_timeout_seconds", "idle": "idle_minutes", "wait_for_device": "wait_for_device_seconds", "level": "view", "accuracy": "accuracy_m", "altitude": "altitude_m", "local": "local_path", "out": "path", "extra": "extras", "event_timeout": "event_timeout_seconds"},
     "tap": {"timeout": "timeout"}, "wait": {"stable_for": "stable_for_seconds"}, "permission": {"accuracy": "accuracy"}, "pull": {"out": "out"}, "app-data": {"local": "local"}, "key": {"name": "key"}, "panel": {"name": "panel"}, "watch": {"duration": "duration_seconds"}, "media-record": {"duration": "duration_seconds"}, "history": {"history_devices": "devices"}, "run": {"duration": "duration_seconds", "script_args": "args"}
   },
-  "cli_only_fields": {"devices": ["session", "action", "serial"], "sessions": ["session"], "server-info": ["session"], "deaths": ["wait", "timeout"], "watch": ["as_json"], "history": ["name", "long"], "capture": ["target"]},
+  "cli_only_fields": {"devices": ["session", "action", "serial"], "sessions": ["session"], "server-info": ["session"], "deaths": ["wait", "timeout"], "watch": ["as_json"], "history": ["name", "long"], "capture": ["target"], "screenshot": ["as_json"]},
+  "mcp_only_fields": {"screenshot": ["save"]},
   "limitations": [
     "The Kotlin SDK mirrors these protocol-backed capabilities; its coroutine/test-run utilities and model/artifact helpers are not tool endpoints. Reflection tests cover the operational Python classes named above, not all SDK modules.",
     "Parameter-name parity does not prove value semantics: CLI durations use units, MCP uses seconds/minutes; absent optional strings normalize to None. Tests cover forwarded fields, limits and effects.",
@@ -128,6 +129,7 @@
     "Lifecycle commands expose timeout only where the SDK has an explicit parameter. Uninstall, permissions, locale and other fixed-budget SDK calls retain those budgets; unsupported app timeout arguments fail locally.",
     "Scroll-until bounds iterations and time and reports edge evidence without treating it as the end of a paginated list. Input acceptance does not prove an app-specific effect.",
     "Collection reads return only exposed accessibility nodes in accessibility order, not a backing dataset or atomic UI transaction; no refs, positional picks, auto-scroll or silent truncation.",
+    "Screenshot exports support a target crop or ref labels from a paired snapshot. CLI JSON and MCP structured results describe the returned image geometry. MCP can return image content without a file.",
     "Media recordings use host scrcpy. Video runs until stopped by default and supports a resolution limit. Stop streams the checksum-verified file into private storage before an optional custom copy; local errors never trigger replay.",
     "Device events are accessibility hints, not UI state: --events/--expect and wait-event listen from the start of the call only (no history). The CLI watch streams until stopped; the MCP watch collects for at most 120 s, since a tool call returns once.",
     "No arbitrary shell, SQL, root, coordinates, XPath, persistent node handles or raw Execute RPC. Agent sessions are held, never observed. Watcher internals and awaitIdle remain excluded."

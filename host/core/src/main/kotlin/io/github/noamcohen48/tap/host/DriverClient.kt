@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.api.v1.Selector
 import io.github.noamcohen48.tap.protocol.CommandValidation
 import io.github.noamcohen48.tap.protocol.DRIVER_APK_BUILD_ID
 import io.github.noamcohen48.tap.protocol.DRIVER_TEST_APK_BUILD_ID
@@ -13,11 +14,13 @@ import io.github.noamcohen48.tap.protocol.FrameCodec
 import io.github.noamcohen48.tap.protocol.FrameType
 import io.github.noamcohen48.tap.protocol.HOST_BUILD_ID
 import io.github.noamcohen48.tap.protocol.HOST_RESPONSE_PADDING_MS
+import io.github.noamcohen48.tap.protocol.InvalidCommandException
 import io.github.noamcohen48.tap.protocol.MAX_REQUEST_TIMEOUT_MS
 import io.github.noamcohen48.tap.protocol.ProtocolAuthentication
 import io.github.noamcohen48.tap.protocol.ProtocolNegotiation
 import io.github.noamcohen48.tap.protocol.Requests
 import io.github.noamcohen48.tap.protocol.Responses
+import io.github.noamcohen48.tap.protocol.SCREENSHOT_GEOMETRY_CAPABILITY
 import io.github.noamcohen48.tap.protocol.SUPPORTED_PROTOCOL_VERSIONS
 import io.github.noamcohen48.tap.protocol.isMutation
 import io.github.noamcohen48.tap.protocol.ok
@@ -478,7 +481,7 @@ class DriverClient private constructor(
      * [DriverTransport]'s ordered admission lock. Optional command fields are sent as given; the
      * driver applies their defaults.
      *
-     * @throws io.github.noamcohen48.tap.protocol.InvalidCommandException before any request ID is
+     * @throws InvalidCommandException before any request ID is
      *   allocated when the request is malformed.
      */
     suspend fun submit(
@@ -496,8 +499,19 @@ class DriverClient private constructor(
     }
 
     /** PNG screenshot: the verified bytes plus the driver's artifact metadata. */
-    suspend fun screenshot(timeoutMs: Long = 30_000): Screenshot {
-        val command = submit(Requests.screenshot(), timeoutMs = timeoutMs)
+    suspend fun screenshot(
+        timeoutMs: Long = 30_000,
+        element: Selector? = null,
+        includeSnapshot: Boolean = false,
+    ): Screenshot {
+        if ((element != null || includeSnapshot) &&
+            SCREENSHOT_GEOMETRY_CAPABILITY !in enabledCapabilities
+        ) {
+            throw InvalidCommandException(
+                ErrorCode.ERR_UNSUPPORTED, null, "Driver does not support cropped or paired screenshots",
+            )
+        }
+        val command = submit(Requests.screenshot(element, includeSnapshot), timeoutMs = timeoutMs)
         val response = command.awaitOrThrow()
         return Screenshot(requireNotNull(command.artifact()), response.artifact)
     }

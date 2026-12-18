@@ -945,18 +945,25 @@ def create_server(
         return await call(session, lambda a: a.settle(device or None, full=full, timeout=timeout_seconds, package=package or None, stable_for=stable_for, signal=signal))
 
     @mcp.tool(name="screenshot", annotations=WRITES_FILES)
-    async def screenshot(session: Session = "", device: Device = "", path: str = "") -> CallToolResult:
-        """A PNG of the screen, also saved to disk. Prefer snapshot: it is text and has refs."""
+    async def screenshot(
+        session: Session = "", device: Device = "", path: str = "",
+        crop_on: Annotated[str, Field(description="Crop to one target, a selector or @ref.")] = "",
+        overlay_refs: Annotated[bool, Field(description="Draw the paired snapshot's interactive refs and rectangles.")] = False,
+        save: Annotated[bool, Field(description="Save the PNG to disk as well as returning it.")] = True,
+    ) -> CallToolResult:
+        """Capture a PNG, optionally cropped or labeled with refs. Choose one mode at a time."""
         try:
-            saved = await anyio.to_thread.run_sync(lambda: agent(session).screenshot(device or None, path or None))
+            result = await anyio.to_thread.run_sync(lambda: agent(session).screenshot_export(
+                device or None, path or None, crop_on=crop_on or None, overlay_refs=overlay_refs, save=save,
+            ))
         except AgentError as error:
             return _error(error)
-        data = base64.b64encode(saved.read_bytes()).decode("ascii")
+        data = base64.b64encode(result.image.bytes).decode("ascii")
+        content: list[ContentBlock] = [ImageContent(type="image", data=data, mime_type="image/png")]
+        if output := result.text():
+            content.append(TextContent(type="text", text=output))
         return CallToolResult(
-            content=[
-                ImageContent(type="image", data=data, mime_type="image/png"),
-                TextContent(type="text", text=str(saved)),
-            ]
+            content=content, structuredContent=result.metadata() if crop_on or overlay_refs or not save else None,
         )
 
     @mcp.tool(name="condition")

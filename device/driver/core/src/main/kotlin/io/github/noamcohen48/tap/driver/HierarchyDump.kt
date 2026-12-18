@@ -32,15 +32,20 @@ internal object HierarchyDump {
         device: UiDevice,
         out: OutputStream,
         densityDpi: Int,
+        forScreenshot: Boolean = false,
     ) {
         val width = device.displayWidth
         val height = device.displayHeight
         val xml = HierarchyXmlWriter(OutputStreamWriter(out, Charsets.UTF_8))
         xml.startHierarchy(device.displayRotation, width, height, densityDpi)
         for (root in device.windowRoots) {
+            // Keep all windows for selector synthesis. Other displays have no area in this PNG.
+            val otherDisplay = forScreenshot && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                (root.window?.displayId ?: Display.DEFAULT_DISPLAY) != Display.DEFAULT_DISPLAY
+            val display = if (otherDisplay) Rect() else Rect(0, 0, width, height)
             // Every node of a root is in the root's window: one frame for all of them.
             val frame = root.window?.let { WindowFrames.frame(Rect().also(it::getBoundsInScreen), Rect().also(root::getBoundsInScreen)) }
-            dumpNode(root, xml, 0, Rect(0, 0, width, height), frame)
+            dumpNode(root, xml, 0, display, frame, forScreenshot)
         }
         xml.endHierarchy()
     }
@@ -51,11 +56,12 @@ internal object HierarchyDump {
         index: Int,
         display: Rect,
         frame: Rect?,
+        strict: Boolean,
     ) {
-        xml.startNode(attributes(node, index, display, frame))
+        xml.startNode(attributes(node, index, display, frame, strict))
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            if (child.isVisibleToUser) dumpNode(child, xml, i, display, frame)
+            if (child.isVisibleToUser) dumpNode(child, xml, i, display, frame, strict)
             @Suppress("DEPRECATION")
             child.recycle()
         }
@@ -67,6 +73,7 @@ internal object HierarchyDump {
         index: Int,
         display: Rect,
         frame: Rect?,
+        strict: Boolean,
     ): List<Pair<String, String>> =
         buildList {
             if (!nafExcluded(node) && isNaf(node)) add("NAF" to "true")
@@ -87,7 +94,7 @@ internal object HierarchyDump {
             add("password" to node.isPassword.toString())
             add("selected" to node.isSelected.toString())
             add("visible-to-user" to node.isVisibleToUser.toString())
-            add("bounds" to visibleBounds(node, display, frame).toShortString())
+            add("bounds" to visibleBounds(node, display, frame, strict).toShortString())
             add("drawing-order" to node.drawingOrder.toString())
             add("hint" to node.hintText?.toString().orEmpty())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -106,19 +113,20 @@ internal object HierarchyDump {
     /**
      * Screen bounds clipped to the display and then to the node's window [frame], as UiAutomator
      * dumps them, except that the frame is the window's real one ([WindowFrames]), not bounds a
-     * device reports moved. A clip with no overlap leaves the bounds unchanged (`intersect`
-     * returns false), also as UiAutomator does.
+     * device reports moved. In the diagnostic dump a clip with no overlap leaves the bounds
+     * unchanged, as UiAutomator does. A paired screenshot uses empty bounds for those nodes.
      */
     @SuppressLint("CheckResult")
     private fun visibleBounds(
         node: AccessibilityNodeInfo,
         display: Rect,
         frame: Rect?,
+        strict: Boolean,
     ): Rect {
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
-        bounds.intersect(display)
-        frame?.let(bounds::intersect)
+        if (!bounds.intersect(display) && strict) bounds.setEmpty()
+        if (frame != null && !bounds.intersect(frame) && strict) bounds.setEmpty()
         return bounds
     }
 

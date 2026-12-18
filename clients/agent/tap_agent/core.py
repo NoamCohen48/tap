@@ -54,6 +54,7 @@ from . import events as device_events
 from . import render
 from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
+from .screenshots import ScreenshotExport, overlay
 from .step_capture import CURRENT, command_evidence, instrument, sending
 from .targets import (
     Target,
@@ -842,13 +843,39 @@ class Agent:
             raise AgentError("stable_for must be 1ms..30s and no greater than timeout", EXIT_USAGE)
         return self._run(lambda: self._settled(self._device(device), full=full, timeout=timeout, package=package, stable_for=stable_for, signal=StabilitySignal[signal.upper()]))
 
-    def screenshot(self, device: str | None = None, out: str | os.PathLike[str] | None = None) -> pathlib.Path:
+    def screenshot(
+        self, device: str | None = None, out: str | os.PathLike[str] | None = None, *,
+        crop_on: str | None = None, overlay_refs: bool = False,
+    ) -> pathlib.Path:
         """Saves a PNG and returns its path."""
+        path = self.screenshot_export(device, out, crop_on=crop_on, overlay_refs=overlay_refs).path
+        assert path is not None
+        return path
 
-        def step() -> pathlib.Path:
+    def screenshot_export(
+        self, device: str | None = None, out: str | os.PathLike[str] | None = None, *,
+        crop_on: str | None = None, overlay_refs: bool = False, save: bool = True,
+    ) -> ScreenshotExport:
+        """Capture the selected PNG and its geometry, optionally writing it to disk."""
+        if crop_on is not None and overlay_refs:
+            raise AgentError("choose either crop-on or overlay-refs", EXIT_USAGE)
+        if out and not save:
+            raise AgentError("a screenshot path requires saving the PNG", EXIT_USAGE)
+
+        def step() -> ScreenshotExport:
             d = self._device(device)
-            path = pathlib.Path(out) if out else self.out_dir / f"{d.serial}-{_stamp()}.png"
-            return d.screenshot().save(path)
+            if crop_on is not None:
+                element, _ = self._element(d, crop_on)
+                shot = d.screenshot(element=element.selector)
+            elif overlay_refs:
+                shot = d.screenshot(include_snapshot=True)
+            else:
+                shot = d.screenshot()
+            result = overlay(shot) if overlay_refs else ScreenshotExport(shot, shot)
+            if save:
+                path = pathlib.Path(out) if out else self.out_dir / f"{d.serial}-{_stamp()}.png"
+                result = replace(result, path=result.image.save(path))
+            return result
 
         return self._run(step)
 
