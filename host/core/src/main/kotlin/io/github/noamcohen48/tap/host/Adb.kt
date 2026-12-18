@@ -281,6 +281,184 @@ open class Adb internal constructor(
         return Result(exitCode, output.trim())
     }
 
+    internal suspend fun emulatorCommand(serial: String, mutation: Boolean, vararg arguments: String): String {
+        require(arguments.all { part -> part.none { it == '\n' || it == '\r' || it == '\u0000' } })
+        if (!localEmulatorSerial(serial)) throw EmulatorUnavailableException("$serial is not a local SDK emulator")
+        val result =
+            try {
+                if (mutation) {
+                    val process = currentCoroutineContext()[EmulatorProcess]?.takeIf { it.serial == serial }
+                    val (exit, output) =
+                        runAdbProcess(
+                            listOf(executable, "-s", serial, "emu") + arguments,
+                            timeoutMs = 5_000,
+                            completeAfterDispatch = true,
+                            beforeProcessStart = { process?.verifyLive() },
+                        ) { "Emulator console command timed out for $serial" }
+                    Result(exit, output.trim())
+                } else {
+                    execResult(serial, "emu", *arguments, timeoutMs = 5_000)
+                }
+            } catch (error: AdbTimeoutException) {
+                if (mutation) throw EmulatorEffectUnknownException(serial, error)
+                throw error
+            }
+        return try {
+            emulatorReply(serial, result)
+        } catch (error: EmulatorUnavailableException) {
+            if (mutation) throw EmulatorEffectUnknownException(serial, error)
+            throw error
+        }
+    }
+
+    internal open suspend fun emulatorAvdName(serial: String): String {
+        requireLocalAdb()
+        if (!localEmulatorSerial(serial)) throw EmulatorUnavailableException("$serial is not a local SDK emulator")
+        val guest = exec(serial, "shell", "getprop", "ro.boot.qemu.avd_name", timeoutMs = 5_000)
+        if (!emulatorName.matches(guest) || emulatorCommand(serial, false, "avd", "name") != guest) {
+            throw EmulatorUnavailableException("Cannot match $serial to a local SDK emulator console")
+        }
+        return guest
+    }
+
+    /** The host identity changes when a Quick Boot snapshot is loaded in another process. */
+    internal open suspend fun emulatorInstance(serial: String): String {
+        emulatorAvdName(serial)
+        val discovery = emulatorCommand(serial, false, "avd", "discoverypath")
+        val fileName = Path.of(discovery).fileName?.toString().orEmpty()
+        val pid = Regex("pid_([0-9]+)\\.ini").matchEntire(fileName)?.groupValues?.get(1)?.toLongOrNull()
+            ?: throw EmulatorUnavailableException("Cannot identify the emulator process on $serial")
+        return hostEmulatorInstance(pid) ?: throw EmulatorUnavailableException("Cannot verify the emulator process on $serial")
+    }
+
+    internal suspend fun emulatorHardware(serial: String): Path {
+        val directory = Path.of(emulatorCommand(serial, false, "avd", "path"))
+        if (!directory.isAbsolute) throw EmulatorUnavailableException("Cannot determine the running AVD directory on $serial")
+        return directory.resolve("hardware-qemu.ini")
+    }
+
+    internal open suspend fun emulatorReady(serial: String, avd: String): Boolean {
+        if (serial !in devices(3_000)) return false
+        if (exec(serial, "shell", "getprop", "sys.boot_completed", timeoutMs = 3_000) != "1") return false
+        if (emulatorAvdName(serial) != avd) throw EmulatorUnavailableException("Unexpected AVD at $serial")
+        val manager = execResult(serial, "shell", "cmd", "package", "path", "android", timeoutMs = 3_000)
+        return manager.exitCode == 0 && manager.output.startsWith("package:")
+    }
+
+    internal suspend fun emulatorNetwork(serial: String): EmulatorNetworkState =
+        EmulatorNetworkState.parse(serial, emulatorCommand(serial, false, "network", "status"))
+
+    private suspend fun readEmulatorState(serial: String, control: String): String? =
+        when {
+            control == "speed" -> {
+                val radio = exec(serial, "shell", "getprop", "gsm.network.type", timeoutMs = 5_000)
+                "${emulatorNetwork(serial).speed}|$radio"
+            }
+            control == "latency" -> emulatorNetwork(serial).latency
+            control == "capacity" ->
+                emulatorCommand(serial, false, "power", "display").lineSequence()
+                    .firstOrNull { it.startsWith("capacity: ") }?.substringAfter(": ")?.toIntOrNull()?.toString()
+                    ?: throw EmulatorUnavailableException("Unreadable emulator battery capacity on $serial")
+            control == "ac" ->
+                when (emulatorCommand(serial, false, "power", "display").lineSequence().firstOrNull { it.startsWith("AC: ") }) {
+                    "AC: online" -> "on"
+                    "AC: offline" -> "off"
+                    else -> throw EmulatorUnavailableException("Unreadable emulator AC state on $serial")
+                }
+            control.startsWith("sensor/") -> {
+                val name = control.substringAfter('/')
+                val reading = emulatorCommand(serial, false, "sensor", "get", name)
+                val value = reading.removePrefix("$name = ")
+                if (reading == value || value.split(':').any { it.toDoubleOrNull()?.isFinite() != true }) {
+                    throw EmulatorUnavailableException("Unreadable emulator sensor $name on $serial")
+                }
+                value
+            }
+            control.startsWith("call/") -> {
+                val number = control.substringAfter('/')
+                val pattern = Regex("(?m)^(inbound from|outbound to)\\s+${Regex.escape(number)}\\s*:")
+                val listed = pattern.containsMatchIn(emulatorCommand(serial, false, "gsm", "list"))
+                // The newer modem can deliver a call to Android while the console list stays empty.
+                val active = listed || guestHasEmulatorCall(
+                    exec(serial, "shell", "dumpsys", "telephony.registry", timeoutMs = 3_000),
+                    number,
+                )
+                if (active) "present" else null
+            }
+            control.startsWith("poster/") ->
+                emulatorPosterDirectory(java.util.UUID.fromString(control.substringAfterLast('/')))
+                    .let { if (Files.exists(it)) "present" else null }
+            control == "finger" -> null // The console provides only a terminal acknowledgement for removal.
+            else -> error("Unknown emulator control")
+        }
+
+    private suspend fun writeEmulatorState(serial: String, control: String, value: String?, restoring: Boolean = false) {
+        when {
+            control == "speed" -> {
+                val baseline = checkNotNull(value)
+                val rates = baseline.substringBefore('|').split(':').map(String::toLong)
+                val preset =
+                    if (restoring && baseline.substringAfter('|', "").isNotEmpty()) {
+                        emulatorSpeedRestorePreset(baseline) ?: throw EmulatorUnavailableException(
+                            "The saved modem radio type on $serial has no matching emulator network preset",
+                        )
+                    } else {
+                        null
+                    }
+                val speed =
+                    if (preset != null) {
+                        preset
+                    } else if (rates.all { it == 0L }) {
+                        "full"
+                    } else {
+                        rates.joinToString(":") { rate ->
+                            val kbps = rate / 1_000.0
+                            // The console multiplies a floating-point kbit/s value, then truncates bits/s.
+                            val exact = if (kbps * 1_000 < rate) Math.nextUp(kbps) else kbps
+                            java.math.BigDecimal.valueOf(exact).stripTrailingZeros().toPlainString()
+                        }
+                    }
+                emulatorCommand(serial, true, "network", "speed", speed)
+            }
+            control == "latency" -> emulatorCommand(serial, true, "network", "delay", checkNotNull(value))
+            control == "capacity" -> emulatorCommand(serial, true, "power", "capacity", checkNotNull(value))
+            control == "ac" -> emulatorCommand(serial, true, "power", "ac", checkNotNull(value))
+            control.startsWith("sensor/") -> emulatorCommand(serial, true, "sensor", "set", control.substringAfter('/'), checkNotNull(value))
+            control.startsWith("poster/") -> {
+                val (_, slot, id) = control.split('/')
+                check(value == null)
+                val directory = emulatorPosterDirectory(java.util.UUID.fromString(id))
+                emulatorCommand(serial, true, "virtualscene-image", slot)
+                if (Files.exists(directory)) {
+                    withContext(Dispatchers.IO) {
+                        Files.newDirectoryStream(directory).use { files -> files.forEach { Files.deleteIfExists(it) } }
+                        Files.deleteIfExists(directory)
+                    }
+                }
+            }
+            control.startsWith("call/") -> {
+                check(value == null)
+                if (readEmulatorState(serial, control) != null) {
+                    emulatorCommand(serial, true, "gsm", "cancel", control.substringAfter('/'))
+                    withTimeoutOrNull(2_000) {
+                        while (readEmulatorState(serial, control) != null) delay(125)
+                    }
+                }
+            }
+            control == "finger" -> emulatorCommand(serial, true, "finger", "remove")
+            else -> error("Unknown emulator control")
+        }
+    }
+
+    internal suspend fun startEmulatorAdbServer(port: Int) {
+        // An explicit local port lets adb start the server even when ADB_SERVER_SOCKET uses
+        // a loopback address that adb treats as a remote (non-startable) endpoint.
+        val args = listOf("-P", port.toString(), "start-server")
+        val (exit, output) = runAdbProcess(listOf(executable) + args, 5_000) { "Starting local ADB timed out" }
+        if (exit != 0) throw AdbCommandException(null, args, exit, output)
+        deviceStates(5_000)
+    }
+
     /** Serials of devices currently in the `device` state (not offline/unauthorized). */
     open suspend fun devices(timeoutMs: Long = 10_000): List<String> =
         deviceStates(timeoutMs).filter { it.state == AdbDeviceState.ONLINE }.map { it.serial }
@@ -317,6 +495,8 @@ open class Adb internal constructor(
         command: List<String>,
         timeoutMs: Long,
         input: ByteArray? = null,
+        completeAfterDispatch: Boolean = false,
+        beforeProcessStart: (() -> Unit)? = null,
         timeoutMessage: () -> String,
     ): Pair<Int, String> {
         val attemptSerial = serialOf(command)
@@ -326,8 +506,13 @@ open class Adb internal constructor(
         // Install cleanup ownership before returning to the caller's cancellable context. A
         // cancellation while start() is returning cannot discard an already-created child.
         try {
+            val caller = currentCoroutineContext()
             withContext(NonCancellable) {
-                process = withContext(Dispatchers.IO) { processStarter.start(command) }
+                process = withContext(Dispatchers.IO) {
+                    beforeProcessStart?.invoke()
+                    caller.ensureActive()
+                    processStarter.start(command)
+                }
             }
         } catch (error: Throwable) {
             releaseAdmission(token)
@@ -346,7 +531,7 @@ open class Adb internal constructor(
         try {
             var primary: Throwable? = null
             var outcome: Pair<Int, String>? = null
-            try {
+            suspend fun awaitResult() {
                 currentCoroutineContext().ensureActive()
                 // `Process.waitFor` is not cancellable, so the deadline is a polling loop.
                 val exited =
@@ -360,6 +545,13 @@ open class Adb internal constructor(
                     withTimeoutOrNull(5_000) { drain.await() }
                         ?: throw AdbTimeoutException(serialOf(command), command, "ADB output drain timed out: ${command.joinToString(" ")}")
                 outcome = process.exitValue() to text
+            }
+            try {
+                if (completeAfterDispatch) {
+                    withContext(NonCancellable) { awaitResult() }
+                } else {
+                    awaitResult()
+                }
             } catch (error: Throwable) {
                 primary = error
             }
@@ -374,9 +566,10 @@ open class Adb internal constructor(
                 primary?.let(reapError::addSuppressed)
                 throw reapError
             }
-            if (primary != null) throw primary
+            primary?.let { throw it }
+            currentCoroutineContext().ensureActive()
             check(outcome != null) { "ADB process produced neither output nor failure" }
-            return outcome
+            return checkNotNull(outcome)
         } finally {
             drainScope.cancel()
             drainExecutor.shutdownNow()
@@ -655,6 +848,8 @@ open class Adb internal constructor(
         key: String,
     ): String? =
         when (val parsed = StateKey.parse(key)) {
+            is StateKey.Emulator -> readEmulatorState(serial, parsed.control)
+
             is StateKey.Setting -> {
                 exec(serial, "shell", "settings", "get", parsed.namespace, parsed.name).trim().takeUnless { it == "null" }
             }
@@ -789,6 +984,8 @@ open class Adb internal constructor(
         value: String?,
     ) {
         when (val parsed = StateKey.parse(key)) {
+            is StateKey.Emulator -> writeEmulatorState(serial, parsed.control, value)
+
             is StateKey.Setting -> {
                 if (value == null) {
                     StateKey.NEUTRAL_BEFORE_DELETE[key]?.let {
@@ -1279,7 +1476,14 @@ open class Adb internal constructor(
         if (rotation.any { it.key == StateKey.ACCELEROMETER_ROTATION && it.value == "0" }) {
             writeState(serial, StateKey.ACCELEROMETER_ROTATION, "0")
         }
-        for (entry in entries.asReversed()) writeState(serial, entry.key, entry.value)
+        if (entries.any { it.key.startsWith("emulator:") }) emulatorAvdName(serial)
+        for (entry in entries.asReversed()) {
+            if (entry.key == "emulator:speed") {
+                writeEmulatorState(serial, "speed", entry.value, restoring = true)
+            } else {
+                writeState(serial, entry.key, entry.value)
+            }
+        }
         if (rotation.isNotEmpty()) settleRotation(serial, rotation)
         // Final verification is fresh, not the last settle observation. Non-rotation reads stay typed.
         val restoredRotation = readRotationSettings(serial, rotation.map { it.key })

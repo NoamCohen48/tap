@@ -53,6 +53,27 @@ $ tap-agent devices unquarantine 85e49002
 MCP: `attach` with `inspect_quarantined`, then `unquarantine`. A device marked
 `retried on attach` needs none of this: the next attach retries its settings.
 
+## Control an Android Emulator
+
+List or start an AVD before any device is attached. Reuse the launch ID for readiness and shutdown.
+
+```sh
+tap-agent avds
+tap-agent emulator-start Medium_Phone 5558 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d --headless
+tap-agent emulator-wait 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d
+tap-agent attach emulator-5558
+tap-agent emulator-network --min-ms 60 --max-ms 80
+tap-agent emulator-camera table --png fixture.png --default-baseline
+tap-agent emulator-action battery-get
+tap-agent detach
+tap-agent emulator-stop 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d
+```
+
+MCP exposes `avds`, `emulator_start`, `emulator_wait`, `emulator_stop`,
+`emulator_network`, `emulator_camera`, and `emulator_action`. Supply camera PNGs as base64
+in MCP. Omitting the PNG clears the slot on either surface. See
+[Android Emulator](../guide/emulator.md) for hardware requirements and network limitations.
+
 ## Run Python against a device
 
 ```sh

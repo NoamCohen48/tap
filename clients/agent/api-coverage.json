@@ -7,6 +7,9 @@
     },
     "tap.v1.DeviceService": {
       "ListDevices": ["devices"], "Unquarantine": ["unquarantine"], "Attach": ["attach"], "Detach": ["detach"], "Execute": ["tap"],
+      "ListAvds": ["avds"], "StartEmulator": ["emulator_start"], "WaitEmulatorReady": ["emulator_wait"], "StopEmulator": ["emulator_stop"],
+      "GetEmulatorNetwork": ["emulator_network"], "SetEmulatorNetworkSpeed": ["emulator_network"], "SetEmulatorNetworkLatency": ["emulator_network"],
+      "SetEmulatorCameraImage": ["emulator_camera"], "ClearEmulatorCameraImage": ["emulator_camera"], "EmulatorAction": ["emulator_action"],
       "GetDeviceCapabilities": ["capabilities"], "Screenshot": ["screenshot"], "DriverLog": ["capture"], "DeviceLogs": ["capture"], "ListAppDeaths": ["deaths", "tap"], "AcknowledgeAppDeaths": ["tap"],
       "StartRecording": ["media_record"], "StopRecordingStream": ["media_record"],
       "ScreenSnapshot": ["snapshot", "settle"], "ResolveRef": ["tap"], "WatchDeviceEvents": ["watch", "tap"],
@@ -57,12 +60,14 @@
       {"methods": ["start_recording", "stop_recording", "recordings", "delete_recording"], "tools": ["history_keep"], "reason": "Named kept ranges of a session's history (history keep)."}
     ],
     "TapClient": [
+      {"methods": ["list_avds"], "tools": ["avds"]},
       {"methods": ["history"], "tools": ["history"], "reason": "The server's kept history, readable after the original connection ended."},
       {"methods": ["open_video", "watch_video"], "tools": [], "reason": "Passive shared video streams are available to SDK consumers."},
       {"methods": ["info", "devices", "unquarantine", "connect", "connections"], "tools": ["server_info", "devices", "unquarantine", "attach", "sessions"], "reason": "connect uses held mode only"},
       {"methods": ["create", "resume", "close"], "tools": [], "reason": "Client transport/handle lifecycle; Agent constructs and closes its SDK client, never starts a daemon."}
     ],
     "TapConnection": [
+      {"methods": ["start_emulator", "wait_emulator_ready", "stop_emulator"], "tools": ["emulator_start", "emulator_wait", "emulator_stop"]},
       {"methods": ["attach_device", "attached_devices", "close"], "tools": ["attach", "sessions", "release"]},
       {"methods": ["event_log", "events"], "tools": [], "reason": "The live bounded event ring is SDK diagnostics; agent history reads the server's kept calls."},
       {"methods": ["ensure_usable", "available_serials", "broken", "usable"], "tools": [], "reason": "Client usability/filtering helpers; devices exposes inventory, no raw connection escape hatch."}
@@ -80,6 +85,8 @@
       {"methods": ["capabilities", "list", "read", "write", "delete", "export_database", "import_database"], "tools": ["app_data"]}
     ],
     "Device": [
+      {"methods": ["get_emulator_network", "set_emulator_network_speed", "set_emulator_network_latency"], "tools": ["emulator_network"]},
+      {"methods": ["set_emulator_camera_image", "clear_emulator_camera_image", "emulator_action"], "tools": ["emulator_camera", "emulator_action"]},
       {"methods": ["app_deaths", "death_sequence", "take_unhandled_deaths", "await_app_deaths", "guard", "allow_deaths"], "tools": ["deaths"], "reason": "A session is always guarded: every step takes and reports the watched deaths since the previous one (take_unhandled_deaths from the sequence the agent keeps); deaths looks back, and the CLI's deaths --wait (await_app_deaths) blocks until the next one."},
       {"methods": ["expect_death"], "tools": ["tap", "app"], "reason": "--expect-death / expect_death on any step that can send input."},
       {"methods": ["capabilities"], "tools": ["capabilities"]},

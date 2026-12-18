@@ -1306,6 +1306,38 @@ class AdbTest {
 
     @Test
     @OptIn(RawAdb::class)
+    fun `a cancelled emulator mutation cannot dispatch after the serial lane becomes free`() =
+        runBlocking {
+            val hooks = TestAdbHooks()
+            val enteredAdmissionWait = CompletableDeferred<Unit>()
+            val enteredStart = java.util.concurrent.CountDownLatch(1)
+            val releaseStart = java.util.concurrent.CountDownLatch(1)
+            val started = mutableListOf<List<String>>()
+            hooks.onAdmissionWaitCall = { enteredAdmissionWait.complete(Unit) }
+            val adb = testAdb(ProcessStarter { command ->
+                synchronized(started) { started += command }
+                enteredStart.countDown()
+                check(releaseStart.await(5, TimeUnit.SECONDS))
+                FakeProcess(stdout = "OK\n", exitCode = 0)
+            }, hooks)
+            val serial = "emulator-5554"
+            val first = async(Dispatchers.IO) { adb.run(serial, "shell", "getprop") }
+            try {
+                assertTrue(enteredStart.await(5, TimeUnit.SECONDS))
+                val sms = async(Dispatchers.IO) { adb.emulatorCommand(serial, true, "sms", "send", "5550100", "fixture") }
+                withTimeout(2_000) { enteredAdmissionWait.await() }
+                sms.cancel()
+                releaseStart.countDown()
+                assertFailsWith<CancellationException> { withTimeout(2_000) { sms.await() } }
+                assertEquals("OK", withTimeout(5_000) { first.await() })
+                assertEquals(1, synchronized(started) { started.size })
+            } finally {
+                releaseStart.countDown()
+            }
+        }
+
+    @Test
+    @OptIn(RawAdb::class)
     fun `a residual gates only its own serial and another serial keeps running`() =
         runBlocking {
             val serialA = "serial-A"

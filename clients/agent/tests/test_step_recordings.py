@@ -266,6 +266,9 @@ ACTION_CALLS = [
     ("screen", (("on",), {})), ("screen", (("off",), {})), ("screen", (("unlock",), {})),
     ("keyboard", (("hide",), {})), ("condition", (("animations", "off"), {})), ("location", ((1.0, 2.0), {})),
     ("clipboard", (("x",), {})), ("notification", (("open",), {"title": "t"})), ("notification", (("dismiss",), {"title": "t"})),
+    ("emulator_network", ((), {"min_ms": 60, "max_ms": 80})),
+    ("emulator_camera", (("table",), {})),
+    ("emulator_action", (("battery-capacity",), {"capacity_percent": 67})),
     ("permission", (("allow",), {})),
 ] + [("app", ((action, "com.example", argument), {})) for action, argument in [
     ("launch", None), ("cold-launch", None), ("foreground", None), ("background", None), ("open-link", "https://e.x"),

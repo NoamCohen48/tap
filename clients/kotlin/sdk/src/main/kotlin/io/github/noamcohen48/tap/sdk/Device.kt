@@ -1,6 +1,13 @@
 package io.github.noamcohen48.tap.sdk
 
 import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.GetEmulatorNetworkRequest
+import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkSpeedRequest
+import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkLatencyRequest
+import io.github.noamcohen48.tap.api.v1.SetEmulatorCameraImageRequest
+import io.github.noamcohen48.tap.api.v1.ClearEmulatorCameraImageRequest
+import io.github.noamcohen48.tap.api.v1.EmulatorActionRequest
+import io.github.noamcohen48.tap.api.v1.EmulatorActionKind
 import io.github.noamcohen48.tap.api.v1.AddMediaHeader
 import io.github.noamcohen48.tap.api.v1.AddMediaRequest
 import io.github.noamcohen48.tap.api.v1.AttachRequest
@@ -1004,6 +1011,98 @@ class Device internal constructor(
         admitted(operation) {
             mapped(serial) {
                 client.devices.withDeadlineAfter(FILE_DEADLINE_MS, TimeUnit.MILLISECONDS).block()
+            }
+        }
+    }
+
+    /** Read emulator Ethernet/cellular shaping settings. */
+    suspend fun getEmulatorNetwork(): EmulatorNetwork =
+        emulatorCall("Device.getEmulatorNetwork") {
+            getEmulatorNetwork(
+                GetEmulatorNetworkRequest.newBuilder().setClientConnectionId(ownerConnection.id)
+                    .setAttachedDeviceId(attachedDeviceId).build(),
+            ).network.toNetwork()
+        }
+
+    /** Set emulator rates in bits/s. Two zeros remove the cap. */
+    suspend fun setEmulatorNetworkSpeed(uploadBps: Long, downloadBps: Long): EmulatorNetwork =
+        emulatorCall("Device.setEmulatorNetworkSpeed") {
+            setEmulatorNetworkSpeed(
+                SetEmulatorNetworkSpeedRequest.newBuilder().setClientConnectionId(ownerConnection.id)
+                    .setAttachedDeviceId(attachedDeviceId).setUploadBps(uploadBps).setDownloadBps(downloadBps).build(),
+            ).network.toNetwork()
+        }
+
+    /** Set added latency in milliseconds. Equal bounds set a fixed delay. */
+    suspend fun setEmulatorNetworkLatency(minMs: Int, maxMs: Int): EmulatorNetwork =
+        emulatorCall("Device.setEmulatorNetworkLatency") {
+            setEmulatorNetworkLatency(
+                SetEmulatorNetworkLatencyRequest.newBuilder().setClientConnectionId(ownerConnection.id)
+                    .setAttachedDeviceId(attachedDeviceId).setMinMs(minMs).setMaxMs(maxMs).build(),
+            ).network.toNetwork()
+        }
+
+    /** Set a VirtualScene poster on a caller-owned AVD with a confirmed default baseline. */
+    suspend fun setEmulatorCameraImage(slot: EmulatorPosterSlot, png: ByteArray, defaultBaseline: Boolean) {
+        emulatorCall("Device.setEmulatorCameraImage") {
+            setEmulatorCameraImage(
+                SetEmulatorCameraImageRequest.newBuilder().setClientConnectionId(ownerConnection.id)
+                    .setAttachedDeviceId(attachedDeviceId).setSlot(slot.toProto())
+                    .setPng(com.google.protobuf.ByteString.copyFrom(png)).setDefaultBaseline(defaultBaseline).build(),
+            )
+        }
+    }
+
+    /** Restore the default for a VirtualScene slot used by this attachment. */
+    suspend fun clearEmulatorCameraImage(slot: EmulatorPosterSlot) {
+        emulatorCall("Device.clearEmulatorCameraImage") {
+            clearEmulatorCameraImage(
+                ClearEmulatorCameraImageRequest.newBuilder().setClientConnectionId(ownerConnection.id)
+                    .setAttachedDeviceId(attachedDeviceId).setSlot(slot.toProto()).build(),
+            )
+        }
+    }
+
+    /** Run a named emulator control and return the console output. */
+    suspend fun emulatorAction(
+        kind: EmulatorAction,
+        sensor: String = "",
+        axes: List<Double> = emptyList(),
+        capacityPercent: Int? = null,
+        acConnected: Boolean? = null,
+        fingerprintId: Int = 0,
+        phoneNumber: String = "",
+        message: String = "",
+        postureId: Int = 0,
+    ): String =
+        emulatorCall("Device.emulatorAction") {
+            emulatorAction(
+                EmulatorActionRequest.newBuilder().setClientConnectionId(ownerConnection.id)
+                    .setAttachedDeviceId(attachedDeviceId).setKind(EmulatorActionKind.valueOf("EMULATOR_ACTION_KIND_${kind.name}"))
+                    .setSensor(sensor).addAllAxes(axes).setFingerprintId(fingerprintId).setPhoneNumber(phoneNumber).setMessage(message)
+                    .setPostureId(postureId)
+                    .apply {
+                        capacityPercent?.let(::setCapacityPercent)
+                        acConnected?.let(::setAcConnected)
+                    }
+                    .build(),
+            ).output
+        }
+
+    private fun io.github.noamcohen48.tap.api.v1.EmulatorNetwork.toNetwork(): EmulatorNetwork =
+        EmulatorNetwork(uploadBps, downloadBps, minLatencyMs, maxLatencyMs)
+
+    private fun EmulatorPosterSlot.toProto(): io.github.noamcohen48.tap.api.v1.EmulatorPosterSlot =
+        io.github.noamcohen48.tap.api.v1.EmulatorPosterSlot.valueOf("EMULATOR_POSTER_SLOT_$name")
+
+    private suspend fun <T> emulatorCall(
+        operation: String,
+        block: suspend DeviceServiceGrpcKt.DeviceServiceCoroutineStub.() -> T,
+    ): T {
+        ensureTapBound(operation)
+        return admitted(operation) {
+            mapped(serial) {
+                client.devices.withDeadlineAfter(timeouts.lifecycle.inWholeMilliseconds + RPC_DEADLINE_SLACK_MS, TimeUnit.MILLISECONDS).block()
             }
         }
     }

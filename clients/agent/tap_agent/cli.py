@@ -324,6 +324,37 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("value", nargs="?", help="animations/dark-mode/airplane-mode/wifi/mobile-data/stay-awake/ime-with-hard-keyboard/high-contrast-text/color-inversion/bold-text: on|off; font-scale: 0.5..2.0; density: dpi or reset; locale: comma-separated BCP-47 tags, e.g. fr-FR,en (omit to print)")
     p.add_argument("--json", dest="as_json", action="store_true", help="read: an object keyed by name (switches as booleans)")
 
+    p = verb("avds", "list Android Virtual Devices on the daemon host", common)
+    p.add_argument("--json", dest="as_json", action="store_true")
+    p = verb("emulator-start", "launch a provisioned AVD without attaching", common)
+    p.add_argument("avd")
+    p.add_argument("port", type=int)
+    p.add_argument("launch_id", help="caller-generated UUID used to wait or stop")
+    p.add_argument("--headless", action="store_true")
+    p.add_argument("--no-snapshot", action="store_true")
+    p = verb("emulator-wait", "wait for an emulator launch to be ready", common)
+    p.add_argument("launch_id")
+    p.add_argument("--timeout", type=_command_duration, default=120.0)
+    p = verb("emulator-stop", "stop a Tap-launched emulator after detaching it", common)
+    p.add_argument("launch_id")
+    p = verb("emulator-network", "read shaping or set an explicit rate or latency pair", on_device)
+    for field in ("upload-bps", "download-bps", "min-ms", "max-ms"):
+        p.add_argument(f"--{field}", type=int)
+    p = verb("emulator-camera", "set a local PNG or clear an attached emulator's VirtualScene poster", on_device)
+    p.add_argument("slot", choices=("wall", "table"))
+    p.add_argument("--png", help="local PNG file. Omit to clear")
+    p.add_argument("--default-baseline", action="store_true", help="confirm the slot starts with its default poster")
+    p = verb("emulator-action", "send a named action to the attached emulator", on_device)
+    p.add_argument("action", help="hardware action such as battery-get, sensor-list, or posture")
+    p.add_argument("--sensor", default="")
+    p.add_argument("--axes", type=float, nargs="+", default=[])
+    p.add_argument("--capacity-percent", type=int)
+    p.add_argument("--ac-connected", action=argparse.BooleanOptionalAction)
+    p.add_argument("--fingerprint-id", type=int, default=0)
+    p.add_argument("--phone-number", default="")
+    p.add_argument("--message", default="")
+    p.add_argument("--posture-id", type=int, default=0)
+
     p = verb("wifi", "experimental: scan or list Wi-Fi networks, or switch on USB devices and local emulators", on_device)
     p.add_argument("action", choices=("scan", "list", "connect"))
     p.add_argument("ssid", nargs="?", help="connect: exact Wi-Fi network name")
@@ -483,7 +514,7 @@ def parser() -> argparse.ArgumentParser:
 
 # Verbs after which no app deaths are reported: they need no device or session (record, export
 # and the inventory work without one), end the session, or list deaths themselves.
-UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "deaths"})
+UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "deaths", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
 
 
 def run(args: argparse.Namespace, agent: Agent) -> str:
@@ -595,6 +626,31 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.rotate(args.how, device, settle=settle)
     if v == "condition":
         return agent.condition(args.name, args.value, device, as_json=args.as_json)
+    if v == "avds":
+        return agent.avds(as_json=args.as_json)
+    if v == "emulator-start":
+        return agent.emulator_start(args.avd, args.port, launch_id=args.launch_id, headless=args.headless, no_snapshot=args.no_snapshot)
+    if v == "emulator-wait":
+        return agent.emulator_wait(args.launch_id, timeout=args.timeout)
+    if v == "emulator-stop":
+        return agent.emulator_stop(args.launch_id)
+    if v == "emulator-network":
+        return agent.emulator_network(device, upload_bps=args.upload_bps, download_bps=args.download_bps, min_ms=args.min_ms, max_ms=args.max_ms)
+    if v == "emulator-camera":
+        png = None
+        if args.png is not None:
+            try:
+                with open(args.png, "rb") as source:
+                    png = source.read(2 * 1024 * 1024 + 1)
+            except OSError as error:
+                raise AgentError(str(error)) from error
+            if len(png) > 2 * 1024 * 1024:
+                raise UsageError("camera PNG must be at most 2 MiB")
+        return agent.emulator_camera(args.slot, device, png=png, default_baseline=args.default_baseline)
+    if v == "emulator-action":
+        return agent.emulator_action(args.action, device, sensor=args.sensor, axes=args.axes,
+            capacity_percent=args.capacity_percent, ac_connected=args.ac_connected, fingerprint_id=args.fingerprint_id,
+            phone_number=args.phone_number, message=args.message, posture_id=args.posture_id)
     if v == "wifi":
         if args.action != "connect" and (args.ssid is not None or args.security is not None or args.password_stdin):
             raise UsageError("SSID, --security and --password-stdin apply to wifi connect")

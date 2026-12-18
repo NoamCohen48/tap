@@ -1,5 +1,9 @@
 package io.github.noamcohen48.tap.sdk
 
+import io.github.noamcohen48.tap.api.v1.ListAvdsRequest
+import io.github.noamcohen48.tap.api.v1.StartEmulatorRequest
+import io.github.noamcohen48.tap.api.v1.WaitEmulatorReadyRequest
+import io.github.noamcohen48.tap.api.v1.StopEmulatorRequest
 import io.github.noamcohen48.tap.api.v1.AppDataServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
@@ -125,6 +129,12 @@ class TapClient public constructor(
                 .listDevices(ListDevicesRequest.getDefaultInstance())
                 .devicesList
                 .map { it.toModel() }
+        }
+
+    /** List the pre-provisioned Android Virtual Devices on the daemon host. */
+    suspend fun listAvds(): List<String> =
+        mapped {
+            devices.withDeadlineAfter(10, TimeUnit.SECONDS).listAvds(ListAvdsRequest.getDefaultInstance()).namesList
         }
 
     /**
@@ -447,6 +457,43 @@ class TapConnection internal constructor(
                 }
             throw toThrow
         }
+    }
+
+    /** Launch a named AVD. Supply [launchId] to recover the handle if the response is lost. */
+    suspend fun startEmulator(
+        avdName: String,
+        consolePort: Int,
+        headless: Boolean = false,
+        noSnapshot: Boolean = false,
+        launchId: String = java.util.UUID.randomUUID().toString(),
+    ): EmulatorLaunch {
+        ensureUsable("startEmulator")
+        val request = StartEmulatorRequest.newBuilder().setClientConnectionId(id).setAvdName(avdName)
+            .setConsolePort(consolePort).setLaunchId(launchId).setHeadless(headless).setNoSnapshot(noSnapshot).build()
+        return mapped {
+            client.devices.withDeadlineAfter(20, TimeUnit.SECONDS).startEmulator(request).let {
+                EmulatorLaunch(it.launchId, it.serial)
+            }
+        }
+    }
+
+    /** Wait for Android and its package manager. A timeout leaves the process running. */
+    suspend fun waitEmulatorReady(launchId: String, timeout: Duration): String {
+        ensureUsable("waitEmulatorReady")
+        val timeoutMs = timeout.inWholeMilliseconds
+        require(timeoutMs in 1..600_000) { "timeout must be in 1..600000 milliseconds" }
+        val request = WaitEmulatorReadyRequest.newBuilder().setClientConnectionId(id)
+            .setLaunchId(launchId).setTimeoutMs(timeoutMs).build()
+        return mapped {
+            client.devices.withDeadlineAfter(timeoutMs + 10_000, TimeUnit.MILLISECONDS).waitEmulatorReady(request).serial
+        }
+    }
+
+    /** Stop the process started by this launch ID. Detach the device first. */
+    suspend fun stopEmulator(launchId: String) {
+        ensureUsable("stopEmulator")
+        val request = StopEmulatorRequest.newBuilder().setClientConnectionId(id).setLaunchId(launchId).build()
+        mapped { client.devices.withDeadlineAfter(25, TimeUnit.SECONDS).stopEmulator(request) }
     }
 
     /**

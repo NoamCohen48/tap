@@ -103,6 +103,9 @@ enum class Capability {
     LIST_WIFI_NETWORKS,
     SCAN_WIFI,
     CONNECT_WIFI,
+    EMULATOR_NETWORK,
+    EMULATOR_CAMERA,
+    EMULATOR_ACTIONS,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */

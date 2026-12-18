@@ -20,6 +20,7 @@ import io.github.noamcohen48.tap.host.DeviceConditions
 import io.github.noamcohen48.tap.host.DeviceDoctor
 import io.github.noamcohen48.tap.host.DeviceFiles
 import io.github.noamcohen48.tap.host.DeviceWifi
+import io.github.noamcohen48.tap.host.EmulatorControls
 import io.github.noamcohen48.tap.host.DeviceProperties
 import io.github.noamcohen48.tap.host.DeviceSession
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
@@ -215,6 +216,8 @@ internal interface DaemonDeviceSession {
 
     val wifi: DeviceWifi get() = throw UnsupportedOperationException("no Wi-Fi controls in this session")
 
+    val emulator: EmulatorControls get() = throw UnsupportedOperationException("no emulator controls in this session")
+
     /** Device files; fakes without a device leave the default. */
     val files: DeviceFiles get() = throw UnsupportedOperationException("no device files in this session")
 
@@ -256,6 +259,7 @@ private class CoreDeviceSessionAdapter(
 
     override val conditions: DeviceConditions get() = delegate.conditions
     override val wifi: DeviceWifi get() = delegate.wifi
+    override val emulator: EmulatorControls get() = delegate.emulator
     override val files: DeviceFiles get() = delegate.files
 
     override suspend fun foregroundActivity(): Pair<String, String>? = delegate.foregroundActivity()
@@ -482,6 +486,11 @@ class TapDaemon internal constructor(
         synchronized(lifecycleLock) {
             clientConnectionsById[id]?.takeUnless { it.closed } ?: throw UnknownClientConnectionException(id)
         }
+
+    internal suspend fun emulatorConnection(id: String) {
+        clientConnection(id)
+        markInUse(id)
+    }
 
     /** The event log of connection [id]; like any call naming a held connection, it renews it. */
     suspend fun eventLog(id: String): EventLog {

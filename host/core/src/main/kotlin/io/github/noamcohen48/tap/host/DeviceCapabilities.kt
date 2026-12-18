@@ -80,6 +80,16 @@ object DeviceCapabilities {
     val deviceRpcs: Map<String, Set<CapabilityId>> =
         mapOf(
             "ListDevices" to emptySet(),
+            "ListAvds" to emptySet(),
+            "StartEmulator" to emptySet(),
+            "WaitEmulatorReady" to emptySet(),
+            "StopEmulator" to emptySet(),
+            "GetEmulatorNetwork" to setOf(CAPABILITY_EMULATOR_NETWORK),
+            "SetEmulatorNetworkSpeed" to setOf(CAPABILITY_EMULATOR_NETWORK),
+            "SetEmulatorNetworkLatency" to setOf(CAPABILITY_EMULATOR_NETWORK),
+            "SetEmulatorCameraImage" to setOf(CAPABILITY_EMULATOR_CAMERA),
+            "ClearEmulatorCameraImage" to setOf(CAPABILITY_EMULATOR_CAMERA),
+            "EmulatorAction" to setOf(CAPABILITY_EMULATOR_ACTIONS),
             "Unquarantine" to emptySet(),
             "Attach" to emptySet(),
             "Detach" to emptySet(),
@@ -159,6 +169,7 @@ object DeviceCapabilities {
                 CAPABILITY_SET_PROGRESS,
                 CAPABILITY_KEYBOARD_IME_ACTION,
             )
+    private val emulator = setOf(CAPABILITY_EMULATOR_NETWORK, CAPABILITY_EMULATOR_CAMERA, CAPABILITY_EMULATOR_ACTIONS)
     private val recording =
         setOf(CAPABILITY_RECORD_VIDEO, CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_PLAYBACK, CAPABILITY_RECORD_AUDIO_MIC)
     private val ids = (commands.values + deviceRpcs.values.flatten() + appRpcs.values.flatten() + actions).distinct().sortedBy { it.number }
@@ -217,6 +228,16 @@ object DeviceCapabilities {
                 }.toMutableList()
             val status =
                 when {
+                    id in emulator && !localEmulatorSerial(facts.serial) -> {
+                        reasons.add(CAPABILITY_REASON_PREREQUISITE)
+                        CAPABILITY_STATUS_UNSUPPORTED
+                    }
+
+                    id in emulator -> {
+                        reasons.add(CAPABILITY_REASON_PREREQUISITE)
+                        CAPABILITY_STATUS_CONDITIONAL
+                    }
+
                     reasons.isNotEmpty() -> {
                         CAPABILITY_STATUS_UNSUPPORTED
                     }
@@ -244,6 +265,10 @@ object DeviceCapabilities {
                     if (id == CAPABILITY_CONNECT_WIFI) add("Requires USB ADB or a local emulator, and a reachable Wi-Fi network.")
                     if (CAPABILITY_REASON_NOT_NEGOTIATED in reasons) add("Driver did not negotiate $wire.")
                     if (CAPABILITY_REASON_FACT_UNAVAILABLE in reasons) add("A required device or host fact could not be established.")
+                    if (id in emulator) add("Requires a local Android SDK emulator with a reachable console.")
+                    if (id == CAPABILITY_EMULATOR_NETWORK) add("Applies to emulator Ethernet/cellular shaping, subject to the guest route.")
+                    if (id == CAPABILITY_EMULATOR_CAMERA) add("Requires a VirtualScene camera and a caller-owned default poster slot.")
+                    if (id == CAPABILITY_EMULATOR_ACTIONS) add("Each action requires its corresponding emulated hardware and guest support.")
                     if (id in actions) add("The target must offer the requested accessibility action; inspect the element's actions.")
                     if (id == CAPABILITY_DISMISS_KEYGUARD) add("Only a keyguard without a PIN, pattern or password can be dismissed.")
                     if (id == CAPABILITY_CHOOSE_PERMISSION) add("The permission dialog must offer the requested choice and accuracy.")

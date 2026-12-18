@@ -775,6 +775,8 @@ def test_mic_plays_a_wav_with_the_chosen_preset_and_refuses_bad_input(fake, agen
 # --- MCP ---------------------------------------------------------------------------------------
 
 EXPECTED_TOOLS = {
+    "avds", "emulator_start", "emulator_wait", "emulator_stop", "emulator_network", "emulator_camera", "emulator_action",
+
     "devices", "attach", "sessions", "release", "snapshot", "tap", "fill", "type_text", "clear",
     "scroll", "swipe", "fling", "drag", "pinch", "press_key", "open_panel", "rotate", "screen", "permission",
     "submit", "keyboard", "clipboard", "toast", "wait_for", "settle", "screenshot", "capture", "app",

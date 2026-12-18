@@ -8,6 +8,8 @@ name the components affected. Earlier releases used independent version lines. T
 
 - **Python SDK** adds `AsyncTapClient` for concurrent workflows across Android devices,
   with async device leases, UI commands, screenshots, and event streams.
+- **Daemon, SDKs, and Tap Agent** add Android Emulator lifecycle, network settings,
+  VirtualScene camera fixtures, and hardware simulation controls.
 
 ## 0.3.0 — 2026-11-22
 

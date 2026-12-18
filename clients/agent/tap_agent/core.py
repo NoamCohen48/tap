@@ -1372,6 +1372,105 @@ class Agent:
 
         return self._run(step)
 
+    @staticmethod
+    def _require_emulator_sdk() -> None:
+        if not hasattr(TapClient, "list_avds"):
+            raise AgentError("Update tap-e2e and the Tap daemon to use emulator controls")
+
+    def avds(self, *, as_json: bool = False) -> str:
+        def step() -> str:
+            self._require_emulator_sdk()
+            names = self.client.list_avds()
+            return json_text(names) if as_json else "\n".join(names) or "(no AVDs)"
+        return self._run(step)
+
+    def emulator_start(
+        self, avd: str, port: int, *, launch_id: str, headless: bool = False, no_snapshot: bool = False,
+    ) -> str:
+        def step() -> str:
+            self._require_emulator_sdk()
+            with self.client.connect(f"{self.session}-emulator") as connection:
+                launch = connection.start_emulator(avd, port, launch_id=launch_id, headless=headless, no_snapshot=no_snapshot)
+                return json_text(launch)
+        return self._run(step)
+
+    def emulator_wait(self, launch_id: str, *, timeout: float = 120) -> str:
+        def step() -> str:
+            self._require_emulator_sdk()
+            with self.client.connect(f"{self.session}-emulator") as connection:
+                return connection.wait_emulator_ready(launch_id, timeout=timeout)
+        return self._run(step)
+
+    def emulator_stop(self, launch_id: str) -> str:
+        def step() -> str:
+            self._require_emulator_sdk()
+            with self.client.connect(f"{self.session}-emulator") as connection:
+                connection.stop_emulator(launch_id)
+            return "emulator stopped"
+        return self._run(step)
+
+    def emulator_network(
+        self, device: str | None = None, *, upload_bps: int | None = None, download_bps: int | None = None,
+        min_ms: int | None = None, max_ms: int | None = None,
+    ) -> str:
+        def step() -> str:
+            self._require_emulator_sdk()
+            speed = upload_bps is not None or download_bps is not None
+            latency = min_ms is not None or max_ms is not None
+            if speed and latency:
+                raise UsageError("set speed and latency in separate calls")
+            attached = self._device(device)
+            if speed:
+                if upload_bps is None or download_bps is None:
+                    raise UsageError("supply both upload_bps and download_bps")
+                with sending():
+                    result = attached.set_emulator_network_speed(upload_bps, download_bps)
+            elif latency:
+                if min_ms is None or max_ms is None:
+                    raise UsageError("supply both min_ms and max_ms")
+                with sending():
+                    result = attached.set_emulator_network_latency(min_ms, max_ms)
+            else:
+                result = attached.get_emulator_network()
+            return json_text(result)
+        return self._run(step)
+
+    def emulator_camera(
+        self, slot: str, device: str | None = None, *, png: bytes | None = None, default_baseline: bool = False,
+    ) -> str:
+        def step() -> str:
+            self._require_emulator_sdk()
+            attached = self._device(device)
+            from tap_e2e import EmulatorPosterSlot
+
+            poster = EmulatorPosterSlot(slot.upper())
+            if png is None:
+                if default_baseline:
+                    raise UsageError("default_baseline applies to setting a PNG")
+                with sending():
+                    attached.clear_emulator_camera_image(poster)
+                return f"cleared {slot} camera poster"
+            if not default_baseline:
+                raise UsageError("confirm the poster's default baseline before setting a PNG")
+            with sending():
+                attached.set_emulator_camera_image(poster, png, default_baseline=True)
+            return f"set {slot} camera poster"
+        return self._run(step)
+
+    def emulator_action(self, action: str, device: str | None = None, **fields: Any) -> str:
+        def step() -> str:
+            self._require_emulator_sdk()
+            attached = self._device(device)
+            from tap_e2e import EmulatorAction
+
+            try:
+                kind = EmulatorAction(action.upper().replace("-", "_"))
+            except ValueError:
+                raise UsageError("unknown emulator action. Choose " + ", ".join(item.value for item in EmulatorAction)) from None
+            with sending():
+                return attached.emulator_action(kind, **fields) or "emulator command accepted"
+        return self._run(step)
+
     def wifi_networks(self, device: str | None = None, *, saved: bool = False) -> str:
         return self._run(lambda: self._device(device).list_wifi_networks(saved=saved))
 

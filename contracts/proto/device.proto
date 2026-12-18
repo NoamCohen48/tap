@@ -19,6 +19,16 @@ option java_outer_classname = "DeviceProto";
 
 service DeviceService {
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  rpc ListAvds(ListAvdsRequest) returns (ListAvdsResponse);
+  rpc StartEmulator(StartEmulatorRequest) returns (StartEmulatorResponse);
+  rpc WaitEmulatorReady(WaitEmulatorReadyRequest) returns (WaitEmulatorReadyResponse);
+  rpc StopEmulator(StopEmulatorRequest) returns (StopEmulatorResponse);
+  rpc GetEmulatorNetwork(GetEmulatorNetworkRequest) returns (GetEmulatorNetworkResponse);
+  rpc SetEmulatorNetworkSpeed(SetEmulatorNetworkSpeedRequest) returns (SetEmulatorNetworkSpeedResponse);
+  rpc SetEmulatorNetworkLatency(SetEmulatorNetworkLatencyRequest) returns (SetEmulatorNetworkLatencyResponse);
+  rpc SetEmulatorCameraImage(SetEmulatorCameraImageRequest) returns (SetEmulatorCameraImageResponse);
+  rpc ClearEmulatorCameraImage(ClearEmulatorCameraImageRequest) returns (ClearEmulatorCameraImageResponse);
+  rpc EmulatorAction(EmulatorActionRequest) returns (EmulatorActionResponse);
   // Puts a QUARANTINED device back in service, by serial, for a person who has checked it (or
   // an agent acting for one); `tap unquarantine` does the same. It retries the cleanup the session
   // could not prove (stops the driver, removes Tap's port forwards, writes back the settings the
@@ -756,3 +766,134 @@ message GetForegroundActivityResponse {
   optional string package_name = 1;
   optional string activity = 2; // the fully qualified class name
 }
+
+// The SDK Emulator and its AVDs live on the daemon host. Starting only launches; readiness
+// is separately observable. Stop accepts only a launch ID issued by the caller at start.
+message ListAvdsRequest {}
+message ListAvdsResponse {
+  repeated string names = 1;
+}
+message StartEmulatorRequest {
+  string client_connection_id = 1;
+  string avd_name = 2;
+  int32 console_port = 3; // explicit even port, 5554–5682
+  string launch_id = 4; // caller-generated UUID, retained for recovery after a lost response
+  bool headless = 5;
+  bool no_snapshot = 6;
+}
+message StartEmulatorResponse {
+  string serial = 1;
+  string launch_id = 2;
+}
+message WaitEmulatorReadyRequest {
+  string client_connection_id = 1;
+  string launch_id = 2;
+  int64 timeout_ms = 3;
+}
+message WaitEmulatorReadyResponse {
+  string serial = 1;
+}
+message StopEmulatorRequest {
+  string client_connection_id = 1;
+  string launch_id = 2;
+}
+message StopEmulatorResponse {}
+
+// QEMU Ethernet/cellular shaping. Zero rates mean unlimited. Default netsim Wi-Fi is separate.
+message EmulatorNetwork {
+  int64 upload_bps = 1;
+  int64 download_bps = 2;
+  int32 min_latency_ms = 3;
+  int32 max_latency_ms = 4;
+}
+message GetEmulatorNetworkRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+message SetEmulatorNetworkSpeedRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  int64 upload_bps = 3;
+  int64 download_bps = 4;
+}
+message SetEmulatorNetworkLatencyRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  int32 min_ms = 3;
+  int32 max_ms = 4;
+}
+
+enum EmulatorPosterSlot {
+  EMULATOR_POSTER_SLOT_UNSPECIFIED = 0;
+  EMULATOR_POSTER_SLOT_WALL = 1;
+  EMULATOR_POSTER_SLOT_TABLE = 2;
+}
+message SetEmulatorCameraImageRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  EmulatorPosterSlot slot = 3;
+  bytes png = 4; // at most 2 MiB
+  // Required: caller owns the AVD and confirms the slot has its default poster.
+  bool default_baseline = 5;
+}
+message ClearEmulatorCameraImageRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  EmulatorPosterSlot slot = 3;
+}
+
+// Named controls with guest-visible effects. Some events (SMS delivery, for example) persist.
+enum EmulatorActionKind {
+  EMULATOR_ACTION_KIND_UNSPECIFIED = 0;
+  EMULATOR_ACTION_KIND_FOLD = 1;
+  EMULATOR_ACTION_KIND_UNFOLD = 2;
+  EMULATOR_ACTION_KIND_SENSOR_GET = 3;
+  EMULATOR_ACTION_KIND_SENSOR_SET = 4;
+  EMULATOR_ACTION_KIND_BATTERY_GET = 5;
+  EMULATOR_ACTION_KIND_BATTERY_CAPACITY = 6;
+  EMULATOR_ACTION_KIND_BATTERY_AC = 7;
+  EMULATOR_ACTION_KIND_FINGER_TOUCH = 8;
+  EMULATOR_ACTION_KIND_FINGER_REMOVE = 9;
+  EMULATOR_ACTION_KIND_CALL_INCOMING = 10;
+  EMULATOR_ACTION_KIND_CALL_ACCEPT = 11;
+  EMULATOR_ACTION_KIND_CALL_CANCEL = 12;
+  EMULATOR_ACTION_KIND_CALL_LIST = 13;
+  EMULATOR_ACTION_KIND_SMS_INCOMING = 14;
+  EMULATOR_ACTION_KIND_POSTURE = 15;
+  EMULATOR_ACTION_KIND_SENSOR_LIST = 16;
+  EMULATOR_ACTION_KIND_CALL_HOLD = 17;
+  EMULATOR_ACTION_KIND_CALL_BUSY = 18;
+}
+message EmulatorActionRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  EmulatorActionKind kind = 3;
+  // Only the fields for the selected kind are used.
+  string sensor = 4;
+  repeated double axes = 5;
+  optional int32 capacity_percent = 6;
+  optional bool ac_connected = 7;
+  int32 fingerprint_id = 8;
+  string phone_number = 9;
+  string message = 10;
+  int32 posture_id = 11;
+}
+message EmulatorActionResponse {
+  string output = 1;
+}
+
+message GetEmulatorNetworkResponse {
+  EmulatorNetwork network = 1;
+}
+
+message SetEmulatorNetworkSpeedResponse {
+  EmulatorNetwork network = 1;
+}
+
+message SetEmulatorNetworkLatencyResponse {
+  EmulatorNetwork network = 1;
+}
+
+message SetEmulatorCameraImageResponse {}
+
+message ClearEmulatorCameraImageResponse {}

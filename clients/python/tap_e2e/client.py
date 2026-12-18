@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import threading
+import uuid
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
@@ -48,6 +49,7 @@ from .errors import (
     TapError,
     WaitTimeoutError,
 )
+from .emulator import EmulatorLaunch
 from .steps import current_step
 from .models import (
     ConnectionEntry,
@@ -415,6 +417,11 @@ class TapClient:
         from .history import History
         return History(self)
 
+    def list_avds(self) -> list[str]:
+        """List pre-provisioned Android Virtual Devices on the daemon host."""
+        with mapped_errors():
+            return list(self.device_stub.ListAvds(pb.ListAvdsRequest(), timeout=10).names)
+
     def devices(self) -> list[DeviceEntry]:
         """Every device ADB lists, with its state (``FREE``, ``LEASED``, ``QUARANTINED``,
         ``OFFLINE``, ``UNAUTHORIZED``); only ``FREE`` and ``LEASED`` devices can be attached."""
@@ -636,6 +643,43 @@ class TapConnection:
         broken = self._broken
         if broken is not None:
             raise TapError(f"{broken}; {operation} rejected") from broken
+
+    def start_emulator(
+        self,
+        avd_name: str,
+        console_port: int,
+        *,
+        headless: bool = False,
+        no_snapshot: bool = False,
+        launch_id: str | None = None,
+    ) -> EmulatorLaunch:
+        """Start the named AVD. Supply a UUID to recover the handle if the response is lost."""
+        self.ensure_usable("start_emulator")
+        with mapped_errors():
+            result = self.client.device_stub.StartEmulator(pb.StartEmulatorRequest(
+                client_connection_id=self.id, avd_name=avd_name, console_port=console_port,
+                launch_id=launch_id if launch_id is not None else str(uuid.uuid4()),
+                headless=headless, no_snapshot=no_snapshot,
+            ), timeout=20)
+        return EmulatorLaunch(result.launch_id, result.serial)
+
+    def wait_emulator_ready(self, launch_id: str, *, timeout: float) -> str:
+        """Wait for Android and its package manager. A timeout leaves the process running."""
+        self.ensure_usable("wait_emulator_ready")
+        if not 0.001 <= timeout <= 600:
+            raise ValueError("timeout must be in 0.001..600 seconds")
+        with mapped_errors():
+            return self.client.device_stub.WaitEmulatorReady(pb.WaitEmulatorReadyRequest(
+                client_connection_id=self.id, launch_id=launch_id, timeout_ms=int(timeout * 1000),
+            ), timeout=timeout + 10).serial
+
+    def stop_emulator(self, launch_id: str) -> None:
+        """Stop the process started by this launch ID. Detach the device first."""
+        self.ensure_usable("stop_emulator")
+        with mapped_errors():
+            self.client.device_stub.StopEmulator(
+                pb.StopEmulatorRequest(client_connection_id=self.id, launch_id=launch_id), timeout=25,
+            )
 
     def available_serials(self) -> list[str]:
         """Serials a test can use, from ``TapClient.devices``: online and not quarantined, free

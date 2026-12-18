@@ -22,6 +22,11 @@ tap-agent wait text=Welcome
 tap-agent release                                   # when done: frees the device
 ```
 
+For an offline emulator, use `tap-agent avds`, then `emulator-start AVD PORT LAUNCH_ID` with a
+caller-generated UUID. Use `emulator-wait LAUNCH_ID` before attaching. After detach,
+`emulator-stop LAUNCH_ID` stops that launch. The attached-device commands are
+`emulator-network`, `emulator-camera`, and `emulator-action`.
+
 ## Python scripts
 
 Use `tap-agent run -c 'device.press_back()'` for a scripted flow on one device. Pass a
