@@ -210,11 +210,11 @@ object DeviceDoctor {
             forwards.forEach { removeExactForward(adb, serial, it.hostPort, it.devicePort) }
             if (forwards.isNotEmpty()) cleaned += "removed ${forwards.size} port forward(s)"
         }
-        val saved = record?.savedState.orEmpty()
-        if (saved.isNotEmpty()) {
+        if (record != null && record.savedState.isNotEmpty()) {
             attempt(remaining, "device settings a session changed were not restored") {
-                adb.restoreState(serial, saved)
-                cleaned += "restored ${saved.size} device setting(s)"
+                restoreStateGroups(adb, serial, record.savedState, record.bootId) { restored ->
+                    cleaned += "restored ${restored.size} device setting(s)"
+                }
             }
         }
         val closed =

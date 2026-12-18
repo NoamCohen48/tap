@@ -111,6 +111,9 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_CONNECT_WIFI: _ClassVar[CapabilityId]
     CAPABILITY_WAIT_COUNT: _ClassVar[CapabilityId]
     CAPABILITY_WAIT_STABLE: _ClassVar[CapabilityId]
+    CAPABILITY_EMULATOR_NETWORK: _ClassVar[CapabilityId]
+    CAPABILITY_EMULATOR_CAMERA: _ClassVar[CapabilityId]
+    CAPABILITY_EMULATOR_ACTIONS: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -242,6 +245,9 @@ CAPABILITY_SCAN_WIFI: CapabilityId
 CAPABILITY_CONNECT_WIFI: CapabilityId
 CAPABILITY_WAIT_COUNT: CapabilityId
 CAPABILITY_WAIT_STABLE: CapabilityId
+CAPABILITY_EMULATOR_NETWORK: CapabilityId
+CAPABILITY_EMULATOR_CAMERA: CapabilityId
+CAPABILITY_EMULATOR_ACTIONS: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus

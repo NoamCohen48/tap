@@ -33,6 +33,8 @@ import io.github.noamcohen48.tap.host.DeviceSettingException
 import io.github.noamcohen48.tap.host.DriverBuildMismatchException
 import io.github.noamcohen48.tap.host.DriverStartException
 import io.github.noamcohen48.tap.host.HostWaitTimeoutException
+import io.github.noamcohen48.tap.host.EmulatorEffectUnknownException
+import io.github.noamcohen48.tap.host.EmulatorUnavailableException
 import io.github.noamcohen48.tap.host.MicrophoneInjectionException
 import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.RemoteCommandException
@@ -190,6 +192,15 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
 
             is RecordingException -> {
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is EmulatorUnavailableException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is EmulatorEffectUnknownException -> {
+                failure.setReason(FailureReason.FAILURE_REASON_DEVICE_SETTING).setSerial(serial).setErrorCode(ErrorCode.ERR_INDETERMINATE)
+                Status.UNAVAILABLE
             }
 
             is MicrophoneInjectionException -> {

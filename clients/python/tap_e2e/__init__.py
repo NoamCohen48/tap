@@ -12,6 +12,7 @@ with TapClient.create() as client, client.connect("smoke") as connection:  # `ta
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _dist_version
 
+from .emulator import EmulatorAction, EmulatorLaunch, EmulatorNetwork, EmulatorPosterSlot
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from ._microphone import wav_to_microphone_pcm
 from .app import App
@@ -205,6 +206,7 @@ __all__ = [
     "AsyncTapClient",
     "AsyncTapConnection",
     "DeviceOperationInProgressError",
+    "EmulatorAction", "EmulatorLaunch", "EmulatorNetwork", "EmulatorPosterSlot",
     "Capability",
     "CapabilityReason",
     "CapabilityRequirement",

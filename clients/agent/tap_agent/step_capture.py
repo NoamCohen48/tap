@@ -37,10 +37,10 @@ if TYPE_CHECKING:
 
 # Explicit policies make mixed read/write commands reviewable. A coverage test classifies every
 # public Agent method, so new methods cannot accidentally disappear from recordings.
-ACTIONS = frozenset({"tap", "fill", "clear", "scroll", "swipe", "fling", "pinch", "submit", "progress", "drag", "type", "panel", "rotate", "location", "push", "media", "microphone", "scroll_until"})
+ACTIONS = frozenset({"tap", "fill", "clear", "scroll", "swipe", "fling", "pinch", "submit", "progress", "drag", "type", "panel", "rotate", "location", "push", "media", "microphone", "scroll_until", "emulator_camera"})
 WAITS = frozenset({"wait", "settle", "toast", "watch_first"})
-CONDITIONAL = frozenset({"key", "action", "keyboard", "screen", "condition", "clipboard", "notification", "permission", "app", "app_data"})
-EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "screenshot_export", "capture", "recording", "pull", "activity", "history", "connect_wifi", "wifi_networks", "scan_wifi"})
+CONDITIONAL = frozenset({"key", "action", "keyboard", "screen", "condition", "clipboard", "notification", "permission", "app", "app_data", "emulator_network", "emulator_action"})
+EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "screenshot_export", "capture", "recording", "pull", "activity", "history", "connect_wifi", "wifi_networks", "scan_wifi", "avds", "emulator_start", "emulator_wait", "emulator_stop"})
 INTERNAL_ACTIONS = frozenset({"_run_script"})
 
 
@@ -55,6 +55,10 @@ def category(name: str, parameters: dict[str, Any]) -> str | None:
         return "action"
     if name in WAITS:
         return None if name == "toast" and not parameters.get("wait") else "wait"
+    if name == "emulator_network":
+        return "action" if any(parameters.get(field) is not None for field in ("upload_bps", "download_bps", "min_ms", "max_ms")) else None
+    if name == "emulator_action":
+        return None if _word(parameters["action"]).replace("-", "_") in ("sensor_list", "sensor_get", "battery_get", "call_list") else "action"
     if name == "action":
         return "action" if parameters["name"] is not None else None
     if name == "key":
@@ -257,7 +261,16 @@ def _wrap(method: Callable[..., str]) -> Callable[..., str]:
             with agent._errors():
                 sensitive = bool(parameters.get("sensitive")) or (name == "clipboard")
                 # A script step records its label, never its source, arguments, or output.
-                saved = {"script": parameters["script"]} if name == "_run_script" else _value(parameters)
+                if name == "_run_script":
+                    saved = {"script": parameters["script"]}
+                elif name == "emulator_camera":
+                    saved = _value({key: value for key, value in parameters.items() if key != "png"})
+                    saved["operation"] = "set" if parameters["png"] is not None else "clear"
+                elif name == "emulator_action":
+                    fields = {key: value for key, value in parameters["fields"].items() if key not in {"phone_number", "message"}}
+                    saved = _value({"action": parameters["action"], "device": parameters["device"], **fields})
+                else:
+                    saved = _value(parameters)
                 # Never retain transient refs or raw selector strings. _element captures the
                 # package-bound SDK selectors actually used, before any mutation is sent.
                 for slot in ("target", "destination"):

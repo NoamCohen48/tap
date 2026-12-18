@@ -18,6 +18,15 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
          "emulator-5554  LEASED  API 34  Google sdk_gphone64_x86_64  emulator  held by 'agent'"),
         ("tap-agent devices unquarantine 85e49002", "85e49002 is not quarantined; nothing to do"),
     ],
+    "avds": [("tap-agent avds", "Medium_Phone")],
+    "emulator-start": [
+        ("tap-agent emulator-start Medium_Phone 5558 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d --headless", ""),
+    ],
+    "emulator-wait": [("tap-agent emulator-wait 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d", "emulator-5558")],
+    "emulator-stop": [("tap-agent emulator-stop 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d", "emulator stopped")],
+    "emulator-network": [("tap-agent emulator-network --min-ms 60 --max-ms 80", "")],
+    "emulator-camera": [("tap-agent emulator-camera table --png fixture.png --default-baseline", "set table camera poster")],
+    "emulator-action": [("tap-agent emulator-action battery-capacity --capacity-percent 67", "")],
     "attach": [
         ("tap-agent attach emulator-5554", "attached emulator-5554 to session 'agent', idle timeout 15m"),
         ("tap-agent attach 85e49002 --wait-for-device 2m --idle 30m",

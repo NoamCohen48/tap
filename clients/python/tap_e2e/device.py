@@ -50,6 +50,7 @@ from .models import (
     ToastHistory,
     MicrophonePreset,
 )
+from .emulator import EmulatorAction, EmulatorNetwork, EmulatorPosterSlot
 from .events import DeviceEvents
 from .keys import Key
 from .logs import DeviceLog
@@ -895,6 +896,67 @@ class Device:
         self._ensure_usable(operation)
         with mapped_errors(self.serial):
             return call()
+
+    def _emulator(self, rpc: str, request_type, **fields):
+        request = request_type(
+            client_connection_id=self.owner_connection.id,
+            attached_device_id=self.attached_device_id,
+            **fields,
+        )
+        return self._file_call(rpc, lambda: getattr(self.client.device_stub, rpc)(
+            request, timeout=self.timeouts.lifecycle + RPC_DEADLINE_SLACK,
+        ))
+
+    def get_emulator_network(self) -> EmulatorNetwork:
+        """Read emulator Ethernet/cellular shaping settings."""
+        return self._emulator_network("GetEmulatorNetwork", pb.GetEmulatorNetworkRequest)
+
+    def set_emulator_network_speed(self, upload_bps: int, download_bps: int) -> EmulatorNetwork:
+        """Set emulator rates in bits/s. Two zeros remove the cap."""
+        return self._emulator_network(
+            "SetEmulatorNetworkSpeed", pb.SetEmulatorNetworkSpeedRequest,
+            upload_bps=upload_bps, download_bps=download_bps,
+        )
+
+    def set_emulator_network_latency(self, min_ms: int, max_ms: int) -> EmulatorNetwork:
+        """Set the added latency range in milliseconds. Equal bounds set a fixed delay."""
+        return self._emulator_network(
+            "SetEmulatorNetworkLatency", pb.SetEmulatorNetworkLatencyRequest, min_ms=min_ms, max_ms=max_ms,
+        )
+
+    def _emulator_network(self, rpc: str, request_type, **fields) -> EmulatorNetwork:
+        result = self._emulator(rpc, request_type, **fields).network
+        return EmulatorNetwork(result.upload_bps, result.download_bps, result.min_latency_ms, result.max_latency_ms)
+
+    def set_emulator_camera_image(
+        self, slot: EmulatorPosterSlot, png: bytes, *, default_baseline: bool,
+    ) -> None:
+        """Set a VirtualScene poster on a caller-owned AVD. Confirm its default baseline."""
+        self._emulator(
+            "SetEmulatorCameraImage", pb.SetEmulatorCameraImageRequest,
+            slot=pb.EmulatorPosterSlot.Value(f"EMULATOR_POSTER_SLOT_{EmulatorPosterSlot(slot).value}"),
+            png=png, default_baseline=default_baseline,
+        )
+
+    def clear_emulator_camera_image(self, slot: EmulatorPosterSlot) -> None:
+        """Restore the default for a VirtualScene slot used by this attachment."""
+        self._emulator(
+            "ClearEmulatorCameraImage", pb.ClearEmulatorCameraImageRequest,
+            slot=pb.EmulatorPosterSlot.Value(f"EMULATOR_POSTER_SLOT_{EmulatorPosterSlot(slot).value}"),
+        )
+
+    def emulator_action(
+        self, kind: EmulatorAction, *, sensor: str = "", axes: Sequence[float] = (),
+        capacity_percent: int | None = None, ac_connected: bool | None = None,
+        fingerprint_id: int = 0, phone_number: str = "", message: str = "", posture_id: int = 0,
+    ) -> str:
+        """Run a named emulator control and return its console output."""
+        return self._emulator(
+            "EmulatorAction", pb.EmulatorActionRequest,
+            kind=pb.EmulatorActionKind.Value(f"EMULATOR_ACTION_KIND_{EmulatorAction(kind).value}"),
+            sensor=sensor, axes=axes, capacity_percent=capacity_percent, ac_connected=ac_connected,
+            fingerprint_id=fingerprint_id, phone_number=phone_number, message=message, posture_id=posture_id,
+        ).output
 
     def _condition(self, operation: str, rpc: str, request_type, **fields) -> None:
         self._ensure_usable(operation)

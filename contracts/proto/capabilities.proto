@@ -113,6 +113,9 @@ enum CapabilityId {
   CAPABILITY_CONNECT_WIFI = 98;
   CAPABILITY_WAIT_COUNT = 99;
   CAPABILITY_WAIT_STABLE = 100;
+  CAPABILITY_EMULATOR_NETWORK = 101;
+  CAPABILITY_EMULATOR_CAMERA = 102;
+  CAPABILITY_EMULATOR_ACTIONS = 103;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport

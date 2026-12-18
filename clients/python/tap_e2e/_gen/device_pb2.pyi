@@ -61,6 +61,34 @@ class MicrophonePreset(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     MICROPHONE_PRESET_CAMCORDER: _ClassVar[MicrophonePreset]
     MICROPHONE_PRESET_VOICE_RECOGNITION: _ClassVar[MicrophonePreset]
     MICROPHONE_PRESET_VOICE_COMMUNICATION: _ClassVar[MicrophonePreset]
+
+class EmulatorPosterSlot(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    EMULATOR_POSTER_SLOT_UNSPECIFIED: _ClassVar[EmulatorPosterSlot]
+    EMULATOR_POSTER_SLOT_WALL: _ClassVar[EmulatorPosterSlot]
+    EMULATOR_POSTER_SLOT_TABLE: _ClassVar[EmulatorPosterSlot]
+
+class EmulatorActionKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    EMULATOR_ACTION_KIND_UNSPECIFIED: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_FOLD: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_UNFOLD: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_SENSOR_GET: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_SENSOR_SET: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_BATTERY_GET: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_BATTERY_CAPACITY: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_BATTERY_AC: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_FINGER_TOUCH: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_FINGER_REMOVE: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_CALL_INCOMING: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_CALL_ACCEPT: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_CALL_CANCEL: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_CALL_LIST: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_SMS_INCOMING: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_POSTURE: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_SENSOR_LIST: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_CALL_HOLD: _ClassVar[EmulatorActionKind]
+    EMULATOR_ACTION_KIND_CALL_BUSY: _ClassVar[EmulatorActionKind]
 DEVICE_STATE_UNSPECIFIED: DeviceState
 DEVICE_FREE: DeviceState
 DEVICE_LEASED: DeviceState
@@ -93,6 +121,28 @@ MICROPHONE_PRESET_MIC: MicrophonePreset
 MICROPHONE_PRESET_CAMCORDER: MicrophonePreset
 MICROPHONE_PRESET_VOICE_RECOGNITION: MicrophonePreset
 MICROPHONE_PRESET_VOICE_COMMUNICATION: MicrophonePreset
+EMULATOR_POSTER_SLOT_UNSPECIFIED: EmulatorPosterSlot
+EMULATOR_POSTER_SLOT_WALL: EmulatorPosterSlot
+EMULATOR_POSTER_SLOT_TABLE: EmulatorPosterSlot
+EMULATOR_ACTION_KIND_UNSPECIFIED: EmulatorActionKind
+EMULATOR_ACTION_KIND_FOLD: EmulatorActionKind
+EMULATOR_ACTION_KIND_UNFOLD: EmulatorActionKind
+EMULATOR_ACTION_KIND_SENSOR_GET: EmulatorActionKind
+EMULATOR_ACTION_KIND_SENSOR_SET: EmulatorActionKind
+EMULATOR_ACTION_KIND_BATTERY_GET: EmulatorActionKind
+EMULATOR_ACTION_KIND_BATTERY_CAPACITY: EmulatorActionKind
+EMULATOR_ACTION_KIND_BATTERY_AC: EmulatorActionKind
+EMULATOR_ACTION_KIND_FINGER_TOUCH: EmulatorActionKind
+EMULATOR_ACTION_KIND_FINGER_REMOVE: EmulatorActionKind
+EMULATOR_ACTION_KIND_CALL_INCOMING: EmulatorActionKind
+EMULATOR_ACTION_KIND_CALL_ACCEPT: EmulatorActionKind
+EMULATOR_ACTION_KIND_CALL_CANCEL: EmulatorActionKind
+EMULATOR_ACTION_KIND_CALL_LIST: EmulatorActionKind
+EMULATOR_ACTION_KIND_SMS_INCOMING: EmulatorActionKind
+EMULATOR_ACTION_KIND_POSTURE: EmulatorActionKind
+EMULATOR_ACTION_KIND_SENSOR_LIST: EmulatorActionKind
+EMULATOR_ACTION_KIND_CALL_HOLD: EmulatorActionKind
+EMULATOR_ACTION_KIND_CALL_BUSY: EmulatorActionKind
 
 class DeviceEntry(_message.Message):
     __slots__ = ("serial", "state", "client_connection_id", "quarantine_reason", "properties", "retry_on_attach", "under_inspection")
@@ -843,3 +893,191 @@ class GetForegroundActivityResponse(_message.Message):
     package_name: str
     activity: str
     def __init__(self, package_name: _Optional[str] = ..., activity: _Optional[str] = ...) -> None: ...
+
+class ListAvdsRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ListAvdsResponse(_message.Message):
+    __slots__ = ("names",)
+    NAMES_FIELD_NUMBER: _ClassVar[int]
+    names: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, names: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class StartEmulatorRequest(_message.Message):
+    __slots__ = ("client_connection_id", "avd_name", "console_port", "launch_id", "headless", "no_snapshot")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    AVD_NAME_FIELD_NUMBER: _ClassVar[int]
+    CONSOLE_PORT_FIELD_NUMBER: _ClassVar[int]
+    LAUNCH_ID_FIELD_NUMBER: _ClassVar[int]
+    HEADLESS_FIELD_NUMBER: _ClassVar[int]
+    NO_SNAPSHOT_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    avd_name: str
+    console_port: int
+    launch_id: str
+    headless: bool
+    no_snapshot: bool
+    def __init__(self, client_connection_id: _Optional[str] = ..., avd_name: _Optional[str] = ..., console_port: _Optional[int] = ..., launch_id: _Optional[str] = ..., headless: _Optional[bool] = ..., no_snapshot: _Optional[bool] = ...) -> None: ...
+
+class StartEmulatorResponse(_message.Message):
+    __slots__ = ("serial", "launch_id")
+    SERIAL_FIELD_NUMBER: _ClassVar[int]
+    LAUNCH_ID_FIELD_NUMBER: _ClassVar[int]
+    serial: str
+    launch_id: str
+    def __init__(self, serial: _Optional[str] = ..., launch_id: _Optional[str] = ...) -> None: ...
+
+class WaitEmulatorReadyRequest(_message.Message):
+    __slots__ = ("client_connection_id", "launch_id", "timeout_ms")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    LAUNCH_ID_FIELD_NUMBER: _ClassVar[int]
+    TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    launch_id: str
+    timeout_ms: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., launch_id: _Optional[str] = ..., timeout_ms: _Optional[int] = ...) -> None: ...
+
+class WaitEmulatorReadyResponse(_message.Message):
+    __slots__ = ("serial",)
+    SERIAL_FIELD_NUMBER: _ClassVar[int]
+    serial: str
+    def __init__(self, serial: _Optional[str] = ...) -> None: ...
+
+class StopEmulatorRequest(_message.Message):
+    __slots__ = ("client_connection_id", "launch_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    LAUNCH_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    launch_id: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., launch_id: _Optional[str] = ...) -> None: ...
+
+class StopEmulatorResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class EmulatorNetwork(_message.Message):
+    __slots__ = ("upload_bps", "download_bps", "min_latency_ms", "max_latency_ms")
+    UPLOAD_BPS_FIELD_NUMBER: _ClassVar[int]
+    DOWNLOAD_BPS_FIELD_NUMBER: _ClassVar[int]
+    MIN_LATENCY_MS_FIELD_NUMBER: _ClassVar[int]
+    MAX_LATENCY_MS_FIELD_NUMBER: _ClassVar[int]
+    upload_bps: int
+    download_bps: int
+    min_latency_ms: int
+    max_latency_ms: int
+    def __init__(self, upload_bps: _Optional[int] = ..., download_bps: _Optional[int] = ..., min_latency_ms: _Optional[int] = ..., max_latency_ms: _Optional[int] = ...) -> None: ...
+
+class GetEmulatorNetworkRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+
+class SetEmulatorNetworkSpeedRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "upload_bps", "download_bps")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    UPLOAD_BPS_FIELD_NUMBER: _ClassVar[int]
+    DOWNLOAD_BPS_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    upload_bps: int
+    download_bps: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., upload_bps: _Optional[int] = ..., download_bps: _Optional[int] = ...) -> None: ...
+
+class SetEmulatorNetworkLatencyRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "min_ms", "max_ms")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    MIN_MS_FIELD_NUMBER: _ClassVar[int]
+    MAX_MS_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    min_ms: int
+    max_ms: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., min_ms: _Optional[int] = ..., max_ms: _Optional[int] = ...) -> None: ...
+
+class SetEmulatorCameraImageRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "slot", "png", "default_baseline")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    SLOT_FIELD_NUMBER: _ClassVar[int]
+    PNG_FIELD_NUMBER: _ClassVar[int]
+    DEFAULT_BASELINE_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    slot: EmulatorPosterSlot
+    png: bytes
+    default_baseline: bool
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., slot: _Optional[_Union[EmulatorPosterSlot, str]] = ..., png: _Optional[bytes] = ..., default_baseline: _Optional[bool] = ...) -> None: ...
+
+class ClearEmulatorCameraImageRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "slot")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    SLOT_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    slot: EmulatorPosterSlot
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., slot: _Optional[_Union[EmulatorPosterSlot, str]] = ...) -> None: ...
+
+class EmulatorActionRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "kind", "sensor", "axes", "capacity_percent", "ac_connected", "fingerprint_id", "phone_number", "message", "posture_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    SENSOR_FIELD_NUMBER: _ClassVar[int]
+    AXES_FIELD_NUMBER: _ClassVar[int]
+    CAPACITY_PERCENT_FIELD_NUMBER: _ClassVar[int]
+    AC_CONNECTED_FIELD_NUMBER: _ClassVar[int]
+    FINGERPRINT_ID_FIELD_NUMBER: _ClassVar[int]
+    PHONE_NUMBER_FIELD_NUMBER: _ClassVar[int]
+    MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    POSTURE_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    kind: EmulatorActionKind
+    sensor: str
+    axes: _containers.RepeatedScalarFieldContainer[float]
+    capacity_percent: int
+    ac_connected: bool
+    fingerprint_id: int
+    phone_number: str
+    message: str
+    posture_id: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., kind: _Optional[_Union[EmulatorActionKind, str]] = ..., sensor: _Optional[str] = ..., axes: _Optional[_Iterable[float]] = ..., capacity_percent: _Optional[int] = ..., ac_connected: _Optional[bool] = ..., fingerprint_id: _Optional[int] = ..., phone_number: _Optional[str] = ..., message: _Optional[str] = ..., posture_id: _Optional[int] = ...) -> None: ...
+
+class EmulatorActionResponse(_message.Message):
+    __slots__ = ("output",)
+    OUTPUT_FIELD_NUMBER: _ClassVar[int]
+    output: str
+    def __init__(self, output: _Optional[str] = ...) -> None: ...
+
+class GetEmulatorNetworkResponse(_message.Message):
+    __slots__ = ("network",)
+    NETWORK_FIELD_NUMBER: _ClassVar[int]
+    network: EmulatorNetwork
+    def __init__(self, network: _Optional[_Union[EmulatorNetwork, _Mapping]] = ...) -> None: ...
+
+class SetEmulatorNetworkSpeedResponse(_message.Message):
+    __slots__ = ("network",)
+    NETWORK_FIELD_NUMBER: _ClassVar[int]
+    network: EmulatorNetwork
+    def __init__(self, network: _Optional[_Union[EmulatorNetwork, _Mapping]] = ...) -> None: ...
+
+class SetEmulatorNetworkLatencyResponse(_message.Message):
+    __slots__ = ("network",)
+    NETWORK_FIELD_NUMBER: _ClassVar[int]
+    network: EmulatorNetwork
+    def __init__(self, network: _Optional[_Union[EmulatorNetwork, _Mapping]] = ...) -> None: ...
+
+class SetEmulatorCameraImageResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ClearEmulatorCameraImageResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...

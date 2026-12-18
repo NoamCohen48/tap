@@ -41,6 +41,56 @@ class DeviceServiceStub:
                 request_serializer=device__pb2.ListDevicesRequest.SerializeToString,
                 response_deserializer=device__pb2.ListDevicesResponse.FromString,
                 _registered_method=True)
+        self.ListAvds = channel.unary_unary(
+                '/tap.v1.DeviceService/ListAvds',
+                request_serializer=device__pb2.ListAvdsRequest.SerializeToString,
+                response_deserializer=device__pb2.ListAvdsResponse.FromString,
+                _registered_method=True)
+        self.StartEmulator = channel.unary_unary(
+                '/tap.v1.DeviceService/StartEmulator',
+                request_serializer=device__pb2.StartEmulatorRequest.SerializeToString,
+                response_deserializer=device__pb2.StartEmulatorResponse.FromString,
+                _registered_method=True)
+        self.WaitEmulatorReady = channel.unary_unary(
+                '/tap.v1.DeviceService/WaitEmulatorReady',
+                request_serializer=device__pb2.WaitEmulatorReadyRequest.SerializeToString,
+                response_deserializer=device__pb2.WaitEmulatorReadyResponse.FromString,
+                _registered_method=True)
+        self.StopEmulator = channel.unary_unary(
+                '/tap.v1.DeviceService/StopEmulator',
+                request_serializer=device__pb2.StopEmulatorRequest.SerializeToString,
+                response_deserializer=device__pb2.StopEmulatorResponse.FromString,
+                _registered_method=True)
+        self.GetEmulatorNetwork = channel.unary_unary(
+                '/tap.v1.DeviceService/GetEmulatorNetwork',
+                request_serializer=device__pb2.GetEmulatorNetworkRequest.SerializeToString,
+                response_deserializer=device__pb2.GetEmulatorNetworkResponse.FromString,
+                _registered_method=True)
+        self.SetEmulatorNetworkSpeed = channel.unary_unary(
+                '/tap.v1.DeviceService/SetEmulatorNetworkSpeed',
+                request_serializer=device__pb2.SetEmulatorNetworkSpeedRequest.SerializeToString,
+                response_deserializer=device__pb2.SetEmulatorNetworkSpeedResponse.FromString,
+                _registered_method=True)
+        self.SetEmulatorNetworkLatency = channel.unary_unary(
+                '/tap.v1.DeviceService/SetEmulatorNetworkLatency',
+                request_serializer=device__pb2.SetEmulatorNetworkLatencyRequest.SerializeToString,
+                response_deserializer=device__pb2.SetEmulatorNetworkLatencyResponse.FromString,
+                _registered_method=True)
+        self.SetEmulatorCameraImage = channel.unary_unary(
+                '/tap.v1.DeviceService/SetEmulatorCameraImage',
+                request_serializer=device__pb2.SetEmulatorCameraImageRequest.SerializeToString,
+                response_deserializer=device__pb2.SetEmulatorCameraImageResponse.FromString,
+                _registered_method=True)
+        self.ClearEmulatorCameraImage = channel.unary_unary(
+                '/tap.v1.DeviceService/ClearEmulatorCameraImage',
+                request_serializer=device__pb2.ClearEmulatorCameraImageRequest.SerializeToString,
+                response_deserializer=device__pb2.ClearEmulatorCameraImageResponse.FromString,
+                _registered_method=True)
+        self.EmulatorAction = channel.unary_unary(
+                '/tap.v1.DeviceService/EmulatorAction',
+                request_serializer=device__pb2.EmulatorActionRequest.SerializeToString,
+                response_deserializer=device__pb2.EmulatorActionResponse.FromString,
+                _registered_method=True)
         self.Unquarantine = channel.unary_unary(
                 '/tap.v1.DeviceService/Unquarantine',
                 request_serializer=device__pb2.UnquarantineRequest.SerializeToString,
@@ -217,6 +267,66 @@ class DeviceServiceServicer:
     """Missing associated documentation comment in .proto file."""
 
     def ListDevices(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListAvds(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StartEmulator(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def WaitEmulatorReady(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StopEmulator(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetEmulatorNetwork(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SetEmulatorNetworkSpeed(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SetEmulatorNetworkLatency(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SetEmulatorCameraImage(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ClearEmulatorCameraImage(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def EmulatorAction(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -518,6 +628,56 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     request_deserializer=device__pb2.ListDevicesRequest.FromString,
                     response_serializer=device__pb2.ListDevicesResponse.SerializeToString,
             ),
+            'ListAvds': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListAvds,
+                    request_deserializer=device__pb2.ListAvdsRequest.FromString,
+                    response_serializer=device__pb2.ListAvdsResponse.SerializeToString,
+            ),
+            'StartEmulator': grpc.unary_unary_rpc_method_handler(
+                    servicer.StartEmulator,
+                    request_deserializer=device__pb2.StartEmulatorRequest.FromString,
+                    response_serializer=device__pb2.StartEmulatorResponse.SerializeToString,
+            ),
+            'WaitEmulatorReady': grpc.unary_unary_rpc_method_handler(
+                    servicer.WaitEmulatorReady,
+                    request_deserializer=device__pb2.WaitEmulatorReadyRequest.FromString,
+                    response_serializer=device__pb2.WaitEmulatorReadyResponse.SerializeToString,
+            ),
+            'StopEmulator': grpc.unary_unary_rpc_method_handler(
+                    servicer.StopEmulator,
+                    request_deserializer=device__pb2.StopEmulatorRequest.FromString,
+                    response_serializer=device__pb2.StopEmulatorResponse.SerializeToString,
+            ),
+            'GetEmulatorNetwork': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetEmulatorNetwork,
+                    request_deserializer=device__pb2.GetEmulatorNetworkRequest.FromString,
+                    response_serializer=device__pb2.GetEmulatorNetworkResponse.SerializeToString,
+            ),
+            'SetEmulatorNetworkSpeed': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetEmulatorNetworkSpeed,
+                    request_deserializer=device__pb2.SetEmulatorNetworkSpeedRequest.FromString,
+                    response_serializer=device__pb2.SetEmulatorNetworkSpeedResponse.SerializeToString,
+            ),
+            'SetEmulatorNetworkLatency': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetEmulatorNetworkLatency,
+                    request_deserializer=device__pb2.SetEmulatorNetworkLatencyRequest.FromString,
+                    response_serializer=device__pb2.SetEmulatorNetworkLatencyResponse.SerializeToString,
+            ),
+            'SetEmulatorCameraImage': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetEmulatorCameraImage,
+                    request_deserializer=device__pb2.SetEmulatorCameraImageRequest.FromString,
+                    response_serializer=device__pb2.SetEmulatorCameraImageResponse.SerializeToString,
+            ),
+            'ClearEmulatorCameraImage': grpc.unary_unary_rpc_method_handler(
+                    servicer.ClearEmulatorCameraImage,
+                    request_deserializer=device__pb2.ClearEmulatorCameraImageRequest.FromString,
+                    response_serializer=device__pb2.ClearEmulatorCameraImageResponse.SerializeToString,
+            ),
+            'EmulatorAction': grpc.unary_unary_rpc_method_handler(
+                    servicer.EmulatorAction,
+                    request_deserializer=device__pb2.EmulatorActionRequest.FromString,
+                    response_serializer=device__pb2.EmulatorActionResponse.SerializeToString,
+            ),
             'Unquarantine': grpc.unary_unary_rpc_method_handler(
                     servicer.Unquarantine,
                     request_deserializer=device__pb2.UnquarantineRequest.FromString,
@@ -716,6 +876,276 @@ class DeviceService:
             '/tap.v1.DeviceService/ListDevices',
             device__pb2.ListDevicesRequest.SerializeToString,
             device__pb2.ListDevicesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListAvds(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/ListAvds',
+            device__pb2.ListAvdsRequest.SerializeToString,
+            device__pb2.ListAvdsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StartEmulator(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StartEmulator',
+            device__pb2.StartEmulatorRequest.SerializeToString,
+            device__pb2.StartEmulatorResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def WaitEmulatorReady(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/WaitEmulatorReady',
+            device__pb2.WaitEmulatorReadyRequest.SerializeToString,
+            device__pb2.WaitEmulatorReadyResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StopEmulator(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StopEmulator',
+            device__pb2.StopEmulatorRequest.SerializeToString,
+            device__pb2.StopEmulatorResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetEmulatorNetwork(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/GetEmulatorNetwork',
+            device__pb2.GetEmulatorNetworkRequest.SerializeToString,
+            device__pb2.GetEmulatorNetworkResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SetEmulatorNetworkSpeed(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/SetEmulatorNetworkSpeed',
+            device__pb2.SetEmulatorNetworkSpeedRequest.SerializeToString,
+            device__pb2.SetEmulatorNetworkSpeedResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SetEmulatorNetworkLatency(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/SetEmulatorNetworkLatency',
+            device__pb2.SetEmulatorNetworkLatencyRequest.SerializeToString,
+            device__pb2.SetEmulatorNetworkLatencyResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SetEmulatorCameraImage(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/SetEmulatorCameraImage',
+            device__pb2.SetEmulatorCameraImageRequest.SerializeToString,
+            device__pb2.SetEmulatorCameraImageResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ClearEmulatorCameraImage(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/ClearEmulatorCameraImage',
+            device__pb2.ClearEmulatorCameraImageRequest.SerializeToString,
+            device__pb2.ClearEmulatorCameraImageResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def EmulatorAction(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/EmulatorAction',
+            device__pb2.EmulatorActionRequest.SerializeToString,
+            device__pb2.EmulatorActionResponse.FromString,
             options,
             channel_credentials,
             insecure,

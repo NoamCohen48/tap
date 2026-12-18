@@ -119,6 +119,24 @@ class DeviceSession private constructor(
 
     val wifi: DeviceWifi = DeviceWifi(this)
 
+    val emulator: EmulatorControls = EmulatorControls(this)
+
+    private var emulatorInstanceId: String? = null
+
+    internal suspend fun verifyEmulatorIdentity(): String {
+        val instance = adb.emulatorInstance(serial)
+        if (adb.bootId(serial) != journal.bootId || (emulatorInstanceId != null && emulatorInstanceId != instance)) {
+            throw EmulatorUnavailableException("The attached emulator instance on $serial has changed")
+        }
+        savedStateMutex.withLock {
+            if (savedState.any { it.isEmulator && (it.emulatorBootId != journal.bootId || it.emulatorInstanceId != instance) }) {
+                throw EmulatorUnavailableException("This attachment inherited saved emulator controls from another instance")
+            }
+        }
+        emulatorInstanceId = instance
+        return instance
+    }
+
     /** Files pushed to and pulled from the device, and media added to its gallery. */
     val files: DeviceFiles = DeviceFiles(this)
 
@@ -361,7 +379,10 @@ class DeviceSession private constructor(
             val missing = keys.filter { key -> savedState.none { it.key == key } }
             if (missing.isEmpty()) return
             guardAdb {
-                val captured = missing.map { SavedState(it, adb.readState(serial, it)) }
+                val captured = missing.map { key ->
+                    val boot = journal.bootId.takeIf { key.startsWith("emulator:") }
+                    SavedState(key, adb.readState(serial, key), boot, emulatorInstanceId.takeIf { boot != null })
+                }
                 savedState += captured
                 journal = journal.copy(savedState = savedState.toList(), updatedAtEpochMs = System.currentTimeMillis())
                 store.write(journal)
@@ -413,8 +434,9 @@ class DeviceSession private constructor(
                 savedState.removeAll(entries.toSet())
                 return
             }
-            adb.restoreState(serial, entries)
-            savedState.removeAll(entries.toSet())
+            restoreStateGroups(adb, serial, entries, journal.bootId) { restored ->
+                savedState.removeAll(restored.toSet())
+            }
         }
     }
 
@@ -705,7 +727,9 @@ class DeviceSession private constructor(
                         // A quarantine's unrestored state carries over; a retryable one (its retry
                         // just failed) is an ordinary session that restores it, an unproven one an
                         // inspection that goes back to QUARANTINED.
-                        savedState = prior?.takeIf { it.state == JournalState.QUARANTINED }?.savedState ?: baselineRotation,
+                        savedState =
+                            prior?.takeIf { it.state == JournalState.QUARANTINED }?.let { inheritedState(it) }
+                                ?: baselineRotation,
                         inspectedQuarantine =
                             prior
                                 ?.takeIf { it.state == JournalState.QUARANTINED && !it.restoreRetryable }
@@ -1048,6 +1072,49 @@ internal fun findReapUncertain(error: Throwable): AdbReapUncertainException? {
     return null
 }
 
+internal fun inheritedState(record: SessionJournal): List<SavedState> =
+    record.savedState.map { entry ->
+        if (entry.isEmulator && entry.emulatorBootId == null) entry.copy(emulatorBootId = record.bootId) else entry
+    }
+
+internal suspend fun restoreStateGroups(
+    adb: Adb,
+    serial: String,
+    entries: List<SavedState>,
+    originalBootId: String,
+    restored: (List<SavedState>) -> Unit,
+) {
+    val (emulator, android) = entries.partition(SavedState::isEmulator)
+    var failure: Exception? = null
+    for (group in listOf(android, emulator)) {
+        if (group.isEmpty()) continue
+        try {
+            if (group === emulator) {
+                val currentBoot = adb.bootId(serial)
+                if (group.any { (it.emulatorBootId ?: originalBootId) != currentBoot }) {
+                    throw EmulatorUnavailableException("Saved emulator controls belong to a different Android boot on $serial")
+                }
+                val instance = adb.emulatorInstance(serial)
+                if (group.any { it.emulatorInstanceId != instance }) {
+                    throw EmulatorUnavailableException("Cannot verify that saved emulator controls belong to the running process on $serial")
+                }
+                withContext(EmulatorProcess(serial, instance)) { adb.restoreState(serial, group) }
+            } else {
+                adb.restoreState(serial, group)
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException || error is AdbReapUncertainException) {
+                failure?.let(error::addSuppressed)
+                throw error
+            }
+            if (failure == null) failure = error else failure.addSuppressed(error)
+            continue
+        }
+        restored(group)
+    }
+    failure?.let { throw it }
+}
+
 /**
  * Writes back the device state a previous session changed and never restored (its daemon died
  * before detach, or its restore did not read back), then clears it from the journal. A restore
@@ -1061,14 +1128,18 @@ internal suspend fun restorePriorState(
     prior: SessionJournal,
 ): SessionJournal {
     if (prior.savedState.isEmpty()) return prior
+    val remaining = prior.savedState.toMutableList()
     try {
-        adb.restoreState(serial, prior.savedState)
+        restoreStateGroups(adb, serial, prior.savedState, prior.bootId) { restored ->
+            remaining.removeAll(restored.toSet())
+        }
     } catch (error: Exception) {
-        if (error is AdbReapUncertainException) throw error
+        if (error is CancellationException || error is AdbReapUncertainException) throw error
         store.write(
             prior.copy(
                 state = JournalState.QUARANTINED,
                 quarantineReason = "DEVICE_STATE_RESTORE_FAILED: ${error.message}",
+                savedState = remaining.toList(),
                 restoreRetryable = true,
                 updatedAtEpochMs = System.currentTimeMillis(),
             ),

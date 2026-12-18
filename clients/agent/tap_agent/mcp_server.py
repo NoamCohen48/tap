@@ -8,6 +8,7 @@ blocks). Sessions are the daemon's held connections, so a session started here i
 from __future__ import annotations
 
 import base64
+import binascii
 import functools
 from collections.abc import Callable, Sequence
 from typing import Annotated, Literal
@@ -233,6 +234,78 @@ def create_server(
             return CallToolResult(content=content, is_error=bool(result.exit_code), structured_content={
                 "exit_code": result.exit_code, "stdout": result.stdout, "stderr": result.stderr, "summary": result.summary,
             })
+
+    @mcp.tool(name="avds", annotations=READ_ONLY)
+    async def avds(as_json: AsJson = False, session: Session = "") -> CallToolResult:
+        """List installed AVDs on the daemon host. Works before any emulator is online."""
+        return await call(session, lambda a: a.avds(as_json=as_json), report=False)
+
+    @mcp.tool(name="emulator_start", annotations=WRITES_FILES)
+    async def emulator_start(
+        avd: Annotated[str, Field(description="Name from avds.")],
+        port: Annotated[int, Field(description="Unused even console port, 5554–5682.")],
+        launch_id: Annotated[str, Field(description="Caller-generated UUID used for wait and stop.")],
+        headless: Annotated[bool, Field(description="Start without a window.")] = False,
+        no_snapshot: Annotated[bool, Field(description="Disable Quick Boot snapshot load and save.")] = False,
+        session: Session = "",
+    ) -> CallToolResult:
+        """Launch the named AVD on an even console port. Supply a UUID for wait and stop."""
+        return await call(session, lambda a: a.emulator_start(avd, port, launch_id=launch_id, headless=headless, no_snapshot=no_snapshot), report=False)
+
+    @mcp.tool(name="emulator_wait", annotations=READ_ONLY)
+    async def emulator_wait(launch_id: str, timeout_seconds: Budget = 120, session: Session = "") -> CallToolResult:
+        """Wait for Android and its package manager. Returns the serial and leaves the emulator running."""
+        return await call(session, lambda a: a.emulator_wait(launch_id, timeout=120 if timeout_seconds is None else timeout_seconds), report=False)
+
+    @mcp.tool(name="emulator_stop", annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True))
+    async def emulator_stop(launch_id: str, session: Session = "") -> CallToolResult:
+        """Stop a Tap-launched emulator. Its attachment must be closed first."""
+        return await call(session, lambda a: a.emulator_stop(launch_id), report=False)
+
+    @mcp.tool(name="emulator_network", annotations=WRITES_FILES)
+    async def emulator_network(
+        upload_bps: Annotated[int | None, Field(description="Upload bits per second. Two zero rates remove the cap.")] = None,
+        download_bps: Annotated[int | None, Field(description="Download bits per second.")] = None,
+        min_ms: Annotated[int | None, Field(description="Minimum added latency in milliseconds.")] = None,
+        max_ms: Annotated[int | None, Field(description="Maximum added latency in milliseconds.")] = None,
+        session: Session = "", device: Device = "",
+    ) -> CallToolResult:
+        """Read emulator shaping, or send either an upload/download pair or a minimum/maximum latency pair."""
+        return await call(session, lambda a: a.emulator_network(device or None,
+            upload_bps=upload_bps, download_bps=download_bps, min_ms=min_ms, max_ms=max_ms))
+
+    @mcp.tool(name="emulator_camera", annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False))
+    async def emulator_camera(
+        slot: Literal["wall", "table"], png: Annotated[str | None, Field(max_length=2_796_204)] = None,
+        default_baseline: bool = False, session: Session = "", device: Device = "",
+    ) -> CallToolResult:
+        """Supply a base64 PNG of at most 2 MiB and confirm the default baseline. Omit png to clear the slot."""
+        try:
+            payload = base64.b64decode(png, validate=True) if png is not None else None
+        except (ValueError, binascii.Error):
+            return _error(AgentError("png must be base64", EXIT_USAGE))
+        if payload is not None and len(payload) > 2 * 1024 * 1024:
+            return _error(AgentError("camera PNG must be at most 2 MiB", EXIT_USAGE))
+        return await call(session, lambda a: a.emulator_camera(slot, device or None, png=payload, default_baseline=default_baseline))
+
+    @mcp.tool(name="emulator_action")
+    async def emulator_action(
+        action: Annotated[str, Field(description="Named hardware action, such as sensor-list, battery-get, posture, call-incoming, or sms-incoming.")],
+        sensor: Annotated[str, Field(description="Sensor name from sensor-list.")] = "",
+        axes: Annotated[list[float] | None, Field(description="Sensor values in its native coordinate units.")] = None,
+        capacity_percent: Annotated[int | None, Field(description="Battery percentage for battery-capacity.")] = None,
+        ac_connected: Annotated[bool | None, Field(description="AC power state for battery-ac.")] = None,
+        fingerprint_id: Annotated[int, Field(description="ID for finger-touch, 1–10.")] = 0,
+        phone_number: Annotated[str, Field(description="Number for a call action or sms-incoming.")] = "",
+        message: Annotated[str, Field(description="Text to deliver for sms-incoming.")] = "",
+        posture_id: Annotated[int, Field(description="Emulator posture identifier for posture.")] = 0,
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Control fold posture, sensors, battery, fingerprint, phone calls, or SMS on an attached AVD."""
+        return await call(session, lambda a: a.emulator_action(action, device or None, sensor=sensor, axes=axes or [],
+            capacity_percent=capacity_percent, ac_connected=ac_connected, fingerprint_id=fingerprint_id,
+            phone_number=phone_number, message=message, posture_id=posture_id))
 
     @mcp.tool(name="devices", annotations=READ_ONLY)
     async def devices(as_json: AsJson = False) -> CallToolResult:

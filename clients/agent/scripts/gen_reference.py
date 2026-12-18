@@ -89,6 +89,13 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         ["condition", "location"],
     ),
     (
+        "Android Emulator",
+        "List AVDs and launch, wait for, or stop a Tap-owned emulator independently of device attachment. "
+        "Network, camera, and hardware controls use an existing attachment. "
+        "See [Android Emulator](../guide/emulator.md) for configuration and limitations.",
+        ["avds", "emulator-start", "emulator-wait", "emulator-stop", "emulator-network", "emulator-camera", "emulator-action"],
+    ),
+    (
         "Wi-Fi networks",
         "Experimental CLI command for attached Android 11+ devices. "
         "List Android's latest nearby scan results or saved networks with `--saved`. "
@@ -154,6 +161,12 @@ MCP_NAMES: dict[str, str | None] = {
     "key": "press_key",
     "panel": "open_panel",
     "wait": "wait_for",
+    "emulator-start": "emulator_start",
+    "emulator-wait": "emulator_wait",
+    "emulator-stop": "emulator_stop",
+    "emulator-network": "emulator_network",
+    "emulator-camera": "emulator_camera",
+    "emulator-action": "emulator_action",
     "wifi": None,
     "mcp": None,
     "run": "run_python",

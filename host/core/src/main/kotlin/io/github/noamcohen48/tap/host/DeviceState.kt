@@ -1,17 +1,26 @@
 package io.github.noamcohen48.tap.host
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 
 /**
  * One piece of device (or app) state a session changed, as it was before the change: [key] is a
  * [StateKey] id, [value] what [Adb.readState] returned (null = absent). Journaled, so a daemon
  * that dies mid-session leaves the next attach a record of what to put back.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SavedState(
     val key: String,
     val value: String?,
-)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val emulatorBootId: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val emulatorInstanceId: String? = null,
+) {
+    val isEmulator: Boolean get() = key.startsWith("emulator:")
+}
 
 /** Where a saved value lives on the device. Ids are stable: they are written to the journal. */
 sealed interface StateKey {
@@ -108,6 +117,19 @@ sealed interface StateKey {
         override val id: String get() = "network:${name.lowercase()}"
     }
 
+    data class Emulator(val control: String) : StateKey {
+        override val id: String get() = "emulator:$control"
+
+        init {
+            require(
+                control in setOf("speed", "latency", "capacity", "ac", "finger") ||
+                    Regex("call/\\+?[0-9]{1,20}").matches(control) ||
+                    Regex("sensor/[a-z][a-z0-9-]{0,63}").matches(control) ||
+                    Regex("poster/(wall|table)/[0-9a-f-]{36}").matches(control),
+            ) { "Bad emulator state key" }
+        }
+    }
+
     companion object {
         val ACCELEROMETER_ROTATION = Setting("system", "accelerometer_rotation").id
         val USER_ROTATION = Setting("system", "user_rotation").id
@@ -188,6 +210,7 @@ sealed interface StateKey {
                 id == SystemLocales.id -> SystemLocales
                 id == MockLocationProviders.id -> MockLocationProviders
                 id == DriverNotificationListener.id -> DriverNotificationListener
+                id.startsWith("emulator:") -> Emulator(id.removePrefix("emulator:"))
                 id.startsWith("network:") -> Network.entries.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Bad state key $id")
                 id.startsWith("file:") -> DeviceFile(id.removePrefix("file:").also { require(it.startsWith("/")) { "Bad state key $id" } })
                 id.startsWith("media:") -> DeviceFile(id.removePrefix("media:").also { require(it.startsWith("/")) { "Bad state key $id" } }, media = true)

@@ -137,6 +137,7 @@ nav:
           - Private app data: guide/app-data.md
           - Permissions: guide/permissions.md
           - Device conditions: guide/device-conditions.md
+          - Android Emulator: guide/emulator.md
           - Notifications and toasts: guide/notifications.md
           - Files and the gallery: guide/files.md
           - Audio into the microphone: guide/microphone.md
