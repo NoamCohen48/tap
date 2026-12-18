@@ -267,6 +267,8 @@ message ScreenshotRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
   optional int64 timeout_ms = 3;
+  Selector element = 4; // crop to one resolved target's visible bounds
+  bool include_snapshot = 5; // pair the full PNG with the observed hierarchy
 }
 
 message ScreenshotResponse {
@@ -274,6 +276,17 @@ message ScreenshotResponse {
   string sha256 = 2;
   optional int32 width = 3;
   optional int32 height = 4;
+  ScreenshotGeometry geometry = 5; // present for a crop or a paired snapshot
+  ScreenSnapshotResponse snapshot = 6; // present when include_snapshot was requested
+}
+
+// All bounds use current-orientation default-display pixels, with exclusive right and bottom.
+message ScreenshotGeometry {
+  int32 display_width = 1;
+  int32 display_height = 2;
+  int32 rotation = 3; // Android Surface rotation (0..3)
+  Bounds region = 4; // origin of the returned PNG on the display, and its extent
+  Bounds target_bounds = 5; // unclipped node bounds for a crop
 }
 
 // Clients select tracks at Start; Stop returns their one muxed file. With a scrcpy server

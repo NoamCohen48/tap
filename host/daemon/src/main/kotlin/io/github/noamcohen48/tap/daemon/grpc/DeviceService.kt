@@ -84,6 +84,7 @@ import io.github.noamcohen48.tap.api.v1.UnquarantineResponse
 import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.AppDeaths
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
+import io.github.noamcohen48.tap.daemon.core.DaemonPreconditionException
 import io.github.noamcohen48.tap.daemon.core.DeviceEntry
 import io.github.noamcohen48.tap.daemon.core.DeviceEvidence
 import io.github.noamcohen48.tap.daemon.core.DeviceStatus
@@ -526,7 +527,28 @@ class DeviceService(
         reply {
             val attachedDevice = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
             val timeout = if (request.hasTimeoutMs()) positive(request.timeoutMs, "timeout_ms") else Defaults.LIFECYCLE_TIMEOUT_MS
-            val shot = attachedDevice.deviceSession.client.screenshot(timeout)
+            argument(!request.hasElement() || !request.includeSnapshot) { "element and include_snapshot are mutually exclusive" }
+            val shot = attachedDevice.deviceSession.client.screenshot(
+                timeout, request.element.takeIf { request.hasElement() }, request.includeSnapshot,
+            )
+            val frame = shot.info.geometry
+            val snapshot =
+                if (request.includeSnapshot) {
+                    if (!shot.info.hasGeometry() || shot.info.hierarchyXml.isEmpty()) {
+                        throw DaemonPreconditionException("Invalid screenshot frame: paired hierarchy metadata is missing")
+                    }
+                    val screen = withContext(Dispatchers.Default) { ScreenSnapshots.screen(shot.info.hierarchyXml) }
+                    if (screen.displayWidth != frame.displayWidth || screen.displayHeight != frame.displayHeight ||
+                        screen.rotation != frame.rotation
+                    ) {
+                        throw DaemonPreconditionException(
+                            "Invalid screenshot frame: hierarchy and image geometry disagree",
+                        )
+                    }
+                    attachedDevice.screen.record(screen)
+                } else {
+                    null
+                }
             ScreenshotResponse
                 .newBuilder()
                 .setPng(ByteString.copyFrom(shot.png))
@@ -534,6 +556,8 @@ class DeviceService(
                 .apply {
                     if (shot.info.hasWidth()) width = shot.info.width
                     if (shot.info.hasHeight()) height = shot.info.height
+                    if (shot.info.hasGeometry()) geometry = frame
+                    snapshot?.let(::setSnapshot)
                 }.build()
         }
 

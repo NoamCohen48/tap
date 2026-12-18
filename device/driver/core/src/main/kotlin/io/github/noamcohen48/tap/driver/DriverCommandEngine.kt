@@ -134,7 +134,7 @@ internal class DriverCommandEngine(
             DeviceMetadataReader.from(instrumentation),
         )
     private val screenStability = ScreenStability(instrumentation)
-    private val artifacts = ArtifactCommands(instrumentation, device)
+    private val artifacts = ArtifactCommands(instrumentation, device, objects, visibleBounds)
 
     @Volatile private var syncUsed = false
     private var toastGeneration: Long? = null
@@ -274,7 +274,8 @@ internal class DriverCommandEngine(
     ) : CommandHandler {
         override fun health() = Unit
 
-        override fun screenshot(command: CaptureScreenshot): ArtifactInfo = artifacts.screenshot(context)
+        override fun screenshot(command: CaptureScreenshot): ArtifactInfo =
+            artifacts.screenshot(context, if (command.hasElement()) selectors[command.element] else null, command.includeSnapshot)
 
         override fun syncBootstrap(command: SyncBootstrap): SyncState = sync.bootstrap(context, command)
 

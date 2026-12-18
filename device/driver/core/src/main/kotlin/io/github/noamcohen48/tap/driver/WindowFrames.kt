@@ -86,21 +86,25 @@ internal class VisibleBounds(
 ) {
     fun of(node: AccessibilityNodeInfo): Rect = of(node, display(node), trimByScrollable = true)
 
+    fun forScreenshot(node: AccessibilityNodeInfo, display: Rect): Rect =
+        of(node, display, trimByScrollable = true, strict = true)
+
     fun center(node: AccessibilityNodeInfo): Point = of(node).let { Point(it.centerX(), it.centerY()) }
 
     private fun of(
         node: AccessibilityNodeInfo,
         display: Rect,
         trimByScrollable: Boolean,
+        strict: Boolean = false,
     ): Rect {
         val bounds = Rect().also(node::getBoundsInScreen)
-        bounds.clipTo(display)
-        node.window?.let { bounds.clipTo(WindowFrames.frame(it)) }
+        bounds.clipTo(display, strict)
+        node.window?.let { bounds.clipTo(WindowFrames.frame(it), strict) }
         if (trimByScrollable) {
             var ancestor = node.parent
             while (ancestor != null) {
                 if (ancestor.isScrollable) {
-                    bounds.clipTo(of(ancestor, display, trimByScrollable = true))
+                    bounds.clipTo(of(ancestor, display, trimByScrollable = true, strict = strict), strict)
                     break
                 }
                 ancestor = ancestor.parent
@@ -123,8 +127,8 @@ internal class VisibleBounds(
     }
 
     /** `Rect.intersect`, which leaves the rectangle as it is when the two do not overlap. */
-    private fun Rect.clipTo(other: Rect) {
-        intersect(other)
+    private fun Rect.clipTo(other: Rect, strict: Boolean) {
+        if (!intersect(other) && strict) setEmpty()
     }
 }
 

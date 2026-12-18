@@ -221,26 +221,48 @@ class ExecuteResponse(_message.Message):
     def __init__(self, result: _Optional[_Union[_command_pb2.CommandResult, _Mapping]] = ...) -> None: ...
 
 class ScreenshotRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "timeout_ms")
+    __slots__ = ("client_connection_id", "attached_device_id", "timeout_ms", "element", "include_snapshot")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
+    ELEMENT_FIELD_NUMBER: _ClassVar[int]
+    INCLUDE_SNAPSHOT_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
     timeout_ms: int
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., timeout_ms: _Optional[int] = ...) -> None: ...
+    element: _selector_pb2.Selector
+    include_snapshot: bool
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., element: _Optional[_Union[_selector_pb2.Selector, _Mapping]] = ..., include_snapshot: _Optional[bool] = ...) -> None: ...
 
 class ScreenshotResponse(_message.Message):
-    __slots__ = ("png", "sha256", "width", "height")
+    __slots__ = ("png", "sha256", "width", "height", "geometry", "snapshot")
     PNG_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
     WIDTH_FIELD_NUMBER: _ClassVar[int]
     HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    GEOMETRY_FIELD_NUMBER: _ClassVar[int]
+    SNAPSHOT_FIELD_NUMBER: _ClassVar[int]
     png: bytes
     sha256: str
     width: int
     height: int
-    def __init__(self, png: _Optional[bytes] = ..., sha256: _Optional[str] = ..., width: _Optional[int] = ..., height: _Optional[int] = ...) -> None: ...
+    geometry: ScreenshotGeometry
+    snapshot: ScreenSnapshotResponse
+    def __init__(self, png: _Optional[bytes] = ..., sha256: _Optional[str] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., geometry: _Optional[_Union[ScreenshotGeometry, _Mapping]] = ..., snapshot: _Optional[_Union[ScreenSnapshotResponse, _Mapping]] = ...) -> None: ...
+
+class ScreenshotGeometry(_message.Message):
+    __slots__ = ("display_width", "display_height", "rotation", "region", "target_bounds")
+    DISPLAY_WIDTH_FIELD_NUMBER: _ClassVar[int]
+    DISPLAY_HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    ROTATION_FIELD_NUMBER: _ClassVar[int]
+    REGION_FIELD_NUMBER: _ClassVar[int]
+    TARGET_BOUNDS_FIELD_NUMBER: _ClassVar[int]
+    display_width: int
+    display_height: int
+    rotation: int
+    region: _command_pb2.Bounds
+    target_bounds: _command_pb2.Bounds
+    def __init__(self, display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., rotation: _Optional[int] = ..., region: _Optional[_Union[_command_pb2.Bounds, _Mapping]] = ..., target_bounds: _Optional[_Union[_command_pb2.Bounds, _Mapping]] = ...) -> None: ...
 
 class StartRecordingRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "video", "audio_source", "max_seconds", "max_size")

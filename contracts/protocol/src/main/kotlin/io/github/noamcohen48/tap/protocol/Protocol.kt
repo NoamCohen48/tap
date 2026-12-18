@@ -45,10 +45,12 @@ const val RUNTIME_PARK_CAPABILITY = "runtime.park.v1"
 
 /** Accessibility events (`EVENT_FILTER` / `DEVICE_EVENTS`); used only when 5.3 is negotiated too. */
 const val DEVICE_EVENTS_CAPABILITY = "events.accessibility.v1"
+const val SCREENSHOT_GEOMETRY_CAPABILITY = "artifact.screenshot.geometry.v1"
 const val MIN_RUNTIME_IDLE_MS = 1_000L
 const val MAX_RUNTIME_IDLE_MS = 300_000L
 val SUPPORTED_CAPABILITIES =
     listOf(
+        SCREENSHOT_GEOMETRY_CAPABILITY,
         "artifact.screenshot.v1",
         "diagnostic.hierarchy.v1",
         DEVICE_EVENTS_CAPABILITY,

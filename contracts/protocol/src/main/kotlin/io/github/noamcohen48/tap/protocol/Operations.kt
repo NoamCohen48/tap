@@ -508,7 +508,10 @@ object Requests {
 
     fun health(): Request = Request.newBuilder().setHealth(Health.getDefaultInstance()).build()
 
-    fun screenshot(): Request = Request.newBuilder().setScreenshot(CaptureScreenshot.getDefaultInstance()).build()
+    fun screenshot(element: Selector? = null, includeSnapshot: Boolean = false): Request =
+        Request.newBuilder().setScreenshot(
+            CaptureScreenshot.newBuilder().setIncludeSnapshot(includeSnapshot).apply { element?.let(::setElement) },
+        ).build()
 
     fun syncBootstrap(
         observedPid: Int,
