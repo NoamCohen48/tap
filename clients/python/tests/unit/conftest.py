@@ -554,6 +554,12 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         return pb.ListDevicesResponse(devices=self.listed)
 
 
+LAUNCH_TIMING = pb.LaunchTiming(
+    status="ok", launch_state="COLD", total_time_ms=812, wait_time_ms=820,
+    clock_id="clock", started_monotonic_ns=10, finished_monotonic_ns=900,
+)
+
+
 class FakeApps(app_pb2_grpc.AppServiceServicer):
     """IsInstalled/ForceStop/Launch/ColdLaunch/RevokePermission/Foreground/OpenLink/Install; ``owners`` logs (rpc,
     client_connection_id). OpenLink reports ``<package>/.Link`` unless ``any_app``."""
@@ -590,13 +596,13 @@ class FakeApps(app_pb2_grpc.AppServiceServicer):
         self.owners.append(("launch", request.app.client_connection_id))
         self.launches.append(request)
         self._record("launch", request.app, context, **({"activity": request.activity} if request.HasField("activity") else {}))
-        return pb.LaunchResponse()
+        return pb.LaunchResponse(timing=LAUNCH_TIMING)
 
     def ColdLaunch(self, request, context):
         self.owners.append(("cold_launch", request.app.client_connection_id))
         self.cold_launches.append(request)
         self._record("cold_launch", request.app, context)
-        return pb.ColdLaunchResponse(process=pb.ProcessIdentity(pid=4242, start_token="t"))
+        return pb.ColdLaunchResponse(process=pb.ProcessIdentity(pid=4242, start_token="t"), timing=LAUNCH_TIMING)
 
     def RevokePermission(self, request, context):
         self.owners.append(("revoke_permission", request.app.client_connection_id))
@@ -621,7 +627,7 @@ class FakeApps(app_pb2_grpc.AppServiceServicer):
         self.owners.append(("foreground", request.app.client_connection_id))
         self.foregrounds.append(request)
         self._record("foreground", request.app, context)
-        return pb.ForegroundResponse()
+        return pb.ForegroundResponse(timing=LAUNCH_TIMING)
 
     def OpenLink(self, request, context):
         self.owners.append(("open_link", request.app.client_connection_id))

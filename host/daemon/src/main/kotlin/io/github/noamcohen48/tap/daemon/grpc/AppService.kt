@@ -224,10 +224,11 @@ class AppService(
             val activity = request.takeIf { it.hasActivity() }?.activity
             val timeout = timeout(request.hasTimeoutMs(), request.timeoutMs, Defaults.LIFECYCLE_TIMEOUT_MS)
             checkExtras(request.extrasList)
-            logged(request.app, "launch", { launchArguments(activity, request.hasTimeoutMs(), timeout, request.extrasList) }) {
-                it.launch(activity, timeout, request.extrasList)
-            }
-            LaunchResponse.getDefaultInstance()
+            val timing =
+                logged(request.app, "launch", { launchArguments(activity, request.hasTimeoutMs(), timeout, request.extrasList) }) {
+                    it.launch(activity, timeout, request.extrasList)
+                }
+            LaunchResponse.newBuilder().setTiming(timing).build()
         }
 
     override suspend fun coldLaunch(request: ColdLaunchRequest) =
@@ -235,18 +236,18 @@ class AppService(
             val activity = request.takeIf { it.hasActivity() }?.activity
             val timeout = timeout(request.hasTimeoutMs(), request.timeoutMs, Defaults.LIFECYCLE_TIMEOUT_MS)
             checkExtras(request.extrasList)
-            val process =
+            val launched =
                 logged(request.app, "cold_launch", { launchArguments(activity, request.hasTimeoutMs(), timeout, request.extrasList) }) {
                     it.coldLaunch(activity, timeout, extras = request.extrasList)
                 }
-            ColdLaunchResponse.newBuilder().setProcess(process.toProto()).build()
+            ColdLaunchResponse.newBuilder().setProcess(launched.process.toProto()).setTiming(launched.timing).build()
         }
 
     override suspend fun foreground(request: ForegroundRequest) =
         reply {
             val timeout = timeout(request.hasTimeoutMs(), request.timeoutMs, Defaults.LIFECYCLE_TIMEOUT_MS)
-            logged(request.app, "foreground", { if (request.hasTimeoutMs()) timeoutMs = timeout }) { it.foreground(timeout) }
-            ForegroundResponse.getDefaultInstance()
+            val timing = logged(request.app, "foreground", { if (request.hasTimeoutMs()) timeoutMs = timeout }) { it.foreground(timeout) }
+            ForegroundResponse.newBuilder().setTiming(timing).build()
         }
 
     override suspend fun openLink(request: OpenLinkRequest) =

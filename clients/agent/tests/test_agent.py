@@ -542,7 +542,7 @@ def test_keyboard_submit_clipboard_and_toast(fake, agent):
 
 def test_app_foreground_background_and_open_link(fake, agent):
     agent.attach("emulator-5554")
-    assert agent.app("foreground", "com.example") == "brought com.example to the foreground"
+    assert agent.app("foreground", "com.example") == "brought com.example to the foreground (COLD, first frame 812 ms)"
     assert agent.app("background", "com.example") == "sent com.example to the background (pressed home)"
     assert fake.devices.commands[-1].press_key.key_code == 3
     assert agent.app("open-link", "com.example", "example://orders/42") == "opened example://orders/42 in com.example/.Link"
@@ -885,7 +885,7 @@ async def test_command_evidence_reaches_cli_and_mcp(fake, server, monkeypatch, c
 
 def test_launch_extras_are_typed_and_checked(fake, agent, capsys):
     agent.attach("emulator-5554")
-    assert agent.app("launch", "com.example", ".Item", extras=["user=ada", "n:int=3", "id:long=42", "ratio:float=0.5", "on:bool=true"]) == "launched com.example"
+    assert agent.app("launch", "com.example", ".Item", extras=["user=ada", "n:int=3", "id:long=42", "ratio:float=0.5", "on:bool=true"]) == "launched com.example (COLD, first frame 812 ms)"
     request = fake.apps.launches[-1]
     shown = {e.key: (e.WhichOneof("value"), getattr(e, e.WhichOneof("value"))) for e in request.extras}
     assert shown == {
@@ -1174,7 +1174,7 @@ async def test_app_launches_settle_and_other_app_actions_refuse_it(fake, server,
     )
     _screen(fake, _node("e1", "Welcome"))
     launched = agent.app("launch", "com.example", settle=True)
-    assert launched.startswith("launched com.example\n") and '"Welcome"' in launched
+    assert launched.startswith("launched com.example (COLD, first frame 812 ms)\n") and '"Welcome"' in launched
     with pytest.raises(AgentError, match="--settle goes with app launch") as info:
         agent.app("stop", "com.example", settle=True)
     assert info.value.exit_code == EXIT_USAGE

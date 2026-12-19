@@ -10,6 +10,11 @@ name the components affected. Earlier releases used independent version lines. T
   with async device leases, UI commands, screenshots, and event streams.
 - **Daemon, SDKs, and Tap Agent** add Android Emulator lifecycle, network settings,
   VirtualScene camera fixtures, and hardware simulation controls.
+- **Daemon and SDKs** add performance capture (`App.capture_performance` / `capturePerformance`):
+  per-frame timings from `gfxinfo framestats`, `meminfo` and `/proc` samples of the app's process
+  on the server clock, with nothing added to the app. `launch()`, `foreground()` and
+  `cold_launch()` now report Android's launch timing; in Kotlin `App.launch` and `App.foreground`
+  return `LaunchTiming` instead of `Unit`.
 
 ## 0.3.0 — 2026-11-22
 

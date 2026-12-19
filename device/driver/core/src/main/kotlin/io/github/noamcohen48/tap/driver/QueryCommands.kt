@@ -129,6 +129,7 @@ internal class QueryCommands(
                 conditions.showImeWithHardKeyboard?.let(::setShowImeWithHardKeyboard)
             }.setBoldText(conditions.boldText)
             .setDriverUid(Process.myUid())
+            .setMonotonicNs(System.nanoTime())
             .build()
 
     /**

@@ -33,6 +33,7 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     Element,
     ErrorCode,
     FailureReason,
+    LaunchTiming,
     LocationAccuracy,
     Long,
     MatchMode,
@@ -98,6 +99,16 @@ PINCHES = ("open", "close")
 STANDARD_ACTIONS = tuple(action.name.lower().replace("_", "-") for action in StandardAction)
 ACCURACIES = tuple(accuracy.name.lower() for accuracy in LocationAccuracy)
 EXTRA_TYPES = ("string", "int", "long", "float", "bool")
+
+
+def launch_note(timing: LaunchTiming | None) -> str:
+    """Android's own launch numbers as a suffix: `` (COLD, first frame 812 ms)``; empty when it printed none."""
+    if timing is None:
+        return ""
+    parts = [timing.launch_state] if timing.launch_state else []
+    if timing.total_time_ms is not None:
+        parts.append(f"first frame {timing.total_time_ms} ms")
+    return f" ({', '.join(parts)})" if parts else ""
 
 
 def parse_extras(items: Sequence[str]) -> dict[str, str | bool | int | float | Long]:
@@ -2100,16 +2111,16 @@ class Agent:
                 return f"{name} is visible"
             if action == "launch":
                 with sending():
-                    app.launch(argument, timeout, extras=intent)
-                return f"launched {name}"
+                    timing = app.launch(argument, timeout, extras=intent)
+                return f"launched {name}{launch_note(timing)}"
             if action == "cold-launch":
                 with sending():
                     process = app.cold_launch(argument, timeout, extras=intent)
-                return f"cold-launched {name} (pid {process.pid})"
+                return f"cold-launched {name} (pid {process.pid}){launch_note(process.launch_timing)}"
             if action == "foreground":
                 with sending():
-                    app.foreground(timeout)
-                return f"brought {name} to the foreground"
+                    timing = app.foreground(timeout)
+                return f"brought {name} to the foreground{launch_note(timing)}"
             if action == "background":
                 with sending():
                     app.background()

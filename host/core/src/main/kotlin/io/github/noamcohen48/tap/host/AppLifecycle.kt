@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.host
 
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.IntentExtra
+import io.github.noamcohen48.tap.api.v1.LaunchTiming
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Requests
 import io.github.noamcohen48.tap.wire.v1.Request
@@ -151,13 +152,13 @@ class AppLifecycle internal constructor(
      * returns once Android reports the launch complete, bounded by [timeoutMs]. Nothing about the app's UI is
      * assumed: a test that needs the app in front or settled waits for that itself
      * ([awaitAppVisible], `wait_screen_stable`). Does not assert anything about prior process
-     * state; see [coldLaunch].
+     * state; see [coldLaunch]. Returns Android's own timing of the launch.
      */
     suspend fun launch(
         activity: String?,
         timeoutMs: Long,
         extras: List<IntentExtra> = emptyList(),
-    ) = session.appDataMutex.withLock {
+    ): LaunchTiming = session.appDataMutex.withLock {
         launchUntil(activity, extras, deadlineAfter(timeoutMs), timeoutMs)
     }
 
@@ -170,14 +171,14 @@ class AppLifecycle internal constructor(
         timeoutMs: Long,
         stopTimeoutMs: Long = 10_000,
         extras: List<IntentExtra> = emptyList(),
-    ): ProcessObservation =
+    ): ColdLaunch =
         session.appDataMutex.withLock {
             session.checkUsable()
             forceStopUnlocked(stopTimeoutMs)
             val deadline = deadlineAfter(timeoutMs)
-            launchUntil(activity, extras, deadline, timeoutMs)
+            val timing = launchUntil(activity, extras, deadline, timeoutMs)
             val remaining = remainingOrTimeout(deadline, timeoutMs, "a $packageName process after launch")
-            session.guardAdb { observeProcess(adb, serial, packageName, remaining) }
+            ColdLaunch(session.guardAdb { observeProcess(adb, serial, packageName, remaining) }, timing)
         }
 
     private suspend fun launchUntil(
@@ -185,31 +186,48 @@ class AppLifecycle internal constructor(
         extras: List<IntentExtra>,
         deadline: Long,
         timeoutMs: Long,
-    ) {
+    ): LaunchTiming {
         session.checkUsable()
         val component = "$packageName/${activity ?: launcherActivity()}"
         val startBudget = remainingOrTimeout(deadline, timeoutMs, "am start $component")
-        val output = session.guardAdb { adb.startActivity(serial, component, startBudget, extras) }
-        AmStartOutput.failure(output)?.let { failure ->
-            throw AppLifecycleException("am start $component failed on $serial: $failure\n$output")
-        }
+        return timed { session.guardAdb { adb.startActivity(serial, component, startBudget, extras) } }.also { (output, _) ->
+            AmStartOutput.failure(output)?.let { failure ->
+                throw AppLifecycleException("am start $component failed on $serial: $failure\n$output")
+            }
+        }.second
+    }
+
+    /** Runs one `am start -W`, timing it on [MediaClock] and reading Android's timing lines. */
+    private suspend fun timed(start: suspend () -> String): Pair<String, LaunchTiming> {
+        val startedNs = MediaClock.nowNs()
+        val output = start()
+        val finishedNs = MediaClock.nowNs()
+        return output to
+            LaunchTimingParser
+                .parse(output)
+                .setClockId(MediaClock.id)
+                .setStartedMonotonicNs(startedNs)
+                .setFinishedMonotonicNs(finishedNs)
+                .build()
     }
 
     /**
      * Brings the app back as the home screen would: `am start -W` of its launcher intent. An
      * existing task returns as it was left (its back stack untouched); without one the launcher
-     * activity starts. Like [launch], nothing about the app's UI is assumed.
+     * activity starts. Like [launch], nothing about the app's UI is assumed; returns Android's
+     * timing of the launch.
      */
-    suspend fun foreground(timeoutMs: Long) =
+    suspend fun foreground(timeoutMs: Long): LaunchTiming =
         session.appDataMutex.withLock {
             session.checkUsable()
             val deadline = deadlineAfter(timeoutMs)
             val component = "$packageName/${launcherActivity()}"
             val budget = remainingOrTimeout(deadline, timeoutMs, "am start $component")
-            val output = session.guardAdb { adb.startLauncherIntent(serial, component, budget) }
+            val (output, timing) = timed { session.guardAdb { adb.startLauncherIntent(serial, component, budget) } }
             AmStartOutput.failure(output)?.let { failure ->
                 throw AppLifecycleException("am start $component failed on $serial: $failure\n$output")
             }
+            timing
         }
 
     /**
@@ -402,6 +420,12 @@ class AppLifecycle internal constructor(
  * such as `.ErrorActivity` or a package like `com.x.exceptions` is not a failure, while a
  * `Status:` other than `ok` is one even without the word "Error".
  */
+/** What [AppLifecycle.coldLaunch] started: the new process and Android's timing of the launch. */
+data class ColdLaunch(
+    val process: ProcessObservation,
+    val timing: LaunchTiming,
+)
+
 internal object AmStartOutput {
     private val exceptionLine = Regex("""^(?:[a-z_][\w$]*\.)+[A-Z][\w$]*(?:Exception|Error)(?::.*)?$""")
 

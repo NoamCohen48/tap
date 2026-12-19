@@ -31,6 +31,8 @@
     }
   },
   "excluded_rpcs": {
+    "tap.v1.DeviceService.StartPerformanceCapture": "Deferred: tap-agent has no performance tool yet (.docs/performance-capture.md, tier 1 follow-ups); SDK callers capture with Device.start_performance_capture.",
+    "tap.v1.DeviceService.StopPerformanceCapture": "Deferred with StartPerformanceCapture.",
     "tap.v1.DeviceService.StopRecording": "Legacy unary download for older clients. The agent uses StopRecordingStream.",
     "tap.v1.ClientConnectionService.Events": "Bounded live SDK diagnostic ring; history reads the server's kept calls instead.",
     "tap.v1.ClientConnectionService.Observe": "Observed test-client liveness is infrastructure; agents use held connections.",
@@ -73,6 +75,7 @@
       {"methods": ["ensure_usable", "available_serials", "broken", "usable"], "tools": [], "reason": "Client usability/filtering helpers; devices exposes inventory, no raw connection escape hatch."}
     ],
     "App": [
+      {"methods": ["capture_performance"], "tools": [], "reason": "Deferred: no tap-agent performance tool yet (.docs/performance-capture.md, tier 1 follow-ups)."},
       {"methods": ["elements"], "tools": ["elements"], "reason": "pkg restricts bulk reads to this app's nodes."},
       {"methods": ["deaths", "guard", "allow_deaths"], "tools": ["deaths"], "reason": "A session is always guarded: every step reports and takes the watched deaths since the previous one; deaths looks back."},
       {"methods": ["expect_death"], "tools": ["tap", "app"], "reason": "--expect-death / expect_death on any step that can send input."},
@@ -85,6 +88,7 @@
       {"methods": ["capabilities", "list", "read", "write", "delete", "export_database", "import_database"], "tools": ["app_data"]}
     ],
     "Device": [
+      {"methods": ["start_performance_capture", "stop_performance_capture"], "tools": [], "reason": "Deferred: no tap-agent performance tool yet (.docs/performance-capture.md, tier 1 follow-ups)."},
       {"methods": ["get_emulator_network", "set_emulator_network_speed", "set_emulator_network_latency"], "tools": ["emulator_network"]},
       {"methods": ["set_emulator_camera_image", "clear_emulator_camera_image", "emulator_action"], "tools": ["emulator_camera", "emulator_action"]},
       {"methods": ["app_deaths", "death_sequence", "take_unhandled_deaths", "await_app_deaths", "guard", "allow_deaths"], "tools": ["deaths"], "reason": "A session is always guarded: every step takes and reports the watched deaths since the previous one (take_unhandled_deaths from the sequence the agent keeps); deaths looks back, and the CLI's deaths --wait (await_app_deaths) blocks until the next one."},

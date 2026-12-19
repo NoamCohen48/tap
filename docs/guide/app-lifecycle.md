@@ -37,6 +37,10 @@ need. Lifecycle failures raise `AppLifecycleError`.
 that the app opened in its own task, such as an unanswered permission dialog, is not part of the
 app: Android leaves it in that task, and it can still be on screen afterwards.
 
+`launch()` and `foreground()` return, and `cold_launch()` puts on its `AppProcess` as
+`launch_timing`, the numbers Android printed for the start (launch state, time to first frame):
+see [Performance](performance.md#launch-timing).
+
 Granting, revoking and the permission dialog are on [Permissions](permissions.md).
 
 ```python

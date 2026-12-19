@@ -57,6 +57,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -274,6 +275,77 @@ class WireContractTest {
         }
     }
 
+    @Test
+    fun `performance capture sends its options and maps what came back`() = runBlocking {
+        val connection = client().connect("test")
+        try {
+            tapScope {
+                val device = connection.attachDevice("emulator-5554")
+                assertFailsWith<IllegalArgumentException> { device.startPerformanceCapture("com.test", frames = false) }
+                assertFailsWith<IllegalArgumentException> { device.startPerformanceCapture("com.test", frameInterval = 50.milliseconds) }
+                assertNull(devices.performanceStart)
+                val capture =
+                    device.app("com.test").capturePerformance(memoryInterval = 2.seconds, processInterval = 100.milliseconds, maxDuration = 30.seconds) {
+                        assertEquals("conn-1", devices.performanceStart?.clientConnectionId)
+                    }
+                val start = devices.performanceStart!!
+                assertEquals("com.test", start.packageName)
+                assertTrue(start.frames)
+                assertEquals(500, start.frameIntervalMs)
+                assertEquals(2_000, start.memoryIntervalMs)
+                assertEquals(100, start.processIntervalMs)
+                assertEquals(30, start.maxSeconds)
+
+                assertEquals(listOf("main"), capture.windows)
+                assertEquals("main", capture.frames.first().window)
+                assertEquals(null, capture.frames.first().oldestInputEventNs)
+                val summary = checkNotNull(capture.frameSummary())
+                // The flagged 50 ms frame is left out unless asked for.
+                assertEquals(3, summary.count)
+                assertEquals(30.milliseconds, summary.max)
+                assertEquals(4, capture.frameSummary(includeFlagged = true)!!.count)
+                assertEquals(listOf(30.milliseconds), capture.framesOver(20.milliseconds).map { it.duration })
+                assertEquals(2, capture.between(1_500, 3_500).frames.size)
+                // 15 ticks (150 ms of CPU) over 300 ms of host time.
+                assertEquals(50.0, capture.cpuUsage().single().percent, 0.001)
+                assertEquals(PerformanceEventKind.PROCESS_STARTED, capture.events.single().kind)
+                assertEquals(1_000L, capture.deviceClock?.uncertaintyNs)
+                assertNull(capture.deviceClock?.driftNs)
+                assertEquals(72_000L, capture.memory.single().totalRssKb)
+                assertNull(capture.memory.single().javaHeapKb)
+
+                // A failing block still stops the capture, and its exception wins.
+                devices.performanceStops = 0
+                assertFailsWith<IllegalStateException> { device.app("com.test").capturePerformance { error("boom") } }
+                assertEquals(1, devices.performanceStops)
+                device.detach()
+            }
+        } finally {
+            connection.close()
+        }
+    }
+
+    @Test
+    fun `launches return android's timing`() = runBlocking {
+        val connection = client().connect("test")
+        try {
+            tapScope {
+                val device = connection.attachDevice("emulator-5554")
+                val timing = device.app("com.test").launch()
+                assertEquals("COLD", timing.launchState)
+                assertEquals(812.milliseconds, timing.totalTime)
+                assertNull(timing.thisTime)
+                assertEquals(10L, timing.startedMonotonicNs)
+                val process = device.app("com.test").coldLaunch()
+                assertEquals(42, process.pid)
+                assertEquals(812.milliseconds, process.launchTiming?.totalTime)
+                device.detach()
+            }
+        } finally {
+            connection.close()
+        }
+    }
+
     // --- Fakes ----------------------------------------------------------------------------------
 
     private class Connections : ClientConnectionServiceGrpcKt.ClientConnectionServiceCoroutineImplBase() {
@@ -313,6 +385,46 @@ class WireContractTest {
         @Volatile var corruptMedia = false
         @Volatile var mediaStart: io.github.noamcohen48.tap.api.v1.StartRecordingRequest? = null
         @Volatile var mediaStop: StopRecordingStreamRequest? = null
+
+        @Volatile var performanceStart: io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureRequest? = null
+        @Volatile var performanceStops = 0
+
+        override suspend fun startPerformanceCapture(
+            request: io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureRequest,
+        ): io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureResponse {
+            performanceStart = request
+            return io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureResponse.newBuilder().setClockId("clock").setStartedMonotonicNs(1_000).build()
+        }
+
+        override suspend fun stopPerformanceCapture(
+            request: io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureRequest,
+        ): io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureResponse {
+            performanceStops++
+            fun frame(host: Long, durationMs: Long, flags: Long = 0) =
+                io.github.noamcohen48.tap.api.v1.FrameTiming.newBuilder()
+                    .setPid(7).setWindow(0).setFlags(flags)
+                    .setIntendedVsyncNs(host + 5_000).setFrameCompletedNs(host + 5_000 + durationMs * 1_000_000)
+                    .setHostMonotonicNs(host)
+            fun process(host: Long, ticks: Long) =
+                io.github.noamcohen48.tap.api.v1.ProcessSample.newBuilder()
+                    .setHostMonotonicNs(host).setPid(7).setUserTicks(ticks).setSystemTicks(5).setTicksPerSecond(100).setThreads(9)
+            val capture =
+                io.github.noamcohen48.tap.api.v1.PerformanceCapture.newBuilder()
+                    .setClockId("clock").setAttachedDeviceId(request.attachedDeviceId).setPackageName("com.test")
+                    .setStartedMonotonicNs(1_000).setFinishedMonotonicNs(5_000)
+                    .addWindows("main")
+                    .addFrames(frame(1_000, 50, flags = 1)).addFrames(frame(2_000, 8)).addFrames(frame(3_000, 30)).addFrames(frame(4_000, 9))
+                    .addMemory(io.github.noamcohen48.tap.api.v1.MemorySample.newBuilder().setHostMonotonicNs(2_000).setPid(7).setTotalRssKb(72_000))
+                    .addProcess(process(1_000_000_000, 10)).addProcess(process(1_300_000_000, 25))
+                    .addEvents(
+                        io.github.noamcohen48.tap.api.v1.PerformanceEvent.newBuilder()
+                            .setKind(io.github.noamcohen48.tap.api.v1.PerformanceEventKind.PERFORMANCE_EVENT_PROCESS_STARTED)
+                            .setSource(io.github.noamcohen48.tap.api.v1.PerformanceSource.PERFORMANCE_SOURCE_FRAMES)
+                            .setHostMonotonicNs(1_000).setPid(7),
+                    )
+                    .setDeviceClock(io.github.noamcohen48.tap.api.v1.DeviceClockMapping.newBuilder().setDeviceMinusHostNs(5_000).setUncertaintyNs(1_000))
+            return io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureResponse.newBuilder().setCapture(capture).build()
+        }
 
         override suspend fun startRecording(
             request: io.github.noamcohen48.tap.api.v1.StartRecordingRequest,
@@ -385,6 +497,20 @@ class WireContractTest {
             owners.add("forceStop" to request.app.clientConnectionId)
             return ForceStopResponse.getDefaultInstance()
         }
+
+        private val timing =
+            io.github.noamcohen48.tap.api.v1.LaunchTiming.newBuilder()
+                .setStatus("ok").setLaunchState("COLD").setTotalTimeMs(812).setWaitTimeMs(820)
+                .setClockId("clock").setStartedMonotonicNs(10).setFinishedMonotonicNs(900)
+
+        override suspend fun launch(request: io.github.noamcohen48.tap.api.v1.LaunchRequest) =
+            io.github.noamcohen48.tap.api.v1.LaunchResponse.newBuilder().setTiming(timing).build()
+
+        override suspend fun coldLaunch(request: io.github.noamcohen48.tap.api.v1.ColdLaunchRequest) =
+            io.github.noamcohen48.tap.api.v1.ColdLaunchResponse.newBuilder()
+                .setProcess(io.github.noamcohen48.tap.api.v1.ProcessIdentity.newBuilder().setPid(42).setStartToken("t"))
+                .setTiming(timing)
+                .build()
 
         override suspend fun install(requests: Flow<InstallRequest>): InstallResponse {
             requests.collect { installParts.add(it) }

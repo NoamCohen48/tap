@@ -6,6 +6,7 @@ import warnings
 from . import capabilities_pb2 as capabilities__pb2
 from . import device_event_pb2 as device__event__pb2
 from . import device_pb2 as device__pb2
+from . import performance_pb2 as performance__pb2
 
 GRPC_GENERATED_VERSION = '1.84.0'
 GRPC_VERSION = grpc.__version__
@@ -160,6 +161,16 @@ class DeviceServiceStub:
                 '/tap.v1.DeviceService/StopRecordingStream',
                 request_serializer=device__pb2.StopRecordingStreamRequest.SerializeToString,
                 response_deserializer=device__pb2.StopRecordingStreamResponse.FromString,
+                _registered_method=True)
+        self.StartPerformanceCapture = channel.unary_unary(
+                '/tap.v1.DeviceService/StartPerformanceCapture',
+                request_serializer=performance__pb2.StartPerformanceCaptureRequest.SerializeToString,
+                response_deserializer=performance__pb2.StartPerformanceCaptureResponse.FromString,
+                _registered_method=True)
+        self.StopPerformanceCapture = channel.unary_unary(
+                '/tap.v1.DeviceService/StopPerformanceCapture',
+                request_serializer=performance__pb2.StopPerformanceCaptureRequest.SerializeToString,
+                response_deserializer=performance__pb2.StopPerformanceCaptureResponse.FromString,
                 _registered_method=True)
         self.ScreenSnapshot = channel.unary_unary(
                 '/tap.v1.DeviceService/ScreenSnapshot',
@@ -438,6 +449,24 @@ class DeviceServiceServicer:
 
     def StopRecordingStream(self, request, context):
         """Finalizes the recording and transfers it in chunks, followed by its format and checksum.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StartPerformanceCapture(self, request, context):
+        """One performance capture per attachment (`performance.proto`): the app's frame timings,
+        memory and CPU, sampled by `adb shell` loops on the device until Stop. Read-only: nothing on
+        the device or in the app changes, and the app needs no changes or debuggable build. A second
+        Start while one runs is FAILED_PRECONDITION; detach ends an unfinished capture.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StopPerformanceCapture(self, request, context):
+        """Stops sampling (after one last frame read, so frames up to the call are in) and returns
+        everything read. Without a running capture: FAILED_PRECONDITION.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -747,6 +776,16 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     servicer.StopRecordingStream,
                     request_deserializer=device__pb2.StopRecordingStreamRequest.FromString,
                     response_serializer=device__pb2.StopRecordingStreamResponse.SerializeToString,
+            ),
+            'StartPerformanceCapture': grpc.unary_unary_rpc_method_handler(
+                    servicer.StartPerformanceCapture,
+                    request_deserializer=performance__pb2.StartPerformanceCaptureRequest.FromString,
+                    response_serializer=performance__pb2.StartPerformanceCaptureResponse.SerializeToString,
+            ),
+            'StopPerformanceCapture': grpc.unary_unary_rpc_method_handler(
+                    servicer.StopPerformanceCapture,
+                    request_deserializer=performance__pb2.StopPerformanceCaptureRequest.FromString,
+                    response_serializer=performance__pb2.StopPerformanceCaptureResponse.SerializeToString,
             ),
             'ScreenSnapshot': grpc.unary_unary_rpc_method_handler(
                     servicer.ScreenSnapshot,
@@ -1524,6 +1563,60 @@ class DeviceService:
             '/tap.v1.DeviceService/StopRecordingStream',
             device__pb2.StopRecordingStreamRequest.SerializeToString,
             device__pb2.StopRecordingStreamResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StartPerformanceCapture(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StartPerformanceCapture',
+            performance__pb2.StartPerformanceCaptureRequest.SerializeToString,
+            performance__pb2.StartPerformanceCaptureResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StopPerformanceCapture(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StopPerformanceCapture',
+            performance__pb2.StopPerformanceCaptureRequest.SerializeToString,
+            performance__pb2.StopPerformanceCaptureResponse.FromString,
             options,
             channel_credentials,
             insecure,

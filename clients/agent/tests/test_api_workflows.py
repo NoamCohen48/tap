@@ -73,7 +73,7 @@ def test_app_queries_and_visibility_reuse_sdk(fake, agent, client, monkeypatch):
     monkeypatch.setattr(client.apps, "Process", process)
     identity = json.loads(agent.app("process", "com.example", timeout=4, as_json=True))
     assert agent.app("process", "com.example") == "com.example pid 42 (start identity)"
-    assert identity == {"pid": 42, "start_token": "identity"}
+    assert identity == {"pid": 42, "start_token": "identity", "launch_timing": None}
     assert calls[0].timeout_ms == 4000
     assert calls[0].app.client_connection_id in fake.connections.live
     assert calls[0].app.attached_device_id == "attached-first"

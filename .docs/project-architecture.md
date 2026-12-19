@@ -178,6 +178,8 @@ tap/
 |   |   |   +-- ScrcpyRecorder.kt        optional host-owned, serial-scoped scrcpy child; bounded Opus/MP4/Matroska capture and cleanup
 |   |   |   +-- MicrophoneInjection.kt  shell-uid microphone injector helper: launch protocol, PCM framing, bounds (InjectMicrophone)
 |   |   |   +-- Logcat.kt            LogcatLine + parseLogcatLine (`-v threadtime -v epoch -v uid`), LogcatCapture: one long-lived `logcat` child per attachment, restarted from the last line with backoff
+|   |   |   +-- PerformanceSampler.kt  one performance capture: long-lived `adb shell` loops (gfxinfo framestats, meminfo, /proc), device-clock mapping, frame dedup, events, limits (`.docs/performance-capture.md`)
+|   |   |   +-- PerformanceParsers.kt  gfxinfo framestats / summary, meminfo App Summary, /proc stat+status and `am start -W` launch-timing parsers
 |   |   |   +-- BlobReceiver.kt      verifying blob reassembly
 |   |   |   +-- CommandException.kt  RemoteCommandException / CommandTransportException, selector rendering
 |   |   +-- src/test/kotlin/...      DriverClientTest (17), SessionJournalTest (6), FakeDriverServer
@@ -196,6 +198,7 @@ tap/
 |   |   |   |   +-- LogRedactor.kt     redaction on read: built-in secret shapes, `sensitive` typed text, caller patterns
 |   |   |   |   +-- DeviceEvidence.kt  `DeviceLogs`: the captured log (or the ring buffers), crashes, dumpsys; redacted
 |   |   |   |   +-- SharedVideo.kt     one scrcpy video producer per serial, preroll snapshot, bounded readers (`WatchVideo`)
+|   |   |   |   +-- DevicePerformance.kt  the attachment's one performance capture: start/stop/close, discarded on detach
 |   |   |   +-- daemon/snapshot/       screen snapshots with refs (`.docs/agent-surface.md` decision 2); diagnostic only, never on the action path
 |   |   |   |   +-- HierarchyParser.kt   hand XML parser for the UiAutomator dump (no DTD/entities: XXE-safe, no JAXP in the native image) → pre-order DumpNodes
 |   |   |   |   +-- DumpMatcher.kt       the driver's native-plan selector semantics (package predicate, resources, relations) evaluated over a dump

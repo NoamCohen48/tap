@@ -53,7 +53,9 @@ import io.github.noamcohen48.tap.api.v1.SetOrientation
 import io.github.noamcohen48.tap.api.v1.SetShowImeWithHardKeyboardRequest
 import io.github.noamcohen48.tap.api.v1.SetStayAwakeRequest
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesRequest
+import io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureRequest
 import io.github.noamcohen48.tap.api.v1.StartRecordingRequest
+import io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureRequest
 import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
 import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
 import io.github.noamcohen48.tap.api.v1.SystemPanel
@@ -96,6 +98,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import io.github.noamcohen48.tap.api.v1.ErrorCode as ErrorCodeProto
 
@@ -1276,6 +1279,72 @@ class Device internal constructor(
                     .build()
         }
     }
+
+    /**
+     * Starts sampling how [packageName] performs on this device, read-only and with nothing
+     * changed in the app: per-frame render timings when [frames] (`dumpsys gfxinfo framestats`,
+     * read every [frameInterval]), `dumpsys meminfo` every [memoryInterval] and `/proc` CPU time,
+     * threads and RSS every [processInterval] (null = not sampled). The package's process is
+     * followed across restarts. Sampling ends by itself after [maxDuration]; collect it with
+     * [stopPerformanceCapture]. One capture per attached device at a time; detaching discards an
+     * unfinished one.
+     *
+     * Frames cover what the app draws with Android's renderer (Views, Compose), not SurfaceView,
+     * GL or Vulkan content. A meminfo dump makes the app's own process walk its memory: keep
+     * [memoryInterval] long. See [PerformanceCapture] for what comes back; budgets are the caller's.
+     */
+    suspend fun startPerformanceCapture(
+        packageName: String,
+        frames: Boolean = true,
+        frameInterval: Duration = 500.milliseconds,
+        memoryInterval: Duration? = null,
+        processInterval: Duration? = null,
+        maxDuration: Duration = 10.minutes,
+    ) {
+        ensureTapBound("Device.startPerformanceCapture")
+        require(frames || memoryInterval != null || processInterval != null) { "Sample frames, memory or process" }
+        require(frameInterval in 100.milliseconds..2.seconds) { "frameInterval must be 100 ms to 2 s" }
+        require(memoryInterval == null || memoryInterval in 250.milliseconds..1.minutes) { "memoryInterval must be 250 ms to 1 min" }
+        require(processInterval == null || processInterval in 50.milliseconds..1.minutes) { "processInterval must be 50 ms to 1 min" }
+        require(maxDuration in 1.seconds..60.minutes) { "maxDuration must be 1 s to 60 min" }
+        admitted("Device.startPerformanceCapture") {
+            mapped(serial) {
+                client.devices.withDeadlineAfter(60, TimeUnit.SECONDS).startPerformanceCapture(
+                    StartPerformanceCaptureRequest
+                        .newBuilder()
+                        .setClientConnectionId(ownerConnection.id)
+                        .setAttachedDeviceId(attachedDeviceId)
+                        .setPackageName(packageName)
+                        .setFrames(frames)
+                        .setFrameIntervalMs(frameInterval.inWholeMilliseconds.toInt())
+                        .setMemoryIntervalMs(memoryInterval?.inWholeMilliseconds?.toInt() ?: 0)
+                        .setProcessIntervalMs(processInterval?.inWholeMilliseconds?.toInt() ?: 0)
+                        .setMaxSeconds(maxDuration.inWholeSeconds.toInt())
+                        .build(),
+                )
+            }
+        }
+    }
+
+    /**
+     * Ends the running performance capture after one last frame read, and returns everything it
+     * collected. Fails when no capture is running on this attachment.
+     */
+    suspend fun stopPerformanceCapture(): PerformanceCapture =
+        admitted("Device.stopPerformanceCapture") {
+            mapped(serial) {
+                client.devices
+                    .withDeadlineAfter(60, TimeUnit.SECONDS)
+                    .stopPerformanceCapture(
+                        StopPerformanceCaptureRequest
+                            .newBuilder()
+                            .setClientConnectionId(ownerConnection.id)
+                            .setAttachedDeviceId(attachedDeviceId)
+                            .build(),
+                    ).capture
+                    .toModel()
+            }
+        }
 
     /**
      * Begin recording this device through scrcpy on the server host. On a server started with

@@ -114,6 +114,10 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_EMULATOR_NETWORK: _ClassVar[CapabilityId]
     CAPABILITY_EMULATOR_CAMERA: _ClassVar[CapabilityId]
     CAPABILITY_EMULATOR_ACTIONS: _ClassVar[CapabilityId]
+    CAPABILITY_PERFORMANCE_FRAMES: _ClassVar[CapabilityId]
+    CAPABILITY_PERFORMANCE_MEMORY: _ClassVar[CapabilityId]
+    CAPABILITY_PERFORMANCE_PROCESS: _ClassVar[CapabilityId]
+    CAPABILITY_STOP_PERFORMANCE_CAPTURE: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -144,6 +148,8 @@ class CapabilityRequirement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_RECORDING_ACTIVE: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED: _ClassVar[CapabilityRequirement]
+    CAPABILITY_REQUIREMENT_ANDROID_RENDERED_UI: _ClassVar[CapabilityRequirement]
+    CAPABILITY_REQUIREMENT_PERFORMANCE_CAPTURE_ACTIVE: _ClassVar[CapabilityRequirement]
 CAPABILITY_UNSPECIFIED: CapabilityId
 CAPABILITY_DEVICE_INFO: CapabilityId
 CAPABILITY_PRESS_KEY: CapabilityId
@@ -248,6 +254,10 @@ CAPABILITY_WAIT_STABLE: CapabilityId
 CAPABILITY_EMULATOR_NETWORK: CapabilityId
 CAPABILITY_EMULATOR_CAMERA: CapabilityId
 CAPABILITY_EMULATOR_ACTIONS: CapabilityId
+CAPABILITY_PERFORMANCE_FRAMES: CapabilityId
+CAPABILITY_PERFORMANCE_MEMORY: CapabilityId
+CAPABILITY_PERFORMANCE_PROCESS: CapabilityId
+CAPABILITY_STOP_PERFORMANCE_CAPTURE: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus
@@ -269,6 +279,8 @@ CAPABILITY_REQUIREMENT_CAPTURE_NOT_EXCLUDED: CapabilityRequirement
 CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES: CapabilityRequirement
 CAPABILITY_REQUIREMENT_RECORDING_ACTIVE: CapabilityRequirement
 CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED: CapabilityRequirement
+CAPABILITY_REQUIREMENT_ANDROID_RENDERED_UI: CapabilityRequirement
+CAPABILITY_REQUIREMENT_PERFORMANCE_CAPTURE_ACTIVE: CapabilityRequirement
 
 class DeviceCapability(_message.Message):
     __slots__ = ("id", "status", "reasons", "required_api", "requirements", "detail")

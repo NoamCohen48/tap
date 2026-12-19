@@ -753,6 +753,44 @@ open class Adb internal constructor(
                 listOf("-b", "main", "-b", "system", "-b", "crash", "-T", since ?: "1"),
         )
 
+    /**
+     * A long-lived `adb shell` loop that reads one performance [source] of [packageName]'s main
+     * process [iterations] times, sleeping [intervalMs] after each read, and prints each read
+     * between `@@TAP <n> [pid]` and `@@TAP-END <n>` lines ([PerformanceSampler]). Outside ADB
+     * admission, like logcat: it runs for a whole capture. The loop only reads (dumpsys, /proc) and
+     * ends by itself after its iterations; the caller reads its output and destroys it.
+     */
+    open fun startPerformanceLoop(
+        serial: String,
+        packageName: String,
+        source: PerformanceLoop,
+        intervalMs: Long,
+        iterations: Long,
+    ): Process {
+        require(ANDROID_PACKAGE_NAME.matches(packageName)) { "Not a package name: $packageName" }
+        require(intervalMs > 0 && iterations > 0) { "intervalMs and iterations must be positive" }
+        val read =
+            when (source) {
+                PerformanceLoop.FRAMES -> "echo \"@@TAP \$i\"; dumpsys gfxinfo $packageName framestats 2>&1"
+                PerformanceLoop.MEMORY ->
+                    "set -- \$(pidof $packageName); echo \"@@TAP \$i \$1\"; if [ -n \"\$1\" ]; then dumpsys meminfo \$1 2>&1; fi"
+                PerformanceLoop.PROCESS ->
+                    "set -- \$(pidof $packageName); echo \"@@TAP \$i \$1\"; " +
+                        "if [ -n \"\$1\" ]; then cat /proc/\$1/stat /proc/\$1/status 2>&1; fi"
+            }
+        val seconds = "%d.%03d".format(intervalMs / 1_000, intervalMs % 1_000)
+        // The process loop first reports the kernel's USER_HZ (the unit of /proc/<pid>/stat CPU times).
+        val prefix = if (source == PerformanceLoop.PROCESS) "echo \"@@TAP-HZ \$(getconf CLK_TCK 2>/dev/null)\"; " else ""
+        val script = prefix + "i=0; while [ \$i -lt $iterations ]; do $read; echo \"@@TAP-END \$i\"; i=\$((i+1)); sleep $seconds; done"
+        return processStarter.start(listOf(executable, "-s", serial, "shell", script))
+    }
+
+    /** One `dumpsys gfxinfo <package> framestats`, through the serial's command lane. */
+    open suspend fun gfxinfoFramestats(
+        serial: String,
+        packageName: String,
+    ): String = exec(serial, "shell", "dumpsys", "gfxinfo", shellQuote(packageName), "framestats", timeoutMs = 10_000)
+
     /** Logs [message] under [tag] at info priority on the device's main buffer (`log -t`). */
     open suspend fun logLine(
         serial: String,
@@ -2315,6 +2353,21 @@ private fun extraArguments(extra: IntentExtra): List<String> {
 }
 
 private val SHELL_SAFE = Regex("[A-Za-z0-9_@%+=:,./-]+")
+
+/** An Android package name: dot-separated Java identifiers, safe to put in a shell script as is. */
+val ANDROID_PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+/** What one [Adb.startPerformanceLoop] reads. */
+enum class PerformanceLoop {
+    /** `dumpsys gfxinfo <package> framestats`. */
+    FRAMES,
+
+    /** `dumpsys meminfo <pid>` of the package's main process. */
+    MEMORY,
+
+    /** `/proc/<pid>/stat` and `/proc/<pid>/status` of the package's main process. */
+    PROCESS,
+}
 private val WIFI_SHELL_DENIED = Regex("""java\.lang\.SecurityException: Uid \d+ does not have access to connect-network wifi command(?: \(or such command doesn't exist\))?""")
 
 /**
