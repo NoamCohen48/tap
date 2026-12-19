@@ -93,6 +93,10 @@ import io.github.noamcohen48.tap.api.v1.SetStayAwakeRequest
 import io.github.noamcohen48.tap.api.v1.SetStayAwakeResponse
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesRequest
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesResponse
+import io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureRequest
+import io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureResponse
+import io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureRequest
+import io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureResponse
 import io.github.noamcohen48.tap.api.v1.StartRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StartRecordingResponse
 import io.github.noamcohen48.tap.api.v1.StopRecordingRequest
@@ -130,6 +134,10 @@ import io.github.noamcohen48.tap.host.MicrophoneInput
 import io.github.noamcohen48.tap.host.MicrophonePreset
 import io.github.noamcohen48.tap.host.MicrophoneStream
 import io.github.noamcohen48.tap.host.RecordingException
+import io.github.noamcohen48.tap.host.ANDROID_PACKAGE_NAME
+import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
+import io.github.noamcohen48.tap.host.PerformanceOptions
+import io.github.noamcohen48.tap.host.PerformanceSampler
 import io.github.noamcohen48.tap.host.canonicalLocales
 import io.github.noamcohen48.tap.protocol.CommandValidation
 import io.github.noamcohen48.tap.protocol.Commands
@@ -719,6 +727,77 @@ class DeviceService(
             argument(request.ref.removePrefix("@").isNotBlank()) { "ref is required" }
             daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId).screen.resolve(request.ref)
         }
+
+    override suspend fun startPerformanceCapture(request: StartPerformanceCaptureRequest): StartPerformanceCaptureResponse =
+        reply {
+            val options = performanceOptions(request)
+            val pkg = request.packageName
+            argument(ANDROID_PACKAGE_NAME.matches(pkg)) { "package_name must be an Android package name" }
+            argument(pkg != DRIVER_PACKAGE && !pkg.startsWith("$DRIVER_PACKAGE.")) { "package_name must not be Tap's driver" }
+            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
+            val client = attached.deviceSession.client
+            val sampler =
+                PerformanceSampler(
+                    adb = daemon.config.adb,
+                    serial = attached.deviceSession.serial,
+                    packageName = pkg,
+                    options = options,
+                    deviceClock = {
+                        try {
+                            client
+                                .execute(Commands.deviceInfo(), Defaults.ACTION_TIMEOUT_MS)
+                                .deviceInfo
+                                .takeIf { it.hasMonotonicNs() }
+                                ?.monotonicNs
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                    },
+                    log = daemon.config.log,
+                )
+            val started = attached.performance.start(sampler)
+            StartPerformanceCaptureResponse
+                .newBuilder()
+                .setClockId(MediaClock.id)
+                .setStartedMonotonicNs(started)
+                .build()
+        }
+
+    override suspend fun stopPerformanceCapture(request: StopPerformanceCaptureRequest): StopPerformanceCaptureResponse =
+        reply {
+            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
+            StopPerformanceCaptureResponse.newBuilder().setCapture(attached.performance.stop()).build()
+        }
+
+    private fun performanceOptions(request: StartPerformanceCaptureRequest): PerformanceOptions {
+        val frameInterval = request.frameIntervalMs.takeIf { it != 0 }?.toLong() ?: PerformanceOptions.DEFAULT_FRAME_INTERVAL_MS
+        argument(frameInterval in PerformanceOptions.MIN_FRAME_INTERVAL_MS..PerformanceOptions.MAX_FRAME_INTERVAL_MS) {
+            "frame_interval_ms must be 0 (default ${PerformanceOptions.DEFAULT_FRAME_INTERVAL_MS}) or " +
+                "${PerformanceOptions.MIN_FRAME_INTERVAL_MS}..${PerformanceOptions.MAX_FRAME_INTERVAL_MS}"
+        }
+        val memory = request.memoryIntervalMs.toLong()
+        argument(memory == 0L || memory in PerformanceOptions.MIN_MEMORY_INTERVAL_MS..PerformanceOptions.MAX_SAMPLE_INTERVAL_MS) {
+            "memory_interval_ms must be 0 (off) or ${PerformanceOptions.MIN_MEMORY_INTERVAL_MS}..${PerformanceOptions.MAX_SAMPLE_INTERVAL_MS}"
+        }
+        val process = request.processIntervalMs.toLong()
+        argument(process == 0L || process in PerformanceOptions.MIN_PROCESS_INTERVAL_MS..PerformanceOptions.MAX_SAMPLE_INTERVAL_MS) {
+            "process_interval_ms must be 0 (off) or ${PerformanceOptions.MIN_PROCESS_INTERVAL_MS}..${PerformanceOptions.MAX_SAMPLE_INTERVAL_MS}"
+        }
+        val maxSeconds = request.maxSeconds.takeIf { it != 0 } ?: PerformanceOptions.DEFAULT_MAX_SECONDS
+        argument(maxSeconds in 1..PerformanceOptions.MAX_SECONDS) {
+            "max_seconds must be 0 (default ${PerformanceOptions.DEFAULT_MAX_SECONDS}) or 1..${PerformanceOptions.MAX_SECONDS}"
+        }
+        argument(request.frames || memory > 0 || process > 0) { "frames, memory_interval_ms or process_interval_ms must be set" }
+        return PerformanceOptions(
+            frames = request.frames,
+            frameIntervalMs = frameInterval,
+            memoryIntervalMs = memory,
+            processIntervalMs = process,
+            maxSeconds = maxSeconds,
+        )
+    }
 
     override suspend fun startRecording(request: StartRecordingRequest): StartRecordingResponse =
         reply {

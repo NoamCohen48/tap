@@ -116,6 +116,10 @@ enum CapabilityId {
   CAPABILITY_EMULATOR_NETWORK = 101;
   CAPABILITY_EMULATOR_CAMERA = 102;
   CAPABILITY_EMULATOR_ACTIONS = 103;
+  CAPABILITY_PERFORMANCE_FRAMES = 104;
+  CAPABILITY_PERFORMANCE_MEMORY = 105;
+  CAPABILITY_PERFORMANCE_PROCESS = 106;
+  CAPABILITY_STOP_PERFORMANCE_CAPTURE = 107;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport
@@ -151,6 +155,10 @@ enum CapabilityRequirement {
   // The firmware lets the ADB shell register an audio policy, and the app records with the
   // injected capture preset.
   CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED = 8;
+  // The app draws with Android's renderer (Views, Compose). What it draws into a SurfaceView,
+  // TextureView or its own GL/Vulkan surface (games, video, Flutter) has no frame timings there.
+  CAPABILITY_REQUIREMENT_ANDROID_RENDERED_UI = 9;
+  CAPABILITY_REQUIREMENT_PERFORMANCE_CAPTURE_ACTIVE = 10;
 }
 
 message DeviceCapability {

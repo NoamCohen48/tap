@@ -11,6 +11,7 @@ package tap.v1;
 import "command.proto";
 import "capabilities.proto";
 import "device_event.proto";
+import "performance.proto";
 import "selector.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
@@ -70,6 +71,14 @@ service DeviceService {
   rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
   // Finalizes the recording and transfers it in chunks, followed by its format and checksum.
   rpc StopRecordingStream(StopRecordingStreamRequest) returns (stream StopRecordingStreamResponse);
+  // One performance capture per attachment (`performance.proto`): the app's frame timings,
+  // memory and CPU, sampled by `adb shell` loops on the device until Stop. Read-only: nothing on
+  // the device or in the app changes, and the app needs no changes or debuggable build. A second
+  // Start while one runs is FAILED_PRECONDITION; detach ends an unfinished capture.
+  rpc StartPerformanceCapture(StartPerformanceCaptureRequest) returns (StartPerformanceCaptureResponse);
+  // Stops sampling (after one last frame read, so frames up to the call are in) and returns
+  // everything read. Without a running capture: FAILED_PRECONDITION.
+  rpc StopPerformanceCapture(StopPerformanceCaptureRequest) returns (StopPerformanceCaptureResponse);
   // A compact, ref-addressed outline of the screen, parsed from the diagnostic hierarchy dump
   // (`.docs/agent-surface.md`). Refs name selectors the daemon synthesised, never node handles.
   rpc ScreenSnapshot(ScreenSnapshotRequest) returns (ScreenSnapshotResponse);

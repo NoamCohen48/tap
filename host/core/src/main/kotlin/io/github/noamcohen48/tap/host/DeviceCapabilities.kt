@@ -110,6 +110,8 @@ object DeviceCapabilities {
                 ),
             "StopRecording" to setOf(CAPABILITY_STOP_RECORDING),
             "StopRecordingStream" to setOf(CAPABILITY_STOP_RECORDING),
+            "StartPerformanceCapture" to setOf(CAPABILITY_PERFORMANCE_FRAMES, CAPABILITY_PERFORMANCE_MEMORY, CAPABILITY_PERFORMANCE_PROCESS),
+            "StopPerformanceCapture" to setOf(CAPABILITY_STOP_PERFORMANCE_CAPTURE),
             "ScreenSnapshot" to setOf(CAPABILITY_SCREEN_SNAPSHOT),
             "ResolveRef" to setOf(CAPABILITY_RESOLVE_REF),
             "SetAnimations" to setOf(CAPABILITY_DEVICE_SET_ANIMATIONS),
@@ -202,6 +204,8 @@ object DeviceCapabilities {
                     if (id == CAPABILITY_DEVICE_SET_NETWORK && overNetwork(facts.serial)) add(CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES)
                     if (id == CAPABILITY_STOP_RECORDING) add(CAPABILITY_REQUIREMENT_RECORDING_ACTIVE)
                     if (id == CAPABILITY_INJECT_MICROPHONE) add(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED)
+                    if (id == CAPABILITY_PERFORMANCE_FRAMES) add(CAPABILITY_REQUIREMENT_ANDROID_RENDERED_UI)
+                    if (id == CAPABILITY_STOP_PERFORMANCE_CAPTURE) add(CAPABILITY_REQUIREMENT_PERFORMANCE_CAPTURE_ACTIVE)
                 }
             val wire =
                 when (id) {
@@ -288,6 +292,10 @@ object DeviceCapabilities {
                         add("Over network ADB, Wi-Fi off and airplane mode on are refused.")
                     }
                     if (id == CAPABILITY_STOP_RECORDING) add("A recording must have been started on this attachment.")
+                    if (id == CAPABILITY_PERFORMANCE_FRAMES) {
+                        add("Frame timings cover what the app draws with Android's renderer, not SurfaceView, GL or Vulkan surfaces.")
+                    }
+                    if (id == CAPABILITY_STOP_PERFORMANCE_CAPTURE) add("A performance capture must have been started on this attachment.")
                     if (id == CAPABILITY_INJECT_MICROPHONE) {
                         add("Firmware may refuse the shell's audio policy, and an app may record with another preset; check what it recorded.")
                     }

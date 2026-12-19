@@ -516,6 +516,8 @@ data class ElementSnapshot(
 data class AppProcess(
     val pid: Int,
     val startToken: String,
+    /** Android's timing of the launch that started it, when [App.coldLaunch] returned it; null otherwise. */
+    val launchTiming: LaunchTiming? = null,
 )
 
 /** One device ADB lists ([TapClient.devices]). */

@@ -156,6 +156,13 @@ Missing:
 - Per-command JSONL events (v1 records runner lifecycle, device assignments and evidence only),
   cross-worker aggregation and automatic indexing of manually saved artifacts. JUnit XML is
   whatever the build tool writes; no HTML report or Flowdeck adapter.
+- App performance (`performance-capture.md`): tier 1 is implemented — gfxinfo frame timings,
+  meminfo and `/proc` samples, launch timing, on the server clock, with nothing in the app
+  (`PerformanceParsersTest`, `PerformanceSamplerTest`, Kotlin `WireContractTest`, Python
+  `test_performance.py`) and on emulator-5554 (API 34) by `PerformanceTest` and
+  `clients/python/tests/test_performance.py`, 2026-12-19. Not yet run on 85e49002 (API 29). Missing: Perfetto system traces,
+  CPU and heap profiles of profileable/debuggable apps, caller-side trace/heap analysis, and
+  tap-agent capture tools.
 - Optional rotating **automatic failure-capture** video. Opt-in `Device.startRecording` /
   `start_recording` now records bounded scrcpy MP4/MKV on demand, but does not rotate files,
   start with each test, or attach video to JUnit/pytest failure artifacts.

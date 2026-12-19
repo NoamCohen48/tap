@@ -7,6 +7,8 @@ syntax = "proto3";
 
 package tap.v1;
 
+import "performance.proto";
+
 option java_package = "io.github.noamcohen48.tap.api.v1";
 option java_multiple_files = true;
 option java_outer_classname = "AppProto";
@@ -156,7 +158,9 @@ message LaunchRequest {
   repeated IntentExtra extras = 4; // ≤ 64, distinct keys
 }
 
-message LaunchResponse {}
+message LaunchResponse {
+  LaunchTiming timing = 1; // what `am start -W` reported
+}
 
 message ColdLaunchRequest {
   AppTarget app = 1;
@@ -167,6 +171,7 @@ message ColdLaunchRequest {
 
 message ColdLaunchResponse {
   ProcessIdentity process = 1;
+  LaunchTiming timing = 2; // what `am start -W` reported
 }
 
 message ForegroundRequest {
@@ -174,7 +179,9 @@ message ForegroundRequest {
   optional int64 timeout_ms = 2;
 }
 
-message ForegroundResponse {}
+message ForegroundResponse {
+  LaunchTiming timing = 1; // what `am start -W` reported
+}
 
 message OpenLinkRequest {
   AppTarget app = 1;

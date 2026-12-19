@@ -525,6 +525,26 @@ app.element(res("query")).await().textEquals("order a pizza")
 device.injectMicrophone(synthesizer.stream("turn on the lights"), MicrophonePreset.VOICE_RECOGNITION)
 ```
 
+### Performance
+
+From [Performance](../guide/performance.md). Intervals are `Duration`s; `capturePerformance`
+returns the capture when the block ends (and stops it, keeping the block's failure, if the block
+throws).
+
+```kotlin
+val capture = app.capturePerformance(memoryInterval = 2.seconds, processInterval = 200.milliseconds) {
+    app.element(text("Feed")).swipe(Direction.UP)
+    app.element(text("Feed")).swipe(Direction.UP)
+}
+val summary = checkNotNull(capture.frameSummary())
+assertTrue(summary.p90 < 16.milliseconds) // your budget, not Tap's
+
+val stepCapture = capture.between(step.startedMonotonicNs, step.finishedMonotonicNs)
+
+val timing = app.coldLaunch().launchTiming
+println("${timing?.launchState} ${timing?.totalTime}") // e.g. COLD 812ms
+```
+
 ### Screenshots and artifacts
 
 From [Screenshots and artifacts](../guide/artifacts.md).

@@ -106,6 +106,10 @@ enum class Capability {
     EMULATOR_NETWORK,
     EMULATOR_CAMERA,
     EMULATOR_ACTIONS,
+    PERFORMANCE_FRAMES,
+    PERFORMANCE_MEMORY,
+    PERFORMANCE_PROCESS,
+    STOP_PERFORMANCE_CAPTURE,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */
@@ -124,6 +128,8 @@ enum class CapabilityRequirement {
     SAFE_NETWORK_VALUES,
     RECORDING_ACTIVE,
     AUDIO_POLICY_ACCEPTED,
+    ANDROID_RENDERED_UI,
+    PERFORMANCE_CAPTURE_ACTIVE,
     UNKNOWN,
 }
 

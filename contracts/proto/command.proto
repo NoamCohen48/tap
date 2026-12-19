@@ -572,6 +572,10 @@ message DeviceInfo {
   // Settings.Secure `show_ime_with_hard_keyboard`: the soft keyboard shows while a hardware
   // keyboard is connected. Absent when Android does not let the driver read it.
   optional bool show_ime_with_hard_keyboard = 27;
+  // The device's CLOCK_MONOTONIC (System.nanoTime) while the driver answered: with the host time
+  // around the call it maps device timestamps (frame timings) onto the daemon's clock. Absent from
+  // drivers that predate it.
+  optional int64 monotonic_ns = 28;
 }
 
 // An active notification: the package that posted it, its title and text (Notification extras

@@ -1,0 +1,240 @@
+// tap.v1 — performance capture: timestamped samples of one app's frames, memory and CPU over an
+// interval the caller starts and stops (`DeviceService.StartPerformanceCapture`). Tap measures and
+// returns raw data; budgets, pass/fail, retention and reports are the caller's
+// (`.docs/performance-capture.md`). Nothing here needs the app to be changed or debuggable.
+
+syntax = "proto3";
+
+package tap.v1;
+
+option java_package = "io.github.noamcohen48.tap.api.v1";
+option java_multiple_files = true;
+option java_outer_classname = "PerformanceProto";
+
+// At least one of `frames`, `memory_interval_ms` and `process_interval_ms` must ask for samples.
+// Each source is a long-lived `adb shell` loop on the device that reads, then sleeps its interval,
+// so the time between two samples is the interval plus the read.
+message StartPerformanceCaptureRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  // The app. Its main process (the one named after the package) is sampled, whichever pid it has:
+  // a process that dies and starts again is followed (`PerformanceEvent`).
+  string package_name = 3;
+  // Per-frame timings of the windows Android's renderer (HWUI) draws for the app:
+  // `dumpsys gfxinfo <package> framestats`, read every `frame_interval_ms`.
+  bool frames = 4;
+  // 0 = 500. 100 to 2000. Android keeps only the latest frames (about two seconds at 60 Hz, one
+  // at 120 Hz), so reads further apart than that lose frames (FRAMES_MAYBE_MISSED).
+  int32 frame_interval_ms = 5;
+  // `dumpsys meminfo <pid>` every this many ms; 0 = no memory samples. 250 to 60000. The app's
+  // own process does the work of a dump (it walks its memory maps): sample sparingly.
+  int32 memory_interval_ms = 6;
+  // `/proc/<pid>/stat` and `/proc/<pid>/status` every this many ms (CPU time, RSS, threads);
+  // 0 = none. 50 to 60000. Cheap: the kernel answers, the app does nothing.
+  int32 process_interval_ms = 7;
+  // Sampling stops by itself after this long (LIMIT_REACHED); Stop still returns what was read.
+  // 0 = 600. 1 to 3600.
+  int32 max_seconds = 8;
+}
+
+message StartPerformanceCaptureResponse {
+  // The capture's clock (`PerformanceCapture.clock_id`) and its start on it.
+  string clock_id = 1;
+  int64 started_monotonic_ns = 2;
+}
+
+message StopPerformanceCaptureRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message StopPerformanceCaptureResponse {
+  PerformanceCapture capture = 1;
+}
+
+// What a capture read. Every `host_monotonic_ns` is on the daemon's clock `clock_id`: the clock of
+// `LoggedEvent.started_monotonic_ns`, `CommandEvidence` and `RecordingTimeline`, so a slow frame
+// can be lined up with the step that caused it and with a recording of the same daemon.
+message PerformanceCapture {
+  string clock_id = 1;
+  string attached_device_id = 2;
+  string package_name = 3;
+  int64 started_monotonic_ns = 4;
+  int64 finished_monotonic_ns = 5;
+  // Frames drawn between start and stop, oldest first by `intended_vsync_ns`, each once.
+  repeated FrameTiming frames = 6;
+  // The windows `FrameTiming.window` indexes.
+  repeated string windows = 7;
+  // Android's own frame counters (gfxinfo's summary) at the first and the last read of each
+  // process; they count since the process started, so the difference of two from the same pid is
+  // what Android counted during the capture.
+  repeated FrameCounters frame_counters = 8;
+  repeated MemorySample memory = 9;
+  repeated ProcessSample process = 10;
+  // Process changes, possibly missed frames, failed reads and limits, oldest first.
+  repeated PerformanceEvent events = 11;
+  // How the device clock of `FrameTiming` maps onto `clock_id`; absent when it could not be read
+  // (then no frame has `host_monotonic_ns`).
+  DeviceClockMapping device_clock = 12;
+}
+
+// One frame from framestats: the device's CLOCK_MONOTONIC nanoseconds (System.nanoTime) as
+// Android printed them. A column this Android version does not print is absent. Android's
+// definition of a frame's duration is `frame_completed_ns - intended_vsync_ns`.
+message FrameTiming {
+  int32 pid = 1;
+  // Index into `PerformanceCapture.windows`.
+  int32 window = 2;
+  // Android's FLAGS column. Nonzero marks a frame Android leaves out of its own statistics (the
+  // first frame of a window, a frame drawn for a resize, ...).
+  int64 flags = 3;
+  int64 intended_vsync_ns = 4;
+  int64 vsync_ns = 5;
+  // Android 6–11 only (Android 12 replaced them with `input_event_id`).
+  optional int64 oldest_input_event_ns = 6;
+  optional int64 newest_input_event_ns = 7;
+  int64 handle_input_start_ns = 8;
+  int64 animation_start_ns = 9;
+  int64 perform_traversals_start_ns = 10;
+  int64 draw_start_ns = 11;
+  int64 sync_queued_ns = 12;
+  int64 sync_start_ns = 13;
+  int64 issue_draw_commands_start_ns = 14;
+  int64 swap_buffers_ns = 15;
+  int64 frame_completed_ns = 16;
+  optional int64 frame_deadline_ns = 17;
+  optional int64 gpu_completed_ns = 18;
+  optional int64 swap_buffers_completed_ns = 19;
+  optional int64 display_present_time_ns = 20;
+  optional int64 dequeue_buffer_duration_ns = 21;
+  optional int64 queue_buffer_duration_ns = 22;
+  optional int64 command_submission_completed_ns = 23;
+  // `intended_vsync_ns` on the capture's clock, through `PerformanceCapture.device_clock`.
+  optional int64 host_monotonic_ns = 24;
+  // Android 12+: the FrameTimeline vsync id (matches Perfetto's FrameTimeline) and input event id.
+  optional int64 vsync_id = 25;
+  optional int64 input_event_id = 26;
+  // Android 12+: when the frame started and the display's frame interval. Android prints these
+  // two columns under each other's names; Tap reads them by value (the interval is the small one).
+  optional int64 frame_start_ns = 27;
+  optional int64 frame_interval_ns = 28;
+}
+
+// gfxinfo's summary of one process at one read, counted since the process started.
+message FrameCounters {
+  int32 pid = 1;
+  // When the read's output reached the daemon.
+  int64 host_monotonic_ns = 2;
+  int64 total_frames = 3;
+  int64 janky_frames = 4;
+  // Every `label: value` line of the summary as Android printed it ("Janky frames (legacy)",
+  // "90th percentile", "Number Missed Vsync", ...); labels vary with the Android version.
+  map<string, string> fields = 5;
+}
+
+// One `dumpsys meminfo <pid>`: its App Summary and Objects sections, in kilobytes and counts.
+// A row this Android version does not print is absent.
+message MemorySample {
+  // When the dump's first line reached the daemon; the dump itself takes tens of ms (≈ 70 ms on an API 34 emulator).
+  int64 host_monotonic_ns = 1;
+  int32 pid = 2;
+  // App Summary, PSS (KB).
+  optional int64 java_heap_kb = 3;
+  optional int64 native_heap_kb = 4;
+  optional int64 code_kb = 5;
+  optional int64 stack_kb = 6;
+  optional int64 graphics_kb = 7;
+  optional int64 private_other_kb = 8;
+  optional int64 system_kb = 9;
+  optional int64 total_pss_kb = 10;
+  optional int64 total_swap_pss_kb = 11;
+  // App Summary, RSS (KB): Android 11+.
+  optional int64 total_rss_kb = 12;
+  // Objects.
+  optional int64 views = 13;
+  optional int64 view_roots = 14;
+  optional int64 app_contexts = 15;
+  optional int64 activities = 16;
+  // Every `name: value` the App Summary and Objects sections printed, as Android named them.
+  map<string, int64> fields = 17;
+}
+
+// One read of `/proc/<pid>/stat` and `/proc/<pid>/status`.
+message ProcessSample {
+  // When the read reached the daemon.
+  int64 host_monotonic_ns = 1;
+  int32 pid = 2;
+  // CPU time since the process started, in clock ticks (`ticks_per_second`): user and kernel.
+  int64 user_ticks = 3;
+  int64 system_ticks = 4;
+  // The device's `getconf CLK_TCK` (USER_HZ); 100 when it reports none.
+  int32 ticks_per_second = 5;
+  int32 threads = 6;
+  // From status, KB.
+  int64 rss_kb = 7; // VmRSS
+  optional int64 rss_anon_kb = 8;
+  optional int64 rss_file_kb = 9;
+  optional int64 rss_shmem_kb = 10;
+  optional int64 swap_kb = 11; // VmSwap
+}
+
+enum PerformanceEventKind {
+  PERFORMANCE_EVENT_KIND_UNSPECIFIED = 0;
+  // A process of the package was seen with a new pid (the first one too).
+  PERFORMANCE_EVENT_PROCESS_STARTED = 1;
+  // A read found no process of the package; samples resume when one starts.
+  PERFORMANCE_EVENT_PROCESS_GONE = 2;
+  // Two reads of a window shared no frame: frames drawn between them may be missing
+  // (`frame_interval_ms` too long for the frame rate).
+  PERFORMANCE_EVENT_FRAMES_MAYBE_MISSED = 3;
+  // A read failed or printed what Tap could not parse, or a sampler stopped early; `detail` says.
+  PERFORMANCE_EVENT_READ_FAILED = 4;
+  // `max_seconds` or a sample limit was reached; that source stopped sampling.
+  PERFORMANCE_EVENT_LIMIT_REACHED = 5;
+}
+
+enum PerformanceSource {
+  PERFORMANCE_SOURCE_UNSPECIFIED = 0;
+  PERFORMANCE_SOURCE_FRAMES = 1;
+  PERFORMANCE_SOURCE_MEMORY = 2;
+  PERFORMANCE_SOURCE_PROCESS = 3;
+}
+
+message PerformanceEvent {
+  PerformanceEventKind kind = 1;
+  PerformanceSource source = 2;
+  int64 host_monotonic_ns = 3;
+  // The process concerned; 0 when none.
+  int32 pid = 4;
+  // FRAMES_MAYBE_MISSED: the window, and the newest and oldest frames of the two reads (device
+  // clock) in `detail`. Otherwise what happened.
+  string detail = 5;
+}
+
+// device CLOCK_MONOTONIC = host monotonic (`clock_id`) + `device_minus_host_ns`, measured with
+// the driver's clock reading (`DeviceInfo.monotonic_ns`) at the capture's start and stop.
+message DeviceClockMapping {
+  int64 device_minus_host_ns = 1;
+  // Half the round trip of the best reading: the mapping is right to within this.
+  int64 uncertainty_ns = 2;
+  // How far the offset moved from the start's reading to the stop's; absent unless both were read.
+  optional int64 drift_ns = 3;
+}
+
+// What `am start -W` reported for a launch (`AppService.Launch`, `ColdLaunch`, `Foreground`).
+// Android's numbers: Tap adds nothing but the daemon-clock interval around the call.
+message LaunchTiming {
+  // `Status:` — `ok`, or `timeout` when the first frame took longer than am waits.
+  string status = 1;
+  // `LaunchState:` (Android 10+): COLD, WARM, HOT, RELAUNCH or UNKNOWN (...); absent below.
+  optional string launch_state = 2;
+  // `TotalTime:` ms, the launch until the first frame of the started activity.
+  optional int64 total_time_ms = 3;
+  // `WaitTime:` ms, the whole `am start` call as the activity manager measured it.
+  optional int64 wait_time_ms = 4;
+  // `ThisTime:` ms (Android 9 and below).
+  optional int64 this_time_ms = 5;
+  string clock_id = 6;
+  int64 started_monotonic_ns = 7;
+  int64 finished_monotonic_ns = 8;
+}

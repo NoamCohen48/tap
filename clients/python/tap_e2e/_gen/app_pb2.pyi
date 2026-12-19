@@ -1,4 +1,5 @@
 # ruff: noqa
+from . import performance_pb2 as _performance_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
@@ -184,8 +185,10 @@ class LaunchRequest(_message.Message):
     def __init__(self, app: _Optional[_Union[AppTarget, _Mapping]] = ..., activity: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., extras: _Optional[_Iterable[_Union[IntentExtra, _Mapping]]] = ...) -> None: ...
 
 class LaunchResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("timing",)
+    TIMING_FIELD_NUMBER: _ClassVar[int]
+    timing: _performance_pb2.LaunchTiming
+    def __init__(self, timing: _Optional[_Union[_performance_pb2.LaunchTiming, _Mapping]] = ...) -> None: ...
 
 class ColdLaunchRequest(_message.Message):
     __slots__ = ("app", "activity", "timeout_ms", "extras")
@@ -200,10 +203,12 @@ class ColdLaunchRequest(_message.Message):
     def __init__(self, app: _Optional[_Union[AppTarget, _Mapping]] = ..., activity: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., extras: _Optional[_Iterable[_Union[IntentExtra, _Mapping]]] = ...) -> None: ...
 
 class ColdLaunchResponse(_message.Message):
-    __slots__ = ("process",)
+    __slots__ = ("process", "timing")
     PROCESS_FIELD_NUMBER: _ClassVar[int]
+    TIMING_FIELD_NUMBER: _ClassVar[int]
     process: ProcessIdentity
-    def __init__(self, process: _Optional[_Union[ProcessIdentity, _Mapping]] = ...) -> None: ...
+    timing: _performance_pb2.LaunchTiming
+    def __init__(self, process: _Optional[_Union[ProcessIdentity, _Mapping]] = ..., timing: _Optional[_Union[_performance_pb2.LaunchTiming, _Mapping]] = ...) -> None: ...
 
 class ForegroundRequest(_message.Message):
     __slots__ = ("app", "timeout_ms")
@@ -214,8 +219,10 @@ class ForegroundRequest(_message.Message):
     def __init__(self, app: _Optional[_Union[AppTarget, _Mapping]] = ..., timeout_ms: _Optional[int] = ...) -> None: ...
 
 class ForegroundResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("timing",)
+    TIMING_FIELD_NUMBER: _ClassVar[int]
+    timing: _performance_pb2.LaunchTiming
+    def __init__(self, timing: _Optional[_Union[_performance_pb2.LaunchTiming, _Mapping]] = ...) -> None: ...
 
 class OpenLinkRequest(_message.Message):
     __slots__ = ("app", "uri", "any_app", "timeout_ms")

@@ -54,6 +54,7 @@ from .emulator import EmulatorAction, EmulatorNetwork, EmulatorPosterSlot
 from .events import DeviceEvents
 from .keys import Key
 from .logs import DeviceLog
+from .performance import PerformanceCapture
 from .selectors import Selector
 from .screen import Screen
 from .client import TapConnection, mapped_errors
@@ -1141,6 +1142,68 @@ class Device:
                 request, timeout=request.timeout_ms / 1000 + RPC_DEADLINE_SLACK
             )
         return _proto.screenshot(response, self.serial, request)
+
+    def start_performance_capture(
+        self,
+        package_name: str,
+        *,
+        frames: bool = True,
+        frame_interval: float = 0.5,
+        memory_interval: float | None = None,
+        process_interval: float | None = None,
+        max_seconds: int = 600,
+    ) -> None:
+        """Start sampling how ``package_name`` performs on this device, read-only and with nothing
+        changed in the app: per-frame render timings when ``frames`` (``dumpsys gfxinfo
+        framestats``, read every ``frame_interval`` seconds), ``dumpsys meminfo`` every
+        ``memory_interval`` seconds and ``/proc`` CPU time, threads and RSS every
+        ``process_interval`` seconds (``None`` = not sampled). The package's process is followed
+        across restarts. Sampling ends by itself after ``max_seconds``; collect it with
+        ``stop_performance_capture``. One capture per attached device at a time; detaching
+        discards an unfinished one.
+
+        Frames cover what the app draws with Android's renderer (Views, Compose), not SurfaceView,
+        GL or Vulkan content. A meminfo dump makes the app's own process walk its memory: keep
+        ``memory_interval`` long. Budgets and verdicts are the caller's."""
+        self._ensure_usable("start_performance_capture")
+        if not (frames or memory_interval is not None or process_interval is not None):
+            raise ValueError("sample frames, memory or process")
+        if not 0.1 <= frame_interval <= 2:
+            raise ValueError("frame_interval must be 0.1 to 2 seconds")
+        if memory_interval is not None and not 0.25 <= memory_interval <= 60:
+            raise ValueError("memory_interval must be 0.25 to 60 seconds")
+        if process_interval is not None and not 0.05 <= process_interval <= 60:
+            raise ValueError("process_interval must be 0.05 to 60 seconds")
+        if not 1 <= max_seconds <= 3600:
+            raise ValueError("max_seconds must be 1 to 3600")
+        with mapped_errors(self.serial):
+            self.client.device_stub.StartPerformanceCapture(
+                pb.StartPerformanceCaptureRequest(
+                    client_connection_id=self.owner_connection.id,
+                    attached_device_id=self.attached_device_id,
+                    package_name=package_name,
+                    frames=frames,
+                    frame_interval_ms=round(frame_interval * 1000),
+                    memory_interval_ms=round(memory_interval * 1000) if memory_interval is not None else 0,
+                    process_interval_ms=round(process_interval * 1000) if process_interval is not None else 0,
+                    max_seconds=max_seconds,
+                ),
+                timeout=60,
+            )
+
+    def stop_performance_capture(self) -> PerformanceCapture:
+        """End the running performance capture after one last frame read and return everything it
+        collected. Raises when no capture is running on this attachment."""
+        self._ensure_usable("stop_performance_capture")
+        with mapped_errors(self.serial):
+            response = self.client.device_stub.StopPerformanceCapture(
+                pb.StopPerformanceCaptureRequest(
+                    client_connection_id=self.owner_connection.id,
+                    attached_device_id=self.attached_device_id,
+                ),
+                timeout=60,
+            )
+        return PerformanceCapture._from_proto(response.capture)
 
     def start_recording(
         self, *, video: bool = True, audio_source: str | None = None,

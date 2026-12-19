@@ -32,6 +32,7 @@ import kotlin.io.path.fileSize
 import kotlin.io.path.isRegularFile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Size of each `InstallRequest.chunk` streamed by [App.install]. */
@@ -280,14 +281,16 @@ class App internal constructor(
      * [extras] are put on the intent (`am start --es/--ez/--ei/--el/--ef`): values must be
      * `String`, `Boolean`, `Int`, `Long` or `Float`, so `getLongExtra` needs a `Long` (`42L`).
      * Anything else fails with [IllegalArgumentException] before the call.
+     *
+     * Returns Android's timing of the launch ([LaunchTiming.totalTime] is the time to the first frame).
      */
     suspend fun launch(
         activity: String? = null,
         timeout: Duration = device.timeouts.lifecycle,
         extras: Map<String, Any> = emptyMap(),
-    ) {
+    ): LaunchTiming {
         val intentExtras = intentExtras(extras)
-        call(timeout) {
+        return call(timeout) {
             it.launch(
                 LaunchRequest
                     .newBuilder()
@@ -297,7 +300,7 @@ class App internal constructor(
                     .addAllExtras(intentExtras)
                     .build(),
             )
-        }
+        }.timing.toModel()
     }
 
     /**
@@ -364,9 +367,10 @@ class App internal constructor(
      * Brings the app to the front the way the launcher does: its launcher intent with
      * `NEW_TASK | RESET_TASK_IF_NEEDED`, so a running task resumes where it was instead of
      * gaining a second copy of the launcher activity, and a stopped app starts. Returns when
-     * `am start -W` reports the launch complete; wait for the screen you need.
+     * `am start -W` reports the launch complete, with Android's timing of it; wait for the
+     * screen you need.
      */
-    suspend fun foreground(timeout: Duration = device.timeouts.lifecycle) {
+    suspend fun foreground(timeout: Duration = device.timeouts.lifecycle): LaunchTiming =
         call(timeout) {
             it.foreground(
                 ForegroundRequest
@@ -375,8 +379,7 @@ class App internal constructor(
                     .setTimeoutMs(timeout.inWholeMilliseconds)
                     .build(),
             )
-        }
-    }
+        }.timing.toModel()
 
     /**
      * Injects Home, as a user would; this is not a force-stop. Android may still reclaim the
@@ -410,7 +413,10 @@ class App internal constructor(
             )
         }.let { if (it.hasActivity()) it.activity else null }
 
-    /** Verified force-stop, [launch] (with its [extras]), then the *new* process identity. */
+    /**
+     * Verified force-stop, [launch] (with its [extras]), then the *new* process identity, with
+     * Android's timing of the launch in [AppProcess.launchTiming].
+     */
     suspend fun coldLaunch(
         activity: String? = null,
         timeout: Duration = device.timeouts.lifecycle,
@@ -427,7 +433,30 @@ class App internal constructor(
                     .addAllExtras(intentExtras)
                     .build(),
             )
-        }.process.toModel()
+        }.let { it.process.toModel().copy(launchTiming = if (it.hasTiming()) it.timing.toModel() else null) }
+    }
+
+    /**
+     * Runs [block] inside a performance capture of this app ([Device.startPerformanceCapture]
+     * with the same options) and returns what was captured. The capture is stopped even when
+     * [block] fails; then the block's exception is thrown and the capture is discarded.
+     */
+    suspend fun capturePerformance(
+        frames: Boolean = true,
+        frameInterval: Duration = 500.milliseconds,
+        memoryInterval: Duration? = null,
+        processInterval: Duration? = null,
+        maxDuration: Duration = 10.minutes,
+        block: suspend () -> Unit,
+    ): PerformanceCapture {
+        device.startPerformanceCapture(packageName, frames, frameInterval, memoryInterval, processInterval, maxDuration)
+        try {
+            block()
+        } catch (failure: Throwable) {
+            runCatching { device.stopPerformanceCapture() }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
+        }
+        return device.stopPerformanceCapture()
     }
 
     /** Current single process identity (PID + start token); waits briefly for it to exist. */

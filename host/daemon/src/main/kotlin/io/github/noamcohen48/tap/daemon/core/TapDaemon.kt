@@ -299,6 +299,9 @@ class AttachedDevice internal constructor(
 
     internal val eventRedactor = logs?.redactor ?: LogRedactor()
 
+    /** The attachment's one performance capture; read-only, so detach just ends it. */
+    internal val performance = DevicePerformance(id)
+
     /** The logcat reader feeding [logs]; started once the attachment is registered. */
     internal var logcat: LogcatCapture? = null
 
@@ -881,6 +884,7 @@ class TapDaemon internal constructor(
             val outcome =
                 runCatching {
                     device.closeLogs()
+                    device.performance.close()
                     val audioError = runCatching { device.recording.close() }.exceptionOrNull()?.message
                     val coreError = runCatching { device.deviceSession.close(timeoutMs.coerceAtLeast(1L)) }.exceptionOrNull()?.message
                     listOfNotNull(audioError, coreError).takeIf { it.isNotEmpty() }?.joinToString("; ")
@@ -899,7 +903,10 @@ class TapDaemon internal constructor(
     ): String? {
         device.appDeaths.close()
         // The logcat child is reaped off the caller's thread; it never fails a detach.
-        withContext(Dispatchers.IO) { device.closeLogs() }
+        withContext(Dispatchers.IO) {
+            device.closeLogs()
+            device.performance.close()
+        }
         if (!shutdown) {
             // Outside shutdown nothing imposes a deadline, so the recorder does not borrow the
             // driver's: reaping scrcpy always ends (SIGTERM, then SIGKILL), and a slow scrcpy must
