@@ -142,6 +142,7 @@ nav:
           - Notifications and toasts: guide/notifications.md
           - Files and the gallery: guide/files.md
           - Audio into the microphone: guide/microphone.md
+          - Listening to device audio: guide/listening.md
       - Tests:
           - Multi-device tests: guide/multi-device.md
           - Errors: guide/errors.md

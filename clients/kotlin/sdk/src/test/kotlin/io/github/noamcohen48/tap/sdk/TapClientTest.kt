@@ -3127,6 +3127,100 @@ class TapClientTest {
     }
 
     @Test
+    fun `listenAudio gives the header, then packets with their losses, alongside an injection`() {
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                val device = tapScope { connection.attachDevice("emulator-5554") }
+                assertFailsWith<IllegalArgumentException> { tapScope { device.listenAudio("speaker") { } } }
+                val (header, packets, dropped) =
+                    tapScope {
+                        device.listenAudio("mic") {
+                            assertEquals(100L, device.injectMicrophone(ByteArray(400)))
+                            val heard = packets.take(6).toList()
+                            Triple(header, heard, dropped)
+                        }
+                    }
+                assertEquals("mic", header.source)
+                assertEquals(48_000 to 2, header.sampleRate to header.channels)
+                assertEquals(listOf(1L, 2L, 3L, 4L, 7L, 8L), packets.map { it.seq })
+                assertEquals(2L, packets[4].droppedBefore)
+                assertEquals(2L, dropped)
+                assertEquals(1_001L, packets[0].receivedEpochMs)
+                withTimeout(5_000) { fakeDevices.listenEnded.await() } // leaving the block ended the call
+                assertEquals(listOf("mic"), fakeDevices.listens)
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    @Test
+    fun `detach stops a listener with a TapException`() {
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                val device = tapScope { connection.attachDevice("emulator-5554") }
+                tapScope {
+                    val listening = async { runCatching { device.listenAudio { packets.collect { } } } }
+                    while (fakeDevices.listens.isEmpty()) delay(10)
+                    withTimeout(10_000) { device.detach() }
+                    val failure = withTimeout(5_000) { listening.await() }.exceptionOrNull()
+                    assertTrue(failure is TapException && "detached" in failure.message.orEmpty(), "$failure")
+                }
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    @Test
+    fun `OggOpusWriter writes RFC 7845 pages with valid checksums and fills gaps`() {
+        val out = java.io.ByteArrayOutputStream()
+        val header = AudioStreamHeader("stream-1", "clock", "output", "OpusHead".toByteArray() + ByteArray(11), 48_000, 2)
+        OggOpusWriter(out, header).use { ogg ->
+            for ((seq, pts) in listOf(1L to 0L, 2L to 20_000L, 3L to 100_000L)) {
+                ogg.write(AudioStreamPacket(seq, pts, byteArrayOf(0xFC.toByte(), seq.toByte()), 20_000, 0, 0, 0))
+            }
+            assertEquals(6L, ogg.packets)
+        }
+        val bytes = out.toByteArray()
+        val pages = mutableListOf<Triple<Int, Long, ByteArray>>()
+        var offset = 0
+        while (offset < bytes.size) {
+            val buffer = java.nio.ByteBuffer.wrap(bytes, offset, bytes.size - offset).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            assertEquals("OggS", String(bytes, offset, 4))
+            val flags = bytes[offset + 5].toInt()
+            val granule = buffer.getLong(offset + 6)
+            val count = bytes[offset + 26].toInt() and 0xff
+            val size = 27 + count + (0 until count).sumOf { bytes[offset + 27 + it].toInt() and 0xff }
+            val page = bytes.copyOfRange(offset, offset + size)
+            val crc = java.nio.ByteBuffer.wrap(page, 22, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
+            java.nio.ByteBuffer.wrap(page).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(22, 0)
+            assertEquals(oggCrc(page), crc)
+            pages += Triple(flags, granule, page.copyOfRange(27 + count, size))
+            offset += size
+        }
+        assertEquals(2, pages[0].first)
+        assertTrue(String(pages[1].third).startsWith("OpusTags"))
+        val audio = pages.drop(2)
+        assertEquals(listOf(2, 2, 1, 1, 1, 2), audio.map { it.third.size })
+        assertEquals((1..6).map { 960L * it }, audio.map { it.second })
+        assertEquals(4, audio.last().first)
+        assertFailsWith<IllegalArgumentException> { OggOpusWriter(java.io.ByteArrayOutputStream(), AudioStreamHeader("s", "c", "mic", ByteArray(3), 48_000, 2)) }
+    }
+
+    /** CRC-32 of Ogg pages (polynomial 0x04C11DB7, no reflection), written out independently of the SDK. */
+    private fun oggCrc(data: ByteArray): Int {
+        var crc = 0L
+        for (byte in data) {
+            crc = crc xor ((byte.toLong() and 0xff) shl 24)
+            repeat(8) { crc = if (crc and 0x80000000L != 0L) ((crc shl 1) xor 0x04C11DB7L) and 0xffffffffL else (crc shl 1) and 0xffffffffL }
+        }
+        return crc.toInt()
+    }
+
+    @Test
     fun `a mono WAV is duplicated to both channels and resampled to 48 kHz`() {
         val pcm = MicrophonePcm.fromWav(wav(channels = 1, rate = 48_000, samples = shortArrayOf(1000, -2000)))
         val samples = java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
@@ -4122,6 +4216,44 @@ class TapClientTest {
                 .setFrames(chunks.sum() / 4L)
                 .build()
         }
+
+        /** Sources each ListenAudio call asked for; each gets a header, six packets (two lost before the fifth), then waits. */
+        val listens = CopyOnWriteArrayList<String>()
+        val listenEnded = CompletableDeferred<Unit>()
+
+        override fun listenAudio(
+            request: io.github.noamcohen48.tap.api.v1.ListenAudioRequest,
+        ): kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.ListenAudioResponse> =
+            kotlinx.coroutines.flow.flow {
+                listens += request.source
+                try {
+                    emit(
+                        io.github.noamcohen48.tap.api.v1.ListenAudioResponse.newBuilder().setHeader(
+                            io.github.noamcohen48.tap.api.v1.AudioStreamHeader.newBuilder()
+                                .setStreamId("stream-1").setClockId("clock-1").setSource(request.source)
+                                .setOpusHead(com.google.protobuf.ByteString.copyFrom("OpusHead".toByteArray() + ByteArray(11)))
+                                .setSampleRate(48_000).setChannels(2),
+                        ).build(),
+                    )
+                    var pts = 0L
+                    for (seq in 1..6L) {
+                        val dropped = if (seq == 5L) 2L else 0L
+                        pts += dropped * 20_000
+                        emit(
+                            io.github.noamcohen48.tap.api.v1.ListenAudioResponse.newBuilder().setPacket(
+                                io.github.noamcohen48.tap.api.v1.AudioStreamPacket.newBuilder()
+                                    .setSeq(if (seq >= 5) seq + 2 else seq).setPtsUs(pts)
+                                    .setData(com.google.protobuf.ByteString.copyFrom(byteArrayOf(0xFC.toByte(), seq.toByte())))
+                                    .setDurationUs(20_000).setReceivedEpochMs(1_000 + seq).setDroppedBefore(dropped),
+                            ).build(),
+                        )
+                        pts += 20_000
+                    }
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    listenEnded.complete(Unit)
+                }
+            }
 
         override suspend fun pushFile(
             requests: kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.PushFileRequest>,

@@ -102,5 +102,8 @@ device.inject_microphone("fixtures/order-a-pizza.wav")   # MIC preset: the recor
 device.stop_recording(to="build/recordings/what-the-app-heard.mp4")
 ```
 
+[Listening](listening.md) with `mic` follows the same rule, so a test can hear the injection
+live while it plays.
+
 tap-agent has the same feature as `tap-agent mic FILE.wav [--preset voice-recognition]` (a WAV
 of any length) and the MCP tool `inject_microphone`.

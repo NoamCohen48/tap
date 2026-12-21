@@ -262,3 +262,14 @@ time, so the audio-only cap only made long voice tests impossible.
   Kotlin and tap-agent argument tests. Not yet on a device: the `mic`-hears-the-injection rule
   and `output` while injecting.
 
+
+## Recording on the shared audio capture (2026-12)
+
+With `--scrcpy-server` the recording's audio is now a reader of the daemon's shared audio
+capture (`SharedAudio`) instead of its own `ScrcpyAudioSource` launch, so a recording and live
+listeners (`ListenAudio`) of the same source cost one scrcpy audio server. The recording is a
+lossless reader: the capture waits for it rather than dropping packets, as before, while
+listeners drop and count. A recording's relaunch after a failed stream re-joins the shared
+capture. Stop still returns without waiting for the device cleanup when listeners remain;
+when the recording was the last reader it waits for the cleanup it started, so the next Start
+and detach find the device free. See `.docs/audio-listening.md`.

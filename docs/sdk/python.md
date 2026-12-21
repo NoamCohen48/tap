@@ -116,6 +116,9 @@ async def voice_search(app):
     await app.wait(text("order a pizza"), timeout=10).visible()
 ```
 
+[Listening to device audio](../guide/listening.md) works the same way:
+`async with device.listen_audio("output") as listener:` then `async for packet in listener`.
+
 If cancellation interrupts a dispatched attach and its result is unknown, Tap closes that
 connection and all its device leases. Use separate connections on one client when acquisition
 must be independently cancellable. If cleanup also fails after a primary exception, its

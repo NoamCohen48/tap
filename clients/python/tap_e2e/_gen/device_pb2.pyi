@@ -401,6 +401,58 @@ class StopRecordingStreamResponse(_message.Message):
     result: StopRecordingResponse
     def __init__(self, chunk: _Optional[bytes] = ..., result: _Optional[_Union[StopRecordingResponse, _Mapping]] = ...) -> None: ...
 
+class ListenAudioRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "source")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    source: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., source: _Optional[str] = ...) -> None: ...
+
+class AudioStreamHeader(_message.Message):
+    __slots__ = ("stream_id", "clock_id", "source", "opus_head", "sample_rate", "channels")
+    STREAM_ID_FIELD_NUMBER: _ClassVar[int]
+    CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_FIELD_NUMBER: _ClassVar[int]
+    OPUS_HEAD_FIELD_NUMBER: _ClassVar[int]
+    SAMPLE_RATE_FIELD_NUMBER: _ClassVar[int]
+    CHANNELS_FIELD_NUMBER: _ClassVar[int]
+    stream_id: str
+    clock_id: str
+    source: str
+    opus_head: bytes
+    sample_rate: int
+    channels: int
+    def __init__(self, stream_id: _Optional[str] = ..., clock_id: _Optional[str] = ..., source: _Optional[str] = ..., opus_head: _Optional[bytes] = ..., sample_rate: _Optional[int] = ..., channels: _Optional[int] = ...) -> None: ...
+
+class AudioStreamPacket(_message.Message):
+    __slots__ = ("seq", "pts_us", "data", "duration_us", "received_monotonic_ns", "received_epoch_ms", "dropped_before")
+    SEQ_FIELD_NUMBER: _ClassVar[int]
+    PTS_US_FIELD_NUMBER: _ClassVar[int]
+    DATA_FIELD_NUMBER: _ClassVar[int]
+    DURATION_US_FIELD_NUMBER: _ClassVar[int]
+    RECEIVED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    RECEIVED_EPOCH_MS_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    seq: int
+    pts_us: int
+    data: bytes
+    duration_us: int
+    received_monotonic_ns: int
+    received_epoch_ms: int
+    dropped_before: int
+    def __init__(self, seq: _Optional[int] = ..., pts_us: _Optional[int] = ..., data: _Optional[bytes] = ..., duration_us: _Optional[int] = ..., received_monotonic_ns: _Optional[int] = ..., received_epoch_ms: _Optional[int] = ..., dropped_before: _Optional[int] = ...) -> None: ...
+
+class ListenAudioResponse(_message.Message):
+    __slots__ = ("header", "packet")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    PACKET_FIELD_NUMBER: _ClassVar[int]
+    header: AudioStreamHeader
+    packet: AudioStreamPacket
+    def __init__(self, header: _Optional[_Union[AudioStreamHeader, _Mapping]] = ..., packet: _Optional[_Union[AudioStreamPacket, _Mapping]] = ...) -> None: ...
+
 class DriverLogRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]

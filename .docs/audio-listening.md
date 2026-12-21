@@ -1,0 +1,90 @@
+# Live device audio — decision record
+
+Status: implemented (`ListenAudio`), verified device-free; not yet run on a device.
+
+## What it is
+
+`DeviceService.ListenAudio` streams an attached device's audio to its owner while the
+caller reads: `output`, `playback` or `mic`, the same sources and meanings as an audio
+recording (`.docs/audio-recording.md`). There is no duration limit. The clients wrap it as
+`device.listen_audio(source)` (Python, sync and async), `device.listenAudio(source) { … }`
+(Kotlin) and `tap-agent listen --for DURATION` / MCP `listen_audio`, which write Ogg Opus.
+
+## Decisions
+
+- **One capture per device and source, shared.** `SharedAudio` (daemon) is the audio
+  counterpart of `SharedVideo`: listeners and the attachment's recording of the same source
+  read one scrcpy audio-only server launch (`ScrcpyAudioSource`). A recording no longer runs
+  its own launch. The last reader leaving stops the capture; a reader arriving while it stops
+  waits for the device cleanup and starts a new one, so a device never runs two scrcpy audio
+  servers for one source (the second would fail on the device's submix/`AudioRecord`).
+- **Listeners are lossy, recordings lossless.** Each reader has a 250-packet queue (about 5 s
+  of 20 ms Opus packets). A listener that falls behind loses the packets that do not fit; the
+  next packet it receives carries the count in `dropped_before`, and `seq` counts dropped
+  packets, so a client sees each gap. A recording waits instead (`send`, outside the lock), so a
+  file never has a hole a slow disk made. Nothing buffers without bound, and a slow listener
+  never slows the capture, other listeners or a recording. The gRPC stream itself is
+  `RENDEZVOUS`-buffered, so a slow network reader backs up into its own queue and is counted
+  there.
+- **Raw Opus packets, not a container.** The header carries `OpusHead` (RFC 7845); each packet
+  is one Opus packet with the device's `pts_us` and the host receipt time. Clients build Ogg
+  (`OggOpusWriter` in both SDKs: one packet per page, granule = cumulative 48 kHz samples, EOS
+  on the last page; a gap the stream reported is filled with 20 ms TOC-only packets that
+  decoders conceal, at most 10 minutes per gap). A server-side container would have tied the
+  stream to one consumer.
+- **Same clock as history and recordings.** `received_monotonic_ns` is `MediaClock` (the clock
+  id is in the header), the clock of history entries, device-log lines and recording
+  timelines, so a test can line up a sound with a step or a log line. `received_epoch_ms` is
+  for display only.
+- **Detach ends a listener with `NOT_FOUND`**, like any call on a detached attachment; a capture
+  failure ends every listener with `UNAVAILABLE` and a client listens again (a new
+  `stream_id`). There is no silent relaunch of a listener's stream, unlike a recording, which
+  re-joins into the same file: a listener sees the end and decides.
+- **Not in the event log.** Like `WatchVideo` it is a read, not an action; the recording or
+  injection it accompanies is logged.
+- **Watcher / Studio playback: not done.** Playing Opus in the browser needs either WebCodecs
+  `AudioDecoder` (not in every browser the watcher supports) or an Ogg/WebM MSE path with its
+  own buffering and clock handling; neither page has an audio pipeline today. Not cheap, so
+  left for later (`.docs/feature-todo.md`).
+
+## API levels
+
+Live capture uses the scrcpy audio server, so it has scrcpy's limits (scrcpy commit
+[`fb6381f5`](https://github.com/Genymobile/scrcpy/tree/fb6381f5b9bb96f3fa823d899f4c32de2ec84ab3)):
+
+| API | `output` | `mic` | `playback` |
+|---|---|---|---|
+| 29 (Android 10) | unsupported | unsupported | unsupported |
+| 30 (Android 11) | supported, screen unlocked at start | same | unsupported |
+| 31–32 | supported | supported | unsupported |
+| 33+ | supported | supported | supported (apps can opt out) |
+
+- **API 29.** scrcpy refuses audio below Android 11 before capturing
+  (`AudioDirectCapture.checkCompatibility`: `SDK_INT < API_30_ANDROID_11` → "Audio disabled: it is
+  not supported before Android 11",
+  [source](https://github.com/Genymobile/scrcpy/blob/fb6381f5b9bb96f3fa823d899f4c32de2ec84ab3/server/src/main/java/com/genymobile/scrcpy/audio/AudioDirectCapture.java));
+  its [audio doc](https://github.com/Genymobile/scrcpy/blob/fb6381f5b9bb96f3fa823d899f4c32de2ec84ab3/doc/audio.md)
+  says audio "cannot be captured" on Android 10 and gives no reason. Tap reports
+  `CAPABILITY_LISTEN_AUDIO_*` unsupported with reason `REQUIRES_API` (minimum 30) and refuses before launching
+  anything. The one documented path on API 29 is the public `AudioPlaybackCapture` API, which
+  needs an app with `RECORD_AUDIO`, a user-approved `MediaProjection` (a consent dialog per
+  session) and a foreground service, and captures only playback that apps allow
+  (`.docs/audio-recording.md` "Options"). That is a separate capture APK and a consent flow,
+  a product decision left to the owner, not part of this change.
+- **API 30.** scrcpy starts capture with a shell activity briefly in the foreground and needs the
+  screen unlocked (`startWorkaroundAndroid11`, five attempts 100 ms apart); a locked screen fails
+  the start, and the listener receives `UNAVAILABLE`. The capability report carries
+  `RECORDING_RUNTIME` for that.
+- **API 33+** adds `playback`, which keeps local sound and respects app opt-outs
+  (`CAPTURE_NOT_EXCLUDED`).
+
+## Verification
+
+Device-free: `SharedAudioTest` (a late reader gets `OpusHead`; a slow listener's drops are
+counted while a recording on the same capture loses none; a recording leaves only after the
+device cleanup and a new reader waits for it; the cleanup gate), `ListenAudioServiceTest` (a
+listener alongside a recording and a microphone injection shares one capture, detach ends it
+with `NOT_FOUND`; source, API-level and no-server refusals), `DeviceRecordingTest` (recordings on
+the shared capture), the Kotlin SDK tests (header, packets, drops, detach, Ogg pages and CRC),
+the Python sync and async tests and tap-agent's `listen`. Not run on a device: the API 30
+unlock requirement, latency, and `output` muting the speakers while a listener runs.

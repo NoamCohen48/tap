@@ -17,6 +17,8 @@ data class CapabilityFacts(
     val serial: String,
     val negotiatedCapabilities: Set<String>,
     val scrcpyAvailable: Boolean?,
+    /** Whether the daemon has a scrcpy server to launch, which live listening needs; null: unknown. */
+    val scrcpyServerAvailable: Boolean? = null,
 )
 
 /**
@@ -137,6 +139,7 @@ object DeviceCapabilities {
             "PullFile" to setOf(CAPABILITY_PULL_FILE),
             "AddMedia" to setOf(CAPABILITY_ADD_MEDIA),
             "InjectMicrophone" to setOf(CAPABILITY_INJECT_MICROPHONE),
+            "ListenAudio" to setOf(CAPABILITY_LISTEN_AUDIO_OUTPUT, CAPABILITY_LISTEN_AUDIO_PLAYBACK, CAPABILITY_LISTEN_AUDIO_MIC),
         )
 
     /** AwaitIdle is intentionally excluded: synchronization is a separate work in progress. */
@@ -199,6 +202,7 @@ object DeviceCapabilities {
     private val emulator = setOf(CAPABILITY_EMULATOR_NETWORK, CAPABILITY_EMULATOR_CAMERA, CAPABILITY_EMULATOR_ACTIONS)
     private val recording =
         setOf(CAPABILITY_RECORD_VIDEO, CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_PLAYBACK, CAPABILITY_RECORD_AUDIO_MIC)
+    private val listening = setOf(CAPABILITY_LISTEN_AUDIO_OUTPUT, CAPABILITY_LISTEN_AUDIO_PLAYBACK, CAPABILITY_LISTEN_AUDIO_MIC)
     private val ids = (commands.values + deviceRpcs.values.flatten() + appRpcs.values.flatten() + actions + androidSystemRpcs.values + CAPABILITY_START_INTENT_FOREGROUND_SERVICE).distinct().sortedBy { it.number }
 
     /** One result per catalog ID, sorted; no I/O, mutations, UI inspection or permission changes. */
@@ -218,8 +222,10 @@ object DeviceCapabilities {
                     CAPABILITY_LIST_WIFI_NETWORKS, CAPABILITY_SCAN_WIFI, CAPABILITY_CONNECT_WIFI -> DeviceWifi.WIFI_API
                     CAPABILITY_DEVICE_SET_BOLD_TEXT -> DeviceConditions.BOLD_TEXT_API
                     CAPABILITY_APP_SET_LOCALES, CAPABILITY_APP_GET_LOCALES -> APP_LOCALES_API
-                    CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_MIC -> OperationRequirements.RECORD_AUDIO_API
-                    CAPABILITY_RECORD_AUDIO_PLAYBACK -> OperationRequirements.RECORD_PLAYBACK_API
+                    CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_MIC,
+                    CAPABILITY_LISTEN_AUDIO_OUTPUT, CAPABILITY_LISTEN_AUDIO_MIC,
+                    -> OperationRequirements.RECORD_AUDIO_API
+                    CAPABILITY_RECORD_AUDIO_PLAYBACK, CAPABILITY_LISTEN_AUDIO_PLAYBACK -> OperationRequirements.RECORD_PLAYBACK_API
                     CAPABILITY_INJECT_MICROPHONE -> MICROPHONE_INJECTION_API
                     CAPABILITY_SYSTEM_TRACE, CAPABILITY_NATIVE_HEAP_PROFILE -> SystemTraceConfigs.MIN_API
                     CAPABILITY_JAVA_HEAP_GRAPH -> SystemTraceConfigs.JAVA_HEAP_GRAPH_API
@@ -233,8 +239,10 @@ object DeviceCapabilities {
                     if (id in actions) add(CAPABILITY_REQUIREMENT_TARGET_OFFERS_ACTION)
                     if (id == CAPABILITY_DISMISS_KEYGUARD) add(CAPABILITY_REQUIREMENT_NONSECURE_KEYGUARD)
                     if (id == CAPABILITY_CHOOSE_PERMISSION) add(CAPABILITY_REQUIREMENT_PERMISSION_CHOICE_OFFERED)
-                    if (id in recording) add(CAPABILITY_REQUIREMENT_RECORDING_RUNTIME)
-                    if (id == CAPABILITY_RECORD_AUDIO_PLAYBACK) add(CAPABILITY_REQUIREMENT_CAPTURE_NOT_EXCLUDED)
+                    if (id in recording || id in listening) add(CAPABILITY_REQUIREMENT_RECORDING_RUNTIME)
+                    if (id == CAPABILITY_RECORD_AUDIO_PLAYBACK || id == CAPABILITY_LISTEN_AUDIO_PLAYBACK) {
+                        add(CAPABILITY_REQUIREMENT_CAPTURE_NOT_EXCLUDED)
+                    }
                     if (id == CAPABILITY_DEVICE_SET_NETWORK && overNetwork(facts.serial)) add(CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES)
                     if (id == CAPABILITY_STOP_RECORDING) add(CAPABILITY_REQUIREMENT_RECORDING_ACTIVE)
                     if (id == CAPABILITY_INJECT_MICROPHONE) add(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED)
@@ -263,6 +271,7 @@ object DeviceCapabilities {
                         add(CAPABILITY_REASON_REQUIRES_API)
                     }
                     if (id in recording && facts.scrcpyAvailable == false) add(CAPABILITY_REASON_MISSING_HOST_TOOL)
+                    if (id in listening && facts.scrcpyServerAvailable == false) add(CAPABILITY_REASON_MISSING_HOST_TOOL)
                     if (id in setOf(CAPABILITY_NETWORK_DISABLE_WIFI, CAPABILITY_NETWORK_ENABLE_AIRPLANE_MODE, CAPABILITY_CONNECT_WIFI) &&
                         overNetwork(facts.serial)
                     ) {
@@ -287,7 +296,8 @@ object DeviceCapabilities {
                     }
 
                     (minimum != null && (facts.apiLevel == null || facts.apiLevel <= 0)) ||
-                        (id in recording && facts.scrcpyAvailable == null) -> {
+                        (id in recording && facts.scrcpyAvailable == null) ||
+                        (id in listening && facts.scrcpyServerAvailable == null) -> {
                         reasons.add(CAPABILITY_REASON_FACT_UNAVAILABLE)
                         CAPABILITY_STATUS_UNKNOWN
                     }
@@ -304,7 +314,9 @@ object DeviceCapabilities {
             val detail =
                 buildList {
                     if (minimum != null) add("Requires Android API $minimum; device API ${facts.apiLevel ?: "unknown"}.")
-                    if (CAPABILITY_REASON_MISSING_HOST_TOOL in reasons) add("scrcpy is not executable on the daemon host.")
+                    if (CAPABILITY_REASON_MISSING_HOST_TOOL in reasons) {
+                        add(if (id in listening) "The daemon has no scrcpy server (--scrcpy-server)." else "scrcpy is not executable on the daemon host.")
+                    }
                     if (CAPABILITY_REASON_NETWORK_ADB in reasons) add("Refused: this change would disconnect network ADB.")
                     if (id in androidSystemRpcs.values || id == CAPABILITY_START_INTENT_FOREGROUND_SERVICE) add("Requires the Android system service to expose its shell operation on this build.")
                     if (id == CAPABILITY_CONNECT_WIFI) add("Requires USB ADB or a local emulator, and a reachable Wi-Fi network.")
@@ -322,9 +334,10 @@ object DeviceCapabilities {
                     ) {
                         add("Recording still requires compatible scrcpy, device encoders and capture access; discovery starts no process.")
                     }
-                    if (id ==
-                        CAPABILITY_RECORD_AUDIO_PLAYBACK
-                    ) {
+                    if (id in listening) {
+                        add("Listening still requires device encoders and capture access; discovery starts no process.")
+                    }
+                    if (id == CAPABILITY_RECORD_AUDIO_PLAYBACK || id == CAPABILITY_LISTEN_AUDIO_PLAYBACK) {
                         add("Apps may exclude their playback audio; silence does not prove the app was silent.")
                     }
                     if (id == CAPABILITY_DEVICE_SET_NETWORK &&

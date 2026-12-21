@@ -626,7 +626,9 @@ Silent video runs until stopped by default. Add `--max-size 512` for a smaller v
 speakers**), `playback` (API 33+, retains sound but apps can opt out) or `mic` (**captures the
 microphone**; while `mic` injects with `--preset mic` it records the injected audio).
 `--no-video --audio-source mic` records audio only, also until stopped. A recording and `mic` run
-at the same time.
+at the same time. `listen --for 10s [--source output|playback|mic] [-o heard.opus]` saves a
+stretch of live audio as Ogg Opus instead (scrcpy server needed); it shares the capture with a
+recording of the same source, and a `mic` listener hears an injection with `--preset mic`.
 `--for` sets an optional duration in whole seconds. Track, resolution, and duration options belong to start;
 `-o` belongs to stop. With a scrcpy server every recording is MP4; with the scrcpy executable,
 video-only is MP4, video+audio MKV, audio-only Opus.

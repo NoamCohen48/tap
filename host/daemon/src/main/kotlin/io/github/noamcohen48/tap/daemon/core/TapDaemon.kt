@@ -400,6 +400,9 @@ class AttachedDevice internal constructor(
         evidence?.detach(this, if (shutdown) 0 else EvidenceStore.DETACH_WAIT_MS)
     }
 
+    /** Completed when detach (or connection loss, or shutdown) begins: live audio listeners end. */
+    internal val detached = kotlinx.coroutines.CompletableDeferred<Unit>()
+
     /** The logcat reader feeding [logs]; started once the attachment is registered. */
     internal var logcat: LogcatCapture? = null
 
@@ -439,6 +442,8 @@ internal class DaemonDeps(
     val observeGraceMs: Long = OBSERVE_GRACE_MS,
     /** Starts a recording's scrcpy child; null launches the configured executable. */
     val scrcpyLaunch: ((List<String>, Path) -> Process)? = null,
+    /** Starts one shared audio capture; null launches the configured scrcpy server. */
+    val audioSource: ((String, AudioSettings) -> io.github.noamcohen48.tap.host.AudioStreamSource)? = null,
 )
 
 /** Total bound for [TapDaemon.close]: every connection is still attempted within it. */
@@ -518,6 +523,16 @@ class TapDaemon internal constructor(
                 config.scrcpyServer
                     ?: throw DaemonPreconditionException("No scrcpy server configured: start the daemon with --scrcpy-server")
             ScrcpyVideoSource(config.adb, serial, server, settings)
+        }
+
+    /** Shared device audio (`DeviceService.ListenAudio` and recordings); one capture per serial and source. */
+    internal val sharedAudio =
+        SharedAudio { serial, settings ->
+            deps.audioSource?.let { return@SharedAudio it(serial, settings) }
+            val server =
+                config.scrcpyServer
+                    ?: throw DaemonPreconditionException("No scrcpy server configured: start the daemon with --scrcpy-server")
+            ScrcpyAudioSource(config.adb, serial, server, settings)
         }
     private var closing = false
 
@@ -984,6 +999,7 @@ class TapDaemon internal constructor(
         label: String,
     ) {
         device.appDeaths.close()
+        device.detached.complete(Unit)
         cleanupScope.launch {
             device.closeEvidence(shutdown = true)
             // Detached cleanup already runs in its own job; pass the full core close bound.
@@ -1010,6 +1026,7 @@ class TapDaemon internal constructor(
         shutdown: Boolean,
     ): String? {
         device.appDeaths.close()
+        device.detached.complete(Unit)
         // The last command may have failed: its capture is why the caller will read it.
         device.closeEvidence(shutdown)
         // The logcat child is reaped off the caller's thread; it never fails a detach.
@@ -1264,8 +1281,8 @@ class TapDaemon internal constructor(
                                             ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable, it)
                                         } ?: ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable),
                                         video.takeIf { config.scrcpyServer != null },
-                                        config.scrcpyServer?.let { server ->
-                                            { settings: AudioSettings -> ScrcpyAudioSource(config.adb, serial, server, settings) }
+                                        config.scrcpyServer?.let {
+                                            { settings: AudioSettings -> sharedAudio.recordingSource(serial, settings) }
                                         },
                                         config.log,
                                         scrcpyServer = config.scrcpyServer,
@@ -1472,6 +1489,8 @@ class TapDaemon internal constructor(
                     )
                     activity.close()
                     video.awaitStop(0)
+                    sharedAudio.stop()
+                    sharedAudio.awaitStop(0)
                     return@withContext
                 }
                 // Reserve a share for every later connection. disconnectClient applies the same
@@ -1489,6 +1508,9 @@ class TapDaemon internal constructor(
             if (idleCleanup != null) withTimeoutOrNull(remainingMs(deadlineNanos).coerceAtLeast(1)) { idleCleanup.await() }
             activity.close()
             video.awaitStop(remainingMs(deadlineNanos))
+            // After the connections: their recordings left the captures they shared on detach.
+            sharedAudio.stop()
+            sharedAudio.awaitStop(remainingMs(deadlineNanos))
         }
     }
 

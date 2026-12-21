@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 
 import grpc
 
-from . import _gen as pb, _microphone, _proto
+from . import _audio, _gen as pb, _microphone, _proto
+from ._audio import AsyncAudioListener, AudioSource
 from ._async_cleanup import _await_rpc, _finish
 from .client import _map_rpc_error
 from .device import RPC_DEADLINE_SLACK, Timeouts, _or
@@ -183,6 +184,34 @@ class AsyncDevice:
         microphone = AsyncMicrophone(self.serial, call, requests, lambda: self._microphones.discard(microphone))
         self._microphones.add(microphone)
         return microphone
+
+    @asynccontextmanager
+    async def listen_audio(self, source: AudioSource = "output") -> AsyncIterator[AsyncAudioListener]:
+        """Listen to the device's audio live, as ``Device.listen_audio``; it runs alongside
+        commands, recordings and the microphone::
+
+            async with device.listen_audio("mic") as listener:
+                async for packet in listener:
+                    ...
+
+        Entering returns once the capture runs (``listener.header``); leaving stops listening.
+        """
+        request = _audio.request(self._identity(), source)
+        self._ensure_attached()
+        call = self.client._device_stub.ListenAudio(request, metadata=self.client._metadata())
+        try:
+            try:
+                first = await call.read()
+            except grpc.aio.AioRpcError as error:
+                raise _map_rpc_error(error, self.serial) from error
+            if first is grpc.aio.EOF:
+                raise TapError(f"audio from {self.serial} ended before it started")
+            listener = AsyncAudioListener(
+                call, self.serial, _audio._first_header(first), lambda error: _map_rpc_error(error, self.serial),
+            )
+            yield listener
+        finally:
+            call.cancel()
 
     async def inject_microphone(
         self, audio, *, preset: MicrophonePreset = MicrophonePreset.MIC,

@@ -17,6 +17,7 @@ import pathlib
 import queue
 import re
 import time
+import threading
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
@@ -87,6 +88,8 @@ DEFAULT_WAIT = 10.0
 # Seconds of each server-side wait of `deaths --wait`; it asks again until its own timeout.
 DEATH_WAIT_CHUNK = 600.0
 MAX_COMMAND_TIMEOUT = 120.0
+MAX_LISTEN_SECONDS = 3600.0
+"""One ``listen`` call's bound: an agent step that holds the session, not a server limit."""
 WAIT_STATES = ("visible", "gone", "one", "enabled", "disabled", "checked", "unchecked", "focused", "text", "text-contains", "count")
 MICROPHONE_PRESETS = ("mic", "camcorder", "voice-recognition", "voice-communication")
 SETTLE_STABLE_FOR = 0.5
@@ -2067,6 +2070,39 @@ class Agent:
             except ValueError as error:  # the file changed after the check
                 raise AgentError(f"{source}: {error}", EXIT_USAGE) from None
             return f"played {frames / 48_000:.2f}s into the microphone ({chosen.name.lower().replace('_', '-')} preset)"
+
+        return self._run(step)
+
+    def listen(self, seconds: float, source: str = "output", device: str | None = None, out: str | os.PathLike[str] | None = None) -> str:
+        """Listens to the device's ``source`` audio live for ``seconds`` and saves it as Ogg Opus
+        to ``out`` (default ``.tap/agent/<serial>-<time>-<source>.opus``). Runs alongside a
+        recording and ``mic``; ``mic`` hears audio injected with the mic preset."""
+        if source not in ("output", "playback", "mic"):
+            raise AgentError("source must be output, playback or mic", EXIT_USAGE)
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 < seconds <= MAX_LISTEN_SECONDS:
+            raise AgentError(f"listen for more than 0 and at most {MAX_LISTEN_SECONDS:g} seconds", EXIT_USAGE)
+        try:
+            from tap_e2e import OggOpusWriter
+        except ImportError as error:
+            raise AgentError("listening requires a newer tap-e2e SDK") from error
+
+        def step() -> str:
+            d = self._device(device)
+            target = pathlib.Path(out) if out else self.out_dir / f"{d.serial}-{_stamp()}-{source}.opus"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            heard = 0
+            with d.listen_audio(source) as listener, OggOpusWriter(target, listener.header) as ogg:
+                # The iteration ends when the timer closes the listener, even on a silent device.
+                timer = threading.Timer(seconds, listener.close)
+                timer.start()
+                try:
+                    for packet in listener:
+                        ogg.write(packet)
+                        heard += packet.duration_us
+                finally:
+                    timer.cancel()
+            lost = f", {listener.dropped} packets lost" if listener.dropped else ""
+            return f"saved {heard / 1e6:.2f}s of {source} audio heard in {seconds:g}s to {target}{lost}"
 
         return self._run(step)
 

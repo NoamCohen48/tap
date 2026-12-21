@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
 from . import _gen as pb
-from . import _deaths, _microphone, _proto
+from . import _audio, _deaths, _microphone, _proto
+from ._audio import AudioListener, AudioSource
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from ._microphone import Microphone
 from .app import App
@@ -908,6 +909,35 @@ class Device:
             _microphone.header(self, preset),
             lambda: mapped_errors(self.serial),
         )
+
+    def listen_audio(self, source: AudioSource = "output") -> AudioListener:
+        """Listen to the device's audio live, for as long as you like: ``output`` (everything it
+        plays, Android 11+), ``playback`` (apps' playback, Android 13+) or ``mic`` (Android 11+;
+        while ``inject_microphone`` runs with ``MicrophonePreset.MIC`` it hears the injected
+        audio). Returns once the capture runs, with ``listener.header``; iterate it for raw Opus
+        packets, or save them with ``OggOpusWriter``::
+
+            with device.listen_audio("output") as listener, OggOpusWriter("heard.opus", listener.header) as ogg:
+                app.element(res("play")).tap()
+                for packet in listener:
+                    ogg.write(packet)
+                    if packet.seq >= 250:  # five seconds of 20 ms packets
+                        break
+
+        Needs the server's scrcpy server (``tap start --scrcpy-server``). The server shares one
+        capture per device and source between every listener and this device's recording, so
+        it runs alongside ``start_recording`` and ``inject_microphone``. A listener that reads
+        too slowly loses packets, counted in ``packet.dropped_before`` and ``listener.dropped``;
+        nothing buffers without bound. Detach ends it with ``ServerError``
+        (``FailureReason.UNKNOWN_ATTACHED_DEVICE``).
+        """
+        request = _audio.request(
+            {"client_connection_id": self.owner_connection.id, "attached_device_id": self.attached_device_id}, source,
+        )
+        self._ensure_usable("listen_audio")
+        with mapped_errors(self.serial):
+            call = self.client.device_stub.ListenAudio(request)
+        return AudioListener(call, self.serial, lambda: mapped_errors(self.serial))
 
     def _file_call(self, operation: str, call: Callable[[], _T]) -> _T:
         self._ensure_usable(operation)

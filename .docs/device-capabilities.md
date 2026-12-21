@@ -89,7 +89,8 @@ message GetDeviceCapabilitiesResponse {
 `required_api`, typed `requirements`, and human-readable `detail`. IDs are operation-level,
 with separate variants where support differs (for example `KEYBOARD_IME_ACTION`,
 `ACCESSIBILITY_PAGE_DOWN`, `APP_SET_LOCALES`, `NETWORK_DISABLE_WIFI`, `CLIPBOARD_READ`,
-`RECORD_VIDEO`, `RECORD_AUDIO_OUTPUT`, `RECORD_AUDIO_PLAYBACK`, `RECORD_AUDIO_MIC`). Do not
+`RECORD_VIDEO`, `RECORD_AUDIO_OUTPUT`, `RECORD_AUDIO_PLAYBACK`, `RECORD_AUDIO_MIC`,
+`LISTEN_AUDIO_OUTPUT`, `LISTEN_AUDIO_PLAYBACK`, `LISTEN_AUDIO_MIC`). Do not
 collapse partial support to `recording=true` or `accessibility=true`.
 
 SDKs expose `device.capabilities()` returning a typed collection indexable by capability ID.

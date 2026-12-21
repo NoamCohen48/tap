@@ -216,6 +216,9 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.microphone: list = []
         self.microphone_refused = False
         self.microphone_gate = None  # a threading.Event: no PCM is read until it is set
+        self.listens: list[str] = []
+        self.audio_packets = 6
+        self.audio_hold = False
         self.recordings: list = []  # StartRecording requests
         self.file_headers: list = []
         self.file_chunks: list[int] = []
@@ -552,6 +555,27 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self._own("start_recording", request, context)
         self.recordings.append(request)
         return pb.StartRecordingResponse()
+
+    def ListenAudio(self, request, context):
+        """The header, then ``audio_packets`` packets of 20 ms; the fifth reports two drops and
+        skips their capture time. Then it waits until the client cancels (``audio_hold``)."""
+        self._own("listen_audio", request, context)
+        self.listens.append(request.source)
+        yield pb.ListenAudioResponse(header=pb.AudioStreamHeader(
+            stream_id="stream-1", clock_id="clock-1", source=request.source,
+            opus_head=b"OpusHead" + bytes([1, 2, 0x38, 1, 0x80, 0xBB, 0, 0, 0, 0, 0]), sample_rate=48_000, channels=2,
+        ))
+        pts = 0
+        for seq in range(1, self.audio_packets + 1):
+            dropped = 2 if seq == 5 else 0
+            pts += dropped * 20_000
+            yield pb.ListenAudioResponse(packet=pb.AudioStreamPacket(
+                seq=seq + (2 if seq >= 5 else 0), pts_us=pts, data=bytes([0xFC, seq]), duration_us=20_000,
+                received_monotonic_ns=seq * 20_000_000, received_epoch_ms=1_000 + seq, dropped_before=dropped,
+            ))
+            pts += 20_000
+        while self.audio_hold and context.is_active():
+            time.sleep(0.01)
 
     def StopRecordingStream(self, request, context):
         self._own("stop_recording", request, context)

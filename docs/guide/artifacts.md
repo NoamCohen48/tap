@@ -220,8 +220,8 @@ finally:
 - **scrcpy.** With a scrcpy server configured (`tap start --scrcpy-server JAR`, or
   `TAP_SCRCPY_SERVER`; scrcpy 4.1 to 5.1), the server records itself: video joins its own
   capture of the device, so the device encodes once however many recordings and
-  [watchers](../watcher/index.md) at the same size look at it; audio runs a second, audio-only
-  capture for that recording; and the server writes both into one MP4. Without a configured
+  [watchers](../watcher/index.md) at the same size look at it; audio joins its shared audio-only
+  capture of the device, which [live listeners](listening.md) of the same source also read; and the server writes both into one MP4. Without a configured
   server, the [scrcpy](https://github.com/Genymobile/scrcpy) executable records
   (`tap start --scrcpy PATH`, default `scrcpy` on `PATH`). One recording per attached device;
   detach discards an unfinished one.

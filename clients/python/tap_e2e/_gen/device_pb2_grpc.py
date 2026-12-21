@@ -197,6 +197,11 @@ class DeviceServiceStub:
                 request_serializer=performance__pb2.StopAppProfileRequest.SerializeToString,
                 response_deserializer=performance__pb2.StopAppProfileResponse.FromString,
                 _registered_method=True)
+        self.ListenAudio = channel.unary_stream(
+                '/tap.v1.DeviceService/ListenAudio',
+                request_serializer=device__pb2.ListenAudioRequest.SerializeToString,
+                response_deserializer=device__pb2.ListenAudioResponse.FromString,
+                _registered_method=True)
         self.ScreenSnapshot = channel.unary_unary(
                 '/tap.v1.DeviceService/ScreenSnapshot',
                 request_serializer=device__pb2.ScreenSnapshotRequest.SerializeToString,
@@ -458,7 +463,8 @@ class DeviceServiceServicer:
     def StartRecording(self, request, context):
         """One optional host-managed capture per attachment (video, audio or both); the driver never
         encodes media. With a scrcpy server configured, video joins the daemon's shared capture of
-        the device (`WatchVideo`), audio runs its own server launch, the daemon muxes both to MP4
+        the device (`WatchVideo`), audio joins the daemon's shared capture of the device and source
+        (`ListenAudio`), the daemon muxes both to MP4
         and Start returns once the first frame is recorded and the audio has started; otherwise the
         scrcpy executable on the daemon host records.
         """
@@ -538,6 +544,18 @@ class DeviceServiceServicer:
     def StopAppProfile(self, request, context):
         """Ends the profile, waits for it to be written and transfers it in chunks, then its checksum.
         Without a running profile: FAILED_PRECONDITION.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListenAudio(self, request, context):
+        """Live device audio as Opus packets until the client cancels, the capture fails or the device
+        is detached (NOT_FOUND / UNKNOWN_ATTACHED_DEVICE). Needs the daemon's scrcpy server. One
+        capture per device and source is shared with every listener and the attachment's recording,
+        so listening runs alongside a recording and InjectMicrophone. No duration limit and no
+        unbounded buffering: a listener that falls behind loses packets, counted in the next
+        packet's `dropped_before`.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -884,6 +902,11 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     servicer.StopAppProfile,
                     request_deserializer=performance__pb2.StopAppProfileRequest.FromString,
                     response_serializer=performance__pb2.StopAppProfileResponse.SerializeToString,
+            ),
+            'ListenAudio': grpc.unary_stream_rpc_method_handler(
+                    servicer.ListenAudio,
+                    request_deserializer=device__pb2.ListenAudioRequest.FromString,
+                    response_serializer=device__pb2.ListenAudioResponse.SerializeToString,
             ),
             'ScreenSnapshot': grpc.unary_unary_rpc_method_handler(
                     servicer.ScreenSnapshot,
@@ -1850,6 +1873,33 @@ class DeviceService:
             '/tap.v1.DeviceService/StopAppProfile',
             performance__pb2.StopAppProfileRequest.SerializeToString,
             performance__pb2.StopAppProfileResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListenAudio(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/tap.v1.DeviceService/ListenAudio',
+            device__pb2.ListenAudioRequest.SerializeToString,
+            device__pb2.ListenAudioResponse.FromString,
             options,
             channel_credentials,
             insecure,

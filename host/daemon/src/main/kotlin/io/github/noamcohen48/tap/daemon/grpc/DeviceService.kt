@@ -71,6 +71,10 @@ import io.github.noamcohen48.tap.api.v1.Node
 import io.github.noamcohen48.tap.api.v1.PullFileRequest
 import io.github.noamcohen48.tap.api.v1.PullFileResponse
 import io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest
+import io.github.noamcohen48.tap.api.v1.AudioStreamHeader
+import io.github.noamcohen48.tap.api.v1.AudioStreamPacket
+import io.github.noamcohen48.tap.api.v1.ListenAudioRequest
+import io.github.noamcohen48.tap.api.v1.ListenAudioResponse
 import io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse
 import io.github.noamcohen48.tap.api.v1.PushFileRequest
 import io.github.noamcohen48.tap.api.v1.PushFileResponse
@@ -127,6 +131,8 @@ import io.github.noamcohen48.tap.api.v1.UnquarantineResponse
 import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.AppDeaths
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
+import io.github.noamcohen48.tap.daemon.core.AudioUpdate
+import io.github.noamcohen48.tap.daemon.core.UnknownAttachedDeviceException
 import io.github.noamcohen48.tap.daemon.core.DaemonPreconditionException
 import io.github.noamcohen48.tap.daemon.core.DeviceEntry
 import io.github.noamcohen48.tap.daemon.core.DeviceEvidence
@@ -137,6 +143,8 @@ import io.github.noamcohen48.tap.host.AdbDeviceState
 import io.github.noamcohen48.tap.host.CapabilityFacts
 import io.github.noamcohen48.tap.host.CommandTransportException
 import io.github.noamcohen48.tap.host.MediaClock
+import io.github.noamcohen48.tap.host.AudioSettings
+import io.github.noamcohen48.tap.host.Mp4Writer
 import io.github.noamcohen48.tap.host.DeviceCapabilities
 import io.github.noamcohen48.tap.host.EmulatorLifecycle
 import io.github.noamcohen48.tap.host.EmulatorControls
@@ -185,6 +193,9 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
@@ -496,6 +507,7 @@ class DeviceService(
                     serial = attached.deviceSession.serial,
                     negotiatedCapabilities = client.enabledCapabilities,
                     scrcpyAvailable = attached.recording.captureAvailable(),
+                    scrcpyServerAvailable = attached.recording.serverAvailable(),
                 )
             GetDeviceCapabilitiesResponse.newBuilder().addAllCapabilities(DeviceCapabilities.discover(facts)).build()
         }
@@ -1092,20 +1104,85 @@ class DeviceService(
             val maxSize = request.maxSize.takeIf { request.hasMaxSize() }
             argument(maxSize == null || (request.video && maxSize >= 0)) { "max_size must be nonnegative and requires video" }
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
-            if (source != null) {
-                val api =
-                    attached.deviceSession.client
-                        .execute(Commands.deviceInfo(), Defaults.ACTION_TIMEOUT_MS)
-                        .deviceInfo.apiLevel
-                if (api < OperationRequirements.RECORD_AUDIO_API ||
-                    (source == "playback" && api < OperationRequirements.RECORD_PLAYBACK_API)
-                ) {
-                    throw RecordingException("$source audio capture is unsupported on Android API $api")
-                }
-            }
+            if (source != null) checkAudioApi(attached, source)
             attached.recording.start(request.video, source, request.maxSeconds, maxSize)
             StartRecordingResponse.getDefaultInstance()
         }
+
+    private suspend fun checkAudioApi(
+        attached: AttachedDevice,
+        source: String,
+    ) {
+        val api =
+            attached.deviceSession.client
+                .execute(Commands.deviceInfo(), Defaults.ACTION_TIMEOUT_MS)
+                .deviceInfo.apiLevel
+        if (api < OperationRequirements.RECORD_AUDIO_API ||
+            (source == "playback" && api < OperationRequirements.RECORD_PLAYBACK_API)
+        ) {
+            throw RecordingException("$source audio capture is unsupported on Android API $api")
+        }
+    }
+
+    /**
+     * Live audio from the daemon's shared capture of the device and source ([SharedAudio]):
+     * the header, then packets until the client cancels, the capture fails or the device is
+     * detached. The listener is lossy: it never holds back the capture, a recording or another
+     * listener; what it was too slow for is counted in the next packet's `dropped_before`.
+     */
+    override fun listenAudio(request: ListenAudioRequest): Flow<ListenAudioResponse> =
+        channelFlow {
+            val source = request.source
+            argument(source in AudioSettings.SOURCES) { "source must be output, playback, or mic" }
+            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
+            if (!attached.recording.serverAvailable()) {
+                throw DaemonPreconditionException("No scrcpy server configured: start the daemon with --scrcpy-server")
+            }
+            checkAudioApi(attached, source)
+            val detach =
+                launch {
+                    attached.detached.await()
+                    throw UnknownAttachedDeviceException(attached.id)
+                }
+            daemon.sharedAudio.listen(attached.deviceSession.serial, AudioSettings(source)).collect { update ->
+                send(audioResponse(update, source))
+            }
+            detach.cancel()
+        }.buffer(Channel.RENDEZVOUS)
+            .catch { error -> throw if (error is CancellationException) error else error.toStatus() }
+
+    private fun audioResponse(
+        update: AudioUpdate,
+        source: String,
+    ): ListenAudioResponse {
+        val packet = update.sample.packet
+        val response = ListenAudioResponse.newBuilder()
+        if (packet.configuration) {
+            response.setHeader(
+                AudioStreamHeader
+                    .newBuilder()
+                    .setStreamId(update.streamId)
+                    .setClockId(MediaClock.id)
+                    .setSource(source)
+                    .setOpusHead(ByteString.copyFrom(packet.bytes))
+                    .setSampleRate(48_000)
+                    .setChannels(2),
+            )
+        } else {
+            response.setPacket(
+                AudioStreamPacket
+                    .newBuilder()
+                    .setSeq(update.seq)
+                    .setPtsUs(packet.ptsUs)
+                    .setData(ByteString.copyFrom(packet.bytes))
+                    .setDurationUs(Mp4Writer.opusSamples(packet.bytes) * 1_000_000L / 48_000)
+                    .setReceivedMonotonicNs(update.sample.receivedMonotonicNs)
+                    .setReceivedEpochMs(update.sample.receivedEpochMs)
+                    .setDroppedBefore(update.droppedBefore),
+            )
+        }
+        return response.build()
+    }
 
     override suspend fun stopRecording(request: StopRecordingRequest): StopRecordingResponse =
         reply {
