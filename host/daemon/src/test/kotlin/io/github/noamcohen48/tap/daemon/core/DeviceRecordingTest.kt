@@ -431,6 +431,22 @@ class DeviceRecordingTest {
             recording.close()
         }
 
+    @Test fun `audio only runs past a minute when no limit was given`() =
+        runBlocking {
+            val source = Audio()
+            val recording = recording(null) { source }
+            val started = async { recording.start(video = false, audioSource = "mic", maxSeconds = 0) }
+            withTimeout(5000) { source.started.await() }
+            source.configure()
+            started.await()
+            source.stream(0, 3_100) // 62 s of 20 ms packets: once cut at 60 s
+            delay(300)
+            val saved = temp.resolve("long-audio.mp4")
+            recording.finish { file, _ -> Files.copy(file, saved) }
+            assertEquals(3_100, samples(saved))
+            recording.close()
+        }
+
     @Test fun `audio only is relaunched after a lost stream and keeps one file`() =
         runBlocking {
             val sources = Channel<Audio>(Channel.UNLIMITED)

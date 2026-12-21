@@ -594,14 +594,16 @@ export type StartRecordingRequest = Message<"tap.v1.StartRecordingRequest"> & {
 
   /**
    * Empty means no audio. "output" (Android 11+; mutes the device speakers), "playback"
-   * (Android 13+; keeps local playback, apps can opt out) or "mic" (the device microphone).
+   * (Android 13+; keeps local playback, apps can opt out) or "mic" (the MIC capture preset: the
+   * device microphone, or the injected audio while InjectMicrophone runs with
+   * MICROPHONE_PRESET_MIC).
    *
    * @generated from field: string audio_source = 4;
    */
   audioSource: string;
 
   /**
-   * Absent/zero = record until stopped with video, 60 s audio only. Max 60 s for audio only.
+   * Absent/zero = record until stopped, video or audio only. Otherwise stop after this long.
    *
    * @generated from field: int32 max_seconds = 5;
    */
@@ -737,7 +739,7 @@ export const RecordingTimelineSchema: GenMessage<RecordingTimeline> = /*@__PURE_
  */
 export type StopRecordingResponse = Message<"tap.v1.StopRecordingResponse"> & {
   /**
-   * Legacy unary response: ≤16 MiB video, ≤3 MiB audio-only.
+   * Unary response: ≤16 MiB, any format; larger files need StopRecordingStream.
    *
    * @generated from field: bytes data = 1;
    */

@@ -78,6 +78,7 @@ class MicrophoneInjectionServiceTest {
 
     private fun <T> withStream(
         stream: FakeStream,
+        scrcpyLaunch: ((List<String>, java.nio.file.Path) -> Process)? = null,
         block: suspend AttachedHarness.() -> T,
     ): T =
         runBlocking {
@@ -86,9 +87,90 @@ class MicrophoneInjectionServiceTest {
                 microphone = { presets += it; stream },
                 // As DeviceSession.close does: the helper is killed, which the stream reports.
                 onClose = { stream.helperStopped.complete(Unit) },
+                scrcpyLaunch = scrcpyLaunch,
                 block = block,
             )
         }
+
+    /** A scrcpy child that has written [bytes] to its `--record` file and exits when stopped. */
+    private class Scrcpy : Process() {
+        @Volatile var alive = true
+
+        override fun getOutputStream() = java.io.ByteArrayOutputStream()
+
+        override fun getInputStream() = java.io.ByteArrayInputStream(ByteArray(0))
+
+        override fun getErrorStream() = java.io.ByteArrayInputStream(ByteArray(0))
+
+        override fun waitFor(): Int = 0.also { alive = false }
+
+        override fun waitFor(
+            timeout: Long,
+            unit: java.util.concurrent.TimeUnit,
+        ) = !alive
+
+        override fun exitValue(): Int = if (alive) throw IllegalThreadStateException() else 0
+
+        override fun destroy() {
+            alive = false
+        }
+
+        override fun isAlive() = alive
+    }
+
+    private suspend fun AttachedHarness.stopRecording(): Pair<ByteArray, String> =
+        coroutineScope {
+            val bytes = java.io.ByteArrayOutputStream()
+            var format = ""
+            devices
+                .stopRecordingStream(
+                    io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
+                        .newBuilder()
+                        .setClientConnectionId(connectionId)
+                        .setAttachedDeviceId(attached.id)
+                        .build(),
+                ).collect { if (it.hasChunk()) bytes.write(it.chunk.toByteArray()) else format = it.result.format }
+            bytes.toByteArray() to format
+        }
+
+    @Test
+    fun `a microphone recording and an injection run together in either order, and detach stops both`() {
+        val stream = FakeStream()
+        val launches = mutableListOf<List<String>>()
+        val children = mutableListOf<Scrcpy>()
+        val launch: (List<String>, java.nio.file.Path) -> Process = { command, _ ->
+            launches += command
+            java.nio.file.Files.write(java.nio.file.Path.of(command.last().removePrefix("--record=")), byteArrayOf(7, 7, 7))
+            Scrcpy().also { children += it }
+        }
+        withStream(stream, launch) {
+            coroutineScope {
+                // Recording first, then an injection that starts and ends inside it.
+                attached.recording.start(video = false, audioSource = "mic", maxSeconds = 0)
+                assertEquals(250L, devices.injectMicrophone(flowOf(header(), pcm(1_000))).frames)
+                assertEquals(byteArrayOf(7, 7, 7).toList() to "opus", stopRecording().let { it.first.toList() to it.second })
+                // An injection first, then a recording that starts and stops while it plays.
+                val release = CompletableDeferred<Unit>()
+                val call = async { devices.injectMicrophone(flow { emit(header()); emit(pcm(400)); release.await(); emit(pcm(400)) }).frames }
+                while (stream.chunks.size < 2) delay(10)
+                attached.recording.start(video = false, audioSource = "mic", maxSeconds = 0)
+                assertEquals("opus", stopRecording().second)
+                release.complete(Unit)
+                assertEquals(450L, call.await()) // the one fake helper counts every chunk it was given
+                // Both running when the device is detached: both stop.
+                attached.recording.start(video = false, audioSource = "output", maxSeconds = 0)
+                val open = async { runCatching { devices.injectMicrophone(flow { emit(header()); emit(pcm(400)); awaitCancellation() }) } }
+                while (stream.chunks.size < 4) delay(10)
+                daemon.detachDevice(attached.id, connectionId)
+                assertTrue(withTimeout(5_000) { open.await() }.isFailure)
+            }
+        }
+        // Audio only runs until stopped, like video: no default time limit.
+        assertEquals(3, launches.size)
+        assertTrue(launches.all { command -> command.none { it.startsWith("--time-limit") } }, launches.toString())
+        assertTrue(children.none { it.alive })
+        assertEquals(3, stream.stops)
+    }
 
     @Test
     fun `a stream longer than 60 s of audio is forwarded in full`() {

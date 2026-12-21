@@ -221,4 +221,44 @@ Priority if revisited: (1) prevent unexpected power-on after a device test, with
 
 ## Longer-term direction and limits
 
-Clients never invoke ADB or scrcpy; capture belongs to the attached device and its owning connection. The host starts scrcpy only on request, keeps the recording file temporary, returns a bounded Opus/MP4/MKV artifact on Stop, and tears down scrcpy on detach and connection loss. This is independent of Tap's one-command driver executor. A future long-running pipeline would need streamed delivery, disk quotas, automatic failure-artifact policy, and AV synchronization rather than these short bounded unary artifacts. A sudden daemon `SIGKILL` can leave an external scrcpy child until its `--time-limit` expires; the session lock is then OS-released, so crash recovery of that child remains a follow-up. This work does not alter Tap Studio's `screen-streaming.md` decision.
+Clients never invoke ADB or scrcpy; capture belongs to the attached device and its owning connection. The host starts scrcpy only on request, keeps the recording file temporary, returns a bounded Opus/MP4/MKV artifact on Stop, and tears down scrcpy on detach and connection loss. This is independent of Tap's one-command driver executor. A future long-running pipeline would need streamed delivery, disk quotas, automatic failure-artifact policy, and AV synchronization rather than these short bounded unary artifacts. A sudden daemon `SIGKILL` can leave an external scrcpy child running until it is killed or the device disconnects (it has a `--time-limit` only when `max_seconds` was given; see "Audio only without a duration limit" below); the session lock is then OS-released, so crash recovery of that child remains a follow-up. This work does not alter Tap Studio's `screen-streaming.md` decision.
+
+## Audio only without a duration limit, and recording while injecting (2026-12)
+
+Decision: audio only records until stopped, like video. The 60 s default and cap (daemon
+argument check, `DeviceRecording.AUDIO_ONLY_SECONDS`, `ScrcpyRecorder.MAX_AUDIO_SECONDS`, the
+Python/Kotlin/tap-agent checks and the Python/Kotlin default `max_seconds = 60`) and the 3 MiB
+audio-only file check in `ScrcpyRecorder.finish` are gone. They came from the first cut, which
+returned audio in one unary reply and bounded an orphaned scrcpy child with `--time-limit`; the
+clients have since moved to `StopRecordingStream` and video has run until stopped for a long
+time, so the audio-only cap only made long voice tests impossible.
+
+- The unary `StopRecording` keeps its 16 MiB bound for every format (`ScrcpyRecorder.
+  checkUnarySize`); an oversize file now fails with a message naming `StopRecordingStream`
+  instead of "requires streaming download".
+- scrcpy child fallback: `--time-limit` is passed only for an explicit `max_seconds`. The cost is
+  the one already accepted for video: a scrcpy child orphaned by a daemon `SIGKILL` runs until it
+  is killed or the device disconnects (crash recovery of that child stays a follow-up). Detach,
+  owner loss and orderly shutdown still stop it before the device lock is released.
+- Recording and `InjectMicrophone` run together in either order: the recording slot
+  (`DeviceRecording`'s mutex, the scrcpy child or the host recording) and the injection
+  (`DeviceSession.microphoneMutex`, the helper's lock file) share no lock, and neither is the
+  driver's one-command slot. Detach stops both.
+- The rule for `mic` while injecting is the injector's own rule, made explicit rather than added
+  as an option: scrcpy's `mic` source opens `AudioRecord` with `MediaRecorder.AudioSource.MIC`
+  ([AudioSource.java](https://github.com/Genymobile/scrcpy/blob/fb6381f5b9bb96f3fa823d899f4c32de2ec84ab3/server/src/main/java/com/genymobile/scrcpy/audio/AudioSource.java)),
+  and the injection's policy matches recordings by capture preset with no uid rule, so a `mic`
+  recording hears the injected audio while an injection with `MICROPHONE_PRESET_MIC` runs and
+  the real microphone otherwise. A test chooses by the injection's preset: `MIC` to record what
+  an app heard, the app's own preset (for example `VOICE_RECOGNITION`) to keep the room on the
+  recording. `output` (remote submix address `0`) and `playback` (playback capture) record device
+  playback and do not touch the injector's own submix. A separate recording source for the
+  unprocessed microphone (scrcpy's `mic-unprocessed`) was considered and left out: it adds a
+  surface to every client for a choice the preset already gives.
+- Verified device-free: `DeviceRecordingTest` (a 62 s audio-only host recording is kept whole),
+  `ScrcpyRecorderTest` (no default `--time-limit` for audio only, a 17 MiB Opus file streams, the
+  unary limit names `StopRecordingStream`), `MicrophoneInjectionServiceTest` (a `mic` recording
+  and an injection in either order, both stopped by detach, no `--time-limit`), and the Python,
+  Kotlin and tap-agent argument tests. Not yet on a device: the `mic`-hears-the-injection rule
+  and `output` while injecting.
+

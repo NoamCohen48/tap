@@ -1088,9 +1088,7 @@ class DeviceService(
             val source = request.audioSource.takeIf { it.isNotBlank() }
             argument(request.video || source != null) { "video or audio_source must be set" }
             argument(source == null || source in setOf("output", "playback", "mic")) { "audio_source must be output, playback, or mic" }
-            argument(request.maxSeconds >= 0 && (request.video || request.maxSeconds <= 60)) {
-                "max_seconds must be nonnegative (at most 60 for audio only)"
-            }
+            argument(request.maxSeconds >= 0) { "max_seconds must be nonnegative" }
             val maxSize = request.maxSize.takeIf { request.hasMaxSize() }
             argument(maxSize == null || (request.video && maxSize >= 0)) { "max_size must be nonnegative and requires video" }
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)

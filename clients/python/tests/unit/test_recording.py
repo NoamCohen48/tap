@@ -49,14 +49,16 @@ def attached():
     return device, stub
 
 
-def test_audio_only_recording_sends_no_video_and_the_audio_limit():
+def test_audio_only_recording_sends_no_video_and_runs_until_stopped():
     device, stub = attached()
     device.start_recording(video=False, audio_source="mic")
     request = stub.media_started[0]
     assert (request.client_connection_id, request.attached_device_id) == ("owner", "device")
     assert request.video is False
     assert request.audio_source == "mic"
-    assert request.max_seconds == 60
+    assert request.max_seconds == 0
+    device.start_recording(video=False, audio_source="mic", max_seconds=3_600)
+    assert stub.media_started[0].max_seconds == 3_600
     assert Recording(b"x", "opus").media_type == "audio/ogg"
 
 
@@ -80,7 +82,7 @@ def test_recording_validation_and_corrupt_checksum(tmp_path):
     with pytest.raises(ValueError):
         device.start_recording(video=False)
     with pytest.raises(ValueError):
-        device.start_recording(video=False, audio_source="mic", max_seconds=61)
+        device.start_recording(video=False, audio_source="mic", max_seconds=0)
     with pytest.raises(ValueError):
         device.start_recording(video=False, audio_source="mic", max_size=512)
     with pytest.raises(ValueError):

@@ -216,7 +216,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=("start", "stop"))
     p.add_argument("--no-video", action="store_false", dest="video", help="start: audio only")
     p.add_argument("--audio-source", choices=("output", "playback", "mic"), help="start: output mutes speakers; mic captures microphone")
-    p.add_argument("--for", dest="duration", type=_whole_seconds, metavar="DURATION", help="start: stop after this many whole seconds (audio only: at most 60s)")
+    p.add_argument("--for", dest="duration", type=_whole_seconds, metavar="DURATION", help="start: stop after this many whole seconds (default: until stop)")
     p.add_argument("--max-size", type=int, help="start: video's long edge in pixels (default 1024; 0 for native resolution)")
     p.add_argument("-o", "--out", help="stop: additional new output; a private canonical copy is retained")
 

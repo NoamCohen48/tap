@@ -87,5 +87,20 @@ window) behind, so a fast producer cannot buffer without bound. With the asyncio
 `await device.inject_microphone(audio)` takes a path, `bytes`, or a sync or async iterable.
 In Kotlin, `device.microphone(preset) { write(pcm) }`.
 
+## Recording while injecting
+
+[A recording](artifacts.md) can run during an injection, started before or after it. An `output`
+or `playback` recording captures device playback and is unaffected. A `mic` recording uses the
+`MIC` capture preset, so it hears what an app recording with `MIC` hears: the injected audio
+(and silence in its pauses) while the injection's preset is `MicrophonePreset.MIC`, the real
+microphone otherwise. Inject with `MIC` to record what the app heard; inject with the app's own
+preset, such as `VOICE_RECOGNITION`, to keep the room on the recording.
+
+```python
+device.start_recording(video=False, audio_source="mic")
+device.inject_microphone("fixtures/order-a-pizza.wav")   # MIC preset: the recording hears it
+device.stop_recording(to="build/recordings/what-the-app-heard.mp4")
+```
+
 tap-agent has the same feature as `tap-agent mic FILE.wav [--preset voice-recognition]` (a WAV
 of any length) and the MCP tool `inject_microphone`.

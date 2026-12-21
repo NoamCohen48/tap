@@ -46,9 +46,6 @@ private const val RECORDING_RETRY_MS = 1_000L
 /** A device timestamp gap beyond a packet's own length that counts as the audio source pausing. */
 private const val AUDIO_PAUSE_US = 150_000L
 
-/** Audio only stops by itself after this long when no limit was given (the scrcpy executable's limit too). */
-private const val AUDIO_ONLY_SECONDS = 60
-
 /**
  * An attached device's one recording at a time. With a scrcpy server configured the host muxes
  * it to MP4 ([HostRecording]): video joins the daemon's shared stream of the device
@@ -98,9 +95,8 @@ class DeviceRecording internal constructor(
         }
         if (!video && audioSource == null) throw RecordingException("At least one recording track is required")
         if (audioSource != null && audioSource !in AudioSettings.SOURCES) throw RecordingException("Unsupported audio source: $audioSource")
-        if (maxSeconds < 0 || (!video && maxSeconds > AUDIO_ONLY_SECONDS)) throw RecordingException("max_seconds is outside the recording limit")
+        if (maxSeconds < 0) throw RecordingException("max_seconds must be nonnegative")
         if (maxSize != null && (!video || maxSize < 0)) throw RecordingException("max_size must be nonnegative and requires video")
-        val limit = if (!video && maxSeconds == 0) AUDIO_ONLY_SECONDS else maxSeconds
         val recording =
             mutex.withLock {
                 if (closed) throw RecordingException("Recorder for $serial is closed")
@@ -119,7 +115,7 @@ class DeviceRecording internal constructor(
                     directory,
                     if (video) checkNotNull(hub) to VideoSettings.forRecording(maxSize) else null,
                     audioSource?.let { source -> { checkNotNull(audio)(AudioSettings(source)) } },
-                    limit,
+                    maxSeconds,
                     log,
                     scope,
                 ).also { host = it }
@@ -147,11 +143,11 @@ class DeviceRecording internal constructor(
         }
     }
 
-    /** Stop and read the whole file (the legacy unary RPC and its 16 MiB limit). */
+    /** Stop and read the whole file (the legacy unary RPC and its 16 MiB limit, audio included). */
     suspend fun stop(): Pair<RecordedMedia, RecordingTimeline?> =
         finishWithTimeline { file, format, timeline ->
             withContext(Dispatchers.IO) {
-                if (Files.size(file) > LEGACY_MAX_BYTES) throw RecordingException("Recording requires streaming download on $serial")
+                ScrcpyRecorder.checkUnarySize(Files.size(file), serial)
                 RecordedMedia(Files.readAllBytes(file), format) to timeline
             }
         }
@@ -196,10 +192,6 @@ class DeviceRecording internal constructor(
             scope.cancel()
             recorder.close()
         }
-    }
-
-    private companion object {
-        const val LEGACY_MAX_BYTES = 16L * 1024 * 1024
     }
 }
 

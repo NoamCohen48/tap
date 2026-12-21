@@ -225,7 +225,7 @@ class WireContractTest {
         }
 
     @Test
-    fun `audio-only recording sends no video and the audio limit, and bad arguments never reach the server`() =
+    fun `audio-only recording sends no video and runs until stopped, and bad arguments never reach the server`() =
         runBlocking {
             val connection = client().connect("test")
             try {
@@ -234,11 +234,11 @@ class WireContractTest {
                     device.startRecording(video = false, audioSource = "mic")
                     assertFalse(devices.mediaStart!!.video)
                     assertEquals("mic", devices.mediaStart!!.audioSource)
-                    assertEquals(60, devices.mediaStart!!.maxSeconds)
+                    assertEquals(0, devices.mediaStart!!.maxSeconds)
                     devices.mediaStart = null
                     assertFailsWith<IllegalArgumentException> { device.startRecording(video = false) }
                     assertFailsWith<IllegalArgumentException> { device.startRecording(audioSource = "call") }
-                    assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audioSource = "mic", maxSeconds = 61) }
+                    assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audioSource = "mic", maxSeconds = -1) }
                     assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audioSource = "mic", maxSize = 512) }
                     assertNull(devices.mediaStart)
                     device.detach()

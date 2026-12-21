@@ -61,9 +61,7 @@ class ScrcpyRecorder(
         if (audioSource != null && audioSource !in setOf("output", "playback", "mic")) {
             throw RecordingException("Unsupported audio source: $audioSource")
         }
-        if (maxSeconds < 0 || (!video && maxSeconds > MAX_AUDIO_SECONDS)) {
-            throw RecordingException("max_seconds is outside the recording limit")
-        }
+        if (maxSeconds < 0) throw RecordingException("max_seconds must be nonnegative")
         if (maxSize != null && (!video || maxSize < 0)) {
             throw RecordingException("max_size must be nonnegative and requires video")
         }
@@ -97,8 +95,8 @@ class ScrcpyRecorder(
                 addAll(listOf("--require-audio", "--audio-source=$audioSource", "--audio-codec=opus"))
                 if (audioSource == "playback") add("--audio-dup")
             }
-            val duration = if (!video && maxSeconds == 0) MAX_AUDIO_SECONDS else maxSeconds
-            if (duration > 0) add("--time-limit=$duration")
+            // Audio only, like video, runs until stopped unless a limit was asked for.
+            if (maxSeconds > 0) add("--time-limit=$maxSeconds")
             add("--record=$file")
         }
         try {
@@ -118,12 +116,10 @@ class ScrcpyRecorder(
         }
     }
 
-    /** Stop and read a file through the legacy unary RPC's size limit. */
+    /** Stop and read a file through the legacy unary RPC's size limit ([UNARY_MAX_BYTES]). */
     suspend fun stop(): RecordedMedia = finish { file, format ->
         withContext(Dispatchers.IO) {
-            if (Files.size(file) > LEGACY_MAX_VIDEO_BYTES) {
-                throw RecordingException("Recording requires streaming download on $serial")
-            }
+            checkUnarySize(Files.size(file), serial)
             RecordedMedia(Files.readAllBytes(file), format)
         }
     }
@@ -141,9 +137,7 @@ class ScrcpyRecorder(
                     if (exit != 0) throw RecordingException("scrcpy exited $exit on $serial: ${logTail(capture.log)}")
                     if (!Files.exists(capture.file)) throw RecordingException("scrcpy produced no recording on $serial: ${logTail(capture.log)}")
                     val size = Files.size(capture.file)
-                    if (size == 0L || (capture.format == "opus" && size > MAX_AUDIO_BYTES)) {
-                        throw RecordingException("Invalid recording size $size on $serial")
-                    }
+                    if (size == 0L) throw RecordingException("scrcpy produced an empty recording on $serial")
                 }
                 capture
             }
@@ -185,10 +179,20 @@ class ScrcpyRecorder(
         if (Files.exists(log)) Files.readString(log).takeLast(1_024).replace('\n', ' ') else "no log"
 
     companion object {
-        const val MAX_AUDIO_SECONDS = 60
         private const val DEFAULT_VIDEO_SIZE = 1024
-        const val MAX_AUDIO_BYTES = 3L * 1024 * 1024
-        private const val LEGACY_MAX_VIDEO_BYTES = 16L * 1024 * 1024
+
+        /** The most the unary `StopRecording` reply carries, video or audio; larger files stream. */
+        const val UNARY_MAX_BYTES = 16L * 1024 * 1024
+
+        /** Refuses a file too large for the unary reply, pointing at the streaming download. */
+        fun checkUnarySize(size: Long, serial: String) {
+            if (size > UNARY_MAX_BYTES) {
+                throw RecordingException(
+                    "The recording on $serial is $size bytes, more than the ${UNARY_MAX_BYTES shr 20} MiB StopRecording returns; " +
+                        "download it with StopRecordingStream",
+                )
+            }
+        }
     }
 }
 

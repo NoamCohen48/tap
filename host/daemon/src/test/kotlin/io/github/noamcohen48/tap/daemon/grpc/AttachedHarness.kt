@@ -145,6 +145,8 @@ internal class AttachedHarness private constructor(
             captureLogs: Boolean = false,
             holdIdleMs: Long? = null,
             evidence: EvidenceRules = EvidenceRules.OFF,
+            /** Starts a recording's scrcpy child in place of the executable. */
+            scrcpyLaunch: ((List<String>, java.nio.file.Path) -> Process)? = null,
             block: suspend AttachedHarness.() -> T,
         ): T {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -163,7 +165,7 @@ internal class AttachedHarness private constructor(
                     object : DeviceSessionOpener {
                         override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone, adb, onClose)
                     }
-                val daemon = TapDaemon(config, opener)
+                val daemon = TapDaemon(config, io.github.noamcohen48.tap.daemon.core.DaemonDeps(opener, scrcpyLaunch = scrcpyLaunch))
                 val connection = daemon.connectClient("harness", holdIdleMs)
                 // In a scope of its own: the attach is one call, not one that lasts the whole test.
                 val attached =

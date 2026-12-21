@@ -192,17 +192,27 @@ finally:
 
 - **Tracks.** The default is video only (MP4, up to 15 fps) and runs until stopped. Add
   `audio_source="output"` for video and audio in one file, or `video=False` with an audio source
-  for Opus audio only (up to 60 seconds). `max_seconds` ends the capture early. With a scrcpy
-  server configured (below) every recording is an MP4; with the scrcpy executable, video and
-  audio together are Matroska and audio only is an Opus file (at most 3 MiB). The returned
-  format says which.
+  for Opus audio only; it too runs until stopped. `max_seconds` ends the capture early. With a
+  scrcpy server configured (below) every recording is an MP4; with the scrcpy executable, video
+  and audio together are Matroska and audio only is an Opus file. The returned format says
+  which. `stop_recording()` without a destination returns the bytes in memory; past 16 MiB, pass
+  a destination (below).
 - **Resolution and file size.** `max_size` sets the long edge in pixels while preserving the aspect
   ratio. It defaults to 1024, and zero requests native resolution. Smaller values also lower the
   target bitrate. For long recordings, pass a destination to `stop_recording(to=...)` in Python
   or `stopRecording(path)` in Kotlin to stream straight to disk and verify the checksum.
 - **Audio sources.** `output` (Android 11+) records device playback but redirects it away from
   the device speakers; `playback` (Android 13+) keeps local playback, but apps may opt out;
-  `mic` records the device microphone. Android 10 and earlier can record video only. `output`
+  `mic` records the device microphone. Android 10 and earlier can record video only.
+- **Recording while injecting.** A recording runs alongside
+  [audio into the microphone](microphone.md), in either order. `output` and `playback` record
+  device playback and are not affected by an injection. `mic` records with the `MIC` capture
+  preset, so it follows the same rule as an app: while an injection with
+  `MicrophonePreset.MIC` runs, it records the injected audio (what an app recording the
+  microphone hears, silence in the injection's pauses); with another injection preset, or
+  none, it records the real microphone. Inject with `MIC` to record what the app heard; inject
+  with the app's own preset (for example `VOICE_RECOGNITION`) to keep the room on the
+  recording. `output`
   records *after* the device's media volume, and that route has its own volume (at the default
   5 of 15 a test tone comes out about 32 dB quieter); `playback` records the app's sound before
   volume. Use `playback` on Android 13+ when levels matter, or set the media volume while an

@@ -1116,7 +1116,7 @@ class Agent:
             if out is not None or (not video and audio_source is None):
                 raise AgentError("start needs a track; --out is only for stop", EXIT_USAGE)
             if max_seconds is not None:
-                _integer(max_seconds, "max_seconds", 1, 2**31 - 1 if video else 60)
+                _integer(max_seconds, "max_seconds", 1, 2**31 - 1)
             if max_size is not None:
                 _integer(max_size, "max_size", 0, 2**31 - 1)
                 if not video:

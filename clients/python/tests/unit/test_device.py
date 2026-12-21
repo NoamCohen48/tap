@@ -1112,6 +1112,17 @@ def test_open_microphone_streams_live_writes_with_gaps_and_plays_them_out(fake, 
     assert idle.frames == 0
 
 
+def test_a_microphone_recording_runs_alongside_an_open_microphone(fake, device):
+    with device.microphone() as mic:
+        mic.write(bytes(400))
+        device.start_recording(video=False, audio_source="mic")
+        mic.write(bytes(400))
+        recording = device.stop_recording()
+    assert mic.frames == 200
+    assert recording.bytes == b"opus bytes" and recording.extension == "opus"
+    assert (fake.devices.recordings[-1].audio_source, fake.devices.recordings[-1].max_seconds) == ("mic", 0)
+
+
 def test_open_microphone_aborts_on_an_exception_and_reports_a_failed_call(fake, device):
     calls = len(fake.devices.microphone)
     with pytest.raises(RuntimeError):
