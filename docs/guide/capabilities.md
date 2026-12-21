@@ -57,6 +57,8 @@ not inspect the current screen or probe an operation by executing it.
   A present executable does not prove compatible flags, encoders or capture access, so these
   entries remain conditional. Discovery does not launch scrcpy. Playback apps can exclude
   their audio; a silent recording is not proof the app was silent.
+- `INJECT_MICROPHONE` requires API 33, or API 29 with a root ADB shell (`adb root`): below 33
+  it is `CONDITIONAL` with the requirement `ROOT_ADB_SHELL`.
 - `LISTEN_AUDIO_OUTPUT`, `LISTEN_AUDIO_MIC` (API 30) and `LISTEN_AUDIO_PLAYBACK` (API 33) are
   live listening; they need the scrcpy server on the daemon host (`MISSING_HOST_TOOL` without it).
 - `CLIPBOARD_READ` normally needs no manual setup: Tap adopts the shell's background-read

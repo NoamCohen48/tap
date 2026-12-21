@@ -119,7 +119,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "Files, the gallery and audio",
         "The bytes stream through the server. What Tap created on the device is removed on "
         "release, and an existing file is never overwritten. `mic` plays audio to apps in place "
-        "of the microphone while it runs (experimental, Android 13+); `listen` saves what the "
+        "of the microphone while it runs (experimental, Android 13+, or 10+ with `adb root`); `listen` saves what the "
         "device plays, or hears, as Ogg Opus, alongside `mic` and `media-record`.",
         ["push", "pull", "media", "mic", "listen"],
     ),

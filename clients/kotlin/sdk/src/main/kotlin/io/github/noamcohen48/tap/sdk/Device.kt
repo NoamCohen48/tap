@@ -983,7 +983,7 @@ class Device internal constructor(
 
     /**
      * Plays [pcm] to apps as if it reached the microphone and returns the frames played.
-     * Experimental, Android 13+.
+     * Experimental, Android 13+ (10+ with `adb root`).
      *
      * [pcm] is 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]), of any length.
      * While it plays, an app recording with [preset] hears it instead of the microphone; before
@@ -1058,8 +1058,8 @@ class Device internal constructor(
      * [OpenMicrophone.write] plays after the previous one, a pause between writes plays silence,
      * and the call ends once [block] returns and everything written has played (0, with no call,
      * when [block] wrote nothing). An exception in [block] stops the call at once; a failed call
-     * (the device refused, detach) cancels [block] and is thrown. Experimental, Android 13+, with
-     * the rules of [injectMicrophone].
+     * (the device refused, detach) cancels [block] and is thrown. Experimental, Android 13+ (10+
+     * with `adb root`), with the rules of [injectMicrophone].
      *
      * ```
      * device.microphone(MicrophonePreset.VOICE_RECOGNITION) {

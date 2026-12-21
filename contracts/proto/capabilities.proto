@@ -192,6 +192,9 @@ enum CapabilityRequirement {
   CAPABILITY_REQUIREMENT_DEBUGGABLE_APP = 12; // the app (or the device) is debuggable
   CAPABILITY_REQUIREMENT_PROFILEABLE_APP = 13; // the app is profileable by shell or debuggable (or the device is debuggable)
   CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE = 14;
+  // `adb shell` runs as root (`adb root`: emulator images without Google Play, userdebug
+  // builds); microphone injection needs it on Android 10 to 12.
+  CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL = 15;
   CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL = 20;
 }
 

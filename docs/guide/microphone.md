@@ -1,9 +1,12 @@
 # Audio into the microphone
 
-!!! warning "Experimental, Android 13+"
+!!! warning "Experimental, Android 13+ (Android 10 to 12 with `adb root`)"
     The call relies on an Android audio-policy API that is not public. It has been tried on
     an Android 14 emulator only; a phone vendor's firmware may refuse it.
-    Below Android 13 the call fails with `UNSUPPORTED_API`.
+    On Android 10 to 12 it works only when `adb shell` runs as root (`adb root`, which emulator
+    images without Google Play and userdebug builds allow): Android grants the permission it
+    needs to the ADB shell only from Android 13. Otherwise, and below Android 10, the call fails
+    with `UNSUPPORTED_API`.
 
 !!! info "Examples are in Python"
     Kotlin has the same method in camelCase (`inject_microphone` → `injectMicrophone`).
@@ -54,7 +57,7 @@ app.element(res("query")).wait().text_equals("order a pizza")
 - One injection at a time per device.
 - If Android refuses the audio policy, the call fails with `ServerError`, reason
   `MICROPHONE_INJECTION`. `device.capabilities()` lists the operation as
-  `INJECT_MICROPHONE`.
+  `INJECT_MICROPHONE`; on Android 10 to 12 its requirements include `ROOT_ADB_SHELL`.
 
 ```python
 def tts_chunks():

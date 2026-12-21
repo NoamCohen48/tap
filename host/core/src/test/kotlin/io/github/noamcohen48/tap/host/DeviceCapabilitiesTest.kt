@@ -71,6 +71,25 @@ class DeviceCapabilitiesTest {
         assertEquals(CAPABILITY_STATUS_SUPPORTED, report(facts(26)).getValue(CAPABILITY_DEVICE_SET_ACCESSIBILITY_DISPLAY).status)
     }
 
+    @Test fun `microphone injection needs a root ADB shell below Android 13 and nothing below Android 10`() {
+        val below = report(facts(28)).getValue(CAPABILITY_INJECT_MICROPHONE)
+        assertEquals(CAPABILITY_STATUS_UNSUPPORTED, below.status)
+        assertEquals(29, below.requiredApi)
+        assertTrue(CAPABILITY_REASON_REQUIRES_API in below.reasonsList)
+        for (api in 29..32) {
+            val rooted = report(facts(api)).getValue(CAPABILITY_INJECT_MICROPHONE)
+            assertEquals(CAPABILITY_STATUS_CONDITIONAL, rooted.status, "API $api")
+            assertEquals(
+                listOf(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED, CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL),
+                rooted.requirementsList,
+            )
+            assertTrue("adb root" in rooted.detail)
+        }
+        val shell = report(facts(33)).getValue(CAPABILITY_INJECT_MICROPHONE)
+        assertEquals(CAPABILITY_STATUS_CONDITIONAL, shell.status)
+        assertEquals(listOf(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED), shell.requirementsList)
+    }
+
     @Test fun `unknown facts are not reported as unsupported and known blockers take priority`() {
         assertEquals(CAPABILITY_STATUS_UNKNOWN, report(facts(api = null)).getValue(CAPABILITY_APP_SET_LOCALES).status)
         assertEquals(CAPABILITY_STATUS_UNKNOWN, report(facts(api = 0)).getValue(CAPABILITY_KEYBOARD_IME_ACTION).status)
