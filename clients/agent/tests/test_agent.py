@@ -472,16 +472,21 @@ def test_notifications_are_listed_awaited_opened_and_dismissed(fake, agent):
         "com.example: 'New message' - 'from Ada' [Reply]\nandroid: 'USB debugging connected' (ongoing)"
     )
     assert agent.notification(package="android") == "android: 'USB debugging connected' (ongoing)"
-    assert agent.notification(title="New", contains=True, wait=True) == "com.example: 'New message' - 'from Ada' [Reply]"
+    assert agent.notification(title="new", mode="contains", ignore_case=True, wait=True) == "com.example: 'New message' - 'from Ada' [Reply]"
     assert agent.notification("open", "New message", button="Reply") == "pressed 'Reply' on the notification"
-    assert agent.notification("dismiss", text="from Ada") == "dismissed the notification"
-    assert sent[2].await_notification.match.mode == pb.MATCH_CONTAINS
+    assert agent.notification("dismiss", text="from .*", mode="regex") == "dismissed the notification"
+    awaited = sent[2].await_notification.match
+    assert (awaited.mode, awaited.ignore_case) == (pb.MATCH_CONTAINS, True)
+    opened = sent[3].open_notification.match
+    assert (opened.mode, opened.ignore_case) == (pb.MATCH_EXACT, False)
     assert sent[3].open_notification.action == "Reply"
-    assert sent[4].dismiss_notification.match.text == "from Ada"
+    dismissed = sent[4].dismiss_notification.match
+    assert (dismissed.text, dismissed.mode) == ("from .*", pb.MATCH_REGEX)
     for bad in (
         lambda: agent.notification("peek"),
         lambda: agent.notification("await"),
-        lambda: agent.notification(contains=True, wait=True),
+        lambda: agent.notification(mode="regex", wait=True),
+        lambda: agent.notification(package="android", ignore_case=True, wait=True),
         lambda: agent.notification("open", "x", wait=True),
         lambda: agent.notification(settle=True),
         lambda: agent.notification("dismiss", "x", button="Reply"),
@@ -519,12 +524,15 @@ def test_keyboard_submit_clipboard_and_toast(fake, agent):
     assert agent.clipboard() == "copied"
     assert agent.toast("saved (2)", timeout=2, wait=True) == "toast 'Saved order' from com.example"
     toast = fake.devices.commands[-1].await_toast
-    # Part of the text, any case: MatchMode has no ignore-case, so the agent sends an RE2 pattern.
-    assert (toast.text, toast.mode, toast.HasField("package_name")) == (r"(?is).*saved \(2\).*", pb.MATCH_REGEX, False)
+    assert (toast.text, toast.mode, toast.ignore_case) == ("saved (2)", pb.MATCH_CONTAINS, True)
+    assert not toast.HasField("package_name")
     assert fake.devices.commands[-1].timeout_ms == 2000
-    agent.toast("Saved order", exact=True, wait=True)
+    agent.toast("Saved order", mode="exact", wait=True)
     toast = fake.devices.commands[-1].await_toast
-    assert (toast.text, toast.mode) == ("Saved order", pb.MATCH_EXACT)
+    assert (toast.text, toast.mode, toast.ignore_case) == ("Saved order", pb.MATCH_EXACT, False)
+    agent.toast(r"saved \d+ items", mode="regex", ignore_case=True, wait=True)
+    toast = fake.devices.commands[-1].await_toast
+    assert (toast.text, toast.mode, toast.ignore_case) == (r"saved \d+ items", pb.MATCH_REGEX, True)
     assert fake.devices.commands[-1].timeout_ms == 10000
     agent.toast(package="com.example", wait=True)
     toast = fake.devices.commands[-1].await_toast
@@ -534,7 +542,7 @@ def test_keyboard_submit_clipboard_and_toast(fake, agent):
     )
     assert fake.apps.revokes[-1].permission == "android.permission.CAMERA"
     assert agent.app("granted", "com.example", "android.permission.CAMERA") == "android.permission.CAMERA is granted to com.example"
-    for bad in (lambda: agent.keyboard("show"), lambda: agent.toast(exact=True), lambda: agent.toast("x", timeout=2), lambda: agent.app("revoke", "com.example")):
+    for bad in (lambda: agent.keyboard("show"), lambda: agent.toast(mode="exact"), lambda: agent.toast(ignore_case=True), lambda: agent.toast("x", timeout=2), lambda: agent.app("revoke", "com.example")):
         with pytest.raises(AgentError) as info:
             bad()
         assert info.value.exit_code == EXIT_USAGE

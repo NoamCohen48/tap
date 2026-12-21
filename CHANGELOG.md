@@ -53,6 +53,10 @@ name the components affected. Earlier releases used independent version lines. T
 - **SDKs, Studio and Tap Agent** match text, content descriptions, hints, toasts and
   notifications in any case on request: `ignore_case=True` (Kotlin `ignoreCase = true`,
   tap-agent `text:ignore_case=Sign in`). Matching stays case-sensitive by default.
+- **tap-agent `toast` and `notification` take every match mode**, regex included: `--mode
+  exact|contains|starts_with|ends_with|regex` and `--ignore-case` (MCP `mode`, `ignore_case`).
+  `toast --mode exact` replaces `toast --exact`, and `notification --mode contains` replaces
+  `notification --contains`. `toast TEXT` alone still matches part of the text in any case.
 
 ## 0.3.0 — 2026-11-22
 

@@ -37,6 +37,8 @@ from .core import (
 )
 from .targets import SELECTOR_KEYS
 
+MatchModeName = Literal["", "exact", "contains", "starts_with", "ends_with", "regex"]
+
 INSTRUCTIONS = """\
 Drive an Android device through the Tap daemon (it must be running: `tap start`).
 Flow: devices -> attach(serial="SERIAL") -> app(action="cold-launch", package="com.example.app")
@@ -1002,8 +1004,9 @@ def create_server(
 
     @mcp.tool(name="toast", annotations=READ_ONLY)
     async def toast(
-        text: Annotated[str, Field(description="Part of the toast's text, any case; omit for any toast.")] = "",
-        exact: Annotated[bool, Field(description="text is the whole toast, case included.")] = False,
+        text: Annotated[str, Field(description="Part of the toast's text, any case, or what mode says; omit for any toast.")] = "",
+        mode: Annotated[MatchModeName, Field(description="How text matches, case included; regex (RE2) must match the whole toast. Omit for part of it, any case.")] = "",
+        ignore_case: Annotated[bool, Field(description="With mode: match in any case.")] = False,
         package: Annotated[str, Field(description="Only this package's toasts; omit for any app's.")] = "",
         wait: Annotated[bool, Field(description="Wait for a matching toast (one shown in the last 3.5 s counts) instead of reading.")] = False,
         after: Annotated[str, Field(max_length=160, description="Read: the toasts after the cursor a previous read printed (next: ..., JSON next).")] = "",
@@ -1015,7 +1018,7 @@ def create_server(
         """Read the last 128 retained toast observations, oldest first (never consumes the
         inbox), or with wait=true wait for a toast."""
         return await call(
-            session, lambda a: a.toast(text or None, device or None, exact=exact, package=package or None, timeout=timeout_seconds,
+            session, lambda a: a.toast(text or None, device or None, mode=mode or None, ignore_case=ignore_case, package=package or None, timeout=timeout_seconds,
                                       wait=wait, after=after or None, as_json=as_json)
         )
 
@@ -1028,7 +1031,8 @@ def create_server(
         wait: Annotated[bool, Field(description="With no action: wait until one matches and return it.")] = False,
         title: Annotated[str, Field(description="The notification's title; omit to match any.")] = "",
         text: Annotated[str, Field(description="The notification's text; omit to match any.")] = "",
-        contains: Annotated[bool, Field(description="title/text are only part of it.")] = False,
+        mode: Annotated[MatchModeName, Field(description="How title/text match; regex (RE2) must match the whole string. Omit for exact.")] = "",
+        ignore_case: Annotated[bool, Field(description="title/text match in any case.")] = False,
         package: Annotated[str, Field(description="Only this package's notifications; omit for any app's.")] = "",
         button: Annotated[str, Field(description="open: press the action button with this title instead of the notification.")] = "",
         as_json: ReadJson = False,
@@ -1048,7 +1052,7 @@ def create_server(
             session,
             expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds),
             step=lambda a: a.notification(
-                action or None, title or None, text or None, device or None, contains=contains, package=package or None,
+                action or None, title or None, text or None, device or None, mode=mode or None, ignore_case=ignore_case, package=package or None,
                 button=button or None, timeout=timeout_seconds, settle=settle and bool(action), wait=wait, as_json=as_json,
             ),
         )

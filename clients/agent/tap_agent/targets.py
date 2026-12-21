@@ -51,6 +51,14 @@ MAX_TARGET_BYTES = 65536
 MODES = {mode.name.lower(): mode for mode in MatchMode}
 
 
+def parse_mode(name: str) -> MatchMode:
+    """A match mode by its name (``starts_with`` or ``starts-with``)."""
+    mode = MODES.get(name.strip().lower().replace("-", "_"))
+    if mode is None:
+        raise UsageError(f"unknown match mode {name!r}; use {', '.join(MODES)}")
+    return mode
+
+
 def _split(spec: str) -> list[str]:
     """Splits on commas not preceded by a backslash; ``\\,`` stands for a literal comma."""
     parts, current, escaped = [], [], False
@@ -109,9 +117,7 @@ def _term(key: str, value: str | bool | dict[str, Any]) -> Selector:
         value = value["value"]
     if not isinstance(value, str) or _string_length(value) > 1024:
         raise UsageError(f"{key} must be a string of at most 1024 characters")
-    mode = MODES.get(mode_name.lower().replace("-", "_") if mode_name else "exact")
-    if mode is None:
-        raise UsageError(f"unknown match mode {mode_name!r}; use {', '.join(MODES)}")
+    mode = parse_mode(mode_name) if mode_name else MatchMode.EXACT
     if ignore_case and base not in ("text", "desc", "hint"):
         raise UsageError(f"ignore_case applies to text, desc and hint, not {base}")
     if base == "id" and not colon and not mode_name:

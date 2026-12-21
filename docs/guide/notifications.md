@@ -45,7 +45,8 @@ guarantee that every Android/OEM/custom toast is observable.
 ```sh
 tap-agent toast                                   # retained toasts, oldest first
 tap-agent toast saved --package com.example       # part of the text, any case
-tap-agent toast 'Card saved' --exact              # the whole text, case included
+tap-agent toast 'Card saved' --mode exact         # the whole text, case included
+tap-agent toast '\d+ items? saved' --mode regex   # RE2, the whole text
 tap-agent toast --after CURSOR --json             # read on from the `next:` cursor
 ```
 
