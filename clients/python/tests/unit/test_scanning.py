@@ -4,6 +4,7 @@ import pytest  # pyright: ignore[reportMissingImports]
 
 from tap_e2e import (
     CommandError,
+    Direction,
     Movement,
     ScanStopReason,
     ScrollEdge,
@@ -248,3 +249,26 @@ def test_older_driver_scroll_result_is_unknown(fake, device):
     result = device.screen.element(res("list")).scroll(scanning.Direction.DOWN)
     assert result.edge == ScrollEdge.UNKNOWN
     assert result.movement == Movement.UNKNOWN
+
+
+@pytest.mark.parametrize("gesture", ["scroll", "fling"])
+@pytest.mark.parametrize(
+    ("edge", "more"),
+    [
+        (pb.ScrollObservation.EDGE_REACHED, False),
+        (pb.ScrollObservation.EDGE_NOT_REACHED, True),
+        (pb.ScrollObservation.EDGE_UNSPECIFIED, None),
+    ],
+)
+def test_scroll_and_fling_say_whether_the_content_can_move_further(fake, device, gesture, edge, more):
+    fake.devices.responder = lambda command: pb.CommandResult(
+        done=pb.Done(), scroll_observation=pb.ScrollObservation(edge=edge)
+    ) if command.WhichOneof("op") == gesture else None
+    result = getattr(device.screen.element(res("list")), gesture)(Direction.DOWN)
+    assert result.can_scroll_more is more
+
+
+@pytest.mark.parametrize("gesture", ["scroll", "fling"])
+def test_a_driver_that_reports_nothing_leaves_the_end_unknown(fake, device, gesture):
+    result = getattr(device.screen.element(res("list")), gesture)(Direction.DOWN)
+    assert (result.movement, result.can_scroll_more) == (Movement.UNKNOWN, None)

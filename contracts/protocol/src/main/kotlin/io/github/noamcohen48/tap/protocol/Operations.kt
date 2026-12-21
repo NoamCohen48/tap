@@ -713,7 +713,8 @@ interface CommandHandler {
 
     fun pinch(command: Pinch)
 
-    fun fling(command: Fling)
+    /** What the target reported once the content stopped; unknown where it reported nothing usable. */
+    fun fling(command: Fling): ScrollObservation
 
     fun dismissKeyguard(command: DismissKeyguard)
 
@@ -828,7 +829,7 @@ private fun Command.dispatch(handler: CommandHandler): CommandResult.Builder {
         OpCase.DOUBLE_TAP -> result.setDone(done).also { handler.doubleTap(doubleTap) }
         OpCase.DRAG -> result.setDone(done).also { handler.drag(drag) }
         OpCase.PINCH -> result.setDone(done).also { handler.pinch(pinch) }
-        OpCase.FLING -> result.setDone(done).also { handler.fling(fling) }
+        OpCase.FLING -> result.setDone(done).setScrollObservation(handler.fling(fling))
         OpCase.WAIT_PERMISSION_PROMPT -> result.setPermissionPrompt(handler.waitPermissionPrompt(waitPermissionPrompt))
         OpCase.CHOOSE_PERMISSION -> result.setDone(done).also { handler.choosePermission(choosePermission) }
         OpCase.HIDE_KEYBOARD -> result.setDone(done).also { handler.hideKeyboard(hideKeyboard) }

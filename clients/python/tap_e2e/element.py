@@ -204,11 +204,16 @@ class Element:
     def _pinch(self, direction: pb.PinchDirection, percent: int, timeout: float | None) -> None:
         self._run(timeout, pinch=pb.Pinch(selector=self._target, direction=direction, percent=percent))
 
-    def fling(self, direction: Direction, timeout: float | None = None) -> None:
+    def fling(self, direction: Direction, timeout: float | None = None) -> ScrollResult:
         """One fast swipe across the one matching node towards ``direction``'s content edge (as for
-        ``scroll``: ``DOWN`` flings towards content below). Returns once the finger lifts; the
-        content may keep moving, so wait for what you need next."""
-        self._run(timeout, fling=pb.Fling(selector=self._target, direction=_proto.direction(direction)))
+        ``scroll``: ``DOWN`` flings towards content below).
+
+        Returns once the node stops reporting scroll movement, at most 5 s later, with what it
+        reported; content that moves for longer has an unknown edge. A node that reports nothing
+        may still be moving, so wait for what you need next."""
+        return ScrollResult._from_proto(
+            self._run(timeout, fling=pb.Fling(selector=self._target, direction=_proto.direction(direction)))
+        )
 
     def set_text(
         self, value: str, timeout: float | None = None, *, sensitive: bool = False
@@ -275,8 +280,8 @@ class Element:
     ) -> ScrollResult:
         """Scroll towards the content edge (DOWN reveals content below).
 
-        Returns source-attributed movement/edge evidence when available; unknown does not
-        mean unchanged or at end. Older drivers return unknown evidence.
+        Returns the movement and edge the element itself reported (``can_scroll_more`` for
+        whether there is more in that direction); unknown does not mean unchanged or at end. Older drivers return unknown evidence.
         """
         return ScrollResult._from_proto(self._run(
             timeout,

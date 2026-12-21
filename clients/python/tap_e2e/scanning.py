@@ -38,10 +38,18 @@ class ScrollEdge(str, Enum):  # noqa: UP042 -- Python 3.10 compatibility.
 
 @dataclass(frozen=True)
 class ScrollResult:
-    """Source-attributed accessibility evidence; absent evidence remains unknown."""
+    """What the scrolled element itself reported during one ``Element.scroll`` or
+    ``Element.fling``. Missing evidence (including older drivers) stays unknown, never an end."""
 
     movement: Movement = Movement.UNKNOWN
     edge: ScrollEdge = ScrollEdge.UNKNOWN
+
+    @property
+    def can_scroll_more(self) -> bool | None:
+        """Whether the content could move further in that direction, at that moment: ``False`` at
+        the end, ``None`` when the element did not report enough to tell. Some lists (RecyclerView)
+        never do, so check ``is False`` rather than falsiness, and bound your loops."""
+        return {ScrollEdge.REACHED: False, ScrollEdge.NOT_REACHED: True}.get(self.edge)
 
     @classmethod
     def _from_proto(cls, result: pb.CommandResult) -> ScrollResult:

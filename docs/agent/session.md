@@ -526,6 +526,10 @@ Scroll-until finds an existing descendant through bounded SDK queries and gestur
 time bound the loop; it does not detect the end of a list or replay uncertain input. Scroll/swipe
 `--percent` is distance across the node (1..100), not movement proof. Observe the expected result.
 
+`scroll` and `fling` end their line with `more to scroll`, `at the end` or `end unknown`: whether
+the node reported that its content can move further in that direction. `end unknown` is not an
+end: some lists (`RecyclerView`) do not report enough to tell.
+
 Standalone settle accepts an explicit package, a 1ms..30s quiet period no longer than its timeout,
 and `tree`, `pixels` or `all` signals. The package must be the focused window; nothing launches
 or changes focus implicitly. As before, a changing-screen timeout returns a note, not a successful

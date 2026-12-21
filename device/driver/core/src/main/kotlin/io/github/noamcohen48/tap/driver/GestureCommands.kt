@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.Display
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import io.github.noamcohen48.tap.api.v1.Direction
@@ -37,8 +38,9 @@ import io.github.noamcohen48.tap.protocol.multiTapDurationMs
 /**
  * Element gestures (`tap`, `long_tap`, `double_tap`, `drag`, `swipe`, `scroll`, `fling`,
  * `pinch`, `tap_outside_panel`), `press_key` and `open_system_panel`. Every gesture resolves each element it uses
- * to exactly one match before any input, and reports only whether the input was injected: what
- * the app did with it is for the test to observe.
+ * to exactly one match before any input, and reports only whether the input was injected (a
+ * scroll or fling also says what the element itself reported about its scrolling): what the app
+ * did with it is for the test to observe.
  */
 internal class GestureCommands(
     private val instrumentation: Instrumentation,
@@ -196,24 +198,50 @@ internal class GestureCommands(
 
     /**
      * A fast swipe across the whole element towards the content edge [Fling.getDirection] names
-     * (as `scroll`: DOWN reveals content below, so the finger moves up). Unlike
-     * `UiObject2.fling`, it does not wait for scrolling to end or guess whether more content is
-     * left: that is for the test to observe.
+     * (as `scroll`: DOWN reveals content below, so the finger moves up). The content keeps moving
+     * after the finger lifts, so the edge is only known once it stops: this waits, bounded, until
+     * the element sends no more scroll events and its rows stay in place (a Compose list sends no
+     * events at all), and content still moving then has no known edge.
+     * `UiObject2.fling`'s Boolean is not used: it is also false when no scroll event came at all.
      */
     fun fling(
         context: CommandContext,
         command: Fling,
         target: CompiledSelector,
-    ) = gesture(context, target, { TouchPoints.scrollStart(it, uiDirection(command.direction)) }) { element, _ ->
-        val finger =
-            when (uiDirection(command.direction)) {
-                androidx.test.uiautomator.Direction.UP -> androidx.test.uiautomator.Direction.DOWN
-                androidx.test.uiautomator.Direction.DOWN -> androidx.test.uiautomator.Direction.UP
-                androidx.test.uiautomator.Direction.LEFT -> androidx.test.uiautomator.Direction.RIGHT
-                androidx.test.uiautomator.Direction.RIGHT -> androidx.test.uiautomator.Direction.LEFT
+    ): ScrollObservation {
+        val evidence = ScrollEvidence(command.direction)
+        var settled = false
+        gesture(context, target, { TouchPoints.scrollStart(it, uiDirection(command.direction)) }) { element, _ ->
+            val finger =
+                when (uiDirection(command.direction)) {
+                    androidx.test.uiautomator.Direction.UP -> androidx.test.uiautomator.Direction.DOWN
+                    androidx.test.uiautomator.Direction.DOWN -> androidx.test.uiautomator.Direction.UP
+                    androidx.test.uiautomator.Direction.LEFT -> androidx.test.uiautomator.Direction.RIGHT
+                    androidx.test.uiautomator.Direction.RIGHT -> androidx.test.uiautomator.Direction.LEFT
+                }
+            val density = instrumentation.context.resources.displayMetrics.density
+            val node = element.accessibilityNodeInfo
+            val content = ScrolledContent(node)
+            val before = content.read()
+            observed(node, command.direction, evidence) {
+                element.swipe(finger, 1f, (FLING_SPEED_DP_PER_S * density).toInt())
+                // The input is sent: running out of time or a cancel only leaves the edge unknown.
+                settled =
+                    evidence.awaitQuiet(
+                        FLING_QUIET_MS,
+                        minOf(FLING_SETTLE_MS, context.remainingMs() - REPLY_MARGIN_MS),
+                        context::nowMs,
+                        before,
+                        content::read,
+                    ) { ms ->
+                        context.sleep(ms)
+                        !context.isCancelRequested
+                    }
             }
-        val density = instrumentation.context.resources.displayMetrics.density
-        element.swipe(finger, 1f, (FLING_SPEED_DP_PER_S * density).toInt())
+            if (settled) readOffered(context, node, command.direction, evidence)
+            forgetCachedNodes()
+        }
+        return evidence.snapshot(settled)
     }
 
     /** Finger gesture across the element. */
@@ -226,7 +254,7 @@ internal class GestureCommands(
         element.swipe(uiDirection(command.direction), fraction(distance))
     }
 
-    /** Same input as before; only source-attributed events can contribute scroll evidence. */
+    /** One scroll segment; only what the element itself reports contributes scroll evidence. */
     fun scroll(
         context: CommandContext,
         command: Scroll,
@@ -235,41 +263,103 @@ internal class GestureCommands(
         val evidence = ScrollEvidence(command.direction)
         gesture(context, target, { TouchPoints.scrollStart(it, uiDirection(command.direction)) }) { element, _ ->
             val node = element.accessibilityNodeInfo
-            val since = SystemClock.uptimeMillis()
-            val vertical = command.direction == Direction.DIR_UP || command.direction == Direction.DIR_DOWN
-            events.observeScroll({ event ->
-                if (event.eventTime >= since) {
-                    // Evidence failure must not crash the shared accessibility callback thread.
-                    val source =
-                        try {
-                            event.source
-                        } catch (_: RuntimeException) {
-                            null
-                        }
-                    try {
-                        if (source != null && source == node) {
-                            val delta =
-                                if (Build.VERSION.SDK_INT >= 28) {
-                                    if (vertical) event.scrollDeltaY else event.scrollDeltaX
-                                } else {
-                                    0
-                                }
-                            evidence.observe(
-                                if (vertical) event.scrollY else event.scrollX,
-                                if (vertical) event.maxScrollY else event.maxScrollX,
-                                delta,
-                            )
-                        }
-                    } finally {
-                        source?.recycle()
-                    }
-                }
-            }) {
+            observed(node, command.direction, evidence) {
                 val distance = if (command.hasDistancePercent()) command.distancePercent else DEFAULT_GESTURE_PERCENT
                 element.scroll(uiDirection(command.direction), fraction(distance))
             }
+            readOffered(context, node, command.direction, evidence)
+            forgetCachedNodes()
         }
         return evidence.snapshot()
+    }
+
+    /**
+     * Adds the directional scroll actions [node] offers now to [evidence]. The input is already
+     * sent, so a node that is gone or cannot be read only adds nothing.
+     */
+    private fun readOffered(
+        context: CommandContext,
+        node: AccessibilityNodeInfo,
+        direction: Direction,
+        evidence: ScrollEvidence,
+    ) {
+        if (context.remainingMs() <= REPLY_MARGIN_MS) return
+        val up = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP
+        val down = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN
+        val left = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT
+        val right = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT
+        val (further, back) =
+            when (uiDirection(direction)) {
+                androidx.test.uiautomator.Direction.UP -> up to down
+                androidx.test.uiautomator.Direction.DOWN -> down to up
+                androidx.test.uiautomator.Direction.LEFT -> left to right
+                androidx.test.uiautomator.Direction.RIGHT -> right to left
+            }
+        try {
+            if (!node.refresh()) return
+            val actions = node.actionList
+            evidence.offers(further = further in actions, back = back in actions)
+        } catch (_: RuntimeException) {
+            // No evidence.
+        }
+    }
+
+    /**
+     * Drops the accessibility nodes cached in this process, so that the next lookup sees the rows
+     * now on screen. Normally the app's events do that, but a Compose list sends none when it
+     * scrolls: right after a fling to its end, a lookup did not find the last row (API 34).
+     */
+    private fun forgetCachedNodes() {
+        try {
+            val automation = instrumentation.uiAutomation
+            if (Build.VERSION.SDK_INT >= 34) {
+                automation.clearCache()
+            } else {
+                // Setting the service info, unchanged, clears the cache too.
+                automation.serviceInfo?.let { automation.serviceInfo = it }
+            }
+        } catch (_: RuntimeException) {
+            // The input is already sent: its result stands.
+        }
+    }
+
+    /** Runs [action] while [evidence] collects the scroll events whose source is [node]. */
+    private inline fun observed(
+        node: AccessibilityNodeInfo,
+        direction: Direction,
+        evidence: ScrollEvidence,
+        crossinline action: () -> Unit,
+    ) {
+        val since = SystemClock.uptimeMillis()
+        val vertical = direction == Direction.DIR_UP || direction == Direction.DIR_DOWN
+        events.observeScroll({ event ->
+            if (event.eventTime >= since) {
+                // Evidence failure must not crash the shared accessibility callback thread.
+                val source =
+                    try {
+                        event.source
+                    } catch (_: RuntimeException) {
+                        null
+                    }
+                try {
+                    if (source != null && source == node) {
+                        val delta =
+                            if (Build.VERSION.SDK_INT >= 28) {
+                                if (vertical) event.scrollDeltaY else event.scrollDeltaX
+                            } else {
+                                0
+                            }
+                        evidence.observe(
+                            if (vertical) event.scrollY else event.scrollX,
+                            if (vertical) event.maxScrollY else event.maxScrollX,
+                            delta,
+                        )
+                    }
+                } finally {
+                    source?.recycle()
+                }
+            }
+        }) { action() }
     }
 
     /**
@@ -382,5 +472,14 @@ internal class GestureCommands(
     private companion object {
         /** AndroidX `UiObject2` default fling speed. */
         const val FLING_SPEED_DP_PER_S = 7_500
+
+        /** Views throttle scroll events to one per 100 ms and always send the last position. */
+        const val FLING_QUIET_MS = 300L
+
+        /** Longest wait for a fling's momentum. */
+        const val FLING_SETTLE_MS = 5_000L
+
+        /** Left of the command's deadline to answer in. */
+        const val REPLY_MARGIN_MS = 250L
     }
 }

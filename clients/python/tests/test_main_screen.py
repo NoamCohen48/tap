@@ -2,6 +2,7 @@
 import pytest  # type: ignore[import-not-found]
 from conftest import launch
 from tap_e2e import (
+    DOWN,
     UP,
     CommandError,
     ErrorCode,
@@ -55,6 +56,30 @@ def test_scrolls_compose_list_until_item_is_visible(tap_device):
         res("item-1"), direction=UP, max_scrolls=30, timeout=30
     )
     assert first.text() == "Item 1"
+
+
+@pytest.mark.parametrize(
+    ("activity", "container", "last"),
+    [
+        (".MainActivity", res("composeList"), res("item-100")),
+        (".ViewListActivity", res("view_list"), text("View item 100")),
+    ],
+)
+def test_lists_say_whether_there_is_more_to_scroll(tap_device, activity, container, last):
+    app = launch(tap_device, activity)
+    app.wait(container).visible()
+    lst = app.element(container)
+    assert lst.scroll(DOWN, 30).can_scroll_more is True
+
+    for _ in range(20):
+        if lst.fling(DOWN).can_scroll_more is False:
+            break
+    else:
+        pytest.fail("no end reported")
+    assert app.element(last).exists()
+    # Already at the end: nothing moves, and the answer stays.
+    assert lst.fling(DOWN).can_scroll_more is False
+    assert lst.scroll(UP, 30).can_scroll_more is True
 
 
 def test_ambiguous_tap_fails_before_any_input(tap_device):

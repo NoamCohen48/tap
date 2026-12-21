@@ -113,8 +113,8 @@ values. Full state may contain sensitive text, as `inspect` does.
 
 For a virtualized list, compose `elements` reads with `scroll` calls using explicit total
 scroll, item and time limits. Choose a stable business identity yourself; repeated text or a
-resource ID is not a unique row key, and no new rows does not prove end-of-list. A successful
-scroll does not prove movement or an edge. Stop on uncertain input and inspect the screen;
+resource ID is not a unique row key, and no new rows does not prove end-of-list. `scroll`
+and `fling` say `at the end` only when the node reported it; `end unknown` is not an end. Stop on uncertain input and inspect the screen;
 never rewind or replay it automatically. Complete enumeration is not guaranteed. For a
 code-based bounded collector, use Python SDK `Element.scan`; there is no `tap-agent scan`.
 
@@ -159,7 +159,8 @@ land on the screen under a panel that passes touches through), `fill <target> <t
 (key events into the focused field; add `--sensitive` to either for a password or token, which keeps it out of the log and export), `clear`, `scroll <target> up|down|left|right` (`down`
 reveals content below: the finger moves up), `swipe <target> --finger up|down|left|right` (the
 finger's direction, so `--finger up` scrolls down), `fling <target> <direction>` (as `scroll`,
-fast; the content may keep moving). Each prints both, e.g. `scrolled down (finger up)`, `drag <target> <destination>` (long-press, move
+fast; returns once the node stops reporting movement, at most 5 s). Each prints both, e.g. `scrolled down (finger up)`;
+`scroll` and `fling` add `more to scroll`, `at the end` or `end unknown` (the app did not report enough), `drag <target> <destination>` (long-press, move
 onto the destination node, drop), `pinch <target> open|close [--percent 80]`,
 `key NAME` (any Android key name: `back`, `home`, `recents`, `enter`, `volume-up`,
 `media-play-pause`, … `key --list` prints all; `0` .. `9` are the digit keys and `code:N` a raw key code; what a key does is up

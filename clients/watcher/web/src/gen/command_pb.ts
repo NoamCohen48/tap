@@ -806,6 +806,7 @@ export const PinchSchema: GenMessage<Pinch> = /*@__PURE__*/
 
 /**
  * A fast swipe across the element. `direction` is the content edge moved towards, as for `scroll`.
+ * Returns once the element's content stops moving (at most 5 s): see ScrollObservation.
  *
  * @generated from message tap.v1.Fling
  */
@@ -2498,7 +2499,9 @@ export const NarrowingPartSchema: GenMessage<NarrowingPart> = /*@__PURE__*/
   messageDesc(file_command, 66);
 
 /**
- * Source-attributed accessibility evidence during one scroll. Unknown is not an end.
+ * Accessibility evidence from the target itself about one scroll or fling: whether it moved (its
+ * scroll events), and whether the content can move further in that direction (its scroll position
+ * and the scroll actions it offers afterwards). Unknown is not an end.
  *
  * @generated from message tap.v1.ScrollObservation
  */
@@ -2561,11 +2564,15 @@ export enum ScrollObservation_Edge {
   UNSPECIFIED = 0,
 
   /**
+   * no further, at that moment
+   *
    * @generated from enum value: EDGE_REACHED = 1;
    */
   REACHED = 1,
 
   /**
+   * more content in that direction
+   *
    * @generated from enum value: EDGE_NOT_REACHED = 2;
    */
   NOT_REACHED = 2,
@@ -2694,7 +2701,7 @@ export const CommandEvidenceSchema: GenMessage<CommandEvidence> = /*@__PURE__*/
  */
 export type CommandResult = Message<"tap.v1.CommandResult"> & {
   /**
-   * Optional metadata: older drivers omit it. Scroll still reports done.
+   * Optional metadata: older drivers omit it. Scroll and fling still report done.
    *
    * @generated from field: tap.v1.ScrollObservation scroll_observation = 21;
    */
@@ -2738,7 +2745,7 @@ export type CommandResult = Message<"tap.v1.CommandResult"> & {
   sessionGeneration: bigint;
 
   /**
-   * Swipe and scroll report done; scroll may additionally provide observed evidence.
+   * Swipe, scroll and fling report done; scroll and fling add scroll_observation.
    *
    * @generated from oneof tap.v1.CommandResult.outcome
    */

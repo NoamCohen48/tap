@@ -303,13 +303,15 @@ class Element internal constructor(
 
     /**
      * One fast swipe across the one matching node towards [direction]'s content edge (as for
-     * [scroll]: `DOWN` flings towards content below). Returns once the finger lifts; the content
-     * may keep moving, so wait for what you need next.
+     * [scroll]: `DOWN` flings towards content below). Returns once the node stops reporting
+     * scroll movement, at most 5 s later, with what it reported; content that moves for longer has
+     * an unknown edge. A node that reports nothing may still be moving, so wait for what you need
+     * next.
      */
     suspend fun fling(
         direction: Direction,
         timeout: Duration? = null,
-    ) {
+    ): ScrollResult =
         run(timeout) {
             fling =
                 Fling
@@ -317,8 +319,7 @@ class Element internal constructor(
                     .setSelector(target)
                     .setDirection(direction.toProto())
                     .build()
-        }
-    }
+        }.scrollResult()
 
     /**
      * Accessibility text replacement (`ACTION_SET_TEXT`) on the one matching node. Fails with
@@ -387,8 +388,9 @@ class Element internal constructor(
 
     /**
      * One scroll gesture on the one matching node towards [direction]'s content edge
-     * (UiAutomator semantics: `DOWN` reveals content below). Returns source-attributed
-     * movement/edge evidence where available. Unknown is neither unchanged nor at end.
+     * (UiAutomator semantics: `DOWN` reveals content below). Returns the movement and edge
+     * the element itself reported ([ScrollResult.canScrollMore] for whether there is more in that
+     * direction). Unknown is neither unchanged nor at end.
      */
     suspend fun scroll(
         direction: Direction,

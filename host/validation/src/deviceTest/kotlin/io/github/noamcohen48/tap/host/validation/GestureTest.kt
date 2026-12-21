@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.host.validation
 import io.github.noamcohen48.tap.api.v1.Direction
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.PinchDirection
+import io.github.noamcohen48.tap.api.v1.ScrollObservation
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Selectors
 import io.github.noamcohen48.tap.protocol.errorCode
@@ -70,6 +71,11 @@ class GestureTest {
                 check(client.send(Commands.waitVisible(Selectors.text("View item 1")), timeoutMs = 10_000).ok)
                 val fling = client.send(Commands.fling(viewList, Direction.DIR_DOWN))
                 check(fling.ok && fling.result.hasDone()) { "Fling failed: $fling" }
+                if (fling.result.scrollObservation.edge == ScrollObservation.Edge.EDGE_REACHED) {
+                    check(client.send(Commands.waitVisible(Selectors.text("View item 100")), timeoutMs = 1_000).ok) {
+                        "The fling said the list is at its end, but the last item is not on screen: $fling"
+                    }
+                }
                 check(client.send(Commands.waitGone(Selectors.text("View item 1")), timeoutMs = 5_000).ok) {
                     "A fling towards the end left the first item on screen"
                 }

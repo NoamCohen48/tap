@@ -373,9 +373,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", dest="as_json", action="store_true", help="read: the text as a JSON string")
 
     for name, help in (
-        ("scroll", "scroll a node towards a content edge (down reveals content below)"),
+        ("scroll", "scroll a node towards a content edge (down reveals content below); says whether there is more"),
         ("swipe", "swipe across a node, the finger moving towards --finger"),
-        ("fling", "fling a node towards a content edge, as for scroll; content may keep moving"),
+        ("fling", "fling a node towards a content edge, as for scroll, until the content stops (at most 5s)"),
     ):
         p = verb(name, help, on_device, settle)
         p.add_argument("target", help=TARGET_HELP)
