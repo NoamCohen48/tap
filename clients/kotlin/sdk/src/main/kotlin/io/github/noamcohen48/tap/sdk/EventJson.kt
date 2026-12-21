@@ -217,6 +217,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Error): JsonObjec
     if (value.getConditionHoldsList().isNotEmpty()) put("condition_holds", JsonArray(value.getConditionHoldsList().mapIndexed { index, item -> JsonPrimitive(item) }))
     if (value.hasNarrowing()) put("narrowing", eventJson(value.getNarrowing()))
     if (value.hasAppDeath()) put("app_death", eventJson(value.getAppDeath()))
+    if (value.hasPackageName()) put("package_name", JsonPrimitive(value.getPackageName()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ExactlyOne): JsonObject = buildJsonObject {

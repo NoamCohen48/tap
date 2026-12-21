@@ -169,7 +169,7 @@ class ElementWait internal constructor(
         if (result.error.code == ErrorCodeProto.ERR_WAIT_TIMEOUT) {
             throw WaitTimeoutException.of(result, waitDescription, device.serial, condition = condition, selectors = listOf(selector.proto))
         }
-        throw CommandException(result, if (stableMs > 0) "wait_stable" else operation, device.serial, selector.render(), listOf(selector.proto))
+        throw CommandException.of(result, if (stableMs > 0) "wait_stable" else operation, device.serial, selector.render(), listOf(selector.proto))
     }
 
     private suspend fun state(condition: Node): Element {

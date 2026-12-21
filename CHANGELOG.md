@@ -61,6 +61,10 @@ name the components affected. Earlier releases used independent version lines. T
   (Kotlin `canScrollMore`) is true, false, or unknown when the app does not report it.
   tap-agent prints `more to scroll`, `at the end` or `end unknown`. `fling` now returns once the
   content stops moving, at most 5 seconds later, instead of when the finger lifts.
+- **A missing app is named**: when a command or wait finds nothing and the app it names
+  (`device.app(pkg)`, `pkg(...)`, `await_visible`, a toast or notification package) is not
+  installed, it fails with `AUT_NOT_INSTALLED` as `AppNotInstalledError` (Kotlin
+  `AppNotInstalledException`) instead of `NOT_FOUND` or a wait timeout.
 
 ## 0.3.0 — 2026-11-22
 

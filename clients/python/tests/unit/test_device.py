@@ -10,6 +10,7 @@ import grpc
 import pytest  # type: ignore[import-not-found]
 
 from tap_e2e import (
+    AppNotInstalledError,
     CommandError,
     DisplayRotation,
     ErrorCode,
@@ -1086,3 +1087,16 @@ def test_android_system_round_trips_a_typed_intent(fake, device):
     assert request.attached_device_id == device.attached_device_id
     assert request.client_connection_id == device.owner_connection.id
     assert request.intent == intent
+
+
+@pytest.mark.parametrize("replaced", ["NOT_FOUND", "WAIT_TIMEOUT"])
+def test_an_app_that_is_not_installed_is_its_own_error(fake, device, replaced):
+    fake.devices.responder = lambda command: pb.CommandResult(error=pb.Error(
+        code=pb.ERR_AUT_NOT_INSTALLED, detail=replaced, message="com.shop is not installed", package_name="com.shop",
+    ))
+    app = device.app("com.shop")
+    for call in (lambda: app.element(text("Pay")).tap(), lambda: app.wait(text("Pay")).visible(), app.await_visible):
+        with pytest.raises(AppNotInstalledError) as failure:
+            call()
+        assert failure.value.code is ErrorCode.AUT_NOT_INSTALLED
+        assert (failure.value.detail, failure.value.package_name) == (replaced, "com.shop")

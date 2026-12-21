@@ -318,7 +318,7 @@ class Device internal constructor(
             val sent = command(timeout ?: timeouts.action, build)
             val result = rpcExecute(sent)
             if (result.hasError()) {
-                throw CommandException(
+                throw CommandException.of(
                     result,
                     "execute",
                     serial,
@@ -490,7 +490,7 @@ class Device internal constructor(
             val result = rpcExecute(timeout) { waitPermissionPrompt = WaitPermissionPrompt.getDefaultInstance() }
             if (result.hasError()) {
                 if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) {
-                    throw CommandException(result, "wait_permission_prompt", serial, null)
+                    throw CommandException.of(result, "wait_permission_prompt", serial, null)
                 }
                 throw WaitTimeoutException.of(result, "a permission dialog", serial)
             }
@@ -1181,7 +1181,7 @@ class Device internal constructor(
                             }.build()
                 }
             if (result.hasError()) {
-                if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) throw CommandException(result, "await_toast", serial, null)
+                if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) throw CommandException.of(result, "await_toast", serial, null)
                 val what = text?.let { "a toast \"$it\"" } ?: "a toast"
                 val from = packageName?.let { " from $it" }.orEmpty()
                 throw WaitTimeoutException.of(result, what + from, serial)
@@ -1214,7 +1214,7 @@ class Device internal constructor(
                     awaitNotification = AwaitNotification.newBuilder().setMatch(notificationMatch(title, text, mode, packageName, ignoreCase)).build()
                 }
             if (result.hasError()) {
-                if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) throw CommandException(result, "await_notification", serial, null)
+                if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) throw CommandException.of(result, "await_notification", serial, null)
                 val what = listOfNotNull(title?.let { "title \"$it\"" }, text?.let { "text \"$it\"" }).joinToString(" and ")
                 val from = packageName?.let { " from $it" }.orEmpty()
                 throw WaitTimeoutException.of(result, "a notification" + (if (what.isEmpty()) "" else " with $what") + from, serial)
@@ -2032,7 +2032,7 @@ class Device internal constructor(
                 }
             if (result.hasError()) {
                 if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) {
-                    throw CommandException(result, "wait_app_visible", serial, null)
+                    throw CommandException.of(result, "wait_app_visible", serial, null)
                 }
                 throw WaitTimeoutException.of(
                     result,
@@ -2065,7 +2065,7 @@ class Device internal constructor(
                 }
             if (result.hasError()) {
                 if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) {
-                    throw CommandException(result, "wait_screen_stable", serial, null)
+                    throw CommandException.of(result, "wait_screen_stable", serial, null)
                 }
                 val what =
                     when (signal) {
@@ -2324,7 +2324,7 @@ class Device internal constructor(
     /** `info()` without re-entering admission (for use inside an already-admitted block). */
     private suspend fun infoInner(): DeviceInfo {
         val result = rpcExecute(timeouts.action) { deviceInfo = DeviceInfoQuery.getDefaultInstance() }
-        if (result.hasError()) throw CommandException(result, "info", serial, null)
+        if (result.hasError()) throw CommandException.of(result, "info", serial, null)
         return result.deviceInfo.toModel()
     }
 

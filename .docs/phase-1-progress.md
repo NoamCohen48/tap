@@ -206,7 +206,9 @@ Latest successful generations (`host --no-reboot` run 8 plus the sample suite, 2
   closing the socket and force-stopping the instrumentation), `inspector.snapshot`.
 - [x] Emit `AUT_CRASHED`/`AUT_ANR`: the server replaces a command failure a dead app explains
   (`AppDeathsServiceTest`, `AppDeathTest` on emulator-5554).
-- [ ] Emit `AUT_NOT_INSTALLED` (the code is defined, not yet produced).
+- [x] Emit `AUT_NOT_INSTALLED`: the server replaces a failure that found nothing when a package
+  the command names is not installed (`MissingAppServiceTest`; a tap was also checked by
+  hand on the API 34 emulator).
 - [ ] Driver `<queries>` lists only the fixture's provider authorities; a product AUT's
   `<pkg>.tap-sync` is invisible to the driver on API 30+ until visibility is solved.
 - [x] Public Kotlin `Device`/`App`/`Element` API and JUnit 5 extension (Phase 2; see above).

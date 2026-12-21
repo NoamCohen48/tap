@@ -26,7 +26,7 @@ class ServerException(
  * state in [detail]. Never retry a mutation on `INDETERMINATE`. [requestId] and [generation]
  * identify the command in the driver and daemon logs.
  */
-class CommandException(
+open class CommandException(
     val code: ErrorCode,
     val detail: String?,
     /** The driver's human-readable explanation, when it gave one. */
@@ -76,6 +76,39 @@ class CommandException(
         appDeath = if (result.error.hasAppDeath()) result.error.appDeath.toModel(serial) else null,
         evidence = result.evidenceOrNull(),
     )
+
+    internal companion object {
+        /** The exception for a failed [result]: [AppNotInstalledException] when that is why. */
+        fun of(
+            result: CommandResult,
+            operation: String,
+            serial: String,
+            selector: String?,
+            selectors: List<io.github.noamcohen48.tap.api.v1.Selector> = emptyList(),
+        ): CommandException =
+            if (result.error.code == io.github.noamcohen48.tap.api.v1.ErrorCode.ERR_AUT_NOT_INSTALLED) {
+                AppNotInstalledException(result, operation, serial, selector, selectors)
+            } else {
+                CommandException(result, operation, serial, selector, selectors)
+            }
+    }
+}
+
+/**
+ * A command or wait found nothing because the app it names is not installed: a selector inside
+ * `device.app(pkg)` (or with `pkg(...)`), `App.awaitVisible`, or a toast or notification wait
+ * with a package. [code] is `AUT_NOT_INSTALLED` and [detail] the code it replaced (`NOT_FOUND`,
+ * `WAIT_TIMEOUT`). No input was sent.
+ */
+class AppNotInstalledException internal constructor(
+    result: CommandResult,
+    operation: String,
+    serial: String,
+    selector: String?,
+    selectors: List<io.github.noamcohen48.tap.api.v1.Selector>,
+) : CommandException(result, operation, serial, selector, selectors) {
+    /** The package that is not installed. */
+    val packageName: String = result.error.packageName
 }
 
 /**

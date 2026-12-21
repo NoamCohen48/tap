@@ -586,7 +586,12 @@ class DeviceService(
                     if (keepEvent) {
                         // Driver log lines identify the command by its request ID.
                         STEP.get()?.let { step -> attachedDevice.logs?.commandStep(pending.requestId, step, sentAt) }
-                        watchingDeaths(attachedDevice.appDeaths, pending, command, evidence)
+                        // A death first: an app that crashed was installed.
+                        explainMissingApp(
+                            command,
+                            watchingDeaths(attachedDevice.appDeaths, pending, command, evidence),
+                            attachedDevice.deviceSession::isInstalled,
+                        )
                     } else {
                         resultOf(pending, command, evidence)
                     }

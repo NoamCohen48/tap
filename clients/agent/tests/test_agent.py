@@ -241,6 +241,15 @@ def test_a_stale_node_says_nothing_changed_and_to_run_it_again(fake, agent):
         agent.tap("text=Item 9")
 
 
+def test_an_app_that_is_not_installed_says_to_install_it(fake, agent):
+    agent.attach("emulator-5554")
+    fake.devices.responder = lambda command: pb.CommandResult(error=pb.Error(
+        code=pb.ERR_AUT_NOT_INSTALLED, detail="NOT_FOUND", message="com.shop is not installed", package_name="com.shop"
+    ))
+    with pytest.raises(AgentError, match="AUT_NOT_INSTALLED/NOT_FOUND.*com.shop is not installed\ninstall the app"):
+        agent.tap("text=Pay pkg=com.shop")
+
+
 def test_a_dead_app_says_to_launch_it_again(fake, agent):
     agent.attach("emulator-5554")
     fake.devices.responder = lambda command: pb.CommandResult(error=pb.Error(code=pb.ERR_AUT_CRASHED))
