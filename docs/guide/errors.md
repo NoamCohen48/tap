@@ -11,6 +11,7 @@ into another:
 | Exception | Raised when |
 |---|---|
 | `CommandError` | the driver executed (or refused) a UI command and answered with an error code |
+| `AppNotInstalledError` | a command or wait found nothing because the app it names is not installed; a `CommandError` with the code `AUT_NOT_INSTALLED` ([below](#an-app-that-is-not-installed)) |
 | `WaitTimeoutError` | a `wait(...)` / `await_until` condition did not hold in time (the device reported `WAIT_TIMEOUT`; any other failure during a wait, such as driver unhealthy or transport lost, is a `CommandError`) |
 | `AppLifecycleError` | install / launch / stop / clear did not reach its verified end state |
 | `DeviceBusyError` | another device session holds the device and attachment did not (or could not) wait long enough |
@@ -86,6 +87,7 @@ The codes, grouped by what they tell you:
 | Code | Meaning / details |
 |---|---|
 | `AUT_MISMATCH` | the app's process identity changed between observations (`PROCESS_RESTARTED`, `PROCESS_MISMATCH`) |
+| `AUT_NOT_INSTALLED` | nothing was found, and the app the command names is not installed. The detail is the code it replaces (`NOT_FOUND`, `WAIT_TIMEOUT`); no input was sent. See [below](#an-app-that-is-not-installed) |
 | `AUT_CRASHED`, `AUT_ANR` | a watched app crashed or stopped responding, and that explains why the command failed. The message names the app and the exception; the detail is the code it replaces (`NOT_FOUND`, `WAIT_TIMEOUT`, …). Each crash is reported once. See [below](#a-crashed-app) |
 | `SYNC_PROVIDER_UNAVAILABLE` | `await_idle` cannot read the app's sync provider: `CERTIFICATE_MISMATCH`, `UNINITIALIZED`, `PROVIDER_TIMEOUT`, … |
 | `DRIVER_UNHEALTHY` | the driver's watchdog poisoned the session (`WATCHDOG`, `HEARTBEAT_EXPIRED`); the next open rebuilds it |
@@ -98,6 +100,23 @@ Tap itself never retries. A code that says nothing ran (`NOT_FOUND`, `AMBIGUOUS`
 has started, such a failure is reported as `INDETERMINATE` instead. `INDETERMINATE`,
 `ACTION_REJECTED`, `AUT_CRASHED` and `AUT_ANR` mean the screen may have changed, so do not
 repeat a mutation after them blindly.
+
+## An app that is not installed
+
+A selector inside `app(pkg)`, a wait for the app itself, or a toast or notification wait with a
+package can never find anything when that package is not on the device: a mistyped name, a build
+flavor's other package, a failed install. The failure then says that instead of `NOT_FOUND` or a
+timeout:
+
+```
+AUT_NOT_INSTALLED/NOT_FOUND during execute res("pay") on emulator-5554 (request 7, generation 2, 41 ms): com.shop is not installed; the command reported NOT_FOUND
+```
+
+It is an `AppNotInstalledError` (a `CommandError`) with the package in `package_name`; a wait
+raises it too, in place of `WaitTimeoutError`. The server asks the device only after a command
+found nothing, so a wait still runs its full timeout (the app may be installed meanwhile), and
+`exists()`, `count()` and a wait for something to be gone answer as before. If the device cannot
+say whether the package is installed, the original error stays.
 
 ## A crashed app
 

@@ -37,7 +37,7 @@ enum ErrorCode {
   ERR_WAIT_TIMEOUT = 14;
   ERR_CANCELLED = 15;
   ERR_DEADLINE_EXCEEDED = 16;
-  ERR_AUT_NOT_INSTALLED = 17;
+  ERR_AUT_NOT_INSTALLED = 17; // nothing was found, and a package the command names is not installed
   ERR_AUT_CRASHED = 18;
   ERR_AUT_ANR = 19;
   ERR_SYNC_PROVIDER_UNAVAILABLE = 20;
@@ -655,6 +655,9 @@ message Error {
   // AUT_CRASHED / AUT_ANR: the death that replaced the code. Set by the host server only; the
   // driver never sends it.
   optional AppDeath app_death = 8;
+  // AUT_NOT_INSTALLED: the package the command names that is not on the device; `detail` is the
+  // code this one replaced. Set by the host server only.
+  optional string package_name = 9;
 }
 
 // A crash or ANR of an app on the attached device, as Android logged it (`am_crash` / `am_anr`

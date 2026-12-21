@@ -229,6 +229,7 @@ internal fun redactError(value: io.github.noamcohen48.tap.api.v1.Error, redact: 
         addAllConditionHolds(value.getConditionHoldsList().take(8))
         if (value.hasNarrowing()) setNarrowing(redactSelectorNarrowing(value.getNarrowing(), redact))
         if (value.hasAppDeath()) setAppDeath(redactAppDeath(value.getAppDeath(), redact))
+        if (value.hasPackageName()) setPackageName(redactedString(value.getPackageName(), redact))
     }.build()
 
 internal fun redactExactlyOne(value: io.github.noamcohen48.tap.api.v1.ExactlyOne, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.ExactlyOne =

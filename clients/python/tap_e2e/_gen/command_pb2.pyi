@@ -949,7 +949,7 @@ class Done(_message.Message):
     def __init__(self) -> None: ...
 
 class Error(_message.Message):
-    __slots__ = ("code", "detail", "message", "match_count", "last_state", "condition_holds", "narrowing", "app_death")
+    __slots__ = ("code", "detail", "message", "match_count", "last_state", "condition_holds", "narrowing", "app_death", "package_name")
     CODE_FIELD_NUMBER: _ClassVar[int]
     DETAIL_FIELD_NUMBER: _ClassVar[int]
     MESSAGE_FIELD_NUMBER: _ClassVar[int]
@@ -958,6 +958,7 @@ class Error(_message.Message):
     CONDITION_HOLDS_FIELD_NUMBER: _ClassVar[int]
     NARROWING_FIELD_NUMBER: _ClassVar[int]
     APP_DEATH_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
     code: ErrorCode
     detail: str
     message: str
@@ -966,7 +967,8 @@ class Error(_message.Message):
     condition_holds: _containers.RepeatedScalarFieldContainer[bool]
     narrowing: SelectorNarrowing
     app_death: AppDeath
-    def __init__(self, code: _Optional[_Union[ErrorCode, str]] = ..., detail: _Optional[str] = ..., message: _Optional[str] = ..., match_count: _Optional[int] = ..., last_state: _Optional[_Union[ElementSnapshot, _Mapping]] = ..., condition_holds: _Optional[_Iterable[bool]] = ..., narrowing: _Optional[_Union[SelectorNarrowing, _Mapping]] = ..., app_death: _Optional[_Union[AppDeath, _Mapping]] = ...) -> None: ...
+    package_name: str
+    def __init__(self, code: _Optional[_Union[ErrorCode, str]] = ..., detail: _Optional[str] = ..., message: _Optional[str] = ..., match_count: _Optional[int] = ..., last_state: _Optional[_Union[ElementSnapshot, _Mapping]] = ..., condition_holds: _Optional[_Iterable[bool]] = ..., narrowing: _Optional[_Union[SelectorNarrowing, _Mapping]] = ..., app_death: _Optional[_Union[AppDeath, _Mapping]] = ..., package_name: _Optional[str] = ...) -> None: ...
 
 class AppDeath(_message.Message):
     __slots__ = ("sequence", "kind", "package_name", "process_name", "pid", "at_epoch_ms", "exception_class", "message", "stack_trace", "watched", "handled")

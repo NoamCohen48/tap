@@ -3398,6 +3398,38 @@ class TapClientTest {
         }
 
     @Test
+    fun `an app that is not installed is its own exception`(): Unit =
+        runBlocking {
+            val connection = client().connect("missing")
+            try {
+                tapScope {
+                    val device = connection.attachDevice("emulator-5554")
+                    fakeDevices.executeResponder = {
+                        CommandResult
+                            .newBuilder()
+                            .setError(
+                                io.github.noamcohen48.tap.api.v1.Error
+                                    .newBuilder()
+                                    .setCode(ErrorCode.ERR_AUT_NOT_INSTALLED)
+                                    .setDetail("NOT_FOUND")
+                                    .setPackageName("com.example.shop"),
+                            ).build()
+                    }
+                    val app = device.app("com.example.shop")
+                    val tapped = assertFailsWith<AppNotInstalledException> { app.element(text("Pay")).tap() }
+                    assertEquals("com.example.shop", tapped.packageName)
+                    assertEquals("NOT_FOUND", tapped.detail)
+                    assertFailsWith<AppNotInstalledException> { app.await(text("Pay")).visible() }
+                    assertFailsWith<AppNotInstalledException> { app.awaitVisible() }
+                    fakeDevices.executeResponder = null
+                    device.detach()
+                }
+            } finally {
+                connection.close()
+            }
+        }
+
+    @Test
     fun `a failure carries the death that replaced its code`(): Unit =
         runBlocking {
             val connection = client().connect("deaths")

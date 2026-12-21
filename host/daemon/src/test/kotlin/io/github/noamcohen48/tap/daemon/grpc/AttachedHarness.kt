@@ -112,11 +112,14 @@ internal class AttachedHarness private constructor(
         override val client: DriverClient,
         private val apps: (String) -> AppLifecycle,
         private val microphone: (MicrophonePreset) -> MicrophoneStream,
+        private val adb: Adb,
     ) : DaemonDeviceSession {
         override val serial = SERIAL
         override val generation = GENERATION
 
         override fun app(packageName: String): AppLifecycle = apps(packageName)
+
+        override suspend fun isInstalled(packageName: String): Boolean = adb.isInstalled(serial, packageName)
 
         override suspend fun startMicrophoneInjection(preset: MicrophonePreset) = microphone(preset)
 
@@ -151,7 +154,7 @@ internal class AttachedHarness private constructor(
                 val config = DaemonConfig(adb = adb, stateDir = Files.createTempDirectory("tap-harness"), driver = null, log = {})
                 val opener =
                     object : DeviceSessionOpener {
-                        override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone)
+                        override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone, adb)
                     }
                 val daemon = TapDaemon(config, opener)
                 val connection = daemon.connectClient("harness", holdIdleMs)

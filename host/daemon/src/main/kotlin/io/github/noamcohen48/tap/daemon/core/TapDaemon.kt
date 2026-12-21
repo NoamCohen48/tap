@@ -223,6 +223,9 @@ internal interface DaemonDeviceSession {
 
     val androidSystem: AndroidSystem get() = throw UnsupportedOperationException("no Android system operations in this session")
 
+    /** Whether [packageName] is installed now; fakes without a device leave the default. */
+    suspend fun isInstalled(packageName: String): Boolean = throw UnsupportedOperationException("no packages in this session")
+
     /** Device-wide conditions; fakes without a device leave the default. */
     val conditions: DeviceConditions get() = throw UnsupportedOperationException("no device conditions in this session")
 
@@ -291,6 +294,9 @@ private class CoreDeviceSessionAdapter(
     override fun app(packageName: String): AppLifecycle = delegate.app(packageName)
 
     override val androidSystem: AndroidSystem get() = delegate.androidSystem
+
+    override suspend fun isInstalled(packageName: String): Boolean = delegate.app(packageName).isInstalled()
+
     override val conditions: DeviceConditions get() = delegate.conditions
     override val wifi: DeviceWifi get() = delegate.wifi
     override val emulator: EmulatorControls get() = delegate.emulator

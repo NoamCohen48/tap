@@ -117,8 +117,9 @@ class CommandError(TapError):
         """From a driver error result; ``selectors`` are the command's own, which its
         ``narrowing`` refers to."""
         error = result.error
-        return cls(
-            _proto.error_code(error.code),
+        code = _proto.error_code(error.code)
+        failure = (AppNotInstalledError if code is ErrorCode.AUT_NOT_INSTALLED else cls)(
+            code,
             error.detail if error.HasField("detail") else None,
             error.message if error.HasField("message") else None,
             operation,
@@ -131,6 +132,19 @@ class CommandError(TapError):
             _proto.app_death(error.app_death, serial) if error.HasField("app_death") else None,
             _proto.command_evidence(result),
         )
+        if isinstance(failure, AppNotInstalledError):
+            failure.package_name = error.package_name
+        return failure
+
+
+class AppNotInstalledError(CommandError):
+    """A command or wait found nothing because the app it names is not installed: a selector inside
+    ``device.app(pkg)`` (or with ``pkg(...)``), ``App.await_visible``, or a toast or notification
+    wait with a package. ``code`` is ``AUT_NOT_INSTALLED`` and ``detail`` the code it replaced
+    (``NOT_FOUND``, ``WAIT_TIMEOUT``). No input was sent."""
+
+    package_name: str = ""
+    """The package that is not installed."""
 
 
 class AppDiedError(TapError):

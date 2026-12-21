@@ -599,7 +599,7 @@ policy; Tap itself never retries.
 | `WAIT_TIMEOUT` | no | yes | The waited condition stayed false until the timeout. `NO_MATCH`, `AMBIGUOUS` (`wait_visible`), `STILL_PRESENT` (`wait_gone`), all with `match_count`; `STATE_NOT_REACHED` with `last_state` and `condition_holds`, or `NO_MATCH` (`wait_state`); `APP_NOT_VISIBLE` (`wait_app_visible`); `NO_PERMISSION_PROMPT` (`wait_permission_prompt`); `NO_TOAST` (`await_toast`); `NO_NOTIFICATION` (`await_notification`); `SCREEN_CHANGING`, `APP_NOT_VISIBLE` for `WAIT_SCREEN_STABLE`. |
 | `CANCELLED` | no | yes | Stopped before mutation. `CANCELLED_IN_QUEUE`, `TRANSPORT_CLOSED`. |
 | `DEADLINE_EXCEEDED` | no | yes | Deadline passed outside a normal wait result. `EXPIRED_IN_QUEUE`. |
-| `AUT_NOT_INSTALLED` | no | no | Reserved; not yet emitted. |
+| `AUT_NOT_INSTALLED` | no | no | Never sent by the driver, which cannot see most packages on Android 11+. The server replaces `NOT_FOUND`, or a `WAIT_TIMEOUT` that saw nothing (`NO_MATCH`, `APP_NOT_VISIBLE`, `NO_TOAST`, `NO_NOTIFICATION`, or a match count of 0), with it when a package the command names is not installed (`pm path`, asked only after that failure, at most 2 s; an unanswered question leaves the original). The detail is the replaced code; `Error.package_name` the package. |
 | `AUT_CRASHED` | yes | no | Never sent by the driver. The server replaces `NOT_FOUND`, `WAIT_TIMEOUT`, `NOT_INTERACTABLE`, `STALE_BEFORE_INPUT`, `STALE_DURING_COMMAND` or `ACTION_REJECTED` with it when a package the attachment watches (started through it, or named by a command's selector) has a new `am_crash` event, and ends a running wait with it (after a `CANCEL`, detail `CANCELLED`) when one arrives during the wait. The detail is the replaced code; the message names the app and keeps the original; `Error.app_death` is the server's record of the death. Each death is reported once. It says "may have mutated" even when the replaced code does not, since the app's state is gone either way. |
 | `AUT_ANR` | yes | no | The same for a new `am_anr` event. |
 | `SYNC_PROVIDER_UNAVAILABLE` | no | yes | Synchronization provider unusable. `CERTIFICATE_MISMATCH`, `UNINITIALIZED`, `MALFORMED_STATE`, `PROVIDER_ERROR`, `PROVIDER_TIMEOUT`, `PROVIDER_POISONED`. |
@@ -747,4 +747,4 @@ never the event or its node; text is cut at 512 characters, class names at 256. 
 ## Not Yet Implemented
 
 Protocol 5.3 does not yet expose general multi-touch gestures (only `pinch`), `session.shutdown`, or
-`inspector.snapshot`. `AUT_NOT_INSTALLED` is defined but not yet emitted. See `.docs/framework-gaps.md` for the full list.
+`inspector.snapshot`. See `.docs/framework-gaps.md` for the full list.
