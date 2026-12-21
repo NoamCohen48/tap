@@ -51,6 +51,7 @@ class SelectorsTest {
                     Nodes.packageName("android"),
             ).pickAt(2).render(),
         )
+        assertEquals("text*=\"sign in\" i", Selectors.of(Nodes.text("sign in", MatchMode.MATCH_CONTAINS, ignoreCase = true)).render())
         assertEquals("id=\"$AUT:id/login\"", Selectors.androidResource(AUT, "login").render())
         assertEquals(
             "(text~=\"a.*\" | desc*=\"b\") & id=\"tag\" [first]",

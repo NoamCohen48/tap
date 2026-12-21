@@ -266,11 +266,12 @@ object Commands {
         text: String? = null,
         mode: MatchMode = MatchMode.MATCH_UNSPECIFIED,
         packageName: String? = null,
+        ignoreCase: Boolean = false,
     ): Command =
         Command
             .newBuilder()
             .setAwaitToast(
-                AwaitToast.newBuilder().setMode(mode).apply {
+                AwaitToast.newBuilder().setMode(mode).setIgnoreCase(ignoreCase).apply {
                     text?.let { setText(it) }
                     packageName?.let { setPackageName(it) }
                 },
@@ -308,10 +309,12 @@ object Commands {
         title: String? = null,
         text: String? = null,
         mode: MatchMode = MatchMode.MATCH_UNSPECIFIED,
+        ignoreCase: Boolean = false,
     ): NotificationMatch =
         NotificationMatch
             .newBuilder()
             .setMode(mode)
+            .setIgnoreCase(ignoreCase)
             .apply {
                 packageName?.let { setPackageName(it) }
                 title?.let { setTitle(it) }

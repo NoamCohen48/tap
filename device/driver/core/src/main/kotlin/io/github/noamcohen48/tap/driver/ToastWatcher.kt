@@ -11,6 +11,7 @@ import io.github.noamcohen48.tap.driver.engine.ToastEventBuffer
 import io.github.noamcohen48.tap.driver.engine.CommandContext
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.ErrorDetail
+import io.github.noamcohen48.tap.protocol.TextMatcher
 
 /**
  * Remembers recent toasts for `await_toast`. Android announces a toast as a
@@ -88,7 +89,7 @@ internal class ToastWatcher(
         command: AwaitToast,
     ): Toast {
         val since = SystemClock.uptimeMillis() - LOOKBACK_MS
-        val text = if (command.hasText()) TextMatcher(command.mode, command.text) else null
+        val text = if (command.hasText()) TextMatcher(command.mode, command.text, command.ignoreCase) else null
         val packageName = if (command.hasPackageName()) command.packageName else null
         while (true) {
             context.checkCancelled()

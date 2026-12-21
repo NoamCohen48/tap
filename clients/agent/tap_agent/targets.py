@@ -46,7 +46,7 @@ _REF = re.compile(r"@?(e\d+)")
 _QUALIFIED_ID = re.compile(r"([\w.]+):id/(.+)")
 
 FLAGS = ("enabled", "checked", "checkable", "clickable", "focused", "focusable", "long_clickable", "scrollable", "selected", "editable")
-SELECTOR_KEYS = "id, text, text~, desc, desc~, class, hint, pkg, index; boolean flags; text/desc/hint/class/pkg:MODE"
+SELECTOR_KEYS = "id, text, text~, desc, desc~, class, hint, pkg, index; boolean flags; text/desc/hint/class/pkg:MODE; text/desc/hint[:MODE]:ignore_case"
 MAX_TARGET_BYTES = 65536
 MODES = {mode.name.lower(): mode for mode in MatchMode}
 
@@ -90,25 +90,39 @@ def _term(key: str, value: str | bool | dict[str, Any]) -> Selector:
         return Selector.from_proto(pb.Selector(node=pb.Node(flag=pb.Flag(
             property=getattr(pb, f"FLAG_{key.upper()}"), value=value))))
     base, colon, mode_name = key.partition(":")
+    ignore_case = False
+    head, _, suffix = mode_name.rpartition(":")
+    if suffix.lower().replace("-", "_") == "ignore_case":
+        ignore_case, mode_name, colon = True, head, ":" if head else ""
     if base.endswith("~"):
         base, mode_name = base[:-1], "contains"
     if isinstance(value, dict):
-        if set(value) != {"value", "mode"} or not isinstance(value["mode"], str):
-            raise UsageError("a text match is a string or {value: string, mode: string}")
-        value, mode_name = value["value"], value["mode"]
-        colon = ":"
+        if (
+            not {"value"} < set(value) <= {"value", "mode", "ignore_case"}
+            or not isinstance(value.get("mode", ""), str)
+            or not isinstance(value.get("ignore_case", False), bool)
+        ):
+            raise UsageError("a text match is a string or {value: string, mode: string, ignore_case: boolean} with one of the last two")
+        ignore_case = value.get("ignore_case", ignore_case)
+        if "mode" in value:
+            mode_name, colon = value["mode"], ":"
+        value = value["value"]
     if not isinstance(value, str) or _string_length(value) > 1024:
         raise UsageError(f"{key} must be a string of at most 1024 characters")
     mode = MODES.get(mode_name.lower().replace("-", "_") if mode_name else "exact")
     if mode is None:
         raise UsageError(f"unknown match mode {mode_name!r}; use {', '.join(MODES)}")
+    if ignore_case and base not in ("text", "desc", "hint"):
+        raise UsageError(f"ignore_case applies to text, desc and hint, not {base}")
     if base == "id" and not colon and not mode_name:
         qualified = _QUALIFIED_ID.fullmatch(value)
         return res_id(qualified.group(1), qualified.group(2)) if qualified else res(value)
-    if base in ("text", "desc", "hint", "class"):
-        if base == "class" and not colon and not mode_name and "." not in value:
+    if base in ("text", "desc", "hint"):
+        return {"text": text, "desc": desc, "hint": hint}[base](value, mode, ignore_case=ignore_case)
+    if base == "class":
+        if not colon and not mode_name and "." not in value:
             return class_name(f".{value}", ENDS_WITH)
-        return {"text": text, "desc": desc, "hint": hint, "class": class_name}[base](value, mode)
+        return class_name(value, mode)
     if base == "pkg":
         if not value:
             raise UsageError("pkg must not be empty")
@@ -199,7 +213,8 @@ def parse_target(spec: str) -> Target:
     """``@e7`` / ``e7`` → a ref; ``key=value[,key=value...]`` → a selector matching all terms.
 
     Keys: ``id`` (a resource id in any package, or ``pkg:id/name``), ``text``, ``desc``,
-    ``hint`` (exact), ``text~`` / ``desc~`` (contains), ``class`` (full name, or a simple name
+    ``hint`` (exact, or ``text:MODE``; with ``:ignore_case`` last, in any case: ``text:ignore_case``,
+    ``text:contains:ignore_case``), ``text~`` / ``desc~`` (contains), ``class`` (full name, or a simple name
     such as ``Button``), ``pkg`` (only that package's nodes; without it, the whole screen) and
     ``index`` (the N-th match, 0-based, instead of requiring exactly one)."""
     try:

@@ -30,22 +30,36 @@ object Nodes {
         property: TextProperty,
         value: String,
         mode: MatchMode = MatchMode.MATCH_EXACT,
-    ): Node = Node.newBuilder().setMatch(Match.newBuilder().setProperty(property).setValue(value).setMode(mode)).build()
+        ignoreCase: Boolean = false,
+    ): Node =
+        Node
+            .newBuilder()
+            .setMatch(
+                Match
+                    .newBuilder()
+                    .setProperty(property)
+                    .setValue(value)
+                    .setMode(mode)
+                    .setIgnoreCase(ignoreCase),
+            ).build()
 
     fun text(
         value: String,
         mode: MatchMode = MatchMode.MATCH_EXACT,
-    ): Node = match(TextProperty.PROPERTY_TEXT, value, mode)
+        ignoreCase: Boolean = false,
+    ): Node = match(TextProperty.PROPERTY_TEXT, value, mode, ignoreCase)
 
     fun contentDescription(
         value: String,
         mode: MatchMode = MatchMode.MATCH_EXACT,
-    ): Node = match(TextProperty.PROPERTY_CONTENT_DESCRIPTION, value, mode)
+        ignoreCase: Boolean = false,
+    ): Node = match(TextProperty.PROPERTY_CONTENT_DESCRIPTION, value, mode, ignoreCase)
 
     fun hint(
         value: String,
         mode: MatchMode = MatchMode.MATCH_EXACT,
-    ): Node = match(TextProperty.PROPERTY_HINT, value, mode)
+        ignoreCase: Boolean = false,
+    ): Node = match(TextProperty.PROPERTY_HINT, value, mode, ignoreCase)
 
     fun className(
         value: String,
@@ -202,7 +216,8 @@ fun Node.render(): String =
                     MatchMode.MATCH_REGEX -> "~="
                     MatchMode.MATCH_EXACT, MatchMode.MATCH_UNSPECIFIED, MatchMode.UNRECOGNIZED, null -> "="
                 }
-            "$name$op${quote(match.value)}"
+            // `i` as a CSS attribute selector marks case-insensitivity.
+            "$name$op${quote(match.value)}${if (match.ignoreCase) " i" else ""}"
         }
 
         Node.KindCase.FLAG -> {

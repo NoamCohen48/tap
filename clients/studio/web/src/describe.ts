@@ -74,13 +74,19 @@ export const RELATIONS: Record<Relation, string> = {
   [Relation.DESCENDANT]: "hasDescendant",
 };
 
+const isExact = (mode: MatchMode) => mode === MatchMode.MATCH_EXACT || mode === MatchMode.MATCH_UNSPECIFIED;
+
+/** The arguments of a text factory: the value, then the mode and `ignoreCase` when not the default. */
+function matchArguments(m: Match, withMode = true): string {
+  const mode = withMode && !isExact(m.mode) ? `, MatchMode.${MODE_NAMES[m.mode]}` : "";
+  return `${quote(m.value)}${mode}${m.ignoreCase ? ", ignoreCase = true" : ""}`;
+}
+
 function match(m: Match): string {
-  const exact = m.mode === MatchMode.MATCH_EXACT || m.mode === MatchMode.MATCH_UNSPECIFIED;
-  if (m.property === TextProperty.PROPERTY_TEXT && !exact && TEXT_MODES[m.mode]) {
-    return `${TEXT_MODES[m.mode]}(${quote(m.value)})`;
+  if (m.property === TextProperty.PROPERTY_TEXT && !isExact(m.mode) && TEXT_MODES[m.mode]) {
+    return `${TEXT_MODES[m.mode]}(${matchArguments(m, false)})`;
   }
-  const mode = exact ? "" : `, MatchMode.${MODE_NAMES[m.mode]}`;
-  return `${FACTORY[m.property]}(${quote(m.value)}${mode})`;
+  return `${FACTORY[m.property]}(${matchArguments(m)})`;
 }
 
 function operands(node: Node): Node[] {
@@ -109,8 +115,7 @@ function chained(node: Node): string {
     case "match": {
       const m = node.kind.value;
       const name = FACTORY[m.property];
-      const exact = m.mode === MatchMode.MATCH_EXACT || m.mode === MatchMode.MATCH_UNSPECIFIED;
-      return `.and${name[0]!.toUpperCase()}${name.slice(1)}(${quote(m.value)}${exact ? "" : `, MatchMode.${MODE_NAMES[m.mode]}`})`;
+      return `.and${name[0]!.toUpperCase()}${name.slice(1)}(${matchArguments(m)})`;
     }
     case "resource": {
       const r = node.kind.value;
@@ -160,7 +165,7 @@ export function describeSelector(selector: Selector | undefined): string {
 const isPackage = (node: Node) =>
   node.kind.case === "match" &&
   node.kind.value.property === TextProperty.PROPERTY_PACKAGE_NAME &&
-  (node.kind.value.mode === MatchMode.MATCH_EXACT || node.kind.value.mode === MatchMode.MATCH_UNSPECIFIED);
+  isExact(node.kind.value.mode);
 
 /** The app a selector is confined to — the package predicate `App.element` appends, as one
  *  operand of its top conjunction — and the selector without it; `packageName` is null when it
@@ -312,12 +317,12 @@ function deviceCall(call: DeviceCall): string {
 
 /** A notification match as the SDK's `title`/`text`/`mode`/`packageName` arguments, plus any more. */
 function matching(m: NotificationMatch | undefined, more: [string, string | undefined][] = []): string {
-  const exact = !m || m.mode === MatchMode.MATCH_EXACT || m.mode === MatchMode.MATCH_UNSPECIFIED;
   return named([
     ["title", m?.title !== undefined ? quote(m.title) : undefined],
     ["text", m?.text !== undefined ? quote(m.text) : undefined],
-    ["mode", exact ? undefined : `MatchMode.${MODE_NAMES[m.mode]}`],
+    ["mode", !m || isExact(m.mode) ? undefined : `MatchMode.${MODE_NAMES[m.mode]}`],
     ["packageName", m?.packageName !== undefined ? quote(m.packageName) : undefined],
+    ["ignoreCase", m?.ignoreCase ? "true" : undefined],
     ...more,
   ]);
 }
@@ -326,11 +331,11 @@ function deviceWait(c: Command | undefined): string {
   switch (c?.op.case) {
     case "awaitToast": {
       const t = c.op.value;
-      const exact = t.mode === MatchMode.MATCH_EXACT || t.mode === MatchMode.MATCH_UNSPECIFIED;
       const args = named([
         ["text", t.text !== undefined ? quote(t.text) : undefined],
-        ["mode", exact ? undefined : `MatchMode.${MODE_NAMES[t.mode]}`],
+        ["mode", isExact(t.mode) ? undefined : `MatchMode.${MODE_NAMES[t.mode]}`],
         ["packageName", t.packageName !== undefined ? quote(t.packageName) : undefined],
+        ["ignoreCase", t.ignoreCase ? "true" : undefined],
       ]);
       return `awaitToast(${args})`;
     }

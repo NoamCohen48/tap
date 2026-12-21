@@ -139,6 +139,14 @@ class SelectorSynthesisTest {
     }
 
     @Test
+    fun `a selector ignores case only when it says so`() {
+        val hierarchy = HierarchyParser.parse(wrap(node(text = "SIGN IN") + node(text = "Sign in")))
+        val matcher = DumpMatcher(hierarchy)
+        assertEquals(listOf("Sign in"), matcher.matches(owned(Nodes.text("Sign in"))).map { it.text })
+        assertEquals(2, matcher.matches(owned(Nodes.text("Sign in", ignoreCase = true))).size)
+    }
+
+    @Test
     fun `an editable selector matches editable text whatever its class`() {
         val field = node(className = "android.view.View", resourceId = "$AUT:id/email", editable = true)
         val hierarchy = HierarchyParser.parse(wrap(node(className = "android.widget.FrameLayout", children = field + node(text = "Email"))))

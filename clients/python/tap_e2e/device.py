@@ -1005,14 +1005,15 @@ class Device:
         text: str | None = None,
         mode: MatchMode = MatchMode.EXACT,
         *,
+        ignore_case: bool = False,
         package_name: str | None = None,
         timeout: float | None = None,
     ) -> Toast:
         """Wait for a toast and return it: one shown in the last 3.5 s (the longest a toast stays
         up) or arriving within ``timeout`` (default ``timeouts.wait``).
 
-        ``text`` matches with ``mode`` (any text when ``None``); a toast from any package counts
-        unless ``package_name`` names one (``App.await_toast`` passes its own). Not consuming: the
+        ``text`` matches with ``mode``, in any case with ``ignore_case`` (any text when ``None``); a
+        toast from any package counts unless ``package_name`` names one (``App.await_toast`` passes its own). Not consuming: the
         same toast can satisfy two calls in a row. Raises ``WaitTimeoutError`` (reason ``NO_TOAST``)
         when none matches.
         """
@@ -1021,6 +1022,7 @@ class Device:
         if text is not None:
             request.text = text
             request.mode = _proto.match_mode(mode)
+            request.ignore_case = ignore_case
         if package_name is not None:
             request.package_name = package_name
         result = self._execute(timeout, await_toast=request)
@@ -1038,21 +1040,22 @@ class Device:
         text: str | None = None,
         mode: MatchMode = MatchMode.EXACT,
         *,
+        ignore_case: bool = False,
         package_name: str | None = None,
         timeout: float | None = None,
     ) -> Notification:
         """Wait until a matching notification is active (one already posted counts) and return
         the newest, within ``timeout`` (default ``timeouts.wait``).
 
-        ``title`` and ``text`` match with ``mode`` (any when ``None``); ``package_name`` narrows it
-        to one app's notifications (``App.await_notification`` passes its own). Notifications are
+        ``title`` and ``text`` match with ``mode``, in any case with ``ignore_case`` (any when
+        ``None``); ``package_name`` narrows it to one app's notifications (``App.await_notification`` passes its own). Notifications are
         read as data from a notification listener in the Tap driver app, not from the shade, so
         nothing opens on screen; the server gives the driver notification access for the session
         (taken back on ``detach()``). Group summaries are left out. Raises ``WaitTimeoutError``
         (reason ``NO_NOTIFICATION``) when none matches.
         """
         timeout = self.timeouts.wait if timeout is None else timeout
-        match = _notification_match(title, text, mode, package_name)
+        match = _notification_match(title, text, mode, package_name, ignore_case)
         result = self._execute(timeout, await_notification=pb.AwaitNotification(match=match))
         if result.HasField("error"):
             if result.error.code != pb.ERR_WAIT_TIMEOUT:
@@ -1075,6 +1078,7 @@ class Device:
         text: str | None = None,
         mode: MatchMode = MatchMode.EXACT,
         *,
+        ignore_case: bool = False,
         package_name: str | None = None,
         action: str | None = None,
         timeout: float | None = None,
@@ -1088,7 +1092,7 @@ class Device:
         (``ACTION_NOT_OFFERED``), before anything is sent. What the app does then is for the test
         to assert (an activity, say: ``foreground_activity()``).
         """
-        request = pb.OpenNotification(match=_notification_match(title, text, mode, package_name))
+        request = pb.OpenNotification(match=_notification_match(title, text, mode, package_name, ignore_case))
         if action is not None:
             request.action = action
         self._execute_or_raise(timeout, open_notification=request)
@@ -1099,6 +1103,7 @@ class Device:
         text: str | None = None,
         mode: MatchMode = MatchMode.EXACT,
         *,
+        ignore_case: bool = False,
         package_name: str | None = None,
         timeout: float | None = None,
     ) -> None:
@@ -1106,7 +1111,7 @@ class Device:
         swipe does. No match or several matches raise ``CommandError`` (``NOT_FOUND`` /
         ``AMBIGUOUS``), and an ongoing notification ``ACTION_REJECTED`` (``NOT_CLEARABLE``),
         before anything changes."""
-        match = _notification_match(title, text, mode, package_name)
+        match = _notification_match(title, text, mode, package_name, ignore_case)
         self._execute_or_raise(timeout, dismiss_notification=pb.DismissNotification(match=match))
 
     def type_text(
@@ -1994,7 +1999,7 @@ def _file_source(
 
 
 def _notification_match(
-    title: str | None, text: str | None, mode: MatchMode, package_name: str | None
+    title: str | None, text: str | None, mode: MatchMode, package_name: str | None, ignore_case: bool
 ) -> pb.NotificationMatch:
     match = pb.NotificationMatch()
     if title is not None:
@@ -2003,6 +2008,7 @@ def _notification_match(
         match.text = text
     if title is not None or text is not None:
         match.mode = _proto.match_mode(mode)
+        match.ignore_case = ignore_case
     if package_name is not None:
         match.package_name = package_name
     return match

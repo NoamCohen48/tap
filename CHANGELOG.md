@@ -50,6 +50,9 @@ name the components affected. Earlier releases used independent version lines. T
   (`performance.json`), and the numbers of the selected action.
 - **Tap Studio** can measure an app while it replays a recording (the **Measure** box, or
   `tap-studio replay --measure PACKAGE`): frames, late frames, CPU and memory per step.
+- **SDKs, Studio and Tap Agent** match text, content descriptions, hints, toasts and
+  notifications in any case on request: `ignore_case=True` (Kotlin `ignoreCase = true`,
+  tap-agent `text:ignore_case=Sign in`). Matching stays case-sensitive by default.
 
 ## 0.3.0 — 2026-11-22
 

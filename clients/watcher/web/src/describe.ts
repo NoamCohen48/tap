@@ -67,7 +67,7 @@ export function node(value: Node | undefined): string {
   switch (kind?.case) {
     case "match": {
       const name = PROPERTY[kind.value.property] ?? "text";
-      return `${name}${MODE[kind.value.mode] ?? ""}(${quote(kind.value.value)})`;
+      return `${name}${MODE[kind.value.mode] ?? ""}(${quote(kind.value.value)}${kind.value.ignoreCase ? ", any case" : ""})`;
     }
     case "resource":
       return `res(${quote(kind.value.name)})`;

@@ -1155,7 +1155,8 @@ class Device internal constructor(
 
     /**
      * Waits for a toast and returns it: one shown in the last 3.5 s (the longest a toast stays up)
-     * or arriving within [timeout]. [text] matches with [mode] (any text when null); a toast from
+     * or arriving within [timeout]. [text] matches with [mode], in any case with [ignoreCase] (any text
+     * when null); a toast from
      * any package counts unless [packageName] names one ([App.awaitToast] passes its own). Not
      * consuming: the same toast can satisfy two calls in a row. Throws [WaitTimeoutException]
      * (`NO_TOAST`) when none matches.
@@ -1165,6 +1166,7 @@ class Device internal constructor(
         mode: MatchMode = MatchMode.EXACT,
         packageName: String? = null,
         timeout: Duration = timeouts.wait,
+        ignoreCase: Boolean = false,
     ): Toast {
         ensureTapBound("Device.awaitToast")
         return admitted("Device.awaitToast") {
@@ -1174,7 +1176,7 @@ class Device internal constructor(
                         AwaitToast
                             .newBuilder()
                             .apply {
-                                text?.let { setText(it).setMode(mode.toProto()) }
+                                text?.let { setText(it).setMode(mode.toProto()).setIgnoreCase(ignoreCase) }
                                 packageName?.let(::setPackageName)
                             }.build()
                 }
@@ -1190,7 +1192,7 @@ class Device internal constructor(
 
     /**
      * Waits until a matching notification is active (one already posted counts) and returns the
-     * newest. [title] and [text] match with [mode] (any when null); [packageName] narrows it to
+     * newest. [title] and [text] match with [mode], in any case with [ignoreCase] (any when null); [packageName] narrows it to
      * one app's notifications ([App.awaitNotification] passes its own). Notifications are read as
      * data from a notification listener in the Tap driver app, not from the shade, so nothing is
      * opened on screen; the server gives the driver notification access for the session (taken
@@ -1203,12 +1205,13 @@ class Device internal constructor(
         mode: MatchMode = MatchMode.EXACT,
         packageName: String? = null,
         timeout: Duration = timeouts.wait,
+        ignoreCase: Boolean = false,
     ): Notification {
         ensureTapBound("Device.awaitNotification")
         return admitted("Device.awaitNotification") {
             val result =
                 rpcExecute(timeout) {
-                    awaitNotification = AwaitNotification.newBuilder().setMatch(notificationMatch(title, text, mode, packageName)).build()
+                    awaitNotification = AwaitNotification.newBuilder().setMatch(notificationMatch(title, text, mode, packageName, ignoreCase)).build()
                 }
             if (result.hasError()) {
                 if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) throw CommandException(result, "await_notification", serial, null)
@@ -1242,13 +1245,14 @@ class Device internal constructor(
         packageName: String? = null,
         action: String? = null,
         timeout: Duration? = null,
+        ignoreCase: Boolean = false,
     ) {
         executeOrThrow(timeout) {
             openNotification =
                 OpenNotification
                     .newBuilder()
                     .setMatch(
-                        notificationMatch(title, text, mode, packageName),
+                        notificationMatch(title, text, mode, packageName, ignoreCase),
                     ).apply { action?.let(::setAction) }
                     .build()
         }
@@ -1265,10 +1269,11 @@ class Device internal constructor(
         mode: MatchMode = MatchMode.EXACT,
         packageName: String? = null,
         timeout: Duration? = null,
+        ignoreCase: Boolean = false,
     ) {
         executeOrThrow(timeout) {
             dismissNotification =
-                DismissNotification.newBuilder().setMatch(notificationMatch(title, text, mode, packageName)).build()
+                DismissNotification.newBuilder().setMatch(notificationMatch(title, text, mode, packageName, ignoreCase)).build()
         }
     }
 
@@ -1277,13 +1282,14 @@ class Device internal constructor(
         text: String?,
         mode: MatchMode,
         packageName: String?,
+        ignoreCase: Boolean,
     ): NotificationMatch =
         NotificationMatch
             .newBuilder()
             .apply {
                 title?.let(::setTitle)
                 text?.let(::setText)
-                if (title != null || text != null) setMode(mode.toProto())
+                if (title != null || text != null) setMode(mode.toProto()).setIgnoreCase(ignoreCase)
                 packageName?.let(::setPackageName)
             }.build()
 

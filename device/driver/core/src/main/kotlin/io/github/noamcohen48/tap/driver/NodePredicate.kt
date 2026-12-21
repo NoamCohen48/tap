@@ -2,17 +2,15 @@ package io.github.noamcohen48.tap.driver
 
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.uiautomator.UiObject2
-import com.google.re2j.Pattern
 import io.github.noamcohen48.tap.api.v1.Flag
 import io.github.noamcohen48.tap.api.v1.Match
-import io.github.noamcohen48.tap.api.v1.MatchMode
 import io.github.noamcohen48.tap.api.v1.Node
 import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.Relation
 import io.github.noamcohen48.tap.api.v1.ResourceId
 import io.github.noamcohen48.tap.api.v1.TextProperty
-import io.github.noamcohen48.tap.protocol.CommandValidation
 import io.github.noamcohen48.tap.protocol.MAX_SELECTOR_DEPTH
+import io.github.noamcohen48.tap.protocol.TextMatcher
 import io.github.noamcohen48.tap.protocol.matchesId
 
 /**
@@ -37,7 +35,7 @@ internal class NodePredicate(
             match: Match,
         ) : Compiled {
             private val property = match.property
-            private val matcher = TextMatcher(match.mode, match.value)
+            private val matcher = TextMatcher(match)
 
             override fun matches(
                 element: UiObject2,
@@ -191,29 +189,6 @@ internal class NodePredicate(
                 }
             }
             return matched
-        }
-    }
-}
-
-/**
- * One string comparison of the traversal plan. `MATCH_UNSPECIFIED` is exact; `MATCH_REGEX`
- * is RE2 and must match the whole value. An absent property never matches.
- */
-internal class TextMatcher(
-    private val mode: MatchMode,
-    private val value: String,
-) {
-    private val regex: Pattern? = if (mode == MatchMode.MATCH_REGEX) CommandValidation.compileRegex(value) else null
-
-    fun matches(actual: String?): Boolean {
-        val text = actual ?: return false
-        return when (mode) {
-            MatchMode.MATCH_EXACT, MatchMode.MATCH_UNSPECIFIED -> text == value
-            MatchMode.MATCH_CONTAINS -> text.contains(value)
-            MatchMode.MATCH_STARTS_WITH -> text.startsWith(value)
-            MatchMode.MATCH_ENDS_WITH -> text.endsWith(value)
-            MatchMode.MATCH_REGEX -> requireNotNull(regex).matcher(text).matches()
-            MatchMode.UNRECOGNIZED -> false
         }
     }
 }

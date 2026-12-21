@@ -585,12 +585,14 @@ def test_keyboard_clipboard_and_toast_methods_send_their_typed_commands(fake, de
     assert device.await_toast() == Toast("Saved", "com.test")
     device.app("com.test").await_toast("Sav", STARTS_WITH)
     device.await_toast(package_name="com.android.systemui")
+    device.app("com.test").await_toast("SAVED", ignore_case=True)
 
     toasts = [c.await_toast for c in commands if c.HasField("await_toast")]
     assert not toasts[0].HasField("text") and toasts[0].mode == pb.MATCH_UNSPECIFIED
     assert not toasts[0].HasField("package_name")
     assert (toasts[1].text, toasts[1].mode, toasts[1].package_name) == ("Sav", pb.MATCH_STARTS_WITH, "com.test")
     assert toasts[2].package_name == "com.android.systemui"
+    assert [t.ignore_case for t in toasts] == [False, False, False, True]
     [ime] = [c for c in commands if c.HasField("perform_ime_action")]
     assert ime.perform_ime_action.selector == res("search")._proto
     [clip] = [c for c in commands if c.HasField("set_clipboard")]
@@ -630,16 +632,18 @@ def test_notifications_are_matched_listed_opened_and_dismissed(fake, device):
     expected = Notification(
         "com.test", "New message", None, ("Reply",), True, datetime.datetime(2026, 9, 21, 14, 13, 20, tzinfo=datetime.timezone.utc)
     )
-    assert device.app("com.test").await_notification("New", mode=STARTS_WITH) == expected
+    assert device.app("com.test").await_notification("New", mode=STARTS_WITH, ignore_case=True) == expected
     assert device.notifications() == [expected]
     device.open_notification(title="New message", action="Reply")
     device.dismiss_notification(text="Sync", package_name="android")
 
     awaited = next(c for c in commands if c.HasField("await_notification")).await_notification.match
     assert (awaited.title, awaited.mode, awaited.package_name) == ("New", pb.MATCH_STARTS_WITH, "com.test")
+    assert awaited.ignore_case
     assert not awaited.HasField("text")
     opened = next(c for c in commands if c.HasField("open_notification")).open_notification
     assert opened.action == "Reply" and not opened.match.HasField("package_name") and opened.match.mode == pb.MATCH_EXACT
+    assert not opened.match.ignore_case
     dismissed = next(c for c in commands if c.HasField("dismiss_notification")).dismiss_notification.match
     assert (dismissed.text, dismissed.package_name) == ("Sync", "android")
 

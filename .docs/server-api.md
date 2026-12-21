@@ -466,6 +466,9 @@ wire types:
 - Enum values carry a prefix (`ERR_`, `DIR_`, …) plus a `*_UNSPECIFIED` zero value. Validation
   rejects that zero value (`INVALID_ARGUMENT`) where the field has no default, and any value this
   build does not know.
+- `Match.ignore_case` (4), `AwaitToast.ignore_case` (4) and `NotificationMatch.ignore_case` (5)
+  match a text, content description, hint, toast or notification string in any case, under any
+  mode. Never implied; `INVALID_REQUEST` on a class name or package, or without a string.
 - A selector has no scope: it matches every window, and `PROPERTY_PACKAGE_NAME` (a `Match`
   property) restricts it to one app's nodes, which is what the SDKs' `app("pkg").element(…)`
   adds. `ResourceId{name, package_name?}`: with a package exactly `pkg:id/name`, without it
@@ -528,7 +531,7 @@ wire types:
 - Device actions group 4 (protocol 5.0, additive): `AwaitNotification` (43),
   `ListNotifications` (44), `OpenNotification` (45, mutation, optional `action`) and
   `DismissNotification` (46, mutation), each with a `NotificationMatch{package_name?, title?,
-  text?, mode}`; results `CommandResult.notification` (16, `DeviceNotification`) and
+  text?, mode, ignore_case}`; results `CommandResult.notification` (16, `DeviceNotification`) and
   `notifications` (17, `NotificationList`). Before the session's first notification command the
   server gives the driver app's `TapNotificationListener` notification access (`cmd
   notification allow_listener`, read back from `dumpsys notification`'s allowed listeners; saved

@@ -159,8 +159,8 @@ function disjunction(...nodes: Node[]): Node {
 
 const bare = (n: Node): Sel => ({ node: n, pick: { case: undefined } });
 
-function match(property: TextProperty, value: string, mode = MatchMode.MATCH_EXACT): Node {
-  return create(NodeSchema, { kind: { case: "match", value: { property, value, mode } } });
+function match(property: TextProperty, value: string, mode = MatchMode.MATCH_EXACT, ignoreCase = false): Node {
+  return create(NodeSchema, { kind: { case: "match", value: { property, value, mode, ignoreCase } } });
 }
 
 function flag(property: NodeFlag, value: boolean): Node {
@@ -306,13 +306,12 @@ class Parser {
   private factory(name: string, args: Value[], at: number): Sel {
     const property = MATCH_FACTORIES.get(name);
     if (property !== undefined) {
-      const [value, mode] = this.take(name, args, at, ["string"], ["mode"]);
-      return bare(match(property, value as string, (mode as MatchMode | undefined) ?? MatchMode.MATCH_EXACT));
+      return bare(this.matching(property, name, args, at));
     }
     const shorthand = TEXT_SHORTHANDS.get(name);
     if (shorthand !== undefined) {
-      const [value] = this.take(name, args, at, ["string"]);
-      return bare(match(TextProperty.PROPERTY_TEXT, value as string, shorthand));
+      const [value, ignoreCase] = this.take(name, args, at, ["string"], ["boolean"]);
+      return bare(match(TextProperty.PROPERTY_TEXT, value as string, shorthand, ignoreCase as boolean | undefined));
     }
     switch (name) {
       case "res": {
@@ -345,6 +344,17 @@ class Parser {
     throw new ParseError(`unknown selector ${name}(…)`, at);
   }
 
+  /** `(value, mode, ignoreCase)`, where `ignoreCase = true` may follow the value directly. */
+  private matching(property: TextProperty, name: string, args: Value[], at: number): Node {
+    const folds = property !== TextProperty.PROPERTY_CLASS_NAME && property !== TextProperty.PROPERTY_PACKAGE_NAME;
+    if (folds && args.length === 2 && args[1]!.kind === "boolean") {
+      const [value, ignoreCase] = this.take(name, args, at, ["string"], ["boolean"]);
+      return match(property, value as string, MatchMode.MATCH_EXACT, ignoreCase as boolean);
+    }
+    const [value, mode, ignoreCase] = this.take(name, args, at, ["string"], folds ? ["mode", "boolean"] : ["mode"]);
+    return match(property, value as string, mode as MatchMode | undefined, ignoreCase as boolean | undefined);
+  }
+
   private method(sel: Sel, name: string, args: Value[], at: number): Sel {
     const also = (n: Node): Sel => ({ ...sel, node: conjunction(sel.node, n) });
     const refinement = /^and([A-Z]\w*)$/.exec(name);
@@ -352,8 +362,7 @@ class Parser {
       const factory = refinement[1]![0]!.toLowerCase() + refinement[1]!.slice(1);
       const property = MATCH_FACTORIES.get(factory);
       if (property === undefined) throw new ParseError(`unknown refinement .${name}(…)`, at);
-      const [value, mode] = this.take(name, args, at, ["string"], ["mode"]);
-      return also(match(property, value as string, (mode as MatchMode | undefined) ?? MatchMode.MATCH_EXACT));
+      return also(this.matching(property, name, args, at));
     }
     switch (name) {
       case "andRes": {

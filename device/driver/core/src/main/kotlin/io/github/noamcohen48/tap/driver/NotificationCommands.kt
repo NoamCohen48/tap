@@ -18,6 +18,7 @@ import io.github.noamcohen48.tap.api.v1.OpenNotification
 import io.github.noamcohen48.tap.driver.engine.CommandContext
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.ErrorDetail
+import io.github.noamcohen48.tap.protocol.TextMatcher
 
 /**
  * Notifications as data (`await_notification`, `list_notifications`, `open_notification`,
@@ -188,8 +189,8 @@ internal class NotificationCommands(
         match: NotificationMatch,
     ) {
         private val packageName = if (match.hasPackageName()) match.packageName else null
-        private val title = if (match.hasTitle()) TextMatcher(match.mode, match.title) else null
-        private val text = if (match.hasText()) TextMatcher(match.mode, match.text) else null
+        private val title = if (match.hasTitle()) TextMatcher(match.mode, match.title, match.ignoreCase) else null
+        private val text = if (match.hasText()) TextMatcher(match.mode, match.text, match.ignoreCase) else null
 
         fun matches(notification: DeviceNotification): Boolean =
             (packageName == null || packageName == notification.packageName) &&

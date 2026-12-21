@@ -64,6 +64,10 @@ message Match {
   TextProperty property = 1;
   string value = 2;
   MatchMode mode = 3;
+  // Compare ignoring case, under any mode: `Sign in` also matches `SIGN IN`, which is how a view
+  // with textAllCaps reports its text. Text, content description and hint only (class and package
+  // names are identifiers). Whitespace is never normalised.
+  bool ignore_case = 4;
 }
 
 // A boolean property that must equal `value`.

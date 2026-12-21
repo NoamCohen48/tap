@@ -541,14 +541,16 @@ class GetClipboard(_message.Message):
     def __init__(self) -> None: ...
 
 class AwaitToast(_message.Message):
-    __slots__ = ("text", "mode", "package_name")
+    __slots__ = ("text", "mode", "package_name", "ignore_case")
     TEXT_FIELD_NUMBER: _ClassVar[int]
     MODE_FIELD_NUMBER: _ClassVar[int]
     PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    IGNORE_CASE_FIELD_NUMBER: _ClassVar[int]
     text: str
     mode: _selector_pb2.MatchMode
     package_name: str
-    def __init__(self, text: _Optional[str] = ..., mode: _Optional[_Union[_selector_pb2.MatchMode, str]] = ..., package_name: _Optional[str] = ...) -> None: ...
+    ignore_case: bool
+    def __init__(self, text: _Optional[str] = ..., mode: _Optional[_Union[_selector_pb2.MatchMode, str]] = ..., package_name: _Optional[str] = ..., ignore_case: _Optional[bool] = ...) -> None: ...
 
 class ReadToastHistory(_message.Message):
     __slots__ = ("after_sequence", "stream_id")
@@ -589,16 +591,18 @@ class SetLocation(_message.Message):
     def __init__(self, latitude: _Optional[float] = ..., longitude: _Optional[float] = ..., accuracy_m: _Optional[float] = ..., altitude_m: _Optional[float] = ...) -> None: ...
 
 class NotificationMatch(_message.Message):
-    __slots__ = ("package_name", "title", "text", "mode")
+    __slots__ = ("package_name", "title", "text", "mode", "ignore_case")
     PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
     TITLE_FIELD_NUMBER: _ClassVar[int]
     TEXT_FIELD_NUMBER: _ClassVar[int]
     MODE_FIELD_NUMBER: _ClassVar[int]
+    IGNORE_CASE_FIELD_NUMBER: _ClassVar[int]
     package_name: str
     title: str
     text: str
     mode: _selector_pb2.MatchMode
-    def __init__(self, package_name: _Optional[str] = ..., title: _Optional[str] = ..., text: _Optional[str] = ..., mode: _Optional[_Union[_selector_pb2.MatchMode, str]] = ...) -> None: ...
+    ignore_case: bool
+    def __init__(self, package_name: _Optional[str] = ..., title: _Optional[str] = ..., text: _Optional[str] = ..., mode: _Optional[_Union[_selector_pb2.MatchMode, str]] = ..., ignore_case: _Optional[bool] = ...) -> None: ...
 
 class AwaitNotification(_message.Message):
     __slots__ = ("match",)

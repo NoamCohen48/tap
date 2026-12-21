@@ -58,6 +58,7 @@ internal fun redactAwaitToast(value: io.github.noamcohen48.tap.api.v1.AwaitToast
         if (value.hasText()) setText(redactedString(value.getText(), redact))
         setModeValue(value.getModeValue())
         if (value.hasPackageName()) setPackageName(redactedString(value.getPackageName(), redact))
+        setIgnoreCase(value.getIgnoreCase())
     }.build()
 
 internal fun redactBounds(value: io.github.noamcohen48.tap.api.v1.Bounds, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Bounds =
@@ -317,6 +318,7 @@ internal fun redactMatch(value: io.github.noamcohen48.tap.api.v1.Match, redact: 
         setPropertyValue(value.getPropertyValue())
         setValue(redactedString(value.getValue(), redact))
         setModeValue(value.getModeValue())
+        setIgnoreCase(value.getIgnoreCase())
     }.build()
 
 internal fun redactMultiTap(value: io.github.noamcohen48.tap.api.v1.MultiTap, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.MultiTap =
@@ -349,6 +351,7 @@ internal fun redactNotificationMatch(value: io.github.noamcohen48.tap.api.v1.Not
         if (value.hasTitle()) setTitle(redactedString(value.getTitle(), redact))
         if (value.hasText()) setText(redactedString(value.getText(), redact))
         setModeValue(value.getModeValue())
+        setIgnoreCase(value.getIgnoreCase())
     }.build()
 
 internal fun redactOpenNotification(value: io.github.noamcohen48.tap.api.v1.OpenNotification, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.OpenNotification =

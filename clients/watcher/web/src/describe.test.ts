@@ -27,6 +27,11 @@ suite("describe", () => {
     expect(failed(event)).toBe(true);
   });
 
+  it("says when a text match ignores case", () => {
+    const selector = { node: { kind: { case: "match", value: { property: TextProperty.PROPERTY_TEXT, value: "Sign in", ignoreCase: true } } } };
+    expect(summary(describe(command({ case: "tap", value: { selector } })))).toBe('Tap text("Sign in", any case)');
+  });
+
   it("names the condition a state wait waits for", () => {
     const enabled = { kind: { case: "flag" as const, value: { property: NodeFlag.FLAG_ENABLED, value: true } } };
     const event = command({ case: "waitState", value: { selector: resource("pay"), condition: enabled } });

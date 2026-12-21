@@ -55,6 +55,25 @@ class SelectorCompilerTest {
     }
 
     @Test
+    fun ignoringCaseStaysNativeForEveryLiteralMode() {
+        listOf(MatchMode.MATCH_EXACT, MatchMode.MATCH_CONTAINS, MatchMode.MATCH_STARTS_WITH, MatchMode.MATCH_ENDS_WITH).forEach { mode ->
+            val nodes =
+                listOf(
+                    Nodes.text("Sign in", mode, ignoreCase = true),
+                    Nodes.contentDescription("Sign in", mode, ignoreCase = true),
+                    Nodes.hint("Sign in", mode, ignoreCase = true),
+                )
+            nodes.forEach { assertTrue("$mode", compiler.compile(it.toSelector()) is CompiledSelector.Native) }
+            // After another predicate too: the chained overloads.
+            val chained = compiler.compile((Nodes.flag(NodeFlag.FLAG_ENABLED) and nodes[0] and nodes[1]).toSelector())
+            val by = (chained as CompiledSelector.Native).by.toString()
+            assertTrue(by, by.contains("TEXT='") && by.contains("DESC='") && by.contains("\\QSign in\\E"))
+        }
+        val regex = compiler.compile(Nodes.text("sign.*", MatchMode.MATCH_REGEX, ignoreCase = true).toSelector())
+        assertTrue(regex is CompiledSelector.Traversal)
+    }
+
+    @Test
     fun regexAndAnyOfNeedTheTraversalPlan() {
         assertTrue(compiler.compile(Nodes.text("a.*", MatchMode.MATCH_REGEX).toSelector()) is CompiledSelector.Traversal)
         assertTrue(compiler.compile((Nodes.text("a") or Nodes.text("b")).toSelector()) is CompiledSelector.Traversal)

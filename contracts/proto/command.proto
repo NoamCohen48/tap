@@ -348,6 +348,7 @@ message AwaitToast {
   optional string text = 1;
   MatchMode mode = 2;
   optional string package_name = 3;
+  bool ignore_case = 4; // compare `text` ignoring case; needs `text`
 }
 
 // Reads the driver's bounded toast history, oldest first, without waiting or consuming it.
@@ -397,6 +398,7 @@ message NotificationMatch {
   optional string title = 2;
   optional string text = 3;
   MatchMode mode = 4;
+  bool ignore_case = 5; // compare `title` and `text` ignoring case; needs one of them
 }
 // Waits until a matching notification is active (one already posted counts) and returns the
 // newest; WAIT_TIMEOUT (NO_NOTIFICATION) otherwise. No input.

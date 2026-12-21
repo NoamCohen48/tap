@@ -96,8 +96,9 @@ class _Writer:
             symbol, builder = _MATCHERS[node.match.property]
             mode = _MODE_OF[node.match.mode]
             constant = _MODES[mode]
-            code = f"{symbol}({node.match.value!r}" + (f", {constant})" if constant else ")")
-            built = builder(node.match.value, mode)
+            folds = {"ignore_case": True} if node.match.ignore_case else {}
+            code = f"{symbol}({node.match.value!r}{f', {constant}' if constant else ''}{', ignore_case=True' if folds else ''})"
+            built = builder(node.match.value, mode, **folds)
             if constant:
                 self.tap.add(constant)
         if built is None:
@@ -133,9 +134,13 @@ def _optional(message, field: str) -> str:
     return repr(getattr(message, field)) if message.HasField(field) else "None"
 
 
+def _ignore_case(match: tap.NotificationMatch | tap.AwaitToast) -> str:
+    return ", ignore_case=True" if match.ignore_case else ""
+
+
 def _match(writer: _Writer, match: tap.NotificationMatch) -> str:
     mode = MatchMode.EXACT if match.mode == tap.MATCH_UNSPECIFIED else MatchMode[tap.MatchMode.Name(match.mode).removeprefix("MATCH_")]
-    return f"title={_optional(match, 'title')}, text={_optional(match, 'text')}, mode={writer.enum(MatchMode, mode.name)}, package_name={_optional(match, 'package_name')}"
+    return f"title={_optional(match, 'title')}, text={_optional(match, 'text')}, mode={writer.enum(MatchMode, mode.name)}, package_name={_optional(match, 'package_name')}{_ignore_case(match)}"
 
 
 def _extra(extra: tap.IntentExtra, writer: _Writer) -> str:
@@ -371,7 +376,7 @@ def _device_wait(writer: _Writer, step: studio.DeviceWaitStep) -> list[str]:
     if op == "await_toast":
         toast = command.await_toast
         mode = MatchMode.EXACT if toast.mode == tap.MATCH_UNSPECIFIED else MatchMode[tap.MatchMode.Name(toast.mode).removeprefix("MATCH_")]
-        return [f"device.await_toast({_optional(toast, 'text')}, {writer.enum(MatchMode, mode.name)}, package_name={_optional(toast, 'package_name')}, timeout={timeout})"]
+        return [f"device.await_toast({_optional(toast, 'text')}, {writer.enum(MatchMode, mode.name)}, package_name={_optional(toast, 'package_name')}{_ignore_case(toast)}, timeout={timeout})"]
     if op == "await_notification":
         return [f"device.await_notification({_match(writer, command.await_notification.match)}, timeout={timeout})"]
     if op == "wait_permission_prompt":

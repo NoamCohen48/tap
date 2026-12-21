@@ -55,6 +55,7 @@ private fun TextWriter.match(match: Match) {
     enum("property", match.propertyValue, match.property.takeUnless { it.isUnrecognized() }?.name)
     string("value", match.value)
     enum("mode", match.modeValue, match.mode.takeUnless { it.isUnrecognized() }?.name)
+    bool("ignore_case", match.ignoreCase)
 }
 
 private fun TextWriter.resource(resource: ResourceId) {
@@ -153,7 +154,8 @@ internal fun describe(node: Node): String =
                         else -> "match"
                     }
                 val mode = if (exact) "" else ", MatchMode.${match.mode.name.removePrefix("MATCH_")}"
-                "$name(${quoted(match.value)}$mode)"
+                val ignoreCase = if (match.ignoreCase) ", ignoreCase = true" else ""
+                "$name(${quoted(match.value)}$mode$ignoreCase)"
             }
         }
 

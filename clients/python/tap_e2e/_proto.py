@@ -222,7 +222,8 @@ def describe_node(node: pb.Node) -> str:
             return f"app({_quoted(match.value)})"
         name = _PROPERTY_BUILDERS.get(match.property, "match")
         mode = "" if match.mode in (pb.MATCH_EXACT, pb.MATCH_UNSPECIFIED) else ", " + pb.MatchMode.Name(match.mode).removeprefix("MATCH_")
-        return f"{name}({_quoted(match.value)}{mode})"
+        ignore_case = ", ignore_case=True" if match.ignore_case else ""
+        return f"{name}({_quoted(match.value)}{mode}{ignore_case})"
     if kind == "flag":
         name = pb.NodeFlag.Name(node.flag.property).removeprefix("FLAG_").lower()
         return f"{name}()" if node.flag.value else f"{name}(False)"

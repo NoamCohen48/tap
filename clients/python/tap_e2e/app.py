@@ -237,11 +237,16 @@ class App:
         self.device._await_app_visible(self.package_name, timeout)
 
     def await_toast(
-        self, text: str | None = None, mode: MatchMode = MatchMode.EXACT, *, timeout: float | None = None
+        self,
+        text: str | None = None,
+        mode: MatchMode = MatchMode.EXACT,
+        *,
+        ignore_case: bool = False,
+        timeout: float | None = None,
     ) -> Toast:
         """``Device.await_toast`` for this package's toasts only: on Android 11+ a text toast is
         drawn by SystemUI but still reported under the app that posted it."""
-        return self.device.await_toast(text, mode, package_name=self.package_name, timeout=timeout)
+        return self.device.await_toast(text, mode, ignore_case=ignore_case, package_name=self.package_name, timeout=timeout)
 
     def await_notification(
         self,
@@ -249,10 +254,11 @@ class App:
         text: str | None = None,
         mode: MatchMode = MatchMode.EXACT,
         *,
+        ignore_case: bool = False,
         timeout: float | None = None,
     ) -> Notification:
         """``Device.await_notification`` for this package's notifications only."""
-        return self.device.await_notification(title, text, mode, package_name=self.package_name, timeout=timeout)
+        return self.device.await_notification(title, text, mode, ignore_case=ignore_case, package_name=self.package_name, timeout=timeout)
 
     def await_screen_stable(
         self,

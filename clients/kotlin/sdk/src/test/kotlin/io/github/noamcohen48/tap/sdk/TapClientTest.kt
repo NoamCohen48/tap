@@ -2060,9 +2060,11 @@ class TapClientTest {
                         assertEquals(Toast("Saved", "com.test"), device.awaitToast())
                         device.app("com.test").awaitToast("Sav", MatchMode.STARTS_WITH)
                         device.awaitToast(packageName = "com.android.systemui")
+                        device.app("com.test").awaitToast("SAVED", ignoreCase = true)
                         val commands = fakeDevices.executeRequests.map { it.command }
                         val toasts = commands.filter { it.hasAwaitToast() }.map { it.awaitToast }
-                        assertEquals(3, toasts.size)
+                        assertEquals(4, toasts.size)
+                        assertEquals(listOf(false, false, false, true), toasts.map { it.ignoreCase })
                         assertFalse(toasts[0].hasText())
                         assertEquals(io.github.noamcohen48.tap.api.v1.MatchMode.MATCH_UNSPECIFIED, toasts[0].mode)
                         assertFalse(toasts[0].hasPackageName())
@@ -2208,7 +2210,7 @@ class TapClientTest {
                                 true,
                                 java.time.Instant.ofEpochMilli(1_790_000_000_000),
                             )
-                        assertEquals(expected, device.app("com.test").awaitNotification("New", mode = MatchMode.STARTS_WITH))
+                        assertEquals(expected, device.app("com.test").awaitNotification("New", mode = MatchMode.STARTS_WITH, ignoreCase = true))
                         assertEquals(listOf(expected), device.notifications())
                         device.openNotification(title = "New message", action = "Reply")
                         device.dismissNotification(text = "Sync", packageName = "android")
@@ -2217,10 +2219,12 @@ class TapClientTest {
                         assertEquals("New", awaited.title)
                         assertEquals(io.github.noamcohen48.tap.api.v1.MatchMode.MATCH_STARTS_WITH, awaited.mode)
                         assertEquals("com.test", awaited.packageName)
+                        assertTrue(awaited.ignoreCase)
                         assertFalse(awaited.hasText())
                         val opened = commands.single { it.hasOpenNotification() }.openNotification
                         assertEquals("Reply", opened.action)
                         assertFalse(opened.match.hasPackageName())
+                        assertFalse(opened.match.ignoreCase)
                         val dismissed = commands.single { it.hasDismissNotification() }.dismissNotification.match
                         assertEquals("Sync", dismissed.text)
                         assertEquals("android", dismissed.packageName)

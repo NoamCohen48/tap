@@ -78,6 +78,19 @@ describe("parseSelector", () => {
     expect(describeSelector(parsed('text("A") or text("B") or desc("C")'))).toBe('anyOf(text("A"), text("B"), desc("C"))');
   });
 
+  it("keeps ignoreCase in every form it is written in", () => {
+    for (const written of [
+      'text("Sign in", ignoreCase = true)',
+      'text("Sign in", MatchMode.ENDS_WITH, ignoreCase = true)',
+      'textContains("Sign in", ignoreCase = true)',
+      'res("row").andDesc("Sign in", ignoreCase = true)',
+    ]) {
+      expect(describeSelector(parsed(written))).toBe(written);
+    }
+    expect(describeSelector(parsed('text("Sign in", ignoreCase = false)'))).toBe('text("Sign in")');
+    expect(error('className("Button", ignoreCase = true)')).toBe("className: argument 2 must be a mode, not a boolean");
+  });
+
   it("says what is wrong and where", () => {
     expect(parseSelector('res("a").frobnicate()')).toEqual({ error: "unknown call .frobnicate(…)", at: 9 });
     expect(error('res("a"')).toBe("“,” or “)” was expected, not the end");

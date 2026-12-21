@@ -1,13 +1,13 @@
 package io.github.noamcohen48.tap.daemon.snapshot
 
 import io.github.noamcohen48.tap.api.v1.Match
-import io.github.noamcohen48.tap.api.v1.MatchMode
 import io.github.noamcohen48.tap.api.v1.Node
 import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.Relation
 import io.github.noamcohen48.tap.api.v1.Selector
 import io.github.noamcohen48.tap.api.v1.TextProperty
 import io.github.noamcohen48.tap.protocol.CommandValidation
+import io.github.noamcohen48.tap.protocol.TextMatcher
 import io.github.noamcohen48.tap.protocol.matchesId
 import java.util.IdentityHashMap
 
@@ -35,6 +35,7 @@ internal class DumpMatcher(
 ) {
     private val nodes = hierarchy.nodes
     private val memo = IdentityHashMap<Node, HashMap<Int, Boolean>>()
+    private val matchers = IdentityHashMap<Match, TextMatcher>()
 
     /** Every node [selector] matches, in the driver's [NATIVE_ORDER], ignoring its pick. */
     fun matches(selector: Selector): List<DumpNode> {
@@ -115,6 +116,22 @@ internal class DumpMatcher(
             .takeWhile { it < node.subtreeEnd }
             .map { nodes[it] }
 
+    private fun matchText(
+        match: Match,
+        node: DumpNode,
+    ): Boolean {
+        val actual =
+            when (match.property) {
+                TextProperty.PROPERTY_TEXT -> node.text
+                TextProperty.PROPERTY_CONTENT_DESCRIPTION -> node.contentDescription
+                TextProperty.PROPERTY_HINT -> node.hint
+                TextProperty.PROPERTY_CLASS_NAME -> node.className
+                TextProperty.PROPERTY_PACKAGE_NAME -> node.packageName
+                TextProperty.PROPERTY_UNSPECIFIED, TextProperty.UNRECOGNIZED, null -> null
+            }
+        return matchers.getOrPut(match) { TextMatcher(match) }.matches(actual)
+    }
+
     companion object {
         /**
          * The order `UiDevice.findObjects` returns native-plan matches in, which an `At` pick
@@ -123,30 +140,6 @@ internal class DumpMatcher(
          * and the descendant comes first.
          */
         val NATIVE_ORDER: Comparator<DumpNode> = compareBy<DumpNode> { it.subtreeEnd }.thenByDescending { it.index }
-
-        private fun matchText(
-            match: Match,
-            node: DumpNode,
-        ): Boolean {
-            val actual =
-                when (match.property) {
-                    TextProperty.PROPERTY_TEXT -> node.text
-                    TextProperty.PROPERTY_CONTENT_DESCRIPTION -> node.contentDescription
-                    TextProperty.PROPERTY_HINT -> node.hint
-                    TextProperty.PROPERTY_CLASS_NAME -> node.className
-                    TextProperty.PROPERTY_PACKAGE_NAME -> node.packageName
-                    TextProperty.PROPERTY_UNSPECIFIED, TextProperty.UNRECOGNIZED, null -> null
-                } ?: return false
-            val value = match.value
-            return when (match.mode) {
-                MatchMode.MATCH_EXACT, MatchMode.MATCH_UNSPECIFIED -> actual == value
-                MatchMode.MATCH_CONTAINS -> actual.contains(value)
-                MatchMode.MATCH_STARTS_WITH -> actual.startsWith(value)
-                MatchMode.MATCH_ENDS_WITH -> actual.endsWith(value)
-                MatchMode.MATCH_REGEX -> CommandValidation.compileRegex(value).matcher(actual).matches()
-                MatchMode.UNRECOGNIZED, null -> false
-            }
-        }
 
         private fun flag(
             property: NodeFlag,
