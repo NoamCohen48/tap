@@ -512,7 +512,7 @@ def create_server(
         action: Literal["start", "stop"],
         video: bool = True,
         audio_source: Annotated[Literal["output", "playback", "mic"] | None, Field(description="Start: output mutes speakers; mic captures the microphone.")] = None,
-        duration_seconds: Annotated[StrictInt | None, Field(ge=1, le=2**31 - 1, description="Start: stop after this many seconds, at most 60 for audio only.")] = None,
+        duration_seconds: Annotated[StrictInt | None, Field(ge=1, le=2**31 - 1, description="Start: stop after this many seconds (default: until stop).")] = None,
         path: Annotated[str, Field(description="Stop: additional new local output; a private canonical copy is retained.")] = "",
         session: Session = "",
         device: Device = "",

@@ -272,7 +272,7 @@ def test_recording_failures_never_replay_and_custom_copy_keeps_canonical(agent, 
     ("wait", {"target": "id=input", "state": "count", "value": "9" * 5000}),
     ("wait", {"target": "id=input", "state": "count", "value": 10**5000}),
     ("recording", {"action": "start", "video": False}),
-    ("recording", {"action": "start", "video": False, "audio_source": "mic", "max_seconds": 61}),
+    ("recording", {"action": "start", "video": False, "audio_source": "mic", "max_seconds": 0}),
     ("recording", {"action": "stop", "audio_source": "mic"}),
     ("app", {"action": "installed", "package": "com.example", "timeout": 2}),
 ])

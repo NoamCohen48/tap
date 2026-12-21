@@ -90,6 +90,26 @@ class ScrcpyRecorderTest {
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
     }
 
+    @Test fun `audio only runs until stopped and streams past the unary limit, which names the streaming download`() = runBlocking {
+        var args = emptyList<String>()
+        val recorder = ScrcpyRecorder("emulator-5554", directory, launch = { cmd, _ ->
+            args = cmd
+            RandomAccessFile(cmd.last().removePrefix("--record="), "rw").use { it.setLength(17L * 1024 * 1024) }
+            Child()
+        })
+        recorder.start(video = false, audioSource = "mic", maxSeconds = 0)
+        assertTrue(args.none { it.startsWith("--time-limit") }, args.toString())
+        recorder.finish { file, format ->
+            assertEquals("opus", format)
+            assertEquals(17L * 1024 * 1024, Files.size(file))
+        }
+        recorder.start(video = false, audioSource = "mic", maxSeconds = 3_600)
+        assertTrue("--time-limit=3600" in args, args.toString())
+        val tooBig = assertFailsWith<RecordingException> { recorder.stop() }
+        assertTrue("StopRecordingStream" in tooBig.message.orEmpty(), tooBig.message)
+        assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
+    }
+
     @Test fun `detach closes and discards a running capture`() = runBlocking {
         val child = Child()
         val recorder = ScrcpyRecorder("test-serial", directory, launch = { cmd, _ ->
@@ -107,7 +127,7 @@ class ScrcpyRecorderTest {
         var launches = 0
         val recorder = ScrcpyRecorder("test-serial", directory, launch = { _, _ -> launches++; Child() })
         assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "call", maxSeconds = 10) }
-        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "output", maxSeconds = 61) }
+        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "output", maxSeconds = -1) }
         assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = null, maxSeconds = 10) }
         assertEquals(0, launches)
     }

@@ -624,8 +624,9 @@ one MP4 (audio included), and `start` returns once the first frame is recorded a
 Silent video runs until stopped by default. Add `--max-size 512` for a smaller video
 (1024 px on the long edge by default, or `0` for native resolution). Add `--audio-source output` (API 30+, **mutes
 speakers**), `playback` (API 33+, retains sound but apps can opt out) or `mic` (**captures the
-microphone**). `--no-video --audio-source mic` records audio only, up to 60 seconds. The scrcpy
-executable also caps audio-only files at 3 MiB.
+microphone**; while `mic` injects with `--preset mic` it records the injected audio).
+`--no-video --audio-source mic` records audio only, also until stopped. A recording and `mic` run
+at the same time.
 `--for` sets an optional duration in whole seconds. Track, resolution, and duration options belong to start;
 `-o` belongs to stop. With a scrcpy server every recording is MP4; with the scrcpy executable,
 video-only is MP4, video+audio MKV, audio-only Opus.

@@ -388,8 +388,9 @@ action or a change (`screen on`, `condition wifi off`) is a usage error.
 `media-record stop [-o NEW_FILE]` verifies and saves it privately. Video runs until stopped by
 default. Use `--max-size 512` to reduce the long edge from 1024 px, or `--max-size 0` for native
 resolution. Start can select `--audio-source output` (API 30+, mutes speakers), `playback`
-(API 33+, apps can opt out), or `mic` (captures microphone). Use `--no-video` for audio only,
-which is limited to 60 seconds. The scrcpy executable also caps audio-only files at 3 MiB.
+(API 33+, apps can opt out), or `mic` (captures microphone; while `mic` injects with the default
+`--preset mic` it records the injected audio). Use `--no-video` for audio only; it also runs
+until stopped. A recording and `mic` can run at the same time.
 
 With the scrcpy server JAR configured, start waits for the first video frame and for any
 requested audio to initialize. The daemon writes MP4 and shares video with watchers using the

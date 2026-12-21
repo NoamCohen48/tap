@@ -343,9 +343,11 @@ message StartRecordingRequest {
   string attached_device_id = 2;
   bool video = 3;
   // Empty means no audio. "output" (Android 11+; mutes the device speakers), "playback"
-  // (Android 13+; keeps local playback, apps can opt out) or "mic" (the device microphone).
+  // (Android 13+; keeps local playback, apps can opt out) or "mic" (the MIC capture preset: the
+  // device microphone, or the injected audio while InjectMicrophone runs with
+  // MICROPHONE_PRESET_MIC).
   string audio_source = 4;
-  // Absent/zero = record until stopped with video, 60 s audio only. Max 60 s for audio only.
+  // Absent/zero = record until stopped, video or audio only. Otherwise stop after this long.
   int32 max_seconds = 5;
   // Video only. Absent = 1024 px on the long edge. Zero requests native resolution.
   optional int32 max_size = 6;
@@ -378,7 +380,7 @@ message RecordingTimeline {
 }
 
 message StopRecordingResponse {
-  bytes data = 1; // Legacy unary response: ≤16 MiB video, ≤3 MiB audio-only.
+  bytes data = 1; // Unary response: ≤16 MiB, any format; larger files need StopRecordingStream.
   string format = 2; // mp4, mkv, opus
   string sha256 = 3;
   RecordingTimeline timeline = 4;

@@ -216,6 +216,7 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.microphone: list = []
         self.microphone_refused = False
         self.microphone_gate = None  # a threading.Event: no PCM is read until it is set
+        self.recordings: list = []  # StartRecording requests
         self.file_headers: list = []
         self.file_chunks: list[int] = []
         self.capabilities = pb.GetDeviceCapabilitiesResponse()
@@ -546,6 +547,17 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         if self.microphone_refused:
             fail(context, grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_MICROPHONE_INJECTION, "policy refused")
         return pb.InjectMicrophoneResponse(frames=sum(len(c) for c in chunks) // 4)
+
+    def StartRecording(self, request, context):
+        self._own("start_recording", request, context)
+        self.recordings.append(request)
+        return pb.StartRecordingResponse()
+
+    def StopRecordingStream(self, request, context):
+        self._own("stop_recording", request, context)
+        data = b"opus bytes"
+        yield pb.StopRecordingStreamResponse(chunk=data)
+        yield pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="opus", sha256=hashlib.sha256(data).hexdigest()))
 
     def Detach(self, request, context):
         self._own("detach", request, context)

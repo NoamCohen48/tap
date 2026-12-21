@@ -1582,17 +1582,19 @@ class Device:
         refuses is reported by ``stop_recording``, both tracks are Matroska and audio only is
         Opus. Defaults to silent H.264 video. Set ``audio_source`` to ``output`` (Android 11+,
         mutes device playback), ``playback`` (Android 13+, retains local audio but apps may
-        opt out) or ``mic``; ``video=False`` records audio only. Video records until stopped
-        unless ``max_seconds`` is set. Audio-only capture is limited to 60 seconds. ``max_size`` limits the video's long edge in
-        pixels (default 1024, or 0 for native resolution). One recording per attached device; detach
-        discards an unfinished one.
+        opt out) or ``mic`` (the ``MIC`` capture preset: while ``inject_microphone`` or
+        ``microphone`` plays with ``MicrophonePreset.MIC`` it records the injected audio, what an
+        app recording the microphone hears; inject with another preset to keep recording the real
+        microphone); ``video=False`` records audio only. Video and audio record until stopped
+        unless ``max_seconds`` is set; there is no other duration limit. ``max_size`` limits the
+        video's long edge in pixels (default 1024, or 0 for native resolution). One recording per
+        attached device, alongside an injection if one runs; detach discards an unfinished one.
         """
         self._ensure_usable("start_recording")
-        limit = 2**31 - 1 if video else 60
         if (not video and audio_source is None) or (audio_source is not None and audio_source not in ("output", "playback", "mic")):
             raise ValueError("select video or an audio_source of output/playback/mic")
-        if max_seconds is not None and not 1 <= max_seconds <= limit:
-            raise ValueError(f"max_seconds must be 1..{limit}")
+        if max_seconds is not None and not 1 <= max_seconds <= 2**31 - 1:
+            raise ValueError("max_seconds must be 1..2147483647")
         if max_size is not None and (not video or not 0 <= max_size <= 2**31 - 1):
             raise ValueError("max_size must be a nonnegative 32-bit integer and requires video")
         with mapped_errors(self.serial):
@@ -1602,7 +1604,7 @@ class Device:
                     attached_device_id=self.attached_device_id,
                     video=video,
                     audio_source=audio_source or "",
-                    max_seconds=max_seconds if max_seconds is not None else (0 if video else 60),
+                    max_seconds=max_seconds or 0,
                     max_size=max_size,
                 ), timeout=30,
             )

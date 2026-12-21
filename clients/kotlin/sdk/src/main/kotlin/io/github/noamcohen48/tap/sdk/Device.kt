@@ -1829,27 +1829,30 @@ class Device internal constructor(
      * shortly after this returns, a capture the device refuses is reported by [stopRecording],
      * both tracks are Matroska and audio only is Opus. [video] defaults to silent H.264;
      * [audioSource] may be `output` (Android 11+, redirects local playback), `playback`
-     * (Android 13+, keeps local sound but apps can opt out), or `mic`. Video records until
-     * stopped when [maxSeconds] is zero. Audio only is limited to 60 seconds. One recording per attached device; detach discards
-     * an unfinished one.
+     * (Android 13+, keeps local sound but apps can opt out), or `mic` (the `MIC` capture preset:
+     * while [injectMicrophone] or [microphone] plays with [MicrophonePreset.MIC] it records the
+     * injected audio, what an app recording the microphone hears; inject with another preset to
+     * keep recording the real microphone). Video and audio record until stopped when [maxSeconds]
+     * is zero; there is no other duration limit. One recording per attached device, alongside an
+     * injection if one runs; detach discards an unfinished one.
      */
     suspend fun startRecording(
         video: Boolean = true,
         audioSource: String? = null,
-        maxSeconds: Int = if (video) 0 else 60,
+        maxSeconds: Int = 0,
     ) = startRecording(video, audioSource, maxSeconds, maxSize = null)
 
     /** [maxSize] limits the video's long edge in pixels (null for 1024, zero for native resolution). */
     suspend fun startRecording(
         video: Boolean = true,
         audioSource: String? = null,
-        maxSeconds: Int = if (video) 0 else 60,
+        maxSeconds: Int = 0,
         maxSize: Int?,
     ) {
         ensureTapBound("Device.startRecording")
         require(video || audioSource != null) { "Select video or an audio source" }
         require(audioSource == null || audioSource in setOf("output", "playback", "mic")) { "Unknown audio source: $audioSource" }
-        require(maxSeconds >= 0 && (video || maxSeconds <= 60)) { "maxSeconds is outside the recording limit" }
+        require(maxSeconds >= 0) { "maxSeconds must be nonnegative" }
         require(maxSize == null || (video && maxSize >= 0)) { "maxSize must be nonnegative and requires video" }
         admitted("Device.startRecording") {
             mapped(serial) {
