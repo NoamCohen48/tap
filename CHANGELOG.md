@@ -57,6 +57,10 @@ name the components affected. Earlier releases used independent version lines. T
   exact|contains|starts_with|ends_with|regex` and `--ignore-case` (MCP `mode`, `ignore_case`).
   `toast --mode exact` replaces `toast --exact`, and `notification --mode contains` replaces
   `notification --contains`. `toast TEXT` alone still matches part of the text in any case.
+- **`scroll` and `fling` say whether the content can move further**: `ScrollResult.can_scroll_more`
+  (Kotlin `canScrollMore`) is true, false, or unknown when the app does not report it.
+  tap-agent prints `more to scroll`, `at the end` or `end unknown`. `fling` now returns once the
+  content stops moving, at most 5 seconds later, instead of when the finger lifts.
 
 ## 0.3.0 — 2026-11-22
 

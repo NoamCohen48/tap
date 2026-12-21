@@ -319,6 +319,7 @@ message Pinch {
   optional int32 percent = 3;
 }
 // A fast swipe across the element. `direction` is the content edge moved towards, as for `scroll`.
+// Returns once the element's content stops moving (at most 5 s): see ScrollObservation.
 message Fling {
   Selector selector = 1;
   Direction direction = 2;
@@ -713,7 +714,9 @@ message NarrowingPart {
   repeated string near_misses = 3;
 }
 
-// Source-attributed accessibility evidence during one scroll. Unknown is not an end.
+// Accessibility evidence from the target itself about one scroll or fling: whether it moved (its
+// scroll events), and whether the content can move further in that direction (its scroll position
+// and the scroll actions it offers afterwards). Unknown is not an end.
 message ScrollObservation {
   enum Movement {
     MOVEMENT_UNSPECIFIED = 0; // unknown
@@ -722,8 +725,8 @@ message ScrollObservation {
   }
   enum Edge {
     EDGE_UNSPECIFIED = 0; // unknown
-    EDGE_REACHED = 1;
-    EDGE_NOT_REACHED = 2;
+    EDGE_REACHED = 1; // no further, at that moment
+    EDGE_NOT_REACHED = 2; // more content in that direction
   }
   Movement movement = 1;
   Edge edge = 2;
@@ -773,7 +776,7 @@ message CommandEvidence {
 
 // One protocol response: exactly one `outcome`, named like the protocol result `kind`.
 message CommandResult {
-  // Optional metadata: older drivers omit it. Scroll still reports done.
+  // Optional metadata: older drivers omit it. Scroll and fling still report done.
   ScrollObservation scroll_observation = 21;
   VisualCheckpoint visual_checkpoint = 22;
   CommandEvidence evidence = 23; // Populated by the daemon on Execute.
@@ -784,7 +787,7 @@ message CommandResult {
   // Identity of the protocol request the server issued, for diagnostics.
   int64 request_id = 2;
   int64 session_generation = 3;
-  // Swipe and scroll report done; scroll may additionally provide observed evidence.
+  // Swipe, scroll and fling report done; scroll and fling add scroll_observation.
   oneof outcome {
     Done done = 4;
     bool bool = 5; // exists

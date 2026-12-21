@@ -347,7 +347,7 @@ def test_gestures_double_tap_fling_drag_and_pinch(fake, agent):
     fake.devices.refs["e7"] = res("bin")._proto
     assert agent.tap("@e3", double=True) == "double-tapped @e3"
     assert fake.devices.commands[-1].double_tap.selector == res("card")._proto
-    assert agent.fling("id=list", "down") == "flung down (finger up) id=list"
+    assert agent.fling("id=list", "down") == "flung down (finger up) id=list; end unknown"
     assert fake.devices.commands[-1].fling.direction == pb.DIR_DOWN
     assert agent.drag("@e3", "@e7") == "dragged @e3 onto @e7"
     drag = fake.devices.commands[-1].drag
@@ -934,7 +934,7 @@ def test_keyboard_and_screen_read_without_a_word_and_refuse_state(fake, agent):
 
 def test_scroll_and_swipe_say_which_way_the_finger_moved(fake, agent):
     agent.attach("emulator-5554")
-    assert agent.scroll("id=list", "down") == "scrolled down (finger up) id=list"
+    assert agent.scroll("id=list", "down") == "scrolled down (finger up) id=list; end unknown"
     assert agent.swipe("id=list", "up") == "swiped finger up id=list"
     assert fake.devices.commands[-2].scroll.direction == pb.DIR_DOWN  # the content to reveal
     assert fake.devices.commands[-1].swipe.direction == pb.DIR_UP  # the finger
@@ -942,6 +942,22 @@ def test_scroll_and_swipe_say_which_way_the_finger_moved(fake, agent):
     assert cli.run(parser.parse_args(["swipe", "id=list", "--finger", "left"]), agent) == "swiped finger left id=list"
     with pytest.raises(SystemExit):
         parser.parse_args(["swipe", "id=list", "left"])
+
+
+@pytest.mark.parametrize(
+    ("edge", "said"),
+    [(pb.ScrollObservation.EDGE_REACHED, "at the end"), (pb.ScrollObservation.EDGE_NOT_REACHED, "more to scroll")],
+)
+def test_scroll_and_fling_say_whether_there_is_more(fake, agent, edge, said):
+    fake.devices.responder = lambda command: (
+        pb.CommandResult(done=pb.Done(), scroll_observation=pb.ScrollObservation(edge=edge))
+        if command.WhichOneof("op") in ("scroll", "fling")
+        else None
+    )
+    agent.attach("emulator-5554")
+    assert agent.scroll("id=list", "down") == f"scrolled down (finger up) id=list; {said}"
+    assert agent.fling("id=list", "up") == f"flung up (finger down) id=list; {said}"
+    assert agent.scroll("id=list", "down", settle=True).splitlines()[0].endswith(said)
 
 
 def test_a_failed_settle_after_input_is_reported_not_raised(fake, agent):

@@ -46,6 +46,7 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     Orientation,
     OutsideTouch,
     PermissionChoice,
+    ScrollResult,
     ServerError,
     StabilitySignal,
     StandardAction,
@@ -102,6 +103,8 @@ SCREEN_ACTIONS = ("on", "off", "unlock")
 PERMISSION_CHOICES = tuple(choice.name.lower().replace("_", "-") for choice in PermissionChoice)
 """The permission-dialog buttons `permission` can press."""
 PINCHES = ("open", "close")
+# What a scroll or fling says about the content left, by ScrollResult.can_scroll_more.
+SCROLL_ENDS = {True: "more to scroll", False: "at the end", None: "end unknown"}
 STANDARD_ACTIONS = tuple(action.name.lower().replace("_", "-") for action in StandardAction)
 ACCURACIES = tuple(accuracy.name.lower() for accuracy in LocationAccuracy)
 EXTRA_TYPES = ("string", "int", "long", "float", "bool")
@@ -618,8 +621,10 @@ class Agent:
             device = self._device(device_serial)
             element, described = self._element(device, target)
             with sending():
-                action(element)
+                result = action(element)
             text = f"{verb} {described}"
+            if isinstance(result, ScrollResult):
+                text += f"; {SCROLL_ENDS[result.can_scroll_more]}"
             return f"{text}\n{self._settled_after_input(device)}" if settle else text
 
         return self._run(step)
@@ -1453,7 +1458,7 @@ class Agent:
 
     def scroll(self, target: str, direction: str, device: str | None = None, settle: bool = False, *, percent: int = 80, timeout: float | None = None) -> str:
         """One bounded SDK scroll towards ``direction``'s content (``down`` reveals what is below:
-        the finger moves up); this does not promise that content moved."""
+        the finger moves up), and whether there is more in that direction, as far as the node said."""
         resolved = _direction(direction)
         _integer(percent, "percent", 1, 100)
         timeout = command_timeout(timeout)
@@ -1468,7 +1473,8 @@ class Agent:
         return self._act(device, target, f"swiped finger {resolved.name.lower()}", lambda e: e.swipe(resolved, percent, timeout), settle)
 
     def fling(self, target: str, direction: str, device: str | None = None, settle: bool = False, *, timeout: float | None = None) -> str:
-        """One fast swipe towards ``direction``'s content edge, as for scroll; content may keep moving."""
+        """One fast swipe towards ``direction``'s content edge, reported as for scroll once the node
+        stops reporting movement (at most 5 s)."""
         resolved = _direction(direction)
         timeout = command_timeout(timeout)
         return self._act(device, target, f"flung {_content(resolved)}", lambda e: e.fling(resolved, timeout), settle)

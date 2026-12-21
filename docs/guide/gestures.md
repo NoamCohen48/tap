@@ -15,7 +15,7 @@ window covers its touch point (the centre; a swipe's, scroll's or fling's start)
 | `long_tap(duration=None)` | default Android long press, or a physical press held for `duration` seconds (0.001..30) |
 | `swipe(direction, distance_percent=80)` | one swipe across the node, in the direction the finger moves |
 | `scroll(direction, distance_percent=80)` | one scroll gesture on the node towards `direction`'s content edge (`DOWN` reveals content below). The node need not report itself scrollable |
-| `fling(direction)` | one fast swipe across the whole node towards `direction`'s content edge, as `scroll`. It does not wait for the content to stop moving |
+| `fling(direction)` | one fast swipe across the whole node towards `direction`'s content edge, as `scroll`. Returns once the content stops moving, at most 5 s later, with the same [evidence](#evidence-from-one-scroll) |
 | `scroll_until(target, direction=DOWN, max_scrolls=20, distance_percent=80, timeout=None)` | a client-side loop: while `target` does not exist inside the container, `scroll` once more; returns `target` as an `Element`. Gives up with `WaitTimeoutError` after `max_scrolls` scrolls or the timeout (default: the wait timeout). A failing scroll step propagates unchanged |
 | `drag_to(destination)` | press on the node until it is a long press, move to the centre of `destination` (a selector, exactly one match), hold briefly so drop targets see the finger arrive, release. Both nodes are found before the finger goes down: a missing or ambiguous destination fails with no input |
 | `pinch_open(percent=80)`, `pinch_close(percent=80)` | two fingers moving apart (zoom in) or together (zoom out) across `percent` of the node's size |
@@ -106,14 +106,33 @@ null stop reason. Cancellation remains cancellation. The container stays where s
 
 ### Evidence from one scroll
 
-`scroll()` now returns `ScrollResult`: independent `movement` (`MOVED`, `UNCHANGED`, `UNKNOWN`)
+`scroll()` and `fling()` say whether the content can move further in that direction:
+
+```python
+result = app.element(res("feed")).fling(DOWN)
+if result.can_scroll_more is False:   # True, False or None
+    print("at the end of the feed")
+```
+
+In Kotlin: `app.element(res("feed")).fling(Direction.DOWN).canScrollMore` (`true`, `false` or
+`null`). `None` / `null` means the app did not report enough to tell. A `ScrollView`, a
+`ListView` and a Compose `LazyColumn` give a real answer, also when they were already at the
+end. A `RecyclerView` does not: it reports item numbers without a position, and does not say in
+which direction it can still scroll. The answer is never a guess, so handle `None`, and keep a
+limit on any loop that scrolls to the end. A fling whose content is still moving after 5 seconds,
+or at the command's timeout, is also unknown.
+
+Both return `ScrollResult`: independent `movement` (`MOVED`, `UNCHANGED`, `UNKNOWN`)
 and `edge` (`REACHED`, `NOT_REACHED`, `UNKNOWN`). The final scroll can move **and** reach an edge.
-Only target-attributed events support evidence. Missing events and older drivers return unknown,
+Only the target's own events and scroll actions support evidence. Missing events and older drivers return unknown,
 not an end. The current driver reports movement for nonzero directional event deltas on API 28+;
 zero/missing deltas (including Android's unset -1) remain unknown, not unchanged. Edge evidence
-uses usable reported offset/max pairs and describes only that moment. Zero max ranges and item
-indices alone stay unknown: the last row can be partly visible, or the layout reversed. It does
-not establish dataset completeness.
+uses usable reported offset/max pairs and the directional scroll actions the element offers
+afterwards (`SCROLL_DOWN` and so on): still offered is not reached, and only the opposite one
+offered is reached. If the two disagree, or the element offers neither, it stays unknown. Item
+indices alone are not used: the last row can be partly visible, or the layout reversed. An edge
+describes only that moment: a list that loads more can grow. It does not establish dataset
+completeness.
 
 ## Counted taps and timed presses
 
@@ -206,5 +225,6 @@ app.element(res("card")).drag_to(res("done_column"))
 app.wait(text("Moved to Done")).visible()
 ```
 
-For a list that is still moving after a fling, wait for the element you need, or for the screen
+`fling()` waits only for scroll movement the node itself reports. For content that may still be
+moving, wait for the element you need, or for the screen
 to stop changing ([Waits](waits.md#the-app-or-the-screen)).

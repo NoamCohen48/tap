@@ -12,11 +12,27 @@ enum class Movement { UNKNOWN, MOVED, UNCHANGED }
 /** Directional edge evidence at that moment, not permanent dataset exhaustion. */
 enum class ScrollEdge { UNKNOWN, REACHED, NOT_REACHED }
 
-/** Missing evidence (including older drivers) stays unknown, never a detected end. */
+/**
+ * What the scrolled element itself reported during one [Element.scroll] or [Element.fling].
+ * Missing evidence (including older drivers) stays unknown, never a detected end.
+ */
 data class ScrollResult(
     val movement: Movement = Movement.UNKNOWN,
     val edge: ScrollEdge = ScrollEdge.UNKNOWN,
-)
+) {
+    /**
+     * Whether the content could move further in that direction, at that moment: false at the end,
+     * null when the element did not report enough to tell. Some lists (RecyclerView) never do, so
+     * handle null and bound your loops.
+     */
+    val canScrollMore: Boolean?
+        get() =
+            when (edge) {
+                ScrollEdge.REACHED -> false
+                ScrollEdge.NOT_REACHED -> true
+                ScrollEdge.UNKNOWN -> null
+            }
+}
 
 internal fun CommandResult.scrollResult(): ScrollResult =
     ScrollResult(

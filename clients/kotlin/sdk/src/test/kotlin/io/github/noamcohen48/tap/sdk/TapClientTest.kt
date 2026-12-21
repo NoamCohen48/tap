@@ -1922,6 +1922,18 @@ class TapClientTest {
                             ).build()
                     }
 
+                    Command.OpCase.FLING -> {
+                        CommandResult
+                            .newBuilder()
+                            .setDone(Done.getDefaultInstance())
+                            .setScrollObservation(
+                                io.github.noamcohen48.tap.api.v1.ScrollObservation
+                                    .newBuilder()
+                                    .setMovementValue(1)
+                                    .setEdgeValue(2),
+                            ).build()
+                    }
+
                     in sent -> {
                         CommandResult.newBuilder().setDone(Done.getDefaultInstance()).build()
                     }
@@ -1953,7 +1965,11 @@ class TapClientTest {
                         card.dragTo(res("bin"))
                         card.pinchOpen()
                         card.pinchClose(percent = 40)
-                        card.fling(io.github.noamcohen48.tap.sdk.Direction.DOWN)
+                        val flung = card.fling(io.github.noamcohen48.tap.sdk.Direction.DOWN)
+                        assertEquals(ScrollResult(Movement.MOVED, ScrollEdge.NOT_REACHED), flung)
+                        assertEquals(true, flung.canScrollMore)
+                        assertEquals(false, ScrollResult(edge = ScrollEdge.REACHED).canScrollMore)
+                        assertEquals(null, ScrollResult().canScrollMore)
                         val commands = fakeDevices.executeRequests.map { it.command }.filter { it.opCase in sent }
                         assertEquals(
                             listOf(

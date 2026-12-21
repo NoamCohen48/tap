@@ -249,12 +249,12 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "progress": [("tap-agent progress id=volume 40", "set progress 40 on id=volume")],
     "keyboard": [("tap-agent keyboard", "keyboard shown"), ("tap-agent keyboard hide", "keyboard hidden")],
     # Gestures
-    "scroll": [("tap-agent scroll id=feed down", "scrolled down (finger up) id=feed")],
+    "scroll": [("tap-agent scroll id=feed down", "scrolled down (finger up) id=feed; more to scroll")],
     "scroll-until": [
         ("tap-agent scroll-until id=feed text~=Receipt", "found text~=Receipt inside id=feed"),
     ],
     "swipe": [("tap-agent swipe id=card --finger left", "swiped finger left id=card")],
-    "fling": [("tap-agent fling id=feed down", "flung down (finger up) id=feed")],
+    "fling": [("tap-agent fling id=feed down", "flung down (finger up) id=feed; at the end")],
     "drag": [("tap-agent drag text=Milk id=basket", "dragged text=Milk onto id=basket")],
     "pinch": [("tap-agent pinch id=map open --percent 60", "pinched open 60% id=map")],
     # Keys, system panels and the display

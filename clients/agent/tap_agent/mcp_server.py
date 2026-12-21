@@ -55,8 +55,8 @@ including checkbox state, in one bulk read without a diagnostic snapshot. It acc
 selectors with pkg and relations, not refs or first/index. It returns values, not refs.
 Only exposed nodes are read, not an entire virtualized dataset. For collection across viewports,
 bound total scrolls, items and time; choose stable business keys yourself. Repeated labels or
-resource IDs and no new rows do not prove end-of-list. A successful scroll does not prove
-movement or an edge. There is no scan tool; Python SDK Element.scan is a bounded collector.
+resource IDs and no new rows do not prove end-of-list. scroll and fling say `at the end` only when
+the node reported it; `end unknown` is not an end. There is no scan tool; Python SDK Element.scan is a bounded collector.
 Never replay an uncertain/INDETERMINATE mutation: inspect the screen first. A watched app death
 may accompany an action that already ran; after an ANR stop the app before launching it again.
 Use expect_death only for deliberate reproductions on tools that accept it.
@@ -791,7 +791,8 @@ def create_server(
         expect_events: ExpectEvents = Field(default_factory=list),
         event_timeout_seconds: EventTimeout = None, session: Session = "", device: Device = ""
     ) -> CallToolResult:
-        """One scroll gesture on a scrollable node; `down` reveals content below."""
+        """One scroll gesture on a scrollable node; `down` reveals content below. The result says
+        `more to scroll`, `at the end` or `end unknown` (the app did not report enough to tell)."""
         return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.scroll(target, direction, device or None, settle=settle, percent=percent, timeout=timeout_seconds))
 
     @mcp.tool(name="swipe")
@@ -816,8 +817,8 @@ def create_server(
         expect_events: ExpectEvents = Field(default_factory=list),
         event_timeout_seconds: EventTimeout = None, session: Session = "", device: Device = ""
     ) -> CallToolResult:
-        """One fast swipe on a scrollable node towards a content edge, as for scroll; the content
-        may keep moving afterwards (use settle)."""
+        """One fast swipe on a scrollable node towards a content edge; the result says whether
+        there is more, as for scroll, once the node stops reporting movement (at most 5 s)."""
         return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.fling(target, direction, device or None, settle=settle, timeout=timeout_seconds))
 
     @mcp.tool(name="drag")

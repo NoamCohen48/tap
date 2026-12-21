@@ -530,7 +530,9 @@ evidence) and the Android 14 sources.
   where gallery apps look.
 
 **Element extras**
-- Fling `canScrollMore` (whether the content can still move after a fling).
+- Fling and scroll `canScrollMore`: implemented (`bounded-scanning.md`), from positions and the offered
+  scroll actions: `ScrollView`, `ListView` and Compose lists answer, RecyclerView stays unknown.
+  Not run on API 29.
 
 **Out, or separate projects**
 - Taps at coordinates: element-only by design. Touch points are placed relative to matched

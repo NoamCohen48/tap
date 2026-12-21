@@ -50,6 +50,7 @@ import io.github.noamcohen48.tap.api.v1.Pinch
 import io.github.noamcohen48.tap.api.v1.PinchDirection
 import io.github.noamcohen48.tap.api.v1.PressKey
 import io.github.noamcohen48.tap.api.v1.Scroll
+import io.github.noamcohen48.tap.api.v1.ScrollObservation
 import io.github.noamcohen48.tap.api.v1.SetClipboard
 import io.github.noamcohen48.tap.api.v1.SetDisplayRotation
 import io.github.noamcohen48.tap.api.v1.SetOrientation
@@ -197,6 +198,9 @@ class OperationsTest {
             listOf(PermissionChoice.PERMISSION_DENY),
             Commands.waitPermissionPrompt().toRequest().dispatch(handler).result.permissionPrompt.choicesList,
         )
+        val flung = Commands.fling(Selectors.text("x"), Direction.DIR_DOWN).toRequest().dispatch(handler).result
+        assertTrue(flung.hasDone())
+        assertEquals(FLUNG, flung.scrollObservation)
         assertEquals("copied", Commands.getClipboard().toRequest().dispatch(handler).result.text)
         assertEquals("Saved", Commands.awaitToast().toRequest().dispatch(handler).result.toast.text)
         assertEquals("New message", Commands.awaitNotification().toRequest().dispatch(handler).result.notification.title)
@@ -381,7 +385,7 @@ class OperationsTest {
 
         override fun pinch(command: Pinch) = record("pinch", Unit)
 
-        override fun fling(command: Fling) = record("fling", Unit)
+        override fun fling(command: Fling): ScrollObservation = record("fling", FLUNG)
 
         override fun dismissKeyguard(command: DismissKeyguard) = record("dismiss_keyguard", Unit)
 
@@ -423,6 +427,13 @@ class OperationsTest {
     companion object {
         private val button = Selectors.androidResource(AUT, "login")
         private val list = Selectors.androidResource(AUT, "list")
+
+        private val FLUNG =
+            ScrollObservation
+                .newBuilder()
+                .setMovement(ScrollObservation.Movement.MOVEMENT_MOVED)
+                .setEdge(ScrollObservation.Edge.EDGE_REACHED)
+                .build()
 
         /** One valid command per public operation, keyed by its protocol name. */
         val sampleCommands: Map<String, Command> =

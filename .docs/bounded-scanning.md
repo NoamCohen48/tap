@@ -23,11 +23,32 @@ claiming universal completeness. Start at the current position; never rewind aut
   UiAutomator 2.4.0's scroll Boolean is not an end signal: false also means no event; its
   `Until.scrollFinished` is not source-filtered. Checked the published
   [2.4.0 source archive](https://dl.google.com/dl/android/maven2/androidx/test/uiautomator/uiautomator/2.4.0/uiautomator-2.4.0-sources.jar).
-  Use usable directional offset/max pairs only for edges: item indices alone do not establish
+  From events, use only usable directional offset/max pairs for edges: item indices alone do not establish
   a physical boundary (reverse layouts and partially visible final rows). This deliberately
   tightens the proposed indices fallback to honor the approved reliability requirement.
   Zero max ranges stay unknown. Android 9's unset delta (-1) is also unknown, even when a
   genuine one-pixel movement is indistinguishable from it.
+- Offered actions are the second source of edge evidence (approved 2026-12-22), read from the
+  container after the input: it offers the directional action (`ACTION_SCROLL_DOWN` for down) →
+  not reached; it does not, but offers the opposite one → reached; it offers neither → nothing,
+  since a disabled or unscrollable container looks the same. When a position and the actions
+  disagree the edge is unknown. Only the four directional actions count: `SCROLL_FORWARD` /
+  `SCROLL_BACKWARD` do not name an axis, so a container that offers only those (RecyclerView)
+  stays unknown. Actions say nothing about movement.
+- A fling returns the same evidence, taken once its momentum ends: for 300 ms no scroll event
+  from the container and no change in its child count or its first and last child's bounds,
+  bounded by 5 s and the command deadline. The children are needed because a Compose list sends no
+  events, so silence alone would read the actions mid-fling. Content still moving has no known edge.
+  If neither an event nor a shift was ever seen, the stop was not seen either: an offered action
+  then stays unknown, while an end still counts (moving on cannot undo it).
+- After a scroll or fling the driver clears its accessibility cache. Only events invalidate it, so
+  after a Compose fling to the end a lookup of the last row found nothing although it was on
+  screen (API 34 emulator, regression test below).
+- Seen on the API 34 emulator: a `ScrollView` (Settings) reports positions. `ListView` sends zero
+  offsets and maxima, a Compose `LazyColumn` moved without any scroll event reaching the driver,
+  and a container already at its end sends nothing. In all three the advertised `SCROLL_DOWN`
+  was absent at the end, and on the two lists present mid-list. The sample suites assert the
+  answers for both lists (`listsSayWhetherThereIsMoreToScroll`).
 - SDK `container.scan(items, key, direction, maxScrolls, maxItems, timeout,
   distancePercent=60, noProgressLimit=2)` requires explicit finite budgets. Items are descendants
   of one uniquely matching container; picked selectors are rejected, never broadened globally.

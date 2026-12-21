@@ -72,6 +72,29 @@ class MainScreenTest {
     }
 
     @Test
+    fun listsSayWhetherThereIsMoreToScroll(device: Device): Unit {
+        tapTest {
+            // A Compose list sends no scroll events and a ListView no position; both answer.
+            for ((activity, list, last) in listOf(
+                Triple(".MainActivity", res("composeList"), res("item-100")),
+                Triple(".ViewListActivity", res("view_list"), text("View item 100")),
+            )) {
+                val app = Fixture.launch(device, activity)
+                val element = app.element(list)
+                app.await(list).visible()
+                assertEquals(true, element.scroll(Direction.DOWN, distancePercent = 30).canScrollMore, activity)
+
+                var flings = 1
+                while (element.fling(Direction.DOWN).canScrollMore != false) assertTrue(++flings <= 20, "$activity: no end reported")
+                assertTrue(app.element(last).exists(), "$activity: the last item is not on screen at the reported end")
+                // Already at the end: nothing moves, and the answer stays.
+                assertEquals(false, element.fling(Direction.DOWN).canScrollMore, activity)
+                assertEquals(true, element.scroll(Direction.UP, distancePercent = 30).canScrollMore, activity)
+            }
+        }
+    }
+
+    @Test
     fun ambiguousTapFailsBeforeAnyInput(device: Device): Unit {
         tapTest {
             val app = Fixture.launch(device)
