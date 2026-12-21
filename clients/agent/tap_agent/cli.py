@@ -370,6 +370,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--preset", choices=MICROPHONE_PRESETS, default="mic",
                    help="the recordings it replaces: an app's capture preset (default mic)")
 
+    p = verb("listen", "listen to the device's audio live for a while and save it as Ogg Opus", on_device)
+    p.add_argument("--for", dest="duration", type=_duration, required=True, metavar="DURATION", help="how long to listen (5s, 1m)")
+    p.add_argument("--source", choices=("output", "playback", "mic"), default="output",
+                   help="output: everything it plays (default); playback: apps' playback (Android 13+); mic: the microphone, or audio injected with the mic preset")
+    p.add_argument("-o", "--out", help="file (default .tap/agent/<serial>-<time>-<source>.opus)")
+
     p = verb("clipboard", "print the device clipboard, or set it", on_device)
     p.add_argument("text", nargs="?", help="put this on the clipboard (omit to print it)")
     p.add_argument("--json", dest="as_json", action="store_true", help="read: the text as a JSON string")
@@ -763,6 +769,8 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.media(args.local, args.name, device)
     if v == "mic":
         return agent.microphone(args.local, args.preset, device)
+    if v == "listen":
+        return agent.listen(args.duration, args.source, device, args.out)
     if v == "clipboard":
         return agent.clipboard(args.text, device, as_json=args.as_json)
     if v == "notification":

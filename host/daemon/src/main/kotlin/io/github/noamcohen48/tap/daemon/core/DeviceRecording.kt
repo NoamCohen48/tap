@@ -50,7 +50,8 @@ private const val AUDIO_PAUSE_US = 150_000L
  * An attached device's one recording at a time. With a scrcpy server configured the host muxes
  * it to MP4 ([HostRecording]): video joins the daemon's shared stream of the device
  * ([SharedVideo]), so a watcher looking at the same device costs no second encoder, and audio
- * comes from the recording's own audio-only server launch. Without one, a scrcpy child records
+ * joins the daemon's shared capture of the device and source ([SharedAudio]) as a lossless
+ * reader, so a live listener costs no second capture. Without one, a scrcpy child records
  * ([ScrcpyRecorder]).
  */
 class DeviceRecording internal constructor(
@@ -69,6 +70,9 @@ class DeviceRecording internal constructor(
     /** A stopped host recording whose audio server may still be cleaning up on the device. */
     private var draining: HostRecording? = null
     private var closed = false
+
+    /** Whether a scrcpy server is configured and present (live listening needs one), without starting it. */
+    suspend fun serverAvailable(): Boolean = scrcpyServer?.let { withContext(Dispatchers.IO) { Files.isRegularFile(it) } } ?: false
 
     /** Checks the configured capture backend without starting anything on the device. */
     suspend fun captureAvailable(): Boolean? =

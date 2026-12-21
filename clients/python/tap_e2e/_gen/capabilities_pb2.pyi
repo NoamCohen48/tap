@@ -127,6 +127,9 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_CPU_PROFILE: _ClassVar[CapabilityId]
     CAPABILITY_METHOD_TRACE: _ClassVar[CapabilityId]
     CAPABILITY_STOP_APP_PROFILE: _ClassVar[CapabilityId]
+    CAPABILITY_LISTEN_AUDIO_OUTPUT: _ClassVar[CapabilityId]
+    CAPABILITY_LISTEN_AUDIO_PLAYBACK: _ClassVar[CapabilityId]
+    CAPABILITY_LISTEN_AUDIO_MIC: _ClassVar[CapabilityId]
     CAPABILITY_ACTIVITY_STACK: _ClassVar[CapabilityId]
     CAPABILITY_LIST_SERVICES: _ClassVar[CapabilityId]
     CAPABILITY_LIST_JOBS: _ClassVar[CapabilityId]
@@ -298,6 +301,9 @@ CAPABILITY_JAVA_HEAP_GRAPH: CapabilityId
 CAPABILITY_CPU_PROFILE: CapabilityId
 CAPABILITY_METHOD_TRACE: CapabilityId
 CAPABILITY_STOP_APP_PROFILE: CapabilityId
+CAPABILITY_LISTEN_AUDIO_OUTPUT: CapabilityId
+CAPABILITY_LISTEN_AUDIO_PLAYBACK: CapabilityId
+CAPABILITY_LISTEN_AUDIO_MIC: CapabilityId
 CAPABILITY_ACTIVITY_STACK: CapabilityId
 CAPABILITY_LIST_SERVICES: CapabilityId
 CAPABILITY_LIST_JOBS: CapabilityId

@@ -13,10 +13,11 @@ class AudioPacket(
     val configuration: Boolean,
 )
 
-/** An audio packet and its full receipt on the host ([MediaClock]). */
+/** An audio packet and its full receipt on the host ([MediaClock], and the wall clock). */
 class AudioSample(
     val packet: AudioPacket,
     val receivedMonotonicNs: Long,
+    val receivedEpochMs: Long = System.currentTimeMillis(),
 )
 
 /** A closeable audio producer. [interrupt] must unblock a read that waits on a silent device. */
@@ -70,8 +71,9 @@ class ScrcpyAudioProtocol(
 }
 
 /**
- * One recording's audio from its own scrcpy server launch (`video=false`): Opus from the source
- * in [settings]. Never shared: audio has no watcher, and one recording per device is allowed.
+ * One scrcpy server launch capturing audio only (`video=false`): Opus from the source in
+ * [settings]. The daemon shares one launch per device and source between its recording and its
+ * live listeners.
  */
 class ScrcpyAudioSource(
     adb: Adb,

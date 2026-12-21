@@ -392,6 +392,10 @@ resolution. Start can select `--audio-source output` (API 30+, mutes speakers), 
 `--preset mic` it records the injected audio). Use `--no-video` for audio only; it also runs
 until stopped. A recording and `mic` can run at the same time.
 
+`listen --for 10s [--source output|playback|mic] [-o heard.opus]` saves live device audio as
+Ogg Opus (API 30+, scrcpy server needed; `output` mutes the speakers while it runs). It shares
+the capture with a recording of the same source and runs alongside `mic`.
+
 With the scrcpy server JAR configured, start waits for the first video frame and for any
 requested audio to initialize. The daemon writes MP4 and shares video with watchers using the
 same capture settings. The scrcpy executable can return from start before capture begins.

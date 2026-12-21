@@ -147,6 +147,8 @@ internal class AttachedHarness private constructor(
             evidence: EvidenceRules = EvidenceRules.OFF,
             /** Starts a recording's scrcpy child in place of the executable. */
             scrcpyLaunch: ((List<String>, java.nio.file.Path) -> Process)? = null,
+            /** Starts a shared audio capture (live listening, recordings) in place of a scrcpy server; it also configures one. */
+            audioSource: ((String, io.github.noamcohen48.tap.host.AudioSettings) -> io.github.noamcohen48.tap.host.AudioStreamSource)? = null,
             block: suspend AttachedHarness.() -> T,
         ): T {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -160,12 +162,20 @@ internal class AttachedHarness private constructor(
                         serial = SERIAL,
                         heartbeatIntervalMs = 0,
                     )
-                val config = DaemonConfig(adb = adb, stateDir = Files.createTempDirectory("tap-harness"), driver = null, log = {})
+                val stateDir = Files.createTempDirectory("tap-harness")
+                val config =
+                    DaemonConfig(
+                        adb = adb,
+                        stateDir = stateDir,
+                        driver = null,
+                        log = {},
+                        scrcpyServer = audioSource?.let { Files.createFile(stateDir.resolve("scrcpy-server")) },
+                    )
                 val opener =
                     object : DeviceSessionOpener {
                         override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone, adb, onClose)
                     }
-                val daemon = TapDaemon(config, io.github.noamcohen48.tap.daemon.core.DaemonDeps(opener, scrcpyLaunch = scrcpyLaunch))
+                val daemon = TapDaemon(config, io.github.noamcohen48.tap.daemon.core.DaemonDeps(opener, scrcpyLaunch = scrcpyLaunch, audioSource = audioSource))
                 val connection = daemon.connectClient("harness", holdIdleMs)
                 // In a scope of its own: the attach is one call, not one that lasts the whole test.
                 val attached =

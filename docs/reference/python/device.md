@@ -15,6 +15,16 @@ elements. Guide: [Keys, screen and rotation](../../guide/device-control.md),
 
 ::: tap_e2e._microphone.wav_to_microphone_pcm
 
+::: tap_e2e._audio.AudioListener
+
+::: tap_e2e._audio.AsyncAudioListener
+
+::: tap_e2e._audio.AudioStreamHeader
+
+::: tap_e2e._audio.AudioStreamPacket
+
+::: tap_e2e._audio.OggOpusWriter
+
 ## Android system operations
 
 ::: tap_e2e.android_system.AndroidSystem

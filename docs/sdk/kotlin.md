@@ -606,6 +606,23 @@ report.functions.take(10).forEach { println("${100 * it.selfEventCount / report.
 val original = analysis.leaks(heap.path, mapping = Path.of("app/build/outputs/mapping/release/mapping.txt"))
 ```
 
+### Listening to device audio
+
+From [Listening to device audio](../guide/listening.md). `listenAudio(source)` runs its block once
+the capture is running; `header` holds the `OpusHead`, `packets` is a `Flow` of raw Opus packets
+for as long as the block collects it, and `dropped` counts packets lost to slow collection.
+`OggOpusWriter(out, header)` writes them as an Ogg Opus file. Detach ends it with `TapException`.
+
+```kotlin
+device.listenAudio("output") {
+    OggOpusWriter(Files.newOutputStream(Path.of("build/heard.opus")), header).use { ogg ->
+        app.element(res("play")).tap()
+        packets.take(500).collect { ogg.write(it) } // ten seconds of 20 ms packets
+    }
+    println("lost $dropped packets")
+}
+```
+
 ### Screenshots and artifacts
 
 From [Screenshots and artifacts](../guide/artifacts.md).

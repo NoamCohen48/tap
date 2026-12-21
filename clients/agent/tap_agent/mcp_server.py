@@ -997,6 +997,19 @@ def create_server(
         hears the real microphone, so check what the app recorded."""
         return await call(session, lambda a: a.microphone(local_path, preset, device or None))
 
+    @mcp.tool(name="listen_audio")
+    async def listen_audio(
+        duration_seconds: Annotated[float, Field(gt=0, le=3600, description="How long to listen.")],
+        source: Annotated[Literal["output", "playback", "mic"], Field(description="output: everything the device plays; playback: apps' playback (Android 13+); mic: the microphone, or audio injected with the mic preset.")] = "output",
+        path: Annotated[str, Field(description="Local Ogg Opus output (default .tap/agent/<serial>-<time>-<source>.opus).")] = "",
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Listen to the device's audio live (API 30+, needs the server's scrcpy server) and save
+        it as Ogg Opus. Runs alongside media_record and inject_microphone; mic hears audio injected
+        with the mic preset. Packets lost to a slow reader are reported, never buffered without bound."""
+        return await call(session, lambda a: a.listen(duration_seconds, source, device or None, path or None))
+
     @mcp.tool(name="clipboard")
     async def clipboard(
         text: Annotated[str | None, Field(description="Put this on the clipboard; omit to read it.")] = None,

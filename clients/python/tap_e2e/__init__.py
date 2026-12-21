@@ -14,6 +14,7 @@ from importlib.metadata import version as _dist_version
 
 from .emulator import EmulatorAction, EmulatorLaunch, EmulatorNetwork, EmulatorPosterSlot
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
+from ._audio import AsyncAudioListener, AudioListener, AudioSource, AudioStreamHeader, AudioStreamPacket, OggOpusWriter
 from .analysis import (
     Analysis,
     AppStartup,
@@ -246,8 +247,14 @@ from .selectors import (
 from .steps import current_step, step
 
 __all__ = [
+    "AsyncAudioListener",
     "AsyncMicrophone",
     "Microphone",
+    "AudioListener",
+    "AudioSource",
+    "AudioStreamHeader",
+    "AudioStreamPacket",
+    "OggOpusWriter",
     "AsyncApp",
     "AsyncDevice",
     "AsyncDeviceEvents",

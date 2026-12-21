@@ -41,6 +41,7 @@ import io.github.noamcohen48.tap.api.v1.PressKey
 import io.github.noamcohen48.tap.api.v1.PullFileRequest
 import io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader
 import io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest
+import io.github.noamcohen48.tap.api.v1.ListenAudioRequest
 import io.github.noamcohen48.tap.api.v1.PushFileHeader
 import io.github.noamcohen48.tap.api.v1.PushFileRequest
 import io.github.noamcohen48.tap.api.v1.ScreenshotRequest
@@ -95,7 +96,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -1087,8 +1090,68 @@ class Device internal constructor(
         }
     }
 
-    /** Runs a microphone call so that [detach] can stop it: open-ended, it would never drain. */
-    private suspend fun <T> stoppedByDetach(block: suspend () -> T): T =
+    /**
+     * Listens to the device's audio live for [block], for as long as it runs: [source] is
+     * `output` (everything the device plays, Android 11+), `playback` (apps' playback, Android
+     * 13+) or `mic` (Android 11+; while [injectMicrophone] runs with [MicrophonePreset.MIC] it
+     * hears the injected audio). [block] starts once the capture runs, with
+     * [AudioListener.header]; collect [AudioListener.packets] for raw Opus packets, or save them
+     * with [OggOpusWriter]:
+     *
+     * ```
+     * val heard = device.listenAudio("output") {
+     *     app.element(res("play")).tap()
+     *     packets.take(250).toList() // five seconds
+     * }
+     * ```
+     *
+     * Needs the server's scrcpy server (`tap start --scrcpy-server`). The server shares one
+     * capture per device and source between every listener and this device's recording, so it
+     * runs alongside [startRecording], [injectMicrophone] and other commands. A listener that
+     * collects too slowly loses packets, counted in [AudioStreamPacket.droppedBefore] and
+     * [AudioListener.dropped]; nothing buffers without bound. Detach stops it with a
+     * [TapException].
+     */
+    suspend fun <T> listenAudio(
+        source: String = "output",
+        block: suspend AudioListener.() -> T,
+    ): T {
+        ensureTapBound("Device.listenAudio")
+        require(source in AUDIO_SOURCES) { "Unknown audio source: $source" }
+        val request =
+            ListenAudioRequest
+                .newBuilder()
+                .setClientConnectionId(ownerConnection.id)
+                .setAttachedDeviceId(attachedDeviceId)
+                .setSource(source)
+                .build()
+        return admitted("Device.listenAudio") {
+            stoppedByDetach("listening to audio") {
+                mapped(serial) {
+                    coroutineScope {
+                        val responses = client.devices.listenAudio(request).buffer(Channel.RENDEZVOUS).produceIn(this)
+                        try {
+                            val first = responses.receiveCatching()
+                            val header =
+                                AudioListener.header(
+                                    first.getOrNull()
+                                        ?: throw first.exceptionOrNull() ?: TapException("audio from $serial ended before it started"),
+                                )
+                            AudioListener(header, responses).block()
+                        } finally {
+                            responses.cancel()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Runs a microphone or listening call so that [detach] can stop it: open-ended, it would never drain. */
+    private suspend fun <T> stoppedByDetach(
+        what: String = "microphone injection",
+        block: suspend () -> T,
+    ): T =
         coroutineScope {
             val call = async { block() }
             microphoneCalls += call
@@ -1098,7 +1161,7 @@ class Device internal constructor(
             } catch (cancelled: CancellationException) {
                 ensureActive()
                 if (!detachStarted.get()) throw cancelled
-                throw TapException("microphone injection on $serial was stopped: the device was detached")
+                throw TapException("$what on $serial was stopped: the device was detached")
             } finally {
                 microphoneCalls -= call
             }

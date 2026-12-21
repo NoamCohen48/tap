@@ -815,7 +815,7 @@ EXPECTED_TOOLS = {
     "devices", "attach", "sessions", "release", "snapshot", "tap", "fill", "type_text", "clear",
     "scroll", "swipe", "fling", "drag", "pinch", "press_key", "open_panel", "rotate", "screen", "permission",
     "submit", "keyboard", "clipboard", "toast", "wait_for", "settle", "screenshot", "capture", "app",
-    "condition", "accessibility_action", "set_progress", "set_location", "push_file", "pull_file", "add_media", "inject_microphone",
+    "condition", "accessibility_action", "set_progress", "set_location", "push_file", "pull_file", "add_media", "inject_microphone", "listen_audio",
     "foreground_activity", "notification", "app_data", "inspect", "exists", "count", "elements",
     "detach", "server_info", "device_info", "capabilities", "media_record", "perf", "trace", "profile", "heap", "analyze", "scroll_until", "history", "history_keep",
     "unquarantine", "deaths", "watch", "evidence", "record_screens",

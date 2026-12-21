@@ -60,6 +60,8 @@ class FakeDaemon(
         self.microphone = []
         self.microphone_started = asyncio.Event()
         self.microphone_cancelled = asyncio.Event()
+        self.listened = []
+        self.listen_cancelled = asyncio.Event()
 
     async def Info(self, request, context):
         self.info_entered.set()
@@ -159,6 +161,18 @@ class FakeDaemon(
             raise
         self.microphone.append((header.preset, chunks))
         return pb.InjectMicrophoneResponse(frames=sum(len(c) for c in chunks) // 4)
+
+    async def ListenAudio(self, request, context):
+        self.listened.append(request.source)
+        try:
+            yield pb.ListenAudioResponse(header=pb.AudioStreamHeader(stream_id="s", clock_id="c", source=request.source,
+                                                                     opus_head=b"OpusHead" + bytes(11)))
+            for seq in (1, 2):
+                yield pb.ListenAudioResponse(packet=pb.AudioStreamPacket(seq=seq, data=b"\xfc", duration_us=20_000))
+            yield pb.ListenAudioResponse(packet=pb.AudioStreamPacket(seq=5, data=b"\xfc", duration_us=20_000, dropped_before=2))
+            await asyncio.Future()
+        finally:
+            self.listen_cancelled.set()
 
     async def WatchDeviceEvents(self, request, context):
         try:
@@ -532,7 +546,7 @@ def test_android_system_uses_async_attachment_identity():
                     result = await device.android.activity_stack()
                     assert [(task.task_id, task.display_id) for task in result] == [(42, 2)]
 
-    asyncio.run(test())
+    run(test)
 
 
 def test_async_microphone_streams_writes_alongside_commands_and_stops_on_detach(tmp_path):
@@ -578,3 +592,24 @@ def test_async_microphone_streams_writes_alongside_commands_and_stops_on_detach(
                 with pytest.raises(TapError):
                     await mic.close()
     run(test)
+
+
+def test_async_listen_audio_streams_packets_alongside_commands_and_stops_when_left():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address, "token") as client:
+            async with client.connect("test") as connection, connection.attach_device("left") as device:
+                with pytest.raises(ValueError):
+                    async with device.listen_audio("speaker"):  # type: ignore[arg-type]
+                        pass
+                async with device.listen_audio("mic") as listener:
+                    assert listener.header.source == "mic"
+                    heard = []
+                    async for packet in listener:
+                        heard.append(packet.seq)
+                        if len(heard) == 3:
+                            break
+                    assert heard == [1, 2, 5] and listener.dropped == 2
+                await asyncio.wait_for(fake.listen_cancelled.wait(), 5)
+                assert fake.listened == ["mic"]
+
+    asyncio.run(test())
