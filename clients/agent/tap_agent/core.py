@@ -15,6 +15,7 @@ import math
 import os
 import pathlib
 import queue
+import re
 import time
 import uuid
 from collections.abc import Callable, Iterator, Sequence
@@ -69,6 +70,7 @@ from .targets import (
     parse_duration,
     parse_int32,
     parse_key,
+    parse_mode,
     parse_target,
 )
 from .toast_inbox import ToastInbox
@@ -2013,14 +2015,16 @@ class Agent:
         self,
         text: str | None = None,
         device: str | None = None,
-        exact: bool = False,
+        mode: str | None = None,
+        ignore_case: bool = False,
         package: str | None = None,
         timeout: float | None = None,
         *, wait: bool = False, after: str | None = None, as_json: bool = False,
     ) -> str:
         """Reads the retained toast observations immediately, oldest first, of any app (only
         ``package``'s when given) whose text contains ``text``, ignoring case (the rule
-        ``watch --text`` and ``--expect toast:TEXT`` use), or equals it with ``exact``;
+        ``watch --text`` and ``--expect toast:TEXT`` use), or matches it under ``mode`` (an SDK
+        match mode, case-sensitive unless ``ignore_case``);
         ``after`` is the opaque cursor a previous read printed (``next: --after CURSOR``; JSON
         ``next``), read without consuming anything. History is not current UI state.
         With ``wait``: waits instead for a matching toast shown in the last 3.5 s or arriving
@@ -2029,26 +2033,26 @@ class Agent:
         if timeout is not None and not wait:
             raise AgentError("toast --timeout goes with --wait", EXIT_USAGE)
         timeout = DEFAULT_WAIT if timeout is None else timeout
-        if exact and text is None:
-            raise AgentError("toast --exact needs a text", EXIT_USAGE)
+        if text is None and (mode is not None or ignore_case):
+            raise AgentError("toast --mode and --ignore-case need a text", EXIT_USAGE)
+        # Without a mode: part of the text, any case.
+        match_mode, any_case = (MatchMode.CONTAINS, True) if mode is None else (parse_mode(mode), ignore_case)
         if wait and (after is not None or as_json):
             raise AgentError("--after and --json read toast history; --wait takes neither", EXIT_USAGE)
         stream, after_seq = _toast_cursor(after)
+        matches = None if text is None or wait else _text_filter(text, match_mode, any_case)
 
         def step() -> str:
             d = self._device(device)
             if not wait:
                 page = d.toast_history(after_seq, stream_id=stream)
                 kept = tuple(e for e in page.events if (package is None or e.toast.package_name == package)
-                             and (text is None or _toast_matches(text, e.toast.text, exact)))
+                             and (matches is None or matches(e.toast.text)))
                 page = replace(page, events=kept)
                 if as_json:
                     return json_text(dict(json_value(page), next=_toast_next(page)))
                 return _toast_history_text(page)
-            if text is None or exact:
-                seen = d.await_toast(text, MatchMode.EXACT, package_name=package, timeout=timeout)
-            else:  # MatchMode has no ignore-case; an RE2 pattern says "contains, any case"
-                seen = d.await_toast(_any_case_part(text), MatchMode.REGEX, package_name=package, timeout=timeout)
+            seen = d.await_toast(text, match_mode, ignore_case=any_case, package_name=package, timeout=timeout)
             return f"toast {seen.text!r} from {seen.package_name}"
 
         return self._run(step)
@@ -2184,7 +2188,8 @@ class Agent:
         title: str | None = None,
         text: str | None = None,
         device: str | None = None,
-        contains: bool = False,
+        mode: str | None = None,
+        ignore_case: bool = False,
         package: str | None = None,
         button: str | None = None,
         timeout: float = DEFAULT_WAIT,
@@ -2194,8 +2199,8 @@ class Agent:
         """The device's notifications, read as data (the shade stays closed). Without ``action``:
         every active one, newest first; with ``wait``: wait until one matches and print it.
         ``open``: open the one that matches as a tap does (or press its ``button``); ``dismiss``:
-        swipe it away. ``title`` / ``text`` match exactly, or as parts with ``contains``;
-        ``package`` narrows to one app. Notification access is given to the driver for the
+        swipe it away. ``title`` / ``text`` match under ``mode`` (an SDK match
+        mode, exact by default), in any case with ``ignore_case``; ``package`` narrows to one app. Notification access is given to the driver for the
         session. ``as_json`` (reads only): the SDK notifications, or the one waited for."""
         command_timeout(timeout)
         action = action or None
@@ -2207,11 +2212,11 @@ class Agent:
             raise AgentError(f"--json goes with a read, not {action}", EXIT_USAGE)
         if settle and action is None:
             raise AgentError("--settle goes with open or dismiss, not a read", EXIT_USAGE)
-        if contains and title is None and text is None:
-            raise AgentError("notification --contains needs a title or text", EXIT_USAGE)
+        if (mode is not None or ignore_case) and title is None and text is None:
+            raise AgentError("notification --mode and --ignore-case need a title or text", EXIT_USAGE)
         if button is not None and action != "open":
             raise AgentError("--button is for notification open", EXIT_USAGE)
-        mode = MatchMode.CONTAINS if contains else MatchMode.EXACT
+        match_mode = MatchMode.EXACT if mode is None else parse_mode(mode)
 
         def step() -> str:
             d = self._device(device)
@@ -2223,15 +2228,17 @@ class Agent:
                     return json_text(shown)
                 return "\n".join(_notification_line(n) for n in shown) or "no notifications"
             if action is None:
-                found = d.await_notification(title, text, mode, package_name=package, timeout=timeout)
+                found = d.await_notification(title, text, match_mode, ignore_case=ignore_case, package_name=package, timeout=timeout)
                 return json_text(found) if as_json else _notification_line(found)
             if action == "open":
                 with sending():
-                    d.open_notification(title, text, mode, package_name=package, action=button, timeout=timeout)
+                    d.open_notification(
+                        title, text, match_mode, ignore_case=ignore_case, package_name=package, action=button, timeout=timeout
+                    )
                 done = f"pressed {button!r} on the notification" if button else "opened the notification"
             else:
                 with sending():
-                    d.dismiss_notification(title, text, mode, package_name=package, timeout=timeout)
+                    d.dismiss_notification(title, text, match_mode, ignore_case=ignore_case, package_name=package, timeout=timeout)
                 done = "dismissed the notification"
             return f"{done}\n{self._settled_after_input(d)}" if settle else done
 
@@ -2571,17 +2578,25 @@ class Agent:
         return self._run(step)
 
 
-def _toast_matches(text: str, seen: str, exact: bool) -> bool:
-    """``toast``'s rule: ``text`` is part of the toast ignoring case, or with ``exact`` all of it."""
-    return text == seen if exact else text.casefold() in seen.casefold()
-
-
-_RE2_SPECIAL = frozenset("\\.+*?()|[]{}^$")
-
-
-def _any_case_part(text: str) -> str:
-    """An RE2 full-match pattern for a text that contains ``text`` in any case, across lines."""
-    return "(?is).*" + "".join("\\" + c if c in _RE2_SPECIAL else c for c in text) + ".*"
+def _text_filter(text: str, mode: MatchMode, ignore_case: bool) -> Callable[[str], bool]:
+    """A match mode applied here, to texts already read (the device matches the ones it waits
+    for). ``REGEX`` must match the whole text, as on the device; Python's syntax stands in for
+    RE2, which has no backreferences or lookaround."""
+    if mode is MatchMode.REGEX:
+        try:
+            pattern = re.compile(text, re.IGNORECASE if ignore_case else 0)
+        except re.error as error:
+            raise AgentError(f"invalid regex {text!r}: {error}", EXIT_USAGE) from error
+        return lambda seen: pattern.fullmatch(seen) is not None
+    fold = str.casefold if ignore_case else str
+    wanted = fold(text)
+    compare = {
+        MatchMode.EXACT: str.__eq__,
+        MatchMode.CONTAINS: str.__contains__,
+        MatchMode.STARTS_WITH: str.startswith,
+        MatchMode.ENDS_WITH: str.endswith,
+    }[mode]
+    return lambda seen: compare(fold(seen), wanted)
 
 
 def _device_action(command: str, action: str | None, actions: tuple[str, ...], settle: bool, as_json: bool = False) -> str | None:

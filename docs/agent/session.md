@@ -129,13 +129,16 @@ the toast inbox. `snapshot --json` adds `toast_events` metadata.
 tap-agent toast                  # inspect retained history without acknowledging
 tap-agent toast --json           # structured observations, stream/cursor, gap/reset flags
 tap-agent toast saved --package com.example   # part of the text, any case
-tap-agent toast 'Card saved' --exact          # the whole text, case included
+tap-agent toast 'Card saved' --mode exact     # the whole text, case included
+tap-agent toast '\d+ items? saved' --mode regex   # RE2, the whole text
 tap-agent toast Saved --wait     # wait for one instead (one shown in the last 3.5 s counts)
 ```
 
 Toast text matches as `watch --text` and `--expect toast:TEXT` do: part of the text, ignoring
-case; `--exact` (MCP `exact`) asks for the whole text, case included. `--timeout` goes with
-`--wait` only.
+case. `--mode exact|contains|starts_with|ends_with|regex` (MCP `mode`) matches as an SDK
+[match mode](../guide/selectors.md#entry-points) does instead, case included unless
+`--ignore-case` (MCP `ignore_case`). `notification` takes the same two options for its title and
+text, which match exactly by default. `--timeout` goes with `--wait` only.
 
 CLI and MCP share the unread cursor when they use the same `TAP_AGENT_DIR` (or output
 directory). Each attachment has its own cursor; reads are serialized across processes.

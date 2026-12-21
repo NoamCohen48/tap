@@ -35,7 +35,7 @@ from .core import (
 from .events import KIND_NAMES as EVENT_KINDS
 from .output import json_text
 from .script import DEFAULT_RUN_TIMEOUT, RUN_VARIABLES, run_python
-from .targets import SELECTOR_KEYS, UsageError, parse_duration
+from .targets import MODES, SELECTOR_KEYS, UsageError, parse_duration
 
 DESCRIPTION = f"""\
 Drive an Android device through a running Tap daemon (`tap start`), one step per call.
@@ -476,8 +476,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", dest="as_json", action="store_true", help="list: package_name, choices and accuracies")
 
     p = verb("toast", "read retained toasts (oldest first, never consumes), or --wait for one", on_device)
-    p.add_argument("text", nargs="?", help="part of the toast's text, any case (omit for any toast)")
-    p.add_argument("--exact", action="store_true", help="text is the whole toast, case included")
+    p.add_argument("text", nargs="?", help="part of the toast's text, any case; or what --mode says (omit for any toast)")
+    p.add_argument("--mode", choices=MODES, help="how the text matches, case included; regex (RE2) must match the whole toast")
+    p.add_argument("--ignore-case", action="store_true", help="with --mode: in any case")
     p.add_argument("--package", help="only this package's toasts (default: any app's)")
     p.add_argument("--wait", action="store_true", help="wait for a matching toast (one shown in the last 3.5 s counts)")
     p.add_argument("--after", metavar="CURSOR", help="read: the toasts after the cursor a previous read printed after next:")
@@ -490,7 +491,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", dest="as_json", action="store_true", help="list/--wait: the SDK notifications as JSON")
     p.add_argument("--title", help="the notification's title")
     p.add_argument("--text", help="the notification's text")
-    p.add_argument("--contains", action="store_true", help="title/text are only part of it")
+    p.add_argument("--mode", choices=MODES, help="how title/text match (default exact); regex (RE2) must match the whole string")
+    p.add_argument("--ignore-case", action="store_true", help="title/text match in any case")
     p.add_argument("--package", help="only this package's notifications")
     p.add_argument("--button", help="open: press the action button with this title instead")
     p.add_argument("--timeout", type=_command_duration, default=10.0, help="command/wait budget, at most 120s; default 10s")
@@ -746,11 +748,11 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.clipboard(args.text, device, as_json=args.as_json)
     if v == "notification":
         return agent.notification(
-            args.action, args.title, args.text, device, contains=args.contains, package=args.package,
+            args.action, args.title, args.text, device, mode=args.mode, ignore_case=args.ignore_case, package=args.package,
             button=args.button, timeout=args.timeout, settle=settle, wait=args.wait, as_json=args.as_json,
         )
     if v == "toast":
-        return agent.toast(args.text, device, exact=args.exact, package=args.package, timeout=args.timeout,
+        return agent.toast(args.text, device, mode=args.mode, ignore_case=args.ignore_case, package=args.package, timeout=args.timeout,
                            wait=args.wait, after=args.after, as_json=args.as_json)
     if v == "scroll":
         return agent.scroll(args.target, args.direction, device, settle=settle, percent=args.percent, timeout=args.timeout)

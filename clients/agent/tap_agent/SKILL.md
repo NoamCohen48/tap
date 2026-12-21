@@ -198,11 +198,12 @@ on|off` set the accessibility display settings (bold text Android 12+). All of t
 rotation, are put back on `release`.
 
 Notifications: `notification` lists them as data (the shade stays closed; Tap's driver gets
-notification access until `release`), `notification --wait --title T [--text X] [--contains]
-[--package PKG]` waits for one, `notification open --title T` opens it as a tap does
+notification access until `release`), `notification --wait --title T [--text X] [--mode MODE]
+[--ignore-case] [--package PKG]` waits for one, `notification open --title T` opens it as a tap does
 (`--button "Mark as read"` presses an action button instead), `notification dismiss --title T`
-swipes it away (an ongoing one is refused). Open and dismiss need exactly one match: add
-`--package` or `--text` when several match. `activity` prints the activity on top
+swipes it away (an ongoing one is refused). Title and text match exactly unless `--mode
+contains|starts_with|ends_with|regex` (RE2, the whole string: `--title "Order \d+" --mode regex`).
+Open and dismiss need exactly one match: add `--package` or `--text` when several match. `activity` prints the activity on top
 (`package/class`), e.g. to see where a notification or link landed.
 
 Keyboard and clipboard: `keyboard` prints whether a soft keyboard shows (there is no `keyboard
@@ -211,10 +212,11 @@ field brings up no keyboard on an emulator, try `condition ime-with-hard-keyboar
 hides it (nothing is pressed when none shows); `submit <target>` runs the field's keyboard
 action key (Search, Go, Send, Done; Android 11+), and the field must have input focus, so tap
 it first. `clipboard` prints the device clipboard, `clipboard <text>` sets it.
-`toast [text] [--exact] [--package PKG]` reads retained observations immediately, oldest
-first, without consuming them; `text` is part of the toast in any case, as for `watch --text`
-and `--expect toast:TEXT` (`--exact`: the whole toast, case included); `toast --wait [text] …` waits for a toast instead (one shown in
-the last 3.5 s counts; any app's unless `--package`) and prints its text and app. Reads print
+`toast [text] [--mode MODE] [--ignore-case] [--package PKG]` reads retained observations
+immediately, oldest first, without consuming them; `text` is part of the toast in any case, as for `watch --text`
+and `--expect toast:TEXT` (`--mode exact`: the whole toast; `--mode regex`: a pattern for
+the whole toast; a mode is case-sensitive unless `--ignore-case`); `toast --wait [text] …` waits
+for a toast instead (one shown in the last 3.5 s counts; any app's unless `--package`) and prints its text and app. Reads print
 text and waits wait with `--wait` throughout: `toast`, `notification`, `deaths`. The driver retains 128 toasts with no age expiry until
 release/reuse or driver loss. Use `--after CURSOR`, the cursor it printed after `next:`, for the next
 read, and `--json` for structured data. Gaps, resets and truncated text are explicit.
