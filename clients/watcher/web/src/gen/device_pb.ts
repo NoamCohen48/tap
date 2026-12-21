@@ -3799,12 +3799,14 @@ export const DeviceService: GenService<{
    * Microphone input (Android 13+, experimental). Feeds PCM to apps as microphone input: an
    * InjectMicrophoneHeader first, then PCM chunks, then the client half-closes. A shell helper
    * registers an audio policy that serves the header's capture preset from the stream; apps
-   * recording with that preset hear it instead of the microphone, only while frames play. The
-   * device paces the stream in real time. Half-close drains every frame and returns the count;
-   * cancelling the call, a 5 s stall or detach stops it at once and drops what is buffered.
-   * One at a time per attached device. At most 60 s of audio. FAILED_PRECONDITION /
-   * MICROPHONE_INJECTION when Android refuses the policy or the helper fails, UNSUPPORTED_API
-   * below 33. Firmware may refuse it, and an app may bypass the preset: check what it recorded.
+   * recording with that preset hear it instead of the microphone for the whole call, silence
+   * whenever no PCM is queued. The device paces the stream in real time (flow control holds a
+   * fast client back). No duration limit: the call lasts until the client half-closes (drains
+   * every frame and returns the count) or cancels, detach, connection loss or daemon shutdown
+   * (stop at once and drop what is buffered). One at a time per attached device.
+   * FAILED_PRECONDITION / MICROPHONE_INJECTION when Android refuses the policy or the helper
+   * fails, UNSUPPORTED_API below 33. Firmware may refuse it, and an app may bypass the preset:
+   * check what it recorded.
    *
    * @generated from rpc tap.v1.DeviceService.InjectMicrophone
    */

@@ -215,6 +215,7 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.files: dict[str, bytes] = {}
         self.microphone: list = []
         self.microphone_refused = False
+        self.microphone_gate = None  # a threading.Event: no PCM is read until it is set
         self.file_headers: list = []
         self.file_chunks: list[int] = []
         self.capabilities = pb.GetDeviceCapabilitiesResponse()
@@ -536,6 +537,8 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         for part in request_iterator:
             if part.HasField("header"):
                 header = part.header
+                if self.microphone_gate is not None:
+                    self.microphone_gate.wait()
             else:
                 chunks.append(bytes(part.pcm))
         self._own("inject_microphone", header, context)

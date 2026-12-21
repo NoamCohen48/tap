@@ -20,6 +20,7 @@ import kotlin.test.assertTrue
 /** The host half of the helper pipe protocol, against an in-memory helper speaking the device half. */
 class MicrophoneInputTest {
     private val token = "0123456789abcdef01234567"
+    private val keepalive = -2
 
     /** A child whose stdin/stdout are pipes to [helper], run on its own thread like the device process. */
     private class PipedChild(
@@ -47,6 +48,8 @@ class MicrophoneInputTest {
                         1
                     }
                 out.close()
+                // As for a real process: writing to the pipe of a helper that exited fails.
+                runCatching { toHelper.close() }
                 exited.countDown()
             }
         }
@@ -106,9 +109,10 @@ class MicrophoneInputTest {
             out.println("TAP_MIC_BOOT $token 4242")
             check(input.readInt() == -1)
             out.println("TAP_MIC_READY $token")
-            var frames = 0
+            var frames = 0L
             while (true) {
                 val length = input.readInt()
+                if (length == keepalive) continue
                 if (length == 0) break
                 input.readFully(ByteArray(length))
                 child().frames += length
@@ -116,6 +120,38 @@ class MicrophoneInputTest {
             }
             out.println("TAP_MIC_FINISHED $token $frames")
             0
+        }
+
+    /**
+     * The device helper's liveness rule (MicrophoneInjectionMain): any host message, PCM or
+     * keepalive, counts; [silenceMs] without one and it exits. Gaps in the audio do not count.
+     */
+    private fun livenessHelper(
+        silenceMs: Long,
+        keepalives: MutableList<Long> = mutableListOf(),
+    ): (DataInputStream, PrintStream) -> Int =
+        { input, out ->
+            out.println("TAP_MIC_BOOT $token 11")
+            check(input.readInt() == -1)
+            out.println("TAP_MIC_READY $token")
+            val seen = java.util.concurrent.atomic.AtomicLong(System.nanoTime())
+            val reader =
+                thread(isDaemon = true) {
+                    runCatching {
+                        while (true) {
+                            val length = input.readInt()
+                            seen.set(System.nanoTime())
+                            if (length == keepalive) keepalives += System.nanoTime() else if (length > 0) input.readFully(ByteArray(length))
+                        }
+                    }
+                }
+            while (reader.isAlive && System.nanoTime() - seen.get() < silenceMs * 1_000_000) Thread.sleep(5)
+            if (reader.isAlive) {
+                out.println("Tap microphone injection: no message from the host for ${silenceMs}ms")
+                1
+            } else {
+                0
+            }
         }
 
     @Test
@@ -127,7 +163,7 @@ class MicrophoneInputTest {
             stream.start(5_000)
             stream.write(ByteArray(4_800))
             stream.write(ByteArray(MicrophoneInput.MAX_CHUNK_BYTES))
-            assertEquals((4_800 + MicrophoneInput.MAX_CHUNK_BYTES) / 4, stream.finish())
+            assertEquals((4_800 + MicrophoneInput.MAX_CHUNK_BYTES) / 4L, stream.finish())
             assertEquals(listOf(4_800, MicrophoneInput.MAX_CHUNK_BYTES), child.frames)
         }
 
@@ -270,5 +306,48 @@ class MicrophoneInputTest {
             val started = kotlinx.coroutines.withTimeoutOrNull(200) { MicrophoneInput(child, token).start(60_000) }
             assertEquals(null, started)
             assertTrue(child.destroyed)
+        }
+
+    @Test
+    fun `more than 60 s of PCM goes through, the host sets no duration limit`() =
+        runBlocking {
+            lateinit var child: PipedChild
+            child = PipedChild(helper = conformingHelper { child })
+            val stream = MicrophoneInput(child, token)
+            stream.start(5_000)
+            val chunks = MICROPHONE_SAMPLE_RATE * 4 * 61 / MicrophoneInput.MAX_CHUNK_BYTES + 1
+            repeat(chunks) { stream.write(ByteArray(MicrophoneInput.MAX_CHUNK_BYTES)) }
+            val frames = stream.finish()
+            assertEquals(chunks.toLong() * MicrophoneInput.MAX_CHUNK_BYTES / 4, frames)
+            assertTrue(frames > MICROPHONE_SAMPLE_RATE * 61L)
+        }
+
+    @Test
+    fun `keepalives keep a helper alive through a pause far longer than its silence bound`() =
+        runBlocking {
+            val keepalives = java.util.Collections.synchronizedList(mutableListOf<Long>())
+            val child = PipedChild(helper = livenessHelper(silenceMs = 300, keepalives = keepalives))
+            val stream = MicrophoneInput(child, token, keepaliveMs = 50)
+            stream.start(5_000)
+            stream.write(ByteArray(400))
+            Thread.sleep(1_200) // a caller thinking between sentences: four times the bound
+            assertTrue(child.isAlive, "the helper exited during a pause the host was alive for")
+            assertTrue(keepalives.size >= 10, "only ${keepalives.size} keepalives in 1.2 s")
+            stream.write(ByteArray(400))
+            stream.reap()
+        }
+
+    @Test
+    fun `a host that stops talking is dropped by the helper, and awaitStopped reports it`() =
+        runBlocking {
+            // Keepalives slower than the helper's bound: what a wedged or dead host looks like to it.
+            val child = PipedChild(helper = livenessHelper(silenceMs = 200))
+            val stream = MicrophoneInput(child, token, keepaliveMs = 60_000)
+            stream.start(5_000)
+            val failure =
+                kotlinx.coroutines.withTimeout(5_000) { assertFailsWith<MicrophoneInjectionException> { stream.awaitStopped() } }
+            assertTrue("no message from the host" in failure.message!!, failure.message)
+            assertFailsWith<MicrophoneInjectionException> { stream.write(ByteArray(400)) }
+            stream.reap()
         }
 }

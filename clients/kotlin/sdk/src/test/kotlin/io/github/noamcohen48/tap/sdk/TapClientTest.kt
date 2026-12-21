@@ -2929,6 +2929,204 @@ class TapClientTest {
     }
 
     @Test
+    fun `a WAV longer than a minute streams in full from a file, with no length limit or deadline`() {
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                val device = tapScope { connection.attachDevice("emulator-5554") }
+                val wav = Files.createTempFile("tap-sdk-mic-long", ".wav")
+                try {
+                    // 75 s of 16 kHz mono: resampled while it streams.
+                    Files.write(wav, wav(channels = 1, rate = 16_000, samples = ShortArray(16_000 * 75) { (it % 200).toShort() }))
+                    tapScope { assertEquals(48_000L * 75, device.injectMicrophone(wav)) }
+                    val chunks = fakeDevices.microphone.single().second
+                    assertEquals(48_000L * 75 * 4, chunks.sumOf { it.toLong() })
+                    assertTrue(chunks.all { it <= MicrophonePcm.CHUNK_BYTES })
+                    assertEquals(48_000 * 4 * 61, MicrophonePcm.fromWav(wav(channels = 2, rate = 48_000, samples = ShortArray(48_000 * 2 * 61))).size)
+                } finally {
+                    Files.deleteIfExists(wav)
+                    tapScope { device.detach() }
+                }
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    @Test
+    fun `streaming WAV conversion gives exactly what converting the whole file at once gives`() {
+        for (rate in listOf(8_000, 11_025, 22_050, 44_100, 48_000, 96_000)) {
+            for (channels in 1..2) {
+                val frames = 4_800 * 3 + 37 // several read blocks and a ragged end
+                val samples = ShortArray(frames * channels) { ((it * 7919) % 65_536 - 32_768).toShort() }
+                val expected = wholeFileConversion(channels, rate, samples)
+                assertTrue(expected.contentEquals(MicrophonePcm.fromWav(wav(channels, rate, samples))), "rate $rate, $channels channels")
+            }
+        }
+    }
+
+    /** The pre-streaming whole-file algorithm, kept as the reference the streaming reader must match. */
+    private fun wholeFileConversion(
+        channels: Int,
+        rate: Int,
+        samples: ShortArray,
+    ): ByteArray {
+        val frames = samples.size / channels
+        val outFrames = maxOf(1, (frames.toLong() * 48_000 / rate).toInt())
+        val out = java.nio.ByteBuffer.allocate(outFrames * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val step = rate.toDouble() / 48_000
+        fun sample(
+            frame: Int,
+            channel: Int,
+        ) = samples[frame * channels + if (channels == 1) 0 else channel].toInt()
+        for (i in 0 until outFrames) {
+            val position = i * step
+            val j = minOf(position.toInt(), frames - 1)
+            val k = minOf(j + 1, frames - 1)
+            val t = position - j
+            for (c in 0..1) {
+                val a = sample(j, c)
+                out.putShort((a + (sample(k, c) - a) * t).toInt().toShort())
+            }
+        }
+        return out.array()
+    }
+
+    @Test
+    fun `an open microphone plays live writes with a pause between them, and nothing written is no call`() {
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                val device = tapScope { connection.attachDevice("emulator-5554") }
+                try {
+                    tapScope {
+                        val frames =
+                            device.microphone(MicrophonePreset.VOICE_RECOGNITION) {
+                                write(ByteArray(10_000))
+                                delay(300) // a gap: the device plays silence, the call stays open
+                                write(ByteArray(4))
+                            }
+                        assertEquals(2_501L, frames)
+                        assertEquals(0L, device.microphone { })
+                        assertFailsWith<IllegalArgumentException> { device.microphone { write(ByteArray(6)) } }
+                    }
+                    val (preset, chunks) = fakeDevices.microphone.first()
+                    assertEquals(io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_RECOGNITION, preset)
+                    assertEquals(listOf(3_840, 3_840, 2_320, 4), chunks)
+                    assertEquals(1, fakeDevices.microphone.size) // the empty block and the refused write made no call
+                } finally {
+                    tapScope { device.detach() }
+                }
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    @Test
+    fun `an exception in an open microphone stops the call, and a refused call fails the block`() {
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                val device = tapScope { connection.attachDevice("emulator-5554") }
+                try {
+                    tapScope {
+                        fakeDevices.microphoneGate = CompletableDeferred()
+                        val thrown =
+                            assertFailsWith<IllegalStateException> {
+                                device.microphone {
+                                    write(ByteArray(4))
+                                    fakeDevices.microphoneStarted.await()
+                                    error("the test gave up")
+                                }
+                            }
+                        assertEquals("the test gave up", thrown.message)
+                        fakeDevices.microphoneGate = CompletableDeferred(Unit)
+                        val refused =
+                            assertFailsWith<ServerException> {
+                                device.microphone(MicrophonePreset.VOICE_COMMUNICATION) {
+                                    write(ByteArray(4))
+                                }
+                            }
+                        assertEquals(io.github.noamcohen48.tap.sdk.FailureReason.MICROPHONE_INJECTION, refused.reason)
+                    }
+                } finally {
+                    tapScope { device.detach() }
+                }
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    @Test
+    fun `an open microphone is held back by a device that takes nothing, instead of buffering`() {
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                val device = tapScope { connection.attachDevice("emulator-5554") }
+                try {
+                    tapScope {
+                        fakeDevices.microphoneGate = CompletableDeferred()
+                        val written = java.util.concurrent.atomic.AtomicInteger()
+                        val call =
+                            async {
+                                device.microphone {
+                                    repeat(1_000) {
+                                        write(ByteArray(MicrophonePcm.CHUNK_BYTES))
+                                        written.incrementAndGet()
+                                    }
+                                }
+                            }
+                        fakeDevices.microphoneStarted.await()
+                        delay(500)
+                        val held = written.get()
+                        assertTrue(held < 1_000, "every write went through although the device took nothing ($held)")
+                        assertEquals(0, fakeDevices.microphoneTaken.get())
+                        fakeDevices.microphoneGate.complete(Unit)
+                        assertEquals(1_000L * MicrophonePcm.CHUNK_BYTES / 4, call.await())
+                    }
+                } finally {
+                    tapScope { device.detach() }
+                }
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    @Test
+    fun `detach stops an open-ended injection at once instead of waiting for it to drain`() {
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                val device = tapScope { connection.attachDevice("emulator-5554") }
+                tapScope {
+                    val call =
+                        async {
+                            runCatching {
+                                device.injectMicrophone(
+                                    kotlinx.coroutines.flow.flow {
+                                        while (true) {
+                                            emit(ByteArray(MicrophonePcm.CHUNK_BYTES))
+                                            delay(20)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    fakeDevices.microphoneStarted.await()
+                    withTimeout(10_000) { device.detach() }
+                    val failure = call.await().exceptionOrNull()
+                    assertTrue(failure is TapException && "detached" in failure.message.orEmpty(), "$failure")
+                }
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    @Test
     fun `a mono WAV is duplicated to both channels and resampled to 48 kHz`() {
         val pcm = MicrophonePcm.fromWav(wav(channels = 1, rate = 48_000, samples = shortArrayOf(1000, -2000)))
         val samples = java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
@@ -3894,12 +4092,26 @@ class TapClientTest {
         /** Microphone injections: the preset and chunk sizes each carried. */
         val microphone = CopyOnWriteArrayList<Pair<io.github.noamcohen48.tap.api.v1.MicrophonePreset, List<Int>>>()
 
+        /** Completed once an injection call reached the server; each chunk waits on the gate. */
+        val microphoneStarted = CompletableDeferred<Unit>()
+        var microphoneGate: CompletableDeferred<Unit> = CompletableDeferred(Unit)
+        val microphoneTaken = java.util.concurrent.atomic.AtomicInteger()
+
         override suspend fun injectMicrophone(
             requests: kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest>,
         ): io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse {
             var preset = io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_UNSPECIFIED
             val chunks = mutableListOf<Int>()
-            requests.collect { if (it.hasHeader()) preset = it.header.preset else chunks += it.pcm.size() }
+            microphoneStarted.complete(Unit)
+            requests.collect {
+                if (it.hasHeader()) {
+                    preset = it.header.preset
+                } else {
+                    microphoneGate.await()
+                    chunks += it.pcm.size()
+                    microphoneTaken.incrementAndGet()
+                }
+            }
             microphone += preset to chunks
             // Stands in for firmware that refuses the shell's audio policy.
             if (preset == io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_COMMUNICATION) {

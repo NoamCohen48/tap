@@ -14,7 +14,6 @@ from importlib.metadata import version as _dist_version
 
 from .emulator import EmulatorAction, EmulatorLaunch, EmulatorNetwork, EmulatorPosterSlot
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
-from ._microphone import wav_to_microphone_pcm
 from .analysis import (
     Analysis,
     AppStartup,
@@ -31,6 +30,7 @@ from .analysis import (
     TraceAnalysis,
     TraceFrame,
 )
+from ._microphone import AsyncMicrophone, Microphone, wav_to_microphone_pcm
 from .app import App
 from .app_data import AppData, AppDataAccess, DatabaseBundle, PrivateFileEntry
 from .capabilities import (
@@ -246,6 +246,8 @@ from .selectors import (
 from .steps import current_step, step
 
 __all__ = [
+    "AsyncMicrophone",
+    "Microphone",
     "AsyncApp",
     "AsyncDevice",
     "AsyncDeviceEvents",

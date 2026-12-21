@@ -139,6 +139,7 @@
       {"methods": ["evidence"], "tools": ["evidence"]},
       {"methods": ["capture_evidence"], "tools": ["screenshot", "snapshot"], "reason": "An agent looks at the screen now with snapshot and screenshot; the SDK asks for evidence itself when a wait it polls gives up."},
       {"methods": ["stop_recording_with_info"], "tools": [], "reason": "SDK helper returning the raw recording clock anchors and checksum to a caller-owned sink."},
+      {"methods": ["microphone"], "tools": [], "reason": "Python-only open microphone fed live from caller code in a with block; the inject_microphone tool streams a whole file of any length."},
       {"methods": ["temporary_settings"], "tools": [], "reason": "Python-only scoped context manager over existing condition setters; agent tools have no Python block lifetime or automatic block-exit cleanup."},
       {"methods": ["await_until", "detached"], "tools": [], "reason": "Local handle state and arbitrary Python predicates remain client-side; use held-session inventory and bounded waits, not user-code execution."}
     ],

@@ -30,21 +30,27 @@ device.inject_microphone("fixtures/order-a-pizza.wav", preset=MicrophonePreset.V
 app.element(res("query")).wait().text_equals("order a pizza")
 ```
 
-- The call returns once every frame has played, in real time. At most 60 s of audio per call,
-  and the helper has a 90 s lifetime. It can take several seconds to start, so keep the app's
+- The call returns once every frame has played, in real time. There is no length limit: a WAV
+  of an hour streams from disk and is converted as it goes, without being read into memory, and
+  there is no client deadline. The helper can take several seconds to start, so keep the app's
   microphone active through setup and playback.
-- A WAV or PCM the call cannot use fails with `ValueError` before anything is sent;
-  `wav_to_microphone_pcm(path)` converts (and checks) a WAV ahead of time.
-- While it plays, an app recording with `preset` hears it instead of the microphone. Before and
-  after, the app hears the real microphone. `preset` is the capture preset the app opens its
-  microphone with: `MIC` (most recorders), `VOICE_RECOGNITION` (speech recognizers),
-  `VOICE_COMMUNICATION` (calls and voice chat) or `CAMCORDER` (video recording).
+- A WAV or PCM the call cannot use fails with `ValueError` before anything is sent (a WAV's
+  header is checked before the call starts); `wav_to_microphone_pcm(path)` converts (and checks)
+  a WAV ahead of time.
+- For the whole call, an app recording with `preset` hears the injected audio instead of the
+  microphone; while no audio is queued (a live source that pauses) it hears silence, not the
+  room. Before and after, the app hears the real microphone. `preset` is the capture preset the
+  app opens its microphone with: `MIC` (most recorders), `VOICE_RECOGNITION` (speech
+  recognizers), `VOICE_COMMUNICATION` (calls and voice chat) or `CAMCORDER` (video recording).
 - An app that records with another preset, or from a Bluetooth or USB microphone, hears the real
   microphone. Assert on what the app did with the audio, not on the call's return.
-- A live stream must not pause for 5 s or more between chunks: the call then fails with
-  reason `MICROPHONE_INJECTION`. If the iterable raises, a deadline expires or another thread
-  detaches the device, the audio stops at once and the device's own microphone comes back. (In
-  Kotlin, cancel the call: `detach()` waits for it to end.)
+- Audio is sent no faster than the device plays it: a live source that produces faster is held
+  back (the iterable is read, or `write` returns, about as fast as real time), so memory stays
+  flat however long the call runs.
+- If the iterable raises, the test cancels the call, the device is detached, the client loses
+  its connection to the server or the server shuts down, the audio stops at once and the device's
+  own microphone comes back. A device helper that stops hearing from the server for 5 s (a stalled
+  ADB connection) stops on its own, and the call fails with reason `MICROPHONE_INJECTION`.
 - One injection at a time per device.
 - If Android refuses the audio policy, the call fails with `ServerError`, reason
   `MICROPHONE_INJECTION`. `device.capabilities()` lists the operation as
@@ -58,5 +64,28 @@ def tts_chunks():
 device.inject_microphone(tts_chunks(), preset=MicrophonePreset.VOICE_RECOGNITION)
 ```
 
-tap-agent has the same feature as `tap-agent mic FILE.wav [--preset voice-recognition]` and
-the MCP tool `inject_microphone`.
+## An open microphone
+
+`device.microphone(preset)` opens the microphone for as long as the `with` block runs. Each
+`mic.write(pcm)` plays after the previous one; between writes the app hears silence, so a test
+can talk, wait for the app to answer, and talk again in one call. Leaving the block plays out
+what was written and returns; an exception in the block stops the audio at once. `mic.close()`
+returns the frames played.
+
+```python
+from tap_e2e import wav_to_microphone_pcm
+
+with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
+    mic.write(wav_to_microphone_pcm("fixtures/hey-app.wav"))
+    app.element(res("listening")).wait()          # silence while the app reacts
+    mic.write(wav_to_microphone_pcm("fixtures/order-a-pizza.wav"))
+```
+
+`write` blocks while the device is more than about half a second (plus gRPC's flow-control
+window) behind, so a fast producer cannot buffer without bound. With the asyncio SDK it is
+`async with device.microphone(preset) as mic: await mic.write(pcm)`, and
+`await device.inject_microphone(audio)` takes a path, `bytes`, or a sync or async iterable.
+In Kotlin, `device.microphone(preset) { write(pcm) }`.
+
+tap-agent has the same feature as `tap-agent mic FILE.wav [--preset voice-recognition]` (a WAV
+of any length) and the MCP tool `inject_microphone`.

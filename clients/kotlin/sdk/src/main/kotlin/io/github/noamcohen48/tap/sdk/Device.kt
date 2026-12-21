@@ -81,15 +81,21 @@ import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -132,9 +138,6 @@ private const val FILE_CHUNK_BYTES = 1 shl 20
 
 /** A file transfer's whole-call deadline: the server's 5-minute adb transfer plus the upload. */
 private const val FILE_DEADLINE_MS = 10 * 60_000L
-
-/** Microphone injection's whole-call deadline: 60 s of real-time audio, the helper's start and drain. */
-private const val MICROPHONE_DEADLINE_MS = 120_000L
 
 const val DEFAULT_GESTURE_PERCENT = 80
 
@@ -276,6 +279,7 @@ class Device internal constructor(
     private var detachDeferred: CompletableDeferred<String?>? = null
     private val connectionInvalid = AtomicBoolean(false)
     private val connectionInvalidCause = AtomicReference<Throwable?>(null)
+    private val microphoneCalls: MutableSet<Job> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     // Explicitly owned fail-closed scope: SupervisorJob + IO, one per Device, never GlobalScope.
     // It hosts at most one fail-closed job (drain-timeout path only) and is cancelled after
@@ -978,11 +982,11 @@ class Device internal constructor(
      * Plays [pcm] to apps as if it reached the microphone and returns the frames played.
      * Experimental, Android 13+.
      *
-     * [pcm] is 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]), at most 60 s.
+     * [pcm] is 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]), of any length.
      * While it plays, an app recording with [preset] hears it instead of the microphone; before
-     * and after, the microphone. Returns once every frame played (real time); the whole call must
-     * end within 90 s of the first chunk, whatever was sent. Cancelling or the deadline stops it
-     * at once; [detach] waits for it to end. One at a time per device.
+     * and after, the microphone. Returns once every frame played (real time); there is no
+     * duration limit and no client deadline. Cancelling stops it at once, and so does [detach]
+     * (the call then fails with [TapException]). One at a time per device.
      *
      * Android may refuse it ([FailureReason.MICROPHONE_INJECTION]: the firmware refused the
      * shell's audio policy), and an app may record with another preset or route, so assert on
@@ -993,25 +997,31 @@ class Device internal constructor(
         preset: MicrophonePreset = MicrophonePreset.MIC,
     ): Long {
         MicrophonePcm.checkPcm(pcm)
-        return injectMicrophone(
-            flow {
-                for (offset in pcm.indices step MicrophonePcm.CHUNK_BYTES) {
-                    emit(pcm.copyOfRange(offset, minOf(pcm.size, offset + MicrophonePcm.CHUNK_BYTES)))
-                }
-            },
-            preset,
-        )
+        return injectMicrophone(flow { MicrophonePcm.pieces(pcm) { emit(it) } }, preset)
     }
 
-    /** [injectMicrophone] with a local 16-bit PCM WAV file, converted with [MicrophonePcm.fromWav]. */
+    /**
+     * [injectMicrophone] with a local 16-bit PCM WAV file of any length. Its header is checked
+     * before the call starts ([IllegalArgumentException], the rules of [MicrophonePcm.fromWav]); the
+     * audio is then read and converted as it streams, so memory does not grow with its duration.
+     */
     suspend fun injectMicrophone(
         wav: Path,
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): Long = injectMicrophone(MicrophonePcm.fromWav(withContext(Dispatchers.IO) { Files.readAllBytes(wav) }), preset)
+    ): Long {
+        val reader = withContext(Dispatchers.IO) { WavReader(Files.newByteChannel(wav)) }
+        return try {
+            injectMicrophone(flow { for (chunk in reader.chunks(MicrophonePcm.CHUNK_BYTES)) emit(chunk) }.flowOn(Dispatchers.IO), preset)
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { reader.close() }
+        }
+    }
 
     /**
      * [injectMicrophone] streamed live from [chunks] (each 4 to 32768 bytes of whole frames), for
-     * example from a speech synthesizer. The stream must not pause 5 s or more between chunks.
+     * example from a speech synthesizer. A pause between chunks plays silence; the call lasts
+     * until [chunks] completes and the device has played everything. The call collects [chunks]
+     * only as fast as the device plays them (gRPC flow control), so a fast flow is held to real time.
      */
     suspend fun injectMicrophone(
         chunks: Flow<ByteArray>,
@@ -1034,11 +1044,65 @@ class Device internal constructor(
             }
         ensureTapBound("Device.injectMicrophone")
         return admitted("Device.injectMicrophone") {
-            mapped(serial) {
-                client.devices.withDeadlineAfter(MICROPHONE_DEADLINE_MS, TimeUnit.MILLISECONDS).injectMicrophone(parts).frames
+            stoppedByDetach {
+                mapped(serial) { client.devices.injectMicrophone(parts).frames }
             }
         }
     }
+
+    /**
+     * Opens the microphone for [block] to feed live, and returns the frames played: each
+     * [OpenMicrophone.write] plays after the previous one, a pause between writes plays silence,
+     * and the call ends once [block] returns and everything written has played (0, with no call,
+     * when [block] wrote nothing). An exception in [block] stops the call at once; a failed call
+     * (the device refused, detach) cancels [block] and is thrown. Experimental, Android 13+, with
+     * the rules of [injectMicrophone].
+     *
+     * ```
+     * device.microphone(MicrophonePreset.VOICE_RECOGNITION) {
+     *     write(MicrophonePcm.fromWav(hello))
+     *     delay(2.seconds) // silence while the app answers
+     *     write(MicrophonePcm.fromWav(order))
+     * }
+     * ```
+     */
+    suspend fun microphone(
+        preset: MicrophonePreset = MicrophonePreset.MIC,
+        block: suspend OpenMicrophone.() -> Unit,
+    ): Long {
+        ensureTapBound("Device.microphone")
+        return coroutineScope {
+            val queue = Channel<ByteArray>(MicrophonePcm.QUEUE_CHUNKS)
+            val call = async(start = CoroutineStart.LAZY) { injectMicrophone(queue.consumeAsFlow(), preset) }
+            val mic = OpenMicrophone(queue) { call.start() }
+            try {
+                mic.block()
+            } catch (failure: Throwable) {
+                queue.cancel()
+                call.cancel()
+                throw failure
+            }
+            queue.close()
+            if (mic.started) call.await() else 0L.also { call.cancel() }
+        }
+    }
+
+    /** Runs a microphone call so that [detach] can stop it: open-ended, it would never drain. */
+    private suspend fun <T> stoppedByDetach(block: suspend () -> T): T =
+        coroutineScope {
+            val call = async { block() }
+            microphoneCalls += call
+            if (detachStarted.get()) call.cancel()
+            try {
+                call.await()
+            } catch (cancelled: CancellationException) {
+                ensureActive()
+                if (!detachStarted.get()) throw cancelled
+                throw TapException("microphone injection on $serial was stopped: the device was detached")
+            } finally {
+                microphoneCalls -= call
+            }
+        }
 
     private suspend fun fileCall(
         operation: String,
@@ -2258,6 +2322,8 @@ class Device internal constructor(
                     isOwner = true
                 }
             }
+            // An injection lasts until its input ends; detach stops it instead of draining it.
+            microphoneCalls.forEach { it.cancel() }
         }
         if (!isOwner) {
             return withContext(NonCancellable) { deferred.await() }

@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Literal, TypeVar, overload
 from . import _gen as pb
 from . import _deaths, _microphone, _proto
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
+from ._microphone import Microphone
 from .app import App
 from .capabilities import DeviceCapabilities, _from_proto as _capabilities_from_proto
 from .errors import CommandError, ServerError, SettingsRestorationError, TapError, WaitTimeoutError, WifiError
@@ -89,9 +90,6 @@ FILE_CHUNK_BYTES = 1 << 20
 """Size of each chunk the file uploads stream."""
 
 _T = TypeVar("_T")
-
-MICROPHONE_DEADLINE = 120.0
-"""Microphone injection's whole-call deadline: 60 s of real-time audio, the helper's start and drain."""
 
 FILE_DEADLINE = 600.0
 """A file transfer's whole-call deadline: the server's 5-minute adb transfer plus the upload."""
@@ -855,43 +853,61 @@ class Device:
         Experimental, Android 13+.
 
         ``audio`` is a 16-bit PCM WAV file on *this* machine (mono or stereo, any sample rate:
-        converted to 48 kHz stereo), raw 48 kHz stereo signed 16-bit little-endian PCM
-        (``bytes``), or an iterable of such PCM chunks (4 to 32768 bytes of whole 4-byte frames
-        each) to stream live, for example from a speech synthesizer. At most 60 s.
+        converted to 48 kHz stereo as it is read, so a long file does not fill memory), raw 48 kHz
+        stereo signed 16-bit little-endian PCM (``bytes``), or an iterable of such PCM chunks (4
+        to 32768 bytes of whole 4-byte frames each) to stream live, for example from a speech
+        synthesizer. There is no length limit; for a source you push to rather than pull from,
+        use ``microphone()``.
 
         While it plays, an app recording with ``preset`` hears it instead of the microphone;
         before and after, the microphone. The call returns once every frame played (real time).
-        A live stream must not pause for 5 s or more between chunks, and the whole call must end
-        within 90 s of the first chunk. Raising from the iterable, a deadline or ``detach()``
-        from another thread stops it at once. One at a time per device. ``ValueError`` for a WAV
-        or PCM it cannot use, before anything is sent.
+        A live iterable may pause as long as it likes: the device plays silence meanwhile.
+        Raising from the iterable or ``detach()`` from another thread stops it at once. One at a
+        time per device. ``ValueError`` for a WAV or PCM it cannot use, before anything is sent.
 
         Android may refuse it (``ServerError``, reason ``MICROPHONE_INJECTION``: the firmware
         refused the shell's audio policy), and an app may record with another preset or route,
         so assert on what the app recorded. ``UNSUPPORTED_API`` below Android 13.
         """
         if isinstance(audio, (str, os.PathLike)):
-            pcm_chunks: Iterator[bytes] = _microphone.chunks(_microphone.wav_to_microphone_pcm(audio))
+            pcm_chunks: Iterator[bytes] = _microphone.WavReader.open(audio).chunks()
         elif isinstance(audio, (bytes, bytearray, memoryview)):
             pcm_chunks = _microphone.chunks(audio)
         else:
             pcm_chunks = _microphone.checked(audio)
-        header = pb.InjectMicrophoneHeader(
-            client_connection_id=self.owner_connection.id,
-            attached_device_id=self.attached_device_id,
-            preset=pb.MicrophonePreset.Value(f"MICROPHONE_PRESET_{MicrophonePreset(preset).value}"),
-        )
         source = _microphone.Source(pcm_chunks)
-        parts = _upload(pb.InjectMicrophoneRequest(header=header), source, lambda c: pb.InjectMicrophoneRequest(pcm=c))
+        parts = _upload(_microphone.header(self, preset), source, lambda c: pb.InjectMicrophoneRequest(pcm=c))
         try:
-            response = self._file_call(
-                "inject_microphone", lambda: self.client.device_stub.InjectMicrophone(parts, timeout=MICROPHONE_DEADLINE)
-            )
+            response = self._file_call("inject_microphone", lambda: self.client.device_stub.InjectMicrophone(parts))
         except TapError:
             if source.failure is not None:
                 raise source.failure from None
             raise
         return response.frames
+
+    def microphone(self, preset: MicrophonePreset = MicrophonePreset.MIC) -> Microphone:
+        """Open the microphone for live audio you push, for as long as you need; experimental,
+        Android 13+. Use it as a context manager::
+
+            with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
+                for pcm in synthesizer.stream("turn on the lights"):
+                    mic.write(pcm)  # 48 kHz stereo PCM16LE, whole 4-byte frames
+                think()  # silence plays meanwhile; the app still hears this input
+                mic.write(more_pcm)
+            print(mic.frames)
+
+        Leaving the block normally waits until everything written has played and sets
+        ``mic.frames``; an exception in the block, ``mic.abort()`` or ``detach()`` stops at
+        once. ``write`` blocks while the device is behind real time. The same rules as
+        ``inject_microphone`` otherwise: one at a time per device, the same failure reasons.
+        """
+        self._ensure_usable("microphone")
+        return _microphone.Microphone(
+            self.serial,
+            lambda requests: self.client.device_stub.InjectMicrophone.future(requests),
+            _microphone.header(self, preset),
+            lambda: mapped_errors(self.serial),
+        )
 
     def _file_call(self, operation: str, call: Callable[[], _T]) -> _T:
         self._ensure_usable(operation)

@@ -2042,26 +2042,30 @@ class Agent:
     def microphone(self, local: str | os.PathLike[str], preset: str = "mic", device: str | None = None) -> str:
         """Plays the local 16-bit PCM WAV ``local`` to apps as if it reached the device microphone
         (experimental, Android 13+); an app recording with ``preset`` hears it. Returns once all of
-        it played (real time, at most 60 s)."""
+        it played (real time). Any length: the file is converted as it streams, never loaded whole."""
         source = pathlib.Path(local)
         if not source.is_file():
             raise AgentError(f"{source} is not a file", EXIT_USAGE)
         if preset not in MICROPHONE_PRESETS:
             raise AgentError(f"unknown preset {preset!r}; one of {', '.join(MICROPHONE_PRESETS)}", EXIT_USAGE)
         try:
-            from tap_e2e import MicrophonePreset, wav_to_microphone_pcm
+            from tap_e2e import MicrophonePreset
+            from tap_e2e._microphone import WavReader
         except ImportError as error:
             raise AgentError("microphone injection requires a newer tap-e2e SDK") from error
         chosen = MicrophonePreset[preset.upper().replace("-", "_")]
         try:
-            pcm = wav_to_microphone_pcm(source)
+            WavReader.open(source).close()  # the header, checked before anything is sent
         except (OSError, ValueError) as error:
             raise AgentError(f"{source}: {error}", EXIT_USAGE) from None
 
         def step() -> str:
             d = self._device(device)
-            with sending():
-                frames = d.inject_microphone(pcm, preset=chosen)
+            try:
+                with sending():
+                    frames = d.inject_microphone(source, preset=chosen)
+            except ValueError as error:  # the file changed after the check
+                raise AgentError(f"{source}: {error}", EXIT_USAGE) from None
             return f"played {frames / 48_000:.2f}s into the microphone ({chosen.name.lower().replace('_', '-')} preset)"
 
         return self._run(step)
