@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import os
 from collections import deque
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
@@ -11,7 +12,7 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 
 import grpc
 
-from . import _gen as pb, _proto
+from . import _gen as pb, _microphone, _proto
 from ._async_cleanup import _await_rpc, _finish
 from .client import _map_rpc_error
 from .device import RPC_DEADLINE_SLACK, Timeouts, _or
@@ -20,7 +21,8 @@ from .errors import CommandError, DeviceOperationInProgressError, TapError, Wait
 from .evidence import CAPTURE_TIMEOUT, GET_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, _policy_for_command
 from .events import READY_TIMEOUT, DeviceEvent, _decode, _kind, _package, _TYPES
 from .keys import Key
-from .models import AppProcess, DeviceInfo, Long, Screenshot
+from ._microphone import AsyncMicrophone
+from .models import AppProcess, DeviceInfo, Long, MicrophonePreset, Screenshot
 from .performance import LaunchTiming
 from .selectors import Selector
 
@@ -56,6 +58,7 @@ class AsyncDevice:
         self._stop_cause: TapError | None = None
         self._detach_task: asyncio.Task[str | None] | None = None
         self._streams: set[AsyncEventStream] = set()
+        self._microphones: set[AsyncMicrophone] = set()
 
     def _identity(self) -> dict[str, str]:
         return {"client_connection_id": self.owner_connection.id, "attached_device_id": self.attached_device_id}
@@ -161,6 +164,40 @@ class AsyncDevice:
         self.evidence_policy = _proto.evidence_policy(response.policy)
         return self.evidence_policy
 
+    def microphone(self, preset: MicrophonePreset = MicrophonePreset.MIC) -> AsyncMicrophone:
+        """Open the microphone for live audio, as ``Device.microphone``; experimental, Android 13+::
+
+            async with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
+                async for pcm in synthesizer.stream("turn on the lights"):
+                    await mic.write(pcm)
+            print(mic.frames)
+
+        It runs alongside other commands on this device (it is not the one-command slot);
+        ``detach()`` stops it at once.
+        """
+        self._ensure_attached()
+        requests: asyncio.Queue[object] = asyncio.Queue(maxsize=_microphone.QUEUE_CHUNKS)
+        call = self.client._device_stub.InjectMicrophone(
+            AsyncMicrophone.requests(_microphone.header(self, preset), requests), metadata=self.client._metadata(),
+        )
+        microphone = AsyncMicrophone(self.serial, call, requests, lambda: self._microphones.discard(microphone))
+        self._microphones.add(microphone)
+        return microphone
+
+    async def inject_microphone(
+        self, audio, *, preset: MicrophonePreset = MicrophonePreset.MIC,
+    ) -> int:
+        """Play ``audio`` into the microphone and return the frames played, as
+        ``Device.inject_microphone``: a WAV path (read and converted chunk by chunk on a worker
+        thread), PCM bytes, or a sync or async iterable of PCM chunks. No length limit."""
+        if isinstance(audio, (str, os.PathLike)):
+            await asyncio.to_thread(lambda: _microphone.WavReader.open(audio).close())  # ValueError before a call
+        elif isinstance(audio, (bytes, bytearray, memoryview)):
+            _microphone.chunks(audio)
+        async with self.microphone(preset) as microphone:
+            await _microphone.feed(microphone, audio)
+        return microphone.frames or 0
+
     def _stop(self, cause: TapError | None = None) -> None:
         self._stopped = True
         if cause is not None:
@@ -169,6 +206,8 @@ class AsyncDevice:
             self._active[1].cancel()
         for stream in tuple(self._streams):
             stream._stop(cause)
+        for microphone in tuple(self._microphones):
+            microphone.abort()
 
     def _command_stopped(self) -> TapError:
         if self._stop_cause is not None:

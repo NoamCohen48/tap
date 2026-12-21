@@ -116,6 +116,7 @@ internal class AttachedHarness private constructor(
         private val apps: (String) -> AppLifecycle,
         private val microphone: (MicrophonePreset) -> MicrophoneStream,
         private val adb: Adb,
+        private val onClose: suspend () -> Unit,
     ) : DaemonDeviceSession {
         override val serial = SERIAL
         override val generation = GENERATION
@@ -128,7 +129,7 @@ internal class AttachedHarness private constructor(
 
         override fun checkUsable() = Unit
 
-        override suspend fun close(timeoutMs: Long) = Unit
+        override suspend fun close(timeoutMs: Long) = onClose()
     }
 
     companion object {
@@ -139,6 +140,8 @@ internal class AttachedHarness private constructor(
             adb: Adb,
             apps: (String) -> AppLifecycle = { error("no app in this fake") },
             microphone: (MicrophonePreset) -> MicrophoneStream = { error("no microphone in this fake") },
+            /** Runs as the session closes (detach, connection loss), as the real session stops its helpers. */
+            onClose: suspend () -> Unit = {},
             captureLogs: Boolean = false,
             holdIdleMs: Long? = null,
             evidence: EvidenceRules = EvidenceRules.OFF,
@@ -158,7 +161,7 @@ internal class AttachedHarness private constructor(
                 val config = DaemonConfig(adb = adb, stateDir = Files.createTempDirectory("tap-harness"), driver = null, log = {})
                 val opener =
                     object : DeviceSessionOpener {
-                        override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone, adb)
+                        override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone, adb, onClose)
                     }
                 val daemon = TapDaemon(config, opener)
                 val connection = daemon.connectClient("harness", holdIdleMs)

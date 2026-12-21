@@ -3,9 +3,15 @@ package io.github.noamcohen48.tap.host
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.DataOutputStream
@@ -43,33 +49,43 @@ const val MICROPHONE_START_TIMEOUT_MS = 20_000L
 /**
  * One running microphone injection, as the server drives it: [write] chunks in order, then either
  * [finish] (drain and confirm) or [stop] (drop what is buffered). [stop] is always safe to call,
- * also after [finish] or a failure, and never stops a later injection.
+ * also after [finish] or a failure, and never stops a later injection. There is no duration
+ * limit: between chunks the device plays silence, and the injection lasts until [finish] or
+ * [stop] (the host's keepalive, not the audio, keeps the helper alive).
  */
 interface MicrophoneStream {
     /** One interleaved 48 kHz stereo signed PCM16LE chunk of whole frames, at most [MicrophoneInput.MAX_CHUNK_BYTES]. */
     suspend fun write(pcm: ByteArray)
 
     /** Ends the input, waits until the virtual input played every frame, and returns the count. */
-    suspend fun finish(): Int
+    suspend fun finish(): Long
 
     suspend fun stop()
 
     /**
-     * Suspends until the helper stops on its own (its stall or lifetime bound, a device-side
+     * Suspends until the helper stops on its own (it lost the host's keepalive, a device-side
      * failure), then throws [MicrophoneInjectionException]: lets a server fail the call while it
      * waits for the client's next chunk. Cancel it before [finish], whose helper exits normally.
      */
     suspend fun awaitStopped(): Nothing = awaitCancellation()
 }
 
-/** One session-owned pipe; only the stream's single collector may write or finish it. */
+/**
+ * One session-owned pipe; only the stream's single collector may write or finish it. Once the
+ * helper is ready a keepalive goes down the same pipe every [keepaliveMs] until [reap], so the
+ * helper can tell a silent caller (it plays silence) from a dead host (it exits).
+ */
 class MicrophoneInput internal constructor(
     private val child: Process,
     internal val token: String,
+    private val keepaliveMs: Long = KEEPALIVE_MS,
 ) {
     private val input = child.inputStream.buffered()
+
+    /** Guarded by itself: PCM and keepalives interleave only between whole messages. */
     private val output = DataOutputStream(child.outputStream.buffered())
-    private var frames = 0
+    private val keepalives = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var frames = 0L
     private var finished = false
 
     /**
@@ -82,8 +98,7 @@ class MicrophoneInput internal constructor(
             CoroutineScope(Dispatchers.IO).async {
                 val boot = readStatus("BOOT")
                 if (boot.toIntOrNull()?.let { it > 0 } != true) throw IOException("Invalid microphone helper identity")
-                output.writeInt(-1)
-                output.flush()
+                send { output.writeInt(AUTHORIZE) }
                 if (readStatus("READY").isNotEmpty()) throw IOException("Malformed microphone readiness")
             }
         val ready =
@@ -101,33 +116,58 @@ class MicrophoneInput internal constructor(
             child.destroyForcibly()
             throw MicrophoneInjectionException("The microphone helper was not ready within ${timeoutMs}ms")
         }
+        startKeepalive()
     }
+
+    /**
+     * A blocked write (the helper is pacing PCM) holds the pipe and delays the keepalive, which
+     * is fine: the helper hears from the host through the PCM. A failed write means the helper
+     * is gone, which [awaitStopped] and the next [write] report.
+     */
+    private fun startKeepalive(): Job =
+        keepalives.launch {
+            while (isActive) {
+                delay(keepaliveMs)
+                try {
+                    send { output.writeInt(KEEPALIVE) }
+                } catch (_: IOException) {
+                    return@launch
+                }
+            }
+        }
+
+    private fun send(message: DataOutputStream.() -> Unit) =
+        synchronized(output) {
+            output.message()
+            output.flush()
+        }
 
     /** Write one interleaved 48 kHz stereo signed PCM16LE chunk with transport backpressure. */
     suspend fun write(pcm: ByteArray) {
         require(pcm.size in FRAME_BYTES..MAX_CHUNK_BYTES && pcm.size % FRAME_BYTES == 0) { "Invalid PCM chunk size" }
-        require(frames + pcm.size / FRAME_BYTES <= MAX_FRAMES) { "Microphone input exceeds 60 seconds of PCM" }
         check(!finished) { "Microphone input already ended" }
         io(stopped = STOPPED) {
-            output.writeInt(pcm.size)
-            output.write(pcm)
-            output.flush()
+            send {
+                writeInt(pcm.size)
+                write(pcm)
+            }
         }
         frames += pcm.size / FRAME_BYTES
     }
 
     /** Drain an orderly end of input and return the frame count confirmed by the virtual track. */
-    suspend fun finish(): Int {
+    suspend fun finish(): Long {
         require(frames > 0) { "No microphone PCM was sent" }
         check(!finished) { "Microphone input already ended" }
         finished = true
         return io {
-            output.writeInt(0)
-            output.flush()
-            val played = readStatus("FINISHED").toIntOrNull()
+            // Keepalives continue through the drain: the helper still needs to hear the host.
+            send { writeInt(END) }
+            val played = readStatus("FINISHED").toLongOrNull()
             if (played != frames || !child.waitFor(2, TimeUnit.SECONDS) || child.exitValue() != 0) {
                 throw IOException("The helper did not confirm completion of all $frames PCM frames")
             }
+            keepalives.cancel()
             played
         }
     }
@@ -150,6 +190,7 @@ class MicrophoneInput internal constructor(
 
     internal suspend fun reap(): Unit =
         withContext(Dispatchers.IO) {
+            keepalives.cancel()
             if (child.isAlive) child.destroyForcibly()
             if (!child.waitFor(2, TimeUnit.SECONDS)) throw MicrophoneInjectionException("ADB microphone child did not exit")
             // The child has exited, which is what cleanup needs. Closing its stdin flushes PCM a
@@ -227,14 +268,20 @@ class MicrophoneInput internal constructor(
     companion object {
         const val FRAME_BYTES = 4
         const val MAX_CHUNK_BYTES = 32_768
-        const val MAX_FRAMES = MICROPHONE_SAMPLE_RATE * 60
 
-        /** The helper's own bounds (MicrophoneInjectionMain), named when a write finds it gone. */
-        const val STALL_MS = 5_000L
-        const val LIFETIME_MS = 90_000L
+        /** How often the host tells the helper it is still there; independent of the audio. */
+        const val KEEPALIVE_MS = 1_000L
+
+        /** The helper's own bound (MicrophoneInjectionMain): this long without a host message, it exits. */
+        const val HOST_SILENCE_MS = 5_000L
+
+        // Pipe control values (MicrophoneInjectionMain); a positive int is a PCM length.
+        private const val END = 0
+        private const val AUTHORIZE = -1
+        private const val KEEPALIVE = -2
         private const val ERROR_PREFIX = "Tap microphone injection:"
         private const val STOPPED =
-            "The microphone helper stopped: it ends after ${STALL_MS / 1000} s without PCM or ${LIFETIME_MS / 1000} s in all, " +
-                "or it was stopped by detach"
+            "The microphone helper stopped: it ends ${HOST_SILENCE_MS / 1000} s after it last heard from the host " +
+                "(a stalled ADB connection), or it was stopped by detach"
     }
 }

@@ -57,6 +57,9 @@ class FakeDaemon(
         self.attach_cancellation_safe = True
         self.info_gate = None
         self.info_entered = asyncio.Event()
+        self.microphone = []
+        self.microphone_started = asyncio.Event()
+        self.microphone_cancelled = asyncio.Event()
 
     async def Info(self, request, context):
         self.info_entered.set()
@@ -141,6 +144,21 @@ class FakeDaemon(
                 self.command_cancelled.set()
                 raise
         return pb.ExecuteResponse(result=pb.CommandResult(bool=True))
+
+    async def InjectMicrophone(self, request_iterator, context):
+        header, chunks = None, []
+        try:
+            async for part in request_iterator:
+                if part.HasField("header"):
+                    header = part.header
+                else:
+                    chunks.append(bytes(part.pcm))
+                    self.microphone_started.set()
+        except asyncio.CancelledError:
+            self.microphone_cancelled.set()
+            raise
+        self.microphone.append((header.preset, chunks))
+        return pb.InjectMicrophoneResponse(frames=sum(len(c) for c in chunks) // 4)
 
     async def WatchDeviceEvents(self, request, context):
         try:
@@ -514,4 +532,49 @@ def test_android_system_uses_async_attachment_identity():
                     result = await device.android.activity_stack()
                     assert [(task.task_id, task.display_id) for task in result] == [(42, 2)]
 
+    asyncio.run(test())
+
+
+def test_async_microphone_streams_writes_alongside_commands_and_stops_on_detach(tmp_path):
+    import struct
+
+    from tap_e2e import MicrophonePreset
+
+    fmt = struct.pack("<HHIIHH", 1, 1, 24_000, 48_000, 2, 16)
+    pcm = struct.pack("<4800h", *([1000, -1000] * 2_400))
+    body = b"WAVE" + b"fmt " + struct.pack("<I", 16) + fmt + b"data" + struct.pack("<I", len(pcm)) + pcm
+    wav = tmp_path / "tone.wav"
+    wav.write_bytes(b"RIFF" + struct.pack("<I", len(body)) + body)
+
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address, "token") as client:
+            async with client.connect("test") as connection, connection.attach_device("left") as device:
+                assert await device.inject_microphone(wav, preset=MicrophonePreset.CAMCORDER) == 9_600
+                assert fake.microphone[-1][0] == pb.MICROPHONE_PRESET_CAMCORDER
+                assert all(len(c) == 3_840 for c in fake.microphone[-1][1])
+
+                async def chunks():
+                    yield bytes(400)
+                    await asyncio.sleep(0.2)  # a live source thinking: silence plays meanwhile
+                    yield bytes(4)
+
+                assert await device.inject_microphone(chunks()) == 101
+                with pytest.raises(ValueError):
+                    await device.inject_microphone(bytes(6))
+
+                async with device.microphone() as mic:
+                    await mic.write(bytes(40_000))
+                    await device.info()  # other commands run while the microphone is open
+                assert mic.frames == 10_000
+                async with device.microphone() as idle:
+                    pass
+                assert idle.frames == 0
+
+                mic = device.microphone()
+                await mic.write(bytes(400))
+                await fake.microphone_started.wait()
+                await device.detach()
+                await asyncio.wait_for(fake.microphone_cancelled.wait(), 5)
+                with pytest.raises(TapError):
+                    await mic.close()
     run(test)

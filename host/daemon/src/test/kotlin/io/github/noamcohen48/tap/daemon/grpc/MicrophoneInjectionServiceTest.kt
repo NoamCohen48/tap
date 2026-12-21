@@ -11,10 +11,14 @@ import io.github.noamcohen48.tap.host.MicrophoneStream
 import io.grpc.Status
 import io.grpc.StatusException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,6 +30,8 @@ class MicrophoneInjectionServiceTest {
     private class FakeStream(
         private val failWrite: Boolean = false,
         private val failStop: Boolean = false,
+        /** Completed to let writes through: until then each write suspends, as a device pacing PCM does. */
+        val gate: CompletableDeferred<Unit> = CompletableDeferred(Unit),
     ) : MicrophoneStream {
         /** Completed when the fake helper stops on its own (a stall). */
         val helperStopped = CompletableDeferred<Unit>()
@@ -35,12 +41,13 @@ class MicrophoneInjectionServiceTest {
 
         override suspend fun write(pcm: ByteArray) {
             if (failWrite) throw MicrophoneInjectionException("helper stalled")
+            gate.await()
             chunks += pcm.size
         }
 
-        override suspend fun finish(): Int {
+        override suspend fun finish(): Long {
             finished = true
-            return chunks.sum() / 4
+            return chunks.sumOf { it.toLong() } / 4
         }
 
         override suspend fun stop() {
@@ -74,8 +81,106 @@ class MicrophoneInjectionServiceTest {
         block: suspend AttachedHarness.() -> T,
     ): T =
         runBlocking {
-            AttachedHarness.with(object : Adb("fake-adb") {}, microphone = { presets += it; stream }, block = block)
+            AttachedHarness.with(
+                object : Adb("fake-adb") {},
+                microphone = { presets += it; stream },
+                // As DeviceSession.close does: the helper is killed, which the stream reports.
+                onClose = { stream.helperStopped.complete(Unit) },
+                block = block,
+            )
         }
+
+    @Test
+    fun `a stream longer than 60 s of audio is forwarded in full`() {
+        val stream = FakeStream()
+        val chunks = 48_000 * 4 * 61 / 32_768 + 1
+        val frames =
+            withStream(stream) {
+                devices.injectMicrophone(flow { emit(header()); repeat(chunks) { emit(pcm(32_768)) } }).frames
+            }
+        assertEquals(chunks * 32_768 / 4L, frames)
+        assertTrue(frames > 48_000L * 61)
+        assertEquals(chunks, stream.chunks.size)
+    }
+
+    @Test
+    fun `a client faster than the device is held back instead of buffered`() {
+        val stream = FakeStream(gate = CompletableDeferred())
+        var emitted = 0
+        val frames =
+            withStream(stream) {
+                coroutineScope {
+                    val call =
+                        async {
+                            devices.injectMicrophone(
+                                flow {
+                                    emit(header())
+                                    repeat(1_000) {
+                                        emit(pcm(4))
+                                        emitted++
+                                    }
+                                },
+                            )
+                        }
+                    // The device takes nothing: flow control stops the client at a bounded number.
+                    delay(500)
+                    val held = emitted
+                    assertTrue(held in 1..200, "the client got $held chunks ahead of the device")
+                    stream.gate.complete(Unit)
+                    call.await().frames
+                }
+            }
+        assertEquals(1_000L, frames)
+    }
+
+    @Test
+    fun `detach during an open-ended stream ends the call and stops the helper`() {
+        val stream = FakeStream()
+        val failure =
+            withStream(stream) {
+                coroutineScope {
+                    val call =
+                        async {
+                            runCatching {
+                                devices.injectMicrophone(
+                                    flow {
+                                        emit(header())
+                                        emit(pcm(400))
+                                        awaitCancellation() // a live caller that is silent
+                                    },
+                                )
+                            }.exceptionOrNull()
+                        }
+                    while (stream.chunks.isEmpty()) delay(10)
+                    daemon.detachDevice(attached.id, connectionId)
+                    withTimeout(5_000) { call.await() }
+                }
+            }
+        assertTrue(failure is StatusException, "$failure")
+        assertEquals(false, stream.finished)
+        assertEquals(1, stream.stops)
+    }
+
+    @Test
+    fun `losing the client connection during an open-ended stream ends the call`() {
+        val stream = FakeStream()
+        val failure =
+            withStream(stream) {
+                coroutineScope {
+                    val call =
+                        async {
+                            runCatching {
+                                devices.injectMicrophone(flow { emit(header()); emit(pcm(400)); awaitCancellation() })
+                            }.exceptionOrNull()
+                        }
+                    while (stream.chunks.isEmpty()) delay(10)
+                    daemon.disconnectClient(connectionId, "connection lost")
+                    withTimeout(5_000) { call.await() }
+                }
+            }
+        assertTrue(failure is StatusException, "$failure")
+        assertEquals(1, stream.stops)
+    }
 
     @Test
     fun `a clean end forwards every chunk, drains and stops the helper`() {

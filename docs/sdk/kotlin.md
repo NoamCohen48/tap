@@ -518,7 +518,9 @@ device.pullFile("/data/local/tmp/trace.txt", Path.of("out/trace.txt"))
 
 From [Audio into the microphone](../guide/microphone.md). A `Path` is a 16-bit PCM WAV, a
 `ByteArray` is 48 kHz stereo 16-bit PCM (`MicrophonePcm`), and a `Flow<ByteArray>` streams live
-chunks.
+chunks. None has a length limit; a WAV streams from disk as it plays. `device.microphone(preset)`
+opens the microphone for a block: each `write` plays after the last, silence in between.
+`detach()` stops a running injection (it fails with `TapException`) instead of waiting for it.
 
 ```kotlin
 app.element(res("voice_search")).tap()
@@ -526,6 +528,12 @@ device.injectMicrophone(Path.of("fixtures/order-a-pizza.wav"), MicrophonePreset.
 app.element(res("query")).await().textEquals("order a pizza")
 
 device.injectMicrophone(synthesizer.stream("turn on the lights"), MicrophonePreset.VOICE_RECOGNITION)
+
+device.microphone(MicrophonePreset.VOICE_RECOGNITION) {
+    write(MicrophonePcm.fromWav(Files.readAllBytes(Path.of("fixtures/hey-app.wav"))))
+    app.element(res("listening")).await()  // silence while the app reacts
+    write(MicrophonePcm.fromWav(Files.readAllBytes(Path.of("fixtures/order-a-pizza.wav"))))
+}
 ```
 
 ### Performance

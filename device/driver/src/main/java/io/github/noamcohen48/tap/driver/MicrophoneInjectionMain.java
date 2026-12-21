@@ -16,25 +16,41 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.channels.FileLock;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.TimeUnit;
 
-/** A bounded app_process entry point, run by ADB as shell, never by the UI instrumentation. */
+/**
+ * An app_process entry point, run by ADB as shell, never by the UI instrumentation. It plays the
+ * host's PCM for as long as the host keeps the pipe open, and silence whenever none is queued.
+ */
 public final class MicrophoneInjectionMain {
     private static final String POLICY_PACKAGE = "android.media.audiopolicy.";
     private static final int SAMPLE_RATE = 48_000;
     private static final int FRAME_BYTES = 4;
     private static final int MAX_CHUNK = 32_768;
-    private static final int MAX_FRAMES = SAMPLE_RATE * 60;
-    private static final long IDLE_MS = 5_000;
-    // Start (at most 20 s on the host, mostly before main) + 60 s of real-time audio + the drain + stall allowance.
-    // The host names both bounds (MicrophoneInput.STALL_MS / LIFETIME_MS) when it finds us gone.
-    private static final long LIFETIME_MS = 90_000;
+    // Pipe control values; a positive int is the byte length of the PCM that follows.
+    private static final int END = 0;
+    private static final int AUTHORIZE = -1;
+    private static final int KEEPALIVE = -2;
+    // The host writes something (PCM or KEEPALIVE) about every second for the whole call; this
+    // long without a message means the host is gone or wedged. Gaps in the audio do not count.
+    private static final long HOST_SILENCE_MS = 5_000;
+    // From END to every real frame played: the queue and the track's buffer, a few seconds at most.
+    private static final long DRAIN_MS = 10_000;
+    // Chunks between the pipe and the track. A full queue stops the reader, so the pipe, ADB and
+    // the host's writes stall: the device's real-time playback paces the whole path.
+    private static final int QUEUE_CHUNKS = 16;
+    private static final byte[] END_MARK = new byte[0];
     private static final Class<?>[] NO_ARGS = {};
     private static final Class<?>[] INT_ARG = {int.class};
     // Registering can take seconds on a cold phone (systemMain, Binder): bounded on its own,
-    // matching the host's start bound, before the idle bound applies.
+    // matching the host's start bound, before the host-silence bound applies.
     private static final long START_MS = 20_000;
-    private static volatile long progressAt;
+    private static volatile long hostSeenAt;
+    private static volatile long endedAt;
     private static volatile boolean ready;
+    private static volatile boolean finished;
 
     private MicrophoneInjectionMain() {}
 
@@ -57,18 +73,18 @@ public final class MicrophoneInjectionMain {
             String token = args[1];
             System.out.println("TAP_MIC_BOOT " + token + " " + Process.myPid());
             // No Android route until the host has seen our named process and authorized it.
-            if (input.readInt() != -1) throw new IOException("Missing start authorization");
+            if (input.readInt() != AUTHORIZE) throw new IOException("Missing start authorization");
             // Do not unlink: the inode must stay the same for competing old/new host processes.
             // Death of this shell process releases both the advisory lock and Binder audio policy.
             try (RandomAccessFile file = openLock();
                     FileLock lock = file.getChannel().tryLock()) {
                 if (lock == null) throw new IllegalStateException("Another Tap microphone policy is still active");
-                int frames = inject(preset, token, input);
+                long frames = inject(preset, token, input);
+                finished = true;
                 System.out.println("TAP_MIC_FINISHED " + token + " " + frames);
             }
             status = 0;
         } catch (Exception error) {
-            // An EOF without the END frame is cancellation, not a request to drain buffered audio.
             System.err.println("Tap microphone injection: " + error);
         } finally {
             // ActivityThread creates framework threads; returning from main is not sufficient.
@@ -88,13 +104,14 @@ public final class MicrophoneInjectionMain {
 
     private static void startWatchdog() {
         final long startedAt = SystemClock.elapsedRealtime();
-        progressAt = startedAt;
         Thread watchdog = new Thread(() -> {
             while (true) {
                 SystemClock.sleep(200);
                 long now = SystemClock.elapsedRealtime();
-                boolean stalled = ready ? now - progressAt >= IDLE_MS : now - startedAt >= START_MS;
-                if (now - startedAt >= LIFETIME_MS || stalled) {
+                long ended = endedAt;
+                boolean stalled = !ready ? now - startedAt >= START_MS
+                        : now - hostSeenAt >= HOST_SILENCE_MS || (ended != 0 && now - ended >= DRAIN_MS);
+                if (stalled) {
                     // Do not depend on a blocked Binder, pipe read, or native AudioTrack write returning.
                     Process.killProcess(Process.myPid());
                 }
@@ -104,7 +121,7 @@ public final class MicrophoneInjectionMain {
         watchdog.start();
     }
 
-    private static int inject(int preset, String token, DataInputStream input) throws Exception {
+    private static long inject(int preset, String token, DataInputStream input) throws Exception {
         Looper.prepareMainLooper();
         Object thread = Class.forName("android.app.ActivityThread").getMethod("systemMain").invoke(null);
         Context context = (Context) invoke(thread, "getSystemContext", NO_ARGS);
@@ -137,10 +154,12 @@ public final class MicrophoneInjectionMain {
             if (track == null || track.getState() != AudioTrack.STATE_INITIALIZED) {
                 throw new IllegalStateException("Android did not initialize the audio source track");
             }
-            progressAt = SystemClock.elapsedRealtime();
+            BlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(QUEUE_CHUNKS);
+            hostSeenAt = SystemClock.elapsedRealtime();
             ready = true;
+            startReader(input, queue);
             System.out.println("TAP_MIC_READY " + token);
-            return transfer(track, input);
+            return transfer(track, queue);
         } finally {
             try {
                 if (track != null) track.release();
@@ -150,42 +169,114 @@ public final class MicrophoneInjectionMain {
         }
     }
 
-    private static int transfer(AudioTrack track, DataInputStream source) throws IOException {
-        byte[] data = new byte[MAX_CHUNK];
-        int frames = 0;
+    /**
+     * Reads the host's messages into [queue] on its own thread, so the track keeps getting silence
+     * while the host sends nothing. A closed pipe before FINISHED is cancellation (or a dead host):
+     * the process ends at once and drops whatever is buffered.
+     */
+    private static void startReader(DataInputStream input, BlockingQueue<byte[]> queue) {
+        Thread reader = new Thread(() -> {
+            try {
+                boolean ended = false;
+                while (true) {
+                    int length = input.readInt();
+                    hostSeenAt = SystemClock.elapsedRealtime();
+                    if (length == KEEPALIVE) continue;
+                    if (ended) throw new IOException("PCM after the end of input");
+                    if (length == END) {
+                        ended = true;
+                        endedAt = SystemClock.elapsedRealtime();
+                        queue.put(END_MARK);
+                        continue;
+                    }
+                    if (length < FRAME_BYTES || length > MAX_CHUNK || length % FRAME_BYTES != 0) {
+                        throw new IOException("Invalid PCM frame length " + length);
+                    }
+                    byte[] data = new byte[length];
+                    input.readFully(data);
+                    hostSeenAt = SystemClock.elapsedRealtime();
+                    queue.put(data);
+                }
+            } catch (Exception error) {
+                if (finished) return;
+                if (!(error instanceof EOFException)) System.err.println("Tap microphone injection: " + error);
+                Process.killProcess(Process.myPid());
+            }
+        }, "TapMicReader");
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    /**
+     * Plays queued PCM, and silence whenever the queue is empty, until END: the policy stays
+     * registered through any gap, so an app keeps hearing this input (silence) instead of the
+     * real microphone. Silence only tops the track's buffer up, so a gap delays the next chunk by
+     * at most one buffer. Returns the real frames played, confirmed by the playback head.
+     */
+    private static long transfer(AudioTrack track, BlockingQueue<byte[]> queue) throws Exception {
+        int buffer = Math.max(SAMPLE_RATE / 100, track.getBufferSizeInFrames());
+        byte[] silence = new byte[SAMPLE_RATE / 100 * FRAME_BYTES]; // 10 ms
+        PlaybackHead head = new PlaybackHead(track);
+        long written = 0; // every frame given to the track, silence included
+        long frames = 0; // the host's frames
+        long lastReal = 0; // the track position just after the host's last frame
+        track.play();
         while (true) {
-            int length = source.readInt();
-            if (length == 0) break;
-            if (length < FRAME_BYTES || length > data.length || length % FRAME_BYTES != 0
-                    || frames + length / FRAME_BYTES > MAX_FRAMES) {
-                throw new IOException("Invalid PCM frame length or stream limit exceeded");
+            byte[] chunk = queue.poll(5, TimeUnit.MILLISECONDS);
+            if (chunk == END_MARK) break;
+            if (chunk != null) {
+                write(track, chunk, chunk.length);
+                written += chunk.length / FRAME_BYTES;
+                frames += chunk.length / FRAME_BYTES;
+                lastReal = written;
+            } else {
+                written += topUp(track, silence, buffer - (written - head.position()));
             }
-            source.readFully(data, 0, length);
-            if (frames == 0) track.play();
-            for (int offset = 0; offset < length;) {
-                int written = track.write(data, offset, length - offset, AudioTrack.WRITE_BLOCKING);
-                if (written <= 0) throw new IOException("AudioTrack write failed (" + written + ")");
-                offset += written;
-                progressAt = SystemClock.elapsedRealtime();
-            }
-            frames += length / FRAME_BYTES;
         }
         if (frames == 0) throw new EOFException("No PCM frames were supplied");
-        // A stream track starts consuming only once its start threshold (its buffer) is filled, so
-        // a clip shorter than that, or a tail after an underrun, would never play: a buffer of
-        // silence behind the last frame pushes every real frame through.
-        byte[] silence = new byte[Math.max(1, track.getBufferSizeInFrames()) * FRAME_BYTES];
-        for (int offset = 0; offset < silence.length;) {
-            int written = track.write(silence, offset, silence.length - offset, AudioTrack.WRITE_BLOCKING);
-            if (written <= 0) throw new IOException("AudioTrack write failed (" + written + ")");
-            offset += written;
-            progressAt = SystemClock.elapsedRealtime();
+        // Wait for the host's frames to reach the virtual track, not for a target app to consume
+        // them. Silence keeps the track above its start threshold, so a short clip or a tail after
+        // an underrun is pushed through too. The watchdog bounds this wait (DRAIN_MS).
+        while (head.position() < lastReal) {
+            written += topUp(track, silence, buffer - (written - head.position()));
+            SystemClock.sleep(5);
         }
-        // Wait for submitted frames to reach the virtual track, not for a target app to consume them.
-        // The independent watchdog bounds this wait if Android never advances the playback head.
-        while (Integer.toUnsignedLong(track.getPlaybackHeadPosition()) < frames) SystemClock.sleep(10);
         track.stop();
         return frames;
+    }
+
+    /** Writes up to [missing] frames of silence (at most 10 ms) and returns how many. */
+    private static int topUp(AudioTrack track, byte[] silence, long missing) throws IOException {
+        if (missing <= 0) return 0;
+        int bytes = (int) Math.min(silence.length, missing * FRAME_BYTES);
+        write(track, silence, bytes);
+        return bytes / FRAME_BYTES;
+    }
+
+    private static void write(AudioTrack track, byte[] data, int length) throws IOException {
+        for (int offset = 0; offset < length;) {
+            int written = track.write(data, offset, length - offset, AudioTrack.WRITE_BLOCKING);
+            if (written <= 0) throw new IOException("AudioTrack write failed (" + written + ")");
+            offset += written;
+        }
+    }
+
+    /** The track's playback head as a 64-bit count: the framework's is an unsigned int that wraps after about a day. */
+    private static final class PlaybackHead {
+        private final AudioTrack track;
+        private long base;
+        private long last;
+
+        PlaybackHead(AudioTrack track) {
+            this.track = track;
+        }
+
+        long position() {
+            long now = Integer.toUnsignedLong(track.getPlaybackHeadPosition());
+            if (now < last) base += 1L << 32;
+            last = now;
+            return base + now;
+        }
     }
 
     private static Object invoke(Object receiver, String method, Class<?>[] types, Object... values) throws Exception {

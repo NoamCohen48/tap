@@ -987,7 +987,7 @@ def create_server(
 
     @mcp.tool(name="inject_microphone")
     async def inject_microphone(
-        local_path: Annotated[str, Field(description="A 16-bit PCM WAV on this machine (mono or stereo, any sample rate, at most 60 s).")],
+        local_path: Annotated[str, Field(description="A 16-bit PCM WAV on this machine (mono or stereo, any sample rate, any length; streamed in real time).")],
         preset: Annotated[Literal["mic", "camcorder", "voice-recognition", "voice-communication"], Field(description="The recordings it replaces: the capture preset the app records with.")] = "mic",
         session: Session = "",
         device: Device = "",

@@ -789,6 +789,22 @@ def test_mic_plays_a_wav_with_the_chosen_preset_and_refuses_bad_input(fake, agen
     assert "policy refused" in str(refused.value)
 
 
+
+def test_mic_streams_a_wav_longer_than_a_minute_in_full(fake, agent, tmp_path):
+    import wave
+
+    agent.attach("emulator-5554")
+    local = tmp_path / "long.wav"
+    with wave.open(str(local), "wb") as out:  # 75 s of 16 kHz mono: resampled while it streams
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16_000)
+        out.writeframes(b"\x01\x00" * (16_000 * 75))
+    assert agent.microphone(local) == "played 75.00s into the microphone (mic preset)"
+    _, chunks = fake.devices.microphone[-1]
+    assert sum(len(c) for c in chunks) == 48_000 * 75 * 4
+    assert max(len(c) for c in chunks) <= 32_768
+
 # --- MCP ---------------------------------------------------------------------------------------
 
 EXPECTED_TOOLS = {

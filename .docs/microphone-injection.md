@@ -53,16 +53,60 @@ Host ↔ helper protocol over the shell pipe (stderr merged into stdout):
 2. host → int `-1` (authorize; a stray process never registers a policy on its own)
 3. helper takes `/data/local/tmp/tap-microphone-injection.lock` (one injector per device),
    registers the policy → `TAP_MIC_READY <token>`
-4. host → frames: int length + PCM (4..32768 bytes, whole 4-byte frames)
-5. host → int `0` (END); the helper writes one buffer of silence so a short clip passes the
-   track's start threshold, waits until the playback head reaches every frame, and prints
-   `TAP_MIC_FINISHED <token> <frames>`, exit 0.
+4. host → frames: int length + PCM (4..32768 bytes, whole 4-byte frames), and int `-2`
+   (KEEPALIVE) every second for the whole call, from its own coroutine, gaps included
+5. host → int `0` (END); the helper keeps topping the track up with silence (so a short clip or
+   a tail after an underrun passes the track's start threshold), waits until the playback head
+   reaches the last real frame, and prints `TAP_MIC_FINISHED <token> <frames>`, exit 0.
 
-The helper bounds itself: 20 s to register, then 5 s without input, 90 s in total, and 60 s
-of audio. The daemon watches the ADB child so a helper that stops on its own fails the call
-even while the client is waiting to send the next chunk. The helper prints errors with the
-`Tap microphone injection:` prefix and exits nonzero. The host maps failures to
-`MICROPHONE_INJECTION`.
+A reader thread moves pipe messages into a 16-chunk queue; the playback thread writes queued
+PCM, and 10 ms of silence whenever the queue is empty and the track's buffer has room, so the
+policy stays registered through any gap and the app hears silence (not the room) until END. A
+full queue blocks the reader, so the pipe, ADB, the host's blocking write and gRPC flow control
+stall in turn: the device's real-time playback paces the whole path, and nothing in it buffers
+without bound.
+
+The helper bounds itself on *liveness*, not duration: 20 s to register; then 5 s without any
+host message (PCM or KEEPALIVE: a dead daemon, a wedged ADB connection) kills it; after END,
+10 s for the drain. There is no frame cap and no wall-clock lifetime. The daemon watches the ADB
+child so a helper that stops on its own fails the call even while the client is waiting to send
+the next chunk ("The microphone helper stopped: it ends 5 s after it last heard from the host
+…"). The helper prints errors with the `Tap microphone injection:` prefix and exits nonzero. The
+host maps failures to `MICROPHONE_INJECTION`.
+
+### Decisions: open-ended calls (2026-12)
+
+- **No duration limit.** The 60 s cap (helper `MAX_FRAMES`, daemon argument check, client
+  length checks) and the 90 s helper lifetime are gone, as is the Kotlin client's 120 s
+  deadline. A call ends when the client half-closes (drain, then the frame count) or on cancel,
+  detach, lost client connection or daemon shutdown (all stop the helper at once through
+  `stopMicrophoneLocked`). The old caps existed only because the helper's lifetime was its
+  only liveness bound.
+- **Liveness is a host keepalive.** The old 5 s "no PCM" bound made a pause in a live source an
+  error. A keepalive every 1 s from the host, written under the same lock as PCM, decouples
+  liveness from audio; the helper dies after 5 s of host silence. The values are a new negative
+  control int (`-2`), so no length is ambiguous.
+- **Gaps play silence.** Unregistering in a gap would let the app hear the real microphone in
+  the middle of a call; filling with silence keeps the call's meaning ("the app hears only
+  this") for its whole length. Silence only tops the track buffer up, so a gap delays the next
+  chunk by at most one track buffer.
+- **Backpressure, never unbounded buffering.** The daemon writes each chunk to the helper pipe
+  before reading the next message; grpc-kotlin then only requests more as it is consumed.
+  So the client is stopped once the transport's HTTP/2 flow-control windows are full. Measured in
+  unit tests only: the Python client against the Python fake server (grpc-core on both ends,
+  loopback) sent about 6 MiB (~34 s of audio) to a server that took nothing before `write`
+  blocked; the Kotlin client's in-process test stops within its 25-chunk local queue. The
+  daemon's Netty windows are left at their defaults: they bound memory, and shrinking them would
+  slow every other streaming RPC. How far a real client runs ahead of a phone is not measured.
+- **Clients stream long input.** Python `WavReader` and Kotlin `WavReader` parse the header
+  eagerly (a bad file fails before the call) and convert 0.1 s blocks as they stream, with
+  output identical to the old whole-file conversion (unit-tested at 8–96 kHz, mono and stereo).
+  The open microphone (`Device.microphone(preset)` in Python sync/async and Kotlin) feeds a
+  bounded local queue (25 chunks, 0.5 s) into one call; a call that fails cancels the block,
+  an exception in the block cancels the call, nothing written means no call.
+- **Kotlin detach stops an injection.** `detach()` used to wait for in-flight operations; an
+  open-ended injection would never drain, so detach now cancels injection calls first and they
+  fail with `TapException` ("… was stopped: the device was detached"), as in Python.
 
 ## Lifetime and cleanup
 
@@ -84,10 +128,13 @@ even while the client is waiting to send the next chunk. The helper prints error
 - gRPC `DeviceService.InjectMicrophone` (client-streaming; `server-api.md`), capability
   `CAPABILITY_INJECT_MICROPHONE` with requirement `AUDIO_POLICY_ACCEPTED`, failure reason
   `MICROPHONE_INJECTION`, event-log `DeviceCall.microphone_preset`. No device-wire change.
-- Python `Device.inject_microphone(path | bytes | Iterable[bytes], preset=)`; WAV conversion
-  (16-bit mono/stereo, any rate, linear resample to 48 kHz) is client-side.
-- Kotlin `Device.injectMicrophone(Path | ByteArray | Flow<ByteArray>, preset)`, `MicrophonePcm`.
-- tap-agent `mic FILE.wav [--preset]`, MCP `inject_microphone`.
+- Python `Device.inject_microphone(path | bytes | Iterable[bytes], preset=)` and the open
+  microphone `Device.microphone(preset)`; `AsyncDevice` has both (async iterables too). WAV
+  conversion (16-bit mono/stereo, any rate, linear resample to 48 kHz) is client-side and
+  streaming.
+- Kotlin `Device.injectMicrophone(Path | ByteArray | Flow<ByteArray>, preset)`,
+  `Device.microphone(preset) { write(pcm) }`, `MicrophonePcm`.
+- tap-agent `mic FILE.wav [--preset]` (any length, streamed), MCP `inject_microphone`.
 - Public guide `docs/guide/microphone.md`.
 
 ## Limits and what is not promised
@@ -98,7 +145,7 @@ even while the client is waiting to send the next chunk. The helper prints error
   what the app did with the audio.
 - The registering identity is the shell uid (2000) in the `android` package context; the API 34
   emulator accepts it. Physical devices still need trying.
-- Real time: a call returns after the audio played. At most 60 s per call.
+- Real time: a call returns after the audio played. No length limit; a pause plays silence.
 
 ## Evidence
 
@@ -106,11 +153,14 @@ even while the client is waiting to send the next chunk. The helper prints error
   APK using public `AudioRecord` heard 440/660/880 Hz in order with `MIC` and `CAMCORDER`;
   baseline and post-test recordings did not. The recorder's route went built-in mic → remote
   submix → built-in mic.
-- Unit tests: `MicrophoneInputTest` (pipe protocol, chunk validation, helper error, bounds,
-  caller cancellation kills the child), `RecoverJournalTest` (token stop/clear, other boot,
+- Unit tests: `MicrophoneInputTest` (pipe protocol, chunk validation, helper error, more than
+  60 s through, keepalives through a long pause, a silent host dropped by the helper, caller
+  cancellation kills the child), `RecoverJournalTest` (token stop/clear, other boot,
   uncertain stop quarantines), `MicrophoneInjectionServiceTest` (gRPC stream shapes, stop on
-  every exit), Python and Kotlin client tests (WAV conversion, chunking, failure reasons),
-  tap-agent tests.
+  every exit, more than 60 s forwarded, a fast client held back, detach and connection loss end
+  an open-ended call), Python and Kotlin client tests (streaming WAV conversion equal to the
+  whole-file one, a 75 s WAV, open microphone with gaps, backpressure, detach), tap-agent tests
+  (a 75 s WAV). The open-ended path has not run on a device yet.
 - Product path on the API 34 emulator (2026-12-12; daemon JVM dist, Python client, the PoC's
   separate recorder APK): a mono 44.1 kHz WAV of 440/660/880 Hz was heard in order by an app
   recording with `MIC` and with `VOICE_RECOGNITION` (144 000 frames confirmed each, about 3.7 to
@@ -142,7 +192,8 @@ way instead of with `wave`); the event log held only the final drain (now the wh
 failures included); a stall was reported only at the client's next chunk; a failed stop could
 replace a completed injection's result; cancelling a blocked write or finish waited for the
 pipe; the helper's 5 s idle bound also covered registering; unquarantine did not stop a
-journaled helper. Documented instead of changed: the 90 s wall-clock bound, and that Kotlin's
-`detach()` waits for an injection (cancel the call to stop it). Deferred: inspecting a device
+journaled helper. Documented instead of changed at the time: the 90 s wall-clock bound, and
+that Kotlin's `detach()` waited for an injection (both since replaced, see "Decisions:
+open-ended calls"). Deferred: inspecting a device
 whose microphone cleanup keeps failing (`inspect_quarantined`) still throws; unquarantine
 handles it.

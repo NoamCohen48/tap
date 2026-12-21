@@ -977,9 +977,180 @@ def test_wav_conversion_refuses_bad_files_with_value_error_and_reads_piped_and_e
     with pytest.raises(ValueError, match="extensible PCM subformat"):
         wav_to_microphone_pcm(extensible)
     for bad in (b"not a wav", _wav_bytes(bits=8), _wav_bytes(bits=24), _wav_bytes(frames=0), _wav_bytes(channels=3),
-                _wav_bytes()[:30], _wav_bytes(rate=8_000, frames=8_000 * 61)):
+                _wav_bytes()[:30]):
         with pytest.raises(ValueError):
             wav_to_microphone_pcm(bad)
+    # No length limit: 61 s converts in full.
+    assert len(wav_to_microphone_pcm(_wav_bytes(rate=8_000, frames=8_000 * 61))) == 48_000 * 61 * 4
+
+
+def _whole_file_conversion(channels, rate, pcm):
+    """The conversion as one pass over the whole file (the pre-streaming algorithm): the
+    reference the streaming reader must match sample for sample."""
+    import array
+
+    samples = array.array("h", pcm)
+    if channels == 1:
+        stereo = array.array("h", bytes(len(samples) * 4))
+        stereo[0::2] = samples
+        stereo[1::2] = samples
+        samples = stereo
+    if rate == 48_000:
+        return samples.tobytes()
+    frames = len(samples) // 2
+    out_frames = max(1, frames * 48_000 // rate)
+    out = array.array("h", bytes(out_frames * 4))
+    step = rate / 48_000
+    last = frames - 1
+    for i in range(out_frames):
+        position = i * step
+        j = min(int(position), last)
+        k = min(j + 1, last)
+        t = position - j
+        for c in (0, 1):
+            a = samples[2 * j + c]
+            out[2 * i + c] = int(a + (samples[2 * k + c] - a) * t)
+    return out.tobytes()
+
+
+@pytest.mark.parametrize("channels,rate,frames", [
+    (1, 44_100, 44_100 * 3 + 17), (2, 22_050, 9_001), (2, 96_000, 30_011), (1, 144_000, 8), (2, 48_000, 12_345),
+    (1, 96_001, 1),
+])
+def test_streaming_wav_conversion_matches_converting_the_whole_file(channels, rate, frames):
+    import array
+    import random
+    import struct
+
+    from tap_e2e._microphone import WavReader
+
+    rng = random.Random(rate + frames)
+    pcm = array.array("h", (rng.randint(-32768, 32767) for _ in range(frames * channels))).tobytes()
+    fmt = struct.pack("<HHIIHH", 1, channels, rate, rate * 2 * channels, 2 * channels, 16)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", 16) + fmt + b"data" + struct.pack("<I", len(pcm)) + pcm
+    wav = b"RIFF" + struct.pack("<I", len(body)) + body
+    streamed = b"".join(WavReader.open(wav).chunks())
+    assert streamed == _whole_file_conversion(channels, rate, pcm)
+    assert all(len(c) == 3_840 for c in list(WavReader.open(wav).chunks())[:-1])
+
+
+def test_a_long_wav_is_read_in_bounded_blocks_and_data_before_fmt_still_works(tmp_path):
+    import io
+    import struct
+
+    from tap_e2e._microphone import WavReader
+
+    # 10 minutes of 8 kHz mono: the reader never asks for more than one block at a time.
+    frames = 8_000 * 600
+    path = tmp_path / "long.wav"
+    fmt = struct.pack("<HHIIHH", 1, 1, 8_000, 16_000, 2, 16)
+    with open(path, "wb") as out:
+        body_size = 4 + 8 + 16 + 8 + frames * 2
+        out.write(b"RIFF" + struct.pack("<I", body_size) + b"WAVE" + b"fmt " + struct.pack("<I", 16) + fmt)
+        out.write(b"data" + struct.pack("<I", frames * 2))
+        for _ in range(600):
+            out.write(bytes(16_000))
+
+    reads = []
+
+    class Counting(io.FileIO):
+        def read(self, size=-1):
+            data = super().read(size)
+            reads.append(len(data))
+            return data
+
+    total = sum(len(c) for c in WavReader(Counting(str(path)), close=True).chunks())
+    assert total == 48_000 * 600 * 4
+    assert max(reads) <= 48_000 // 10 * 2  # one 100 ms block of input
+
+    # A seekable file may put data before fmt; a pipe must not.
+    pcm = bytes(8)
+    late_fmt = b"WAVE" + b"data" + struct.pack("<I", 8) + pcm + b"fmt " + struct.pack("<I", 16) + struct.pack("<HHIIHH", 1, 2, 48_000, 192_000, 4, 16)
+    late = b"RIFF" + struct.pack("<I", len(late_fmt)) + late_fmt
+    assert b"".join(WavReader.open(late).chunks()) == pcm
+
+    class Pipe(io.RawIOBase):
+        def __init__(self, data):
+            self._data = io.BytesIO(data)
+
+        def readable(self):
+            return True
+
+        def readinto(self, buffer):
+            return self._data.readinto(buffer)
+
+    with pytest.raises(ValueError, match="no fmt chunk"):
+        WavReader(io.BufferedReader(Pipe(late)))
+    assert b"".join(WavReader(io.BufferedReader(Pipe(_wav_bytes(data_size=0xFFFFFFFF)))).chunks()) == bytes(16)
+
+
+def test_inject_microphone_has_no_length_limit_and_no_deadline(fake, device):
+    seconds = 61
+    assert device.inject_microphone(bytes(48_000 * 4 * seconds)) == 48_000 * seconds
+    chunks = fake.devices.microphone[-1][1]
+    assert sum(len(c) for c in chunks) == 48_000 * 4 * seconds
+
+
+def test_open_microphone_streams_live_writes_with_gaps_and_plays_them_out(fake, device):
+    import time
+
+    from tap_e2e import MicrophonePreset
+
+    with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
+        mic.write(bytes(3_840))
+        time.sleep(0.3)  # a pause: nothing to send, the device plays silence
+        mic.write(bytes(40_000))  # split into wire-sized chunks
+    assert mic.frames == (3_840 + 40_000) // 4
+    preset, chunks = fake.devices.microphone[-1]
+    assert preset == pb.MICROPHONE_PRESET_VOICE_RECOGNITION
+    assert b"".join(chunks) == bytes(43_840) and max(len(c) for c in chunks) <= 32_768
+    with pytest.raises(ValueError):
+        with device.microphone() as mic:
+            mic.write(bytes(6))
+    with device.microphone() as idle:
+        pass
+    assert idle.frames == 0
+
+
+def test_open_microphone_aborts_on_an_exception_and_reports_a_failed_call(fake, device):
+    calls = len(fake.devices.microphone)
+    with pytest.raises(RuntimeError):
+        with device.microphone() as mic:
+            mic.write(bytes(400))
+            raise RuntimeError("producer failed")
+    assert len(fake.devices.microphone) in (calls, calls + 1)  # cancelled, never completed
+    fake.devices.microphone_refused = True
+    with pytest.raises(ServerError) as refused:
+        with device.microphone() as mic:
+            mic.write(bytes(400))
+    assert refused.value.reason is FailureReason.MICROPHONE_INJECTION
+
+
+def test_open_microphone_is_held_back_by_a_device_that_takes_nothing(fake, device):
+    import threading
+
+    gate = threading.Event()
+    fake.devices.microphone_gate = gate
+    written = []
+    mic = device.microphone()
+
+    def produce():
+        for _ in range(5_000):  # 100 s of 20 ms chunks, 18 MiB
+            mic.write(bytes(3_840))
+            written.append(1)
+
+    producer = threading.Thread(target=produce, daemon=True)
+    producer.start()
+    try:
+        producer.join(2.0)
+        held = len(written)
+    finally:
+        gate.set()
+    # gRPC flow control stops the producer after the transport's windows fill (about 6 MiB with
+    # grpc-core on loopback, ~35 s of audio): bounded, whatever the source's length.
+    assert held < 5_000, f"{held} chunks were taken while the device read nothing"
+    producer.join(10)
+    assert mic.close() == 5_000 * 960
 
 
 def test_scroll_until_can_find_target_after_observed_edge(fake, device):

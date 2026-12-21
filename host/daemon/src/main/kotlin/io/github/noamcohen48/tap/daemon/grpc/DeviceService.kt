@@ -147,7 +147,6 @@ import io.github.noamcohen48.tap.host.DeviceConditions
 import io.github.noamcohen48.tap.host.DeviceFiles
 import io.github.noamcohen48.tap.host.DeviceWifi
 import io.github.noamcohen48.tap.host.DriverClient
-import io.github.noamcohen48.tap.host.MICROPHONE_SAMPLE_RATE
 import io.github.noamcohen48.tap.host.MicrophoneInput
 import io.github.noamcohen48.tap.host.MicrophonePreset
 import io.github.noamcohen48.tap.host.MicrophoneStream
@@ -1458,9 +1457,12 @@ class DeviceService(
         }
 
     /**
-     * Header first, then PCM forwarded chunk by chunk as it arrives (the device paces it). A normal
-     * end drains and confirms every frame; any failure or cancellation stops the helper at once.
-     * The event log holds the whole call, from the header to its end, failures included.
+     * Header first, then PCM forwarded chunk by chunk as it arrives. The device paces it: the
+     * helper's bounded queue, the pipe, [MicrophoneInput.write] blocking, the 64-message request
+     * buffer of [produceIn] and gRPC flow control hold a fast client back, so nothing buffers
+     * without bound. No duration limit: the device plays silence while the client sends nothing.
+     * A normal end drains and confirms every frame; any failure or cancellation stops the helper
+     * at once. The event log holds the whole call, from the header to its end, failures included.
      */
     override suspend fun injectMicrophone(requests: Flow<InjectMicrophoneRequest>): InjectMicrophoneResponse =
         reply {
@@ -1479,7 +1481,7 @@ class DeviceService(
                             .setMicrophonePreset(preset.argument)
                             .build()
                     val played = device.recorded({ setDevice(logged) }) { injectMicrophone(device, preset, parts) }
-                    InjectMicrophoneResponse.newBuilder().setFrames(played.toLong()).build()
+                    InjectMicrophoneResponse.newBuilder().setFrames(played).build()
                 } finally {
                     parts.cancel()
                 }
@@ -1490,12 +1492,11 @@ class DeviceService(
         device: AttachedDevice,
         preset: MicrophonePreset,
         parts: ReceiveChannel<InjectMicrophoneRequest>,
-    ): Int {
+    ): Long {
         var stream: MicrophoneStream? = null
         var failure: Throwable? = null
         try {
             return coroutineScope {
-                var frames = 0
                 var watcher: Job? = null
                 for (part in parts) {
                     argument(part.partCase == InjectMicrophoneRequest.PartCase.PCM) {
@@ -1506,20 +1507,17 @@ class DeviceService(
                         pcm.size() in MicrophoneInput.FRAME_BYTES..MicrophoneInput.MAX_CHUNK_BYTES &&
                             pcm.size() % MicrophoneInput.FRAME_BYTES == 0,
                     ) { "pcm must be 4..${MicrophoneInput.MAX_CHUNK_BYTES} bytes of whole 4-byte frames, not ${pcm.size()}" }
-                    argument(frames + pcm.size() / MicrophoneInput.FRAME_BYTES <= MicrophoneInput.MAX_FRAMES) {
-                        "pcm exceeds ${MicrophoneInput.MAX_FRAMES / MICROPHONE_SAMPLE_RATE} s of audio"
-                    }
-                    // Started on the first PCM, not the header: the helper's stall bound starts
-                    // with it, and a header alone changes nothing on the device.
+                    // Started on the first PCM, not the header: a header alone changes nothing
+                    // on the device.
                     val active =
                         stream ?: device.deviceSession.startMicrophoneInjection(preset).also {
                             stream = it
-                            // A helper that stops on its own (a stall) fails the call now, not
-                            // when the client sends its next chunk or its deadline expires.
+                            // A helper that stops on its own (it lost the host, a device
+                            // failure) fails the call now, not when the client sends its next
+                            // chunk: a live caller may be silent for as long as it likes.
                             watcher = launch { it.awaitStopped() }
                         }
                     active.write(pcm.toByteArray())
-                    frames += pcm.size() / MicrophoneInput.FRAME_BYTES
                 }
                 watcher?.cancelAndJoin()
                 argumentNotNull(stream) { "send at least one pcm chunk" }.finish()
