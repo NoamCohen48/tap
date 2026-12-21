@@ -319,7 +319,8 @@ class App internal constructor(
         text: String? = null,
         mode: MatchMode = MatchMode.EXACT,
         timeout: Duration = device.timeouts.wait,
-    ): Toast = device.awaitToast(text, mode, packageName, timeout)
+        ignoreCase: Boolean = false,
+    ): Toast = device.awaitToast(text, mode, packageName, timeout, ignoreCase)
 
     /** [Device.awaitNotification] for this package's notifications only. */
     suspend fun awaitNotification(
@@ -327,7 +328,8 @@ class App internal constructor(
         text: String? = null,
         mode: MatchMode = MatchMode.EXACT,
         timeout: Duration = device.timeouts.wait,
-    ): Notification = device.awaitNotification(title, text, mode, packageName, timeout)
+        ignoreCase: Boolean = false,
+    ): Notification = device.awaitNotification(title, text, mode, packageName, timeout, ignoreCase)
 
     /**
      * Waits on the device until this package's focused window has stopped changing for

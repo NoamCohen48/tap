@@ -235,6 +235,8 @@ object CommandValidation {
                     }
                 } else if (toast.mode != MatchMode.MATCH_UNSPECIFIED) {
                     invalidRequest("mode needs text")
+                } else if (toast.ignoreCase) {
+                    invalidRequest("ignore_case needs text")
                 }
                 if (toast.hasPackageName()) requirePackage(toast.packageName)
             }
@@ -355,13 +357,16 @@ object CommandValidation {
     }
 
     /**
-     * Compiles a `REGEX` match for full-string matching with RE2 semantics.
+     * Compiles a `REGEX` match for full-string matching with RE2 semantics, [ignoreCase] or not.
      *
      * @throws InvalidCommandException when [source] is not valid RE2 syntax.
      */
-    fun compileRegex(source: String): Pattern =
+    fun compileRegex(
+        source: String,
+        ignoreCase: Boolean = false,
+    ): Pattern =
         try {
-            Pattern.compile(source)
+            Pattern.compile(source, if (ignoreCase) Pattern.CASE_INSENSITIVE else 0)
         } catch (error: PatternSyntaxException) {
             invalidSelector(ErrorDetail.INVALID_REGEX, "Invalid regex '$source': ${error.message}", error)
         }
@@ -394,6 +399,9 @@ object CommandValidation {
                     // meaningful: it matches an empty value.
                     if (match.value.isEmpty() && match.mode.isNonExact) {
                         invalidSelector(ErrorDetail.EMPTY_VALUE, "$name ${match.mode.name.removePrefix("MATCH_")} needs a non-empty value")
+                    }
+                    if (match.ignoreCase && match.property !in CASE_FOLDED_PROPERTIES) {
+                        invalidRequest("ignore_case applies to text, content description and hint, not $name")
                     }
                     if (match.mode == MatchMode.MATCH_REGEX) compileRegex(match.value)
                     match.mode == MatchMode.MATCH_REGEX
@@ -458,6 +466,10 @@ object CommandValidation {
         }
     }
 
+    /** Properties holding words for people; class and package names are identifiers. */
+    private val CASE_FOLDED_PROPERTIES =
+        setOf(TextProperty.PROPERTY_TEXT, TextProperty.PROPERTY_CONTENT_DESCRIPTION, TextProperty.PROPERTY_HINT)
+
     private val MatchMode.isNonExact: Boolean
         get() = this != MatchMode.MATCH_EXACT && this != MatchMode.MATCH_UNSPECIFIED
 
@@ -516,6 +528,7 @@ object CommandValidation {
             }
         }
         if (strings.isEmpty() && match.mode != MatchMode.MATCH_UNSPECIFIED) invalidRequest("mode needs a title or text")
+        if (strings.isEmpty() && match.ignoreCase) invalidRequest("ignore_case needs a title or text")
         if (match.hasPackageName()) requirePackage(match.packageName)
     }
 

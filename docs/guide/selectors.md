@@ -28,10 +28,10 @@ Where the selector looks, one app's nodes or the whole screen, is chosen by what
 |---|---|---|
 | `res(name)` | resource id `name` in any package: a View id `<pkg>:id/name`, or a Compose `testTag` `name` when the app sets `testTagsAsResourceId`. Under `app.element` only that app's nodes match, so this is the app's own id | exact only |
 | `res_id(pkg, name)` | exactly the View id `pkg:id/name`, for an id a library or the system defines under another package (`res_id("android", "button1")`) | exact only |
-| `text(value, mode)` | text | all five |
+| `text(value, mode, ignore_case=False)` | text | all five |
 | `text_contains(v)`, `text_starts_with(v)`, `text_matches(re2)` | shortcuts for `text(v, CONTAINS)`, `text(v, STARTS_WITH)`, `text(re2, REGEX)` | |
-| `desc(value, mode)` | content description | all five |
-| `hint(value, mode)` | hint of an empty text field | all five |
+| `desc(value, mode, ignore_case=False)` | content description | all five |
+| `hint(value, mode, ignore_case=False)` | hint of an empty text field | all five |
 | `class_name(value, mode)` | widget class name | all five |
 | `clickable()`, `scrollable()`, `enabled()`, `checked()`, `checkable()`, `focused()`, `focusable()`, `long_clickable()`, `selected()`, `editable()` | any node with that property (all but the first two take an optional `bool`); also the building blocks of a wait's [`until` condition](waits.md#which-node-then-what-it-must-become) | |
 
@@ -50,6 +50,23 @@ The same modes apply to the refinements (`.and_desc("Close", CONTAINS)`). A name
 `res` / `and_res` is the bare name: `res("pkg:id/name")` is rejected
 (`QUALIFIED_RESOURCE_NAME`); write `res_id("pkg", "name")`. Regexes are RE2: linear-time, no
 backreferences or lookaround, and an invalid pattern is rejected before it reaches the device.
+
+Matching is case-sensitive. A View button with `textAllCaps` (the Material default) reports the
+text it draws, so `text("Sign in")` misses a button showing `SIGN IN`. `ignore_case=True`
+(Kotlin: `ignoreCase = true`) makes one text, content description or hint match in any case,
+under every mode, and so in waits and actions too:
+
+```python
+text("Sign in", ignore_case=True)           # "Sign in", "SIGN IN"
+desc("cart", CONTAINS, ignore_case=True)    # "Cart, 2 items", "Shopping cart"
+```
+
+Tap never ignores case unless asked. A failure prints the selector with ` i` after the value
+(`text="Sign in" i`). Class names and packages are always case-sensitive. Letters fold by the
+Unicode rules, not the device's language: the Turkish `İ` and the German `ß` / `SS` are not
+reliably matched to their other-case spellings, so prefer a resource id where those matter. Whitespace always
+counts; where a label may contain a line break or two spaces, say so with a regex:
+`text(r"Sign\s+in", REGEX)`.
 
 !!! note "Text vs hint"
     An empty `EditText` reports its hint as its accessibility text. Tap passes that through

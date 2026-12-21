@@ -5,7 +5,21 @@ from __future__ import annotations
 
 import pytest  # type: ignore[import-not-found]
 
-from tap_e2e import Selector, all_of, any_of, clickable, desc, proto, res, res_id, text
+from tap_e2e import (
+    Selector,
+    all_of,
+    any_of,
+    clickable,
+    desc,
+    hint,
+    proto,
+    res,
+    res_id,
+    text,
+    text_contains,
+    text_matches,
+    text_starts_with,
+)
 from tap_e2e import _gen as pb
 
 SYSTEM = "com.google.android.permissioncontroller"
@@ -63,6 +77,22 @@ def test_selectors_are_hashable_values():
     assert len({a, b, text("b")}) == 2
     assert {a: 1}[b] == 1
     assert a != text("a")
+
+
+def test_text_matching_ignores_case_only_when_asked_under_every_mode():
+    folded = text("Sign in", ignore_case=True)
+    assert folded._proto.node.match.ignore_case and not text("Sign in")._proto.node.match.ignore_case
+    assert folded != text("Sign in")
+    every = [
+        desc("a", ignore_case=True),
+        hint("a", ignore_case=True),
+        text_contains("a", ignore_case=True),
+        text_starts_with("a", ignore_case=True),
+        text_matches("a+", ignore_case=True),
+    ]
+    assert all(s._proto.node.match.ignore_case for s in every)
+    refined = clickable().and_text("a", ignore_case=True).and_desc("b", ignore_case=True).and_hint("c", ignore_case=True)
+    assert [n.match.ignore_case for n in refined._proto.node.all_of.nodes[1:]] == [True, True, True]
 
 
 def test_res_names_an_id_in_any_package_and_res_id_pins_the_package():

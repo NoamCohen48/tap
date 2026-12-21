@@ -162,6 +162,11 @@ OTHERS = {
     "custom_action": action("perform_accessibility_action", custom="Archive"),
     "tap_on_a_pick": action("tap", selector=AT),
     "tap_on_contains": action("tap", selector=Y),
+    "tap_ignoring_case": action("tap", selector={"node": {"match": {**Y["node"]["match"], "ignore_case": True}}}),
+    "toast_ignoring_case": {"device_wait": {"command": {"await_toast": {"text": "saved", "mode": "MATCH_EXACT", "ignore_case": True}}}},
+    "notification_ignoring_case": {
+        "device_wait": {"command": {"await_notification": {"match": {"title": "new", "mode": "MATCH_CONTAINS", "ignore_case": True}}}}
+    },
 }
 EVERY = {
     **{f"action-{k}": v for k, v in ACTIONS.items()},

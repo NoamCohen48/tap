@@ -132,6 +132,8 @@ code-based bounded collector, use Python SDK `Element.scan`; there is no `tap-ag
 Also supported: boolean flags (`enabled=true`, `checked=false`, `focused=true`, checkable,
 clickable, focusable, long_clickable, scrollable, selected, editable), and `text:starts_with=Order` /
 `text:regex=Order \\d+` (modes exact/contains/starts_with/ends_with/regex on text/desc/hint/class/pkg).
+Matching is case-sensitive; `text:ignore_case=Sign in` / `text:contains:ignore_case=order` (text,
+desc, hint; JSON `{"value":…,"mode":…,"ignore_case":true}`) match any case, e.g. an all-caps button.
 Nested JSON selector strings support all/any groups and parent/ancestor/child/descendant predicates,
 e.g. `'{"text":"Save","enabled":true,"ancestor":{"id":"dialog"}}'`. Only the outer selector may
 pick index or first. Bounded at 64 KiB / 32 levels / 256 nodes; no XPath.

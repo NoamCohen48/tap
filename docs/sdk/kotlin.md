@@ -327,6 +327,9 @@ device.screen.element(allow).tap()
 // both on the same node
 app.element(text("Add") and clickable()).tap()
 
+// "Sign in" or an all-caps "SIGN IN"
+app.element(text("Sign in", ignoreCase = true)).tap()
+
 // refinements: the same selector as `text("Add") and clickable()`, shorter
 app.element(text("Add").clickable()).tap()
 // an unchecked checkbox labelled "Remember me"

@@ -8,7 +8,7 @@ import json
 import pytest
 from mcp import Client
 from mcp_types import TextContent
-from tap_e2e import MatchMode, Selector, any_of, res, text
+from tap_e2e import MatchMode, Selector, any_of, desc, hint, res, text
 from tap_e2e import proto as pb
 
 from tap_agent import AgentError, cli, render
@@ -30,6 +30,11 @@ def test_rich_selectors_preserve_sdk_semantics():
     expected = any_of(text("Save"), text("Submit", MatchMode.STARTS_WITH)).enabled().has_ancestor(res("dialog")).at(1)
     assert _selector(json.dumps(spec)).to_proto() == expected.to_proto()
     assert _selector('{"pkg":"com.example","first":true}').to_proto().WhichOneof("pick") == "first"
+    assert _selector("text:ignore_case=sign in").to_proto() == text("sign in", ignore_case=True).to_proto()
+    assert _selector("desc~:ignore-case=cart").to_proto() == desc("cart", MatchMode.CONTAINS, ignore_case=True).to_proto()
+    assert _selector("text:regex:ignore_case=order .*").to_proto() == text("order .*", MatchMode.REGEX, ignore_case=True).to_proto()
+    folded = _selector('{"text":{"value":"sign in","ignore_case":true},"hint":{"value":"a","mode":"contains","ignore_case":true}}')
+    assert folded.to_proto() == (text("sign in", ignore_case=True) & hint("a", MatchMode.CONTAINS, ignore_case=True)).to_proto()
     assert _selector("text:ends_with=end").to_proto() == text("end", MatchMode.ENDS_WITH).to_proto()
 
 
@@ -38,6 +43,8 @@ def test_rich_selectors_preserve_sdk_semantics():
     '{"text":{"value":"x","mode":"bogus"}}', '{"index":0}',
     '{"text":"x","first":true,"index":0}', '{"ancestor":{"id":"x","index":0}}',
     '{"text":"x","index":true}', 'enabled=maybe', 'id:regex=x',
+    'id:ignore_case=x', 'class:ignore_case=Button', '{"pkg":{"value":"a","ignore_case":true}}', 'text:ignore_case:regex=x',
+    '{"text":{"value":"a","ignore_case":"yes"}}', '{"text":{"value":"a"}}',
     'text=x,pkg=', 'text=x,index=2147483648', 'text=x,pkg=a,pkg=b',
 ])
 def test_invalid_selector_shapes_are_usage_errors(spec):

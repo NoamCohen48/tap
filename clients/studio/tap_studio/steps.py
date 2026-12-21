@@ -271,7 +271,12 @@ def _match(match: tap.NotificationMatch) -> dict:
         "text": match.text if match.HasField("text") else None,
         "mode": _match_mode(match.mode),
         "package_name": match.package_name if match.HasField("package_name") else None,
+        **_ignore_case(match),
     }
+
+
+def _ignore_case(match: tap.NotificationMatch | tap.AwaitToast) -> dict:
+    return {"ignore_case": True} if match.ignore_case else {}
 
 
 def _match_mode(number: int) -> MatchMode:
@@ -503,6 +508,7 @@ def _device_wait(device: Device, step: studio.DeviceWaitStep) -> None:
             _match_mode(toast.mode),
             package_name=toast.package_name if toast.HasField("package_name") else None,
             timeout=timeout,
+            **_ignore_case(toast),
         )
     elif op == "await_notification":
         device.await_notification(**_match(command.await_notification.match), timeout=timeout)

@@ -28,6 +28,13 @@ class NotificationMatcherTest {
     }
 
     @Test
+    fun caseIsIgnoredOnlyOnRequest() {
+        assertFalse(NotificationCommands.Matcher(Commands.notificationMatch(title = "NEW MESSAGE")).matches(message))
+        assertTrue(NotificationCommands.Matcher(Commands.notificationMatch(title = "NEW MESSAGE", text = "FROM ada", ignoreCase = true)).matches(message))
+        assertFalse(NotificationCommands.Matcher(Commands.notificationMatch(title = "NEW", ignoreCase = true)).matches(message))
+    }
+
+    @Test
     fun aMissingTitleOrTextMatchesNothing() {
         assertFalse(NotificationCommands.Matcher(Commands.notificationMatch(title = ".*", mode = MatchMode.MATCH_REGEX)).matches(untitled))
         assertFalse(NotificationCommands.Matcher(Commands.notificationMatch(text = "")).matches(untitled))

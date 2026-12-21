@@ -308,6 +308,25 @@ class GoldenWireTest {
                     ),
                 ) to Request::parseFrom
             ),
+            "request-selector-ignore-case" to (
+                envelope(
+                    Requests.of(
+                        Commands.tap(
+                            Selectors.of(
+                                Nodes.text("Sign in", ignoreCase = true) and
+                                    Nodes.contentDescription("log", MatchMode.MATCH_STARTS_WITH, ignoreCase = true),
+                            ),
+                        ),
+                    ),
+                ) to Request::parseFrom
+            ),
+            "request-await-toast-ignore-case" to (
+                envelope(Requests.of(Commands.awaitToast("saved", MatchMode.MATCH_CONTAINS, ignoreCase = true))) to Request::parseFrom
+            ),
+            "request-await-notification-ignore-case" to (
+                envelope(Requests.of(Commands.awaitNotification(Commands.notificationMatch(title = "new message", ignoreCase = true)))) to
+                    Request::parseFrom
+            ),
             "request-snapshots" to (
                 envelope(Requests.of(Commands.snapshots(Selectors.androidResource(AUT, "title")))) to Request::parseFrom
             ),

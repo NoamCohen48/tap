@@ -7,14 +7,15 @@
 
 ## Toasts
 
-`device.await_toast(text=None, mode=EXACT, *, package_name=None, timeout=None)` returns a
-`Toast(text, package_name)`. A toast shown in the last 3.5 s counts (the longest one stays up),
-so calling it right after the action that raises the toast cannot miss it. It does not consume
-the toast: two calls in a row can both match it.
+`device.await_toast(text=None, mode=EXACT, *, ignore_case=False, package_name=None,
+timeout=None)` returns a `Toast(text, package_name)`. A toast shown in the last 3.5 s counts
+(the longest one stays up), so calling it right after the action that raises the toast cannot
+miss it. It does not consume the toast: two calls in a row can both match it.
 
 Without `package_name`, a toast from any package matches; `app.await_toast(text, mode)` matches
 only that app's (on Android 11+ a text toast is drawn by SystemUI but still reported under the
-app that posted it). `mode` is a selector `MatchMode` (`CONTAINS`, `REGEX`, …). Nothing within
+app that posted it). `mode` is a selector `MatchMode` (`CONTAINS`, `REGEX`, …) and `ignore_case=True`
+matches the text in any case, as in [selectors](selectors.md#entry-points). Nothing within
 the timeout is a `WaitTimeoutError` with reason `NO_TOAST`.
 
 ```python
@@ -69,13 +70,14 @@ and `posted_at`.
 
 | Call | Does |
 |---|---|
-| `await_notification(title, text, mode, *, package_name, timeout)` | waits until a matching notification is showing (one already posted counts) and returns the newest; nothing within the timeout is a wait timeout with reason `NO_NOTIFICATION`. `app.await_notification(...)` matches only that app's |
+| `await_notification(title, text, mode, *, ignore_case, package_name, timeout)` | waits until a matching notification is showing (one already posted counts) and returns the newest; nothing within the timeout is a wait timeout with reason `NO_NOTIFICATION`. `app.await_notification(...)` matches only that app's |
 | `notifications()` | every notification showing, newest first |
-| `open_notification(title, text, mode, *, package_name, action)` | opens it as a tap in the shade does (its content intent; an auto-cancel notification then goes away), or with `action` presses the button with that title |
-| `dismiss_notification(title, text, mode, *, package_name)` | swipes it away; an ongoing one is refused (`ACTION_REJECTED` / `NOT_CLEARABLE`) |
+| `open_notification(title, text, mode, *, ignore_case, package_name, action)` | opens it as a tap in the shade does (its content intent; an auto-cancel notification then goes away), or with `action` presses the button with that title |
+| `dismiss_notification(title, text, mode, *, ignore_case, package_name)` | swipes it away; an ongoing one is refused (`ACTION_REJECTED` / `NOT_CLEARABLE`) |
 
-`title` and `text` match under `mode` (`EXACT`, `CONTAINS`, `REGEX`, …); every argument given
-must match. Open and dismiss act on exactly one notification: none or several fail with
+`title` and `text` match under `mode` (`EXACT`, `CONTAINS`, `REGEX`, …), in any case with
+`ignore_case=True`; every argument given must match. Open and dismiss act on exactly one
+notification: none or several fail with
 `NOT_FOUND` / `AMBIGUOUS` before anything happens. Group summaries are not listed. On Android
 13+ an app needs the `POST_NOTIFICATIONS` permission to post at all.
 

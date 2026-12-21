@@ -522,6 +522,8 @@ def _notification_match(match: tap.NotificationMatch, where: str, required: bool
     # The SDKs send a mode exactly when there is a title or a text to match.
     if worded == (match.mode == tap.MATCH_UNSPECIFIED):
         return [f"{where}.match.mode is set with a title or text, and only then"]
+    if match.ignore_case and not worded:
+        return [f"{where}.match.ignore_case needs a title or text"]
     return []
 
 
@@ -567,6 +569,8 @@ def _device_wait(step: studio.DeviceWaitStep, used: set[str]) -> list[str]:
     if op == "await_toast" and toast.HasField("text") == (toast.mode == tap.MATCH_UNSPECIFIED):
         # The SDKs send a mode exactly when there is a text, so a replay sends this one as recorded.
         return ["await_toast.mode is set with a text, and only then"]
+    if op == "await_toast" and toast.ignore_case and not toast.HasField("text"):
+        return ["await_toast.ignore_case needs a text"]
     return []
 
 

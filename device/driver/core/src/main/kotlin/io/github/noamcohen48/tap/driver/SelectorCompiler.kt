@@ -13,6 +13,7 @@ import io.github.noamcohen48.tap.protocol.CommandValidation
 import io.github.noamcohen48.tap.protocol.InvalidCommandException
 import io.github.noamcohen48.tap.protocol.SelectorPlanKind
 import io.github.noamcohen48.tap.protocol.conjunction
+import io.github.noamcohen48.tap.protocol.literalPattern
 import java.util.regex.Pattern
 
 /**
@@ -86,6 +87,8 @@ internal class SelectorCompiler {
                                 match,
                                 By::text,
                                 BySelector::text,
+                                By::text,
+                                BySelector::text,
                                 By::textContains,
                                 BySelector::textContains,
                                 By::textStartsWith,
@@ -98,6 +101,8 @@ internal class SelectorCompiler {
                         TextProperty.PROPERTY_CONTENT_DESCRIPTION -> {
                             builder.string(
                                 match,
+                                By::desc,
+                                BySelector::desc,
                                 By::desc,
                                 BySelector::desc,
                                 By::descContains,
@@ -114,6 +119,8 @@ internal class SelectorCompiler {
                                 match,
                                 By::hint,
                                 BySelector::hint,
+                                By::hint,
+                                BySelector::hint,
                                 By::hintContains,
                                 BySelector::hintContains,
                                 By::hintStartsWith,
@@ -124,12 +131,14 @@ internal class SelectorCompiler {
                         }
 
                         TextProperty.PROPERTY_CLASS_NAME -> {
-                            val pattern = quotedPattern(match)
+                            // `By` has no contains/startsWith overloads for it.
+                            val pattern = literalPattern(match.mode, match.value)
                             builder.add({ By.clazz(pattern) }, { clazz(pattern) })
                         }
 
                         TextProperty.PROPERTY_PACKAGE_NAME -> {
-                            val pattern = quotedPattern(match)
+                            // `By` has no contains/startsWith overloads for it.
+                            val pattern = literalPattern(match.mode, match.value)
                             builder.add({ By.pkg(pattern) }, { pkg(pattern) })
                         }
 
@@ -209,6 +218,8 @@ internal class SelectorCompiler {
             match: Match,
             exact: (String) -> BySelector,
             exactNext: BySelector.(String) -> BySelector,
+            pattern: (Pattern) -> BySelector,
+            patternNext: BySelector.(Pattern) -> BySelector,
             contains: (String) -> BySelector,
             containsNext: BySelector.(String) -> BySelector,
             startsWith: (String) -> BySelector,
@@ -217,6 +228,11 @@ internal class SelectorCompiler {
             endsWithNext: BySelector.(String) -> BySelector,
         ) {
             val value = match.value
+            // The string overloads are case-sensitive; a quoted pattern stays on the native plan.
+            if (match.ignoreCase) {
+                val folded = literalPattern(match.mode, value, ignoreCase = true)
+                return add({ pattern(folded) }, { patternNext(folded) })
+            }
             when (match.mode) {
                 MatchMode.MATCH_EXACT, MatchMode.MATCH_UNSPECIFIED -> add({ exact(value) }, { exactNext(value) })
                 MatchMode.MATCH_CONTAINS -> add({ contains(value) }, { containsNext(value) })
@@ -230,21 +246,6 @@ internal class SelectorCompiler {
     }
 
     internal companion object {
-        /**
-         * `By.clazz` and `By.pkg` have no contains/startsWith overloads: a quoted `java.util.regex`
-         * pattern (full match) for every non-regex mode.
-         */
-        fun quotedPattern(match: Match): Pattern {
-            val quoted = Pattern.quote(match.value)
-            return when (match.mode) {
-                MatchMode.MATCH_EXACT, MatchMode.MATCH_UNSPECIFIED -> Pattern.compile(quoted)
-                MatchMode.MATCH_CONTAINS -> Pattern.compile(".*$quoted.*", Pattern.DOTALL)
-                MatchMode.MATCH_STARTS_WITH -> Pattern.compile("$quoted.*", Pattern.DOTALL)
-                MatchMode.MATCH_ENDS_WITH -> Pattern.compile(".*$quoted", Pattern.DOTALL)
-                MatchMode.MATCH_REGEX, MatchMode.UNRECOGNIZED, null -> error("REGEX is not a native match")
-            }
-        }
-
         /** A package-less resource: `name` in any package's View ids, or the bare name (a Compose testTag). */
         fun anyPackageResource(name: String): Pattern = Pattern.compile("(?:[^:]+:id/)?${Pattern.quote(name)}")
     }

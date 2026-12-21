@@ -343,12 +343,13 @@ def test_failures_become_the_outcome(daemon, device):
     [
         {"await_toast": {"text": "Saved", "mode": "MATCH_EXACT", "package_name": "com.example"}},
         {"await_toast": {"text": "Saved"}},
+        {"await_toast": {"text": "saved", "mode": "MATCH_CONTAINS", "ignore_case": True}},
         {"await_toast": {}},
         {"await_notification": {"match": {"package_name": "com.example", "title": "New message", "mode": "MATCH_EXACT"}}},
         {"await_notification": {"match": {}}},
         {"wait_permission_prompt": {}},
     ],
-    ids=["toast", "toast_default_mode", "any_toast", "notification", "any_notification", "permission_prompt"],
+    ids=["toast", "toast_default_mode", "toast_ignoring_case", "any_toast", "notification", "any_notification", "permission_prompt"],
 )
 def test_a_device_wait_is_one_command(daemon, device, op):
     daemon.devices.responder = lambda c: {
@@ -502,6 +503,7 @@ def test_device_assertions_that_break_a_rule_are_refused(assertion, message):
         ({"choose_permission": {}}, "choice is required"),
         ({"dismiss_notification": {"match": {}}}, "needs a title, a text or a package_name"),
         ({"dismiss_notification": {"match": {"package_name": "p", "mode": "MATCH_CONTAINS"}}}, "mode is set with a title or text"),
+        ({"dismiss_notification": {"match": {"package_name": "p", "ignore_case": True}}}, "ignore_case needs a title or text"),
     ],
 )
 def test_new_actions_that_break_a_rule_are_refused(op, message):

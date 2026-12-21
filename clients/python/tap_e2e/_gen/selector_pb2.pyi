@@ -77,14 +77,16 @@ RELATION_CHILD: Relation
 RELATION_DESCENDANT: Relation
 
 class Match(_message.Message):
-    __slots__ = ("property", "value", "mode")
+    __slots__ = ("property", "value", "mode", "ignore_case")
     PROPERTY_FIELD_NUMBER: _ClassVar[int]
     VALUE_FIELD_NUMBER: _ClassVar[int]
     MODE_FIELD_NUMBER: _ClassVar[int]
+    IGNORE_CASE_FIELD_NUMBER: _ClassVar[int]
     property: TextProperty
     value: str
     mode: MatchMode
-    def __init__(self, property: _Optional[_Union[TextProperty, str]] = ..., value: _Optional[str] = ..., mode: _Optional[_Union[MatchMode, str]] = ...) -> None: ...
+    ignore_case: bool
+    def __init__(self, property: _Optional[_Union[TextProperty, str]] = ..., value: _Optional[str] = ..., mode: _Optional[_Union[MatchMode, str]] = ..., ignore_case: _Optional[bool] = ...) -> None: ...
 
 class Flag(_message.Message):
     __slots__ = ("property", "value")

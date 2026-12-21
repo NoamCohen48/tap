@@ -8,6 +8,8 @@ import io.github.noamcohen48.tap.api.v1.TextProperty
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import io.github.noamcohen48.tap.api.v1.MatchMode as ProtoMatchMode
 
@@ -94,6 +96,29 @@ class SelectorsTest {
         assertEquals(false, res("login").proto.node.resource.hasPackageName())
         assertEquals("android", resId("android", "button1").proto.node.resource.packageName)
         assertEquals(res("a").andRes("android", "b").proto.node.allOf.nodesList.map { it.resource.packageName }, listOf("", "android"))
+    }
+
+    @Test
+    fun `text matching ignores case only when asked, under every mode`() {
+        val folded = text("Sign in", ignoreCase = true)
+        assertTrue(folded.proto.node.match.ignoreCase)
+        assertFalse(text("Sign in").proto.node.match.ignoreCase)
+        assertNotEquals(text("Sign in"), folded)
+        val every =
+            listOf(
+                desc("a", ignoreCase = true),
+                hint("a", ignoreCase = true),
+                textContains("a", ignoreCase = true),
+                textStartsWith("a", ignoreCase = true),
+                textMatches("a+", ignoreCase = true),
+            )
+        every.forEach { assertTrue(it.proto.node.match.ignoreCase, it.render()) }
+        val refined = clickable().andText("a", ignoreCase = true).andDesc("b", ignoreCase = true).andHint("c", ignoreCase = true)
+        assertEquals(listOf(true, true, true), refined.proto.node.allOf.nodesList.drop(1).map { it.match.ignoreCase })
+        assertEquals(
+            """node { match { property: PROPERTY_TEXT value: "Sign in" mode: MATCH_EXACT ignore_case: true } }""",
+            folded.render(),
+        )
     }
 
     @Test

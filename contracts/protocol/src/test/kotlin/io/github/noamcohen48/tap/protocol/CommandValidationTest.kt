@@ -415,6 +415,23 @@ class CommandValidationTest {
     }
 
     @Test
+    fun ignoringCaseIsForWhatAPersonReads() {
+        listOf(TextProperty.PROPERTY_TEXT, TextProperty.PROPERTY_CONTENT_DESCRIPTION, TextProperty.PROPERTY_HINT).forEach {
+            val literal = Selectors.of(Nodes.match(it, "Sign in", ignoreCase = true))
+            assertEquals(SelectorPlanKind.NATIVE, CommandValidation.validateSelector(literal))
+        }
+        listOf(TextProperty.PROPERTY_CLASS_NAME, TextProperty.PROPERTY_PACKAGE_NAME).forEach {
+            assertInvalid(ErrorCode.ERR_INVALID_REQUEST) { validate(Nodes.match(it, "a.b", ignoreCase = true)) }
+        }
+        val nothingToFold =
+            listOf(
+                Commands.awaitToast(packageName = AUT, ignoreCase = true),
+                Commands.awaitNotification(Commands.notificationMatch(AUT, ignoreCase = true)),
+            )
+        nothingToFold.forEach { assertInvalid(ErrorCode.ERR_INVALID_REQUEST) { CommandValidation.validate(it) } }
+    }
+
+    @Test
     fun invalidCommandExceptionConvertsToAFailure() {
         val failure =
             assertFailsWith<InvalidCommandException> { CommandValidation.validateSelector(Selectors.text("(", MatchMode.MATCH_REGEX)) }

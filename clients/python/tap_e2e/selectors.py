@@ -26,8 +26,8 @@ REGEX = MatchMode.REGEX
 # --- node constructors (the proto tree, normalised) -------------------------------------------
 
 
-def _match(prop: int, value: str, mode: MatchMode) -> pb.Node:
-    return pb.Node(match=pb.Match(property=prop, value=value, mode=match_mode(mode)))
+def _match(prop: int, value: str, mode: MatchMode, ignore_case: bool = False) -> pb.Node:
+    return pb.Node(match=pb.Match(property=prop, value=value, mode=match_mode(mode), ignore_case=ignore_case))
 
 
 def _flag(prop: int, value: bool) -> pb.Node:
@@ -117,21 +117,22 @@ class Selector:
 
     # --- property refinements on this node -----------------------------------------------
 
-    def and_text(self, value: str, mode: MatchMode = EXACT) -> Selector:
-        """Also require this text (``mode``: ``EXACT``, ``CONTAINS``, ``STARTS_WITH``, ``ENDS_WITH``, ``REGEX``)."""
-        return self._also(_match(pb.PROPERTY_TEXT, value, mode))
+    def and_text(self, value: str, mode: MatchMode = EXACT, *, ignore_case: bool = False) -> Selector:
+        """Also require this text (``mode``: ``EXACT``, ``CONTAINS``, ``STARTS_WITH``, ``ENDS_WITH``,
+        ``REGEX``), in any case with ``ignore_case``."""
+        return self._also(_match(pb.PROPERTY_TEXT, value, mode, ignore_case))
 
-    def and_desc(self, value: str, mode: MatchMode = EXACT) -> Selector:
-        """Also require this content description."""
-        return self._also(_match(pb.PROPERTY_CONTENT_DESCRIPTION, value, mode))
+    def and_desc(self, value: str, mode: MatchMode = EXACT, *, ignore_case: bool = False) -> Selector:
+        """Also require this content description; ``mode`` and ``ignore_case`` as for ``and_text``."""
+        return self._also(_match(pb.PROPERTY_CONTENT_DESCRIPTION, value, mode, ignore_case))
 
     def and_class_name(self, value: str, mode: MatchMode = EXACT) -> Selector:
         """Also require this widget class name."""
         return self._also(_match(pb.PROPERTY_CLASS_NAME, value, mode))
 
-    def and_hint(self, value: str, mode: MatchMode = EXACT) -> Selector:
-        """Also require this hint (empty text fields)."""
-        return self._also(_match(pb.PROPERTY_HINT, value, mode))
+    def and_hint(self, value: str, mode: MatchMode = EXACT, *, ignore_case: bool = False) -> Selector:
+        """Also require this hint (empty text fields); ``mode`` and ``ignore_case`` as for ``and_text``."""
+        return self._also(_match(pb.PROPERTY_HINT, value, mode, ignore_case))
 
     def and_res(self, package_name_or_name: str, name: str | None = None) -> Selector:
         """Also require a resource id, like Kotlin ``andRes``: ``and_res("pkg", "name")`` is
@@ -293,29 +294,35 @@ def _selector(node: pb.Node) -> Selector:
     return Selector(pb.Selector(node=node))
 
 
-def text(value: str, mode: MatchMode = EXACT) -> Selector:
-    """Visible text; Compose ``Text`` and View ``TextView``/``Button`` both expose it."""
-    return _selector(_match(pb.PROPERTY_TEXT, value, mode))
+def text(value: str, mode: MatchMode = EXACT, *, ignore_case: bool = False) -> Selector:
+    """Visible text; Compose ``Text`` and View ``TextView``/``Button`` both expose it.
+
+    The comparison is case-sensitive unless ``ignore_case``, which works under every ``mode``: a
+    button with ``textAllCaps`` (the Material default in Views) reports ``SIGN IN``, so
+    ``text("Sign in")`` misses it and ``text("Sign in", ignore_case=True)`` finds it. Whitespace
+    always counts."""
+    return _selector(_match(pb.PROPERTY_TEXT, value, mode, ignore_case))
 
 
-def text_contains(value: str) -> Selector:
-    """Text containing ``value``."""
-    return text(value, CONTAINS)
+def text_contains(value: str, *, ignore_case: bool = False) -> Selector:
+    """Text containing ``value``, in any case with ``ignore_case``."""
+    return text(value, CONTAINS, ignore_case=ignore_case)
 
 
-def text_starts_with(value: str) -> Selector:
-    """Text starting with ``value``."""
-    return text(value, STARTS_WITH)
+def text_starts_with(value: str, *, ignore_case: bool = False) -> Selector:
+    """Text starting with ``value``, in any case with ``ignore_case``."""
+    return text(value, STARTS_WITH, ignore_case=ignore_case)
 
 
-def text_matches(re2: str) -> Selector:
-    """Text fully matching the RE2 regular expression ``re2``."""
-    return text(re2, REGEX)
+def text_matches(re2: str, *, ignore_case: bool = False) -> Selector:
+    """Text fully matching the RE2 regular expression ``re2``, in any case with ``ignore_case``."""
+    return text(re2, REGEX, ignore_case=ignore_case)
 
 
-def desc(value: str, mode: MatchMode = EXACT) -> Selector:
-    """``contentDescription`` (View) / ``contentDescription`` semantics (Compose)."""
-    return _selector(_match(pb.PROPERTY_CONTENT_DESCRIPTION, value, mode))
+def desc(value: str, mode: MatchMode = EXACT, *, ignore_case: bool = False) -> Selector:
+    """``contentDescription`` (View) / ``contentDescription`` semantics (Compose); ``mode`` and
+    ``ignore_case`` as for ``text``."""
+    return _selector(_match(pb.PROPERTY_CONTENT_DESCRIPTION, value, mode, ignore_case))
 
 
 def res_id(package_name: str, name: str) -> Selector:
@@ -335,9 +342,10 @@ def class_name(value: str, mode: MatchMode = EXACT) -> Selector:
     return _selector(_match(pb.PROPERTY_CLASS_NAME, value, mode))
 
 
-def hint(value: str, mode: MatchMode = EXACT) -> Selector:
-    """Hint of an empty text field (an empty ``EditText`` shows its hint as its text)."""
-    return _selector(_match(pb.PROPERTY_HINT, value, mode))
+def hint(value: str, mode: MatchMode = EXACT, *, ignore_case: bool = False) -> Selector:
+    """Hint of an empty text field (an empty ``EditText`` shows its hint as its text); ``mode`` and
+    ``ignore_case`` as for ``text``."""
+    return _selector(_match(pb.PROPERTY_HINT, value, mode, ignore_case))
 
 
 def clickable() -> Selector:

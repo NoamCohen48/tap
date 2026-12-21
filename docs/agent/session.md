@@ -284,10 +284,13 @@ Boolean predicates include `enabled=true`, `checked=false`, `focused=true`, `che
 true/false; `editable` is editable text whatever its class).
 Use `text:starts_with=Order`, `desc:ends_with=button` or `text:regex=Order \\d+` for other
 match modes; `exact`, `contains`, `starts_with`, `ends_with` and RE2 full-match `regex` work
-with text, desc, hint, class and pkg. Escape a comma as `\,`; other regex backslashes stay
+with text, desc, hint, class and pkg. Add `:ignore_case` last to match
+text, desc or hint in any case: `text:ignore_case=Sign in`, `text:contains:ignore_case=order`.
+Escape a comma as `\,`; other regex backslashes stay
 literal. A simple `class=Button` retains its class-name suffix shorthand.
 
-For nested predicates, supply a JSON selector string (also accepted as the MCP target):
+For nested predicates, supply a JSON selector string (also accepted as the MCP target; a text
+there may be `{"value": …, "mode": …, "ignore_case": true}`):
 
 ```sh
 tap-agent tap '{"any":[{"text":"Save"},{"text":"Submit"}],"enabled":true,"ancestor":{"id":"dialog"}}'

@@ -53,6 +53,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.AwaitToast): Json
     if (value.hasText()) put("text", JsonPrimitive(value.getText()))
     if (value.getModeValue() != 0) put("mode", if (value.getMode().name == "UNRECOGNIZED") JsonPrimitive(value.getModeValue()) else JsonPrimitive(value.getMode().name))
     if (value.hasPackageName()) put("package_name", JsonPrimitive(value.getPackageName()))
+    if (value.getIgnoreCase()) put("ignore_case", JsonPrimitive(value.getIgnoreCase()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Bounds): JsonObject = buildJsonObject {
@@ -292,6 +293,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Match): JsonObjec
     if (value.getPropertyValue() != 0) put("property", if (value.getProperty().name == "UNRECOGNIZED") JsonPrimitive(value.getPropertyValue()) else JsonPrimitive(value.getProperty().name))
     if (!value.getValue().isEmpty()) put("value", JsonPrimitive(value.getValue()))
     if (value.getModeValue() != 0) put("mode", if (value.getMode().name == "UNRECOGNIZED") JsonPrimitive(value.getModeValue()) else JsonPrimitive(value.getMode().name))
+    if (value.getIgnoreCase()) put("ignore_case", JsonPrimitive(value.getIgnoreCase()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.MultiTap): JsonObject = buildJsonObject {
@@ -320,6 +322,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.NotificationMatch
     if (value.hasTitle()) put("title", JsonPrimitive(value.getTitle()))
     if (value.hasText()) put("text", JsonPrimitive(value.getText()))
     if (value.getModeValue() != 0) put("mode", if (value.getMode().name == "UNRECOGNIZED") JsonPrimitive(value.getModeValue()) else JsonPrimitive(value.getMode().name))
+    if (value.getIgnoreCase()) put("ignore_case", JsonPrimitive(value.getIgnoreCase()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.OpenNotification): JsonObject = buildJsonObject {

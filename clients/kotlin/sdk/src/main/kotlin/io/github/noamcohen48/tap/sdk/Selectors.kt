@@ -42,17 +42,19 @@ class Selector internal constructor(
 
     // --- Property refinements ---------------------------------------------------------------
 
-    /** Also require this text ([mode]: exact, contains, starts with, ends with, RE2 regex). */
+    /** Also require this text ([mode]: exact, contains, starts with, ends with, RE2 regex), in any case with [ignoreCase]. */
     fun andText(
         value: String,
         mode: MatchMode = MatchMode.EXACT,
-    ): Selector = also(match(TextProperty.PROPERTY_TEXT, value, mode))
+        ignoreCase: Boolean = false,
+    ): Selector = also(match(TextProperty.PROPERTY_TEXT, value, mode, ignoreCase))
 
-    /** Also require this content description. */
+    /** Also require this content description; [mode] and [ignoreCase] as for [andText]. */
     fun andDesc(
         value: String,
         mode: MatchMode = MatchMode.EXACT,
-    ): Selector = also(match(TextProperty.PROPERTY_CONTENT_DESCRIPTION, value, mode))
+        ignoreCase: Boolean = false,
+    ): Selector = also(match(TextProperty.PROPERTY_CONTENT_DESCRIPTION, value, mode, ignoreCase))
 
     /** Also require this widget class name. */
     fun andClassName(
@@ -60,11 +62,12 @@ class Selector internal constructor(
         mode: MatchMode = MatchMode.EXACT,
     ): Selector = also(match(TextProperty.PROPERTY_CLASS_NAME, value, mode))
 
-    /** Also require this hint (empty text fields). */
+    /** Also require this hint (empty text fields); [mode] and [ignoreCase] as for [andText]. */
     fun andHint(
         value: String,
         mode: MatchMode = MatchMode.EXACT,
-    ): Selector = also(match(TextProperty.PROPERTY_HINT, value, mode))
+        ignoreCase: Boolean = false,
+    ): Selector = also(match(TextProperty.PROPERTY_HINT, value, mode, ignoreCase))
 
     /** Also require the resource id `packageName:id/name`. */
     fun andRes(
@@ -250,6 +253,7 @@ internal fun match(
     property: TextProperty,
     value: String,
     mode: MatchMode,
+    ignoreCase: Boolean = false,
 ): Node =
     Node
         .newBuilder()
@@ -258,7 +262,8 @@ internal fun match(
                 .newBuilder()
                 .setProperty(property)
                 .setValue(value)
-                .setMode(mode.toProto()),
+                .setMode(mode.toProto())
+                .setIgnoreCase(ignoreCase),
         ).build()
 
 internal fun flag(
@@ -292,26 +297,42 @@ private fun selector(node: Node): Selector = Selector(SelectorProto.newBuilder()
 
 // --- Entry points -----------------------------------------------------------------------------
 
-/** Visible text. Compose `Text` and View `TextView`/`Button` both expose this. */
+/**
+ * Visible text. Compose `Text` and View `TextView`/`Button` both expose this. The comparison is
+ * case-sensitive unless [ignoreCase], which works under every [mode]: a button with `textAllCaps`
+ * (the Material default in Views) reports `SIGN IN`, so `text("Sign in")` misses it and
+ * `text("Sign in", ignoreCase = true)` finds it. Whitespace always counts.
+ */
 fun text(
     value: String,
     mode: MatchMode = MatchMode.EXACT,
-): Selector = selector(match(TextProperty.PROPERTY_TEXT, value, mode))
+    ignoreCase: Boolean = false,
+): Selector = selector(match(TextProperty.PROPERTY_TEXT, value, mode, ignoreCase))
 
-/** Text containing [value]. */
-fun textContains(value: String): Selector = text(value, MatchMode.CONTAINS)
+/** Text containing [value], in any case with [ignoreCase]. */
+fun textContains(
+    value: String,
+    ignoreCase: Boolean = false,
+): Selector = text(value, MatchMode.CONTAINS, ignoreCase)
 
-/** Text starting with [value]. */
-fun textStartsWith(value: String): Selector = text(value, MatchMode.STARTS_WITH)
+/** Text starting with [value], in any case with [ignoreCase]. */
+fun textStartsWith(
+    value: String,
+    ignoreCase: Boolean = false,
+): Selector = text(value, MatchMode.STARTS_WITH, ignoreCase)
 
-/** Text fully matching the RE2 regular expression [re2] (linear time; no backreferences or lookaround). */
-fun textMatches(re2: String): Selector = text(re2, MatchMode.REGEX)
+/** Text fully matching the RE2 regular expression [re2] (linear time; no backreferences or lookaround), in any case with [ignoreCase]. */
+fun textMatches(
+    re2: String,
+    ignoreCase: Boolean = false,
+): Selector = text(re2, MatchMode.REGEX, ignoreCase)
 
-/** `contentDescription` (View) / `contentDescription` semantics (Compose). */
+/** `contentDescription` (View) / `contentDescription` semantics (Compose); [mode] and [ignoreCase] as for [text]. */
 fun desc(
     value: String,
     mode: MatchMode = MatchMode.EXACT,
-): Selector = selector(match(TextProperty.PROPERTY_CONTENT_DESCRIPTION, value, mode))
+    ignoreCase: Boolean = false,
+): Selector = selector(match(TextProperty.PROPERTY_CONTENT_DESCRIPTION, value, mode, ignoreCase))
 
 /** Exactly the Android View resource id `packageName:id/name`. */
 fun resId(
@@ -332,11 +353,12 @@ fun className(
     mode: MatchMode = MatchMode.EXACT,
 ): Selector = selector(match(TextProperty.PROPERTY_CLASS_NAME, value, mode))
 
-/** Hint of an empty text field (an empty `EditText` shows its hint as its text). */
+/** Hint of an empty text field (an empty `EditText` shows its hint as its text); [mode] and [ignoreCase] as for [text]. */
 fun hint(
     value: String,
     mode: MatchMode = MatchMode.EXACT,
-): Selector = selector(match(TextProperty.PROPERTY_HINT, value, mode))
+    ignoreCase: Boolean = false,
+): Selector = selector(match(TextProperty.PROPERTY_HINT, value, mode, ignoreCase))
 
 /** Any node with the given boolean property; combine with the `and*` builders. */
 fun clickable(): Selector = selector(flag(NodeFlag.FLAG_CLICKABLE, true))
