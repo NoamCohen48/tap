@@ -183,6 +183,7 @@ class CapabilityRequirement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_REQUIREMENT_DEBUGGABLE_APP: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_PROFILEABLE_APP: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE: _ClassVar[CapabilityRequirement]
+    CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL: _ClassVar[CapabilityRequirement]
 CAPABILITY_UNSPECIFIED: CapabilityId
 CAPABILITY_DEVICE_INFO: CapabilityId
@@ -348,6 +349,7 @@ CAPABILITY_REQUIREMENT_SYSTEM_TRACE_ACTIVE: CapabilityRequirement
 CAPABILITY_REQUIREMENT_DEBUGGABLE_APP: CapabilityRequirement
 CAPABILITY_REQUIREMENT_PROFILEABLE_APP: CapabilityRequirement
 CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE: CapabilityRequirement
+CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL: CapabilityRequirement
 CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL: CapabilityRequirement
 
 class DeviceCapability(_message.Message):

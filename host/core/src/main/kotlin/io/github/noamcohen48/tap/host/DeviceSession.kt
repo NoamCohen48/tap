@@ -313,8 +313,13 @@ class DeviceSession private constructor(
 
     /** Launch the bundled shell helper under this attachment's serial lease. */
     suspend fun startMicrophoneInjection(preset: MicrophonePreset): MicrophoneStream {
-        requireApi(MICROPHONE_INJECTION_API, "Microphone injection")
+        requireApi(MICROPHONE_INJECTION_ROOT_API, "Microphone injection")
+        val level = apiLevel()
         return guardAdb {
+            // Android 10 to 12: the helper needs root; the shell's own uid is refused there.
+            if (level < MICROPHONE_INJECTION_API && !adb.shellIsRoot(serial)) {
+                throw UnsupportedApiException(serial, MICROPHONE_INJECTION_API, level, "Microphone injection without a root ADB shell (adb root)")
+            }
             microphoneMutex.withLock {
                 if (microphone != null || journal.microphoneToken != null) {
                     throw MicrophoneInjectionException("This device already has an active microphone injection")

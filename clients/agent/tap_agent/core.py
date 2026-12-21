@@ -2044,7 +2044,7 @@ class Agent:
 
     def microphone(self, local: str | os.PathLike[str], preset: str = "mic", device: str | None = None) -> str:
         """Plays the local 16-bit PCM WAV ``local`` to apps as if it reached the device microphone
-        (experimental, Android 13+); an app recording with ``preset`` hears it. Returns once all of
+        (experimental, Android 13+ (10+ with ``adb root``)); an app recording with ``preset`` hears it. Returns once all of
         it played (real time). Any length: the file is converted as it streams, never loaded whole."""
         source = pathlib.Path(local)
         if not source.is_file():

@@ -365,7 +365,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("local", help="the image or video on this machine (jpg, png, gif, webp, heic, bmp, mp4, 3gp, webm, mkv, mov)")
     p.add_argument("--name", help="file name on the device (default the local name)")
 
-    p = verb("mic", "play a WAV to apps as if it reached the device microphone (experimental, Android 13+)", on_device)
+    p = verb("mic", "play a WAV to apps as if it reached the device microphone (experimental, Android 13+, or 10+ with adb root)", on_device)
     p.add_argument("local", help="16-bit PCM WAV on this machine, mono or stereo, any rate, any length")
     p.add_argument("--preset", choices=MICROPHONE_PRESETS, default="mic",
                    help="the recordings it replaces: an app's capture preset (default mic)")

@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit;
 public final class MicrophoneInjectionMain {
     private static final String POLICY_PACKAGE = "android.media.audiopolicy.";
     private static final int SAMPLE_RATE = 48_000;
+    private static final int ROOT_UID = 0;
+    private static final int SHELL_UID = 2000;
     private static final int FRAME_BYTES = 4;
     private static final int MAX_CHUNK = 32_768;
     // Pipe control values; a positive int is the byte length of the PCM that follows.
@@ -57,9 +59,14 @@ public final class MicrophoneInjectionMain {
     public static void main(String[] args) {
         int status = 1;
         try {
-            if (Build.VERSION.SDK_INT < 33 || Process.myUid() != 2000 || args.length != 2
-                    || !args[1].matches("[a-f0-9]{24}")) {
-                throw new IllegalStateException("Expected Android 13 or newer and an ADB shell caller");
+            // Registering the policy needs MODIFY_AUDIO_ROUTING: the ADB shell holds it from
+            // Android 13; on Android 10 to 12 only root (`adb root`) passes the check.
+            int uid = Process.myUid();
+            boolean allowed = (uid == SHELL_UID && Build.VERSION.SDK_INT >= 33)
+                    || (uid == ROOT_UID && Build.VERSION.SDK_INT >= 29);
+            if (!allowed || args.length != 2 || !args[1].matches("[a-f0-9]{24}")) {
+                throw new IllegalStateException(
+                        "Expected an ADB shell caller on Android 13 or newer, or a root ADB shell on Android 10 or newer");
             }
             int preset = switch (args[0]) {
                 case "mic" -> MediaRecorder.AudioSource.MIC;
@@ -95,7 +102,14 @@ public final class MicrophoneInjectionMain {
     private static RandomAccessFile openLock() throws IOException {
         String path = "/data/local/tmp/tap-microphone-injection.lock";
         try {
-            return new RandomAccessFile(path, "rw");
+            RandomAccessFile file = new RandomAccessFile(path, "rw");
+            // Created by root (`adb root`, Android 10 to 12): a later shell helper must open it too.
+            if (Process.myUid() == ROOT_UID) {
+                java.io.File created = new java.io.File(path);
+                created.setReadable(true, false);
+                created.setWritable(true, false);
+            }
+            return file;
         } catch (IOException error) {
             // For example created by root under `adb root`: the shell cannot open it.
             throw new IOException("Cannot open " + path + " as the shell; remove it with adb shell rm -f " + path, error);
@@ -130,7 +144,11 @@ public final class MicrophoneInjectionMain {
         Class<?> mixType = Class.forName(POLICY_PACKAGE + "AudioMix");
         Class<?> policyType = Class.forName(POLICY_PACKAGE + "AudioPolicy");
         Object ruleBuilder = Class.forName(POLICY_PACKAGE + "AudioMixingRule$Builder").getConstructor().newInstance();
-        invoke(ruleBuilder, "setTargetMixRole", INT_ARG, ruleType.getField("MIX_ROLE_INJECTOR").getInt(null));
+        // Android 13 added an explicit role; before it, a capture-preset rule makes the mix a
+        // recorders (injector) mix by itself (AudioMixingRule.Builder.addRuleInternal).
+        if (Build.VERSION.SDK_INT >= 33) {
+            invoke(ruleBuilder, "setTargetMixRole", INT_ARG, ruleType.getField("MIX_ROLE_INJECTOR").getInt(null));
+        }
         AudioAttributes.Builder attributes = new AudioAttributes.Builder();
         invoke(attributes, "setCapturePreset", INT_ARG, preset);
         invoke(ruleBuilder, "addMixRule", new Class<?>[] {int.class, Object.class},

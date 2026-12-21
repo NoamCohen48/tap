@@ -226,7 +226,7 @@ object DeviceCapabilities {
                     CAPABILITY_LISTEN_AUDIO_OUTPUT, CAPABILITY_LISTEN_AUDIO_MIC,
                     -> OperationRequirements.RECORD_AUDIO_API
                     CAPABILITY_RECORD_AUDIO_PLAYBACK, CAPABILITY_LISTEN_AUDIO_PLAYBACK -> OperationRequirements.RECORD_PLAYBACK_API
-                    CAPABILITY_INJECT_MICROPHONE -> MICROPHONE_INJECTION_API
+                    CAPABILITY_INJECT_MICROPHONE -> MICROPHONE_INJECTION_ROOT_API
                     CAPABILITY_SYSTEM_TRACE, CAPABILITY_NATIVE_HEAP_PROFILE -> SystemTraceConfigs.MIN_API
                     CAPABILITY_JAVA_HEAP_GRAPH -> SystemTraceConfigs.JAVA_HEAP_GRAPH_API
                     CAPABILITY_HEAP_DUMP -> HeapDumps.MIN_API
@@ -245,7 +245,10 @@ object DeviceCapabilities {
                     }
                     if (id == CAPABILITY_DEVICE_SET_NETWORK && overNetwork(facts.serial)) add(CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES)
                     if (id == CAPABILITY_STOP_RECORDING) add(CAPABILITY_REQUIREMENT_RECORDING_ACTIVE)
-                    if (id == CAPABILITY_INJECT_MICROPHONE) add(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED)
+                    if (id == CAPABILITY_INJECT_MICROPHONE) {
+                        add(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED)
+                        if (facts.apiLevel == null || facts.apiLevel < MICROPHONE_INJECTION_API) add(CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL)
+                    }
                     if (id == CAPABILITY_PERFORMANCE_FRAMES) add(CAPABILITY_REQUIREMENT_ANDROID_RENDERED_UI)
                     if (id == CAPABILITY_STOP_PERFORMANCE_CAPTURE) add(CAPABILITY_REQUIREMENT_PERFORMANCE_CAPTURE_ACTIVE)
                     if (id == CAPABILITY_STOP_SYSTEM_TRACE) add(CAPABILITY_REQUIREMENT_SYSTEM_TRACE_ACTIVE)
@@ -313,7 +316,14 @@ object DeviceCapabilities {
                 }
             val detail =
                 buildList {
-                    if (minimum != null) add("Requires Android API $minimum; device API ${facts.apiLevel ?: "unknown"}.")
+                    if (id == CAPABILITY_INJECT_MICROPHONE) {
+                        add(
+                            "Requires Android API $MICROPHONE_INJECTION_API, or API $minimum with a root ADB shell (adb root); " +
+                                "device API ${facts.apiLevel ?: "unknown"}.",
+                        )
+                    } else if (minimum != null) {
+                        add("Requires Android API $minimum; device API ${facts.apiLevel ?: "unknown"}.")
+                    }
                     if (CAPABILITY_REASON_MISSING_HOST_TOOL in reasons) {
                         add(if (id in listening) "The daemon has no scrcpy server (--scrcpy-server)." else "scrcpy is not executable on the daemon host.")
                     }

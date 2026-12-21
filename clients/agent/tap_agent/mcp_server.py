@@ -993,8 +993,8 @@ def create_server(
         device: Device = "",
     ) -> CallToolResult:
         """Play a WAV to apps as if someone spoke into the device microphone (experimental,
-        Android 13+). Returns once it all played. An app recording with another preset or route
-        hears the real microphone, so check what the app recorded."""
+        Android 13+, or 10+ with `adb root`). Returns once it all played. An app recording with
+        another preset or route hears the real microphone, so check what the app recorded."""
         return await call(session, lambda a: a.microphone(local_path, preset, device or None))
 
     @mcp.tool(name="listen_audio")

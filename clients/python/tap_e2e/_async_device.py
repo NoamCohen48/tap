@@ -166,7 +166,7 @@ class AsyncDevice:
         return self.evidence_policy
 
     def microphone(self, preset: MicrophonePreset = MicrophonePreset.MIC) -> AsyncMicrophone:
-        """Open the microphone for live audio, as ``Device.microphone``; experimental, Android 13+::
+        """Open the microphone for live audio, as ``Device.microphone``; experimental, Android 13+ (10+ with ``adb root``)::
 
             async with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
                 async for pcm in synthesizer.stream("turn on the lights"):

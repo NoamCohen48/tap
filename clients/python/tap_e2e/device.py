@@ -851,7 +851,7 @@ class Device:
         preset: MicrophonePreset = MicrophonePreset.MIC,
     ) -> int:
         """Play ``audio`` to apps as if it reached the microphone; return the frames played.
-        Experimental, Android 13+.
+        Experimental, Android 13+ (10+ with ``adb root``).
 
         ``audio`` is a 16-bit PCM WAV file on *this* machine (mono or stereo, any sample rate:
         converted to 48 kHz stereo as it is read, so a long file does not fill memory), raw 48 kHz
@@ -888,7 +888,7 @@ class Device:
 
     def microphone(self, preset: MicrophonePreset = MicrophonePreset.MIC) -> Microphone:
         """Open the microphone for live audio you push, for as long as you need; experimental,
-        Android 13+. Use it as a context manager::
+        Android 13+ (10+ with ``adb root``). Use it as a context manager::
 
             with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
                 for pcm in synthesizer.stream("turn on the lights"):

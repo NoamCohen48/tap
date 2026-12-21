@@ -163,6 +163,8 @@ enum class CapabilityRequirement {
     DEBUGGABLE_APP,
     PROFILEABLE_APP,
     APP_PROFILE_ACTIVE,
+    /** `adb shell` runs as root (`adb root`); microphone injection needs it on Android 10 to 12. */
+    ROOT_ADB_SHELL,
     ANDROID_SYSTEM_SHELL,
     UNKNOWN,
 }

@@ -41,6 +41,12 @@ const val MICROPHONE_SAMPLE_RATE = 48_000
 const val MICROPHONE_INJECTION_API = 33
 
 /**
+ * Android 10: from here the same helper works as root (`adb root`; root passes AudioService's
+ * MODIFY_AUDIO_ROUTING check, which Android 10 to 12 grant only to system apps).
+ */
+const val MICROPHONE_INJECTION_ROOT_API = 29
+
+/**
  * From launching the ADB child to the helper's registered policy (boot, `app_process`, Binder).
  * A first start right after boot took over 5 s to reach `main` on a loaded API 34 emulator.
  */

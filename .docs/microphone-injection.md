@@ -1,7 +1,8 @@
 # Microphone injection: audio into the device as if someone were talking
 
 Date: 2026-12-12. Decision record and implementation notes. Status: implemented, experimental,
-Android 13+ (API 33). Device evidence so far is the API 34 emulator only; no physical phone has
+Android 13+ (API 33) from the ADB shell, and Android 10 to 12 (API 29 to 32) only with a root ADB
+shell (`adb root`; see "Android 10 to 12"). Device evidence so far is the API 34 emulator only; no physical phone has
 been tried.
 
 Capturing device audio (the microphone, or the device's playback) is `StartRecording` through a
@@ -139,7 +140,8 @@ host maps failures to `MICROPHONE_INJECTION`.
 
 ## Limits and what is not promised
 
-- Android 13+ only; firmware may refuse the shell's policy (then `MICROPHONE_INJECTION`).
+- Android 13+ from the ADB shell; Android 10 to 12 only under `adb root`, never on a stock
+  phone; firmware may refuse the policy (then `MICROPHONE_INJECTION`).
 - Only recordings with the chosen capture preset are replaced; a Bluetooth/USB microphone, a
   different preset, or a voice call's own route still hear the real microphone. Tests assert on
   what the app did with the audio.
@@ -147,12 +149,64 @@ host maps failures to `MICROPHONE_INJECTION`.
   emulator accepts it. Physical devices still need trying.
 - Real time: a call returns after the audio played. No length limit; a pause plays silence.
 
+## Android 10 to 12 (2026-12)
+
+Question: can the same no-root, no-consent injection work on API 29 to 32 (API 29 is the
+Samsung phone in the local matrix)? Researched against AOSP `platform/frameworks/base` and
+`platform/packages/modules/Permission` at the tags `android-10.0.0_r47`, `android-11.0.0_r48`,
+`android-12.0.0_r34`, `android-12.1.0_r27` and `android-13.0.0_r1`.
+
+- **The API is there.** `AudioMixingRule`, `AudioMix` (`MIX_TYPE_RECORDERS`,
+  `ROUTE_FLAG_LOOP_BACK`), `AudioPolicy.createAudioTrackSource` and
+  `AudioAttributes.Builder.setCapturePreset` exist on every tag. `setTargetMixRole` /
+  `MIX_ROLE_INJECTOR` are new in 13; before it `AudioMixingRule.Builder.addRuleInternal` makes
+  the mix `MIX_TYPE_RECORDERS` by itself when its first rule is a capture-preset rule, and
+  `createAudioTrackSource` accepts exactly that (`checkMixReadyToUse`: loopback and recorders).
+- **The permission is not.** `AudioService.isPolicyRegisterAllowed` (all four tags) requires
+  `MODIFY_AUDIO_ROUTING` for any mix that is not a `LOOP_BACK_RENDER` playback capture with a
+  `MediaProjection`, so a projection cannot stand in for it. `MODIFY_AUDIO_ROUTING` is
+  `signature|privileged` (10, 11) or `signature|privileged|role` (12.x, where the roles holding it,
+  `SYSTEM_AMBIENT_AUDIO_INTELLIGENCE` and `SYSTEM_AUDIO_INTELLIGENCE`, are `systemOnly`), so
+  `pm grant` cannot give it to anything. The Shell package's manifest
+  (`packages/Shell/AndroidManifest.xml`) lists it only from `android-13.0.0_r1`; on
+  `android-10.0.0_r47` Shell has not even `RECORD_AUDIO` or `CAPTURE_AUDIO_OUTPUT` (both
+  arrive in 11, which is also why scrcpy audio, and so recording and live listening, start at
+  API 30).
+- **Root passes.** `callerHasPermission` is a `checkCallingPermission`, which grants every
+  permission to uid 0. Under `adb root` (emulator images without Google Play, userdebug and eng
+  builds) `adb shell` runs as uid 0, and the unchanged helper can register the same policy.
+
+Decision: implement the root path, nothing else.
+
+- The helper accepts uid 2000 on API 33+ and uid 0 on API 29+, and on API 29 to 32 builds the
+  rule without `setTargetMixRole`. A root-created lock file is made world-readable and
+  writable, so a later shell helper (after `adb unroot`) can still take it.
+- The host checks `id -u` before launching on API 29 to 32; a non-root shell is
+  `UnsupportedApiException` (API 33 required), so clients keep reporting `UNSUPPORTED_API` there,
+  as before. Below API 29 nothing changes.
+- `CAPABILITY_INJECT_MICROPHONE` reports minimum API 29 and, below 33, the new requirement
+  `CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL` (status `CONDITIONAL`; discovery runs no command, so it
+  does not know whether the shell is root). Its detail names both levels.
+- Not done, for the owner to decide: `su` on a rooted phone (a Magisk prompt, a different process
+  owner for the journaled kill, and a security choice about running Tap's helper as root on a
+  personal device); emulator-only injection through the emulator's own audio input (works on any
+  guest API but only on emulators, and needs the emulator gRPC endpoint, which Tap does not use
+  today); a privileged or platform-signed helper (needs the device's platform key or a system
+  image change).
+- Per API: 29 to 32 work only with `adb root`, never on a stock phone such as the local API 29
+  Samsung (no root shell); 33+ as before. Not yet run on any API 29 to 32 device or emulator:
+  whether audioserver accepts a uid 0 `app_process` AudioTrack in the `android` package context
+  is unverified.
+
 ## Evidence
 
 - PoC (`.tap/mic-policy-poc/`, local scratch, API 34 `Tap_Explorer` AVD): a separate recorder
   APK using public `AudioRecord` heard 440/660/880 Hz in order with `MIC` and `CAMCORDER`;
   baseline and post-test recordings did not. The recorder's route went built-in mic → remote
   submix → built-in mic.
+- Android 10 to 12: `DeviceCapabilitiesTest` (minimum 29, `ROOT_ADB_SHELL` on 29 to 32, none on 33),
+  `MicrophoneInputTest` (`id -u` probe). The helper's API 29 to 32 branch and the session's root
+  check are not unit-tested (no device-free harness for either) and have not run on a device.
 - Unit tests: `MicrophoneInputTest` (pipe protocol, chunk validation, helper error, more than
   60 s through, keepalives through a long pause, a silent host dropped by the helper, caller
   cancellation kills the child), `RecoverJournalTest` (token stop/clear, other boot,

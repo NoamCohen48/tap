@@ -19,6 +19,15 @@ import kotlin.test.assertTrue
 
 /** The host half of the helper pipe protocol, against an in-memory helper speaking the device half. */
 class MicrophoneInputTest {
+    @Test
+    fun `only a root ADB shell counts as root, and a failed probe is an error`() =
+        runBlocking {
+            assertTrue(FakeAdb(mapOf("shell id -u" to ok("0\n"))).shellIsRoot("s"))
+            assertEquals(false, FakeAdb(mapOf("shell id -u" to ok("2000"))).shellIsRoot("s"))
+            assertFailsWith<AdbCommandException> { FakeAdb(mapOf("shell id -u" to Adb.Result(1, "error: closed"))).shellIsRoot("s") }
+            Unit
+        }
+
     private val token = "0123456789abcdef01234567"
     private val keepalive = -2
 
