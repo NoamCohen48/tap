@@ -36,6 +36,15 @@ import io.github.noamcohen48.tap.host.HostWaitTimeoutException
 import io.github.noamcohen48.tap.host.EmulatorEffectUnknownException
 import io.github.noamcohen48.tap.host.EmulatorUnavailableException
 import io.github.noamcohen48.tap.host.MicrophoneInjectionException
+import io.github.noamcohen48.tap.host.PerformanceCaptureException
+import io.github.noamcohen48.tap.host.SystemTraceException
+import io.github.noamcohen48.tap.host.AppProfileException
+import io.github.noamcohen48.tap.host.HeapDumpException
+import io.github.noamcohen48.tap.host.AnalysisException
+import io.github.noamcohen48.tap.host.AnalysisInputException
+import io.github.noamcohen48.tap.host.AnalysisResultTooLargeException
+import io.github.noamcohen48.tap.host.AnalysisTimeoutException
+import io.github.noamcohen48.tap.host.LaunchReportsException
 import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.RemoteCommandException
 import io.github.noamcohen48.tap.host.SessionUnusableException
@@ -191,6 +200,44 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
             }
 
             is RecordingException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is PerformanceCaptureException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is SystemTraceException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is AppProfileException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            // The caller's trace, heap dump or SQL; the analysis tool missing or broken; too slow; too big.
+            is AnalysisInputException -> {
+                Status.INVALID_ARGUMENT.also { failure.reason = FailureReason.FAILURE_REASON_INVALID_ARGUMENT }
+            }
+
+            is AnalysisException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is AnalysisTimeoutException -> {
+                failure.setReason(FailureReason.FAILURE_REASON_HOST_WAIT_TIMEOUT).setWaitedMs(timeoutMs)
+                Status.DEADLINE_EXCEEDED
+            }
+
+            is AnalysisResultTooLargeException -> {
+                Status.RESOURCE_EXHAUSTED.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is HeapDumpException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is LaunchReportsException -> {
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
             }
 

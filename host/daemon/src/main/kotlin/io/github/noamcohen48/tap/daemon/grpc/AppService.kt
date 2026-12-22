@@ -27,6 +27,8 @@ import io.github.noamcohen48.tap.api.v1.IsPermissionGrantedRequest
 import io.github.noamcohen48.tap.api.v1.IsPermissionGrantedResponse
 import io.github.noamcohen48.tap.api.v1.IsRunningRequest
 import io.github.noamcohen48.tap.api.v1.IsRunningResponse
+import io.github.noamcohen48.tap.api.v1.LaunchReportsRequest
+import io.github.noamcohen48.tap.api.v1.LaunchReportsResponse
 import io.github.noamcohen48.tap.api.v1.LaunchRequest
 import io.github.noamcohen48.tap.api.v1.LaunchResponse
 import io.github.noamcohen48.tap.api.v1.SetLocalesRequest
@@ -42,7 +44,9 @@ import io.github.noamcohen48.tap.api.v1.UninstallRequest
 import io.github.noamcohen48.tap.api.v1.UninstallResponse
 import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
+import io.github.noamcohen48.tap.host.ANDROID_PACKAGE_NAME
 import io.github.noamcohen48.tap.host.AppLifecycle
+import io.github.noamcohen48.tap.host.LaunchReports
 import io.github.noamcohen48.tap.host.ProcessObservation
 import io.github.noamcohen48.tap.host.canonicalLocales
 import io.github.noamcohen48.tap.host.isDriverPackage
@@ -224,10 +228,11 @@ class AppService(
             val activity = request.takeIf { it.hasActivity() }?.activity
             val timeout = timeout(request.hasTimeoutMs(), request.timeoutMs, Defaults.LIFECYCLE_TIMEOUT_MS)
             checkExtras(request.extrasList)
-            logged(request.app, "launch", { launchArguments(activity, request.hasTimeoutMs(), timeout, request.extrasList) }) {
-                it.launch(activity, timeout, request.extrasList)
-            }
-            LaunchResponse.getDefaultInstance()
+            val timing =
+                logged(request.app, "launch", { launchArguments(activity, request.hasTimeoutMs(), timeout, request.extrasList) }) {
+                    it.launch(activity, timeout, request.extrasList)
+                }
+            LaunchResponse.newBuilder().setTiming(timing).build()
         }
 
     override suspend fun coldLaunch(request: ColdLaunchRequest) =
@@ -235,18 +240,18 @@ class AppService(
             val activity = request.takeIf { it.hasActivity() }?.activity
             val timeout = timeout(request.hasTimeoutMs(), request.timeoutMs, Defaults.LIFECYCLE_TIMEOUT_MS)
             checkExtras(request.extrasList)
-            val process =
+            val launched =
                 logged(request.app, "cold_launch", { launchArguments(activity, request.hasTimeoutMs(), timeout, request.extrasList) }) {
                     it.coldLaunch(activity, timeout, extras = request.extrasList)
                 }
-            ColdLaunchResponse.newBuilder().setProcess(process.toProto()).build()
+            ColdLaunchResponse.newBuilder().setProcess(launched.process.toProto()).setTiming(launched.timing).build()
         }
 
     override suspend fun foreground(request: ForegroundRequest) =
         reply {
             val timeout = timeout(request.hasTimeoutMs(), request.timeoutMs, Defaults.LIFECYCLE_TIMEOUT_MS)
-            logged(request.app, "foreground", { if (request.hasTimeoutMs()) timeoutMs = timeout }) { it.foreground(timeout) }
-            ForegroundResponse.getDefaultInstance()
+            val timing = logged(request.app, "foreground", { if (request.hasTimeoutMs()) timeoutMs = timeout }) { it.foreground(timeout) }
+            ForegroundResponse.newBuilder().setTiming(timing).build()
         }
 
     override suspend fun openLink(request: OpenLinkRequest) =
@@ -274,6 +279,20 @@ class AppService(
     override suspend fun isRunning(request: IsRunningRequest) =
         reply {
             IsRunningResponse.newBuilder().setRunning(app(request.app).isRunning()).build()
+        }
+
+    override suspend fun launchReports(request: LaunchReportsRequest): LaunchReportsResponse =
+        reply {
+            checkTarget(request.app)
+            argument(ANDROID_PACKAGE_NAME.matches(request.app.packageName)) { "package_name must be an Android package name" }
+            argument(request.sinceMonotonicNs >= 0) { "since_monotonic_ns must not be negative" }
+            argument(request.awaitFullyDrawnMs.toLong() in 0..LaunchReports.MAX_AWAIT_MS) {
+                "await_fully_drawn_ms must be 0 to ${LaunchReports.MAX_AWAIT_MS}"
+            }
+            val attached = daemon.attachedDevice(request.app.attachedDeviceId, request.app.clientConnectionId)
+            val client = attached.deviceSession.client
+            LaunchReports(daemon.config.adb, attached.deviceSession.serial, { deviceMonotonicNs(client) })
+                .read(request.app.packageName, request.sinceMonotonicNs, request.awaitFullyDrawnMs.toLong())
         }
 
     override suspend fun awaitIdle(request: AwaitIdleRequest) =

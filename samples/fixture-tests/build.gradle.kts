@@ -42,6 +42,11 @@ tasks.test {
     listOf("tap.acquireTimeoutSeconds", "tap.server", "tap.token", "tap.visualReport").forEach { name ->
         providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
     }
+    // -Ptap.traceProcessor=PATH, -Ptap.simpleperf=PATH: the tools a managed server runs for
+    // AnalysisTest (otherwise TAP_TRACE_PROCESSOR / TAP_SIMPLEPERF, or trace_processor_shell /
+    // simpleperf on PATH; without one the tests that need it skip).
+    providers.gradleProperty("tap.traceProcessor").orNull?.let { environment("TAP_TRACE_PROCESSOR", it) }
+    providers.gradleProperty("tap.simpleperf").orNull?.let { environment("TAP_SIMPLEPERF", it) }
     // Devices are the unit of parallelism. Do not queue every class's attach at once: on a
     // single slow emulator the suite can outlast the acquisition timeout of those at the end.
     val deviceCount = serials.getOrElse("").split(',').count { it.isNotBlank() }.coerceAtLeast(1)

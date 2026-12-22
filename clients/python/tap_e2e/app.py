@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from collections.abc import Iterator, Mapping, Sequence
-from typing import TYPE_CHECKING
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Literal
 
 from . import _gen as pb
 from . import _deaths, _proto
@@ -13,6 +15,7 @@ from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from .app_data import AppData
 from .client import mapped_errors
 from .models import AppDeath, AppDeathKind, AppProcess, Long, MatchMode, Notification, StabilitySignal, Toast
+from .performance import AppProfileRun, HeapDump, LaunchReport, LaunchReportKind, LaunchTiming, PerformanceRun
 from .element import Element, ElementWait
 from .elements import Elements
 from .selectors import Selector
@@ -210,10 +213,11 @@ class App:
         timeout: float | None = None,
         *,
         extras: Mapping[str, str | bool | int | float | Long] | None = None,
-    ) -> None:
-        """Starts the activity with ``am start -W`` and returns when Android reports the launch
-        complete. Nothing about the UI is assumed: wait for what the test needs
-        (``await_visible``, ``await_screen_stable``, an element wait).
+    ) -> LaunchTiming:
+        """Starts the activity with ``am start -W`` and returns Android's timing of the launch
+        once it reports the launch complete (``total_time_ms`` is the time to the first frame).
+        Nothing about the UI is assumed: wait for what the test needs (``await_visible``,
+        ``await_screen_stable``, an element wait).
 
         ``extras`` are put on the intent (``am start --es/--ez/--ei/--el/--ef``): ``str``,
         ``bool``, ``int`` (32-bit, ``getIntExtra``), ``float`` (32-bit, ``getFloatExtra``) or
@@ -224,7 +228,7 @@ class App:
         )
         if activity:
             request.activity = activity
-        self._call(self._apps.Launch, request, timeout)
+        return LaunchTiming._from_proto(self._call(self._apps.Launch, request, timeout).timing)
 
     def await_visible(self, timeout: float | None = None) -> None:
         """Waits on the device until this package owns the focused window. Raises
@@ -277,14 +281,15 @@ class App:
         have not changed (beyond 0.5 %) for ``stable_for`` seconds. One screenshot per 100 ms."""
         self.await_screen_stable(stable_for, timeout, StabilitySignal.PIXELS)
 
-    def foreground(self, timeout: float | None = None) -> None:
+    def foreground(self, timeout: float | None = None) -> LaunchTiming:
         """Bring the app to the front the way the launcher does: its launcher intent with
         ``NEW_TASK | RESET_TASK_IF_NEEDED``, so a running task resumes where it was instead of
-        gaining a second copy of the launcher activity, and a stopped app starts. Returns when
-        ``am start -W`` reports the launch complete; wait for the screen you need."""
+        gaining a second copy of the launcher activity, and a stopped app starts. Returns
+        Android's timing once ``am start -W`` reports the launch complete; wait for the screen
+        you need."""
         timeout = self._or(timeout, self.device.timeouts.lifecycle)
         request = pb.ForegroundRequest(app=self._target(), timeout_ms=self._ms(timeout))
-        self._call(self._apps.Foreground, request, timeout)
+        return LaunchTiming._from_proto(self._call(self._apps.Foreground, request, timeout).timing)
 
     def background(self) -> None:
         """Inject Home, as a user would; this is not a force-stop. Android may still reclaim the
@@ -311,14 +316,120 @@ class App:
         extras: Mapping[str, str | bool | int | float | Long] | None = None,
     ) -> AppProcess:
         """Force-stops, launches (with ``extras``, as ``launch``) and returns the verified new
-        process identity."""
+        process identity, with Android's timing of the launch in ``launch_timing``."""
         timeout = self._or(timeout, self.device.timeouts.lifecycle)
         request = pb.ColdLaunchRequest(
             app=self._target(), timeout_ms=self._ms(timeout), extras=_proto.intent_extras(extras or {})
         )
         if activity:
             request.activity = activity
-        return _proto.app_process(self._call(self._apps.ColdLaunch, request, timeout).process)
+        response = self._call(self._apps.ColdLaunch, request, timeout)
+        timing = LaunchTiming._from_proto(response.timing) if response.HasField("timing") else None
+        return dataclasses.replace(_proto.app_process(response.process), launch_timing=timing)
+
+    @contextmanager
+    def capture_performance(
+        self,
+        *,
+        frames: bool = True,
+        frame_interval: float = 0.5,
+        memory_interval: float | None = None,
+        process_interval: float | None = None,
+        max_seconds: int = 600,
+    ) -> Iterator[PerformanceRun]:
+        """Captures this app's performance while the ``with`` block runs
+        (``Device.start_performance_capture`` with the same options); the yielded run's
+        ``capture`` is set when the block ends. The capture is stopped even when the block
+        raises; then the block's exception propagates and the capture is discarded::
+
+            with app.capture_performance(memory_interval=2) as run:
+                screen.element(text("Feed")).swipe("up")
+            print(run.capture.frame_summary())
+        """
+        self.device.start_performance_capture(
+            self.package_name,
+            frames=frames,
+            frame_interval=frame_interval,
+            memory_interval=memory_interval,
+            process_interval=process_interval,
+            max_seconds=max_seconds,
+        )
+        run = PerformanceRun()
+        try:
+            yield run
+        except BaseException:
+            try:
+                self.device.stop_performance_capture()
+            except Exception:  # the block's failure is the one to report
+                pass
+            raise
+        run.capture = self.device.stop_performance_capture()
+
+    def launch_reports(self, *, since_monotonic_ns: int = 0, await_fully_drawn: float = 0) -> list[LaunchReport]:
+        """The launch times Android logged for this app (logcat's activity manager lines), oldest
+        first: ``Displayed`` (an activity drew its first frame, however it was started) and
+        ``Fully drawn`` (the app called ``Activity.reportFullyDrawn()``). ``since_monotonic_ns``
+        keeps only lines logged from that server-clock time on, such as
+        ``LaunchTiming.started_monotonic_ns`` of a launch; 0 keeps all logcat still holds.
+        ``await_fully_drawn`` waits up to that many seconds (at most 120) for a ``Fully drawn``
+        line when there is none yet; not finding one is not an error."""
+        if since_monotonic_ns < 0:
+            raise ValueError("since_monotonic_ns must not be negative")
+        if not 0 <= await_fully_drawn <= 120:
+            raise ValueError("await_fully_drawn must be 0 to 120 seconds")
+        request = pb.LaunchReportsRequest(
+            app=self._target(),
+            since_monotonic_ns=since_monotonic_ns,
+            await_fully_drawn_ms=round(await_fully_drawn * 1000),
+        )
+        response = self._call(self._apps.LaunchReports, request, await_fully_drawn + self.device.timeouts.action)
+        return [LaunchReport._from_proto(r) for r in response.reports]
+
+    def await_fully_drawn(self, launch: LaunchTiming, timeout: float = 10) -> LaunchReport | None:
+        """Waits up to ``timeout`` seconds for Android's ``Fully drawn`` line of the launch timed
+        by ``launch`` (``AppProcess.launch_timing`` of ``launch``, ``cold_launch`` or
+        ``foreground``) and returns it, or ``None`` when the app did not call
+        ``reportFullyDrawn()`` in time::
+
+            process = app.cold_launch(".MainActivity")
+            drawn = app.await_fully_drawn(process.launch_timing)
+        """
+        reports = self.launch_reports(since_monotonic_ns=launch.started_monotonic_ns, await_fully_drawn=timeout)
+        drawn = [r for r in reports if r.kind is LaunchReportKind.FULLY_DRAWN]
+        return drawn[-1] if drawn else None
+
+    def dump_heap(self, to: str | os.PathLike[str], *, collect_garbage: bool = False) -> HeapDump:
+        """Dumps this app's Java heap into ``to`` (``Device.dump_heap``): Android 10+, a
+        debuggable app or a debuggable device build."""
+        return self.device.dump_heap(self.package_name, to, collect_garbage=collect_garbage)
+
+    @contextmanager
+    def cpu_profile(
+        self,
+        to: str | os.PathLike[str],
+        *,
+        frequency_hz: int = 1000,
+        event: str = "cpu-clock",
+        call_graph: Literal["dwarf", "frame_pointer", "none"] = "dwarf",
+        max_seconds: int = 60,
+    ) -> Iterator[AppProfileRun]:
+        """Samples this app's CPU with simpleperf while the ``with`` block runs
+        (``Device.cpu_profile``); a profileable or debuggable app."""
+        with self.device.cpu_profile(
+            self.package_name, to, frequency_hz=frequency_hz, event=event, call_graph=call_graph, max_seconds=max_seconds
+        ) as run:
+            yield run
+
+    @contextmanager
+    def method_trace(
+        self, to: str | os.PathLike[str], *, sampling_interval_us: int = 1000, every_call: bool = False
+    ) -> Iterator[AppProfileRun]:
+        """Traces this app's methods while the ``with`` block runs (``Device.method_trace``); a
+        profileable or debuggable app."""
+        with self.device.method_trace(
+            self.package_name, to, sampling_interval_us=sampling_interval_us, every_call=every_call
+        ) as run:
+            yield run
 
     def process(self, timeout: float | None = None) -> AppProcess:
         """The single current process identity; waits briefly for it to exist."""

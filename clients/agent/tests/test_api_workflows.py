@@ -9,6 +9,7 @@ import re
 import pathlib
 import stat
 
+import grpc
 import pytest
 from mcp import Client
 from tap_e2e import TapError, res
@@ -73,7 +74,7 @@ def test_app_queries_and_visibility_reuse_sdk(fake, agent, client, monkeypatch):
     monkeypatch.setattr(client.apps, "Process", process)
     identity = json.loads(agent.app("process", "com.example", timeout=4, as_json=True))
     assert agent.app("process", "com.example") == "com.example pid 42 (start identity)"
-    assert identity == {"pid": 42, "start_token": "identity"}
+    assert identity == {"pid": 42, "start_token": "identity", "launch_timing": None}
     assert calls[0].timeout_ms == 4000
     assert calls[0].app.client_connection_id in fake.connections.live
     assert calls[0].app.attached_device_id == "attached-first"
@@ -387,3 +388,392 @@ def test_media_record_max_is_a_whole_second_duration():
 def _last(fake, op):
     """The newest command of ``op``: an MCP action settles by default, so commands follow it."""
     return next((c for c in reversed(fake.devices.commands) if c.WhichOneof("op") == op), None)
+
+
+@pytest.fixture
+def tracer(client, monkeypatch):
+    class TraceCall(list):
+        def cancel(self):
+            pass
+
+    class Stub:
+        payload = b"perfetto trace bytes"
+        digest = hashlib.sha256(payload).hexdigest()
+        ended_before_stop = False
+        starts = []
+        stops = []
+        failure = False
+
+        def start(self, request, timeout):
+            self.starts.append(request)
+            return pb.StartSystemTraceResponse(config_text="duration_ms: 60000")
+
+        def stop(self, request):
+            self.stops.append(request)
+            if self.failure:
+                raise TapError("lost trace acknowledgement")
+            return TraceCall([
+                pb.StopSystemTraceResponse(chunk=self.payload),
+                pb.StopSystemTraceResponse(result=pb.SystemTraceResult(
+                    attached_device_id=request.attached_device_id, size_bytes=len(self.payload),
+                    sha256=self.digest, format="perfetto-trace", ended_before_stop=self.ended_before_stop)),
+            ])
+    stub = Stub()
+    monkeypatch.setattr(client.device_stub, "StartSystemTrace", stub.start)
+    monkeypatch.setattr(client.device_stub, "StopSystemTrace", stub.stop)
+    return stub
+
+
+def test_trace_forwards_the_built_in_config_and_saves_privately(agent, tracer, tmp_path):
+    agent.attach("first")
+    assert "after 30s" in agent.trace("start", app_packages=["com.shop"], categories=["gfx"], buffer_size_kb=2048, max_seconds=30)
+    built = tracer.starts[0].built_in
+    assert list(built.app_packages) == ["com.shop"] and list(built.atrace_categories) == ["gfx"]
+    assert (built.buffer_size_kb, built.max_seconds) == (2048, 30)
+    assert tracer.starts[0].attached_device_id == "attached-first"
+    output = tmp_path / "out.perfetto-trace"
+    tracer.ended_before_stop = True
+    message = agent.trace("stop", out=str(output))
+    assert str(output) in message and "time limit" in message and "ui.perfetto.dev" in message
+    canonical = list(agent.out_dir.glob("trace-first-*/trace.perfetto-trace"))
+    assert len(canonical) == 1
+    for path in [output, canonical[0]]:
+        assert path.read_bytes() == tracer.payload
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(canonical[0].parent.stat().st_mode) == 0o700
+
+
+def test_trace_config_file_replaces_the_built_in_options(agent, tracer, tmp_path):
+    agent.attach("first")
+    config = tmp_path / "trace.pbtxt"
+    config.write_text("duration_ms: 5000\n")
+    with pytest.raises(AgentError, match="replaces"):
+        agent.trace("start", config=str(config), max_seconds=5)
+    with pytest.raises(AgentError, match="only for start"):
+        agent.trace("stop", max_seconds=5)
+    with pytest.raises(AgentError, match="cannot read"):
+        agent.trace("start", config=str(tmp_path / "missing"))
+    assert not tracer.starts
+    agent.trace("start", config=str(config))
+    assert tracer.starts[0].config_text == "duration_ms: 5000\n"
+    args = cli.parser().parse_args(["trace", "start", "--app", "a", "--app", "b", "--for", "2m"])
+    assert args.app_packages == ["a", "b"] and args.duration == 120
+
+
+def test_trace_records_native_and_java_heap_profiles(agent, tracer):
+    agent.attach("first")
+    with pytest.raises(AgentError, match="for --native-heap"):
+        agent.trace("start", java_heap=["com.shop"], heap_sampling_bytes=1024)
+    with pytest.raises(AgentError, match="lists of names"):
+        agent.trace("start", native_heap="com.shop")
+    assert not tracer.starts
+    agent.trace("start", native_heap=["com.shop"], heap_sampling_bytes=1024, java_heap=["com.shop"])
+    built = tracer.starts[0].built_in
+    assert list(built.native_heap_packages) == ["com.shop"] and built.native_heap_sampling_bytes == 1024
+    assert list(built.java_heap_packages) == ["com.shop"]
+    args = cli.parser().parse_args(["trace", "start", "--native-heap", "a", "--java-heap", "b", "--heap-sampling-bytes", "512"])
+    assert (args.native_heap, args.java_heap, args.heap_sampling_bytes) == (["a"], ["b"], 512)
+
+
+def test_trace_stop_failures_are_never_replayed(agent, tracer, tmp_path):
+    agent.attach("first")
+    tracer.failure = True
+    with pytest.raises(AgentError, match="do not repeat stop automatically"):
+        agent.trace("stop")
+    assert len(tracer.stops) == 1
+    tracer.failure = False
+    invalid = tmp_path / "not-a-directory"
+    invalid.write_text("preserve")
+    with pytest.raises(AgentError, match="it is saved at"):
+        agent.trace("stop", out=str(invalid / "trace.perfetto-trace"))
+    assert len(tracer.stops) == 2
+    tracer.digest = "bad"
+    with pytest.raises(AgentError, match="checksum"):
+        agent.trace("stop")
+    assert len(tracer.stops) == 3
+
+
+def test_heap_saves_a_verified_dump_privately_and_reports_refusals(agent, client, monkeypatch, tmp_path):
+    payload = b"JAVA PROFILE 1.0.3\0heap"
+    requests = []
+    refusal = []
+
+    class Parts(list):
+        def cancel(self):
+            pass
+
+    def dump(request):
+        requests.append(request)
+        if refusal:
+            raise TapError("Android did not dump the heap: java.lang.SecurityException: Process not debuggable")
+        return Parts([
+            pb.DumpHeapResponse(chunk=payload),
+            pb.DumpHeapResponse(result=pb.HeapDumpResult(
+                attached_device_id=request.attached_device_id, package_name=request.package_name, pid=4321,
+                size_bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest(), format="android-hprof")),
+        ])
+    monkeypatch.setattr(client.device_stub, "DumpHeap", dump)
+    agent.attach("first")
+    output = tmp_path / "shop.hprof"
+    message = agent.heap("com.shop", collect_garbage=True, out=str(output))
+    assert str(output) in message and "pid 4321" in message and "hprof" in message
+    assert (requests[0].package_name, requests[0].collect_garbage) == ("com.shop", True)
+    canonical = list(agent.out_dir.glob("heap-first-*/heap.hprof"))
+    assert len(canonical) == 1
+    for path in [output, canonical[0]]:
+        assert path.read_bytes() == payload
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    with pytest.raises(AgentError, match="already exists"):
+        agent.heap("com.shop", out=str(output))
+    refusal.append(True)
+    with pytest.raises(AgentError, match="not debuggable"):
+        agent.heap("com.shop")
+    assert len(requests) == 2
+    args = cli.parser().parse_args(["heap", "com.shop", "--gc", "-o", "x.hprof"])
+    assert (args.package, args.collect_garbage, args.out) == ("com.shop", True, "x.hprof")
+
+
+def test_profile_samples_or_traces_and_saves_the_file_privately(agent, client, monkeypatch, tmp_path):
+    payload = b"PERFILE2profile"
+    starts = []
+    stops = []
+
+    class Parts(list):
+        def cancel(self):
+            pass
+
+    def start(request, timeout):
+        starts.append(request)
+        return pb.StartAppProfileResponse(clock_id="clock", pid=77 if request.HasField("method_trace") else 0)
+
+    def stop(request):
+        stops.append(request)
+        fmt = "art-method-trace" if starts[-1].HasField("method_trace") else "simpleperf-perf-data"
+        return Parts([
+            pb.StopAppProfileResponse(chunk=payload),
+            pb.StopAppProfileResponse(result=pb.AppProfileResult(
+                attached_device_id=request.attached_device_id, package_name=starts[-1].package_name,
+                size_bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest(), format=fmt,
+                profiler_output="simpleperf I cmd_record.cpp:891] Samples recorded: 812. Samples lost: 0.\n")),
+        ])
+    monkeypatch.setattr(client.device_stub, "StartAppProfile", start)
+    monkeypatch.setattr(client.device_stub, "StopAppProfile", stop)
+    agent.attach("first")
+    with pytest.raises(AgentError, match="needs the app's package"):
+        agent.profile("start")
+    with pytest.raises(AgentError, match="for --method-trace"):
+        agent.profile("start", "com.shop", every_call=True)
+    with pytest.raises(AgentError, match="simpleperf options"):
+        agent.profile("start", "com.shop", method_trace=True, frequency_hz=100)
+    with pytest.raises(AgentError, match="only for start"):
+        agent.profile("stop", "com.shop")
+    assert not starts
+    assert "simpleperf ends it by itself after 20s" in agent.profile("start", "com.shop", frequency_hz=500, call_graph="none", max_seconds=20)
+    sampling = starts[0].cpu_sampling
+    assert (sampling.frequency_hz, sampling.event, sampling.max_seconds) == (500, "cpu-clock", 20)
+    assert sampling.call_graph == pb.CpuSamplingConfig.CALL_GRAPH_NONE
+    output = tmp_path / "shop.perf.data"
+    message = agent.profile("stop", out=str(output))
+    assert str(output) in message and "Samples recorded: 812" in message and "simpleperf report" in message
+    canonical = list(agent.out_dir.glob("profile-first-*/profile.perf.data"))
+    assert len(canonical) == 1
+    for path in [output, canonical[0]]:
+        assert path.read_bytes() == payload
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert "pid 77" in agent.profile("start", "com.shop", method_trace=True, sampling_interval_us=250)
+    assert starts[1].method_trace.sampling_interval_us == 250
+    assert "ui.perfetto.dev" in agent.profile("stop")
+    assert list(agent.out_dir.glob("profile-first-*/profile.trace"))
+    args = cli.parser().parse_args(["profile", "start", "com.shop", "--method-trace", "--every-call"])
+    assert (args.package, args.method_trace, args.every_call) == ("com.shop", True, True)
+
+
+def test_app_launch_times_prints_android_logged_times(agent, client, monkeypatch):
+    requests = []
+
+    def reports(request, timeout):
+        requests.append(request)
+        return pb.LaunchReportsResponse(clock_id="clock", reports=[
+            pb.LaunchReport(kind=pb.LAUNCH_REPORT_KIND_DISPLAYED, package_name="com.shop", activity=".Main", duration_ms=812),
+            pb.LaunchReport(kind=pb.LAUNCH_REPORT_KIND_FULLY_DRAWN, package_name="com.shop", activity=".Main", duration_ms=1430,
+                            host_monotonic_ns=9),
+        ])
+    monkeypatch.setattr(client.apps, "LaunchReports", reports)
+    agent.attach("first")
+    text = agent.app("launch-times", "com.shop", timeout=5)
+    assert text == "com.shop launch times (oldest first):\nDisplayed .Main +812 ms\nFully drawn .Main +1430 ms"
+    assert requests[0].await_fully_drawn_ms == 5000 and requests[0].app.package_name == "com.shop"
+    value = json.loads(agent.app("launch-times", "com.shop", as_json=True))
+    assert [r["kind"] for r in value] == ["DISPLAYED", "FULLY_DRAWN"] and value[1]["host_monotonic_ns"] == 9
+    assert requests[1].await_fully_drawn_ms == 0
+    with pytest.raises(AgentError, match="at most 120 seconds"):
+        agent.app("launch-times", "com.shop", timeout=121)
+
+
+def _capture() -> pb.PerformanceCapture:
+    def frame(host, ms, flags=0):
+        return pb.FrameTiming(pid=7, window=0, flags=flags, intended_vsync_ns=host, frame_completed_ns=host + ms * 1_000_000, host_monotonic_ns=host)
+    return pb.PerformanceCapture(
+        clock_id="clock", attached_device_id="attached-first", package_name="com.shop",
+        started_monotonic_ns=0, finished_monotonic_ns=2_000_000_000, windows=["main"],
+        frames=[frame(1, 50, flags=1), frame(2, 8), frame(3, 30), frame(4, 9)],
+        memory=[pb.MemorySample(host_monotonic_ns=1, pid=7, total_pss_kb=100), pb.MemorySample(host_monotonic_ns=2, pid=7, total_pss_kb=140),
+                pb.MemorySample(host_monotonic_ns=3, pid=7, total_pss_kb=120)],
+        process=[
+            pb.ProcessSample(host_monotonic_ns=0, pid=7, user_ticks=0, system_ticks=0, ticks_per_second=100, threads=9, rss_kb=1),
+            pb.ProcessSample(host_monotonic_ns=1_000_000_000, pid=7, user_ticks=50, system_ticks=0, ticks_per_second=100, threads=12, rss_kb=1),
+            pb.ProcessSample(host_monotonic_ns=2_000_000_000, pid=7, user_ticks=60, system_ticks=0, ticks_per_second=100, threads=10, rss_kb=1),
+        ],
+        events=[pb.PerformanceEvent(kind=pb.PERFORMANCE_EVENT_PROCESS_STARTED, source=pb.PERFORMANCE_SOURCE_PROCESS, pid=8)],
+        device_clock=pb.DeviceClockMapping(device_minus_host_ns=5, uncertainty_ns=310_000),
+    )
+
+
+@pytest.fixture
+def sampler(client, monkeypatch):
+    class Stub:
+        starts = []
+        stops = 0
+        failure = False
+
+        def start(self, request, timeout):
+            self.starts.append(request)
+            return pb.StartPerformanceCaptureResponse(clock_id="clock")
+
+        def stop(self, request, timeout):
+            self.stops += 1
+            if self.failure:
+                raise TapError("lost capture acknowledgement")
+            return pb.StopPerformanceCaptureResponse(capture=_capture())
+    stub = Stub()
+    monkeypatch.setattr(client.device_stub, "StartPerformanceCapture", stub.start)
+    monkeypatch.setattr(client.device_stub, "StopPerformanceCapture", stub.stop)
+    return stub
+
+
+def test_perf_forwards_options_and_summarises_the_saved_capture(agent, sampler, tmp_path):
+    agent.attach("first")
+    started = agent.perf("start", "com.shop", memory_interval=2, process_interval=.5, max_seconds=30)
+    assert "memory every 2s" in started and "after 30s" in started
+    request = sampler.starts[0]
+    assert (request.package_name, request.frames, request.frame_interval_ms) == ("com.shop", True, 500)
+    assert (request.memory_interval_ms, request.process_interval_ms, request.max_seconds) == (2000, 500, 30)
+    output = tmp_path / "capture.json"
+    text = agent.perf("stop", out=str(output))
+    assert "frames  3 (1 flagged, left out) in 1 window  p50 9 ms  p90 30 ms" in text
+    assert "first 100 KB, last 120 KB, peak 140 KB" in text
+    assert "average 30%, max 50% of one core, up to 12 threads" in text
+    assert "PROCESS_STARTED 1" in text and "uncertainty 0.31 ms" in text
+    canonical = list(agent.out_dir.glob("perf-first-*/capture.json"))
+    assert len(canonical) == 1
+    for path in [output, canonical[0]]:
+        assert json.loads(path.read_text())["package_name"] == "com.shop"
+        assert len(json.loads(path.read_text())["frames"]) == 4
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    agent.perf("start", "com.shop")
+    summary = json.loads(agent.perf("stop", as_json=True))
+    assert summary["frames"]["p99_ms"] == 30 and summary["memory"]["peak_pss_kb"] == 140
+    assert summary["path"] == summary["canonical_path"]
+
+
+def test_perf_validates_before_sending_and_never_replays(agent, sampler, tmp_path):
+    agent.attach("first")
+    for kwargs, message in [
+        ({"action": "start"}, "needs the package"),
+        ({"action": "start", "package": "com.shop", "frames": False}, "sample frames"),
+        ({"action": "start", "package": "com.shop", "memory_interval": .1}, "memory_interval"),
+        ({"action": "stop", "package": "com.shop"}, "only for start"),
+        ({"action": "start", "package": "com.shop", "as_json": True}, "only for stop"),
+    ]:
+        with pytest.raises(AgentError, match=message):
+            agent.perf(**kwargs)
+    assert not sampler.starts
+    sampler.failure = True
+    with pytest.raises(AgentError, match="do not repeat stop automatically"):
+        agent.perf("stop")
+    assert sampler.stops == 1
+    sampler.failure = False
+    invalid = tmp_path / "not-a-directory"
+    invalid.write_text("preserve")
+    with pytest.raises(AgentError, match="the capture is saved at"):
+        agent.perf("stop", out=str(invalid / "capture.json"))
+    assert sampler.stops == 2
+    args = cli.parser().parse_args(["perf", "start", "com.shop", "--memory-interval", "500ms", "--for", "1m", "--no-frames"])
+    assert (args.package, args.memory_interval, args.duration, args.frames) == ("com.shop", .5, 60, False)
+
+
+def test_analyze_uses_the_session_or_a_short_lived_connection_and_summarises(agent, fake, tmp_path):
+    trace = tmp_path / "checkout.perfetto-trace"
+    trace.write_bytes(b"trace")
+    fake.analysis.trace_response = pb.AnalyzeTraceResponse(
+        startups=[pb.AppStartup(package_name="com.shop", startup_type="cold", duration_ns=512_300_000, time_to_initial_display_ns=498_100_000)],
+        frames=[pb.PackageFrames(package_name="com.shop", frames=[
+            pb.TraceFrame(duration_ns=16_000_000),
+            pb.TraceFrame(duration_ns=48_200_000, jank_types=["App Deadline Missed"]),
+        ])],
+        sql=[pb.SqlResult(columns=["n"], rows=[pb.SqlRow(values=[pb.SqlValue(long_value=7)])])],
+        trace_processor_version="Perfetto v60.0",
+    )
+    # No session: a connection only for the call.
+    text = agent.analyze("trace", str(trace), startups=True, frames_of=["com.shop"], sql=["SELECT 7 AS n"])
+    assert "startup  com.shop cold 512.3 ms (initial display 498.1 ms, full display -)" in text
+    assert "frames  com.shop: 2 frames, 1 janky (App Deadline Missed 1); slowest 48.2 ms" in text
+    assert "sql 1  1 rows: n" in text and "  7" in text
+    assert fake.analysis.uploads == [b"trace"]
+    assert fake.analysis.headers[0].client_connection_id not in fake.connections.live  # closed again
+    # With a session: its held connection.
+    agent.attach("first")
+    agent.analyze("trace", str(trace), heap_classes=True, heap="all", heap_package="com.shop")
+    query = fake.analysis.headers[1].heap_classes
+    assert (query.heap, query.package_name) == (pb.JAVA_HEAP_ALL, "com.shop")
+    assert fake.analysis.headers[1].client_connection_id == agent._held().id
+
+    dump = tmp_path / "shop.hprof"
+    dump.write_bytes(b"hprof")
+    fake.analysis.leaks_response = pb.FindLeaksResponse(
+        application_leaks=[pb.HeapLeak(signature="abc", short_description="CheckoutActivity leaked", traces=["┬───\n│ GC Root: System class\n╰→ CheckoutActivity"],
+                                       retained_heap_bytes=48216, retained_object_count=812)],
+        metadata={"Build.VERSION.SDK_INT": "34"},
+    )
+    text = agent.analyze("leaks", str(dump), retained_size=False)
+    assert text.splitlines()[0].startswith("1 application leaks, 0 library leaks") and "(API 34)" in text
+    assert "application leak  CheckoutActivity leaked (1 traces, retains 48216 bytes in 812 objects; signature abc)" in text
+    assert "  │ GC Root: System class" in text
+    assert fake.analysis.headers[2].skip_retained_size
+    mapping = tmp_path / "mapping.txt"
+    mapping.write_bytes(b"com.shop.Cart -> a.b:\n")
+    assert '"application_leaks"' in agent.analyze("leaks", str(dump), mapping=str(mapping), as_json=True)
+    assert fake.analysis.mappings[-1] == mapping.read_bytes()
+
+    profile = tmp_path / "feed.perf.data"
+    profile.write_bytes(b"PERFILE2")
+    fake.analysis.profile_response = pb.AnalyzeCpuProfileResponse(
+        functions=[pb.CpuProfileFunction(name="com.shop.Cart.total", file="base.apk", self_event_count=30, total_event_count=60),
+                   pb.CpuProfileFunction(file="libart.so", self_event_count=10, total_event_count=10)],
+        threads=[pb.CpuProfileThread(thread_id=7, process_id=7, name="com.shop", event_count=100)],
+        event="cpu-clock", samples=9, event_count=100, package_name="com.shop", android_api=34, simpleperf_version="1.build.1",
+    )
+    text = agent.analyze("profile", str(profile), main_thread=True, event="cpu-clock")
+    assert "9 samples of cpu-clock in com.shop, 0 lost (API 34, simpleperf 1.build.1)" in text
+    assert "thread  100.0%  com.shop (7, main)" in text
+    assert "  30.0%  60.0%  com.shop.Cart.total (base.apk)\n  10.0%  10.0%  [no symbol] (libart.so)" in text
+    header = fake.analysis.headers[-1]
+    assert (header.main_thread_only, header.event, header.stacks) == (True, "cpu-clock", False)
+    agent.analyze("profile", str(profile), as_json=True)
+    assert fake.analysis.headers[-1].stacks
+
+    with pytest.raises(AgentError, match="analyze profile takes no trace queries"):
+        agent.analyze("profile", str(profile), startups=True)
+    with pytest.raises(AgentError, match="are for analyze profile"):
+        agent.analyze("leaks", str(dump), main_thread=True)
+    with pytest.raises(AgentError, match="needs --startups"):
+        agent.analyze("trace", str(trace))
+    with pytest.raises(AgentError, match="--heap-classes names only"):
+        agent.analyze("trace", str(trace), startups=True, mapping=str(mapping))
+    with pytest.raises(AgentError, match="mapping .* is not a readable file"):
+        agent.analyze("leaks", str(dump), mapping=str(tmp_path / "missing.txt"))
+    with pytest.raises(AgentError, match="not a readable file"):
+        agent.analyze("leaks", str(tmp_path / "missing.hprof"))
+    fake.analysis.error = (grpc.StatusCode.FAILED_PRECONDITION, "Cannot run Trace Processor: start the server with --trace-processor PATH")
+    with pytest.raises(AgentError, match="--trace-processor"):
+        agent.analyze("trace", str(trace), startups=True)

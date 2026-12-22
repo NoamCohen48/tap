@@ -25,6 +25,12 @@ LOG_CORRELATION = (
     "Approximate: frame times are host receipt of the encoded packet, entry times are when the "
     "daemon read the line from logcat (or wrote the marker or action). Neither is device time."
 )
+PERFORMANCE_FORMAT = "tap-watch-performance/1"
+PERFORMANCE_CORRELATION = (
+    "Approximate: video frame times are host receipt of the encoded packet. A drawn frame's "
+    "time is its intended vsync mapped from the device clock; the other samples' is when the "
+    "daemon read them."
+)
 CORRELATION = (
     "Approximate: frame times are host receipt of the encoded packet, action times are host "
     "boundaries of the RPC. Neither is device input or capture time."
@@ -276,6 +282,49 @@ def log_document(
         # Entries the recording could not keep (it holds at most 200000).
         "omitted": omitted,
         "entries": entries,
+    }
+
+
+def performance_document(
+    *,
+    serial: str,
+    parts: list[Mp4Writer],
+    records: list[tuple[int, Any]],
+    omitted: int,
+) -> dict[str, Any]:
+    """The `performance.json` document: the samples ([records]: times and
+    `PerformanceRecord`s on the parts' clocks) of the captures tests ran while the video was
+    recorded, placed like the entries of `log.json`."""
+    starts, at = [], 0
+    for part in parts:
+        starts.append(at)
+        at += part.duration_us
+    samples = []
+    for ns, record in records:
+        index = _part_at(parts, record.clock_id, ns)
+        frames = parts[index].frames
+        # Many samples fall between two video frames: count on from the one shown, up to the next.
+        shown = _frame_at(frames, ns)
+        offset = frames[shown].pts_us - frames[0].pts_us
+        since = max(0, ns - frames[shown].received_monotonic_ns) // 1000
+        if shown + 1 < len(frames):
+            since = min(since, frames[shown + 1].pts_us - frames[shown].pts_us)
+        offset += since
+        samples.append(
+            {
+                "part": index,
+                "videoOffsetUs": str(offset),
+                "offsetUs": str(starts[index] + offset),
+                "record": json_format.MessageToDict(record),
+            }
+        )
+    return {
+        "format": PERFORMANCE_FORMAT,
+        "serial": serial,
+        "correlation": PERFORMANCE_CORRELATION,
+        # Samples the recording could not keep (it holds at most 200000).
+        "omitted": omitted,
+        "samples": samples,
     }
 
 

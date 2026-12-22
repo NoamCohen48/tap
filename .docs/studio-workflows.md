@@ -29,6 +29,19 @@ JSON-only output and manual-file-only decisions, not its selector, SDK or no-ret
 All these changes remain in the existing Studio PR with tests and public documentation in
 its implementation commits. Device validation is not authorized by this task.
 
+## Measured replays
+
+`ReplayRequest.measure_package` (and `tap-studio replay --measure`) runs one `StartPerformanceCapture`
+around the replay; `performance.py` only splits what the server returns. Decisions:
+
+- Each step's calls carry a step name of the run's own, and the server's event log gives their start on
+  the capture's clock. Studio's process clock is never compared with the device's.
+- A step lasts until the next one's first call, so work it set off is its own.
+- The frame loop is held meanwhile: a snapshot walks the app's views on its main thread.
+- A capture that cannot start fails the replay before its first step. One lost later leaves the
+  steps' results as they are and says so in `RunPerformance.problem`.
+- Numbers only, in the in-memory run: no verdict, and nothing in the recording.
+
 ## Boundaries
 
 Single-device ownership remains. Multi-device roles, agent-intent archive conversion,

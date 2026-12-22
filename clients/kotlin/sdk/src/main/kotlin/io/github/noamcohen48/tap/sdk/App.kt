@@ -15,6 +15,7 @@ import io.github.noamcohen48.tap.api.v1.InstallRequest
 import io.github.noamcohen48.tap.api.v1.IsInstalledRequest
 import io.github.noamcohen48.tap.api.v1.IsPermissionGrantedRequest
 import io.github.noamcohen48.tap.api.v1.IsRunningRequest
+import io.github.noamcohen48.tap.api.v1.LaunchReportsRequest
 import io.github.noamcohen48.tap.api.v1.LaunchRequest
 import io.github.noamcohen48.tap.api.v1.OpenLinkRequest
 import io.github.noamcohen48.tap.api.v1.ProcessRequest
@@ -32,6 +33,7 @@ import kotlin.io.path.fileSize
 import kotlin.io.path.isRegularFile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Size of each `InstallRequest.chunk` streamed by [App.install]. */
@@ -280,14 +282,16 @@ class App internal constructor(
      * [extras] are put on the intent (`am start --es/--ez/--ei/--el/--ef`): values must be
      * `String`, `Boolean`, `Int`, `Long` or `Float`, so `getLongExtra` needs a `Long` (`42L`).
      * Anything else fails with [IllegalArgumentException] before the call.
+     *
+     * Returns Android's timing of the launch ([LaunchTiming.totalTime] is the time to the first frame).
      */
     suspend fun launch(
         activity: String? = null,
         timeout: Duration = device.timeouts.lifecycle,
         extras: Map<String, Any> = emptyMap(),
-    ) {
+    ): LaunchTiming {
         val intentExtras = intentExtras(extras)
-        call(timeout) {
+        return call(timeout) {
             it.launch(
                 LaunchRequest
                     .newBuilder()
@@ -297,7 +301,7 @@ class App internal constructor(
                     .addAllExtras(intentExtras)
                     .build(),
             )
-        }
+        }.timing.toModel()
     }
 
     /**
@@ -364,9 +368,10 @@ class App internal constructor(
      * Brings the app to the front the way the launcher does: its launcher intent with
      * `NEW_TASK | RESET_TASK_IF_NEEDED`, so a running task resumes where it was instead of
      * gaining a second copy of the launcher activity, and a stopped app starts. Returns when
-     * `am start -W` reports the launch complete; wait for the screen you need.
+     * `am start -W` reports the launch complete, with Android's timing of it; wait for the
+     * screen you need.
      */
-    suspend fun foreground(timeout: Duration = device.timeouts.lifecycle) {
+    suspend fun foreground(timeout: Duration = device.timeouts.lifecycle): LaunchTiming =
         call(timeout) {
             it.foreground(
                 ForegroundRequest
@@ -375,8 +380,7 @@ class App internal constructor(
                     .setTimeoutMs(timeout.inWholeMilliseconds)
                     .build(),
             )
-        }
-    }
+        }.timing.toModel()
 
     /**
      * Injects Home, as a user would; this is not a force-stop. Android may still reclaim the
@@ -410,7 +414,10 @@ class App internal constructor(
             )
         }.let { if (it.hasActivity()) it.activity else null }
 
-    /** Verified force-stop, [launch] (with its [extras]), then the *new* process identity. */
+    /**
+     * Verified force-stop, [launch] (with its [extras]), then the *new* process identity, with
+     * Android's timing of the launch in [AppProcess.launchTiming].
+     */
     suspend fun coldLaunch(
         activity: String? = null,
         timeout: Duration = device.timeouts.lifecycle,
@@ -427,8 +434,95 @@ class App internal constructor(
                     .addAllExtras(intentExtras)
                     .build(),
             )
-        }.process.toModel()
+        }.let { it.process.toModel().copy(launchTiming = if (it.hasTiming()) it.timing.toModel() else null) }
     }
+
+    /**
+     * Runs [block] inside a performance capture of this app ([Device.startPerformanceCapture]
+     * with the same options) and returns what was captured. The capture is stopped even when
+     * [block] fails; then the block's exception is thrown and the capture is discarded.
+     */
+    suspend fun capturePerformance(
+        frames: Boolean = true,
+        frameInterval: Duration = 500.milliseconds,
+        memoryInterval: Duration? = null,
+        processInterval: Duration? = null,
+        maxDuration: Duration = 10.minutes,
+        block: suspend () -> Unit,
+    ): PerformanceCapture {
+        device.startPerformanceCapture(packageName, frames, frameInterval, memoryInterval, processInterval, maxDuration)
+        try {
+            block()
+        } catch (failure: Throwable) {
+            runCatching { device.stopPerformanceCapture() }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
+        }
+        return device.stopPerformanceCapture()
+    }
+
+    /**
+     * The launch times Android logged for this app (logcat's activity manager lines), oldest first:
+     * `Displayed` (an activity drew its first frame, however it was started) and `Fully drawn`
+     * (the app called `Activity.reportFullyDrawn()`). [sinceMonotonicNs] keeps only lines logged
+     * from that server-clock time on, such as [LaunchTiming.startedMonotonicNs] of a launch; 0
+     * keeps all logcat still holds. [awaitFullyDrawn] waits up to that long (at most 2 minutes)
+     * for a `Fully drawn` line when there is none yet; not finding one is not an error.
+     */
+    suspend fun launchReports(
+        sinceMonotonicNs: Long = 0,
+        awaitFullyDrawn: Duration = Duration.ZERO,
+    ): List<LaunchReport> {
+        require(sinceMonotonicNs >= 0) { "sinceMonotonicNs must not be negative" }
+        require(awaitFullyDrawn >= Duration.ZERO && awaitFullyDrawn <= 2.minutes) { "awaitFullyDrawn must be 0 to 2 minutes" }
+        return call(awaitFullyDrawn + device.timeouts.action) {
+            it.launchReports(
+                LaunchReportsRequest
+                    .newBuilder()
+                    .setApp(target)
+                    .setSinceMonotonicNs(sinceMonotonicNs)
+                    .setAwaitFullyDrawnMs(awaitFullyDrawn.inWholeMilliseconds.toInt())
+                    .build(),
+            )
+        }.reportsList.mapNotNull { it.toModel() }
+    }
+
+    /**
+     * Waits up to [timeout] for Android's `Fully drawn` line of the launch timed by [launch]
+     * ([AppProcess.launchTiming] of [launch], [coldLaunch] or [foreground]) and returns it, or
+     * null when the app did not call `reportFullyDrawn()` in time.
+     */
+    suspend fun awaitFullyDrawn(
+        launch: LaunchTiming,
+        timeout: Duration = 10.seconds,
+    ): LaunchReport? =
+        launchReports(launch.startedMonotonicNs, timeout).lastOrNull { it.kind == LaunchReportKind.FULLY_DRAWN }
+
+    /**
+     * Dumps this app's Java heap into [target] ([Device.dumpHeap]): Android 10+, a debuggable app
+     * or a debuggable device build.
+     */
+    suspend fun dumpHeap(
+        target: Path,
+        collectGarbage: Boolean = false,
+    ): HeapDump = device.dumpHeap(packageName, target, collectGarbage)
+
+    /** Samples this app's CPU with simpleperf around [block] ([Device.cpuProfile]); a profileable or debuggable app. */
+    suspend fun cpuProfile(
+        target: Path,
+        frequencyHz: Int = 1_000,
+        event: String = "cpu-clock",
+        callGraph: CallGraph = CallGraph.DWARF,
+        maxDuration: Duration = 1.minutes,
+        block: suspend () -> Unit,
+    ): AppProfile = device.cpuProfile(packageName, target, frequencyHz, event, callGraph, maxDuration, block)
+
+    /** Traces this app's methods around [block] ([Device.methodTrace]); a profileable or debuggable app. */
+    suspend fun methodTrace(
+        target: Path,
+        samplingInterval: Duration = 1.milliseconds,
+        everyCall: Boolean = false,
+        block: suspend () -> Unit,
+    ): AppProfile = device.methodTrace(packageName, target, samplingInterval, everyCall, block)
 
     /** Current single process identity (PID + start token); waits briefly for it to exist. */
     suspend fun process(timeout: Duration = device.timeouts.action): AppProcess =

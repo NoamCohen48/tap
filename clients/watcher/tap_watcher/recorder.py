@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import pathlib
 import time
 
 from connectrpc.code import Code
@@ -13,15 +14,24 @@ from tap_e2e.proto import watch_pb2 as watch
 
 from ._gen import watcher_pb2 as pb
 from .activity import ActivityHub
+from .attachments import AttachmentHub, R
 from .logs import LogHub
-from .media import Parts, log_document, steps, write_steps
+from .media import (
+    Parts,
+    log_document,
+    performance_document,
+    steps,
+    write_steps,
+)
+from .performance import LAG_S, PerformanceHub
 from .recordings import MAX_LIBRARY_BYTES, Library, LibraryFull
 from .video import Feed, Sink, VideoHub
 
 MAX_RECORDING_SECONDS = 30 * 60
 MAX_RECORDING_BYTES = 1024 * 1024 * 1024
-# Log entries one recording or clip saves; more are counted in `log.json` as omitted.
-MAX_LOG_ENTRIES = 200_000
+# Log entries, and performance samples, one recording or clip saves; more are counted in the
+# file as omitted.
+MAX_RECORDS = 200_000
 _log = logging.getLogger(__name__)
 
 Events = list[tuple[str, event_log.LoggedEvent]]
@@ -38,6 +48,7 @@ class Recorder(Sink):
         library: Library,
         activity: ActivityHub,
         logs: LogHub,
+        performance: PerformanceHub,
     ) -> None:
         self.serial = serial
         self.started_epoch_ms = int(time.time() * 1000)
@@ -49,6 +60,9 @@ class Recorder(Sink):
         self._logs = logs
         self._log: dict[int, pb.LogRecord] = {}
         self._log_omitted = 0
+        self._performance = performance
+        self._samples: dict[int, pb.PerformanceRecord] = {}
+        self._samples_omitted = 0
         self._budget = min(
             MAX_RECORDING_BYTES, MAX_LIBRARY_BYTES - library.used_bytes()
         )
@@ -97,10 +111,18 @@ class Recorder(Sink):
         """A log entry of this serial while recording (kept even if the log history evicts it)."""
         if self.ended is not None:
             return
-        if len(self._log) < MAX_LOG_ENTRIES:
+        if len(self._log) < MAX_RECORDS:
             self._log[record.seq] = record
         else:
             self._log_omitted += 1
+
+    def note_performance(self, record: pb.PerformanceRecord) -> None:
+        """A performance sample of this serial, also while the recording is being saved: a
+        frame's arrives after it was drawn."""
+        if len(self._samples) < MAX_RECORDS:
+            self._samples[record.seq] = record
+        else:
+            self._samples_omitted += 1
 
     def end(self, reason: str) -> None:
         if self.ended is not None:
@@ -119,7 +141,10 @@ class Recorder(Sink):
                 Code.FAILED_PRECONDITION, "no video was received while recording"
             )
         events = _overlapping(self._activity, self.serial, parts, self._events)
-        log = _log_during(self._logs, self.serial, parts, self._log)
+        log = _during(self._logs, self.serial, parts, self._log)
+        if self._performance.capturing(self.serial):
+            await asyncio.sleep(LAG_S)
+        samples = _during(self._performance, self.serial, parts, self._samples)
         record = _record(
             pb.RECORDING_KIND_RECORDING,
             self.serial,
@@ -128,9 +153,11 @@ class Recorder(Sink):
             self._activity,
             self.ended or "stopped",
             len(log),
+            len(samples),
         )
         record.created_epoch_ms = self.started_epoch_ms
         omitted = self._log_omitted
+        samples_omitted = self._samples_omitted
 
         def save() -> pb.Recording:
             try:
@@ -155,6 +182,13 @@ class Recorder(Sink):
                         omitted=omitted,
                     ),
                 )
+                _write_performance(
+                    self._staging / "performance.json",
+                    self.serial,
+                    parts,
+                    samples,
+                    samples_omitted,
+                )
                 return self._library.commit(self._staging, record)
             except BaseException:
                 self._library.discard(self._staging)
@@ -165,20 +199,32 @@ class Recorder(Sink):
 
 class Recorders:
     def __init__(
-        self, library: Library, activity: ActivityHub, video: VideoHub, logs: LogHub
+        self,
+        library: Library,
+        activity: ActivityHub,
+        video: VideoHub,
+        logs: LogHub,
+        performance: PerformanceHub,
     ) -> None:
         self.library = library
         self._activity = activity
         self._video = video
         self._logs = logs
+        self._performance = performance
         self.active: dict[str, Recorder] = {}
         activity.listen(self._on_activity)
         logs.listen(self._on_log)
+        performance.listen(self._on_performance)
 
     def _on_log(self, serial: str, record: pb.LogRecord) -> None:
         recorder = self.active.get(serial)
         if recorder is not None:
             recorder.note_log(record)
+
+    def _on_performance(self, serial: str, record: pb.PerformanceRecord) -> None:
+        recorder = self.active.get(serial)
+        if recorder is not None:
+            recorder.note_performance(record)
 
     def _on_activity(self, activity: watch.Activity) -> None:
         if activity.HasField("event"):
@@ -193,7 +239,12 @@ class Recorders:
         feed = self._video.feed(serial)
         try:
             recorder = Recorder(
-                serial, feed, self.library, self._activity, self._logs
+                serial,
+                feed,
+                self.library,
+                self._activity,
+                self._logs,
+                self._performance,
             )
         except LibraryFull as error:
             raise ConnectError(Code.RESOURCE_EXHAUSTED, str(error)) from error
@@ -245,7 +296,8 @@ class Recorders:
                     parts.add(header, frame)
                 parts.close()
                 events = _overlapping(self._activity, request.serial, parts, {})
-                log = _log_during(self._logs, request.serial, parts, {})
+                log = _during(self._logs, request.serial, parts, {})
+                samples = _during(self._performance, request.serial, parts, {})
                 record = _record(
                     pb.RECORDING_KIND_CLIP,
                     request.serial,
@@ -254,6 +306,7 @@ class Recorders:
                     self._activity,
                     "",
                     len(log),
+                    len(samples),
                 )
                 write_steps(
                     staging / "steps.json",
@@ -274,6 +327,9 @@ class Recorders:
                         records=log,
                         omitted=0,
                     ),
+                )
+                _write_performance(
+                    staging / "performance.json", request.serial, parts, samples, 0
                 )
                 return self.library.commit(staging, record)
             except BaseException:
@@ -323,26 +379,42 @@ def _overlapping(
     )
 
 
-def _log_during(
-    logs: LogHub, serial: str, parts: Parts, noted: dict[int, pb.LogRecord]
-) -> list[pb.LogRecord]:
-    """Log entries the daemon got between a part's first and last frame, on that part's clock:
-    those noted live plus any still in the log history, oldest first, at most MAX_LOG_ENTRIES
-    (the newest)."""
-    found: dict[int, pb.LogRecord] = {}
+def _during(
+    hub: AttachmentHub[R], serial: str, parts: Parts, noted: dict[int, R]
+) -> list[R]:
+    """Records of [hub] with a time between a part's first and last frame, on that part's
+    clock: those noted live plus any still in the hub's history, oldest first, at most
+    MAX_RECORDS (the newest)."""
+    found: dict[int, R] = {}
     for part in parts.parts:
         clock = part.header.clock_id
         first = part.frames[0].received_monotonic_ns
         last = part.frames[-1].received_monotonic_ns
-        for record in logs.records(serial, clock, first, last):
+        for record in hub.records(serial, clock, first, last):
             found[record.seq] = record
         for record in noted.values():
-            if (
-                record.clock_id == clock
-                and first <= record.entry.host_monotonic_ns <= last
-            ):
+            if record.clock_id == clock and first <= hub.time_ns(record) <= last:
                 found[record.seq] = record
-    return [found[seq] for seq in sorted(found)][-MAX_LOG_ENTRIES:]
+    return [found[seq] for seq in sorted(found)][-MAX_RECORDS:]
+
+
+def _write_performance(
+    path: pathlib.Path,
+    serial: str,
+    parts: Parts,
+    records: list[pb.PerformanceRecord],
+    omitted: int,
+) -> None:
+    """`performance.json`, only when a capture ran."""
+    if not records:
+        return
+    timed = [(PerformanceHub.time_ns(record), record) for record in records]
+    write_steps(
+        path,
+        performance_document(
+            serial=serial, parts=parts.parts, records=timed, omitted=omitted
+        ),
+    )
 
 
 def _record(
@@ -353,6 +425,7 @@ def _record(
     activity: ActivityHub,
     ended: str,
     log_entries: int,
+    performance_samples: int,
 ) -> pb.Recording:
     return pb.Recording(
         kind=kind,
@@ -371,6 +444,7 @@ def _record(
         ),
         ended=ended,
         log_entries=log_entries,
+        performance_samples=performance_samples,
     )
 
 

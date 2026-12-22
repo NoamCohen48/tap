@@ -47,10 +47,12 @@ internal fun startupConfiguration(
     option("--adb", "adb", "TAP_ADB")
     option("--scrcpy", "scrcpy", "TAP_SCRCPY")
     option("--scrcpy-server", null, "TAP_SCRCPY_SERVER")
+    option("--trace-processor", "trace_processor_shell", "TAP_TRACE_PROCESSOR")
+    option("--simpleperf", "simpleperf", "TAP_SIMPLEPERF")
     option("--driver-idle-timeout-ms", "0")
     option("--driver-apk", null)
     option("--driver-test-apk", null)
-    for (key in listOf("--adb", "--scrcpy")) {
+    for (key in listOf("--adb", "--scrcpy", "--trace-processor", "--simpleperf")) {
         values[key]?.let { value ->
             if (Path.of(value).parent != null) {
                 values[key] =

@@ -8,7 +8,7 @@ import type { ScreenNode } from "./gen/device_pb";
 import type { Outcome, Parameter, Session, Step } from "./gen/studio_pb";
 import { ChoiceDialog, useModal } from "./Dialogs";
 import { Close, Down, Download, Play, Stop, Trash, Up, Upload } from "./icons";
-import { passed, type ReplayRequest, type StepState } from "./replay";
+import { describeNumbers, passed, type Measured, type ReplayRequest, type StepState } from "./replay";
 import { Library } from "./Library";
 import { Parameters } from "./Parameters";
 import { Runs } from "./Runs";
@@ -26,6 +26,10 @@ export function StepsPanel({
   lastRun,
   selectedId,
   states,
+  measured,
+  measurable,
+  measuring,
+  onMeasuring,
   replaying,
   busy,
   nodes,
@@ -57,6 +61,12 @@ export function StepsPanel({
   selectedId: string | null;
   /** How each step went in the replay that runs or ran last. */
   states: Record<string, StepState>;
+  /** How the app performed in the last replay, when it was measured. */
+  measured: Measured | null;
+  /** The package a measured replay measures; empty when no app is known. */
+  measurable: string;
+  measuring: boolean;
+  onMeasuring: (measuring: boolean) => void;
   replaying: boolean;
   busy: boolean;
   /** The newest frame's nodes, to offer the other candidates of a step's element. */
@@ -171,6 +181,24 @@ export function StepsPanel({
           {lastRun.text}
         </div>
       )}
+      {measured && (
+        <div className="measured" role="status">
+          {measured.total && (
+            <>
+              <code>{measured.packageName}</code> {describeNumbers(measured.total)}
+            </>
+          )}
+          {measured.problem && <div className="measured-problem">{measured.total ? measured.problem : `Not measured: ${measured.problem}`}</div>}
+        </div>
+      )}
+      {measurable && (
+        <label className="measure" title="Samples the app's frames, CPU and memory during Replay, Run and Run from here, and shows them per step">
+          <input type="checkbox" checked={measuring} disabled={locked} onChange={(e) => onMeasuring(e.target.checked)} />
+          <span>
+            Measure <code>{measurable}</code> during a replay
+          </span>
+        </label>
+      )}
       <div className="steps-sections">
         <Library client={client} session={session} busy={locked} onSession={onSession} />
         <Parameters parameters={parameters} busy={locked} onSave={onParameters} />
@@ -210,6 +238,7 @@ export function StepsPanel({
                       ))}
                     </span>
                   )}
+                  {step.outcome && measured?.steps[step.id] && <span className="numbers">{describeNumbers(measured.steps[step.id]!)}</span>}
                 </button>
                 <Result state={states[step.id]} outcome={step.outcome} />
                 {selected && (
@@ -461,7 +490,7 @@ export function ExportDrawer({ client, onClose }: { client: StudioClient; onClos
 }
 
 /** The package of the recording's first app step: what the file is named after. */
-function firstApp(steps: readonly Step[]): string | undefined {
+export function firstApp(steps: readonly Step[]): string | undefined {
   for (const step of steps) if (step.kind.case === "app") return step.kind.value.packageName;
   return undefined;
 }

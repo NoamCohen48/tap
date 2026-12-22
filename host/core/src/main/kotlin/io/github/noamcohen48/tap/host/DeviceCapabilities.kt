@@ -110,6 +110,13 @@ object DeviceCapabilities {
                 ),
             "StopRecording" to setOf(CAPABILITY_STOP_RECORDING),
             "StopRecordingStream" to setOf(CAPABILITY_STOP_RECORDING),
+            "StartPerformanceCapture" to setOf(CAPABILITY_PERFORMANCE_FRAMES, CAPABILITY_PERFORMANCE_MEMORY, CAPABILITY_PERFORMANCE_PROCESS),
+            "StopPerformanceCapture" to setOf(CAPABILITY_STOP_PERFORMANCE_CAPTURE),
+            "StartSystemTrace" to setOf(CAPABILITY_SYSTEM_TRACE, CAPABILITY_NATIVE_HEAP_PROFILE, CAPABILITY_JAVA_HEAP_GRAPH),
+            "StopSystemTrace" to setOf(CAPABILITY_STOP_SYSTEM_TRACE),
+            "DumpHeap" to setOf(CAPABILITY_HEAP_DUMP),
+            "StartAppProfile" to setOf(CAPABILITY_CPU_PROFILE, CAPABILITY_METHOD_TRACE),
+            "StopAppProfile" to setOf(CAPABILITY_STOP_APP_PROFILE),
             "ScreenSnapshot" to setOf(CAPABILITY_SCREEN_SNAPSHOT),
             "ResolveRef" to setOf(CAPABILITY_RESOLVE_REF),
             "SetAnimations" to setOf(CAPABILITY_DEVICE_SET_ANIMATIONS),
@@ -151,6 +158,7 @@ object DeviceCapabilities {
             "OpenLink" to setOf(CAPABILITY_APP_OPEN_LINK),
             "Process" to setOf(CAPABILITY_APP_PROCESS),
             "IsRunning" to setOf(CAPABILITY_APP_IS_RUNNING),
+            "LaunchReports" to setOf(CAPABILITY_LAUNCH_REPORTS),
             "AwaitIdle" to emptySet(),
         )
 
@@ -190,6 +198,10 @@ object DeviceCapabilities {
                     CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_MIC -> OperationRequirements.RECORD_AUDIO_API
                     CAPABILITY_RECORD_AUDIO_PLAYBACK -> OperationRequirements.RECORD_PLAYBACK_API
                     CAPABILITY_INJECT_MICROPHONE -> MICROPHONE_INJECTION_API
+                    CAPABILITY_SYSTEM_TRACE, CAPABILITY_NATIVE_HEAP_PROFILE -> SystemTraceConfigs.MIN_API
+                    CAPABILITY_JAVA_HEAP_GRAPH -> SystemTraceConfigs.JAVA_HEAP_GRAPH_API
+                    CAPABILITY_HEAP_DUMP -> HeapDumps.MIN_API
+                    CAPABILITY_CPU_PROFILE, CAPABILITY_METHOD_TRACE -> AppProfiles.MIN_API
                     else -> null
                 }
             val requirements =
@@ -202,6 +214,14 @@ object DeviceCapabilities {
                     if (id == CAPABILITY_DEVICE_SET_NETWORK && overNetwork(facts.serial)) add(CAPABILITY_REQUIREMENT_SAFE_NETWORK_VALUES)
                     if (id == CAPABILITY_STOP_RECORDING) add(CAPABILITY_REQUIREMENT_RECORDING_ACTIVE)
                     if (id == CAPABILITY_INJECT_MICROPHONE) add(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED)
+                    if (id == CAPABILITY_PERFORMANCE_FRAMES) add(CAPABILITY_REQUIREMENT_ANDROID_RENDERED_UI)
+                    if (id == CAPABILITY_STOP_PERFORMANCE_CAPTURE) add(CAPABILITY_REQUIREMENT_PERFORMANCE_CAPTURE_ACTIVE)
+                    if (id == CAPABILITY_STOP_SYSTEM_TRACE) add(CAPABILITY_REQUIREMENT_SYSTEM_TRACE_ACTIVE)
+                    if (id == CAPABILITY_HEAP_DUMP) add(CAPABILITY_REQUIREMENT_DEBUGGABLE_APP)
+                    if (id in setOf(CAPABILITY_NATIVE_HEAP_PROFILE, CAPABILITY_JAVA_HEAP_GRAPH, CAPABILITY_CPU_PROFILE, CAPABILITY_METHOD_TRACE)) {
+                        add(CAPABILITY_REQUIREMENT_PROFILEABLE_APP)
+                    }
+                    if (id == CAPABILITY_STOP_APP_PROFILE) add(CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE)
                 }
             val wire =
                 when (id) {
@@ -288,6 +308,26 @@ object DeviceCapabilities {
                         add("Over network ADB, Wi-Fi off and airplane mode on are refused.")
                     }
                     if (id == CAPABILITY_STOP_RECORDING) add("A recording must have been started on this attachment.")
+                    if (id == CAPABILITY_PERFORMANCE_FRAMES) {
+                        add("Frame timings cover what the app draws with Android's renderer, not SurfaceView, GL or Vulkan surfaces.")
+                    }
+                    if (id == CAPABILITY_STOP_PERFORMANCE_CAPTURE) add("A performance capture must have been started on this attachment.")
+                    if (id == CAPABILITY_SYSTEM_TRACE && facts.apiLevel != null && facts.apiLevel < SystemTraceConfigs.TRACED_DEFAULT_ON_API) {
+                        add("On Android 10 Tap turns on Perfetto's tracing service (persist.traced.enable) and restores it at detach.")
+                    }
+                    if (id == CAPABILITY_STOP_SYSTEM_TRACE) add("A system trace must have been started on this attachment.")
+                    if (id == CAPABILITY_HEAP_DUMP) {
+                        add("Android dumps the heap only of a debuggable app, or of any app on a debuggable (userdebug or eng) build.")
+                    }
+                    if (id == CAPABILITY_NATIVE_HEAP_PROFILE) {
+                        add("On user builds heapprofd profiles only a profileable or debuggable app; any other gets an empty profile, not an error.")
+                    }
+                    if (id == CAPABILITY_JAVA_HEAP_GRAPH) add("On user builds only a profileable or debuggable app's Java heap is dumped.")
+                    if (id == CAPABILITY_CPU_PROFILE || id == CAPABILITY_METHOD_TRACE) {
+                        add("On user builds Android profiles only a profileable or debuggable app; any other is refused.")
+                    }
+                    if (id == CAPABILITY_STOP_APP_PROFILE) add("An app profile must have been started on this attachment.")
+                    if (id == CAPABILITY_LAUNCH_REPORTS) add("Fully drawn is reported only by an app that calls Activity.reportFullyDrawn().")
                     if (id == CAPABILITY_INJECT_MICROPHONE) {
                         add("Firmware may refuse the shell's audio policy, and an app may record with another preset; check what it recorded.")
                     }

@@ -6,7 +6,7 @@ import { api } from "./api";
 import { clockMs } from "./format";
 import { DeviceRail } from "./DeviceRail";
 import { RecordingKind, type Recording } from "./gen/watcher_pb";
-import { useActivity, useDevices, useLog, useNow, usePoll, useStatus, useStore, store } from "./hooks";
+import { useActivity, useDevices, useLog, useNow, usePerformance, usePoll, useStatus, useStore, store } from "./hooks";
 import * as Icon from "./icons";
 import { Library } from "./Library";
 import { rowAt, type LogRow } from "./log";
@@ -41,6 +41,7 @@ export function App() {
   const status = useStatus();
   const devices = useDevices();
   const log = useLog(serial);
+  const performance = usePerformance(serial);
   const library = usePoll((signal) => api.listRecordings({}, { signal }), view === "library" ? 5000 : 30000);
 
   // Deep link: #/live/<serial>, #/library; the URL follows the view and back/forward moves it.
@@ -181,6 +182,8 @@ export function App() {
             notify={notify}
             log={logRows}
             logVersion={log.version}
+            perf={performance.store}
+            perfVersion={performance.version}
             seekRequest={seekRequest}
             onPlayhead={setPlayhead}
             onLogTick={onLogTick}

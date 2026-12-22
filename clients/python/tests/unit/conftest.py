@@ -16,6 +16,7 @@ import pytest  # type: ignore[import-not-found]
 
 from tap_e2e import _gen as pb
 from tap_e2e._gen import (
+    analysis_pb2_grpc,
     app_data_pb2_grpc,
     app_pb2_grpc,
     client_connection_pb2_grpc,
@@ -554,6 +555,12 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         return pb.ListDevicesResponse(devices=self.listed)
 
 
+LAUNCH_TIMING = pb.LaunchTiming(
+    status="ok", launch_state="COLD", total_time_ms=812, wait_time_ms=820,
+    clock_id="clock", started_monotonic_ns=10, finished_monotonic_ns=900,
+)
+
+
 class FakeApps(app_pb2_grpc.AppServiceServicer):
     """IsInstalled/ForceStop/Launch/ColdLaunch/RevokePermission/Foreground/OpenLink/Install; ``owners`` logs (rpc,
     client_connection_id). OpenLink reports ``<package>/.Link`` unless ``any_app``."""
@@ -590,13 +597,13 @@ class FakeApps(app_pb2_grpc.AppServiceServicer):
         self.owners.append(("launch", request.app.client_connection_id))
         self.launches.append(request)
         self._record("launch", request.app, context, **({"activity": request.activity} if request.HasField("activity") else {}))
-        return pb.LaunchResponse()
+        return pb.LaunchResponse(timing=LAUNCH_TIMING)
 
     def ColdLaunch(self, request, context):
         self.owners.append(("cold_launch", request.app.client_connection_id))
         self.cold_launches.append(request)
         self._record("cold_launch", request.app, context)
-        return pb.ColdLaunchResponse(process=pb.ProcessIdentity(pid=4242, start_token="t"))
+        return pb.ColdLaunchResponse(process=pb.ProcessIdentity(pid=4242, start_token="t"), timing=LAUNCH_TIMING)
 
     def RevokePermission(self, request, context):
         self.owners.append(("revoke_permission", request.app.client_connection_id))
@@ -621,7 +628,7 @@ class FakeApps(app_pb2_grpc.AppServiceServicer):
         self.owners.append(("foreground", request.app.client_connection_id))
         self.foregrounds.append(request)
         self._record("foreground", request.app, context)
-        return pb.ForegroundResponse()
+        return pb.ForegroundResponse(timing=LAUNCH_TIMING)
 
     def OpenLink(self, request, context):
         self.owners.append(("open_link", request.app.client_connection_id))
@@ -1012,6 +1019,46 @@ class _TokenCheck(grpc.ServerInterceptor):
         return continuation(handler_call_details)
 
 
+class FakeAnalysis(analysis_pb2_grpc.AnalysisServiceServicer):
+    """AnalysisService that records each upload (header and joined chunks) and answers with
+    ``trace_response`` / ``leaks_response`` / ``profile_response``, or aborts with ``error`` (a status code and message)."""
+
+    def __init__(self) -> None:
+        self.headers: list[object] = []
+        self.uploads: list[bytes] = []
+        self.mappings: list[bytes] = []
+        self.trace_response = pb.AnalyzeTraceResponse(trace_processor_version="Perfetto v60.0")
+        self.leaks_response = pb.FindLeaksResponse()
+        self.profile_response = pb.AnalyzeCpuProfileResponse()
+        self.error: tuple[grpc.StatusCode, str] | None = None
+
+    def _upload(self, requests, context) -> None:
+        data, mapping = bytearray(), bytearray()
+        for request in requests:
+            if request.HasField("header"):
+                self.headers.append(request.header)
+            elif request.HasField("mapping_chunk"):
+                mapping += request.mapping_chunk
+            else:
+                data += request.chunk
+        self.uploads.append(bytes(data))
+        self.mappings.append(bytes(mapping))
+        if self.error is not None:
+            context.abort(*self.error)
+
+    def AnalyzeTrace(self, request_iterator, context):
+        self._upload(request_iterator, context)
+        return self.trace_response
+
+    def FindLeaks(self, request_iterator, context):
+        self._upload(request_iterator, context)
+        return self.leaks_response
+
+    def AnalyzeCpuProfile(self, request_iterator, context):
+        self._upload(request_iterator, context)
+        return self.profile_response
+
+
 class Fake:
     def __init__(self) -> None:
         self.connections = FakeConnections()
@@ -1020,6 +1067,7 @@ class Fake:
         self.app_data = FakeAppData()
         self.device_log = FakeDeviceLog()
         self.history = FakeHistory(self.connections, self.devices, self.device_log)
+        self.analysis = FakeAnalysis()
         self.connections.devices = self.devices
         self.devices.log = self.connections
         self.apps.log = self.connections
@@ -1035,6 +1083,7 @@ class Fake:
         app_data_pb2_grpc.add_AppDataServiceServicer_to_server(self.app_data, self.server)
         device_log_pb2_grpc.add_DeviceLogServiceServicer_to_server(self.device_log, self.server)
         history_pb2_grpc.add_HistoryServiceServicer_to_server(self.history, self.server)
+        analysis_pb2_grpc.add_AnalysisServiceServicer_to_server(self.analysis, self.server)
         self.port = self.server.add_insecure_port("127.0.0.1:0")
         self.address = f"127.0.0.1:{self.port}"
         self.server.start()

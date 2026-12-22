@@ -116,6 +116,19 @@ enum CapabilityId {
   CAPABILITY_EMULATOR_NETWORK = 101;
   CAPABILITY_EMULATOR_CAMERA = 102;
   CAPABILITY_EMULATOR_ACTIONS = 103;
+  CAPABILITY_PERFORMANCE_FRAMES = 104;
+  CAPABILITY_PERFORMANCE_MEMORY = 105;
+  CAPABILITY_PERFORMANCE_PROCESS = 106;
+  CAPABILITY_STOP_PERFORMANCE_CAPTURE = 107;
+  CAPABILITY_SYSTEM_TRACE = 108;
+  CAPABILITY_STOP_SYSTEM_TRACE = 109;
+  CAPABILITY_LAUNCH_REPORTS = 110;
+  CAPABILITY_HEAP_DUMP = 111;
+  CAPABILITY_NATIVE_HEAP_PROFILE = 112;
+  CAPABILITY_JAVA_HEAP_GRAPH = 113;
+  CAPABILITY_CPU_PROFILE = 114;
+  CAPABILITY_METHOD_TRACE = 115;
+  CAPABILITY_STOP_APP_PROFILE = 116;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport
@@ -151,6 +164,14 @@ enum CapabilityRequirement {
   // The firmware lets the ADB shell register an audio policy, and the app records with the
   // injected capture preset.
   CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED = 8;
+  // The app draws with Android's renderer (Views, Compose). What it draws into a SurfaceView,
+  // TextureView or its own GL/Vulkan surface (games, video, Flutter) has no frame timings there.
+  CAPABILITY_REQUIREMENT_ANDROID_RENDERED_UI = 9;
+  CAPABILITY_REQUIREMENT_PERFORMANCE_CAPTURE_ACTIVE = 10;
+  CAPABILITY_REQUIREMENT_SYSTEM_TRACE_ACTIVE = 11;
+  CAPABILITY_REQUIREMENT_DEBUGGABLE_APP = 12; // the app (or the device) is debuggable
+  CAPABILITY_REQUIREMENT_PROFILEABLE_APP = 13; // the app is profileable by shell or debuggable (or the device is debuggable)
+  CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE = 14;
 }
 
 message DeviceCapability {

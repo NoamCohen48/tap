@@ -10,6 +10,46 @@ name the components affected. Earlier releases used independent version lines. T
   with async device leases, UI commands, screenshots, and event streams.
 - **Daemon, SDKs, and Tap Agent** add Android Emulator lifecycle, network settings,
   VirtualScene camera fixtures, and hardware simulation controls.
+- **Daemon and SDKs** add performance capture (`App.capture_performance` / `capturePerformance`):
+  per-frame timings from `gfxinfo framestats`, `meminfo` and `/proc` samples of the app's process
+  on the server clock, with nothing added to the app. `launch()`, `foreground()` and
+  `cold_launch()` now report Android's launch timing; in Kotlin `App.launch` and `App.foreground`
+  return `LaunchTiming` instead of `Unit`.
+- **Tap Agent** adds `perf start PACKAGE` / `perf stop` (MCP `perf`): a performance capture
+  saved as JSON, with a summary of frame percentiles, memory and CPU.
+- **Daemon, SDKs and Tap Agent** record Perfetto system traces on Android 10+
+  (`Device.system_trace` / `systemTrace`, tap-agent `trace start|stop`): scheduling, CPU
+  frequency, Android's and the app's trace sections and the frame timeline, with Tap's config or
+  your own, saved as a `.perfetto-trace` file. Nothing is added to the app. The trace streams
+  from the device, so nothing is left there (Android 10 does not let the shell delete files from
+  perfetto's trace directory).
+- **Daemon, SDKs and Tap Agent** report the `Displayed` and `Fully drawn` launch times Android
+  logs (`App.launch_reports` / `launchReports`, `App.await_fully_drawn` / `awaitFullyDrawn`,
+  tap-agent `app launch-times`), and a performance capture reports the display refresh rate
+  (`display_refresh`).
+- **Daemon, SDKs and Tap Agent** dump the Java heap of a debuggable app on Android 10+
+  (`App.dump_heap` / `dumpHeap`, tap-agent `heap`), saved as an `.hprof` file.
+- **Daemon, SDKs and Tap Agent** add heap profiles to system traces: native allocations sampled
+  by heapprofd (Android 10+) and Java heap graphs (Android 11+) of profileable or debuggable apps
+  (`native_heap_packages` / `java_heap_packages`, tap-agent `trace start --native-heap
+  --java-heap`).
+- **Daemon, SDKs and Tap Agent** record CPU profiles of profileable or debuggable apps on Android
+  10+: simpleperf call-stack sampling (`cpu_profile` / `cpuProfile`) and ART method traces
+  (`method_trace` / `methodTrace`), tap-agent `profile start|stop`.
+- **Daemon, SDKs and Tap Agent** analyse saved traces and heap dumps in the server
+  (`connection.analysis`, tap-agent `analyze trace|leaks`): app startups, frames, per-class heap
+  totals and any PerfettoSQL through Perfetto's Trace Processor (`tap start --trace-processor`),
+  and leaks in an Android heap dump through Shark, with original names for minified builds from
+  their R8 / ProGuard `mapping.txt`.
+- **Daemon, SDKs and Tap Agent** report on simpleperf CPU profiles in the server
+  (`connection.analysis.cpu_profile` / `cpuProfile`, tap-agent `analyze profile`): time per
+  function and thread and, on request, every call stack, through the Android NDK's simpleperf
+  (`tap start --simpleperf`).
+- **Daemon and Tap Watcher** show the performance capture a test runs (`WatchPerformance`): lanes
+  of frame time, memory and CPU under the scrubber, live and in saved recordings
+  (`performance.json`), and the numbers of the selected action.
+- **Tap Studio** can measure an app while it replays a recording (the **Measure** box, or
+  `tap-studio replay --measure PACKAGE`): frames, late frames, CPU and memory per step.
 
 ## 0.3.0 — 2026-11-22
 

@@ -114,6 +114,11 @@ class AppServiceStub:
                 request_serializer=app__pb2.IsRunningRequest.SerializeToString,
                 response_deserializer=app__pb2.IsRunningResponse.FromString,
                 _registered_method=True)
+        self.LaunchReports = channel.unary_unary(
+                '/tap.v1.AppService/LaunchReports',
+                request_serializer=app__pb2.LaunchReportsRequest.SerializeToString,
+                response_deserializer=app__pb2.LaunchReportsResponse.FromString,
+                _registered_method=True)
         self.AwaitIdle = channel.unary_unary(
                 '/tap.v1.AppService/AwaitIdle',
                 request_serializer=app__pb2.AwaitIdleRequest.SerializeToString,
@@ -239,6 +244,14 @@ class AppServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def LaunchReports(self, request, context):
+        """Android's `Displayed` / `Fully drawn` launch times for the package from logcat, optionally
+        waiting for `Fully drawn` (`LaunchReportsRequest`).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def AwaitIdle(self, request, context):
         """Wait until the app's sync-sdk busy count is zero and stable for `stable_for_ms`.
         """
@@ -328,6 +341,11 @@ def add_AppServiceServicer_to_server(servicer, server):
                     servicer.IsRunning,
                     request_deserializer=app__pb2.IsRunningRequest.FromString,
                     response_serializer=app__pb2.IsRunningResponse.SerializeToString,
+            ),
+            'LaunchReports': grpc.unary_unary_rpc_method_handler(
+                    servicer.LaunchReports,
+                    request_deserializer=app__pb2.LaunchReportsRequest.FromString,
+                    response_serializer=app__pb2.LaunchReportsResponse.SerializeToString,
             ),
             'AwaitIdle': grpc.unary_unary_rpc_method_handler(
                     servicer.AwaitIdle,
@@ -767,6 +785,33 @@ class AppService:
             '/tap.v1.AppService/IsRunning',
             app__pb2.IsRunningRequest.SerializeToString,
             app__pb2.IsRunningResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def LaunchReports(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppService/LaunchReports',
+            app__pb2.LaunchReportsRequest.SerializeToString,
+            app__pb2.LaunchReportsResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -341,7 +341,7 @@ function fakeStudio() {
         for (const name of Object.keys(request.secretValues)) state.missing = state.missing.filter((m) => m !== name);
         const from = request.fromStepId ? index(request.fromStepId) : 0;
         for (const step of state.steps.slice(from, request.only ? from + 1 : undefined)) {
-          yield { stepId: step.id };
+          yield { stepId: step.id, runId: "r1" };
           if (state.replayGate) {
             await Promise.race([state.replayGate, new Promise((resolve) => context.signal.addEventListener("abort", resolve))]);
             if (context.signal.aborted) return;
@@ -350,7 +350,7 @@ function fakeStudio() {
           state.failNext = null;
           const outcome = create(OutcomeSchema, failed ? { durationMs: 7, error: { message: failed } } : { durationMs: 5 });
           step.outcome = outcome;
-          yield { stepId: step.id, outcome, message: failed ?? "" };
+          yield { stepId: step.id, outcome, message: failed ?? "", runId: "r1" };
           if (failed) return;
         }
       },
@@ -1829,10 +1829,54 @@ describe("App", () => {
         }),
       ];
       // As the server does: the list has summaries, and only GetRun has the steps.
-      fake.state.wholeRun = create(RunResultSchema, { id: "r1", failedStepId: "s2", steps: [{ stepId: "s2", outcome: { error: { message: "no key" } } }] });
+      fake.state.wholeRun = create(RunResultSchema, { id: "r1", status: RunStatus.FAILED, failedStepId: "s2", steps: [{ stepId: "s2", outcome: { error: { message: "no key" } } }] });
       await act(async () => fake.watch({ operation: "replay" }));
       await act(async () => fake.watch({ operation: "" }));
       expect((await screen.findByRole("alert")).textContent).toBe("Step 2 failed. no key");
+    });
+
+    it("a measured replay shows how the app performed, in all and per step", async () => {
+      const fake = await recordTwo();
+      fake.state.wholeRun = create(RunResultSchema, {
+        id: "r1",
+        steps: [{ stepId: "s1", performance: { frames: 42, lateFrames: 3, slowestFrameMs: 41.2, maxCpuPercent: 57.4, maxRssKb: 62464n } }, { stepId: "s2" }],
+        performance: { packageName: "com.example", total: { frames: 1, lateFrames: 0, slowestFrameMs: 9 }, problem: "incomplete: read failed" },
+      });
+      fireEvent.click(screen.getByRole("checkbox", { name: "Measure com.example during a replay" }));
+      fireEvent.click(screen.getByRole("button", { name: "Replay" }));
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Replay as it is" }));
+      expect(await screen.findByText("42 frames · 3 late · slowest 41 ms · CPU up to 57% · memory up to 61 MB")).toBeTruthy();
+      expect(screen.getByText(/1 frame · 0 late · slowest 9 ms/)).toBeTruthy();
+      expect(screen.getByText("incomplete: read failed")).toBeTruthy();
+      expect(fake.state.replays[0]!.measurePackage).toBe("com.example");
+      expect(fake.state.fetchedRuns).toEqual(["r1"]);
+
+      // Not measured this time: the earlier numbers are gone, and no run is fetched for them.
+      fireEvent.click(screen.getByRole("checkbox", { name: /^Measure/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Replay" }));
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Replay as it is" }));
+      await waitFor(() => expect(fake.state.replays).toHaveLength(2));
+      expect(fake.state.replays[1]!.measurePackage).toBe("");
+      expect(screen.queryByText(/42 frames/)).toBeNull();
+    });
+
+    it("a stopped measured replay shows the numbers of what ran", async () => {
+      const fake = await recordTwo();
+      fake.state.replayGate = new Promise(() => undefined);
+      fireEvent.click(screen.getByRole("checkbox", { name: /^Measure/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Replay" }));
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Replay as it is" }));
+      expect(await screen.findByText(/measuring com.example/)).toBeTruthy();
+      fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+      await screen.findByText("Stopped after 0 steps.");
+      const performance = { packageName: "com.example", total: { frames: 7, lateFrames: 1 } };
+      const startedAt = timestampFromDate(new Date(Date.now() + 60_000));
+      fake.state.runs = [create(RunResultSchema, { id: "r1", status: RunStatus.STOPPED, ran: 1, planned: 2, startedAt, performance })];
+      fake.state.wholeRun = create(RunResultSchema, { id: "r1", status: RunStatus.STOPPED, ran: 1, planned: 2, startedAt, performance });
+      await act(async () => fake.watch({ operation: "replay" }));
+      await act(async () => fake.watch({ operation: "" }));
+      expect(await screen.findByText(/7 frames · 1 late/)).toBeTruthy();
+      expect(screen.getByText("Stopped after 1 step.")).toBeTruthy();
     });
 
     it("keeps the count when a stopped replay left no run of its own", async () => {

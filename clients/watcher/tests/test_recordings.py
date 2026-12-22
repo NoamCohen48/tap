@@ -13,7 +13,7 @@ from unittest.mock import Mock
 import pytest
 from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
-from fakes import FakeDaemon, attached, encoded, event, line, serve, until
+from fakes import FakeDaemon, attached, encoded, event, line, samples, serve, until
 from starlette.testclient import TestClient
 from tap_e2e.client import Endpoint
 from tap_e2e.proto import watch_pb2 as watch
@@ -32,6 +32,7 @@ async def record(tmp_path):
     daemon.video = (header, frames[:4])
     # Attached before the recording: one line too early for the video, one during it.
     daemon.logs["a1"] = [line(1, 0, "before the video"), line(2, 160_000_000)]
+    daemon.sampled("a1", samples(frames=(170_000_000, 900_000_000), memory=(120_000_000,)))
     daemon.push(attached("a1", "serial"))
     server, endpoint = await serve(daemon)
     watcher = Watcher(Library(tmp_path), endpoint)
@@ -80,6 +81,7 @@ async def record(tmp_path):
         )
         assert saved.parts == 2
         assert saved.log_entries == 3
+        assert saved.performance_samples == 2
         assert saved.duration_seconds == pytest.approx(0.4)
         assert not (await watcher.status(pb.StatusRequest(), ctx)).recordings
         with pytest.raises(ConnectError):
@@ -118,6 +120,7 @@ def test_recording_saves_files_that_download_after_a_restart(tmp_path):
                 "video-2.mp4",
                 "steps.json",
                 "log.json",
+                "performance.json",
             ]
             assert json.loads(archive.read("steps.json"))["serial"] == "serial"
         log = client.get(f"/recordings/{identifier}/log.json").json()
@@ -136,6 +139,13 @@ def test_recording_saves_files_that_download_after_a_restart(tmp_path):
             ("3", 0, "200000", "200000"),
         ]
         assert log["entries"][2]["entry"]["line"]["message"] == "while recording"
+        performance = client.get(f"/recordings/{identifier}/performance.json").json()
+        assert performance["format"] == "tap-watch-performance/1"
+        # A sample keeps its own time between two video frames; the one after the video is out.
+        assert [
+            (next(iter(set(s["record"]) & {"frame", "memory"})), s["part"], s["offsetUs"])
+            for s in performance["samples"]
+        ] == [("memory", 0, "120000"), ("frame", 0, "170000")]
         assert not list(tmp_path.glob(".zip-*"))
         assert client.get("/recordings/not-a-valid-id/video-1.mp4").status_code == 404
         assert client.get(f"/recordings/{identifier}/video-3.mp4").status_code == 404

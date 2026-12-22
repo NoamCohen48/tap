@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.sdk
 
 import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.BuiltInTraceConfig
 import io.github.noamcohen48.tap.api.v1.GetEmulatorNetworkRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkSpeedRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkLatencyRequest
@@ -53,9 +54,22 @@ import io.github.noamcohen48.tap.api.v1.SetOrientation
 import io.github.noamcohen48.tap.api.v1.SetShowImeWithHardKeyboardRequest
 import io.github.noamcohen48.tap.api.v1.SetStayAwakeRequest
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesRequest
+import io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureRequest
 import io.github.noamcohen48.tap.api.v1.StartRecordingRequest
+import io.github.noamcohen48.tap.api.v1.StartSystemTraceRequest
+import io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureRequest
 import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
 import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
+import io.github.noamcohen48.tap.api.v1.StopSystemTraceRequest
+import io.github.noamcohen48.tap.api.v1.DumpHeapRequest
+import io.github.noamcohen48.tap.api.v1.AppProfileResult
+import io.github.noamcohen48.tap.api.v1.CpuSamplingConfig
+import io.github.noamcohen48.tap.api.v1.HeapDumpResult
+import io.github.noamcohen48.tap.api.v1.MethodTraceConfig
+import io.github.noamcohen48.tap.api.v1.StartAppProfileRequest
+import io.github.noamcohen48.tap.api.v1.StartAppProfileResponse
+import io.github.noamcohen48.tap.api.v1.StopAppProfileRequest
+import io.github.noamcohen48.tap.api.v1.SystemTraceResult
 import io.github.noamcohen48.tap.api.v1.SystemPanel
 import io.github.noamcohen48.tap.api.v1.TypeText
 import io.github.noamcohen48.tap.api.v1.UnfreezeRotation
@@ -95,7 +109,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import io.github.noamcohen48.tap.api.v1.ErrorCode as ErrorCodeProto
 
@@ -1275,6 +1291,442 @@ class Device internal constructor(
                     .setSensitive(sensitive)
                     .build()
         }
+    }
+
+    /**
+     * Starts sampling how [packageName] performs on this device, read-only and with nothing
+     * changed in the app: per-frame render timings when [frames] (`dumpsys gfxinfo framestats`,
+     * read every [frameInterval]), `dumpsys meminfo` every [memoryInterval] and `/proc` CPU time,
+     * threads and RSS every [processInterval] (null = not sampled). The package's process is
+     * followed across restarts. Sampling ends by itself after [maxDuration]; collect it with
+     * [stopPerformanceCapture]. One capture per attached device at a time; detaching discards an
+     * unfinished one.
+     *
+     * Frames cover what the app draws with Android's renderer (Views, Compose), not SurfaceView,
+     * GL or Vulkan content. A meminfo dump makes the app's own process walk its memory: keep
+     * [memoryInterval] long. See [PerformanceCapture] for what comes back; budgets are the caller's.
+     */
+    suspend fun startPerformanceCapture(
+        packageName: String,
+        frames: Boolean = true,
+        frameInterval: Duration = 500.milliseconds,
+        memoryInterval: Duration? = null,
+        processInterval: Duration? = null,
+        maxDuration: Duration = 10.minutes,
+    ) {
+        ensureTapBound("Device.startPerformanceCapture")
+        require(frames || memoryInterval != null || processInterval != null) { "Sample frames, memory or process" }
+        require(frameInterval in 100.milliseconds..2.seconds) { "frameInterval must be 100 ms to 2 s" }
+        require(memoryInterval == null || memoryInterval in 250.milliseconds..1.minutes) { "memoryInterval must be 250 ms to 1 min" }
+        require(processInterval == null || processInterval in 50.milliseconds..1.minutes) { "processInterval must be 50 ms to 1 min" }
+        require(maxDuration in 1.seconds..60.minutes) { "maxDuration must be 1 s to 60 min" }
+        admitted("Device.startPerformanceCapture") {
+            mapped(serial) {
+                client.devices.withDeadlineAfter(60, TimeUnit.SECONDS).startPerformanceCapture(
+                    StartPerformanceCaptureRequest
+                        .newBuilder()
+                        .setClientConnectionId(ownerConnection.id)
+                        .setAttachedDeviceId(attachedDeviceId)
+                        .setPackageName(packageName)
+                        .setFrames(frames)
+                        .setFrameIntervalMs(frameInterval.inWholeMilliseconds.toInt())
+                        .setMemoryIntervalMs(memoryInterval?.inWholeMilliseconds?.toInt() ?: 0)
+                        .setProcessIntervalMs(processInterval?.inWholeMilliseconds?.toInt() ?: 0)
+                        .setMaxSeconds(maxDuration.inWholeSeconds.toInt())
+                        .build(),
+                )
+            }
+        }
+    }
+
+    /**
+     * Ends the running performance capture after one last frame read, and returns everything it
+     * collected. Fails when no capture is running on this attachment.
+     */
+    suspend fun stopPerformanceCapture(): PerformanceCapture =
+        admitted("Device.stopPerformanceCapture") {
+            mapped(serial) {
+                client.devices
+                    .withDeadlineAfter(60, TimeUnit.SECONDS)
+                    .stopPerformanceCapture(
+                        StopPerformanceCaptureRequest
+                            .newBuilder()
+                            .setClientConnectionId(ownerConnection.id)
+                            .setAttachedDeviceId(attachedDeviceId)
+                            .build(),
+                    ).capture
+                    .toModel()
+            }
+        }
+
+    /**
+     * Starts a Perfetto system trace of the whole device with Tap's config (Android 10+): CPU
+     * scheduling and frequency, Android's trace sections in [categories] (empty: am, wm, gfx, view,
+     * input, dalvik, binder_driver, res), process names, the frame timeline on Android 12+, and the
+     * app trace sections (`android.os.Trace`) of [appPackages]. The ring buffer is [bufferSizeKb]
+     * (it keeps the end of a long trace); perfetto ends the trace by itself after [maxDuration].
+     * Collect it with [stopSystemTrace]. Returns the config perfetto runs, in text format.
+     *
+     * Heap profiles of apps, in the same trace (a profileable or debuggable app on user builds):
+     * [nativeHeapPackages] are sampled by heapprofd (native malloc, Android 10+, about one sample
+     * per [nativeHeapSamplingBytes] allocated; the profile of what was allocated and not freed is
+     * written as the trace ends, and an app Android will not profile gets an empty one), and
+     * [javaHeapPackages] get a Java heap graph (every object, its class, size and references,
+     * Android 11+) taken as the trace starts. Open them in ui.perfetto.dev.
+     *
+     * On Android 10, where Perfetto's tracing service may be off, the server turns it on
+     * (`persist.traced.enable`) and restores it at detach. One trace per attached device at a time;
+     * detaching drops an unfinished one. Nothing in the app changes.
+     */
+    suspend fun startSystemTrace(
+        appPackages: List<String> = emptyList(),
+        categories: List<String> = emptyList(),
+        bufferSizeKb: Int = 32_768,
+        maxDuration: Duration = 1.minutes,
+        nativeHeapPackages: List<String> = emptyList(),
+        nativeHeapSamplingBytes: Int = 4_096,
+        javaHeapPackages: List<String> = emptyList(),
+    ): String {
+        require(bufferSizeKb in 1_024..524_288) { "bufferSizeKb must be 1024 to 524288" }
+        require(nativeHeapSamplingBytes in 1..16_777_216) { "nativeHeapSamplingBytes must be 1 to 16777216" }
+        require(maxDuration in 1.seconds..60.minutes) { "maxDuration must be 1 s to 60 min" }
+        return startSystemTrace(
+            StartSystemTraceRequest.newBuilder().setBuiltIn(
+                BuiltInTraceConfig
+                    .newBuilder()
+                    .addAllAppPackages(appPackages)
+                    .addAllAtraceCategories(categories)
+                    .setBufferSizeKb(bufferSizeKb)
+                    .setMaxSeconds(maxDuration.inWholeSeconds.toInt())
+                    .addAllNativeHeapPackages(nativeHeapPackages)
+                    .setNativeHeapSamplingBytes(nativeHeapSamplingBytes)
+                    .addAllJavaHeapPackages(javaHeapPackages),
+            ),
+        )
+    }
+
+    /**
+     * Starts a Perfetto system trace with [configText], a Perfetto `TraceConfig` in text format
+     * passed to `perfetto --txt` unchanged. It must set a top-level `duration_ms` (at most one
+     * hour), so the trace ends on the device even if the server is lost. Android 10+.
+     */
+    suspend fun startSystemTrace(configText: String): String = startSystemTrace(StartSystemTraceRequest.newBuilder().setConfigText(configText))
+
+    private suspend fun startSystemTrace(request: StartSystemTraceRequest.Builder): String {
+        ensureTapBound("Device.startSystemTrace")
+        return admitted("Device.startSystemTrace") {
+            mapped(serial) {
+                client.devices
+                    .withDeadlineAfter(60, TimeUnit.SECONDS)
+                    .startSystemTrace(
+                        request
+                            .setClientConnectionId(ownerConnection.id)
+                            .setAttachedDeviceId(attachedDeviceId)
+                            .build(),
+                    ).configText
+            }
+        }
+    }
+
+    /**
+     * Ends the running system trace, waits for perfetto to write it and saves it to [target]
+     * (replaced once the checksum matches). Fails when no trace is running on this attachment.
+     */
+    suspend fun stopSystemTrace(target: Path): SystemTrace {
+        ensureTapBound("Device.stopSystemTrace")
+        val absolute = target.toAbsolutePath()
+        var partial: Path? = null
+        try {
+            withContext(Dispatchers.IO) {
+                Files.createDirectories(absolute.parent)
+                partial = Files.createTempFile(absolute.parent, ".tap-trace-", ".part")
+            }
+            val temporary = checkNotNull(partial)
+            val result =
+                Files.newOutputStream(temporary).use { out ->
+                    admitted("Device.stopSystemTrace") {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        val destination = DigestOutputStream(out, digest)
+                        var result: SystemTraceResult? = null
+                        mapped(serial) {
+                            val request =
+                                StopSystemTraceRequest
+                                    .newBuilder()
+                                    .setClientConnectionId(ownerConnection.id)
+                                    .setAttachedDeviceId(attachedDeviceId)
+                                    .build()
+                            client.devices.stopSystemTrace(request).collect { part ->
+                                check(result == null) { "Unexpected data after the system trace checksum for $serial" }
+                                if (part.hasResult()) {
+                                    result = part.result
+                                } else {
+                                    withContext(Dispatchers.IO) { part.chunk.writeTo(destination) }
+                                }
+                            }
+                        }
+                        val response = checkNotNull(result) { "Missing system trace checksum for $serial" }
+                        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                        check(hash == response.sha256) { "System trace checksum mismatch for $serial" }
+                        response
+                    }
+                }
+            withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
+            return result.toModel(absolute)
+        } finally {
+            partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
+        }
+    }
+
+    /**
+     * Dumps the Java heap of [packageName]'s main process (`am dumpheap`, Android 10+) and saves it
+     * to [target] (replaced once the checksum matches). Android dumps only a debuggable app, or
+     * any app on a debuggable (userdebug or eng) build; otherwise this fails. The app pauses while
+     * the dump is written, which can take seconds. [collectGarbage] runs a collection first, so the
+     * dump holds only reachable objects.
+     */
+    suspend fun dumpHeap(
+        packageName: String,
+        target: Path,
+        collectGarbage: Boolean = false,
+    ): HeapDump {
+        ensureTapBound("Device.dumpHeap")
+        val absolute = target.toAbsolutePath()
+        var partial: Path? = null
+        try {
+            withContext(Dispatchers.IO) {
+                Files.createDirectories(absolute.parent)
+                partial = Files.createTempFile(absolute.parent, ".tap-heap-", ".part")
+            }
+            val temporary = checkNotNull(partial)
+            val result =
+                Files.newOutputStream(temporary).use { out ->
+                    admitted("Device.dumpHeap") {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        val destination = DigestOutputStream(out, digest)
+                        var result: HeapDumpResult? = null
+                        mapped(serial) {
+                            val request =
+                                DumpHeapRequest
+                                    .newBuilder()
+                                    .setClientConnectionId(ownerConnection.id)
+                                    .setAttachedDeviceId(attachedDeviceId)
+                                    .setPackageName(packageName)
+                                    .setCollectGarbage(collectGarbage)
+                                    .build()
+                            client.devices.dumpHeap(request).collect { part ->
+                                check(result == null) { "Unexpected data after the heap dump checksum for $serial" }
+                                if (part.hasResult()) {
+                                    result = part.result
+                                } else {
+                                    withContext(Dispatchers.IO) { part.chunk.writeTo(destination) }
+                                }
+                            }
+                        }
+                        val response = checkNotNull(result) { "Missing heap dump checksum for $serial" }
+                        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                        check(hash == response.sha256) { "Heap dump checksum mismatch for $serial" }
+                        response
+                    }
+                }
+            withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
+            return result.toModel(absolute)
+        } finally {
+            partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
+        }
+    }
+
+    /**
+     * Starts sampling [packageName]'s CPU with simpleperf (`simpleperf record --app`, Android 10+):
+     * the native and Java call stacks of its threads, [frequencyHz] samples per second of
+     * [event] (`cpu-clock`: time on a CPU, works on emulators; `cpu-cycles` needs hardware
+     * counters), unwound per [callGraph]. Processes the app starts while it runs are included.
+     * simpleperf ends by itself after [maxDuration]. Collect it with [stopAppProfile].
+     *
+     * Android profiles only a profileable (`<profileable android:shell="true"/>`) or debuggable
+     * app on user builds; any other is refused. One app profile per attached device at a time;
+     * detaching drops an unfinished one. Nothing in the app changes.
+     */
+    suspend fun startCpuProfile(
+        packageName: String,
+        frequencyHz: Int = 1_000,
+        event: String = "cpu-clock",
+        callGraph: CallGraph = CallGraph.DWARF,
+        maxDuration: Duration = 1.minutes,
+    ) {
+        require(frequencyHz in 1..20_000) { "frequencyHz must be 1 to 20000" }
+        require(maxDuration in 1.seconds..60.minutes) { "maxDuration must be 1 s to 60 min" }
+        startAppProfile(
+            StartAppProfileRequest.newBuilder().setPackageName(packageName).setCpuSampling(
+                CpuSamplingConfig
+                    .newBuilder()
+                    .setFrequencyHz(frequencyHz)
+                    .setEvent(event)
+                    .setCallGraph(callGraph.wire)
+                    .setMaxSeconds(maxDuration.inWholeSeconds.toInt()),
+            ),
+        )
+    }
+
+    /**
+     * Starts ART's method tracer in [packageName]'s main process (`am profile start`, Android
+     * 10+): its Java and Kotlin call stacks every [samplingInterval], or with [everyCall] every
+     * method entry and exit (exact counts, but the app runs many times slower). The process must
+     * be running; ART writes the trace when [stopAppProfile] stops it, so a process that ends
+     * first leaves none. Returns the traced process's pid. Same app and attachment rules as
+     * [startCpuProfile].
+     */
+    suspend fun startMethodTrace(
+        packageName: String,
+        samplingInterval: Duration = 1.milliseconds,
+        everyCall: Boolean = false,
+    ): Int {
+        require(samplingInterval in 100.microseconds..1.seconds) { "samplingInterval must be 100 µs to 1 s" }
+        return startAppProfile(
+            StartAppProfileRequest.newBuilder().setPackageName(packageName).setMethodTrace(
+                MethodTraceConfig
+                    .newBuilder()
+                    .setSamplingIntervalUs(samplingInterval.inWholeMicroseconds.toInt())
+                    .setEveryCall(everyCall),
+            ),
+        ).pid
+    }
+
+    private suspend fun startAppProfile(request: StartAppProfileRequest.Builder): StartAppProfileResponse {
+        ensureTapBound("Device.startAppProfile")
+        return admitted("Device.startAppProfile") {
+            mapped(serial) {
+                client.devices
+                    .withDeadlineAfter(60, TimeUnit.SECONDS)
+                    .startAppProfile(
+                        request
+                            .setClientConnectionId(ownerConnection.id)
+                            .setAttachedDeviceId(attachedDeviceId)
+                            .build(),
+                    )
+            }
+        }
+    }
+
+    /**
+     * Ends the running app profile ([startCpuProfile] or [startMethodTrace]), waits for it to be
+     * written and saves it to [target] (replaced once the checksum matches). Fails when no
+     * profile is running on this attachment.
+     */
+    suspend fun stopAppProfile(target: Path): AppProfile {
+        ensureTapBound("Device.stopAppProfile")
+        val absolute = target.toAbsolutePath()
+        var partial: Path? = null
+        try {
+            withContext(Dispatchers.IO) {
+                Files.createDirectories(absolute.parent)
+                partial = Files.createTempFile(absolute.parent, ".tap-profile-", ".part")
+            }
+            val temporary = checkNotNull(partial)
+            val result =
+                Files.newOutputStream(temporary).use { out ->
+                    admitted("Device.stopAppProfile") {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        val destination = DigestOutputStream(out, digest)
+                        var result: AppProfileResult? = null
+                        mapped(serial) {
+                            val request =
+                                StopAppProfileRequest
+                                    .newBuilder()
+                                    .setClientConnectionId(ownerConnection.id)
+                                    .setAttachedDeviceId(attachedDeviceId)
+                                    .build()
+                            client.devices.stopAppProfile(request).collect { part ->
+                                check(result == null) { "Unexpected data after the app profile checksum for $serial" }
+                                if (part.hasResult()) {
+                                    result = part.result
+                                } else {
+                                    withContext(Dispatchers.IO) { part.chunk.writeTo(destination) }
+                                }
+                            }
+                        }
+                        val response = checkNotNull(result) { "Missing app profile checksum for $serial" }
+                        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                        check(hash == response.sha256) { "App profile checksum mismatch for $serial" }
+                        response
+                    }
+                }
+            withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
+            return result.toModel(absolute)
+        } finally {
+            partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
+        }
+    }
+
+    /**
+     * Samples [packageName]'s CPU with simpleperf around [block] and saves the profile to
+     * [target]; it is stopped (and saved) even when [block] throws, and a stop failure is then
+     * suppressed into the block's. See [startCpuProfile].
+     */
+    suspend fun cpuProfile(
+        packageName: String,
+        target: Path,
+        frequencyHz: Int = 1_000,
+        event: String = "cpu-clock",
+        callGraph: CallGraph = CallGraph.DWARF,
+        maxDuration: Duration = 1.minutes,
+        block: suspend () -> Unit,
+    ): AppProfile {
+        startCpuProfile(packageName, frequencyHz, event, callGraph, maxDuration)
+        return profiled(target, block)
+    }
+
+    /**
+     * Traces [packageName]'s methods around [block] and saves the trace to [target], like
+     * [cpuProfile]. See [startMethodTrace].
+     */
+    suspend fun methodTrace(
+        packageName: String,
+        target: Path,
+        samplingInterval: Duration = 1.milliseconds,
+        everyCall: Boolean = false,
+        block: suspend () -> Unit,
+    ): AppProfile {
+        startMethodTrace(packageName, samplingInterval, everyCall)
+        return profiled(target, block)
+    }
+
+    private suspend fun profiled(
+        target: Path,
+        block: suspend () -> Unit,
+    ): AppProfile {
+        try {
+            block()
+        } catch (failure: Throwable) {
+            runCatching { stopAppProfile(target) }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
+        }
+        return stopAppProfile(target)
+    }
+
+    /**
+     * Records a system trace with Tap's config around [block] and saves it to [target]; the trace
+     * is stopped (and saved) even when [block] throws, and a stop failure is then suppressed into
+     * the block's. See [startSystemTrace].
+     */
+    suspend fun systemTrace(
+        target: Path,
+        appPackages: List<String> = emptyList(),
+        categories: List<String> = emptyList(),
+        bufferSizeKb: Int = 32_768,
+        maxDuration: Duration = 1.minutes,
+        nativeHeapPackages: List<String> = emptyList(),
+        nativeHeapSamplingBytes: Int = 4_096,
+        javaHeapPackages: List<String> = emptyList(),
+        block: suspend () -> Unit,
+    ): SystemTrace {
+        startSystemTrace(appPackages, categories, bufferSizeKb, maxDuration, nativeHeapPackages, nativeHeapSamplingBytes, javaHeapPackages)
+        try {
+            block()
+        } catch (failure: Throwable) {
+            runCatching { stopSystemTrace(target) }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
+        }
+        return stopSystemTrace(target)
     }
 
     /**

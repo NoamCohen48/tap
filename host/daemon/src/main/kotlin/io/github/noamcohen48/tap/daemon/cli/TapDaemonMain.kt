@@ -16,6 +16,7 @@ import io.github.noamcohen48.tap.daemon.grpc.HistoryService
 import io.github.noamcohen48.tap.daemon.grpc.StepInterceptor
 import io.github.noamcohen48.tap.daemon.grpc.TokenAuthInterceptor
 import io.github.noamcohen48.tap.daemon.grpc.WatchService
+import io.github.noamcohen48.tap.daemon.grpc.AnalysisService
 import io.github.noamcohen48.tap.host.Adb
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
@@ -42,7 +43,7 @@ const val DAEMON_SHUTDOWN_HOOK_TIMEOUT_MS = DAEMON_SHUTDOWN_TOTAL_MS
 private const val STOP_SLACK_MS = 5_000L
 
 /**
- * `tap start  [--port N] [--state-dir DIR] [--adb PATH] [--scrcpy PATH] [--scrcpy-server JAR] [--driver-apk APK --driver-test-apk APK]` — background
+ * `tap start  [--port N] [--state-dir DIR] [--adb PATH] [--scrcpy PATH] [--scrcpy-server JAR] [--trace-processor PATH] [--simpleperf PATH] [--driver-apk APK --driver-test-apk APK]` — background
  * `tap serve  (same options)` — run in the foreground
  * `tap status [--state-dir DIR]`
  * `tap stop   [--state-dir DIR]`
@@ -112,6 +113,8 @@ internal fun serve(
                 log = log,
                 scrcpy = scrcpy,
                 scrcpyServer = scrcpyServer,
+                traceProcessor = startup.values.getValue("--trace-processor"),
+                simpleperf = startup.values.getValue("--simpleperf"),
                 driverIdleTimeoutMs = options["--driver-idle-timeout-ms"]?.toLong() ?: 0,
                 startupOptions = startup.values,
                 startupOptionSources = startup.sources,
@@ -127,6 +130,7 @@ internal fun serve(
             .addService(DeviceLogService(daemon))
             .addService(HistoryService(daemon))
             .addService(WatchService(daemon))
+            .addService(AnalysisService(daemon))
             .intercept(StepInterceptor())
             .intercept(TokenAuthInterceptor(token))
             .maxInboundMessageSize(8 * 1024 * 1024)

@@ -4,6 +4,7 @@ import io.github.noamcohen48.tap.api.v1.ListAvdsRequest
 import io.github.noamcohen48.tap.api.v1.StartEmulatorRequest
 import io.github.noamcohen48.tap.api.v1.WaitEmulatorReadyRequest
 import io.github.noamcohen48.tap.api.v1.StopEmulatorRequest
+import io.github.noamcohen48.tap.api.v1.AnalysisServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppDataServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
@@ -106,6 +107,7 @@ class TapClient public constructor(
     internal val appData = AppDataServiceGrpcKt.AppDataServiceCoroutineStub(callChannel)
     internal val deviceLog = DeviceLogServiceGrpcKt.DeviceLogServiceCoroutineStub(callChannel)
     internal val historyStub = HistoryServiceGrpcKt.HistoryServiceCoroutineStub(callChannel)
+    internal val analysis = AnalysisServiceGrpcKt.AnalysisServiceCoroutineStub(callChannel)
 
     /** Retained calls and device logs, including from ended sessions. */
     val history: History = History(this)
@@ -365,6 +367,9 @@ class TapConnection internal constructor(
 
     /** True once [close] started. */
     val isClosed: Boolean get() = closeStarted.get()
+
+    /** Server-side analysis of traces and heap dumps on this machine; performs no I/O itself. */
+    val analysis: Analysis get() = Analysis(this)
 
     /** True while the connection can still attach devices: neither closed nor [isInvalid]. */
     val isUsable: Boolean get() = !isClosed && !isInvalid

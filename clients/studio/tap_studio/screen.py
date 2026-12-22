@@ -71,14 +71,10 @@ class DeviceWorker:
             self._urgent += 1
             self._touched = self._touched or changes_screen
             self._calm.clear()
+
         def settled() -> None:
             if urgent:
-                self._urgent -= 1
-                if self._urgent == 0:
-                    self._calm.set()
-                    if self._touched:
-                        self._touched = False
-                        self._kick.set()
+                self._settle()
 
         try:
             future = asyncio.get_running_loop().run_in_executor(self._executor, function)
@@ -94,6 +90,23 @@ class DeviceWorker:
 
         future.add_done_callback(finished)
         return await asyncio.shield(future)
+
+    def _settle(self) -> None:
+        self._urgent -= 1
+        if self._urgent == 0:
+            self._calm.set()
+            if self._touched:
+                self._touched = False
+                self._kick.set()
+
+    def hold_frames(self) -> None:
+        """No frame is taken until ``release_frames``: a snapshot makes the app walk its views on its
+        main thread, which would count as the app's own work in a measurement."""
+        self._urgent += 1
+        self._calm.clear()
+
+    def release_frames(self) -> None:
+        self._settle()
 
     async def frames(self) -> AsyncIterator[studio.FramesResponse]:
         """The newest frame, then each new one; a reader that falls behind skips frames. Ends

@@ -161,6 +161,7 @@ def test_watch_log_is_the_only_log_call_the_watcher_makes(tmp_path):
                 "Watch",
                 "WatchVideo",
                 "WatchLog",
+                "WatchPerformance",
             }
             assert isinstance(daemon.activities[0], watch.Activity)
         finally:

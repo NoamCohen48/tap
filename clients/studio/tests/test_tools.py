@@ -112,7 +112,7 @@ async def test_app_queries_preserve_sdk_semantics_and_process_budget(attached, d
     monkeypatch.setattr(App, "process", process)
     monkeypatch.setattr(App, "is_running", lambda app: False)
     identity = await attached.query_app(pb.QueryAppRequest(package_name=PACKAGE, query=pb.APP_QUERY_PROCESS, timeout_ms=123), None)
-    assert json.loads(identity.json) == {"pid": 42, "start_token": "42"}
+    assert json.loads(identity.json) == {"pid": 42, "start_token": "42", "launch_timing": None}
     assert seen == [(PACKAGE, 0.123)]
     assert json.loads((await attached.query_app(pb.QueryAppRequest(package_name=PACKAGE, query=pb.APP_QUERY_RUNNING), None)).json) is False
     assert json.loads((await attached.query_app(pb.QueryAppRequest(package_name=PACKAGE, query=pb.APP_QUERY_PERMISSION, permission="android.permission.CAMERA"), None)).json) is True

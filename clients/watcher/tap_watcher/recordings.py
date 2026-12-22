@@ -31,8 +31,8 @@ except ImportError:  # Windows: no flock; the sweep goes by age instead.
     fcntl = None
 
 MAX_LIBRARY_BYTES = 2 * 1024 * 1024 * 1024
-_FILE = re.compile(r"video-[1-9][0-9]{0,3}\.mp4|steps\.json|log\.json")
-_ORDER = {"steps.json": 1, "log.json": 2}
+_FILE = re.compile(r"video-[1-9][0-9]{0,3}\.mp4|steps\.json|log\.json|performance\.json")
+_ORDER = {"steps.json": 1, "log.json": 2, "performance.json": 3}
 _DAY_MS = 24 * 60 * 60 * 1000
 # Without flock, a staging directory this old is abandoned: far beyond the longest recording.
 _STALE_STAGING_S = 24 * 60 * 60
@@ -157,8 +157,8 @@ class Library:
         return path
 
     def files(self, identifier: str) -> list[pathlib.Path]:
-        """The entry's downloadable files: its parts in order, then `steps.json` and
-        `log.json`."""
+        """The entry's downloadable files: its parts in order, then `steps.json`,
+        `log.json` and, when it has one, `performance.json`."""
         entry = self.path(identifier)
         found = [f for f in entry.iterdir() if f.is_file() and _FILE.fullmatch(f.name)]
         return sorted(

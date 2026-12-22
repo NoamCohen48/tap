@@ -11,6 +11,8 @@ import { RecordingKind, type ListRecordingsResponse, type Recording } from "./ge
 import * as Icon from "./icons";
 import { savedRows, tickLabel, ticks, type LogRow } from "./log";
 import { LogPanel } from "./LogPanel";
+import { savedPerformance, type PerfStore } from "./perf";
+import { LANE_PX, PerfLanes, TRACK_PX } from "./PerfLanes";
 import { Overview, useZoom, ZoomControls } from "./zoom";
 
 type Kind = "all" | "recordings" | "clips";
@@ -168,7 +170,7 @@ export function Library({ library, error, selected, onSelect, onChanged, notify 
           </p>
         )}
       </nav>
-      {recording ? <Viewer key={recording.id} recording={recording} onDelete={() => setConfirming([recording])} /> : (
+      {recording ? <Viewer key={recording.id} recording={recording} onDelete={() => setConfirming([recording])} notify={notify} /> : (
         <div className="viewer empty-viewer">
           <p>{recordings.length ? "Select a recording or clip to play it." : library ? "Saved recordings and clips play here." : ""}</p>
         </div>
@@ -236,7 +238,7 @@ type StepsJson = {
 };
 
 /** One saved entry: its parts played back to back on one timeline, and its actions beside it. */
-function Viewer({ recording, onDelete }: { recording: Recording; onDelete: () => void }) {
+function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelete: () => void; notify: Props["notify"] }) {
   const video = useRef<HTMLVideoElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const [loaded, setLoaded] = useState<{ parts: Part[]; steps: Step[] }>();
@@ -294,6 +296,22 @@ function Viewer({ recording, onDelete }: { recording: Recording; onDelete: () =>
       });
     return () => abort.abort();
   }, [base]);
+
+  // The samples of a performance capture that ran during it; most recordings have none.
+  const [perf, setPerf] = useState<PerfStore>();
+  const measured = recording.performanceSamples > 0;
+  useEffect(() => {
+    const abort = new AbortController();
+    setPerf(undefined);
+    if (!measured) return;
+    fetch(`${base}/performance.json`, { signal: abort.signal })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`performance.json: HTTP ${response.status}`))))
+      .then((json) => setPerf(savedPerformance(json)))
+      .catch((failure) => {
+        if (!abort.signal.aborted) notify(`Could not read the performance samples: ${errorText(failure)}`, true);
+      });
+    return () => abort.abort();
+  }, [base, measured, notify]);
 
   // The playhead moves every frame while playing (timeupdate alone is ~4 Hz).
   useEffect(() => {
@@ -429,6 +447,11 @@ function Viewer({ recording, onDelete }: { recording: Recording; onDelete: () =>
             log.json
           </a>
         )}
+        {measured && (
+          <a className="button" href={`${base}/performance.json`} download={`${recording.id}-performance.json`} title="The frame, memory and CPU samples a test's performance capture read during the video, as JSON">
+            performance.json
+          </a>
+        )}
         <button className="icon-button danger" aria-label={`Delete this ${kindName(recording).toLowerCase()}`} title="Delete" onClick={onDelete}>
           <Icon.Trash />
         </button>
@@ -470,6 +493,7 @@ function Viewer({ recording, onDelete }: { recording: Recording; onDelete: () =>
               steps={steps ?? []}
               current={current}
               log={notable}
+              perf={perf}
               onSeek={(seconds) => seek(seconds)}
               onStep={step}
               onLog={(row) => {
@@ -543,6 +567,7 @@ type TrackProps = {
   current: number;
   /** The log's markers, errors and gaps. */
   log: LogRow[];
+  perf?: PerfStore;
   onSeek: (seconds: number) => void;
   onStep: (index: number) => void;
   onLog: (row: LogRow) => void;
@@ -550,12 +575,13 @@ type TrackProps = {
 
 /** The recording (or the zoomed part of it): actions as markers, where the stream changed as
  * dashed ticks, and the log's markers, errors and gaps under the rail. */
-function RecordingTrack({ total, position, parts, steps, current, log, onSeek, onStep, onLog }: TrackProps) {
+function RecordingTrack({ total, position, parts, steps, current, log, perf, onSeek, onStep, onLog }: TrackProps) {
   const track = useRef<HTMLDivElement>(null);
   const zoom = useZoom(track, total, position, false);
   const fraction = (seconds: number) => (total > 0 ? zoom.fraction(seconds) : 0);
   const shown = (seconds: number) => fraction(seconds) >= 0 && fraction(seconds) <= 1;
   const at = (seconds: number) => Math.min(1, Math.max(0, fraction(seconds))) * 100;
+  const lanes = useMemo(() => perf?.lanes() ?? [], [perf]);
   const seekTo = (event: ReactPointerEvent) => {
     const box = track.current?.getBoundingClientRect();
     if (box) onSeek(zoom.at(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width))));
@@ -565,6 +591,7 @@ function RecordingTrack({ total, position, parts, steps, current, log, onSeek, o
     <div
       ref={track}
       className={`track${zoom.zoomed ? " zoomed" : ""}`}
+      style={lanes.length ? { height: TRACK_PX + lanes.length * LANE_PX } : undefined}
       role="slider"
       tabIndex={-1}
       aria-label="Position in the recording"
@@ -612,6 +639,9 @@ function RecordingTrack({ total, position, parts, steps, current, log, onSeek, o
       ))}
       {shown(position) && <div className="head" style={{ left: `${at(position)}%` }} />}
       <Overview zoom={zoom} />
+      {lanes.length > 0 && (
+        <PerfLanes lanes={lanes} fraction={(point) => fraction(point.offset!)} version={`${total}:${zoom.shown.start}:${zoom.shown.end}`} head={fraction(position)} track={track} />
+      )}
     </div>
     <ZoomControls zoom={zoom} />
     </>

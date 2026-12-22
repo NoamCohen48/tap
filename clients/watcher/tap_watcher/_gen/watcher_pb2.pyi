@@ -1,6 +1,7 @@
 # ruff: noqa
 from tap_e2e.proto import device_pb2 as _device_pb2
 from tap_e2e.proto import device_log_pb2 as _device_log_pb2
+from tap_e2e.proto import performance_pb2 as _performance_pb2
 from tap_e2e.proto import watch_pb2 as _watch_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
@@ -84,8 +85,46 @@ class LogRecord(_message.Message):
     entry: _device_log_pb2.LogEntry
     def __init__(self, seq: _Optional[int] = ..., clock_id: _Optional[str] = ..., entry: _Optional[_Union[_device_log_pb2.LogEntry, _Mapping]] = ...) -> None: ...
 
+class WatchPerformanceRequest(_message.Message):
+    __slots__ = ("serial", "after_seq")
+    SERIAL_FIELD_NUMBER: _ClassVar[int]
+    AFTER_SEQ_FIELD_NUMBER: _ClassVar[int]
+    serial: str
+    after_seq: int
+    def __init__(self, serial: _Optional[str] = ..., after_seq: _Optional[int] = ...) -> None: ...
+
+class WatchPerformanceResponse(_message.Message):
+    __slots__ = ("records", "dropped", "unavailable")
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_FIELD_NUMBER: _ClassVar[int]
+    UNAVAILABLE_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[PerformanceRecord]
+    dropped: int
+    unavailable: str
+    def __init__(self, records: _Optional[_Iterable[_Union[PerformanceRecord, _Mapping]]] = ..., dropped: _Optional[int] = ..., unavailable: _Optional[str] = ...) -> None: ...
+
+class PerformanceRecord(_message.Message):
+    __slots__ = ("seq", "clock_id", "package_name", "frame", "memory", "process", "event", "display_refresh")
+    SEQ_FIELD_NUMBER: _ClassVar[int]
+    CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    FRAME_FIELD_NUMBER: _ClassVar[int]
+    MEMORY_FIELD_NUMBER: _ClassVar[int]
+    PROCESS_FIELD_NUMBER: _ClassVar[int]
+    EVENT_FIELD_NUMBER: _ClassVar[int]
+    DISPLAY_REFRESH_FIELD_NUMBER: _ClassVar[int]
+    seq: int
+    clock_id: str
+    package_name: str
+    frame: _performance_pb2.FrameTiming
+    memory: _performance_pb2.MemorySample
+    process: _performance_pb2.ProcessSample
+    event: _performance_pb2.PerformanceEvent
+    display_refresh: _performance_pb2.DisplayRefresh
+    def __init__(self, seq: _Optional[int] = ..., clock_id: _Optional[str] = ..., package_name: _Optional[str] = ..., frame: _Optional[_Union[_performance_pb2.FrameTiming, _Mapping]] = ..., memory: _Optional[_Union[_performance_pb2.MemorySample, _Mapping]] = ..., process: _Optional[_Union[_performance_pb2.ProcessSample, _Mapping]] = ..., event: _Optional[_Union[_performance_pb2.PerformanceEvent, _Mapping]] = ..., display_refresh: _Optional[_Union[_performance_pb2.DisplayRefresh, _Mapping]] = ...) -> None: ...
+
 class Recording(_message.Message):
-    __slots__ = ("id", "kind", "serial", "created_epoch_ms", "duration_seconds", "bytes", "connection_names", "actions", "failures", "ended", "parts", "log_entries")
+    __slots__ = ("id", "kind", "serial", "created_epoch_ms", "duration_seconds", "bytes", "connection_names", "actions", "failures", "ended", "parts", "log_entries", "performance_samples")
     ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     SERIAL_FIELD_NUMBER: _ClassVar[int]
@@ -98,6 +137,7 @@ class Recording(_message.Message):
     ENDED_FIELD_NUMBER: _ClassVar[int]
     PARTS_FIELD_NUMBER: _ClassVar[int]
     LOG_ENTRIES_FIELD_NUMBER: _ClassVar[int]
+    PERFORMANCE_SAMPLES_FIELD_NUMBER: _ClassVar[int]
     id: str
     kind: RecordingKind
     serial: str
@@ -110,7 +150,8 @@ class Recording(_message.Message):
     ended: str
     parts: int
     log_entries: int
-    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[RecordingKind, str]] = ..., serial: _Optional[str] = ..., created_epoch_ms: _Optional[int] = ..., duration_seconds: _Optional[float] = ..., bytes: _Optional[int] = ..., connection_names: _Optional[_Iterable[str]] = ..., actions: _Optional[int] = ..., failures: _Optional[int] = ..., ended: _Optional[str] = ..., parts: _Optional[int] = ..., log_entries: _Optional[int] = ...) -> None: ...
+    performance_samples: int
+    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[RecordingKind, str]] = ..., serial: _Optional[str] = ..., created_epoch_ms: _Optional[int] = ..., duration_seconds: _Optional[float] = ..., bytes: _Optional[int] = ..., connection_names: _Optional[_Iterable[str]] = ..., actions: _Optional[int] = ..., failures: _Optional[int] = ..., ended: _Optional[str] = ..., parts: _Optional[int] = ..., log_entries: _Optional[int] = ..., performance_samples: _Optional[int] = ...) -> None: ...
 
 class StartRecordingRequest(_message.Message):
     __slots__ = ("serial",)

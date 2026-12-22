@@ -27,6 +27,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import java.io.File
+import io.github.noamcohen48.tap.host.AnalysisException
+import io.github.noamcohen48.tap.host.AnalysisInputException
+import io.github.noamcohen48.tap.host.AnalysisResultTooLargeException
+import io.github.noamcohen48.tap.host.AnalysisTimeoutException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -43,6 +47,10 @@ class FailureStatusTest {
             listOf(
                 UnknownClientConnectionException("c") to (Status.Code.NOT_FOUND to FailureReason.FAILURE_REASON_UNKNOWN_CLIENT_CONNECTION),
                 UnknownAttachedDeviceException("d") to (Status.Code.NOT_FOUND to FailureReason.FAILURE_REASON_UNKNOWN_ATTACHED_DEVICE),
+                AnalysisInputException("bad trace") to (Status.Code.INVALID_ARGUMENT to FailureReason.FAILURE_REASON_INVALID_ARGUMENT),
+                AnalysisException("no trace processor") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_DAEMON_PRECONDITION),
+                AnalysisTimeoutException("slow", 5) to (Status.Code.DEADLINE_EXCEEDED to FailureReason.FAILURE_REASON_HOST_WAIT_TIMEOUT),
+                AnalysisResultTooLargeException("big") to (Status.Code.RESOURCE_EXHAUSTED to FailureReason.FAILURE_REASON_DAEMON_PRECONDITION),
                 NotOwnerException("d", "c") to (Status.Code.PERMISSION_DENIED to FailureReason.FAILURE_REASON_NOT_OWNER),
                 InvalidArgumentException("x") to (Status.Code.INVALID_ARGUMENT to FailureReason.FAILURE_REASON_INVALID_ARGUMENT),
                 InvalidCommandException(ErrorCode.ERR_INVALID_SELECTOR, "EMPTY", "x") to

@@ -47,7 +47,10 @@ every finding and how it was fixed. As built:
   Library view (one or many) or, opt-in, after `--keep-days N`; leftover `.saving-*` / `.zip-*`
   from an interrupted save are swept at start. The back end also follows the device log of every
   attachment (`logs.py`, newest 50 000 entries per serial); the page shows it beside the actions
-  with click-to-seek, and each save adds `log.json` (`tap-watch-log/1`). The writer holds `flock` on its `.saving-*`
+  with click-to-seek, and each save adds `log.json` (`tap-watch-log/1`). It follows the performance
+  capture a test runs the same way (`performance.py`, `WatchPerformance`, newest 100 000 samples per
+  serial): lanes of frame time, memory and CPU under the scrubber, the selected action's numbers,
+  and `performance.json` (`tap-watch-performance/1`) in a save. It starts no capture. The writer holds `flock` on its `.saving-*`
   directory until commit, so the sweep never removes a save in progress (another watcher on
   the same library, or an hourly `--keep-days` sweep during a recording); without flock
   (Windows) it removes only staging untouched for a day. Recording limits: 30 min (wall time) / 1 GiB.

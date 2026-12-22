@@ -156,6 +156,22 @@ Missing:
 - Per-command JSONL events (v1 records runner lifecycle, device assignments and evidence only),
   cross-worker aggregation and automatic indexing of manually saved artifacts. JUnit XML is
   whatever the build tool writes; no HTML report or Flowdeck adapter.
+- App performance (`performance-capture.md`): tier 1 (gfxinfo frame timings, meminfo and `/proc`
+  samples, launch timing, on the server clock, nothing in the app), tier 2 (Perfetto system
+  traces streamed from the device, `Displayed` / `Fully drawn` launch reports, the display refresh
+  rate) and tier 3 (Java heap dumps of debuggable apps, native and Java heap profiles in a trace,
+  simpleperf CPU profiles and ART method traces) are implemented, with tap-agent `perf`, `trace`,
+  `profile`, `heap` and `app launch-times`. Covered by `PerformanceParsersTest`,
+  `PerformanceSamplerTest`, `SystemTraceTest`, `LaunchReportsTest`, `HeapDumpTest`, `AppProfileTest`, the SDK
+  fake-daemon tests and the tap-agent tests, and on emulator-5554 (API 34) and emulator-5556
+  (API 29 emulator, including `persist.traced.enable` off) by `PerformanceTest`,
+  `clients/python/tests/test_performance.py` and the tap-agent device tests (2026-12-19; app
+  profiles 2026-12-21). Tier 4, analysis in the server (`AnalysisService`: Trace Processor
+  startups, frames, heap classes and SQL; simpleperf reports; Shark leaks), is covered by
+  `TraceAnalyzerTest`, `CpuProfileAnalyzerTest`,
+  `HeapLeakFinderTest`, `AnalysisServiceTest`, the SDK and tap-agent tests, and on both emulators
+  by `AnalysisTest` and `test_performance.py` (2026-12-21). Not run on a physical device
+  (85e49002 not connected).
 - Optional rotating **automatic failure-capture** video. Opt-in `Device.startRecording` /
   `start_recording` now records bounded scrcpy MP4/MKV on demand, but does not rotate files,
   start with each test, or attach video to JUnit/pytest failure artifacts.

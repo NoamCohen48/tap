@@ -751,7 +751,7 @@ class OpenRecordingResponse(_message.Message):
     def __init__(self, session: _Optional[_Union[Session, _Mapping]] = ..., recording: _Optional[_Union[Recording, _Mapping]] = ..., missing_secrets: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ReplayRequest(_message.Message):
-    __slots__ = ("from_step_id", "only", "secret_values")
+    __slots__ = ("from_step_id", "only", "secret_values", "measure_package")
     class SecretValuesEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -762,10 +762,12 @@ class ReplayRequest(_message.Message):
     FROM_STEP_ID_FIELD_NUMBER: _ClassVar[int]
     ONLY_FIELD_NUMBER: _ClassVar[int]
     SECRET_VALUES_FIELD_NUMBER: _ClassVar[int]
+    MEASURE_PACKAGE_FIELD_NUMBER: _ClassVar[int]
     from_step_id: str
     only: bool
     secret_values: _containers.ScalarMap[str, str]
-    def __init__(self, from_step_id: _Optional[str] = ..., only: _Optional[bool] = ..., secret_values: _Optional[_Mapping[str, str]] = ...) -> None: ...
+    measure_package: str
+    def __init__(self, from_step_id: _Optional[str] = ..., only: _Optional[bool] = ..., secret_values: _Optional[_Mapping[str, str]] = ..., measure_package: _Optional[str] = ...) -> None: ...
 
 class ReplayResponse(_message.Message):
     __slots__ = ("step_id", "outcome", "message", "run_id")
@@ -814,7 +816,7 @@ class GetRunResponse(_message.Message):
     def __init__(self, run: _Optional[_Union[RunResult, _Mapping]] = ..., document: _Optional[str] = ...) -> None: ...
 
 class RunResult(_message.Message):
-    __slots__ = ("format", "id", "started_at", "finished_at", "status", "serial", "planned", "ran", "failed_step_id", "parameters", "steps", "truncated")
+    __slots__ = ("format", "id", "started_at", "finished_at", "status", "serial", "planned", "ran", "failed_step_id", "parameters", "steps", "truncated", "performance")
     class ParametersEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -834,6 +836,7 @@ class RunResult(_message.Message):
     PARAMETERS_FIELD_NUMBER: _ClassVar[int]
     STEPS_FIELD_NUMBER: _ClassVar[int]
     TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    PERFORMANCE_FIELD_NUMBER: _ClassVar[int]
     format: str
     id: str
     started_at: _timestamp_pb2.Timestamp
@@ -846,17 +849,44 @@ class RunResult(_message.Message):
     parameters: _containers.ScalarMap[str, str]
     steps: _containers.RepeatedCompositeFieldContainer[StepResult]
     truncated: bool
-    def __init__(self, format: _Optional[str] = ..., id: _Optional[str] = ..., started_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., finished_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., status: _Optional[_Union[RunStatus, str]] = ..., serial: _Optional[str] = ..., planned: _Optional[int] = ..., ran: _Optional[int] = ..., failed_step_id: _Optional[str] = ..., parameters: _Optional[_Mapping[str, str]] = ..., steps: _Optional[_Iterable[_Union[StepResult, _Mapping]]] = ..., truncated: _Optional[bool] = ...) -> None: ...
+    performance: RunPerformance
+    def __init__(self, format: _Optional[str] = ..., id: _Optional[str] = ..., started_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., finished_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., status: _Optional[_Union[RunStatus, str]] = ..., serial: _Optional[str] = ..., planned: _Optional[int] = ..., ran: _Optional[int] = ..., failed_step_id: _Optional[str] = ..., parameters: _Optional[_Mapping[str, str]] = ..., steps: _Optional[_Iterable[_Union[StepResult, _Mapping]]] = ..., truncated: _Optional[bool] = ..., performance: _Optional[_Union[RunPerformance, _Mapping]] = ...) -> None: ...
+
+class RunPerformance(_message.Message):
+    __slots__ = ("package_name", "total", "problem")
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_FIELD_NUMBER: _ClassVar[int]
+    PROBLEM_FIELD_NUMBER: _ClassVar[int]
+    package_name: str
+    total: PerformanceNumbers
+    problem: str
+    def __init__(self, package_name: _Optional[str] = ..., total: _Optional[_Union[PerformanceNumbers, _Mapping]] = ..., problem: _Optional[str] = ...) -> None: ...
+
+class PerformanceNumbers(_message.Message):
+    __slots__ = ("frames", "late_frames", "slowest_frame_ms", "max_cpu_percent", "max_rss_kb")
+    FRAMES_FIELD_NUMBER: _ClassVar[int]
+    LATE_FRAMES_FIELD_NUMBER: _ClassVar[int]
+    SLOWEST_FRAME_MS_FIELD_NUMBER: _ClassVar[int]
+    MAX_CPU_PERCENT_FIELD_NUMBER: _ClassVar[int]
+    MAX_RSS_KB_FIELD_NUMBER: _ClassVar[int]
+    frames: int
+    late_frames: int
+    slowest_frame_ms: float
+    max_cpu_percent: float
+    max_rss_kb: int
+    def __init__(self, frames: _Optional[int] = ..., late_frames: _Optional[int] = ..., slowest_frame_ms: _Optional[float] = ..., max_cpu_percent: _Optional[float] = ..., max_rss_kb: _Optional[int] = ...) -> None: ...
 
 class StepResult(_message.Message):
-    __slots__ = ("step_id", "outcome", "message")
+    __slots__ = ("step_id", "outcome", "message", "performance")
     STEP_ID_FIELD_NUMBER: _ClassVar[int]
     OUTCOME_FIELD_NUMBER: _ClassVar[int]
     MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    PERFORMANCE_FIELD_NUMBER: _ClassVar[int]
     step_id: str
     outcome: Outcome
     message: str
-    def __init__(self, step_id: _Optional[str] = ..., outcome: _Optional[_Union[Outcome, _Mapping]] = ..., message: _Optional[str] = ...) -> None: ...
+    performance: PerformanceNumbers
+    def __init__(self, step_id: _Optional[str] = ..., outcome: _Optional[_Union[Outcome, _Mapping]] = ..., message: _Optional[str] = ..., performance: _Optional[_Union[PerformanceNumbers, _Mapping]] = ...) -> None: ...
 
 class SetRecordingRequest(_message.Message):
     __slots__ = ("recording",)

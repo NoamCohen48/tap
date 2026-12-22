@@ -13,6 +13,8 @@ import type { ListDevicesRequestSchema, ListDevicesResponseSchema } from "./devi
 import { file_device } from "./device_pb";
 import type { LogEntry } from "./device_log_pb";
 import { file_device_log } from "./device_log_pb";
+import type { DisplayRefresh, FrameTiming, MemorySample, PerformanceEvent, ProcessSample } from "./performance_pb";
+import { file_performance } from "./performance_pb";
 import type { WatchHierarchyRequestSchema, WatchHierarchyResponseSchema, WatchRequestSchema, WatchResponseSchema, WatchVideoRequestSchema, WatchVideoResponseSchema } from "./watch_pb";
 import { file_watch } from "./watch_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -21,7 +23,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file watcher.proto.
  */
 export const file_watcher: GenFile = /*@__PURE__*/
-  fileDesc("Cg13YXRjaGVyLnByb3RvEg50YXAud2F0Y2hlci52MSIPCg1TdGF0dXNSZXF1ZXN0IqQBCg5TdGF0dXNSZXNwb25zZRIYChBkYWVtb25fY29ubmVjdGVkGAEgASgIEhQKDGRhZW1vbl9lcnJvchgCIAEoCRIzCgpyZWNvcmRpbmdzGAMgAygLMh8udGFwLndhdGNoZXIudjEuQWN0aXZlUmVjb3JkaW5nEi0KB2hpc3RvcnkYBCABKAsyHC50YXAud2F0Y2hlci52MS5WaWRlb0hpc3RvcnkiNgoMVmlkZW9IaXN0b3J5EhMKC21heF9zZWNvbmRzGAEgASgNEhEKCW1heF9ieXRlcxgCIAEoBCJbCg9BY3RpdmVSZWNvcmRpbmcSDgoGc2VyaWFsGAEgASgJEhgKEHN0YXJ0ZWRfZXBvY2hfbXMYAiABKAMSDQoFYnl0ZXMYAyABKAQSDwoHc2Vjb25kcxgEIAEoASI0Cg9XYXRjaExvZ1JlcXVlc3QSDgoGc2VyaWFsGAEgASgJEhEKCWFmdGVyX3NlcRgCIAEoAyJkChBXYXRjaExvZ1Jlc3BvbnNlEioKB3JlY29yZHMYASADKAsyGS50YXAud2F0Y2hlci52MS5Mb2dSZWNvcmQSDwoHZHJvcHBlZBgCIAEoAxITCgt1bmF2YWlsYWJsZRgDIAEoCSJLCglMb2dSZWNvcmQSCwoDc2VxGAEgASgDEhAKCGNsb2NrX2lkGAIgASgJEh8KBWVudHJ5GAMgASgLMhAudGFwLnYxLkxvZ0VudHJ5IocCCglSZWNvcmRpbmcSCgoCaWQYASABKAkSKwoEa2luZBgCIAEoDjIdLnRhcC53YXRjaGVyLnYxLlJlY29yZGluZ0tpbmQSDgoGc2VyaWFsGAMgASgJEhgKEGNyZWF0ZWRfZXBvY2hfbXMYBCABKAMSGAoQZHVyYXRpb25fc2Vjb25kcxgFIAEoARINCgVieXRlcxgGIAEoBBIYChBjb25uZWN0aW9uX25hbWVzGAcgAygJEg8KB2FjdGlvbnMYCCABKA0SEAoIZmFpbHVyZXMYCSABKA0SDQoFZW5kZWQYCiABKAkSDQoFcGFydHMYCyABKA0SEwoLbG9nX2VudHJpZXMYDCABKA0iJwoVU3RhcnRSZWNvcmRpbmdSZXF1ZXN0Eg4KBnNlcmlhbBgBIAEoCSJMChZTdGFydFJlY29yZGluZ1Jlc3BvbnNlEjIKCXJlY29yZGluZxgBIAEoCzIfLnRhcC53YXRjaGVyLnYxLkFjdGl2ZVJlY29yZGluZyImChRTdG9wUmVjb3JkaW5nUmVxdWVzdBIOCgZzZXJpYWwYASABKAkiRQoVU3RvcFJlY29yZGluZ1Jlc3BvbnNlEiwKCXJlY29yZGluZxgBIAEoCzIZLnRhcC53YXRjaGVyLnYxLlJlY29yZGluZyJxCg9TYXZlQ2xpcFJlcXVlc3QSDgoGc2VyaWFsGAEgASgJEhYKDmZyb21fc3RyZWFtX2lkGAIgASgJEhAKCGZyb21fc2VxGAMgASgEEhQKDHRvX3N0cmVhbV9pZBgEIAEoCRIOCgZ0b19zZXEYBSABKAQiQAoQU2F2ZUNsaXBSZXNwb25zZRIsCglyZWNvcmRpbmcYASABKAsyGS50YXAud2F0Y2hlci52MS5SZWNvcmRpbmciFwoVTGlzdFJlY29yZGluZ3NSZXF1ZXN0IpQBChZMaXN0UmVjb3JkaW5nc1Jlc3BvbnNlEi0KCnJlY29yZGluZ3MYASADKAsyGS50YXAud2F0Y2hlci52MS5SZWNvcmRpbmcSEQoJZGlyZWN0b3J5GAIgASgJEhIKCnVzZWRfYnl0ZXMYAyABKAQSEQoJbWF4X2J5dGVzGAQgASgEEhEKCWtlZXBfZGF5cxgFIAEoDSImChdEZWxldGVSZWNvcmRpbmdzUmVxdWVzdBILCgNpZHMYASADKAkiGgoYRGVsZXRlUmVjb3JkaW5nc1Jlc3BvbnNlKmYKDVJlY29yZGluZ0tpbmQSHgoaUkVDT1JESU5HX0tJTkRfVU5TUEVDSUZJRUQQABIcChhSRUNPUkRJTkdfS0lORF9SRUNPUkRJTkcQARIXChNSRUNPUkRJTkdfS0lORF9DTElQEAIymgcKDldhdGNoZXJTZXJ2aWNlEkcKBlN0YXR1cxIdLnRhcC53YXRjaGVyLnYxLlN0YXR1c1JlcXVlc3QaHi50YXAud2F0Y2hlci52MS5TdGF0dXNSZXNwb25zZRJGCgtMaXN0RGV2aWNlcxIaLnRhcC52MS5MaXN0RGV2aWNlc1JlcXVlc3QaGy50YXAudjEuTGlzdERldmljZXNSZXNwb25zZRI2CgVXYXRjaBIULnRhcC52MS5XYXRjaFJlcXVlc3QaFS50YXAudjEuV2F0Y2hSZXNwb25zZTABEkUKCldhdGNoVmlkZW8SGS50YXAudjEuV2F0Y2hWaWRlb1JlcXVlc3QaGi50YXAudjEuV2F0Y2hWaWRlb1Jlc3BvbnNlMAESUQoOV2F0Y2hIaWVyYXJjaHkSHS50YXAudjEuV2F0Y2hIaWVyYXJjaHlSZXF1ZXN0Gh4udGFwLnYxLldhdGNoSGllcmFyY2h5UmVzcG9uc2UwARJPCghXYXRjaExvZxIfLnRhcC53YXRjaGVyLnYxLldhdGNoTG9nUmVxdWVzdBogLnRhcC53YXRjaGVyLnYxLldhdGNoTG9nUmVzcG9uc2UwARJfCg5TdGFydFJlY29yZGluZxIlLnRhcC53YXRjaGVyLnYxLlN0YXJ0UmVjb3JkaW5nUmVxdWVzdBomLnRhcC53YXRjaGVyLnYxLlN0YXJ0UmVjb3JkaW5nUmVzcG9uc2USXAoNU3RvcFJlY29yZGluZxIkLnRhcC53YXRjaGVyLnYxLlN0b3BSZWNvcmRpbmdSZXF1ZXN0GiUudGFwLndhdGNoZXIudjEuU3RvcFJlY29yZGluZ1Jlc3BvbnNlEk0KCFNhdmVDbGlwEh8udGFwLndhdGNoZXIudjEuU2F2ZUNsaXBSZXF1ZXN0GiAudGFwLndhdGNoZXIudjEuU2F2ZUNsaXBSZXNwb25zZRJfCg5MaXN0UmVjb3JkaW5ncxIlLnRhcC53YXRjaGVyLnYxLkxpc3RSZWNvcmRpbmdzUmVxdWVzdBomLnRhcC53YXRjaGVyLnYxLkxpc3RSZWNvcmRpbmdzUmVzcG9uc2USZQoQRGVsZXRlUmVjb3JkaW5ncxInLnRhcC53YXRjaGVyLnYxLkRlbGV0ZVJlY29yZGluZ3NSZXF1ZXN0GigudGFwLndhdGNoZXIudjEuRGVsZXRlUmVjb3JkaW5nc1Jlc3BvbnNlYgZwcm90bzM", [file_device, file_device_log, file_watch]);
+  fileDesc("Cg13YXRjaGVyLnByb3RvEg50YXAud2F0Y2hlci52MSIPCg1TdGF0dXNSZXF1ZXN0IqQBCg5TdGF0dXNSZXNwb25zZRIYChBkYWVtb25fY29ubmVjdGVkGAEgASgIEhQKDGRhZW1vbl9lcnJvchgCIAEoCRIzCgpyZWNvcmRpbmdzGAMgAygLMh8udGFwLndhdGNoZXIudjEuQWN0aXZlUmVjb3JkaW5nEi0KB2hpc3RvcnkYBCABKAsyHC50YXAud2F0Y2hlci52MS5WaWRlb0hpc3RvcnkiNgoMVmlkZW9IaXN0b3J5EhMKC21heF9zZWNvbmRzGAEgASgNEhEKCW1heF9ieXRlcxgCIAEoBCJbCg9BY3RpdmVSZWNvcmRpbmcSDgoGc2VyaWFsGAEgASgJEhgKEHN0YXJ0ZWRfZXBvY2hfbXMYAiABKAMSDQoFYnl0ZXMYAyABKAQSDwoHc2Vjb25kcxgEIAEoASI0Cg9XYXRjaExvZ1JlcXVlc3QSDgoGc2VyaWFsGAEgASgJEhEKCWFmdGVyX3NlcRgCIAEoAyJkChBXYXRjaExvZ1Jlc3BvbnNlEioKB3JlY29yZHMYASADKAsyGS50YXAud2F0Y2hlci52MS5Mb2dSZWNvcmQSDwoHZHJvcHBlZBgCIAEoAxITCgt1bmF2YWlsYWJsZRgDIAEoCSJLCglMb2dSZWNvcmQSCwoDc2VxGAEgASgDEhAKCGNsb2NrX2lkGAIgASgJEh8KBWVudHJ5GAMgASgLMhAudGFwLnYxLkxvZ0VudHJ5IjwKF1dhdGNoUGVyZm9ybWFuY2VSZXF1ZXN0Eg4KBnNlcmlhbBgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAMidAoYV2F0Y2hQZXJmb3JtYW5jZVJlc3BvbnNlEjIKB3JlY29yZHMYASADKAsyIS50YXAud2F0Y2hlci52MS5QZXJmb3JtYW5jZVJlY29yZBIPCgdkcm9wcGVkGAIgASgDEhMKC3VuYXZhaWxhYmxlGAMgASgJIqgCChFQZXJmb3JtYW5jZVJlY29yZBILCgNzZXEYASABKAMSEAoIY2xvY2tfaWQYAiABKAkSFAoMcGFja2FnZV9uYW1lGAMgASgJEiQKBWZyYW1lGAQgASgLMhMudGFwLnYxLkZyYW1lVGltaW5nSAASJgoGbWVtb3J5GAUgASgLMhQudGFwLnYxLk1lbW9yeVNhbXBsZUgAEigKB3Byb2Nlc3MYBiABKAsyFS50YXAudjEuUHJvY2Vzc1NhbXBsZUgAEikKBWV2ZW50GAcgASgLMhgudGFwLnYxLlBlcmZvcm1hbmNlRXZlbnRIABIxCg9kaXNwbGF5X3JlZnJlc2gYCCABKAsyFi50YXAudjEuRGlzcGxheVJlZnJlc2hIAEIICgZzYW1wbGUipAIKCVJlY29yZGluZxIKCgJpZBgBIAEoCRIrCgRraW5kGAIgASgOMh0udGFwLndhdGNoZXIudjEuUmVjb3JkaW5nS2luZBIOCgZzZXJpYWwYAyABKAkSGAoQY3JlYXRlZF9lcG9jaF9tcxgEIAEoAxIYChBkdXJhdGlvbl9zZWNvbmRzGAUgASgBEg0KBWJ5dGVzGAYgASgEEhgKEGNvbm5lY3Rpb25fbmFtZXMYByADKAkSDwoHYWN0aW9ucxgIIAEoDRIQCghmYWlsdXJlcxgJIAEoDRINCgVlbmRlZBgKIAEoCRINCgVwYXJ0cxgLIAEoDRITCgtsb2dfZW50cmllcxgMIAEoDRIbChNwZXJmb3JtYW5jZV9zYW1wbGVzGA0gASgNIicKFVN0YXJ0UmVjb3JkaW5nUmVxdWVzdBIOCgZzZXJpYWwYASABKAkiTAoWU3RhcnRSZWNvcmRpbmdSZXNwb25zZRIyCglyZWNvcmRpbmcYASABKAsyHy50YXAud2F0Y2hlci52MS5BY3RpdmVSZWNvcmRpbmciJgoUU3RvcFJlY29yZGluZ1JlcXVlc3QSDgoGc2VyaWFsGAEgASgJIkUKFVN0b3BSZWNvcmRpbmdSZXNwb25zZRIsCglyZWNvcmRpbmcYASABKAsyGS50YXAud2F0Y2hlci52MS5SZWNvcmRpbmcicQoPU2F2ZUNsaXBSZXF1ZXN0Eg4KBnNlcmlhbBgBIAEoCRIWCg5mcm9tX3N0cmVhbV9pZBgCIAEoCRIQCghmcm9tX3NlcRgDIAEoBBIUCgx0b19zdHJlYW1faWQYBCABKAkSDgoGdG9fc2VxGAUgASgEIkAKEFNhdmVDbGlwUmVzcG9uc2USLAoJcmVjb3JkaW5nGAEgASgLMhkudGFwLndhdGNoZXIudjEuUmVjb3JkaW5nIhcKFUxpc3RSZWNvcmRpbmdzUmVxdWVzdCKUAQoWTGlzdFJlY29yZGluZ3NSZXNwb25zZRItCgpyZWNvcmRpbmdzGAEgAygLMhkudGFwLndhdGNoZXIudjEuUmVjb3JkaW5nEhEKCWRpcmVjdG9yeRgCIAEoCRISCgp1c2VkX2J5dGVzGAMgASgEEhEKCW1heF9ieXRlcxgEIAEoBBIRCglrZWVwX2RheXMYBSABKA0iJgoXRGVsZXRlUmVjb3JkaW5nc1JlcXVlc3QSCwoDaWRzGAEgAygJIhoKGERlbGV0ZVJlY29yZGluZ3NSZXNwb25zZSpmCg1SZWNvcmRpbmdLaW5kEh4KGlJFQ09SRElOR19LSU5EX1VOU1BFQ0lGSUVEEAASHAoYUkVDT1JESU5HX0tJTkRfUkVDT1JESU5HEAESFwoTUkVDT1JESU5HX0tJTkRfQ0xJUBACMoMICg5XYXRjaGVyU2VydmljZRJHCgZTdGF0dXMSHS50YXAud2F0Y2hlci52MS5TdGF0dXNSZXF1ZXN0Gh4udGFwLndhdGNoZXIudjEuU3RhdHVzUmVzcG9uc2USRgoLTGlzdERldmljZXMSGi50YXAudjEuTGlzdERldmljZXNSZXF1ZXN0GhsudGFwLnYxLkxpc3REZXZpY2VzUmVzcG9uc2USNgoFV2F0Y2gSFC50YXAudjEuV2F0Y2hSZXF1ZXN0GhUudGFwLnYxLldhdGNoUmVzcG9uc2UwARJFCgpXYXRjaFZpZGVvEhkudGFwLnYxLldhdGNoVmlkZW9SZXF1ZXN0GhoudGFwLnYxLldhdGNoVmlkZW9SZXNwb25zZTABElEKDldhdGNoSGllcmFyY2h5Eh0udGFwLnYxLldhdGNoSGllcmFyY2h5UmVxdWVzdBoeLnRhcC52MS5XYXRjaEhpZXJhcmNoeVJlc3BvbnNlMAESTwoIV2F0Y2hMb2cSHy50YXAud2F0Y2hlci52MS5XYXRjaExvZ1JlcXVlc3QaIC50YXAud2F0Y2hlci52MS5XYXRjaExvZ1Jlc3BvbnNlMAESZwoQV2F0Y2hQZXJmb3JtYW5jZRInLnRhcC53YXRjaGVyLnYxLldhdGNoUGVyZm9ybWFuY2VSZXF1ZXN0GigudGFwLndhdGNoZXIudjEuV2F0Y2hQZXJmb3JtYW5jZVJlc3BvbnNlMAESXwoOU3RhcnRSZWNvcmRpbmcSJS50YXAud2F0Y2hlci52MS5TdGFydFJlY29yZGluZ1JlcXVlc3QaJi50YXAud2F0Y2hlci52MS5TdGFydFJlY29yZGluZ1Jlc3BvbnNlElwKDVN0b3BSZWNvcmRpbmcSJC50YXAud2F0Y2hlci52MS5TdG9wUmVjb3JkaW5nUmVxdWVzdBolLnRhcC53YXRjaGVyLnYxLlN0b3BSZWNvcmRpbmdSZXNwb25zZRJNCghTYXZlQ2xpcBIfLnRhcC53YXRjaGVyLnYxLlNhdmVDbGlwUmVxdWVzdBogLnRhcC53YXRjaGVyLnYxLlNhdmVDbGlwUmVzcG9uc2USXwoOTGlzdFJlY29yZGluZ3MSJS50YXAud2F0Y2hlci52MS5MaXN0UmVjb3JkaW5nc1JlcXVlc3QaJi50YXAud2F0Y2hlci52MS5MaXN0UmVjb3JkaW5nc1Jlc3BvbnNlEmUKEERlbGV0ZVJlY29yZGluZ3MSJy50YXAud2F0Y2hlci52MS5EZWxldGVSZWNvcmRpbmdzUmVxdWVzdBooLnRhcC53YXRjaGVyLnYxLkRlbGV0ZVJlY29yZGluZ3NSZXNwb25zZWIGcHJvdG8z", [file_device, file_device_log, file_performance, file_watch]);
 
 /**
  * @generated from message tap.watcher.v1.StatusRequest
@@ -221,8 +223,139 @@ export const LogRecordSchema: GenMessage<LogRecord> = /*@__PURE__*/
   messageDesc(file_watcher, 6);
 
 /**
- * A saved library entry: `video-1.mp4` … `video-<parts>.mp4`, `steps.json` and `log.json` under
- * `/recordings/<id>/`, and `/recordings/<id>.zip` with all of them.
+ * @generated from message tap.watcher.v1.WatchPerformanceRequest
+ */
+export type WatchPerformanceRequest = Message<"tap.watcher.v1.WatchPerformanceRequest"> & {
+  /**
+   * @generated from field: string serial = 1;
+   */
+  serial: string;
+
+  /**
+   * Only samples with a larger `PerformanceRecord.seq`; 0 for everything retained. Must be >= 0.
+   *
+   * @generated from field: int64 after_seq = 2;
+   */
+  afterSeq: bigint;
+};
+
+/**
+ * Describes the message tap.watcher.v1.WatchPerformanceRequest.
+ * Use `create(WatchPerformanceRequestSchema)` to create a new message.
+ */
+export const WatchPerformanceRequestSchema: GenMessage<WatchPerformanceRequest> = /*@__PURE__*/
+  messageDesc(file_watcher, 7);
+
+/**
+ * @generated from message tap.watcher.v1.WatchPerformanceResponse
+ */
+export type WatchPerformanceResponse = Message<"tap.watcher.v1.WatchPerformanceResponse"> & {
+  /**
+   * In seq order.
+   *
+   * @generated from field: repeated tap.watcher.v1.PerformanceRecord records = 1;
+   */
+  records: PerformanceRecord[];
+
+  /**
+   * First response only: samples after `after_seq` the back end no longer has.
+   *
+   * @generated from field: int64 dropped = 2;
+   */
+  dropped: bigint;
+
+  /**
+   * First response only: set when the daemon is too old to serve them.
+   *
+   * @generated from field: string unavailable = 3;
+   */
+  unavailable: string;
+};
+
+/**
+ * Describes the message tap.watcher.v1.WatchPerformanceResponse.
+ * Use `create(WatchPerformanceResponseSchema)` to create a new message.
+ */
+export const WatchPerformanceResponseSchema: GenMessage<WatchPerformanceResponse> = /*@__PURE__*/
+  messageDesc(file_watcher, 8);
+
+/**
+ * One sample of a capture on a serial. Frames arrive up to about a second after they were drawn,
+ * so records are in the order they were read, not in time order across kinds.
+ *
+ * @generated from message tap.watcher.v1.PerformanceRecord
+ */
+export type PerformanceRecord = Message<"tap.watcher.v1.PerformanceRecord"> & {
+  /**
+   * 1, 2, 3, … per serial for the back end's lifetime.
+   *
+   * @generated from field: int64 seq = 1;
+   */
+  seq: bigint;
+
+  /**
+   * The clock of the sample's `host_monotonic_ns`: that of the video frames and actions the
+   * same daemon produced. Every sample has the time (a frame the daemon could not map onto its
+   * clock is left out).
+   *
+   * @generated from field: string clock_id = 2;
+   */
+  clockId: string;
+
+  /**
+   * The app the capture samples.
+   *
+   * @generated from field: string package_name = 3;
+   */
+  packageName: string;
+
+  /**
+   * @generated from oneof tap.watcher.v1.PerformanceRecord.sample
+   */
+  sample: {
+    /**
+     * @generated from field: tap.v1.FrameTiming frame = 4;
+     */
+    value: FrameTiming;
+    case: "frame";
+  } | {
+    /**
+     * @generated from field: tap.v1.MemorySample memory = 5;
+     */
+    value: MemorySample;
+    case: "memory";
+  } | {
+    /**
+     * @generated from field: tap.v1.ProcessSample process = 6;
+     */
+    value: ProcessSample;
+    case: "process";
+  } | {
+    /**
+     * @generated from field: tap.v1.PerformanceEvent event = 7;
+     */
+    value: PerformanceEvent;
+    case: "event";
+  } | {
+    /**
+     * @generated from field: tap.v1.DisplayRefresh display_refresh = 8;
+     */
+    value: DisplayRefresh;
+    case: "displayRefresh";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message tap.watcher.v1.PerformanceRecord.
+ * Use `create(PerformanceRecordSchema)` to create a new message.
+ */
+export const PerformanceRecordSchema: GenMessage<PerformanceRecord> = /*@__PURE__*/
+  messageDesc(file_watcher, 9);
+
+/**
+ * A saved library entry: `video-1.mp4` … `video-<parts>.mp4`, `steps.json`, `log.json` and, when
+ * a performance capture ran during it, `performance.json` under `/recordings/<id>/`, and
+ * `/recordings/<id>.zip` with all of them.
  *
  * @generated from message tap.watcher.v1.Recording
  */
@@ -294,6 +427,13 @@ export type Recording = Message<"tap.watcher.v1.Recording"> & {
    * @generated from field: uint32 log_entries = 12;
    */
   logEntries: number;
+
+  /**
+   * The performance samples saved with it (`performance.json`); 0: no such file.
+   *
+   * @generated from field: uint32 performance_samples = 13;
+   */
+  performanceSamples: number;
 };
 
 /**
@@ -301,7 +441,7 @@ export type Recording = Message<"tap.watcher.v1.Recording"> & {
  * Use `create(RecordingSchema)` to create a new message.
  */
 export const RecordingSchema: GenMessage<Recording> = /*@__PURE__*/
-  messageDesc(file_watcher, 7);
+  messageDesc(file_watcher, 10);
 
 /**
  * @generated from message tap.watcher.v1.StartRecordingRequest
@@ -318,7 +458,7 @@ export type StartRecordingRequest = Message<"tap.watcher.v1.StartRecordingReques
  * Use `create(StartRecordingRequestSchema)` to create a new message.
  */
 export const StartRecordingRequestSchema: GenMessage<StartRecordingRequest> = /*@__PURE__*/
-  messageDesc(file_watcher, 8);
+  messageDesc(file_watcher, 11);
 
 /**
  * @generated from message tap.watcher.v1.StartRecordingResponse
@@ -335,7 +475,7 @@ export type StartRecordingResponse = Message<"tap.watcher.v1.StartRecordingRespo
  * Use `create(StartRecordingResponseSchema)` to create a new message.
  */
 export const StartRecordingResponseSchema: GenMessage<StartRecordingResponse> = /*@__PURE__*/
-  messageDesc(file_watcher, 9);
+  messageDesc(file_watcher, 12);
 
 /**
  * @generated from message tap.watcher.v1.StopRecordingRequest
@@ -352,7 +492,7 @@ export type StopRecordingRequest = Message<"tap.watcher.v1.StopRecordingRequest"
  * Use `create(StopRecordingRequestSchema)` to create a new message.
  */
 export const StopRecordingRequestSchema: GenMessage<StopRecordingRequest> = /*@__PURE__*/
-  messageDesc(file_watcher, 10);
+  messageDesc(file_watcher, 13);
 
 /**
  * @generated from message tap.watcher.v1.StopRecordingResponse
@@ -369,7 +509,7 @@ export type StopRecordingResponse = Message<"tap.watcher.v1.StopRecordingRespons
  * Use `create(StopRecordingResponseSchema)` to create a new message.
  */
 export const StopRecordingResponseSchema: GenMessage<StopRecordingResponse> = /*@__PURE__*/
-  messageDesc(file_watcher, 11);
+  messageDesc(file_watcher, 14);
 
 /**
  * @generated from message tap.watcher.v1.SaveClipRequest
@@ -406,7 +546,7 @@ export type SaveClipRequest = Message<"tap.watcher.v1.SaveClipRequest"> & {
  * Use `create(SaveClipRequestSchema)` to create a new message.
  */
 export const SaveClipRequestSchema: GenMessage<SaveClipRequest> = /*@__PURE__*/
-  messageDesc(file_watcher, 12);
+  messageDesc(file_watcher, 15);
 
 /**
  * @generated from message tap.watcher.v1.SaveClipResponse
@@ -423,7 +563,7 @@ export type SaveClipResponse = Message<"tap.watcher.v1.SaveClipResponse"> & {
  * Use `create(SaveClipResponseSchema)` to create a new message.
  */
 export const SaveClipResponseSchema: GenMessage<SaveClipResponse> = /*@__PURE__*/
-  messageDesc(file_watcher, 13);
+  messageDesc(file_watcher, 16);
 
 /**
  * @generated from message tap.watcher.v1.ListRecordingsRequest
@@ -436,7 +576,7 @@ export type ListRecordingsRequest = Message<"tap.watcher.v1.ListRecordingsReques
  * Use `create(ListRecordingsRequestSchema)` to create a new message.
  */
 export const ListRecordingsRequestSchema: GenMessage<ListRecordingsRequest> = /*@__PURE__*/
-  messageDesc(file_watcher, 14);
+  messageDesc(file_watcher, 17);
 
 /**
  * @generated from message tap.watcher.v1.ListRecordingsResponse
@@ -482,7 +622,7 @@ export type ListRecordingsResponse = Message<"tap.watcher.v1.ListRecordingsRespo
  * Use `create(ListRecordingsResponseSchema)` to create a new message.
  */
 export const ListRecordingsResponseSchema: GenMessage<ListRecordingsResponse> = /*@__PURE__*/
-  messageDesc(file_watcher, 15);
+  messageDesc(file_watcher, 18);
 
 /**
  * @generated from message tap.watcher.v1.DeleteRecordingsRequest
@@ -499,7 +639,7 @@ export type DeleteRecordingsRequest = Message<"tap.watcher.v1.DeleteRecordingsRe
  * Use `create(DeleteRecordingsRequestSchema)` to create a new message.
  */
 export const DeleteRecordingsRequestSchema: GenMessage<DeleteRecordingsRequest> = /*@__PURE__*/
-  messageDesc(file_watcher, 16);
+  messageDesc(file_watcher, 19);
 
 /**
  * @generated from message tap.watcher.v1.DeleteRecordingsResponse
@@ -512,7 +652,7 @@ export type DeleteRecordingsResponse = Message<"tap.watcher.v1.DeleteRecordingsR
  * Use `create(DeleteRecordingsResponseSchema)` to create a new message.
  */
 export const DeleteRecordingsResponseSchema: GenMessage<DeleteRecordingsResponse> = /*@__PURE__*/
-  messageDesc(file_watcher, 17);
+  messageDesc(file_watcher, 20);
 
 /**
  * @generated from enum tap.watcher.v1.RecordingKind
@@ -611,6 +751,19 @@ export const WatcherService: GenService<{
     methodKind: "server_streaming";
     input: typeof WatchLogRequestSchema;
     output: typeof WatchLogResponseSchema;
+  },
+  /**
+   * The samples of the performance captures tests run on a device
+   * (`tap.v1.WatchService.WatchPerformance`, for every attachment of the serial): the back end's
+   * retained ones after `after_seq`, then live ones. The watcher starts no capture itself. The
+   * newest 100000 samples per serial are kept, also after the device is detached.
+   *
+   * @generated from rpc tap.watcher.v1.WatcherService.WatchPerformance
+   */
+  watchPerformance: {
+    methodKind: "server_streaming";
+    input: typeof WatchPerformanceRequestSchema;
+    output: typeof WatchPerformanceResponseSchema;
   },
   /**
    * Records `serial` from its latest key frame until StopRecording or a limit. One per serial.

@@ -6,11 +6,11 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useRef, useState } from "react";
 import type { StudioClient } from "./api";
 import { errorMessage } from "./frames";
-import { RunStatus, type Outcome, type RunResult } from "./gen/studio_pb";
+import { RunStatus, type Outcome, type PerformanceNumbers, type RunResult } from "./gen/studio_pb";
 
 export type StepState = "run" | "ok" | "fail";
 
-export type ReplayRequest = { fromStepId?: string; only?: boolean; secretValues?: Record<string, string> };
+export type ReplayRequest = { fromStepId?: string; only?: boolean; secretValues?: Record<string, string>; measurePackage?: string };
 
 /** How a replay ended. A failed step is named by id: the page numbers it when it shows it, since
  *  steps can be inserted while the replay runs (a prepended cold launch). */
@@ -22,6 +22,26 @@ export type ReplaySummary = {
   stoppedAfter?: number;
 };
 
+/** What a measured replay's capture says of the app, in all and per step id. */
+export type Measured = { packageName: string; total?: PerformanceNumbers; problem: string; steps: Record<string, PerformanceNumbers> };
+
+function measuredIn(run: RunResult): Measured | null {
+  if (!run.performance) return null;
+  const { packageName, total, problem } = run.performance;
+  const steps: Measured["steps"] = {};
+  for (const step of run.steps) if (step.performance) steps[step.stepId] = step.performance;
+  return { packageName, total, problem, steps };
+}
+
+export function describeNumbers(numbers: PerformanceNumbers): string {
+  const parts = [`${numbers.frames} frame${numbers.frames === 1 ? "" : "s"}`];
+  if (numbers.frames > 0) parts.push(`${numbers.lateFrames} late`);
+  if (numbers.slowestFrameMs !== undefined) parts.push(`slowest ${Math.round(numbers.slowestFrameMs)} ms`);
+  if (numbers.maxCpuPercent !== undefined) parts.push(`CPU up to ${Math.round(numbers.maxCpuPercent)}%`);
+  if (numbers.maxRssKb !== undefined) parts.push(`memory up to ${Math.round(Number(numbers.maxRssKb) / 1024)} MB`);
+  return parts.join(" · ");
+}
+
 export const passed = (outcome: Outcome | undefined) => !!outcome && !outcome.error && !outcome.failure && !outcome.mismatch;
 
 export function useReplay(client: StudioClient, onOutcome: (stepId: string, outcome: Outcome) => void) {
@@ -29,6 +49,7 @@ export function useReplay(client: StudioClient, onOutcome: (stepId: string, outc
   const [stopping, setStopping] = useState(false);
   const [states, setStates] = useState<Record<string, StepState>>({});
   const [summary, setSummary] = useState<ReplaySummary | null>(null);
+  const [measured, setMeasured] = useState<Measured | null>(null);
   const abort = useRef<AbortController | null>(null);
 
   const start = useCallback(
@@ -40,17 +61,20 @@ export function useReplay(client: StudioClient, onOutcome: (stepId: string, outc
       setStopping(false);
       setStates({});
       setSummary(null);
+      setMeasured(null);
       const startedAt = Date.now();
       // Steps run just before the stream (a prepended cold launch) count in the summary.
       let ran = alreadyRan;
       let last: string | null = null;
+      let runId = "";
       let failure: { stepId: string; message: string } | null = null;
       try {
         const stream = client.replay(
-          { fromStepId: request.fromStepId ?? "", only: request.only ?? false, secretValues: request.secretValues ?? {} },
+          { fromStepId: request.fromStepId ?? "", only: request.only ?? false, secretValues: request.secretValues ?? {}, measurePackage: request.measurePackage ?? "" },
           { signal: controller.signal },
         );
         for await (const event of stream) {
+          runId = event.runId;
           if (!event.outcome) {
             last = event.stepId;
             setStates((s) => ({ ...s, [event.stepId]: "run" }));
@@ -66,6 +90,13 @@ export function useReplay(client: StudioClient, onOutcome: (stepId: string, outc
           setSummary({ tone: "fail", text: failure.message, failedStepId: failure.stepId });
         } else {
           setSummary({ tone: "ok", text: ran === 1 ? "The step passed." : `All ${ran} steps passed.` });
+        }
+        const packageName = request.measurePackage;
+        if (packageName && runId) {
+          await client.getRun({ id: runId }).then(
+            ({ run }) => run && setMeasured(measuredIn(run)),
+            (e: unknown) => setMeasured({ packageName, problem: `the numbers could not be read: ${errorMessage(e)}`, steps: {} }),
+          );
         }
       } catch (e) {
         if (e instanceof ConnectError && e.code === Code.Canceled) {
@@ -95,6 +126,7 @@ export function useReplay(client: StudioClient, onOutcome: (stepId: string, outc
 
   /** The summary of a stopped replay, from the run the server kept for it. */
   const settle = useCallback((run: RunResult, why: string) => {
+    setMeasured(measuredIn(run));
     const plural = run.ran === 1 ? "step" : "steps";
     if (run.status === RunStatus.FAILED) {
       setSummary({ tone: "fail", text: why, failedStepId: run.failedStepId });
@@ -105,5 +137,9 @@ export function useReplay(client: StudioClient, onOutcome: (stepId: string, outc
     }
   }, []);
 
-  return { running, stopping, states, summary, start, stop, settle, clearSummary: () => setSummary(null) };
+  const clearSummary = () => {
+    setSummary(null);
+    setMeasured(null);
+  };
+  return { running, stopping, states, summary, measured, start, stop, settle, clearSummary };
 }

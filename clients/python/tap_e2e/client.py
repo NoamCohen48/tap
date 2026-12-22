@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     # typing.Self is 3.11+; the annotation is never evaluated at runtime (PEP 563).
     from typing_extensions import Self
 
+    from .analysis import Analysis
     from .device import Device, Timeouts
     from .history import History
 
@@ -625,6 +626,13 @@ class TapConnection:
         with contextlib.suppress(Exception):
             self.close()
         raise failure
+
+    @property
+    def analysis(self) -> Analysis:
+        """Server-side analysis of system traces, method traces and heap dumps on this machine
+        (Trace Processor and Shark on the Tap server); performs no I/O itself."""
+        from .analysis import Analysis
+        return Analysis(self)
 
     @property
     def broken(self) -> TapError | None:

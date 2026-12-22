@@ -3,7 +3,7 @@
 The same steps and validation as the page (``steps.run``), through the public SDK. It never starts a
 Tap server, retries nothing, and asks for every value before it touches the device. Exit codes: 0 all
 passed, 1 a step failed, 2 the recording or the options are wrong (nothing ran), 3 no server or the
-device could not be attached (nothing ran), 130 interrupted.
+device could not be attached or measured (nothing ran), 130 interrupted.
 """
 
 from __future__ import annotations
@@ -13,10 +13,11 @@ import pathlib
 import sys
 import time
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 
 from tap_e2e import TapClient, TapError
 
-from . import runs, steps, tools
+from . import performance, runs, steps, tools
 from ._gen import studio_pb2 as studio
 from .recording import RecordingError, load, parameter_name, secret_name
 
@@ -53,6 +54,7 @@ def replay(
     from_step: str | None = None,
     results: str | None = None,
     evidence_dir: str | None = None,
+    measure: str | None = None,
     client_factory: Callable[[], TapClient] = TapClient.create,
     environ: Mapping[str, str] = os.environ,
 ) -> int:
@@ -140,13 +142,21 @@ def replay(
             except TapError as error:
                 _complain(f"cannot attach {serial}: {error}")
                 return UNAVAILABLE
+            measurement = performance.Measurement(device, measure) if measure else None
             try:
+                if measurement is not None:
+                    try:
+                        measurement.start()
+                    except TapError as error:
+                        _complain(f"cannot measure {measure}: {error}")
+                        return UNAVAILABLE
                 for original, step in zip(chosen, resolved):
                     name = secret_name(step)
                     started = time.monotonic()
                     failure: TapError | steps.CheckFailed | None = None
                     try:
-                        steps.run(device, step, secrets[name] if name is not None else None)
+                        with measurement.step(original.id) if measurement is not None else nullcontext():
+                            steps.run(device, step, secrets[name] if name is not None else None)
                     except (TapError, steps.CheckFailed) as error:
                         failure = error
                     outcome = steps.outcome(round((time.monotonic() - started) * 1000), failure, serial)
@@ -164,6 +174,9 @@ def replay(
                 code = INTERRUPTED
                 _complain("interrupted: the step that was running may have sent its input, and it is not retried")
             finally:
+                if measurement is not None and measurement.started:
+                    measurement.finish(run.result)
+                    _say_measured(run.result)
                 try:
                     device.detach()
                 except TapError as error:
@@ -185,6 +198,19 @@ def replay(
     if code == PASSED:
         _say(f"All {run.result.ran} steps passed.")
     return code
+
+
+def _say_measured(result: studio.RunResult) -> None:
+    measured = result.performance
+    if measured.problem:
+        _complain(measured.problem)
+    if not measured.HasField("total"):
+        return
+    _say(f"Performance of {measured.package_name}:")
+    for step in result.steps:
+        if step.HasField("performance"):
+            _say(f"     {step.step_id} {performance.describe(step.performance)}")
+    _say(f"     all {performance.describe(measured.total)}")
 
 
 def _capture(device, directory: pathlib.Path, run_id: str) -> None:

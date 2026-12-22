@@ -169,6 +169,62 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--max-size", type=int, help="start: video's long edge in pixels (default 1024; 0 for native resolution)")
     p.add_argument("-o", "--out", help="stop: additional new output; a private canonical copy is retained")
 
+    p = verb("perf", "capture an app's frame timings, memory and CPU; stop saves it and prints a summary", on_device)
+    p.add_argument("action", choices=("start", "stop"))
+    p.add_argument("package", nargs="?", help="start: the app to sample")
+    p.add_argument("--no-frames", action="store_false", dest="frames", help="start: do not read frame timings (gfxinfo)")
+    p.add_argument("--frame-interval", type=_duration, metavar="DURATION", help="start: read frames this often, 100ms..2s (default 500ms)")
+    p.add_argument("--memory-interval", type=_duration, metavar="DURATION", help="start: meminfo this often, 250ms..60s (default off; each dump costs the app time)")
+    p.add_argument("--process-interval", type=_duration, metavar="DURATION", help="start: /proc CPU, threads and RSS this often, 50ms..60s (default off)")
+    p.add_argument("--for", dest="duration", type=_whole_seconds, metavar="DURATION", help="start: sampling ends by itself after this long (default 10m, at most 1h)")
+    p.add_argument("-o", "--out", help="stop: additional new JSON output; a private canonical copy is retained")
+    p.add_argument("--json", dest="as_json", action="store_true", help="stop: the summary as JSON")
+
+    p = verb("trace", "record a Perfetto system trace and save it privately on stop", on_device)
+    p.add_argument("action", choices=("start", "stop"))
+    p.add_argument("--app", dest="app_packages", action="append", default=[], metavar="PACKAGE", help="start: also record this app's trace sections (android.os.Trace); repeatable")
+    p.add_argument("--category", dest="categories", action="append", default=[], metavar="NAME", help="start: an atrace category in place of the defaults (am wm gfx view input dalvik binder_driver res); repeatable")
+    p.add_argument("--buffer-kb", dest="buffer_size_kb", type=int, metavar="KB", help="start: ring buffer size, 1024..524288 (default 32768)")
+    p.add_argument("--for", dest="duration", type=_whole_seconds, metavar="DURATION", help="start: perfetto ends the trace by itself after this long (default 60s, at most 1h)")
+    p.add_argument("--native-heap", dest="native_heap", action="append", default=[], metavar="PACKAGE", help="start: sample this app's native allocations with heapprofd (Android 10+, profileable or debuggable app); repeatable")
+    p.add_argument("--heap-sampling-bytes", dest="heap_sampling_bytes", type=int, metavar="BYTES", help="start: one heapprofd sample per this many allocated bytes on average (default 4096)")
+    p.add_argument("--java-heap", dest="java_heap", action="append", default=[], metavar="PACKAGE", help="start: dump this app's Java heap graph as the trace starts (Android 11+, profileable or debuggable app); repeatable")
+    p.add_argument("--config", metavar="FILE", help="start: a Perfetto text config in place of Tap's; it must set duration_ms")
+    p.add_argument("-o", "--out", help="stop: additional new output; a private canonical copy is retained")
+
+    p = verb("profile", "profile an app's CPU (simpleperf, or ART's method tracer) and save it privately on stop", on_device)
+    p.add_argument("action", choices=("start", "stop"))
+    p.add_argument("package", nargs="?", help="start: the profileable or debuggable app")
+    p.add_argument("--method-trace", dest="method_trace", action="store_true", help="start: ART's method tracer on the app's main process instead of simpleperf (Java/Kotlin only)")
+    p.add_argument("--frequency", dest="frequency_hz", type=int, metavar="HZ", help="start: simpleperf samples per second, 1..20000 (default 1000)")
+    p.add_argument("--event", metavar="EVENT", help="start: the perf event simpleperf samples (default cpu-clock)")
+    p.add_argument("--call-graph", dest="call_graph", choices=("dwarf", "frame_pointer", "none"), help="start: how simpleperf unwinds stacks (default dwarf)")
+    p.add_argument("--for", dest="duration", type=_whole_seconds, metavar="DURATION", help="start: simpleperf ends the profile by itself after this long (default 60s, at most 1h)")
+    p.add_argument("--interval-us", dest="sampling_interval_us", type=int, metavar="US", help="start: method trace sampling interval, 100..1000000 (default 1000)")
+    p.add_argument("--every-call", dest="every_call", action="store_true", help="start: trace every method call instead of sampling (much slower app)")
+    p.add_argument("-o", "--out", help="stop: additional new output; a private canonical copy is retained")
+
+    p = verb("heap", "dump a debuggable app's Java heap (Android 10+) and save it privately", on_device)
+    p.add_argument("package")
+    p.add_argument("--gc", dest="collect_garbage", action="store_true", help="run a garbage collection first, so only reachable objects are dumped")
+    p.add_argument("-o", "--out", help="additional new output; a private canonical copy is retained")
+
+    p = verb("analyze", "analyse a local trace, heap dump or CPU profile on the Tap server (Trace Processor, Shark, simpleperf)", common)
+    p.add_argument("kind", choices=("trace", "leaks", "profile"), help="trace: Trace Processor queries over a system trace, method trace or heap dump; leaks: Shark over an Android heap dump; profile: the busiest functions and threads of a simpleperf profile")
+    p.add_argument("file")
+    p.add_argument("--startups", action="store_true", help="trace: every app startup with its time to initial and full display")
+    p.add_argument("--frames", dest="frames_of", action="append", default=[], metavar="PACKAGE", help="trace: this app's frames and their jank (Android 12+); repeatable")
+    p.add_argument("--heap-classes", dest="heap_classes", action="store_true", help="trace: instances and bytes per class of a heap dump or heap graph")
+    p.add_argument("--heap", choices=("app", "zygote", "image", "all"), default="app", help="trace: the heap --heap-classes counts (default app)")
+    p.add_argument("--unreachable", dest="include_unreachable", action="store_true", help="trace: --heap-classes counts uncollected garbage too")
+    p.add_argument("--heap-package", dest="heap_package", metavar="PACKAGE", help="trace: --heap-classes of this process only (a trace's heap graph; an hprof names no process)")
+    p.add_argument("--sql", action="append", default=[], metavar="SQL", help="trace: a PerfettoSQL query; repeatable, run in order")
+    p.add_argument("--no-retained-size", dest="retained_size", action="store_false", help="leaks: skip computing what each leak retains (faster)")
+    p.add_argument("--mapping", metavar="FILE", help="the build's R8 / ProGuard mapping.txt: original names in leaks, --heap-classes and profile")
+    p.add_argument("--main-thread", dest="main_thread", action="store_true", help="profile: only the app's main (UI) thread")
+    p.add_argument("--event", default="", metavar="EVENT", help="profile: the event to sum when several were recorded (default the first)")
+    p.add_argument("--json", dest="as_json", action="store_true", help="the whole result as JSON")
+
     p = verb("snapshot", "print the screen, one node per line with its ref", on_device)
     level = p.add_mutually_exclusive_group()
     level.add_argument("-i", "--interactive", dest="level", action="store_const", const=render.INTERACTIVE, help="interactive controls with descendant context and labeled groups")
@@ -514,7 +570,7 @@ def parser() -> argparse.ArgumentParser:
 
 # Verbs after which no app deaths are reported: they need no device or session (record, export
 # and the inventory work without one), end the session, or list deaths themselves.
-UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "deaths", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
+UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "deaths", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
 
 
 def run(args: argparse.Namespace, agent: Agent) -> str:
@@ -557,6 +613,21 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.deaths(device, package=args.package, all_apps=args.all_apps, trace=args.trace, as_json=args.as_json)
     if v == "media-record":
         return agent.recording(args.action, device, video=args.video, audio_source=args.audio_source, max_seconds=args.duration, max_size=args.max_size, out=args.out)
+    if v == "perf":
+        return agent.perf(args.action, args.package, device, frames=args.frames, frame_interval=args.frame_interval, memory_interval=args.memory_interval, process_interval=args.process_interval, max_seconds=args.duration, out=args.out, as_json=args.as_json)
+    if v == "profile":
+        return agent.profile(args.action, args.package, device, method_trace=args.method_trace, frequency_hz=args.frequency_hz, event=args.event, call_graph=args.call_graph, max_seconds=args.duration, sampling_interval_us=args.sampling_interval_us, every_call=args.every_call, out=args.out)
+    if v == "analyze":
+        return agent.analyze(
+            args.kind, args.file, startups=args.startups, frames_of=args.frames_of, heap_classes=args.heap_classes, heap=args.heap,
+            include_unreachable=args.include_unreachable, heap_package=args.heap_package, sql=args.sql, retained_size=args.retained_size, mapping=args.mapping,
+            event=args.event, main_thread=args.main_thread,
+            as_json=args.as_json,
+        )
+    if v == "heap":
+        return agent.heap(args.package, device, collect_garbage=args.collect_garbage, out=args.out)
+    if v == "trace":
+        return agent.trace(args.action, device, app_packages=args.app_packages, categories=args.categories, buffer_size_kb=args.buffer_size_kb, max_seconds=args.duration, config=args.config, out=args.out, native_heap=args.native_heap, java_heap=args.java_heap, heap_sampling_bytes=args.heap_sampling_bytes)
     if v == "snapshot":
         return agent.snapshot(device, args.level or render.DEFAULT, as_json=args.as_json,
                               package=args.package, window=args.window, keyboard=args.keyboard,

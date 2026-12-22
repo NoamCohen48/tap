@@ -10,6 +10,8 @@ import { BoundsOverlay, hierarchyAt, useHierarchy } from "./hierarchy";
 import { useVideo } from "./hooks";
 import * as Icon from "./icons";
 import { tickLabel, ticks, type LogRow } from "./log";
+import { during, type PerfStore } from "./perf";
+import { LANE_PX, PerfLanes, TRACK_PX } from "./PerfLanes";
 import { FrameBuffer, Player, type Limits } from "./video";
 import { Overview, useZoom, ZoomControls } from "./zoom";
 
@@ -38,13 +40,16 @@ type Props = {
   /** The device's log rows (changed in place: [logVersion]); the notable ones tick the scrubber. */
   log: LogRow[];
   logVersion: number;
+  /** What the tests' own performance captures read (changed in place: [perfVersion]). */
+  perf: PerfStore;
+  perfVersion: number;
   seekRequest?: SeekRequest;
   /** Where the video is while it is not live: the shown frame's host receipt. */
   onPlayhead: (moment: Moment | undefined) => void;
   onLogTick: (row: LogRow) => void;
 };
 
-export function Stage({ serial, attachment, limits, actions, selected, onSelect, recording, onRecordingChanged, onSaved, notify, log, logVersion, seekRequest, onPlayhead, onLogTick }: Props) {
+export function Stage({ serial, attachment, limits, actions, selected, onSelect, recording, onRecordingChanged, onSaved, notify, log, logVersion, perf, perfVersion, seekRequest, onPlayhead, onLogTick }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const beforeCanvas = useRef<HTMLCanvasElement>(null);
   const afterCanvas = useRef<HTMLCanvasElement>(null);
@@ -445,6 +450,8 @@ export function Stage({ serial, attachment, limits, actions, selected, onSelect,
           clip={clip}
           log={log}
           logVersion={logVersion}
+          perf={perf}
+          perfVersion={perfVersion}
           onSeek={(index) => {
             browse();
             pause(index);
@@ -535,6 +542,8 @@ type TrackProps = {
   clip?: { from: number; to: number };
   log: LogRow[];
   logVersion: number;
+  perf: PerfStore;
+  perfVersion: number;
   onSeek: (index: number) => void;
   onSelect: (key: string) => void;
   onLogTick: (row: LogRow) => void;
@@ -543,7 +552,7 @@ type TrackProps = {
 /** The scrubber: time-proportional (a still screen sends no frames), with action markers, a
  * tick where the stream changed (a rotation or a capture restart) and, under the rail, the log's
  * markers, errors and gaps. */
-function Track({ buffer, version, live, position, actions, selected, clip, log, logVersion, onSeek, onSelect, onLogTick }: TrackProps) {
+function Track({ buffer, version, live, position, actions, selected, clip, log, logVersion, perf, perfVersion, onSeek, onSelect, onLogTick }: TrackProps) {
   const track = useRef<HTMLDivElement>(null);
   const empty = buffer.empty;
   const frozen = useRef<{ startNs: bigint; endNs: bigint }>(undefined);
@@ -601,6 +610,16 @@ function Track({ buffer, version, live, position, actions, selected, clip, log, 
     [buffer, version, endNs],
   );
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lanes = useMemo(() => perf.lanes(), [perf, perfVersion]);
+  // The numbers of the selected action, from its call until its reply.
+  const measured = useMemo(() => {
+    const event = selected?.event;
+    if (!event || event.startedMonotonicNs === undefined) return "";
+    return during(perf, event.clockId, event.startedMonotonicNs, event.finishedMonotonicNs ?? event.startedMonotonicNs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, perf, perfVersion]);
+
   const seekTo = (event: ReactPointerEvent) => {
     const box = track.current?.getBoundingClientRect();
     if (!box || empty) return;
@@ -615,6 +634,7 @@ function Track({ buffer, version, live, position, actions, selected, clip, log, 
     <div
       ref={track}
       className={`track${zoom.zoomed ? " zoomed" : ""}`}
+      style={lanes.length && !empty ? { height: TRACK_PX + lanes.length * LANE_PX } : undefined}
       role="slider"
       tabIndex={-1}
       aria-label="Position in the retained video"
@@ -664,8 +684,25 @@ function Track({ buffer, version, live, position, actions, selected, clip, log, 
       ))}
       {shown(at(position)) && <div className="head" style={{ left: `${at(position) * 100}%` }} />}
       <Overview zoom={zoom} />
+      {lanes.length > 0 && !empty && (
+        <PerfLanes
+          lanes={lanes}
+          fraction={(point) => {
+            const ns = buffer.timelineOf(point.clockId, point.ns);
+            return ns === undefined ? -1 : fractionAt(ns);
+          }}
+          version={`${perfVersion}:${version}:${startNs}:${endNs}:${zoom.shown.start}:${zoom.shown.end}`}
+          head={at(position)}
+          track={track}
+        />
+      )}
     </div>
     <ZoomControls zoom={zoom} />
+    {measured && lanes.length > 0 && (
+      <p className="note measured" title="What the test's performance capture read between the action's call and its reply">
+        During the action: {measured}
+      </p>
+    )}
     </>
   );
 }

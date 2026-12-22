@@ -625,10 +625,14 @@ message ReplayRequest {
   bool only = 2;
   // Values for secrets, remembered for this process as UpdateStep's.
   map<string, string> secret_values = 3;
+  // Measure how this app performs meanwhile (`RunResult.performance`); empty: do not. The page's
+  // frames stop while it runs: reading the screen makes the app itself work. Fails before the first
+  // step when the measurement cannot start.
+  string measure_package = 4;
 }
 
 // Two per step: when it starts (no outcome), and when it ends (its outcome). The stream ends after
-// the last step or the first failure.
+// the last step or the first failure, and a measured one after its numbers are in the run (`GetRun`).
 message ReplayResponse {
   string step_id = 1;
   // Absent while the step runs.
@@ -694,12 +698,42 @@ message RunResult {
   repeated StepResult steps = 11;
   // More steps ran than a result keeps; `ran` still counts them.
   bool truncated = 12;
+  // Only of a measured run, from its end.
+  RunPerformance performance = 13;
+}
+
+// How the app performed during a run (`ReplayRequest.measure_package`): what was measured, never a
+// verdict.
+message RunPerformance {
+  string package_name = 1;
+  PerformanceNumbers total = 2;
+  // What is missing from the numbers and why, for a person; empty when nothing is.
+  string problem = 3;
+}
+
+message PerformanceNumbers {
+  // Frames the app drew, without those Android leaves out of its own statistics (such as the
+  // first of a window).
+  int32 frames = 1;
+  // Those completed after the deadline Android gave them (Android 12+), else those that took longer
+  // than one refresh of the display.
+  int32 late_frames = 2;
+  // Absent without frames.
+  optional double slowest_frame_ms = 3;
+  // Of the app's process, in percent of one core, sampled five times a second; absent when the
+  // time held no two samples.
+  optional double max_cpu_percent = 4;
+  // Resident memory of the process; absent without a sample.
+  optional int64 max_rss_kb = 5;
 }
 
 message StepResult {
   string step_id = 1;
   Outcome outcome = 2;
   string message = 3;
+  // Of a measured run: from the step's first call until the next step's, so what a step set off
+  // counts for it until then. Absent for a step whose calls the server's event log no longer holds.
+  PerformanceNumbers performance = 4;
 }
 
 message SetRecordingRequest {

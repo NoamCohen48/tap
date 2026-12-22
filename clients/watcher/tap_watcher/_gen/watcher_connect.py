@@ -37,6 +37,9 @@ class WatcherService(Protocol):
     def watch_log(self, request: watcher__pb2.WatchLogRequest, ctx: RequestContext) -> AsyncIterator[watcher__pb2.WatchLogResponse]:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
+    def watch_performance(self, request: watcher__pb2.WatchPerformanceRequest, ctx: RequestContext) -> AsyncIterator[watcher__pb2.WatchPerformanceResponse]:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
     async def start_recording(self, request: watcher__pb2.StartRecordingRequest, ctx: RequestContext) -> watcher__pb2.StartRecordingResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
@@ -117,6 +120,16 @@ class WatcherServiceASGIApplication(ConnectASGIApplication[WatcherService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.watch_log,
+                ),
+                "/tap.watcher.v1.WatcherService/WatchPerformance": Endpoint.server_stream(
+                    method=MethodInfo(
+                        name="WatchPerformance",
+                        service_name="tap.watcher.v1.WatcherService",
+                        input=watcher__pb2.WatchPerformanceRequest,
+                        output=watcher__pb2.WatchPerformanceResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.watch_performance,
                 ),
                 "/tap.watcher.v1.WatcherService/StartRecording": Endpoint.unary(
                     method=MethodInfo(
@@ -301,6 +314,26 @@ class WatcherServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    def watch_performance(
+        self,
+        request: watcher__pb2.WatchPerformanceRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> AsyncIterator[watcher__pb2.WatchPerformanceResponse]:
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="WatchPerformance",
+                service_name="tap.watcher.v1.WatcherService",
+                input=watcher__pb2.WatchPerformanceRequest,
+                output=watcher__pb2.WatchPerformanceResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def start_recording(
         self,
         request: watcher__pb2.StartRecordingRequest,
@@ -415,6 +448,8 @@ class WatcherServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def watch_log(self, request: watcher__pb2.WatchLogRequest, ctx: RequestContext) -> Iterator[watcher__pb2.WatchLogResponse]:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def watch_performance(self, request: watcher__pb2.WatchPerformanceRequest, ctx: RequestContext) -> Iterator[watcher__pb2.WatchPerformanceResponse]:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def start_recording(self, request: watcher__pb2.StartRecordingRequest, ctx: RequestContext) -> watcher__pb2.StartRecordingResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def stop_recording(self, request: watcher__pb2.StopRecordingRequest, ctx: RequestContext) -> watcher__pb2.StopRecordingResponse:
@@ -490,6 +525,16 @@ class WatcherServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.watch_log,
+                ),
+                "/tap.watcher.v1.WatcherService/WatchPerformance": EndpointSync.server_stream(
+                    method=MethodInfo(
+                        name="WatchPerformance",
+                        service_name="tap.watcher.v1.WatcherService",
+                        input=watcher__pb2.WatchPerformanceRequest,
+                        output=watcher__pb2.WatchPerformanceResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.watch_performance,
                 ),
                 "/tap.watcher.v1.WatcherService/StartRecording": EndpointSync.unary(
                     method=MethodInfo(
@@ -668,6 +713,26 @@ class WatcherServiceClientSync(ConnectClientSync):
                 service_name="tap.watcher.v1.WatcherService",
                 input=watcher__pb2.WatchLogRequest,
                 output=watcher__pb2.WatchLogResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def watch_performance(
+        self,
+        request: watcher__pb2.WatchPerformanceRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> Iterator[watcher__pb2.WatchPerformanceResponse]:
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="WatchPerformance",
+                service_name="tap.watcher.v1.WatcherService",
+                input=watcher__pb2.WatchPerformanceRequest,
+                output=watcher__pb2.WatchPerformanceResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

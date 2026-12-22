@@ -1562,3 +1562,99 @@ kbd {
   margin: 0;
   pointer-events: none;
 }
+
+/* performance lanes: inside the track, under the scrubber, on the same time axis */
+.track {
+  --lane: #257de0;
+  --lane-late: var(--bad);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .track {
+    --lane: #338ced;
+    --lane-late: #eb6263;
+  }
+}
+.track .overview {
+  top: 29px;
+  bottom: auto;
+}
+.lanes {
+  position: absolute;
+  inset: 32px 0 0;
+}
+.lane {
+  position: relative;
+  height: 34px;
+  margin-top: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.lane svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.lane path {
+  fill: none;
+  stroke: var(--lane);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.lane .bars {
+  stroke-width: 1.5px;
+  stroke-linecap: butt;
+}
+.lane .bars.late {
+  stroke: var(--lane-late);
+}
+.lane-label,
+.lane-max {
+  position: absolute;
+  top: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lane-label {
+  left: 0;
+}
+.lane-label strong {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lane-label .late {
+  color: var(--bad);
+}
+.lane-max {
+  right: 0;
+  font-variant-numeric: tabular-nums;
+}
+.lane-head,
+.lanes .crosshair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.lanes .crosshair {
+  background: var(--faint);
+}
+.transport .zoom {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.transport .measured {
+  order: -1;
+  flex: 1 1 100%;
+  margin: 2px 0 4px;
+}

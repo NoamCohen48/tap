@@ -7,8 +7,8 @@ held by one client at a time. You start it; clients never do.
 ## The `tap` command
 
 ```
-tap start   [--port N] [--state-dir DIR] [--adb PATH] [--scrcpy PATH] [--scrcpy-server JAR] [--driver-idle-timeout-ms N]
-tap serve   [--port N] [--state-dir DIR] [--adb PATH] [--scrcpy PATH] [--scrcpy-server JAR] [--driver-apk APK --driver-test-apk APK] [--driver-idle-timeout-ms N]
+tap start   [--port N] [--state-dir DIR] [--adb PATH] [--scrcpy PATH] [--scrcpy-server JAR] [--trace-processor PATH] [--simpleperf PATH] [--driver-idle-timeout-ms N]
+tap serve   [--port N] [--state-dir DIR] [--adb PATH] [--scrcpy PATH] [--scrcpy-server JAR] [--trace-processor PATH] [--simpleperf PATH] [--driver-apk APK --driver-test-apk APK] [--driver-idle-timeout-ms N]
 tap status  [--state-dir DIR] [--json] [--watch] [--interval SECONDS]
 tap stop    [--state-dir DIR]
 tap restart [startup options] [--force]
@@ -38,6 +38,8 @@ tap version
 | `--adb` | the ADB executable; default `$TAP_ADB` or `adb` on `PATH` |
 | `--scrcpy` | the [scrcpy](https://github.com/Genymobile/scrcpy) executable, used only by [recordings](artifacts.md#recordings); default `$TAP_SCRCPY` or `scrcpy` on `PATH`. Tap runs it with its own ADB |
 | `--scrcpy-server` | a scrcpy **4.1** server JAR for the shared screen video that [Tap watcher](../watcher/index.md) shows; default `$TAP_SCRCPY_SERVER`, otherwise no shared video. Recordings do not need it |
+| `--trace-processor` | Perfetto's `trace_processor_shell`, used only to [analyse traces and heap dumps](performance.md#analysing-traces-profiles-and-heap-dumps); default `$TAP_TRACE_PROCESSOR` or `trace_processor_shell` on `PATH`. Leak detection does not need it |
+| `--simpleperf` | the Android NDK's `simpleperf` for this machine, used only to [report on CPU profiles](performance.md#analysing-traces-profiles-and-heap-dumps); default `$TAP_SIMPLEPERF` or `simpleperf` on `PATH`. Recording a profile does not need it |
 | `--driver-idle-timeout-ms` | experimental clean instrumentation reuse: `0` (default) disables it; `1000`–`300000` keeps a clean runtime for that many milliseconds after detach, without reserving the device |
 | `--driver-apk`, `--driver-test-apk` | a driver build of your own instead of the one bundled in the executable. Clients cannot pick a driver per attach |
 | `status` | reports the authenticated daemon's endpoint, PID, running and installed versions and API compatibility (never the token); exit 1 when stopped, unreachable, stale or incompatible |

@@ -149,6 +149,23 @@ class Daemon:
         finally:
             call.cancel()
 
+    async def watch_performance(
+        self, attached_device_id: str
+    ) -> AsyncGenerator[watch.WatchPerformanceResponse, None]:
+        await self._open()
+        assert self._watch is not None
+        call = self._watch.WatchPerformance(
+            watch.WatchPerformanceRequest(attached_device_id=attached_device_id),
+            metadata=self._metadata,
+        )
+        try:
+            async for response in call:
+                yield response
+        except grpc.aio.AioRpcError as error:
+            raise to_connect(error) from error
+        finally:
+            call.cancel()
+
     async def close(self) -> None:
         """Closes only the channel: the watcher owns no connection or device."""
         async with self._opening:
