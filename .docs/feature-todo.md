@@ -19,8 +19,8 @@ include them without approval.
   `TapClient.history`. The SDK guide includes a retained-history example.
 - [ ] **Kotlin history export.** Add a page-level `tap-history/2` artifact renderer for
   interchange with Python and tap-agent. Individual calls already expose proto3 JSON.
-- [ ] **Live audio in tap-watcher / Tap Studio.** `ListenAudio` streams raw Opus with an
-  `OpusHead` header; playing it in the page needs WebCodecs `AudioDecoder` or an Ogg/WebM MSE
+- [ ] **Live audio in tap-watcher / Tap Studio.** `ListenAudio` streams PCM, or raw Opus with
+  an `OpusHead` header; playing Opus in the page needs WebCodecs `AudioDecoder` or an Ogg/WebM MSE
   path, with buffering and drop handling. Neither page has an audio pipeline yet
   (`.docs/audio-listening.md`).
 - [ ] **Agent event inbox beyond toasts.** Add `tap-agent events` / an MCP `events` tool only

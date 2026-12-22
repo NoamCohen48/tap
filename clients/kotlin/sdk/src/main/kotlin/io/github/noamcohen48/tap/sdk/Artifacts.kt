@@ -44,7 +44,17 @@ data class RecordingTimeline(
     val audioInterruptions: Int,
 )
 
-data class RecordingInfo(val format: String, val sha256: String, val timeline: RecordingTimeline?)
+/** A finished recording: its [format] (`mp4`, `mkv` or `opus`) and what is known of it. */
+data class RecordingInfo(
+    val format: String,
+    val sha256: String,
+    /** When it ran and how its time maps to the event log's; null when the scrcpy executable recorded. */
+    val timeline: RecordingTimeline?,
+    /** How loud its audio was; null without audio or when the scrcpy executable recorded. */
+    val audioLevel: AudioLevel? = null,
+    /** The file it was saved to; null when the bytes were returned instead. */
+    val path: Path? = null,
+)
 
 internal fun StopRecordingResponse.recordingInfo(): RecordingInfo =
     RecordingInfo(
@@ -59,6 +69,7 @@ internal fun StopRecordingResponse.recordingInfo(): RecordingInfo =
         } else {
             null
         },
+        if (hasAudioLevel()) audioLevel.toModel() else null,
     )
 
 /** An in-memory device recording ([Device.stopRecording]): MP4, Matroska, or Opus. */

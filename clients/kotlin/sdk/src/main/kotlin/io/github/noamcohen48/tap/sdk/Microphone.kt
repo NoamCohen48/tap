@@ -1,7 +1,34 @@
 package io.github.noamcohen48.tap.sdk
 
+import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader
+import io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest
+import io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
+import io.github.noamcohen48.tap.api.v1.MicrophonePreset as MicrophonePresetProto
+import io.github.noamcohen48.tap.api.v1.MicrophoneStatus as MicrophoneStatusProto
+
 /**
- * Which recordings [Device.injectMicrophone] replaces: the capture preset (Android
+ * Which recordings [Device.microphone] replaces: the capture preset (Android
  * `MediaRecorder.AudioSource`) an app opens its microphone stream with.
  */
 enum class MicrophonePreset {
@@ -24,18 +51,20 @@ object MicrophonePcm {
     internal const val CHUNK_BYTES = SAMPLE_RATE * FRAME_BYTES / 50
 
     /**
-     * An open microphone's local queue (0.5 s of 20 ms chunks). Together with gRPC flow control it
-     * bounds how far [OpenMicrophone.write] runs ahead of the device's real-time playback.
+     * How far writers run ahead of what the device reported as played: enough to hide the
+     * report's own delay (about 100 ms plus ADB), little enough that a stop is heard soon.
      */
-    internal const val QUEUE_CHUNKS = 25
+    internal const val LEAD_FRAMES = SAMPLE_RATE / 2L
+
+    internal fun duration(frames: Long): Duration = (frames * 1_000_000_000.0 / SAMPLE_RATE).toLong().nanoseconds
 
     /**
      * The PCM of a 16-bit PCM WAV file's [bytes] as 48 kHz stereo PCM16LE: mono is duplicated to
      * both channels, another sample rate is resampled linearly. Anything but 1 or 2 channels of
      * 16-bit integer PCM (`WAVE_FORMAT_PCM` or its extensible form) is refused with
      * [IllegalArgumentException]. A data size past the end of the file (a WAV written to a pipe)
-     * means "to the end". There is no length limit; [Device.injectMicrophone] with a [java.nio.file.Path]
-     * converts a file as it streams it instead of holding it all in memory.
+     * means "to the end". There is no length limit; [Microphone.play] and [Device.injectMicrophone]
+     * with a [Path] convert a file as they stream it instead of holding it all in memory.
      */
     fun fromWav(bytes: ByteArray): ByteArray {
         val out = java.io.ByteArrayOutputStream()
@@ -60,30 +89,352 @@ object MicrophonePcm {
     }
 }
 
-/**
- * An open microphone ([Device.microphone]): each [write] plays its PCM after what was written
- * before, in real time, and a pause between writes plays silence.
- */
-class OpenMicrophone internal constructor(
-    private val queue: kotlinx.coroutines.channels.SendChannel<ByteArray>,
-    private val start: () -> Unit,
+/** Where [Device.startMicrophone]'s playback is ([MicrophoneStatus.state]). */
+enum class MicrophoneState {
+    /** [Device.startMicrophone] was not called on this attachment. */
+    IDLE,
+    PLAYING,
+
+    /** It played to its end. */
+    FINISHED,
+
+    /** By [Device.stopMicrophone]. */
+    STOPPED,
+
+    /** See [MicrophoneStatus.error]. */
+    FAILED,
+
+    /** A state this client version does not know. */
+    UNKNOWN,
+}
+
+/** The running, or else the last, playback of [Device.startMicrophone]. */
+data class MicrophoneStatus(
+    val state: MicrophoneState,
+    val preset: MicrophonePreset?,
+    val framesPlayed: Long,
+    val framesTotal: Long,
+    /** The clock of the `*MonotonicNs` fields: the one event log entries and recording timelines use. */
+    val clockId: String,
+    val startedMonotonicNs: Long?,
+    /** Null while it plays. */
+    val endedMonotonicNs: Long?,
+    val error: String?,
 ) {
-    internal var started = false
-        private set
+    val playing: Boolean get() = state == MicrophoneState.PLAYING
+
+    /** How much of it played so far. */
+    val played: Duration get() = MicrophonePcm.duration(framesPlayed)
+
+    /** How long the audio is. */
+    val total: Duration get() = MicrophonePcm.duration(framesTotal)
+}
+
+internal fun MicrophonePreset.toProto() = MicrophonePresetProto.valueOf("MICROPHONE_PRESET_$name")
+
+internal fun MicrophoneStatusProto.toModel() =
+    MicrophoneStatus(
+        MicrophoneState.entries.firstOrNull { "MICROPHONE_STATE_$it" == state.name } ?: MicrophoneState.UNKNOWN,
+        MicrophonePreset.entries.firstOrNull { it.toProto() == preset },
+        framesPlayed,
+        framesTotal,
+        clockId,
+        startedMonotonicNs.takeIf { it != 0L },
+        endedMonotonicNs.takeIf { it != 0L },
+        error.ifEmpty { null },
+    )
+
+/** Audio to play, already checked: [chunks] of the wire format, and the file behind them to [close]. */
+internal class MicrophoneAudio(
+    val chunks: Flow<ByteArray>,
+    val close: () -> Unit = {},
+) {
+    companion object {
+        fun of(pcm: ByteArray): MicrophoneAudio {
+            MicrophonePcm.checkPcm(pcm)
+            return MicrophoneAudio(flow { MicrophonePcm.pieces(pcm) { emit(it) } })
+        }
+
+        suspend fun of(
+            wav: Path,
+            chunkBytes: Int = MicrophonePcm.CHUNK_BYTES,
+        ): MicrophoneAudio {
+            val reader = withContext(Dispatchers.IO) { WavReader(Files.newByteChannel(wav)) }
+            return MicrophoneAudio(flow { for (chunk in reader.chunks(chunkBytes)) emit(chunk) }.flowOn(Dispatchers.IO), reader::close)
+        }
+    }
+}
+
+/** Audio playing in the background ([Microphone.play]). */
+class Playback internal constructor() {
+    internal var first = -1L // stream positions in frames; -1 until known
+    internal var last = -1L
+    internal val end = CompletableDeferred<Unit>()
+    internal lateinit var job: Job
+
+    /** Frames sent to the device so far. */
+    @Volatile
+    var frames: Long = 0
+        internal set
+
+    /** When its first frame played, on the [Microphone.clockId] clock; null before. */
+    @Volatile
+    var startedMonotonicNs: Long? = null
+        internal set
+
+    /** When its last frame played; null before. */
+    @Volatile
+    var finishedMonotonicNs: Long? = null
+        internal set
+
+    /** It played to its end, was stopped, or failed. */
+    val done: Boolean get() = end.isCompleted
+
+    /** Suspends until every frame of it played; throws when the microphone stopped first. */
+    suspend fun await() = end.await()
 
     /**
-     * Queues [pcm] (48 kHz stereo signed 16-bit little-endian, whole 4-byte frames, any length)
-     * to play after what was written before. Suspends while the device is more than about half a
-     * second plus gRPC's flow-control window behind, so a fast producer is held to real time
-     * instead of buffering without bound. The first write starts the call.
+     * Sends no more of it. What the device already has (up to half a second) still plays;
+     * [Microphone.abort] cuts that too, and ends the microphone.
+     */
+    fun stop() = job.cancel()
+}
+
+/**
+ * An open microphone injection on one device, inside [Device.microphone]: apps hear it until the
+ * block is left. [play] audio in the background, or [write] PCM as it becomes available; both
+ * play in the order they were called, and between them the device plays silence: the app keeps
+ * hearing this input, not the real microphone.
+ */
+class Microphone internal constructor(
+    private val serial: String,
+    private val scope: CoroutineScope,
+) {
+    private class Progress(
+        val played: Long,
+        val ended: Boolean,
+    )
+
+    // Bounded by LEAD_FRAMES, which writers wait for.
+    private val queue = Channel<ByteArray>(Channel.UNLIMITED)
+    private val turn = Mutex() // fair: writers go in calling order
+    private val lock = Any()
+    private val playbacks = mutableListOf<Playback>()
+    private val live = CompletableDeferred<Unit>()
+    private val progress = MutableStateFlow(Progress(0, false))
+    private lateinit var call: Job
+    private var finished = false
+    private var playedNs = 0L // when `progress` was reported
+
+    @Volatile private var written = 0L // changed only by the writer whose turn it is
+
+    @Volatile private var closed = false
+
+    @Volatile private var aborted = false
+
+    /** The clock of every `*MonotonicNs` here: the one event log entries, recording timelines and [Device.listenAudio] use. */
+    @Volatile
+    var clockId: String = ""
+        private set
+
+    /** When apps started hearing this input. */
+    @Volatile
+    var startedMonotonicNs: Long = 0
+        private set
+
+    /** Frames the device played so far; reported about every 100 ms. */
+    val framesPlayed: Long get() = progress.value.played
+
+    /** Starts the call and returns once apps hear it; its failure fails [scope]. */
+    internal suspend fun open(
+        header: InjectMicrophoneHeader,
+        inject: (Flow<InjectMicrophoneRequest>) -> Flow<InjectMicrophoneResponse>,
+    ) {
+        val requests =
+            flow {
+                emit(InjectMicrophoneRequest.newBuilder().setHeader(header).build())
+                for (pcm in queue) emit(InjectMicrophoneRequest.newBuilder().setPcm(ByteString.copyFrom(pcm)).build())
+            }
+        // Off the caller's thread, so that a block that blocks does not starve the audio.
+        call =
+            scope.launch(Dispatchers.Default) {
+                try {
+                    inject(requests).collect(::received)
+                    if (!finished) throw stopped()
+                } finally {
+                    ended()
+                }
+            }
+        live.await()
+    }
+
+    private fun received(response: InjectMicrophoneResponse) {
+        when (response.partCase) {
+            InjectMicrophoneResponse.PartCase.STARTED -> {
+                clockId = response.started.clockId
+                startedMonotonicNs = response.started.startedMonotonicNs
+                live.complete(Unit)
+            }
+
+            InjectMicrophoneResponse.PartCase.PLAYED -> played(response.played.frames, response.played.monotonicNs)
+
+            InjectMicrophoneResponse.PartCase.FINISHED -> {
+                finished = true
+                played(response.finished.frames, response.finished.monotonicNs)
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun played(
+        frames: Long,
+        nowNs: Long,
+    ) = synchronized(lock) {
+        progress.value = Progress(maxOf(frames, framesPlayed), false)
+        playedNs = nowNs
+        for (playback in playbacks) {
+            if (playback.startedMonotonicNs == null && playback.first in 0 until framesPlayed) {
+                val since = MicrophonePcm.duration(framesPlayed - playback.first).inWholeNanoseconds
+                playback.startedMonotonicNs = maxOf(startedMonotonicNs, nowNs - since)
+            }
+            finishIfPlayed(playback, nowNs)
+        }
+        playbacks.removeAll { it.done }
+    }
+
+    private fun finishIfPlayed(
+        playback: Playback,
+        nowNs: Long,
+    ) {
+        if (playback.last < 0 || framesPlayed < playback.last) return
+        playback.finishedMonotonicNs = nowNs
+        playback.end.complete(Unit)
+    }
+
+    private fun ended() =
+        synchronized(lock) {
+            progress.value = Progress(framesPlayed, true)
+            playbacks.forEach { it.end.completeExceptionally(stopped()) }
+            playbacks.clear()
+        }
+
+    private fun stopped() = TapException("the microphone injection on $serial was stopped")
+
+    private fun checkOpen() {
+        if (aborted) throw stopped()
+        check(!closed) { "the microphone is closed" }
+    }
+
+    /**
+     * Plays [pcm] (48 kHz stereo signed 16-bit little-endian, whole 4-byte frames, any length)
+     * after everything given before. Returns once the device is within half a second of its end,
+     * so a producer is held to real time.
      */
     suspend fun write(pcm: ByteArray) {
         MicrophonePcm.checkPcm(pcm)
-        if (!started) {
-            started = true
-            start()
+        checkOpen()
+        turn.withLock { MicrophonePcm.pieces(pcm) { send(it) } }
+    }
+
+    /**
+     * Plays the 16-bit PCM WAV file [wav] of this machine (mono or stereo, any sample rate, any
+     * length: it is converted as it plays) in the background, after everything given before, and
+     * returns at once:
+     *
+     * ```
+     * device.microphone {
+     *     play(Path.of("turn-on-the-lights.wav"))
+     *     app.element(res("search")).tap() // while it plays
+     * }
+     * ```
+     *
+     * [IllegalArgumentException] for a WAV it cannot use. Wait for its end with [Playback.await],
+     * cut it with [Playback.stop].
+     */
+    suspend fun play(wav: Path): Playback {
+        checkOpen()
+        return play(MicrophoneAudio.of(wav))
+    }
+
+    /** [play] with 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]). */
+    suspend fun play(pcm: ByteArray): Playback = play(MicrophoneAudio.of(pcm))
+
+    /**
+     * [play] with [chunks] of PCM (each 4 to 32768 bytes of whole frames), for example from a
+     * speech synthesizer; the flow may pause as long as it likes. A failure of the flow stops
+     * the microphone and is thrown by [Device.microphone].
+     */
+    suspend fun play(chunks: Flow<ByteArray>): Playback = play(MicrophoneAudio(chunks))
+
+    internal fun play(audio: MicrophoneAudio): Playback {
+        checkOpen()
+        val playback = Playback()
+        synchronized(lock) {
+            if (progress.value.ended) throw stopped()
+            playbacks += playback
         }
-        MicrophonePcm.pieces(pcm) { queue.send(it) }
+        // Undispatched up to the lock: that is what keeps the calling order.
+        playback.job =
+            scope.launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
+                turn.withLock {
+                    yield()
+                    playback.first = written
+                    try {
+                        audio.chunks.collect { chunk ->
+                            MicrophonePcm.checkChunk(chunk)
+                            send(chunk)
+                            playback.frames += chunk.size / MicrophonePcm.FRAME_BYTES
+                        }
+                    } finally {
+                        allSent(playback) // before the next one's turn, so that it cannot be done first
+                    }
+                }
+            }
+        playback.job.invokeOnCompletion {
+            audio.close()
+            allSent(playback) // when it was stopped before its turn
+        }
+        return playback
+    }
+
+    /** No more of [playback] will be sent: its end is known, and may have played already. */
+    private fun allSent(playback: Playback) =
+        synchronized(lock) {
+            if (playback.last >= 0) return@synchronized
+            if (playback.first < 0) playback.first = written
+            playback.last = playback.first + playback.frames
+            if (playback in playbacks && !aborted) finishIfPlayed(playback, maxOf(playedNs, startedMonotonicNs)) // no later report may come
+            playbacks.remove(playback.takeIf { it.done })
+        }
+
+    private suspend fun send(chunk: ByteArray) {
+        val now = progress.first { it.ended || written - it.played < MicrophonePcm.LEAD_FRAMES }
+        if (now.ended) throw stopped()
+        queue.trySend(chunk)
+        written += chunk.size / MicrophonePcm.FRAME_BYTES
+    }
+
+    /** Suspends until everything given so far has played. */
+    suspend fun awaitPlayed() {
+        if (aborted) throw stopped()
+        val given = turn.withLock { written }
+        if (progress.first { it.ended || it.played >= given }.played < given) throw stopped()
+    }
+
+    /** Stops at once and drops what was not played yet; what the block does next goes on without audio. Idempotent. */
+    fun abort() {
+        aborted = true
+        synchronized(lock) { playbacks.toList() }.forEach { it.job.cancel() }
+        call.cancel()
+    }
+
+    /** Plays out everything given so far and ends the call. */
+    internal suspend fun close() {
+        closed = true
+        if (aborted) return
+        turn.withLock { queue.close() }
+        call.join()
     }
 }
 

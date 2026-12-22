@@ -32,12 +32,12 @@
       "GetEmulatorNetwork": ["emulator_network"], "SetEmulatorNetworkSpeed": ["emulator_network"], "SetEmulatorNetworkLatency": ["emulator_network"],
       "SetEmulatorCameraImage": ["emulator_camera"], "ClearEmulatorCameraImage": ["emulator_camera"], "EmulatorAction": ["emulator_action"],
       "GetDeviceCapabilities": ["capabilities"], "Screenshot": ["screenshot"], "DriverLog": ["capture"], "DeviceLogs": ["capture"], "ListAppDeaths": ["deaths", "tap"], "AcknowledgeAppDeaths": ["tap"],
-      "StartRecording": ["media_record"], "StopRecordingStream": ["media_record"],
+      "StartRecording": ["media_record", "listen_audio"], "StopRecordingStream": ["media_record", "listen_audio"],
       "StartSystemTrace": ["trace"], "StopSystemTrace": ["trace"], "DumpHeap": ["heap"], "StartAppProfile": ["profile"], "StopAppProfile": ["profile"],
       "StartPerformanceCapture": ["perf"], "StopPerformanceCapture": ["perf"],
       "ScreenSnapshot": ["snapshot", "settle"], "ResolveRef": ["tap"], "WatchDeviceEvents": ["watch", "tap"],
       "SetAnimations": ["condition"], "SetDarkMode": ["condition"], "SetFontScale": ["condition"], "SetDensity": ["condition"], "SetNetwork": ["condition"], "SetSystemLocales": ["condition"], "SetLocation": ["set_location"], "SetStayAwake": ["condition"], "SetShowImeWithHardKeyboard": ["condition"], "SetAccessibilityDisplay": ["condition"],
-      "GetForegroundActivity": ["foreground_activity"], "PushFile": ["push_file"], "PullFile": ["pull_file"], "AddMedia": ["add_media"], "InjectMicrophone": ["inject_microphone"], "ListenAudio": ["listen_audio"]
+      "GetForegroundActivity": ["foreground_activity"], "PushFile": ["push_file"], "PullFile": ["pull_file"], "AddMedia": ["add_media"], "PlayMicrophone": ["inject_microphone"], "StopMicrophone": ["inject_microphone"], "GetMicrophoneStatus": ["inject_microphone"]
     },
     "tap.v1.DeviceLogService": {
       "ReadLog": ["history"], "MarkLog": ["history"], "RedactLog": ["history"]
@@ -64,6 +64,8 @@
     "tap.v1.DeviceService.ListWifiNetworks": "Experimental Wi-Fi actions are exposed through the CLI and SDK.",
     "tap.v1.DeviceService.ScanWifi": "Experimental Wi-Fi actions are exposed through the CLI and SDK.",
     "tap.v1.AppService.AwaitIdle": "Synchronization is work in progress and intentionally deferred; state/tree/pixel waits are independent.",
+    "tap.v1.DeviceService.InjectMicrophone": "Fed by its caller while it runs; the agent hands the whole file to the server with PlayMicrophone.",
+    "tap.v1.DeviceService.ListenAudio": "Live packets for code; the agent listens with a recording on the server, which reports how loud it was.",
     "tap.v1.WatchService.Watch": "Passive shared observation belongs to tap-watcher, not an agent-owned recording.",
     "tap.v1.WatchService.WatchVideo": "Passive shared observation belongs to tap-watcher, not an agent-owned recording.",
     "tap.v1.WatchService.WatchHierarchy": "Passive shared hierarchy observation belongs to tap-watcher.",
@@ -134,13 +136,13 @@
       {"methods": ["await_permission_prompt", "choose_permission", "keyboard_shown", "hide_keyboard", "set_clipboard", "clipboard"], "tools": ["permission", "keyboard", "clipboard"]},
       {"methods": ["set_animations", "set_dark_mode", "set_font_scale", "set_density", "set_network", "set_system_locales", "set_stay_awake", "set_show_ime_with_hard_keyboard", "set_accessibility_display", "set_location"], "tools": ["condition", "set_location"]},
       {"methods": ["list_wifi_networks", "scan_wifi", "connect_wifi"], "tools": [], "reason": "Experimental Wi-Fi actions exposed through the wifi CLI verb and the Python SDK."},
-      {"methods": ["foreground_activity", "push_file", "pull_file", "add_media", "inject_microphone", "await_toast", "toast_history", "await_notification", "notifications", "open_notification", "dismiss_notification", "type_text"], "tools": ["foreground_activity", "push_file", "pull_file", "add_media", "inject_microphone", "toast", "notification", "type_text"]},
+      {"methods": ["foreground_activity", "push_file", "pull_file", "add_media", "start_microphone", "stop_microphone", "microphone_status", "await_toast", "toast_history", "await_notification", "notifications", "open_notification", "dismiss_notification", "type_text"], "tools": ["foreground_activity", "push_file", "pull_file", "add_media", "inject_microphone", "toast", "notification", "type_text"]},
       {"methods": ["screenshot", "start_recording", "stop_recording", "dump_hierarchy", "screen_snapshot", "resolve_ref", "driver_log", "device_logs", "capture", "detach"], "tools": ["screenshot", "media_record", "snapshot", "capture", "detach", "tap"]},
       {"methods": ["evidence"], "tools": ["evidence"]},
       {"methods": ["capture_evidence"], "tools": ["screenshot", "snapshot"], "reason": "An agent looks at the screen now with snapshot and screenshot; the SDK asks for evidence itself when a wait it polls gives up."},
-      {"methods": ["stop_recording_with_info"], "tools": [], "reason": "SDK helper returning the raw recording clock anchors and checksum to a caller-owned sink."},
-      {"methods": ["listen_audio"], "tools": ["listen_audio"]},
-      {"methods": ["microphone"], "tools": [], "reason": "Python-only open microphone fed live from caller code in a with block; the inject_microphone tool streams a whole file of any length."},
+      {"methods": ["record", "listen_audio", "hear"], "tools": [], "reason": "Python-only audio and recordings bound to a block or read as packets; listen_audio (start, steps, stop) records the same capture on the server and media_record the screen."},
+      {"methods": ["microphone", "inject_microphone"], "tools": [], "reason": "Python-only microphone fed from caller code while it runs; the inject_microphone tool hands the server a whole file of any length."},
+      {"methods": ["supports"], "tools": ["capabilities"]},
       {"methods": ["temporary_settings"], "tools": [], "reason": "Python-only scoped context manager over existing condition setters; agent tools have no Python block lifetime or automatic block-exit cleanup."},
       {"methods": ["await_until", "detached"], "tools": [], "reason": "Local handle state and arbitrary Python predicates remain client-side; use held-session inventory and bounded waits, not user-code execution."}
     ],
@@ -172,7 +174,7 @@
     "tap": {"timeout": "timeout"}, "wait": {"stable_for": "stable_for_seconds"}, "permission": {"accuracy": "accuracy"}, "pull": {"out": "out"}, "app-data": {"local": "local"}, "key": {"name": "key"}, "panel": {"name": "panel"}, "watch": {"duration": "duration_seconds"}, "media-record": {"duration": "duration_seconds"}, "listen": {"duration": "duration_seconds"}, "trace": {"duration": "max_seconds"}, "analyze": {"file": "path"}, "profile": {"duration": "max_seconds"}, "perf": {"duration": "max_seconds", "frame_interval": "frame_interval_seconds", "memory_interval": "memory_interval_seconds", "process_interval": "process_interval_seconds"}, "history": {"history_devices": "devices"}, "record-screens": {"settle": "settle_seconds"}, "run": {"duration": "duration_seconds", "script_args": "args"}
   },
   "cli_only_fields": {"devices": ["session", "action", "serial"], "sessions": ["session"], "server-info": ["session"], "deaths": ["wait", "timeout"], "watch": ["as_json"], "history": ["name", "long"], "capture": ["target"], "screenshot": ["as_json"], "evidence": ["as_json"]},
-  "mcp_only_fields": {"screenshot": ["save"], "evidence": ["save"]},
+  "mcp_only_fields": {"screenshot": ["save"], "evidence": ["save"], "inject_microphone": ["action"]},
   "limitations": [
     "The Kotlin SDK mirrors these protocol-backed capabilities; its coroutine/test-run utilities and model/artifact helpers are not tool endpoints. Reflection tests cover the operational Python classes named above, not all SDK modules.",
     "Parameter-name parity does not prove value semantics: CLI durations use units, MCP uses seconds/minutes; absent optional strings normalize to None. Tests cover forwarded fields, limits and effects.",

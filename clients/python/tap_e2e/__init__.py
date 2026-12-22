@@ -14,7 +14,17 @@ from importlib.metadata import version as _dist_version
 
 from .emulator import EmulatorAction, EmulatorLaunch, EmulatorNetwork, EmulatorPosterSlot
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
-from ._audio import AsyncAudioListener, AudioListener, AudioSource, AudioStreamHeader, AudioStreamPacket, OggOpusWriter
+from ._audio import (
+    AsyncAudioListener,
+    AudioListener,
+    AudioSource,
+    AudioStreamHeader,
+    AudioStreamPacket,
+    HeardAudio,
+    OggOpusWriter,
+)
+from ._microphone import AsyncMicrophone, AsyncPlayback, Microphone, Playback, wav_to_microphone_pcm
+from ._recording import ActiveRecording
 from .analysis import (
     Analysis,
     AppStartup,
@@ -31,7 +41,6 @@ from .analysis import (
     TraceAnalysis,
     TraceFrame,
 )
-from ._microphone import AsyncMicrophone, Microphone, wav_to_microphone_pcm
 from .app import App
 from .app_data import AppData, AppDataAccess, DatabaseBundle, PrivateFileEntry
 from .capabilities import (
@@ -124,6 +133,7 @@ from .models import (
     AppProcess,
     Artifact,
     AttachedDeviceEntry,
+    AudioLevel,
     Bounds,
     Capture,
     CommandEvidence,
@@ -143,6 +153,8 @@ from .models import (
     FailureReason,
     ForegroundActivity,
     MicrophonePreset,
+    MicrophoneState,
+    MicrophoneStatus,
     Hierarchy,
     ImageFormat,
     InputOutcome,
@@ -249,7 +261,12 @@ from .steps import current_step, step
 __all__ = [
     "AsyncAudioListener",
     "AsyncMicrophone",
+    "AsyncPlayback",
     "Microphone",
+    "Playback",
+    "ActiveRecording",
+    "AudioLevel",
+    "HeardAudio",
     "AudioListener",
     "AudioSource",
     "AudioStreamHeader",
@@ -379,6 +396,8 @@ __all__ = [
     "FailureReason",
     "ForegroundActivity",
     "MicrophonePreset",
+    "MicrophoneState",
+    "MicrophoneStatus",
     "wav_to_microphone_pcm",
     "OutsideTouch",
     "Hierarchy",

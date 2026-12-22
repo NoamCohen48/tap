@@ -341,9 +341,13 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "media": [("tap-agent media ./fixtures/receipt.jpg",
                "added /sdcard/Pictures/tap/receipt.jpg to the gallery (removed on release)")],
     "mic": [("tap-agent mic ./fixtures/order-pizza.wav --preset voice-recognition",
-             "played 2.40s into the microphone (voice-recognition preset)")],
-    "listen": [("tap-agent listen --for 5s --source output -o chime.opus",
-                "saved 4.98s of output audio heard in 5s to chime.opus")],
+             "played 2.40s into the microphone (voice-recognition preset)"),
+            ("tap-agent mic start ./fixtures/order-pizza.wav",
+             "playing 2.40s into the microphone (mic preset); `mic status` follows it, `mic stop` ends it"),
+            ("tap-agent mic stop", "stopped after 1.10s of 2.40s")],
+    "listen": [("tap-agent listen start", "listening with playback audio; `listen stop` ends it and saves what was heard"),
+               ("tap-agent listen --for 5s -o chime.mp4",
+                "heard 5s of playback audio, saved to chime.mp4; peak -6.0 dBFS, average -20.0 dBFS")],
     # Turning a session into a test
     "history": [
         ("tap-agent history --last 1m",

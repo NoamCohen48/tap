@@ -17,4 +17,10 @@ What `device.screenshot()`, `dump_hierarchy()`, `info()`, `driver_log()`, `captu
 
 ::: tap_e2e.models.Recording
 
+::: tap_e2e._recording.ActiveRecording
+
+::: tap_e2e.models.RecordingInfo
+
+::: tap_e2e.models.AudioLevel
+
 ::: tap_e2e.models.Capture

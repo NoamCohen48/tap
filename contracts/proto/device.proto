@@ -62,12 +62,13 @@ service DeviceService {
   // expected them, an end-of-test check), so they explain no later failure. Unknown sequences
   // (never recorded, or evicted) are ignored.
   rpc AcknowledgeAppDeaths(AcknowledgeAppDeathsRequest) returns (AcknowledgeAppDeathsResponse);
-  // One optional host-managed capture per attachment (video, audio or both); the driver never
-  // encodes media. With a scrcpy server configured, video joins the daemon's shared capture of
-  // the device (`WatchVideo`), audio joins the daemon's shared capture of the device and source
-  // (`ListenAudio`), the daemon muxes both to MP4
-  // and Start returns once the first frame is recorded and the audio has started; otherwise the
-  // scrcpy executable on the daemon host records.
+  // Host-managed captures of the attachment (video, audio or both), up to 4 at once, told apart
+  // by `name`; the driver never encodes media. With a scrcpy server configured, video joins the
+  // daemon's shared capture of the device (`WatchVideo`), audio joins the daemon's shared capture
+  // of the device and source (`ListenAudio`), the daemon muxes both to MP4 and Start returns once
+  // the first frame is recorded and the audio has started; otherwise the scrcpy executable on the
+  // daemon host records. FAILED_PRECONDITION / RECORDING_ACTIVE when `name` is already recording,
+  // UNSUPPORTED_API when the device is too old for the audio source.
   rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
   rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
   // Finalizes the recording and transfers it in chunks, followed by its format and checksum.
@@ -101,11 +102,12 @@ service DeviceService {
   // Ends the profile, waits for it to be written and transfers it in chunks, then its checksum.
   // Without a running profile: FAILED_PRECONDITION.
   rpc StopAppProfile(StopAppProfileRequest) returns (stream StopAppProfileResponse);
-  // Live device audio as Opus packets until the client cancels, the capture fails or the device
-  // is detached (NOT_FOUND / UNKNOWN_ATTACHED_DEVICE). Needs the daemon's scrcpy server. One
-  // capture per device and source is shared with every listener and the attachment's recording,
-  // so listening runs alongside a recording and InjectMicrophone. No duration limit and no
-  // unbounded buffering: a listener that falls behind loses packets, counted in the next
+  // Live device audio, as PCM or Opus packets, until `max_duration_ms` passed, the client cancels,
+  // the capture fails (UNAVAILABLE / AUDIO_CAPTURE) or the device is detached (NOT_FOUND /
+  // UNKNOWN_ATTACHED_DEVICE). Needs the daemon's scrcpy server (CAPTURE_BACKEND_MISSING). One
+  // capture per device and source is shared with every listener and the attachment's recordings,
+  // so listening runs alongside a recording and InjectMicrophone. No duration limit of its own
+  // and no unbounded buffering: a listener that falls behind loses packets, counted in the next
   // packet's `dropped_before`.
   rpc ListenAudio(ListenAudioRequest) returns (stream ListenAudioResponse);
   // A compact, ref-addressed outline of the screen, parsed from the diagnostic hierarchy dump
@@ -177,18 +179,30 @@ service DeviceService {
   // device added it. Deleted, and dropped from the index, on detach.
   rpc AddMedia(stream AddMediaRequest) returns (AddMediaResponse);
 
-  // Microphone input (Android 13+, experimental). Feeds PCM to apps as microphone input: an
-  // InjectMicrophoneHeader first, then PCM chunks, then the client half-closes. A shell helper
-  // registers an audio policy that serves the header's capture preset from the stream; apps
-  // recording with that preset hear it instead of the microphone for the whole call, silence
-  // whenever no PCM is queued. The device paces the stream in real time (flow control holds a
-  // fast client back). No duration limit: the call lasts until the client half-closes (drains
-  // every frame and returns the count) or cancels, detach, connection loss or daemon shutdown
-  // (stop at once and drop what is buffered). One at a time per attached device.
-  // FAILED_PRECONDITION / MICROPHONE_INJECTION when Android refuses the policy or the helper
-  // fails, UNSUPPORTED_API below 33. Firmware may refuse it, and an app may bypass the preset:
-  // check what it recorded.
-  rpc InjectMicrophone(stream InjectMicrophoneRequest) returns (InjectMicrophoneResponse);
+  // Microphone input (experimental; Android 13+, or 10 to 12 with a root ADB shell). Feeds PCM to
+  // apps as microphone input: an InjectMicrophoneHeader first, then PCM chunks, then the client
+  // half-closes. A shell helper registers an audio policy that serves the header's capture preset
+  // from the stream; apps recording with that preset hear it instead of the microphone for the
+  // whole call, silence whenever no PCM is queued. The header alone starts it: `started` is sent
+  // once apps hear this input, then `played` as the device plays the PCM, then `finished` when the
+  // client half-closed and every frame played. The device paces the stream in real time; a client
+  // that wants to stay close to it (to stop soon, to know what was heard) keeps the PCM it sends
+  // ahead of `played` small. No duration limit: the call lasts until the client half-closes or
+  // cancels, detach, connection loss or daemon shutdown (stop at once and drop what is buffered).
+  // One at a time per attached device, PlayMicrophone included. FAILED_PRECONDITION /
+  // MICROPHONE_INJECTION when Android refuses the policy or the helper fails, UNSUPPORTED_API when
+  // the device is too old. Firmware may refuse it, and an app may bypass the preset: check what it
+  // recorded.
+  rpc InjectMicrophone(stream InjectMicrophoneRequest) returns (stream InjectMicrophoneResponse);
+  // InjectMicrophone owned by the daemon, for callers that do not live as long as the audio: a
+  // header, then all of the PCM as fast as the client can send it (spooled to a file under the
+  // daemon's state directory), then half-close. Returns once apps hear it; the daemon plays it
+  // until its end, StopMicrophone or detach.
+  rpc PlayMicrophone(stream PlayMicrophoneRequest) returns (PlayMicrophoneResponse);
+  // Stops a running PlayMicrophone at once; a no-op when none runs. Returns how far it got.
+  rpc StopMicrophone(StopMicrophoneRequest) returns (StopMicrophoneResponse);
+  // The running, or else the last, PlayMicrophone of the attachment.
+  rpc GetMicrophoneStatus(GetMicrophoneStatusRequest) returns (GetMicrophoneStatusResponse);
 }
 
 // State of a listed device.
@@ -343,6 +357,27 @@ message ScreenshotGeometry {
   Bounds target_bounds = 5; // unclipped node bounds for a crop
 }
 
+// What the device's audio is captured from.
+enum AudioSource {
+  AUDIO_SOURCE_UNSPECIFIED = 0;
+  // PLAYBACK on Android 13+, OUTPUT on 11 and 12.
+  AUDIO_SOURCE_AUTO = 1;
+  // Everything the device plays; its speakers go quiet meanwhile (Android 11+).
+  AUDIO_SOURCE_OUTPUT = 2;
+  // What apps play; the device stays audible, apps can opt out (Android 13+).
+  AUDIO_SOURCE_PLAYBACK = 3;
+  // The MIC capture preset (Android 11+): the device microphone, or the injected audio while
+  // InjectMicrophone or PlayMicrophone runs with MICROPHONE_PRESET_MIC.
+  AUDIO_SOURCE_MIC = 4;
+}
+
+// How loud captured audio was, in dB relative to full scale: 0 is the loudest possible, digital
+// silence is reported as -100.
+message AudioLevel {
+  double peak_dbfs = 1;
+  double rms_dbfs = 2;
+}
+
 // Clients select tracks at Start; Stop returns their one muxed file. With a scrcpy server
 // configured it is always a fragmented MP4 (H.264 and/or Opus). The scrcpy executable writes
 // H.264 MP4 for video, Opus for audio and Matroska (H.264+Opus) for both.
@@ -350,22 +385,24 @@ message StartRecordingRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
   bool video = 3;
-  // Empty means no audio. "output" (Android 11+; mutes the device speakers), "playback"
-  // (Android 13+; keeps local playback, apps can opt out) or "mic" (the MIC capture preset: the
-  // device microphone, or the injected audio while InjectMicrophone runs with
-  // MICROPHONE_PRESET_MIC).
-  string audio_source = 4;
-  // Absent/zero = record until stopped, video or audio only. Otherwise stop after this long.
-  int32 max_seconds = 5;
+  AudioSource audio_source = 4; // UNSPECIFIED = no audio
+  // Absent/zero = record until stopped, video or audio only. Otherwise stop after this long (the
+  // scrcpy executable rounds up to whole seconds).
+  int64 max_duration_ms = 5;
   // Video only. Absent = 1024 px on the long edge. Zero requests native resolution.
   optional int32 max_size = 6;
+  // Which recording Stop means, when the attachment has several at once; may be empty.
+  string name = 7;
 }
 
-message StartRecordingResponse {}
+message StartRecordingResponse {
+  AudioSource audio_source = 1; // the source AUTO chose, or the requested one
+}
 
 message StopRecordingRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
+  string name = 3; // as started
 }
 
 // A sample linking a daemon receipt time to the corresponding video presentation time.
@@ -392,11 +429,13 @@ message StopRecordingResponse {
   string format = 2; // mp4, mkv, opus
   string sha256 = 3;
   RecordingTimeline timeline = 4;
+  AudioLevel audio_level = 5; // Host-muxed recordings with audio.
 }
 
 message StopRecordingStreamRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
+  string name = 3; // as started
 }
 
 message StopRecordingStreamResponse {
@@ -406,35 +445,45 @@ message StopRecordingStreamResponse {
   }
 }
 
+// Signed 16-bit little-endian interleaved PCM.
+message PcmFormat {
+  uint32 sample_rate = 1; // 8000, 12000, 16000, 24000 or 48000
+  uint32 channels = 2; // 1 (mixed down) or 2
+}
+
 message ListenAudioRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
-  // output, playback or mic, as StartRecordingRequest.audio_source; `mic` hears an injection
-  // made with MICROPHONE_PRESET_MIC (see InjectMicrophone).
-  string source = 3;
+  AudioSource source = 3; // required
+  // The daemon decodes to this format. Absent: the raw Opus packets of the capture.
+  PcmFormat pcm = 4;
+  // Absent/zero = until cancelled. Otherwise the stream completes (OK) this long after its header,
+  // also when the device was silent and sent nothing.
+  int64 max_duration_ms = 5;
 }
 
-// The stream's decoder setup, sent first. Opus at 48 kHz, stereo.
+// What the packets hold, sent first, once the capture runs.
 message AudioStreamHeader {
   string stream_id = 1;
-  // The clock of `received_monotonic_ns`: the clock of `LoggedEvent.started_monotonic_ns`,
-  // recording timelines and history.
+  // The clock of `started_monotonic_ns` and `received_monotonic_ns`: the clock of
+  // `LoggedEvent.started_monotonic_ns`, recording timelines, microphone injection and history.
   string clock_id = 2;
-  string source = 3;
-  // The OpusHead identification header (RFC 7845 section 5.1).
+  AudioSource source = 3; // the source AUTO chose, or the requested one
+  // The OpusHead identification header (RFC 7845 section 5.1); empty for PCM.
   bytes opus_head = 4;
   uint32 sample_rate = 5;
   uint32 channels = 6;
+  int64 started_monotonic_ns = 7; // this listener's start
 }
 
 message AudioStreamPacket {
-  // 1, 2, 3, … per stream_id, counting dropped packets too.
+  // 1, 2, 3, … per listener, counting dropped packets too.
   uint64 seq = 1;
   // The device's capture time; a jump beyond the previous packet's duration is a pause.
   int64 pts_us = 2;
-  // One raw Opus packet (no container).
+  // One raw Opus packet (no container), or its PCM.
   bytes data = 3;
-  // The packet's audio length, from its Opus TOC.
+  // The packet's audio length.
   int64 duration_us = 4;
   // Host receipt of the full packet on the clock `clock_id` names.
   int64 received_monotonic_ns = 5;
@@ -805,7 +854,74 @@ message InjectMicrophoneRequest {
 }
 
 message InjectMicrophoneResponse {
-  int64 frames = 1; // frames the virtual input played, equal to the frames sent
+  oneof part {
+    MicrophoneStarted started = 1; // first message only
+    MicrophonePlayed played = 2; // about every 100 ms while PCM plays
+    MicrophonePlayed finished = 3; // last message: every frame sent was played
+  }
+}
+
+// Apps recording with the preset hear this input from now on.
+message MicrophoneStarted {
+  // The clock of every `*_monotonic_ns` here: the clock of history, recordings and ListenAudio.
+  string clock_id = 1;
+  int64 started_monotonic_ns = 2;
+}
+
+// The device's virtual input played this many of the client's frames (48 kHz; silence that
+// filled gaps is not counted).
+message MicrophonePlayed {
+  int64 frames = 1;
+  int64 monotonic_ns = 2; // when the daemon learned it
+}
+
+message PlayMicrophoneRequest {
+  oneof part {
+    InjectMicrophoneHeader header = 1; // first message only
+    bytes pcm = 2; // as InjectMicrophoneRequest.pcm
+  }
+}
+
+message PlayMicrophoneResponse {
+  MicrophoneStatus status = 1;
+}
+
+enum MicrophoneState {
+  MICROPHONE_STATE_UNSPECIFIED = 0;
+  MICROPHONE_STATE_IDLE = 1; // PlayMicrophone was never called on this attachment
+  MICROPHONE_STATE_PLAYING = 2;
+  MICROPHONE_STATE_FINISHED = 3; // every frame played
+  MICROPHONE_STATE_STOPPED = 4; // by StopMicrophone
+  MICROPHONE_STATE_FAILED = 5; // see `error`
+}
+
+message MicrophoneStatus {
+  MicrophoneState state = 1;
+  MicrophonePreset preset = 2;
+  int64 frames_played = 3;
+  int64 frames_total = 4;
+  string clock_id = 5;
+  int64 started_monotonic_ns = 6;
+  int64 ended_monotonic_ns = 7; // 0 while playing
+  string error = 8;
+}
+
+message StopMicrophoneRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message StopMicrophoneResponse {
+  MicrophoneStatus status = 1;
+}
+
+message GetMicrophoneStatusRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message GetMicrophoneStatusResponse {
+  MicrophoneStatus status = 1;
 }
 
 message AddMediaRequest {

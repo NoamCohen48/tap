@@ -93,8 +93,10 @@ class DeviceRecordingTest {
             }
         }
 
-        suspend fun packet(ptsUs: Long) =
-            packets.send(AudioSample(AudioPacket(byteArrayOf(0xfc.toByte(), 0), ptsUs, false), MediaClock.nowNs()))
+        suspend fun packet(
+            ptsUs: Long,
+            bytes: ByteArray = byteArrayOf(0xfc.toByte(), 0),
+        ) = packets.send(AudioSample(AudioPacket(bytes, ptsUs, false), MediaClock.nowNs()))
 
         suspend fun configure() =
             packets.send(AudioSample(AudioPacket(OPUS_HEAD, 0, true), MediaClock.nowNs()))
@@ -178,11 +180,11 @@ class DeviceRecordingTest {
             source.stream(0, 20)
             repeat(20) { withTimeout(5000) { seen.receive() } } // published: the hub's GOP is 15..19
             val recording = recording(hub)
-            recording.start(video = true, audioSource = null, maxSeconds = 0)
+            recording.start(video = true, audioSource = null, maxDurationMs = 0)
             source.stream(20, 20)
             delay(200)
             val saved = temp.resolve("saved.mp4")
-            val (format, timeline) = recording.finishWithTimeline { file, format, timeline ->
+            val (format, timeline) = recording.finishWithTimeline { file, format, timeline, _ ->
                 Files.copy(file, saved)
                 format to checkNotNull(timeline)
             }
@@ -210,7 +212,7 @@ class DeviceRecordingTest {
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub)
             try {
-                val started = async { recording.start(video = true, audioSource = null, maxSeconds = 0) }
+                val started = async { recording.start(video = true, audioSource = null, maxDurationMs = 0) }
                 withTimeout(5_000) { source.started.await() }
                 source.begin()
                 delay(30)
@@ -219,7 +221,7 @@ class DeviceRecordingTest {
                 started.await()
                 source.stream(1, 1)
                 delay(120)
-                val timeline = recording.finishWithTimeline { file, _, timeline ->
+                val timeline = recording.finishWithTimeline { file, _, timeline, _ ->
                     assertEquals(2, samples(file))
                     checkNotNull(timeline)
                 }
@@ -238,7 +240,7 @@ class DeviceRecordingTest {
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub)
             try {
-                val started = async { recording.start(video = true, audioSource = null, maxSeconds = 0) }
+                val started = async { recording.start(video = true, audioSource = null, maxDurationMs = 0) }
                 withTimeout(5_000) { source.started.await() }
                 source.begin()
                 source.stream(0, 1)
@@ -265,7 +267,7 @@ class DeviceRecordingTest {
                     Source().also { sources.trySend(it) }
                 }
             val recording = recording(hub)
-            val started = async { recording.start(video = true, audioSource = null, maxSeconds = 0) }
+            val started = async { recording.start(video = true, audioSource = null, maxDurationMs = 0) }
             val first = withTimeout(5000) { sources.receive() }
             first.begin()
             first.stream(0, 10)
@@ -288,7 +290,7 @@ class DeviceRecordingTest {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub, firstFrameMs = 300)
-            val failure = runCatching { recording.start(video = true, audioSource = null, maxSeconds = 0) }.exceptionOrNull()
+            val failure = runCatching { recording.start(video = true, audioSource = null, maxDurationMs = 0) }.exceptionOrNull()
             assertTrue(failure is RecordingException, failure.toString())
             assertTrue(failure!!.message!!.contains("No video frame"))
             assertEquals(0L, Files.list(temp.resolve("recordings")).use { it.count() })
@@ -304,7 +306,7 @@ class DeviceRecordingTest {
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub)
             try {
-                val start = async { recording.start(video = true, audioSource = null, maxSeconds = 1) }
+                val start = async { recording.start(video = true, audioSource = null, maxDurationMs = 1_000) }
                 withTimeout(5_000) { source.started.await() }
                 source.begin()
                 source.stream(0, 1)
@@ -324,7 +326,7 @@ class DeviceRecordingTest {
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub)
             try {
-                val start = async { recording.start(video = true, audioSource = null, maxSeconds = 0) }
+                val start = async { recording.start(video = true, audioSource = null, maxDurationMs = 0) }
                 withTimeout(5_000) { source.started.await() }
                 start.cancelAndJoin()
                 assertEquals(0L, Files.list(temp.resolve("recordings")).use { it.count() })
@@ -364,7 +366,7 @@ class DeviceRecordingTest {
                     Source().also { sources.trySend(it) }
                 }
             val recording = recording(hub)
-            val started = async { recording.start(video = true, audioSource = null, maxSeconds = 0, maxSize = 512) }
+            val started = async { recording.start(video = true, audioSource = null, maxDurationMs = 0, maxSize = 512) }
             val source = withTimeout(5000) { sources.receive() }
             source.begin()
             source.stream(0, 1)
@@ -372,7 +374,7 @@ class DeviceRecordingTest {
             assertEquals(listOf(VideoSettings.forRecording(512)), settings)
             assertEquals(512, settings.single().maxSize)
             assertTrue(settings.single().bitRate < VideoSettings.DEFAULT_BIT_RATE)
-            val again = runCatching { recording.start(video = true, audioSource = null, maxSeconds = 0) }.exceptionOrNull()
+            val again = runCatching { recording.start(video = true, audioSource = null, maxDurationMs = 0) }.exceptionOrNull()
             assertTrue(again is RecordingException && again.message!!.contains("already"), again.toString())
             recording.close()
             assertFalse(Files.exists(temp.resolve("recordings").resolve("x")))
@@ -391,7 +393,7 @@ class DeviceRecordingTest {
                     asked += settings
                     audio
                 }
-            val started = async { recording.start(video = true, audioSource = "playback", maxSeconds = 0) }
+            val started = async { recording.start(video = true, audioSource = "playback", maxDurationMs = 0) }
             withTimeout(5000) { source.started.await() }
             source.begin()
             source.stream(0, 1)
@@ -425,7 +427,7 @@ class DeviceRecordingTest {
                         override fun interrupt() = Unit
                     }
                 }
-            val failure = runCatching { recording.start(video = false, audioSource = "output", maxSeconds = 0) }.exceptionOrNull()
+            val failure = runCatching { recording.start(video = false, audioSource = "output", maxDurationMs = 0) }.exceptionOrNull()
             assertTrue(failure is RecordingException && failure.message!!.contains("cannot capture"), failure.toString())
             assertEquals(0L, Files.list(temp.resolve("recordings")).use { it.count() })
             recording.close()
@@ -435,7 +437,7 @@ class DeviceRecordingTest {
         runBlocking {
             val source = Audio()
             val recording = recording(null) { source }
-            val started = async { recording.start(video = false, audioSource = "mic", maxSeconds = 0) }
+            val started = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
             withTimeout(5000) { source.started.await() }
             source.configure()
             started.await()
@@ -451,7 +453,7 @@ class DeviceRecordingTest {
         runBlocking {
             val sources = Channel<Audio>(Channel.UNLIMITED)
             val recording = recording(null) { Audio().also { sources.trySend(it) } }
-            val started = async { recording.start(video = false, audioSource = "mic", maxSeconds = 0) }
+            val started = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
             val first = withTimeout(5000) { sources.receive() }
             first.configure()
             started.await()
@@ -463,7 +465,7 @@ class DeviceRecordingTest {
             second.stream(0, 5) // a new server's clock starts over
             delay(200)
             val saved = temp.resolve("audio.mp4")
-            val timeline = recording.finishWithTimeline { file, _, timeline ->
+            val timeline = recording.finishWithTimeline { file, _, timeline, _ ->
                 Files.copy(file, saved)
                 checkNotNull(timeline)
             }
@@ -478,7 +480,7 @@ class DeviceRecordingTest {
         runBlocking {
             val source = Audio()
             val recording = recording(null) { source }
-            val started = async { recording.start(video = false, audioSource = "mic", maxSeconds = 0) }
+            val started = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
             withTimeout(5000) { source.started.await() }
             source.configure()
             started.await()
@@ -505,7 +507,7 @@ class DeviceRecordingTest {
             val cleanup = CompletableDeferred<Unit>()
             val source = Audio(cleanup)
             val recording = recording(null) { source }
-            val started = async { recording.start(video = false, audioSource = "mic", maxSeconds = 0) }
+            val started = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
             withTimeout(5000) { source.started.await() }
             source.configure()
             started.await()
@@ -533,16 +535,35 @@ class DeviceRecordingTest {
                         sources.trySend(it)
                     }
                 }
-            val started = async { recording.start(video = false, audioSource = "mic", maxSeconds = 0) }
+            val started = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
             withTimeout(5000) { sources.receive() }.configure()
             started.await()
             withTimeout(2_000) { recording.finish { _, _ -> } }
-            val again = async { recording.start(video = false, audioSource = "mic", maxSeconds = 0) }
+            val again = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
             delay(200)
             assertTrue(sources.isEmpty, "no second audio server while the first cleans up")
             cleanup.complete(Unit)
             withTimeout(5000) { sources.receive() }.configure()
             withTimeout(5000) { again.await() }
+            recording.close()
+        }
+
+    @Test fun `a recording reports how loud its audio was`() =
+        runBlocking {
+            lateinit var source: Audio
+            val recording = recording(null) { source }
+            for ((amplitude, peak) in listOf(0.0 to -100.0..-90.0, 0.5 to -9.0..-3.0)) {
+                source = Audio()
+                val started = async { recording.start(video = false, audioSource = "mic") }
+                withTimeout(5000) { source.started.await() }
+                source.configure()
+                started.await()
+                for ((i, packet) in OpusTone.packets(25, amplitude).withIndex()) source.packet(i * 20_000L, packet)
+                delay(200)
+                val level = recording.finishWithTimeline { _, _, _, level -> checkNotNull(level) }
+                assertTrue(level.peakDbfs in peak, "peak ${level.peakDbfs} for amplitude $amplitude")
+                assertTrue(level.rmsDbfs <= level.peakDbfs)
+            }
             recording.close()
         }
 

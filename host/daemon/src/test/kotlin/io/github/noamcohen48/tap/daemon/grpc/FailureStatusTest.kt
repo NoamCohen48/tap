@@ -62,6 +62,14 @@ class FailureStatusTest {
                 AppLifecycleException("x") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_APP_LIFECYCLE),
                 io.github.noamcohen48.tap.host.MicrophoneInjectionException("x") to
                     (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_MICROPHONE_INJECTION),
+                io.github.noamcohen48.tap.host.RecordingActiveException("x") to
+                    (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_RECORDING_ACTIVE),
+                io.github.noamcohen48.tap.host.RecordingException("x") to
+                    (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_RECORDING),
+                io.github.noamcohen48.tap.host.CaptureBackendMissingException() to
+                    (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_CAPTURE_BACKEND_MISSING),
+                io.github.noamcohen48.tap.host.AudioCaptureException("x") to
+                    (Status.Code.UNAVAILABLE to FailureReason.FAILURE_REASON_AUDIO_CAPTURE),
                 DriverBuildMismatchException("a", "b", "c", "s") to
                     (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_DRIVER_BUILD_MISMATCH),
                 DriverStartException("x") to (Status.Code.UNAVAILABLE to FailureReason.FAILURE_REASON_DRIVER_START_FAILED),

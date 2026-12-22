@@ -123,7 +123,8 @@ reported a refused capture only at Stop.
   (`ScrcpyAudioSource`: `video=false audio=true audio_codec=opus`, the same launch/connect/cleanup
   and version relaunch as video through `ScrcpyServerSession`; `audio_dup=true` for `playback`).
   Codec id 0 (the device cannot capture that source) or a stream that ends before its `OpusHead`
-  config fails Start with nothing left behind. Audio is not shared: one recording, one launch.
+  config fails Start with nothing left behind. That launch is shared with live listeners and other
+  recordings of the same source since `ListenAudio` (`audio-listening.md`).
 - The host muxes what it receives into a fragmented MP4 (`Mp4Writer`, written independently:
   `ftyp`/`moov` once every declared track has its configuration, then per track `moof`+`mdat`:
   H.264 one per GOP up to 30 samples, Opus up to 50 packets, 2 MiB pending at most; Opus as an

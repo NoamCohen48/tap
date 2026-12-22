@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 import os
+import pathlib
 from collections import deque
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, overload
 
 import grpc
 
-from . import _audio, _gen as pb, _microphone, _proto
-from ._audio import AsyncAudioListener, AudioSource
+from . import _audio, _gen as pb, _microphone, _proto, _recording
+from ._audio import AsyncAudioListener, AudioSource, Encoding, HeardAudio
 from ._async_cleanup import _await_rpc, _finish
+from ._recording import ActiveRecording
+from .capabilities import Capability, DeviceCapabilities, _from_proto as _capabilities_from_proto
 from .client import _map_rpc_error
 from .device import RPC_DEADLINE_SLACK, Timeouts, _or
 from .element import _tap_command
@@ -23,13 +27,14 @@ from .evidence import CAPTURE_TIMEOUT, GET_TIMEOUT, EvidenceInfo, EvidencePolicy
 from .events import READY_TIMEOUT, DeviceEvent, _decode, _kind, _package, _TYPES
 from .keys import Key
 from ._microphone import AsyncMicrophone
-from .models import AppProcess, DeviceInfo, Long, MicrophonePreset, Screenshot
+from .models import AppProcess, DeviceInfo, Long, MicrophonePreset, MicrophoneStatus, Recording, RecordingInfo, Screenshot
 from .performance import LaunchTiming
 from .selectors import Selector
 
 if TYPE_CHECKING:
     from ._async_client import AsyncTapConnection
 
+_log = logging.getLogger(__name__)
 _E = TypeVar("_E", bound=DeviceEvent)
 _DETACH_TIMEOUT = 120.0
 
@@ -124,6 +129,25 @@ class AsyncDevice:
         result = await self._execute(None, device_info=pb.DeviceInfoQuery())
         return _proto.device_info(result.device_info)
 
+    async def capabilities(self) -> DeviceCapabilities:
+        """Operation eligibility on this device, as ``Device.capabilities``."""
+        return _capabilities_from_proto(await self._side_call(
+            self.client._device_stub.GetDeviceCapabilities, pb.GetDeviceCapabilitiesRequest(**self._identity()),
+        ))
+
+    async def supports(self, capability: Capability) -> bool:
+        """Whether ``capability`` is worth trying here, as ``Device.supports``."""
+        return (await self.capabilities())[capability].usable
+
+    async def _side_call(self, method: Any, request: Any, timeout: float | None = 30) -> Any:
+        """A call outside the one-command slot: it does not touch the driver, so it runs alongside
+        a command, and losing it leaves nothing uncertain."""
+        self._ensure_attached()
+        try:
+            return await method(request, timeout=timeout, metadata=self.client._metadata())
+        except grpc.aio.AioRpcError as error:
+            raise _map_rpc_error(error, self.serial) from error
+
     async def press_back(self) -> None:
         await self._execute(None, press_key=pb.PressKey(key_code=Key.BACK))
 
@@ -165,40 +189,91 @@ class AsyncDevice:
         self.evidence_policy = _proto.evidence_policy(response.policy)
         return self.evidence_policy
 
-    def microphone(self, preset: MicrophonePreset = MicrophonePreset.MIC) -> AsyncMicrophone:
-        """Open the microphone for live audio, as ``Device.microphone``; experimental, Android 13+ (10+ with ``adb root``)::
+    def microphone(self, preset: MicrophonePreset | str = MicrophonePreset.MIC) -> AsyncMicrophone:
+        """Replace the microphone apps hear, as ``Device.microphone``; experimental, Android 13+
+        (10+ with ``adb root``)::
 
-            async with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
-                async for pcm in synthesizer.stream("turn on the lights"):
+            async with device.microphone("voice-recognition") as mic:  # apps hear it from here on
+                mic.play("turn-on-the-lights.wav")  # in the background
+                await app.element(res("listening")).tap()
+                async for pcm in synthesizer.stream("and the radio"):
                     await mic.write(pcm)
             print(mic.frames)
 
         It runs alongside other commands on this device (it is not the one-command slot);
         ``detach()`` stops it at once.
         """
+        header = _microphone.header(self, preset)
         self._ensure_attached()
-        requests: asyncio.Queue[object] = asyncio.Queue(maxsize=_microphone.QUEUE_CHUNKS)
-        call = self.client._device_stub.InjectMicrophone(
-            AsyncMicrophone.requests(_microphone.header(self, preset), requests), metadata=self.client._metadata(),
+        microphone = AsyncMicrophone(
+            self.serial,
+            lambda requests: self.client._device_stub.InjectMicrophone(requests, metadata=self.client._metadata()),
+            header, lambda: self._microphones.discard(microphone),
         )
-        microphone = AsyncMicrophone(self.serial, call, requests, lambda: self._microphones.discard(microphone))
         self._microphones.add(microphone)
         return microphone
 
+    async def inject_microphone(self, audio: Any, preset: MicrophonePreset | str = MicrophonePreset.MIC) -> int:
+        """Play ``audio`` into the microphone, wait until all of it played and return its frames,
+        as ``Device.inject_microphone``: a WAV path, PCM bytes, or a sync or async iterable of PCM
+        chunks. Files and sync iterables are read on a worker thread. Cancelling it stops the
+        audio at once."""
+        await asyncio.to_thread(_microphone.check, audio)
+        async with self.microphone(preset) as microphone:
+            microphone.play(audio)
+        return microphone.frames or 0
+
+    async def start_microphone(self, audio: Any, preset: MicrophonePreset | str = MicrophonePreset.MIC) -> MicrophoneStatus:
+        """Hand all of ``audio`` to the server, which plays it into the microphone on its own, as
+        ``Device.start_microphone``. Returns once apps hear it."""
+        first = _microphone.header(self, preset)
+        await asyncio.to_thread(_microphone.check, audio)
+
+        async def parts() -> AsyncIterator[pb.PlayMicrophoneRequest]:
+            yield pb.PlayMicrophoneRequest(header=first)
+            async for piece in _microphone.async_pieces(audio):
+                yield pb.PlayMicrophoneRequest(pcm=piece)
+
+        return _microphone.status((await self._side_call(self.client._device_stub.PlayMicrophone, parts(), None)).status)
+
+    async def stop_microphone(self) -> MicrophoneStatus:
+        """Stop ``start_microphone``'s playback at once and return how far it got."""
+        response = await self._side_call(self.client._device_stub.StopMicrophone, pb.StopMicrophoneRequest(**self._identity()))
+        return _microphone.status(response.status)
+
+    async def microphone_status(self) -> MicrophoneStatus:
+        """How ``start_microphone``'s running, or else last, playback is doing."""
+        response = await self._side_call(
+            self.client._device_stub.GetMicrophoneStatus, pb.GetMicrophoneStatusRequest(**self._identity()),
+        )
+        return _microphone.status(response.status)
+
+    async def hear(
+        self, source: AudioSource = "auto", seconds: float = 5, *, sample_rate: int = 48_000, channels: int = 2,
+    ) -> HeardAudio:
+        """Listen for ``seconds`` and return what was heard as PCM, as ``Device.hear``."""
+        async with self.listen_audio(source, seconds=seconds, sample_rate=sample_rate, channels=channels) as listener:
+            return await listener.hear()
+
     @asynccontextmanager
-    async def listen_audio(self, source: AudioSource = "output") -> AsyncIterator[AsyncAudioListener]:
+    async def listen_audio(
+        self, source: AudioSource = "auto", *, seconds: float | None = None, encoding: Encoding = "pcm",
+        sample_rate: int = 48_000, channels: int = 2,
+    ) -> AsyncIterator[AsyncAudioListener]:
         """Listen to the device's audio live, as ``Device.listen_audio``; it runs alongside
         commands, recordings and the microphone::
 
-            async with device.listen_audio("mic") as listener:
-                async for packet in listener:
-                    ...
+            async with device.listen_audio() as listener:
+                await app.element(res("play")).tap()
+                heard = await listener.hear(3)
+            assert not heard.is_silent()
 
         Entering returns once the capture runs (``listener.header``); leaving stops listening.
         """
-        request = _audio.request(self._identity(), source)
+        request = _audio.request(self._identity(), source, seconds, encoding, sample_rate, channels)
         self._ensure_attached()
         call = self.client._device_stub.ListenAudio(request, metadata=self.client._metadata())
+        listener = None
         try:
             try:
                 first = await call.read()
@@ -212,20 +287,79 @@ class AsyncDevice:
             yield listener
         finally:
             call.cancel()
+            if listener is not None:
+                listener.close()
 
-    async def inject_microphone(
-        self, audio, *, preset: MicrophonePreset = MicrophonePreset.MIC,
-    ) -> int:
-        """Play ``audio`` into the microphone and return the frames played, as
-        ``Device.inject_microphone``: a WAV path (read and converted chunk by chunk on a worker
-        thread), PCM bytes, or a sync or async iterable of PCM chunks. No length limit."""
-        if isinstance(audio, (str, os.PathLike)):
-            await asyncio.to_thread(lambda: _microphone.WavReader.open(audio).close())  # ValueError before a call
-        elif isinstance(audio, (bytes, bytearray, memoryview)):
-            _microphone.chunks(audio)
-        async with self.microphone(preset) as microphone:
-            await _microphone.feed(microphone, audio)
-        return microphone.frames or 0
+    @asynccontextmanager
+    async def record(
+        self, path: str | os.PathLike[str], *, video: bool = True, audio: AudioSource | None = None,
+        seconds: float | None = None, max_size: int | None = None,
+    ) -> AsyncIterator[ActiveRecording]:
+        """Record the block to ``path``, as ``Device.record``::
+
+            async with device.record("artifacts/checkout", audio="auto") as recording:
+                await app.element(res("pay")).tap()
+            print(recording.path)
+        """
+        target = pathlib.Path(path)
+        active = ActiveRecording(None)
+        active.audio = await self.start_recording(video=video, audio=audio, seconds=seconds, max_size=max_size, name=active.name)
+        try:
+            yield active
+        except BaseException:
+            try:
+                active.info = await self._save_recording(target, active.name, fit_name=True)
+            except Exception as error:
+                _log.warning("the recording %s of %s was not saved: %s", target, self.serial, error)
+            raise
+        active.info = await self._save_recording(target, active.name, fit_name=True)
+
+    async def start_recording(
+        self, *, video: bool = True, audio: AudioSource | None = None, seconds: float | None = None,
+        max_size: int | None = None, name: str = "",
+    ) -> str | None:
+        """Begin recording until ``stop_recording``, as ``Device.start_recording``; returns the
+        audio source, the one ``auto`` chose. Recording runs alongside commands."""
+        request = _recording.start_request(self._identity(), video, audio, seconds, max_size, name)
+        return _recording.chosen_source(await self._side_call(self.client._device_stub.StartRecording, request))
+
+    @overload
+    async def stop_recording(self, *, name: str = "") -> Recording: ...
+
+    @overload
+    async def stop_recording(self, to: str | os.PathLike[str], *, name: str = "") -> RecordingInfo: ...
+
+    async def stop_recording(self, to: str | os.PathLike[str] | None = None, *, name: str = "") -> Recording | RecordingInfo:
+        """Stop and verify a recording, as ``Device.stop_recording``: with ``to``, saved to that
+        file; without, its bytes in memory."""
+        if to is not None:
+            return await self._save_recording(to, name)
+        chunks: list[bytes] = []
+        info = await self._download_recording(chunks.append, name)
+        return Recording(b"".join(chunks), info.format, info)
+
+    async def _save_recording(self, to: str | os.PathLike[str], name: str, fit_name: bool = False) -> RecordingInfo:
+        self._ensure_attached()
+        destination = _recording.Destination(to, fit_name)
+        try:
+            return destination.finish(await self._download_recording(destination.stream.write, name))
+        finally:
+            destination.discard()
+
+    async def _download_recording(self, write: Callable[[bytes], object], name: str) -> RecordingInfo:
+        self._ensure_attached()
+        download = _recording.Download(self.serial, write)
+        call = self.client._device_stub.StopRecordingStream(
+            pb.StopRecordingStreamRequest(name=name, **self._identity()), metadata=self.client._metadata(),
+        )
+        try:
+            async for part in call:
+                download.add(part)
+        except grpc.aio.AioRpcError as error:
+            raise _map_rpc_error(error, self.serial) from error
+        finally:
+            call.cancel()
+        return download.info()
 
     def _stop(self, cause: TapError | None = None) -> None:
         self._stopped = True
@@ -236,7 +370,7 @@ class AsyncDevice:
         for stream in tuple(self._streams):
             stream._stop(cause)
         for microphone in tuple(self._microphones):
-            microphone.abort()
+            microphone._halt()
 
     def _command_stopped(self) -> TapError:
         if self._stop_cause is not None:

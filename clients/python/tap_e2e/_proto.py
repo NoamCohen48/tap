@@ -18,6 +18,7 @@ from .models import (
     AppDeathKind,
     AppProcess,
     AttachedDeviceEntry,
+    AudioLevel,
     EvidencePolicy,
     Bounds,
     CommandEvidence,
@@ -568,6 +569,7 @@ def recording_info(result: pb.StopRecordingResponse) -> RecordingInfo:
             tuple(RecordingAnchor(a.host_monotonic_ns, a.video_time_us) for a in timeline.video_anchors),
             timeline.video_interruptions, timeline.audio_interruptions,
         ) if result.HasField("timeline") else None,
+        AudioLevel(result.audio_level.peak_dbfs, result.audio_level.rms_dbfs) if result.HasField("audio_level") else None,
     )
 
 

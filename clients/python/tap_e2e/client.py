@@ -110,10 +110,11 @@ class _CallHeaders(
     grpc.UnaryUnaryClientInterceptor,
     grpc.UnaryStreamClientInterceptor,
     grpc.StreamUnaryClientInterceptor,
+    grpc.StreamStreamClientInterceptor,
 ):
     """Adds ``authorization: Bearer <token>`` (when there is a token) and, inside ``step()``,
-    ``tap-step: <id>`` to every unary, server-streaming (Observe) and client-streaming (Install)
-    call."""
+    ``tap-step: <id>`` to every call: unary, server-streaming (Observe), client-streaming (Install)
+    and both (InjectMicrophone)."""
 
     def __init__(self, token: str | None, step_id: str | None = None):
         self._headers = (("authorization", f"Bearer {token}"),) if token else ()
@@ -138,6 +139,9 @@ class _CallHeaders(
         return continuation(self._details(client_call_details), request)
 
     def intercept_stream_unary(self, continuation, client_call_details, request_iterator):
+        return continuation(self._details(client_call_details), request_iterator)
+
+    def intercept_stream_stream(self, continuation, client_call_details, request_iterator):
         return continuation(self._details(client_call_details), request_iterator)
 
 

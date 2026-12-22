@@ -226,7 +226,7 @@ export const AppCallSchema: GenMessage<AppCall> = /*@__PURE__*/
  * A DeviceService condition call. `operation` is the RPC in snake_case: set_animations,
  * set_dark_mode, set_font_scale, set_density, set_network, set_system_locales,
  * set_location, push_file, pull_file, add_media, set_stay_awake, set_show_ime_with_hard_keyboard,
- * set_accessibility_display.
+ * set_accessibility_display, inject_microphone, play_microphone.
  *
  * @generated from message tap.v1.DeviceCall
  */
@@ -336,8 +336,8 @@ export type DeviceCall = Message<"tap.v1.DeviceCall"> & {
   altitudeM?: number | undefined;
 
   /**
-   * inject_microphone: the capture preset ("mic", "camcorder", "voice-recognition",
-   * "voice-communication").
+   * inject_microphone / play_microphone: the capture preset ("mic", "camcorder",
+   * "voice-recognition", "voice-communication").
    *
    * @generated from field: optional string microphone_preset = 18;
    */

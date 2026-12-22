@@ -48,6 +48,9 @@ import io.github.noamcohen48.tap.host.AnalysisInputException
 import io.github.noamcohen48.tap.host.AnalysisResultTooLargeException
 import io.github.noamcohen48.tap.host.AnalysisTimeoutException
 import io.github.noamcohen48.tap.host.LaunchReportsException
+import io.github.noamcohen48.tap.host.AudioCaptureException
+import io.github.noamcohen48.tap.host.CaptureBackendMissingException
+import io.github.noamcohen48.tap.host.RecordingActiveException
 import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.RemoteCommandException
 import io.github.noamcohen48.tap.host.SessionUnusableException
@@ -206,8 +209,24 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_APP_LIFECYCLE }
             }
 
-            is RecordingException, is AndroidSystemException -> {
+            is AndroidSystemException -> {
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is RecordingActiveException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_RECORDING_ACTIVE }
+            }
+
+            is RecordingException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_RECORDING }
+            }
+
+            is CaptureBackendMissingException -> {
+                Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_CAPTURE_BACKEND_MISSING }
+            }
+
+            is AudioCaptureException -> {
+                Status.UNAVAILABLE.also { failure.reason = FailureReason.FAILURE_REASON_AUDIO_CAPTURE }
             }
 
             is PerformanceCaptureException -> {

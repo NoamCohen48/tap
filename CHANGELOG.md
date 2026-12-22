@@ -21,6 +21,26 @@ name the components affected. Earlier releases used independent version lines. T
   around inputs and after waits replace them and need no callback. The runners' visual report is built from those
   screens: every input and wait is in it, not only taps, and it holds the newest 100 steps instead of the
   first 40. Its timeline is a new format, `tap-visual/2`. Update clients and server together.
+- **Device audio** no longer has arbitrary limits. Audio into the microphone and audio-only
+  recordings run until you stop them, together if you like, and a test can listen live:
+    - `device.microphone(preset)` returns once apps hear it; `mic.play(audio)` plays in the
+      background, and leaving the block after a failure stops the sound. `start_microphone`,
+      `microphone_status` and `stop_microphone` let the server play a file by itself. A pause plays
+      silence. It also works on Android 10 to 12 under `adb root`.
+    - `device.hear(seconds=5)` and `device.listen_audio()` give what the device plays, or its
+      microphone, as PCM at the rate you ask for, with its level and `save()` (Android 11+, needs
+      `--scrcpy-server`).
+    - `device.record(path, audio="auto")` records a block and saves it however it ends. Up to 4
+      named recordings run at once, and a recording with audio reports its level.
+    - `device.supports(Capability.X)` answers one capability; the async Python client has
+      recordings and `capabilities()`.
+    - tap-agent adds `mic start|stop|status`, `listen` and `listen start|stop`.
+- **Breaking, device audio:** `start_recording(audio_source=, max_seconds=)` is now `audio=`,
+  `seconds=` (Kotlin `audio: AudioSource?`, `maxDuration`), `stop_recording_with_info` is
+  `stop_recording(to=path)`, and tap-agent `media-record --audio-source` is `--audio`. Refusals
+  have their own reasons (`UNSUPPORTED_API`, `RECORDING_ACTIVE`, `RECORDING`). On the wire
+  `StartRecording` takes the `AudioSource` enum and `max_duration_ms`, and `InjectMicrophone` streams
+  its responses.
 - **Python SDK** adds `AsyncTapClient` for concurrent workflows across Android devices,
   with async device leases, UI commands, screenshots, and event streams.
 - **Daemon, SDKs, and Tap Agent** add Android Emulator lifecycle, network settings,

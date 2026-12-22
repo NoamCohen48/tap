@@ -178,7 +178,10 @@ data class DeviceCapability(
     val requirements: List<CapabilityRequirement> = emptyList(),
     val detail: String = "",
     val rawId: Int = 0,
-)
+) {
+    /** Not known to be unsupported: conditional and unknown operations are worth trying. */
+    val usable: Boolean get() = status != CapabilityStatus.UNSUPPORTED
+}
 
 /** Snapshot of operation eligibility. Missing entries index as UNKNOWN, never unsupported. */
 data class DeviceCapabilities(

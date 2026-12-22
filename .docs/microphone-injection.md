@@ -54,11 +54,16 @@ Host ↔ helper protocol over the shell pipe (stderr merged into stdout):
 2. host → int `-1` (authorize; a stray process never registers a policy on its own)
 3. helper takes `/data/local/tmp/tap-microphone-injection.lock` (one injector per device),
    registers the policy → `TAP_MIC_READY <token>`
+   `ready` is what `InjectMicrophoneResponse.started` reports; the helper registers on the
+   header alone, before any PCM
 4. host → frames: int length + PCM (4..32768 bytes, whole 4-byte frames), and int `-2`
    (KEEPALIVE) every second for the whole call, from its own coroutine, gaps included
 5. host → int `0` (END); the helper keeps topping the track up with silence (so a short clip or
    a tail after an underrun passes the track's start threshold), waits until the playback head
    reaches the last real frame, and prints `TAP_MIC_FINISHED <token> <frames>`, exit 0.
+
+While PCM plays, the helper prints `TAP_MIC_PLAYED <token> <frames>` about every 100 ms: the
+playback head mapped to the host's own frames, gap silence not counted.
 
 A reader thread moves pipe messages into a 16-chunk queue; the playback thread writes queued
 PCM, and 10 ms of silence whenever the queue is empty and the track's buffer has room, so the
@@ -102,12 +107,30 @@ host maps failures to `MICROPHONE_INJECTION`.
 - **Clients stream long input.** Python `WavReader` and Kotlin `WavReader` parse the header
   eagerly (a bad file fails before the call) and convert 0.1 s blocks as they stream, with
   output identical to the old whole-file conversion (unit-tested at 8–96 kHz, mono and stereo).
-  The open microphone (`Device.microphone(preset)` in Python sync/async and Kotlin) feeds a
-  bounded local queue (25 chunks, 0.5 s) into one call; a call that fails cancels the block,
-  an exception in the block cancels the call, nothing written means no call.
+  The open microphone's sending is paced by the `played` progress (next section).
 - **Kotlin detach stops an injection.** `detach()` used to wait for in-flight operations; an
   open-ended injection would never drain, so detach now cancels injection calls first and they
   fail with `TapException` ("… was stopped: the device was detached"), as in Python.
+
+### Decisions: live signal and background playback (2026-12)
+
+A usability review of the RPC, the SDKs and tap-agent found that callers could not tell when apps
+started to hear the input, could not stop promptly, and that tap-agent could not act while audio
+played. Decided, with the breaking changes 0.x allows:
+
+- **`InjectMicrophone` answers while it runs.** It is bidirectional: `started` once the policy is
+  registered, `played` progress, `finished`. `microphone()` returns after `started`, so a refusal
+  (`UNSUPPORTED_API`, `MICROPHONE_INJECTION`) is raised there and never at the first write.
+- **Clients stay 0.5 s ahead of `played`.** gRPC and pipe buffers would otherwise hold seconds of
+  audio (about 34 s in the loopback measurement above), so `write` said nothing about what was
+  heard and a stop had to outrun them. With the lead bounded, `Playback.stop()` ends one sound
+  within that half second without ending the call, and `abort()` cancels the call.
+- **A file plays without the client.** A one-shot CLI process or an MCP call cannot hold a stream
+  open. `PlayMicrophone` spools the PCM in the daemon and plays it there, so the feature is not in
+  one client only; `StopMicrophone` and `GetMicrophoneStatus` go with it. The connection still
+  owns the device, so its end stops the sound like everything else.
+- **Refuse, do not replace.** A second injection on a device fails instead of cutting the first:
+  the sound that is cut would be another part of the test's.
 
 ## Lifetime and cleanup
 
@@ -126,16 +149,20 @@ host maps failures to `MICROPHONE_INJECTION`.
 
 ## Surfaces
 
-- gRPC `DeviceService.InjectMicrophone` (client-streaming; `server-api.md`), capability
+- gRPC `DeviceService.InjectMicrophone` (bidirectional), `PlayMicrophone`, `StopMicrophone`,
+  `GetMicrophoneStatus` (`server-api.md`), capability
   `CAPABILITY_INJECT_MICROPHONE` with requirement `AUDIO_POLICY_ACCEPTED`, failure reason
   `MICROPHONE_INJECTION`, event-log `DeviceCall.microphone_preset`. No device-wire change.
 - Python `Device.inject_microphone(path | bytes | Iterable[bytes], preset=)` and the open
-  microphone `Device.microphone(preset)`; `AsyncDevice` has both (async iterables too). WAV
+  microphone `Device.microphone(preset)`; `AsyncDevice` has both (async iterables too). Inside it `play(audio)` → `Playback`, `write`,
+  `wait_played`, `abort`; and `start_microphone` / `microphone_status` / `stop_microphone`. WAV
   conversion (16-bit mono/stereo, any rate, linear resample to 48 kHz) is client-side and
   streaming.
 - Kotlin `Device.injectMicrophone(Path | ByteArray | Flow<ByteArray>, preset)`,
-  `Device.microphone(preset) { write(pcm) }`, `MicrophonePcm`.
-- tap-agent `mic FILE.wav [--preset]` (any length, streamed), MCP `inject_microphone`.
+  `Device.microphone(preset) { play(…); write(pcm) }`, `startMicrophone` / `microphoneStatus` /
+  `stopMicrophone`, `MicrophonePcm`.
+- tap-agent `mic FILE.wav`, `mic start FILE.wav`, `mic status`, `mic stop` (all on
+  `PlayMicrophone`), MCP `inject_microphone(action=…)`.
 - Public guide `docs/guide/microphone.md`.
 
 ## Limits and what is not promised
@@ -214,7 +241,23 @@ Decision: implement the root path, nothing else.
   every exit, more than 60 s forwarded, a fast client held back, detach and connection loss end
   an open-ended call), Python and Kotlin client tests (streaming WAV conversion equal to the
   whole-file one, a 75 s WAV, open microphone with gaps, backpressure, detach), tap-agent tests
-  (a 75 s WAV). The open-ended path has not run on a device yet.
+  (a 75 s WAV). The later RPC shape is covered by the same suites: `started` before any PCM, progress,
+  stop and abort, `PlayMicrophone` finishing, stopped, failing and ended by detach.
+- Open-ended calls on the API 34 emulator (2026-12-22; native and JVM daemon, Python client sync
+  and async, tap-agent, a separate app recording with public `AudioRecord`):
+  - `microphone()` returned after 0.5 to 0.6 s, and an app opened after it was routed to the
+    injector from its first buffer. Two WAVs played back to back were heard in order, without a
+    gap, 2.0 s each, 3 times of 3.
+  - `Playback.stop()`, `abort()` and an exception in the block, each 3 s into a 20 s sound: the
+    app heard the sound for 3.0 to 3.4 s in all, then silence. After `abort()` and the exception
+    its route went back to the built-in microphone.
+  - An app recording with the injected preset heard it; one recording with `MIC` while
+    `VOICE_RECOGNITION` was injected heard nothing of it.
+  - Sound played while no app recorded is not heard by an app that opens the microphone later.
+  - A 200 s WAV played in 200.3 s; a `mic` recording running alongside holds 199.95 s of its tone
+    without a silent gap. A `mic` capture opened soon after another one ended began with 0.1 s of
+    the earlier sound, left in the device's submix buffer.
+  - tap-agent `mic WAV`, `mic start`, `status` and `stop`.
 - Product path on the API 34 emulator (2026-12-12; daemon JVM dist, Python client, the PoC's
   separate recorder APK): a mono 44.1 kHz WAV of 440/660/880 Hz was heard in order by an app
   recording with `MIC` and with `VOICE_RECOGNITION` (144 000 frames confirmed each, about 3.7 to

@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.coroutines.core)
     // The daemon descriptor file (DaemonDescriptor.kt).
     implementation(libs.serialization.json)
+    implementation(libs.concentus)
 
     testImplementation(kotlin("test"))
     testImplementation(libs.grpc.inprocess)

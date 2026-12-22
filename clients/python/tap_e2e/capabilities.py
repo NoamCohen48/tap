@@ -204,6 +204,11 @@ class DeviceCapability:
     detail: str = ""
     raw_id: int = 0
 
+    @property
+    def usable(self) -> bool:
+        """Not known to be unsupported: conditional and unknown operations are worth trying."""
+        return self.status is not CapabilityStatus.UNSUPPORTED
+
 
 @dataclass(frozen=True)
 class DeviceCapabilities:

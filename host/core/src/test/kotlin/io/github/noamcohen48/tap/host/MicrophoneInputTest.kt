@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.host
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.DataInputStream
 import java.io.EOFException
@@ -177,6 +178,34 @@ class MicrophoneInputTest {
         }
 
     @Test
+    fun `the frames played so far follow the helper's reports, and only its own`() =
+        runBlocking {
+            val resume = CountDownLatch(1)
+            val child =
+                PipedChild { input, out ->
+                    out.println("TAP_MIC_BOOT $token 9")
+                    input.readInt()
+                    out.println("TAP_MIC_READY $token")
+                    input.readFully(ByteArray(input.readInt()))
+                    out.println("TAP_MIC_PLAYED ffffffffffffffffffffffff 7")
+                    out.println("TAP_MIC_PLAYED $token 60")
+                    resume.await()
+                    while (input.readInt() != 0) Unit
+                    out.println("TAP_MIC_PLAYED $token 100")
+                    out.println("TAP_MIC_FINISHED $token 100")
+                    0
+                }
+            val stream = MicrophoneInput(child, token)
+            assertEquals(0L, stream.played.value)
+            stream.start(5_000)
+            stream.write(ByteArray(400))
+            assertEquals(60L, kotlinx.coroutines.withTimeout(5_000) { stream.played.first { it > 0 } })
+            resume.countDown()
+            assertEquals(100L, stream.finish())
+            assertEquals(100L, stream.played.value)
+        }
+
+    @Test
     fun `reaping a killed helper whose stdin cannot be closed still succeeds`() =
         runBlocking {
             lateinit var child: PipedChild
@@ -229,7 +258,7 @@ class MicrophoneInputTest {
         }
 
     @Test
-    fun `invalid chunks and an empty stream are refused before the helper sees them`() =
+    fun `invalid chunks are refused before the helper sees them, and an empty stream ends with no frames`() =
         runBlocking {
             lateinit var child: PipedChild
             child = PipedChild(helper = conformingHelper { child })
@@ -237,9 +266,8 @@ class MicrophoneInputTest {
             stream.start(5_000)
             assertFailsWith<IllegalArgumentException> { stream.write(ByteArray(6)) }
             assertFailsWith<IllegalArgumentException> { stream.write(ByteArray(MicrophoneInput.MAX_CHUNK_BYTES + 4)) }
-            assertFailsWith<IllegalArgumentException> { stream.finish() }
+            assertEquals(0L, stream.finish())
             assertTrue(child.frames.isEmpty())
-            stream.reap()
         }
 
     @Test

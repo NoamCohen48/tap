@@ -84,6 +84,13 @@ class DeviceCapabilitiesTest {
                 rooted.requirementsList,
             )
             assertTrue("adb root" in rooted.detail)
+            // Known instead of unknown: a root shell needs nothing more, another one is too old.
+            val root = report(facts(api).copy(rootShell = true)).getValue(CAPABILITY_INJECT_MICROPHONE)
+            assertEquals(CAPABILITY_STATUS_CONDITIONAL, root.status, "API $api")
+            assertEquals(listOf(CAPABILITY_REQUIREMENT_AUDIO_POLICY_ACCEPTED), root.requirementsList)
+            val shellOnly = report(facts(api).copy(rootShell = false)).getValue(CAPABILITY_INJECT_MICROPHONE)
+            assertEquals(CAPABILITY_STATUS_UNSUPPORTED, shellOnly.status, "API $api")
+            assertEquals(33, shellOnly.requiredApi)
         }
         val shell = report(facts(33)).getValue(CAPABILITY_INJECT_MICROPHONE)
         assertEquals(CAPABILITY_STATUS_CONDITIONAL, shell.status)

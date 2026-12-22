@@ -59,12 +59,15 @@ currently offers its action. Package-private-data discovery stays on its existin
 | Dark mode / network switches | API 29+ |
 | Bold text | API 31+ |
 | Audio output / microphone recording | API 30+ and scrcpy on the daemon host |
+| Live listening (`LISTEN_AUDIO_*`) | API 30+, playback 33+; the scrcpy server on the daemon host |
+| Audio into the microphone | API 33+, or API 29+ with a root ADB shell (`ROOT_ADB_SHELL`, `CONDITIONAL`) |
 | Audio playback duplication | API 33+ and scrcpy; apps may exclude their audio |
 | Clipboard read | Tap adopts shell background-read permission on API 29+; no manual IME/focus setup normally needed |
 | Network changes | Values that would cut network ADB are refused |
 
 Evidence: driver `KeyboardCommands`, `AccessibilityActionCommands`, `ClipboardCommands`; host
 `DeviceConditions`, `AppLifecycle`, `ScrcpyRecorder`; daemon `DeviceService.startRecording`.
+The SDKs' `supports(capability)` is one entry's status as a yes or no: False only for `UNSUPPORTED`.
 API eligibility is not a guarantee of OEM support, encoder availability, or audible capture.
 
 ## API shape

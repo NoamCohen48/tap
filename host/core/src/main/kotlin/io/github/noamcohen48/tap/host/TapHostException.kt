@@ -103,6 +103,15 @@ class UnsupportedApiException(
     what: String,
 ) : TapHostException("$what needs API $requiredApi; $serial runs API $apiLevel")
 
+/** The daemon has no scrcpy server (`tap serve --scrcpy-server`), which the operation needs. */
+class CaptureBackendMissingException : TapHostException("No scrcpy server configured: start the daemon with --scrcpy-server")
+
+/** The device's audio capture did not start or ended; the device and its connections are untouched. */
+class AudioCaptureException(
+    message: String,
+    cause: Throwable? = null,
+) : TapHostException(message, cause)
+
 /**
  * A device file Tap cannot write, read or remove as asked: it exists and is not this session's,
  * its directory is missing, it is not a regular file, or it did not read back as pushed.

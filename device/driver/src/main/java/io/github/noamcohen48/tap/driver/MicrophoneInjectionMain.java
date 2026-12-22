@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.channels.FileLock;
+import java.util.ArrayDeque;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -43,6 +44,8 @@ public final class MicrophoneInjectionMain {
     // Chunks between the pipe and the track. A full queue stops the reader, so the pipe, ADB and
     // the host's writes stall: the device's real-time playback paces the whole path.
     private static final int QUEUE_CHUNKS = 16;
+    // How often the host is told how much of its PCM played.
+    private static final long PROGRESS_MS = 100;
     private static final byte[] END_MARK = new byte[0];
     private static final Class<?>[] NO_ARGS = {};
     private static final Class<?>[] INT_ARG = {int.class};
@@ -177,7 +180,7 @@ public final class MicrophoneInjectionMain {
             ready = true;
             startReader(input, queue);
             System.out.println("TAP_MIC_READY " + token);
-            return transfer(track, queue);
+            return transfer(track, queue, token);
         } finally {
             try {
                 if (track != null) track.release();
@@ -229,20 +232,23 @@ public final class MicrophoneInjectionMain {
      * Plays queued PCM, and silence whenever the queue is empty, until END: the policy stays
      * registered through any gap, so an app keeps hearing this input (silence) instead of the
      * real microphone. Silence only tops the track's buffer up, so a gap delays the next chunk by
-     * at most one buffer. Returns the real frames played, confirmed by the playback head.
+     * at most one buffer. Returns the real frames played (0 when the host sent none), confirmed by
+     * the playback head; on the way the host is told how many of them played.
      */
-    private static long transfer(AudioTrack track, BlockingQueue<byte[]> queue) throws Exception {
+    private static long transfer(AudioTrack track, BlockingQueue<byte[]> queue, String token) throws Exception {
         int buffer = Math.max(SAMPLE_RATE / 100, track.getBufferSizeInFrames());
         byte[] silence = new byte[SAMPLE_RATE / 100 * FRAME_BYTES]; // 10 ms
         PlaybackHead head = new PlaybackHead(track);
         long written = 0; // every frame given to the track, silence included
         long frames = 0; // the host's frames
         long lastReal = 0; // the track position just after the host's last frame
+        Progress progress = new Progress(token);
         track.play();
         while (true) {
             byte[] chunk = queue.poll(5, TimeUnit.MILLISECONDS);
             if (chunk == END_MARK) break;
             if (chunk != null) {
+                progress.queued(written, chunk.length / FRAME_BYTES);
                 write(track, chunk, chunk.length);
                 written += chunk.length / FRAME_BYTES;
                 frames += chunk.length / FRAME_BYTES;
@@ -250,13 +256,14 @@ public final class MicrophoneInjectionMain {
             } else {
                 written += topUp(track, silence, buffer - (written - head.position()));
             }
+            progress.report(head.position());
         }
-        if (frames == 0) throw new EOFException("No PCM frames were supplied");
         // Wait for the host's frames to reach the virtual track, not for a target app to consume
         // them. Silence keeps the track above its start threshold, so a short clip or a tail after
         // an underrun is pushed through too. The watchdog bounds this wait (DRAIN_MS).
         while (head.position() < lastReal) {
             written += topUp(track, silence, buffer - (written - head.position()));
+            progress.report(head.position());
             SystemClock.sleep(5);
         }
         track.stop();
@@ -276,6 +283,45 @@ public final class MicrophoneInjectionMain {
             int written = track.write(data, offset, length - offset, AudioTrack.WRITE_BLOCKING);
             if (written <= 0) throw new IOException("AudioTrack write failed (" + written + ")");
             offset += written;
+        }
+    }
+
+    /**
+     * Turns the track position, which counts silence too, into the host's frames played: each
+     * chunk remembers where on the track it starts. Printed at most every PROGRESS_MS.
+     */
+    private static final class Progress {
+        private final String token;
+        /** {track position, frames} of each chunk not yet fully played, in order. */
+        private final ArrayDeque<long[]> chunks = new ArrayDeque<>();
+        private long played;
+        private long reported;
+        private long reportedAt;
+
+        Progress(String token) {
+            this.token = token;
+        }
+
+        void queued(long position, long frames) {
+            chunks.add(new long[] {position, frames});
+        }
+
+        void report(long position) {
+            long partial = 0;
+            for (long[] chunk = chunks.peek(); chunk != null && position > chunk[0]; chunk = chunks.peek()) {
+                if (position < chunk[0] + chunk[1]) {
+                    partial = position - chunk[0];
+                    break;
+                }
+                played += chunk[1];
+                chunks.remove();
+            }
+            long now = SystemClock.elapsedRealtime();
+            long total = played + partial;
+            if (total == reported || now - reportedAt < PROGRESS_MS) return;
+            reported = total;
+            reportedAt = now;
+            System.out.println("TAP_MIC_PLAYED " + token + " " + total);
         }
     }
 

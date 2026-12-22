@@ -76,7 +76,7 @@ message AppCall {
 // A DeviceService condition call. `operation` is the RPC in snake_case: set_animations,
 // set_dark_mode, set_font_scale, set_density, set_network, set_system_locales,
 // set_location, push_file, pull_file, add_media, set_stay_awake, set_show_ime_with_hard_keyboard,
-// set_accessibility_display.
+// set_accessibility_display, inject_microphone, play_microphone.
 message DeviceCall {
   string operation = 1;
   // set_animations / set_dark_mode / set_stay_awake / set_show_ime_with_hard_keyboard.
@@ -105,7 +105,7 @@ message DeviceCall {
   // set_location: the accuracy and altitude the call gave.
   optional float accuracy_m = 16;
   optional double altitude_m = 17;
-  // inject_microphone: the capture preset ("mic", "camcorder", "voice-recognition",
-  // "voice-communication").
+  // inject_microphone / play_microphone: the capture preset ("mic", "camcorder",
+  // "voice-recognition", "voice-communication").
   optional string microphone_preset = 18;
 }

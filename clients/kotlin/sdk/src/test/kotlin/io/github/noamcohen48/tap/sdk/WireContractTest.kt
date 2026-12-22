@@ -231,15 +231,14 @@ class WireContractTest {
             try {
                 tapScope {
                     val device = connection.attachDevice("emulator-5554")
-                    device.startRecording(video = false, audioSource = "mic")
+                    assertEquals(AudioSource.MIC, device.startRecording(video = false, audio = AudioSource.MIC))
                     assertFalse(devices.mediaStart!!.video)
-                    assertEquals("mic", devices.mediaStart!!.audioSource)
-                    assertEquals(0, devices.mediaStart!!.maxSeconds)
+                    assertEquals(AudioSource.MIC, devices.mediaStart!!.audioSource.toModel())
+                    assertEquals(0L, devices.mediaStart!!.maxDurationMs)
                     devices.mediaStart = null
                     assertFailsWith<IllegalArgumentException> { device.startRecording(video = false) }
-                    assertFailsWith<IllegalArgumentException> { device.startRecording(audioSource = "call") }
-                    assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audioSource = "mic", maxSeconds = -1) }
-                    assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audioSource = "mic", maxSize = 512) }
+                    assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audio = AudioSource.MIC, maxDuration = (-1).seconds) }
+                    assertFailsWith<IllegalArgumentException> { device.startRecording(video = false, audio = AudioSource.MIC, maxSize = 512) }
                     assertNull(devices.mediaStart)
                     device.detach()
                 }
@@ -254,18 +253,19 @@ class WireContractTest {
         try {
             tapScope {
                 val device = connection.attachDevice("emulator-5554")
-                device.startRecording(audioSource = "playback", maxSeconds = 120, maxSize = 512)
+                assertEquals(AudioSource.PLAYBACK, device.startRecording(audio = AudioSource.PLAYBACK, maxDuration = 1.5.seconds, maxSize = 512, name = "both"))
                 assertEquals("conn-1", devices.mediaStart?.clientConnectionId)
                 assertTrue(devices.mediaStart!!.video)
-                assertEquals("playback", devices.mediaStart!!.audioSource)
-                assertEquals(120, devices.mediaStart!!.maxSeconds)
+                assertEquals("both", devices.mediaStart!!.name)
+                assertEquals(1_500L, devices.mediaStart!!.maxDurationMs)
                 assertEquals(512, devices.mediaStart!!.maxSize)
-                val recording = device.stopRecording()
+                val recording = device.stopRecording("both")
+                assertEquals("both", devices.mediaStop?.name)
+                assertEquals(AudioLevel(-12.0, -20.0), recording.info?.audioLevel)
                 assertEquals("mkv", recording.extension)
                 assertTrue(recording.bytes.contentEquals(byteArrayOf(4, 5, 6)))
                 assertEquals("conn-1", devices.mediaStop?.clientConnectionId)
-                device.startRecording()
-                assertEquals(0, devices.mediaStart!!.maxSeconds)
+                assertNull(device.startRecording())
                 assertFalse(devices.mediaStart!!.hasMaxSize())
                 devices.corruptMedia = true
                 assertFailsWith<IllegalStateException> { device.stopRecording() }
@@ -433,6 +433,34 @@ class WireContractTest {
         }
     }
 
+    @Test
+    fun `record saves the block's recording under its real extension, also when the block throws`() = runBlocking {
+        val connection = client().connect("test")
+        val folder = java.nio.file.Files.createTempDirectory("tap-record")
+        try {
+            tapScope {
+                val device = connection.attachDevice("emulator-5554")
+                val info = device.record(folder.resolve("new/checkout.mp4"), audio = AudioSource.AUTO) { assertNull(devices.mediaStop) }
+                assertEquals(folder.resolve("new/checkout.mkv"), info.path)
+                assertEquals(3L, java.nio.file.Files.size(info.path!!))
+                assertEquals(devices.mediaStart!!.name, devices.mediaStop!!.name)
+                val thrown = assertFailsWith<IllegalStateException> { device.record(folder.resolve("v1.2 run")) { error("the test failed") } }
+                assertEquals("the test failed", thrown.message)
+                assertTrue(java.nio.file.Files.exists(folder.resolve("v1.2 run.mkv")))
+                devices.corruptMedia = true
+                val both = assertFailsWith<IllegalStateException> { device.record(folder.resolve("bad")) { error("first") } }
+                assertEquals("first", both.message)
+                assertEquals(1, both.suppressed.size)
+                java.nio.file.Files.list(folder).use { files ->
+                    assertEquals(listOf("new", "v1.2 run.mkv"), files.map { it.fileName.toString() }.sorted().toList())
+                }
+                device.detach()
+            }
+        } finally {
+            connection.close()
+        }
+    }
+
     // --- Fakes ----------------------------------------------------------------------------------
 
     private class Connections : ClientConnectionServiceGrpcKt.ClientConnectionServiceCoroutineImplBase() {
@@ -570,7 +598,7 @@ class WireContractTest {
             request: io.github.noamcohen48.tap.api.v1.StartRecordingRequest,
         ): io.github.noamcohen48.tap.api.v1.StartRecordingResponse {
             mediaStart = request
-            return io.github.noamcohen48.tap.api.v1.StartRecordingResponse.getDefaultInstance()
+            return io.github.noamcohen48.tap.api.v1.StartRecordingResponse.newBuilder().setAudioSource(request.audioSource).build()
         }
 
         override fun stopRecordingStream(request: StopRecordingStreamRequest): Flow<StopRecordingStreamResponse> = flow {
@@ -579,6 +607,7 @@ class WireContractTest {
             emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(bytes, 0, 2)).build())
             emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(bytes, 2, 1)).build())
             val result = StopRecordingResponse.newBuilder().setFormat("mkv")
+                .setAudioLevel(io.github.noamcohen48.tap.api.v1.AudioLevel.newBuilder().setPeakDbfs(-12.0).setRmsDbfs(-20.0))
                 .setSha256(if (corruptMedia) "bad" else sha256Hex(bytes))
             emit(StopRecordingStreamResponse.newBuilder().setResult(result).build())
         }

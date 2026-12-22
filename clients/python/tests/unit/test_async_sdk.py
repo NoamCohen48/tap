@@ -1,6 +1,7 @@
 """Exercise async ownership over a real loopback gRPC transport."""
 
 import asyncio
+import hashlib
 import threading
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -60,6 +61,9 @@ class FakeDaemon(
         self.microphone = []
         self.microphone_started = asyncio.Event()
         self.microphone_cancelled = asyncio.Event()
+        self.microphone_gate = asyncio.Event()
+        self.microphone_gate.set()
+        self.recorded = []
         self.listened = []
         self.listen_cancelled = asyncio.Event()
 
@@ -148,29 +152,63 @@ class FakeDaemon(
         return pb.ExecuteResponse(result=pb.CommandResult(bool=True))
 
     async def InjectMicrophone(self, request_iterator, context):
-        header, chunks = None, []
+        header, chunks, frames = None, [], 0
         try:
             async for part in request_iterator:
                 if part.HasField("header"):
                     header = part.header
+                    yield pb.InjectMicrophoneResponse(started=pb.MicrophoneStarted(clock_id="c", started_monotonic_ns=5))
                 else:
                     chunks.append(bytes(part.pcm))
                     self.microphone_started.set()
+                    await self.microphone_gate.wait()
+                    frames += len(part.pcm) // 4
+                    yield pb.InjectMicrophoneResponse(played=pb.MicrophonePlayed(frames=frames, monotonic_ns=5 + frames * 1_000_000 // 48))
         except asyncio.CancelledError:
             self.microphone_cancelled.set()
             raise
         self.microphone.append((header.preset, chunks))
-        return pb.InjectMicrophoneResponse(frames=sum(len(c) for c in chunks) // 4)
+        yield pb.InjectMicrophoneResponse(finished=pb.MicrophonePlayed(frames=frames, monotonic_ns=5 + frames * 1_000_000 // 48))
+
+    async def PlayMicrophone(self, request_iterator, context):
+        parts = [part async for part in request_iterator]
+        frames = sum(len(part.pcm) for part in parts[1:]) // 4
+        return pb.PlayMicrophoneResponse(status=pb.MicrophoneStatus(
+            state=pb.MICROPHONE_STATE_PLAYING, preset=parts[0].header.preset, frames_total=frames))
+
+    async def StopMicrophone(self, request, context):
+        return pb.StopMicrophoneResponse(status=pb.MicrophoneStatus(state=pb.MICROPHONE_STATE_STOPPED))
+
+    async def GetMicrophoneStatus(self, request, context):
+        return pb.GetMicrophoneStatusResponse(status=pb.MicrophoneStatus(state=pb.MICROPHONE_STATE_IDLE))
+
+    async def GetDeviceCapabilities(self, request, context):
+        return pb.GetDeviceCapabilitiesResponse(capabilities=[
+            pb.DeviceCapability(id=pb.CAPABILITY_INJECT_MICROPHONE, status=pb.CAPABILITY_STATUS_CONDITIONAL),
+            pb.DeviceCapability(id=pb.CAPABILITY_LISTEN_AUDIO_MIC, status=pb.CAPABILITY_STATUS_UNSUPPORTED),
+        ])
+
+    async def StartRecording(self, request, context):
+        self.recorded.append(request)
+        return pb.StartRecordingResponse(audio_source=request.audio_source and pb.AUDIO_SOURCE_PLAYBACK)
+
+    async def StopRecordingStream(self, request, context):
+        assert request.name == self.recorded[-1].name
+        yield pb.StopRecordingStreamResponse(chunk=b"media")
+        yield pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(
+            format="mp4", sha256=hashlib.sha256(b"media").hexdigest(), audio_level=pb.AudioLevel(peak_dbfs=-3, rms_dbfs=-9)))
 
     async def ListenAudio(self, request, context):
-        self.listened.append(request.source)
+        self.listened.append(request)
         try:
-            yield pb.ListenAudioResponse(header=pb.AudioStreamHeader(stream_id="s", clock_id="c", source=request.source,
-                                                                     opus_head=b"OpusHead" + bytes(11)))
+            yield pb.ListenAudioResponse(header=pb.AudioStreamHeader(
+                stream_id="s", clock_id="c", source=request.source, opus_head=b"" if request.HasField("pcm") else b"OpusHead" + bytes(11),
+                sample_rate=48_000, channels=2))
+            data = b"\x00\x10" * 1_920
             for seq in (1, 2):
-                yield pb.ListenAudioResponse(packet=pb.AudioStreamPacket(seq=seq, data=b"\xfc", duration_us=20_000))
-            yield pb.ListenAudioResponse(packet=pb.AudioStreamPacket(seq=5, data=b"\xfc", duration_us=20_000, dropped_before=2))
-            await asyncio.Future()
+                yield pb.ListenAudioResponse(packet=pb.AudioStreamPacket(seq=seq, pts_us=seq * 20_000, data=data, duration_us=20_000))
+            yield pb.ListenAudioResponse(packet=pb.AudioStreamPacket(seq=5, pts_us=100_000, data=data, duration_us=20_000, dropped_before=2))
+            await (asyncio.sleep(request.max_duration_ms / 1000) if request.max_duration_ms else asyncio.Future())
         finally:
             self.listen_cancelled.set()
 
@@ -563,7 +601,7 @@ def test_async_microphone_streams_writes_alongside_commands_and_stops_on_detach(
     async def test():
         async with daemon() as (fake, address), AsyncTapClient(address, "token") as client:
             async with client.connect("test") as connection, connection.attach_device("left") as device:
-                assert await device.inject_microphone(wav, preset=MicrophonePreset.CAMCORDER) == 9_600
+                assert await device.inject_microphone(wav, MicrophonePreset.CAMCORDER) == 9_600
                 assert fake.microphone[-1][0] == pb.MICROPHONE_PRESET_CAMCORDER
                 assert all(len(c) == 3_840 for c in fake.microphone[-1][1])
 
@@ -584,7 +622,35 @@ def test_async_microphone_streams_writes_alongside_commands_and_stops_on_detach(
                     pass
                 assert idle.frames == 0
 
-                mic = device.microphone()
+                fake.microphone_gate.clear()
+                async with device.microphone("voice-recognition") as mic:
+                    assert mic.started_monotonic_ns == 5
+                    song = mic.play(wav)  # not awaited: it plays while the test goes on
+                    live = mic.play(chunks())
+                    await device.info()
+                    assert not song.done
+                    fake.microphone_gate.set()
+                    await live.wait()
+                    assert song.done and mic.frames_played == 9_701
+                    assert song.finished_monotonic_ns <= live.started_monotonic_ns
+
+                # Cancelled while it plays out: nothing more is played.
+                fake.microphone_gate.clear()
+                fake.microphone_started.clear()
+                fake.microphone_cancelled.clear()
+                finished = len(fake.microphone)
+                playing = asyncio.create_task(device.inject_microphone(bytes(4_000)))
+                await fake.microphone_started.wait()
+                await asyncio.sleep(0.05)
+                playing.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await playing
+                await asyncio.wait_for(fake.microphone_cancelled.wait(), 5)
+                assert len(fake.microphone) == finished
+
+                fake.microphone_started.clear()
+                fake.microphone_cancelled.clear()
+                mic = await device.microphone().open()
                 await mic.write(bytes(400))
                 await fake.microphone_started.wait()
                 await device.detach()
@@ -594,7 +660,7 @@ def test_async_microphone_streams_writes_alongside_commands_and_stops_on_detach(
     run(test)
 
 
-def test_async_listen_audio_streams_packets_alongside_commands_and_stops_when_left():
+def test_async_listen_audio_streams_packets_alongside_commands_and_stops_when_left(tmp_path):
     async def test():
         async with daemon() as (fake, address), AsyncTapClient(address, "token") as client:
             async with client.connect("test") as connection, connection.attach_device("left") as device:
@@ -609,7 +675,40 @@ def test_async_listen_audio_streams_packets_alongside_commands_and_stops_when_le
                         if len(heard) == 3:
                             break
                     assert heard == [1, 2, 5] and listener.dropped == 2
+                    # A quiet device: a timed read ends without ending the stream.
+                    assert (await listener.hear(0.05)).pcm == b""
+                    assert (await listener.hear(0.05)).is_silent()
                 await asyncio.wait_for(fake.listen_cancelled.wait(), 5)
-                assert fake.listened == ["mic"]
+                assert [r.source for r in fake.listened] == [pb.AUDIO_SOURCE_MIC]
+
+                sound = await device.hear("output", 0.05)
+                assert sound.duration == pytest.approx(0.1) and sound.dropped == 2 and not sound.is_silent()
+                async with device.listen_audio("output", encoding="opus") as listener:
+                    saved = await listener.save(tmp_path / "heard.opus", 0.1)
+                assert saved.read_bytes().startswith(b"OggS")
+
+    asyncio.run(test())
+
+
+def test_async_recording_capabilities_and_server_owned_playback(tmp_path):
+    from tap_e2e import Capability, MicrophoneState
+
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address, "token") as client:
+            async with client.connect("test") as connection, connection.attach_device("left") as device:
+                async with device.record(tmp_path / "flow", audio="auto") as recording:
+                    await device.info()
+                assert recording.path == tmp_path / "flow.mp4" and recording.path.read_bytes() == b"media"
+                assert recording.audio == "playback" and recording.info.audio_level.peak_dbfs == -3
+                assert await device.start_recording(seconds=1.5) is None
+                assert fake.recorded[-1].max_duration_ms == 1_500
+                assert (await device.stop_recording()).bytes == b"media"
+
+                assert await device.supports(Capability.INJECT_MICROPHONE)
+                assert not await device.supports(Capability.LISTEN_AUDIO_MIC)
+
+                assert (await device.microphone_status()).state is MicrophoneState.IDLE
+                assert (await device.start_microphone(bytes(4_000))).frames_total == 1_000
+                assert (await device.stop_microphone()).state is MicrophoneState.STOPPED
 
     asyncio.run(test())

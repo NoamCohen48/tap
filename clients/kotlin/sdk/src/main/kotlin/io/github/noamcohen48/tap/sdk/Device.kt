@@ -40,7 +40,10 @@ import io.github.noamcohen48.tap.api.v1.OpenSystemPanel
 import io.github.noamcohen48.tap.api.v1.PressKey
 import io.github.noamcohen48.tap.api.v1.PullFileRequest
 import io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader
-import io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest
+import io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusRequest
+import io.github.noamcohen48.tap.api.v1.PcmFormat
+import io.github.noamcohen48.tap.api.v1.PlayMicrophoneRequest
+import io.github.noamcohen48.tap.api.v1.StopMicrophoneRequest
 import io.github.noamcohen48.tap.api.v1.ListenAudioRequest
 import io.github.noamcohen48.tap.api.v1.PushFileHeader
 import io.github.noamcohen48.tap.api.v1.PushFileRequest
@@ -82,7 +85,6 @@ import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -97,7 +99,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.buffer
-import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -140,6 +141,7 @@ const val MAX_FILE_BYTES = 512L shl 20
 private const val FILE_CHUNK_BYTES = 1 shl 20
 
 /** A file transfer's whole-call deadline: the server's 5-minute adb transfer plus the upload. */
+private val RECORDING_FORMATS = setOf("mp4", "mkv", "opus")
 private const val FILE_DEADLINE_MS = 10 * 60_000L
 
 const val DEFAULT_GESTURE_PERCENT = 80
@@ -282,7 +284,7 @@ class Device internal constructor(
     private var detachDeferred: CompletableDeferred<String?>? = null
     private val connectionInvalid = AtomicBoolean(false)
     private val connectionInvalidCause = AtomicReference<Throwable?>(null)
-    private val microphoneCalls: MutableSet<Job> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val audioCalls: MutableSet<Job> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     // Explicitly owned fail-closed scope: SupervisorJob + IO, one per Device, never GlobalScope.
     // It hosts at most one fail-closed job (drain-timeout path only) and is cancelled after
@@ -379,6 +381,13 @@ class Device internal constructor(
             }
         }
     }
+
+    /**
+     * Whether [capability] is worth trying here: false only when it is known not to work. To skip
+     * a test: `assumeTrue(device.supports(Capability.INJECT_MICROPHONE))`.
+     * `capabilities()[capability]` says why, and what else an operation needs.
+     */
+    suspend fun supports(capability: Capability): Boolean = capabilities()[capability].usable
 
     /** Send [Keys.BACK]. */
     suspend fun pressBack() = pressKey(Keys.BACK)
@@ -982,148 +991,205 @@ class Device internal constructor(
         }.flowOn(Dispatchers.IO)
 
     /**
-     * Plays [pcm] to apps as if it reached the microphone and returns the frames played.
-     * Experimental, Android 13+ (10+ with `adb root`).
+     * Replaces the microphone apps hear while [block] runs; experimental, Android 13+ (10+ with
+     * `adb root`). [block] starts once apps hear it; when they cannot, this throws instead:
      *
-     * [pcm] is 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]), of any length.
-     * While it plays, an app recording with [preset] hears it instead of the microphone; before
-     * and after, the microphone. Returns once every frame played (real time); there is no
-     * duration limit and no client deadline. Cancelling stops it at once, and so does [detach]
-     * (the call then fails with [TapException]). One at a time per device.
+     * ```
+     * device.microphone {
+     *     play(Path.of("turn-on-the-lights.wav")) // in the background
+     *     app.element(res("listening")).tap()
+     * }
+     * ```
      *
-     * Android may refuse it ([FailureReason.MICROPHONE_INJECTION]: the firmware refused the
-     * shell's audio policy), and an app may record with another preset or route, so assert on
-     * what the app recorded. [FailureReason.UNSUPPORTED_API] below Android 13.
+     * [Microphone.play] plays a WAV, PCM bytes or a flow of PCM chunks without waiting;
+     * [Microphone.write] sends live PCM you produce, held to real time. Between them apps hear
+     * silence, not the room. The call returns once the rest has played; an exception in [block],
+     * cancellation, [Microphone.abort] or [detach] stops the audio at once.
+     *
+     * Only apps recording with [preset] hear it, one injection at a time per device. A
+     * [ServerException] says why it cannot run: [FailureReason.UNSUPPORTED_API] when Android is
+     * too old, [FailureReason.MICROPHONE_INJECTION] when the firmware refuses it or another
+     * injection runs. An app may record with another preset or route, so assert on what the app
+     * recorded.
      */
-    suspend fun injectMicrophone(
-        pcm: ByteArray,
+    suspend fun <T> microphone(
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): Long {
-        MicrophonePcm.checkPcm(pcm)
-        return injectMicrophone(flow { MicrophonePcm.pieces(pcm) { emit(it) } }, preset)
+        block: suspend Microphone.() -> T,
+    ): T {
+        ensureTapBound("Device.microphone")
+        return admitted("Device.microphone") {
+            stoppedByDetach("microphone injection") {
+                mapped(serial) {
+                    coroutineScope {
+                        val microphone = Microphone(serial, this)
+                        microphone.open(microphoneHeader(preset)) { client.devices.injectMicrophone(it) }
+                        val result = microphone.block()
+                        microphone.close()
+                        result
+                    }
+                }
+            }
+        }
     }
 
     /**
-     * [injectMicrophone] with a local 16-bit PCM WAV file of any length. Its header is checked
-     * before the call starts ([IllegalArgumentException], the rules of [MicrophonePcm.fromWav]); the
-     * audio is then read and converted as it streams, so memory does not grow with its duration.
+     * Plays the local 16-bit PCM WAV file [wav] (mono or stereo, any sample rate, any length)
+     * into the microphone, waits until all of it played (real time) and returns its frames at
+     * 48 kHz: [microphone] with one [Microphone.play], whose rules apply. The file is checked
+     * first ([IllegalArgumentException]) and converted as it plays, so a long one does not fill
+     * memory. To act while it plays, use [microphone].
      */
     suspend fun injectMicrophone(
         wav: Path,
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): Long {
-        val reader = withContext(Dispatchers.IO) { WavReader(Files.newByteChannel(wav)) }
-        return try {
-            injectMicrophone(flow { for (chunk in reader.chunks(MicrophonePcm.CHUNK_BYTES)) emit(chunk) }.flowOn(Dispatchers.IO), preset)
-        } finally {
-            withContext(NonCancellable + Dispatchers.IO) { reader.close() }
-        }
-    }
+    ): Long = injectMicrophone(MicrophoneAudio.of(wav), preset)
+
+    /** [injectMicrophone] with 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]), of any length. */
+    suspend fun injectMicrophone(
+        pcm: ByteArray,
+        preset: MicrophonePreset = MicrophonePreset.MIC,
+    ): Long = injectMicrophone(MicrophoneAudio.of(pcm), preset)
 
     /**
-     * [injectMicrophone] streamed live from [chunks] (each 4 to 32768 bytes of whole frames), for
-     * example from a speech synthesizer. A pause between chunks plays silence; the call lasts
-     * until [chunks] completes and the device has played everything. The call collects [chunks]
-     * only as fast as the device plays them (gRPC flow control), so a fast flow is held to real time.
+     * [injectMicrophone] with [chunks] of PCM (each 4 to 32768 bytes of whole frames), for example
+     * from a speech synthesizer. A pause between chunks plays silence; [chunks] is collected only
+     * as fast as the device plays it.
      */
     suspend fun injectMicrophone(
         chunks: Flow<ByteArray>,
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): Long {
-        val header =
-            InjectMicrophoneHeader
-                .newBuilder()
-                .setClientConnectionId(ownerConnection.id)
-                .setAttachedDeviceId(attachedDeviceId)
-                .setPreset(io.github.noamcohen48.tap.api.v1.MicrophonePreset.valueOf("MICROPHONE_PRESET_${preset.name}"))
-                .build()
+    ): Long = injectMicrophone(MicrophoneAudio(chunks), preset)
+
+    private suspend fun injectMicrophone(
+        audio: MicrophoneAudio,
+        preset: MicrophonePreset,
+    ): Long =
+        try {
+            microphone(preset) {
+                play(audio)
+                awaitPlayed()
+                framesPlayed
+            }
+        } finally {
+            audio.close()
+        }
+
+    /**
+     * Hands all of the WAV file [wav] to the server, which plays it into the microphone while
+     * this program does something else or even ends (as long as the connection is held). Returns
+     * once apps hear it; follow it with [microphoneStatus], cut it with [stopMicrophone]. In a
+     * test, prefer [microphone].
+     */
+    suspend fun startMicrophone(
+        wav: Path,
+        preset: MicrophonePreset = MicrophonePreset.MIC,
+    ): MicrophoneStatus = startMicrophone(MicrophoneAudio.of(wav, MicrophonePcm.MAX_CHUNK_BYTES), preset)
+
+    /** [startMicrophone] with 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]). */
+    suspend fun startMicrophone(
+        pcm: ByteArray,
+        preset: MicrophonePreset = MicrophonePreset.MIC,
+    ): MicrophoneStatus = startMicrophone(MicrophoneAudio.of(pcm), preset)
+
+    private suspend fun startMicrophone(
+        audio: MicrophoneAudio,
+        preset: MicrophonePreset,
+    ): MicrophoneStatus {
         val parts =
             flow {
-                emit(InjectMicrophoneRequest.newBuilder().setHeader(header).build())
-                chunks.collect { chunk ->
-                    MicrophonePcm.checkChunk(chunk)
-                    emit(InjectMicrophoneRequest.newBuilder().setPcm(ByteString.copyFrom(chunk)).build())
-                }
+                emit(PlayMicrophoneRequest.newBuilder().setHeader(microphoneHeader(preset)).build())
+                audio.chunks.collect { emit(PlayMicrophoneRequest.newBuilder().setPcm(ByteString.copyFrom(it)).build()) }
             }
-        ensureTapBound("Device.injectMicrophone")
-        return admitted("Device.injectMicrophone") {
-            stoppedByDetach {
-                mapped(serial) { client.devices.injectMicrophone(parts).frames }
-            }
+        return try {
+            ensureTapBound("Device.startMicrophone")
+            admitted("Device.startMicrophone") { mapped(serial) { client.devices.playMicrophone(parts).status.toModel() } }
+        } finally {
+            audio.close()
         }
     }
 
+    /** Stops [startMicrophone]'s playback at once and returns how far it got; harmless when none runs. */
+    suspend fun stopMicrophone(): MicrophoneStatus {
+        ensureTapBound("Device.stopMicrophone")
+        val request = StopMicrophoneRequest.newBuilder().setClientConnectionId(ownerConnection.id).setAttachedDeviceId(attachedDeviceId).build()
+        return admitted("Device.stopMicrophone") {
+            mapped(serial) { client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).stopMicrophone(request).status.toModel() }
+        }
+    }
+
+    /** How [startMicrophone]'s running, or else last, playback is doing. */
+    suspend fun microphoneStatus(): MicrophoneStatus {
+        ensureTapBound("Device.microphoneStatus")
+        val request = GetMicrophoneStatusRequest.newBuilder().setClientConnectionId(ownerConnection.id).setAttachedDeviceId(attachedDeviceId).build()
+        return admitted("Device.microphoneStatus") {
+            mapped(serial) { client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).getMicrophoneStatus(request).status.toModel() }
+        }
+    }
+
+    private fun microphoneHeader(preset: MicrophonePreset) =
+        InjectMicrophoneHeader
+            .newBuilder()
+            .setClientConnectionId(ownerConnection.id)
+            .setAttachedDeviceId(attachedDeviceId)
+            .setPreset(preset.toProto())
+            .build()
+
     /**
-     * Opens the microphone for [block] to feed live, and returns the frames played: each
-     * [OpenMicrophone.write] plays after the previous one, a pause between writes plays silence,
-     * and the call ends once [block] returns and everything written has played (0, with no call,
-     * when [block] wrote nothing). An exception in [block] stops the call at once; a failed call
-     * (the device refused, detach) cancels [block] and is thrown. Experimental, Android 13+ (10+
-     * with `adb root`), with the rules of [injectMicrophone].
+     * Listens for [duration] and returns what was heard, as PCM:
      *
      * ```
-     * device.microphone(MicrophonePreset.VOICE_RECOGNITION) {
-     *     write(MicrophonePcm.fromWav(hello))
-     *     delay(2.seconds) // silence while the app answers
-     *     write(MicrophonePcm.fromWav(order))
-     * }
+     * app.element(res("play")).tap()
+     * val heard = device.hear(duration = 3.seconds)
+     * assertFalse(heard.isSilent())
+     * heard.save(Path.of("heard.wav"))
      * ```
+     *
+     * `AudioFormat.Pcm(16_000, 1)` is what most speech recognizers want: pass them
+     * [HeardAudio.pcm]. To catch a sound from its first moment, start listening before you cause
+     * it: [listenAudio], whose rules apply.
      */
-    suspend fun microphone(
-        preset: MicrophonePreset = MicrophonePreset.MIC,
-        block: suspend OpenMicrophone.() -> Unit,
-    ): Long {
-        ensureTapBound("Device.microphone")
-        return coroutineScope {
-            val queue = Channel<ByteArray>(MicrophonePcm.QUEUE_CHUNKS)
-            val call = async(start = CoroutineStart.LAZY) { injectMicrophone(queue.consumeAsFlow(), preset) }
-            val mic = OpenMicrophone(queue) { call.start() }
-            try {
-                mic.block()
-            } catch (failure: Throwable) {
-                queue.cancel()
-                call.cancel()
-                throw failure
-            }
-            queue.close()
-            if (mic.started) call.await() else 0L.also { call.cancel() }
-        }
-    }
+    suspend fun hear(
+        source: AudioSource = AudioSource.AUTO,
+        duration: Duration = 5.seconds,
+        format: AudioFormat.Pcm = AudioFormat.Pcm(),
+    ): HeardAudio = listenAudio(source, duration, format) { hear() }
 
     /**
-     * Listens to the device's audio live for [block], for as long as it runs: [source] is
-     * `output` (everything the device plays, Android 11+), `playback` (apps' playback, Android
-     * 13+) or `mic` (Android 11+; while [injectMicrophone] runs with [MicrophonePreset.MIC] it
-     * hears the injected audio). [block] starts once the capture runs, with
-     * [AudioListener.header]; collect [AudioListener.packets] for raw Opus packets, or save them
-     * with [OggOpusWriter]:
+     * Listens to the device's audio live while [block] runs, which starts once the capture does:
      *
      * ```
-     * val heard = device.listenAudio("output") {
+     * val heard = device.listenAudio {
      *     app.element(res("play")).tap()
-     *     packets.take(250).toList() // five seconds
+     *     hear(3.seconds)
      * }
+     * assertFalse(heard.isSilent())
      * ```
      *
-     * Needs the server's scrcpy server (`tap start --scrcpy-server`). The server shares one
-     * capture per device and source between every listener and this device's recording, so it
-     * runs alongside [startRecording], [injectMicrophone] and other commands. A listener that
-     * collects too slowly loses packets, counted in [AudioStreamPacket.droppedBefore] and
-     * [AudioListener.dropped]; nothing buffers without bound. Detach stops it with a
+     * Read it with [AudioListener.hear], [AudioListener.save] or [AudioListener.packets], which
+     * hold [format]. The stream ends [duration] after its start, or with [block] when null.
+     *
+     * Needs the server's scrcpy server (`tap start --scrcpy-server`; else a [ServerException] with
+     * [FailureReason.CAPTURE_BACKEND_MISSING]); [FailureReason.UNSUPPORTED_API] when Android is
+     * too old for [source]. One capture per device and source is shared, so any number of
+     * listeners run alongside [record] and [microphone]. Up to about five seconds wait for a slow
+     * reader; then packets are lost, counted in [AudioListener.dropped]. Detach stops it with a
      * [TapException].
      */
     suspend fun <T> listenAudio(
-        source: String = "output",
+        source: AudioSource = AudioSource.AUTO,
+        duration: Duration? = null,
+        format: AudioFormat = AudioFormat.Pcm(),
         block: suspend AudioListener.() -> T,
     ): T {
         ensureTapBound("Device.listenAudio")
-        require(source in AUDIO_SOURCES) { "Unknown audio source: $source" }
         val request =
             ListenAudioRequest
                 .newBuilder()
                 .setClientConnectionId(ownerConnection.id)
                 .setAttachedDeviceId(attachedDeviceId)
-                .setSource(source)
+                .setSource(source.toProto())
+                .setMaxDurationMs(limitMs(duration))
+                .apply { if (format is AudioFormat.Pcm) setPcm(PcmFormat.newBuilder().setSampleRate(format.sampleRate).setChannels(format.channels)) }
                 .build()
         return admitted("Device.listenAudio") {
             stoppedByDetach("listening to audio") {
@@ -1149,12 +1215,12 @@ class Device internal constructor(
 
     /** Runs a microphone or listening call so that [detach] can stop it: open-ended, it would never drain. */
     private suspend fun <T> stoppedByDetach(
-        what: String = "microphone injection",
+        what: String,
         block: suspend () -> T,
     ): T =
         coroutineScope {
             val call = async { block() }
-            microphoneCalls += call
+            audioCalls += call
             if (detachStarted.get()) call.cancel()
             try {
                 call.await()
@@ -1163,7 +1229,7 @@ class Device internal constructor(
                 if (!detachStarted.get()) throw cancelled
                 throw TapException("$what on $serial was stopped: the device was detached")
             } finally {
-                microphoneCalls -= call
+                audioCalls -= call
             }
         }
 
@@ -1884,68 +1950,110 @@ class Device internal constructor(
     }
 
     /**
-     * Begin recording this device through scrcpy on the server host. On a server started with
-     * `--scrcpy-server JAR`, video joins the server's shared capture of the device, the server
-     * writes one MP4 (with audio, if asked) and this returns once the first frame is recorded and
-     * the audio is running, so every later action is recorded. Otherwise the server runs its
-     * scrcpy executable (`tap start --scrcpy`, default `scrcpy` on `PATH`): then capture begins
-     * shortly after this returns, a capture the device refuses is reported by [stopRecording],
-     * both tracks are Matroska and audio only is Opus. [video] defaults to silent H.264;
-     * [audioSource] may be `output` (Android 11+, redirects local playback), `playback`
-     * (Android 13+, keeps local sound but apps can opt out), or `mic` (the `MIC` capture preset:
-     * while [injectMicrophone] or [microphone] plays with [MicrophonePreset.MIC] it records the
-     * injected audio, what an app recording the microphone hears; inject with another preset to
-     * keep recording the real microphone). Video and audio record until stopped when [maxSeconds]
-     * is zero; there is no other duration limit. One recording per attached device, alongside an
-     * injection if one runs; detach discards an unfinished one.
+     * Records [block] to [path] and returns what was recorded, the saved file included:
+     *
+     * ```
+     * val recording = device.record(Path.of("artifacts/checkout"), audio = AudioSource.AUTO) {
+     *     app.element(res("pay")).tap()
+     * }
+     * println("${recording.path} ${recording.audioLevel}")
+     * ```
+     *
+     * The options are [startRecording]'s: silent video by default. The file gets the extension of
+     * what was recorded (`mp4`; `mkv` or `opus` without a scrcpy server). It is saved also when
+     * [block] throws, and that exception stays the one you see. Blocks may overlap or nest.
+     */
+    suspend fun record(
+        path: Path,
+        video: Boolean = true,
+        audio: AudioSource? = null,
+        maxDuration: Duration? = null,
+        maxSize: Int? = null,
+        block: suspend () -> Unit,
+    ): RecordingInfo {
+        val name = "record-${java.util.UUID.randomUUID()}"
+        startRecording(video, audio, maxDuration, maxSize, name)
+        try {
+            block()
+        } catch (failure: Throwable) {
+            withContext(NonCancellable) {
+                runCatching { saveRecording(path, name, fitName = true) }.onFailure(failure::addSuppressed)
+            }
+            throw failure
+        }
+        return saveRecording(path, name, fitName = true)
+    }
+
+    /**
+     * Begins recording this device on the server host, until [stopRecording]; [record] does both
+     * around a block. Returns the audio source (the one [AudioSource.AUTO] chose), null without
+     * audio.
+     *
+     * Silent video by default. [audio] adds a track; with [video] false only audio is recorded.
+     * It runs until stopped, for hours if need be, unless [maxDuration] is given. [maxSize] limits
+     * the video's long edge in pixels (null for 1024, 0 for the native resolution). [name] tells
+     * recordings apart when you want several at once (up to 4 per device).
+     *
+     * On a server started with `--scrcpy-server JAR`, this returns once the first frame is
+     * recorded and the audio is running, so every later action is recorded, in one MP4. Otherwise
+     * the server runs its scrcpy executable (`tap start --scrcpy`, default `scrcpy` on its
+     * `PATH`): then capture begins shortly after this returns, what the device refuses is
+     * reported by [stopRecording], both tracks are Matroska and audio only is Opus.
+     * [FailureReason.UNSUPPORTED_API] when Android is too old for the source,
+     * [FailureReason.RECORDING_ACTIVE] when [name] is already recording. It runs alongside
+     * [microphone] and [listenAudio]; detach discards an unfinished recording.
      */
     suspend fun startRecording(
         video: Boolean = true,
-        audioSource: String? = null,
-        maxSeconds: Int = 0,
-    ) = startRecording(video, audioSource, maxSeconds, maxSize = null)
-
-    /** [maxSize] limits the video's long edge in pixels (null for 1024, zero for native resolution). */
-    suspend fun startRecording(
-        video: Boolean = true,
-        audioSource: String? = null,
-        maxSeconds: Int = 0,
-        maxSize: Int?,
-    ) {
+        audio: AudioSource? = null,
+        maxDuration: Duration? = null,
+        maxSize: Int? = null,
+        name: String = "",
+    ): AudioSource? {
         ensureTapBound("Device.startRecording")
-        require(video || audioSource != null) { "Select video or an audio source" }
-        require(audioSource == null || audioSource in setOf("output", "playback", "mic")) { "Unknown audio source: $audioSource" }
-        require(maxSeconds >= 0) { "maxSeconds must be nonnegative" }
+        require(video || audio != null) { "nothing to record: keep video or choose an audio source" }
         require(maxSize == null || (video && maxSize >= 0)) { "maxSize must be nonnegative and requires video" }
-        admitted("Device.startRecording") {
+        val request =
+            StartRecordingRequest
+                .newBuilder()
+                .setClientConnectionId(ownerConnection.id)
+                .setAttachedDeviceId(attachedDeviceId)
+                .setVideo(video)
+                .setMaxDurationMs(limitMs(maxDuration))
+                .setName(name)
+                .apply {
+                    if (audio != null) setAudioSource(audio.toProto())
+                    if (maxSize != null) setMaxSize(maxSize)
+                }.build()
+        return admitted("Device.startRecording") {
             mapped(serial) {
-                client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).startRecording(
-                    StartRecordingRequest
-                        .newBuilder()
-                        .setClientConnectionId(ownerConnection.id)
-                        .setAttachedDeviceId(attachedDeviceId)
-                        .setVideo(video)
-                        .setAudioSource(audioSource.orEmpty())
-                        .setMaxSeconds(maxSeconds)
-                        .apply { if (maxSize != null) setMaxSize(maxSize) }
-                        .build(),
-                )
+                client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).startRecording(request).audioSource.toModel()
             }
         }
     }
 
-    /** Stop and return a checksummed [Recording], formatted as MP4, Matroska or Opus. */
-    suspend fun stopRecording(): Recording {
+    /** Stops the recording [startRecording] began (under [name]) and returns its verified bytes: MP4, Matroska or Opus. */
+    suspend fun stopRecording(name: String = ""): Recording {
         val out = ByteArrayOutputStream()
-        val info = downloadRecording(out)
+        val info = downloadRecording(out, name)
         return Recording(out.toByteArray(), info.format, info)
     }
 
-    /** Stream the recording to [target], replacing it after verification, and return the format. */
-    suspend fun stopRecording(target: Path): String = stopRecordingWithInfo(target).format
+    /**
+     * Stops the recording [startRecording] began (under [name]) and streams it to [target], which
+     * is replaced only after verification.
+     */
+    suspend fun stopRecording(
+        target: Path,
+        name: String = "",
+    ): RecordingInfo = saveRecording(target, name, fitName = false)
 
-    /** Stream verified media to [target] and return its checksum and available clock anchors. */
-    suspend fun stopRecordingWithInfo(target: Path): RecordingInfo {
+    /** [fitName]: the file gets the recording's own extension, whatever format the server recorded. */
+    private suspend fun saveRecording(
+        target: Path,
+        name: String,
+        fitName: Boolean,
+    ): RecordingInfo {
         val absolute = target.toAbsolutePath()
         var partial: Path? = null
         try {
@@ -1954,15 +2062,25 @@ class Device internal constructor(
                 partial = Files.createTempFile(absolute.parent, ".tap-recording-", ".part")
             }
             val temporary = checkNotNull(partial)
-            val info = Files.newOutputStream(temporary).use { downloadRecording(it) }
-            withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
-            return info
+            val info = Files.newOutputStream(temporary).use { downloadRecording(it, name) }
+            val file = if (fitName) absolute.withRecordingExtension(info.format) else absolute
+            withContext(Dispatchers.IO) { Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING) }
+            return info.copy(path = file)
         } finally {
             partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
         }
     }
 
-    private suspend fun downloadRecording(out: OutputStream): RecordingInfo {
+    private fun Path.withRecordingExtension(format: String): Path {
+        val name = fileName.toString()
+        val known = name.contains('.') && name.substringAfterLast('.').lowercase() in RECORDING_FORMATS
+        return resolveSibling("${if (known) name.substringBeforeLast('.') else name}.$format")
+    }
+
+    private suspend fun downloadRecording(
+        out: OutputStream,
+        name: String,
+    ): RecordingInfo {
         ensureTapBound("Device.stopRecording")
         return admitted("Device.stopRecording") {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -1972,6 +2090,7 @@ class Device internal constructor(
                 val request = StopRecordingStreamRequest.newBuilder()
                     .setClientConnectionId(ownerConnection.id)
                     .setAttachedDeviceId(attachedDeviceId)
+                    .setName(name)
                     .build()
                 client.devices.stopRecordingStream(request).collect { part ->
                     check(result == null) { "Unexpected data after recording checksum for $serial" }
@@ -1985,7 +2104,7 @@ class Device internal constructor(
             val response = checkNotNull(result) { "Missing recording checksum for $serial" }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
             check(hash == response.sha256) { "Recording checksum mismatch for $serial" }
-            check(response.format in setOf("mp4", "mkv", "opus")) { "Unknown recording format: ${response.format}" }
+            check(response.format in RECORDING_FORMATS) { "Unknown recording format: ${response.format}" }
             response.recordingInfo()
         }
     }
@@ -2389,7 +2508,7 @@ class Device internal constructor(
                 }
             }
             // An injection lasts until its input ends; detach stops it instead of draining it.
-            microphoneCalls.forEach { it.cancel() }
+            audioCalls.forEach { it.cancel() }
         }
         if (!isOwner) {
             return withContext(NonCancellable) { deferred.await() }

@@ -622,15 +622,13 @@ Recording uses the daemon's configured scrcpy, never an implicit app lifecycle. 
 server configured, video shares the capture a watcher of the same device uses, the daemon writes
 one MP4 (audio included), and `start` returns once the first frame is recorded and audio runs.
 Silent video runs until stopped by default. Add `--max-size 512` for a smaller video
-(1024 px on the long edge by default, or `0` for native resolution). Add `--audio-source output` (API 30+, **mutes
-speakers**), `playback` (API 33+, retains sound but apps can opt out) or `mic` (**captures the
-microphone**; while `mic` injects with `--preset mic` it records the injected audio).
-`--no-video --audio-source mic` records audio only, also until stopped. A recording and `mic` run
-at the same time. `listen --for 10s [--source output|playback|mic] [-o heard.opus]` saves a
-stretch of live audio as Ogg Opus instead (scrcpy server needed); it shares the capture with a
-recording of the same source, and a `mic` listener hears an injection with `--preset mic`.
-`--for` sets an optional duration in whole seconds. Track, resolution, and duration options belong to start;
-`-o` belongs to stop. With a scrcpy server every recording is MP4; with the scrcpy executable,
+(1024 px on the long edge by default, or `0` for native resolution). `--audio auto` adds the app's
+sound: `playback` (API 33+, retains sound but apps can opt out), or `output` below it (API 30+,
+**mutes speakers**). `--audio mic` **captures the microphone**; while `mic` injects with
+`--preset mic` it records the injected audio. `--no-video --audio mic` records audio only.
+`--for` sets an optional duration, such as `10s` or `1500ms`. Track, resolution, and duration
+options belong to start; `-o` belongs to stop. Stop also says how loud the audio was. With a
+scrcpy server every recording is MP4; with the scrcpy executable,
 video-only is MP4, video+audio MKV, audio-only Opus.
 
 With the scrcpy executable, start acknowledges spawning, not first-frame readiness; refusal can surface on stop. Stop before
@@ -640,6 +638,24 @@ then the agent saves a private canonical copy (0700 directory, 0600 file) under 
 An optional new `-o` copy never overwrites. If that copy fails, the error names the retained
 canonical artifact: copy it locally, **do not repeat the device stop**. No failed start/stop is
 replayed automatically. The existing recorder startup/shutdown timing limits still apply.
+
+### Hear the device, talk to the app
+
+```sh
+tap-agent listen start              # returns once it listens
+tap-agent tap text=Play
+tap-agent listen stop -o heard.mp4  # saves it and says how loud it was
+
+tap-agent mic start order-pizza.wav --preset voice-recognition  # returns once apps hear it
+tap-agent wait text~=Pizza
+tap-agent mic stop
+```
+
+`listen --for 5s` and `mic FILE.wav` do the same in one command that waits for the end.
+`listen` takes `--source auto|playback|output|mic` and has its own recording slot, so it runs
+beside `media-record` and `mic`. `mic status` says how far the file is; release ends it.
+A peak near -100 dBFS is silence, which with `playback` can also mean that the app opted out.
+See [Listening](../guide/listening.md) and [Audio into the microphone](../guide/microphone.md).
 
 `export` reads the stored step history and does not need a live session; `export --calls` adds
 the server's raw record of each call while the session lives.

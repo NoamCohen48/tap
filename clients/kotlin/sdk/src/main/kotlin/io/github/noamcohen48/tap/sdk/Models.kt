@@ -344,6 +344,18 @@ enum class FailureReason {
 
     /** The evidence is no longer kept, or never was: a connection keeps its newest 16, history what [EvidencePolicy.beforeInput] recorded. */
     UNKNOWN_EVIDENCE,
+
+    /** The device is already recording under that name, or records as much as it can at once. */
+    RECORDING_ACTIVE,
+
+    /** A recording did not start, produced nothing, or was never started. */
+    RECORDING,
+
+    /** Live audio needs the server's scrcpy server: `tap start --scrcpy-server`. */
+    CAPTURE_BACKEND_MISSING,
+
+    /** The device's audio capture did not start, or ended. */
+    AUDIO_CAPTURE,
 }
 
 /** Why a device-side wait timed out ([WaitTimeoutException.reason]). */

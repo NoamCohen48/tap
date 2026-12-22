@@ -2992,28 +2992,14 @@ class TapClientTest {
         return out.array()
     }
 
-    @Test
-    fun `an open microphone plays live writes with a pause between them, and nothing written is no call`() {
+    /** Runs [body] with an attached device, then detaches it. */
+    private fun onDevice(body: suspend CoroutineScope.(Device) -> Unit) {
         runBlocking {
             val connection = client().connect("test")
             try {
                 val device = tapScope { connection.attachDevice("emulator-5554") }
                 try {
-                    tapScope {
-                        val frames =
-                            device.microphone(MicrophonePreset.VOICE_RECOGNITION) {
-                                write(ByteArray(10_000))
-                                delay(300) // a gap: the device plays silence, the call stays open
-                                write(ByteArray(4))
-                            }
-                        assertEquals(2_501L, frames)
-                        assertEquals(0L, device.microphone { })
-                        assertFailsWith<IllegalArgumentException> { device.microphone { write(ByteArray(6)) } }
-                    }
-                    val (preset, chunks) = fakeDevices.microphone.first()
-                    assertEquals(io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_RECOGNITION, preset)
-                    assertEquals(listOf(3_840, 3_840, 2_320, 4), chunks)
-                    assertEquals(1, fakeDevices.microphone.size) // the empty block and the refused write made no call
+                    withTimeout(20_000) { tapScope { body(device) } }
                 } finally {
                     tapScope { device.detach() }
                 }
@@ -3024,76 +3010,180 @@ class TapClientTest {
     }
 
     @Test
-    fun `an exception in an open microphone stops the call, and a refused call fails the block`() {
-        runBlocking {
-            val connection = client().connect("test")
-            try {
-                val device = tapScope { connection.attachDevice("emulator-5554") }
-                try {
-                    tapScope {
-                        fakeDevices.microphoneGate = CompletableDeferred()
-                        val thrown =
-                            assertFailsWith<IllegalStateException> {
-                                device.microphone {
-                                    write(ByteArray(4))
-                                    fakeDevices.microphoneStarted.await()
-                                    error("the test gave up")
-                                }
-                            }
-                        assertEquals("the test gave up", thrown.message)
-                        fakeDevices.microphoneGate = CompletableDeferred(Unit)
-                        val refused =
-                            assertFailsWith<ServerException> {
-                                device.microphone(MicrophonePreset.VOICE_COMMUNICATION) {
-                                    write(ByteArray(4))
-                                }
-                            }
-                        assertEquals(io.github.noamcohen48.tap.sdk.FailureReason.MICROPHONE_INJECTION, refused.reason)
-                    }
-                } finally {
-                    tapScope { device.detach() }
+    fun `an open microphone is live before the block, and plays live writes with a pause between them`() =
+        onDevice { device ->
+            val frames =
+                device.microphone(MicrophonePreset.VOICE_RECOGNITION) {
+                    assertEquals("clock-1" to 1_000L, clockId to startedMonotonicNs)
+                    write(ByteArray(10_000))
+                    delay(300) // a gap: the device plays silence, the call stays open
+                    write(ByteArray(4))
+                    awaitPlayed()
+                    framesPlayed
                 }
-            } finally {
-                connection.close()
-            }
+            assertEquals(2_501L, frames)
+            assertEquals("quiet", device.microphone { "quiet" }) // apps hear silence without any write
+            assertFailsWith<IllegalArgumentException> { device.microphone { write(ByteArray(6)) } }
+            val (preset, chunks) = fakeDevices.microphone.first()
+            assertEquals(io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_RECOGNITION, preset)
+            assertEquals(listOf(3_840, 3_840, 2_320, 4), chunks)
         }
-    }
 
     @Test
-    fun `an open microphone is held back by a device that takes nothing, instead of buffering`() {
-        runBlocking {
-            val connection = client().connect("test")
-            try {
-                val device = tapScope { connection.attachDevice("emulator-5554") }
-                try {
-                    tapScope {
-                        fakeDevices.microphoneGate = CompletableDeferred()
-                        val written = java.util.concurrent.atomic.AtomicInteger()
-                        val call =
-                            async {
-                                device.microphone {
-                                    repeat(1_000) {
-                                        write(ByteArray(MicrophonePcm.CHUNK_BYTES))
-                                        written.incrementAndGet()
-                                    }
-                                }
-                            }
-                        fakeDevices.microphoneStarted.await()
-                        delay(500)
-                        val held = written.get()
-                        assertTrue(held < 1_000, "every write went through although the device took nothing ($held)")
-                        assertEquals(0, fakeDevices.microphoneTaken.get())
-                        fakeDevices.microphoneGate.complete(Unit)
-                        assertEquals(1_000L * MicrophonePcm.CHUNK_BYTES / 4, call.await())
-                    }
-                } finally {
-                    tapScope { device.detach() }
-                }
-            } finally {
-                connection.close()
+    fun `play runs in the background in calling order and knows when it was heard`() =
+        onDevice { device ->
+            fakeDevices.microphoneGate = CompletableDeferred()
+            var outside: Microphone? = null
+            device.microphone {
+                outside = this
+                val first = play(ByteArray(48_000 * 4)) // a second: more than runs ahead of the device
+                val second = play(kotlinx.coroutines.flow.flowOf(ByteArray(400), ByteArray(400)))
+                delay(200)
+                assertFalse(first.done || second.done)
+                assertNull(first.startedMonotonicNs)
+                assertTrue(device.supports(Capability.INJECT_MICROPHONE)) // the test goes on meanwhile
+                fakeDevices.microphoneGate.complete(Unit)
+                second.await()
+                assertTrue(first.done)
+                assertEquals(48_000L to 200L, first.frames to second.frames)
+                assertEquals(1_000L, first.startedMonotonicNs)
+                assertTrue(first.finishedMonotonicNs!! <= second.finishedMonotonicNs!!)
+                assertEquals(48_200L, framesPlayed)
+            }
+            assertFailsWith<IllegalStateException> { outside!!.write(ByteArray(4)) }
+            assertFailsWith<IllegalStateException> { outside!!.play(ByteArray(4)) }
+        }
+
+    @Test
+    fun `a playback is done before the one after it`() =
+        onDevice { device ->
+            device.microphone {
+                // Its source takes a while to close: the next one starts and ends meanwhile.
+                val first = play(MicrophoneAudio(kotlinx.coroutines.flow.flowOf(ByteArray(4)), { Thread.sleep(500) }))
+                play(ByteArray(4)).await()
+                assertTrue(first.done)
             }
         }
-    }
+
+    @Test
+    fun `leaving the block plays out the rest`() =
+        onDevice { device ->
+            var playback: Playback? = null
+            device.microphone { playback = play(ByteArray(48_000 * 4 * 2)) }
+            assertTrue(playback!!.done)
+            assertEquals(96_000 * 4, fakeDevices.microphone.single().second.sum())
+        }
+
+    @Test
+    fun `stopping a playback drops the rest of it only`() =
+        onDevice { device ->
+            fakeDevices.microphoneGate = CompletableDeferred()
+            device.microphone {
+                val long = play(ByteArray(48_000 * 4 * 60))
+                val queued = play(ByteArray(48_000 * 4 * 60))
+                val short = play(ByteArray(400))
+                delay(200)
+                queued.stop()
+                long.stop()
+                fakeDevices.microphoneGate.complete(Unit)
+                short.await()
+                long.await()
+                queued.await()
+                assertTrue(long.frames in 1..MicrophonePcm.LEAD_FRAMES + 960, "${long.frames}")
+                assertEquals(0L to 100L, queued.frames to short.frames)
+            }
+        }
+
+    @Test
+    fun `abort stops the audio at once and leaves the block quietly`() =
+        onDevice { device ->
+            fakeDevices.microphoneGate = CompletableDeferred()
+            val result =
+                device.microphone {
+                    val playback = play(ByteArray(48_000 * 4 * 60))
+                    abort()
+                    assertTrue("stopped" in assertFailsWith<TapException> { playback.await() }.message.orEmpty())
+                    assertFailsWith<TapException> { write(ByteArray(4)) }
+                    assertFailsWith<TapException> { awaitPlayed() }
+                    "went on"
+                }
+            assertEquals("went on", result)
+            fakeDevices.microphoneCancelled.await()
+        }
+
+    @Test
+    fun `a failing audio source stops the microphone and is thrown`() =
+        onDevice { device ->
+            val thrown =
+                assertFailsWith<IllegalStateException> {
+                    device.microphone {
+                        play(kotlinx.coroutines.flow.flow { emit(ByteArray(4)); error("no more speech") })
+                        delay(10_000)
+                    }
+                }
+            assertEquals("no more speech", thrown.message)
+            val notWav = Files.write(Files.createTempFile("tap-sdk", ".wav"), ByteArray(20))
+            assertFailsWith<IllegalArgumentException> { device.microphone { play(notWav) } }
+        }
+
+    @Test
+    fun `an exception in the block or a cancellation stops the call, and a refusal never runs the block`() =
+        onDevice { device ->
+            fakeDevices.microphoneGate = CompletableDeferred()
+            val thrown =
+                assertFailsWith<IllegalStateException> {
+                    device.microphone {
+                        write(ByteArray(4))
+                        error("the test gave up")
+                    }
+                }
+            assertEquals("the test gave up", thrown.message)
+            fakeDevices.microphoneCancelled.await()
+            fakeDevices.microphoneCancelled = CompletableDeferred()
+            assertNull(kotlinx.coroutines.withTimeoutOrNull(300) { device.injectMicrophone(ByteArray(48_000 * 4)) })
+            fakeDevices.microphoneCancelled.await()
+            val refused =
+                assertFailsWith<ServerException> { device.microphone(MicrophonePreset.VOICE_COMMUNICATION) { error("ran although nobody hears it") } }
+            assertEquals(io.github.noamcohen48.tap.sdk.FailureReason.MICROPHONE_INJECTION, refused.reason)
+        }
+
+    @Test
+    fun `an open microphone is held back by a device that takes nothing, instead of buffering`() =
+        onDevice { device ->
+            fakeDevices.microphoneGate = CompletableDeferred()
+            val written = java.util.concurrent.atomic.AtomicInteger()
+            val call =
+                async {
+                    device.microphone {
+                        repeat(1_000) {
+                            write(ByteArray(MicrophonePcm.CHUNK_BYTES))
+                            written.incrementAndGet()
+                        }
+                        awaitPlayed()
+                        framesPlayed
+                    }
+                }
+            fakeDevices.microphoneStarted.await()
+            delay(500)
+            assertEquals(25, written.get()) // half a second
+            fakeDevices.microphoneGate.complete(Unit)
+            assertEquals(1_000L * MicrophonePcm.CHUNK_BYTES / 4, call.await())
+        }
+
+    @Test
+    fun `the server plays all of the audio itself, and says how far it is`() =
+        onDevice { device ->
+            assertEquals(MicrophoneState.IDLE, device.microphoneStatus().state)
+            val started = device.startMicrophone(ByteArray(48_000 * 4 * 2), MicrophonePreset.CAMCORDER)
+            assertTrue(started.playing)
+            assertEquals(MicrophonePreset.CAMCORDER, started.preset)
+            assertEquals(2.seconds, started.total)
+            assertNull(started.endedMonotonicNs)
+            val stopped = device.stopMicrophone()
+            assertEquals(MicrophoneState.STOPPED, stopped.state)
+            assertEquals(0.5.seconds, stopped.played)
+            assertFailsWith<IllegalArgumentException> { device.startMicrophone(ByteArray(6)) }
+        }
 
     @Test
     fun `detach stops an open-ended injection at once instead of waiting for it to drain`() {
@@ -3116,6 +3206,7 @@ class TapClientTest {
                             }
                         }
                     fakeDevices.microphoneStarted.await()
+                    delay(100)
                     withTimeout(10_000) { device.detach() }
                     val failure = call.await().exceptionOrNull()
                     assertTrue(failure is TapException && "detached" in failure.message.orEmpty(), "$failure")
@@ -3127,33 +3218,76 @@ class TapClientTest {
     }
 
     @Test
-    fun `listenAudio gives the header, then packets with their losses, alongside an injection`() {
-        runBlocking {
-            val connection = client().connect("test")
-            try {
-                val device = tapScope { connection.attachDevice("emulator-5554") }
-                assertFailsWith<IllegalArgumentException> { tapScope { device.listenAudio("speaker") { } } }
-                val (header, packets, dropped) =
-                    tapScope {
-                        device.listenAudio("mic") {
-                            assertEquals(100L, device.injectMicrophone(ByteArray(400)))
-                            val heard = packets.take(6).toList()
-                            Triple(header, heard, dropped)
-                        }
-                    }
-                assertEquals("mic", header.source)
-                assertEquals(48_000 to 2, header.sampleRate to header.channels)
-                assertEquals(listOf(1L, 2L, 3L, 4L, 7L, 8L), packets.map { it.seq })
-                assertEquals(2L, packets[4].droppedBefore)
-                assertEquals(2L, dropped)
-                assertEquals(1_001L, packets[0].receivedEpochMs)
-                withTimeout(5_000) { fakeDevices.listenEnded.await() } // leaving the block ended the call
-                assertEquals(listOf("mic"), fakeDevices.listens)
-            } finally {
-                connection.close()
-            }
+    fun `listenAudio gives the header, then packets with their losses, alongside an injection`() =
+        onDevice { device ->
+            val (header, packets, dropped) =
+                device.listenAudio(AudioSource.MIC, format = AudioFormat.Opus) {
+                    assertEquals(100L, device.injectMicrophone(ByteArray(400)))
+                    val heard = packets.take(6).toList()
+                    Triple(header, heard, dropped)
+                }
+            assertEquals(AudioSource.MIC, header.source)
+            assertEquals(AudioFormat.Opus, header.format)
+            assertEquals(48_000 to 2, header.sampleRate to header.channels)
+            assertEquals(listOf(1L, 2L, 3L, 4L, 7L, 8L), packets.map { it.seq })
+            assertEquals(2L, packets[4].droppedBefore)
+            assertEquals(2L, dropped)
+            assertEquals(1_001L, packets[0].receivedEpochMs)
+            withTimeout(5_000) { fakeDevices.listenEnded.await() } // leaving the block ended the call
+            val request = fakeDevices.listens.single()
+            assertFalse(request.hasPcm())
+            assertEquals(0L, request.maxDurationMs)
         }
-    }
+
+    @Test
+    fun `hear returns PCM with its level, silence for what was lost, and a WAV`() =
+        onDevice { device ->
+            val heard = device.hear(duration = 500.milliseconds, format = AudioFormat.Pcm(16_000, 1))
+            val request = fakeDevices.listens.single()
+            assertEquals(io.github.noamcohen48.tap.api.v1.AudioSource.AUDIO_SOURCE_AUTO, request.source)
+            assertEquals(500L, request.maxDurationMs)
+            assertEquals(16_000 to 1, request.pcm.sampleRate to request.pcm.channels)
+            assertEquals(AudioSource.PLAYBACK, heard.source) // what auto chose
+            assertEquals(160.milliseconds, heard.duration) // six packets and two lost ones
+            assertEquals(2L, heard.dropped)
+            assertEquals(5_001L, heard.startedMonotonicNs)
+            assertEquals(-6.0, heard.peakDbfs, 0.1)
+            assertTrue(heard.rmsDbfs in -8.0..-6.0, "${heard.rmsDbfs}")
+            assertFalse(heard.isSilent())
+            assertTrue(heard.isSilent(-3.0))
+            val gap = heard.pcm.copyOfRange(4 * 640, 6 * 640)
+            assertTrue(gap.all { it == 0.toByte() })
+            assertEquals(44 + heard.pcm.size, heard.bytes.size)
+            val folder = Files.createTempDirectory("tap-heard")
+            val saved = heard.save(folder.resolve("new/heard.wav"))
+            assertEquals(heard.duration.inWholeMilliseconds * 48 * 4, MicrophonePcm.fromWav(Files.readAllBytes(saved)).size.toLong())
+            assertTrue(HeardAudio(ByteArray(0), 48_000, 2, AudioSource.MIC, "", 0, 0).isSilent())
+        }
+
+    @Test
+    fun `a listener hears for a while, then saves the rest, and refuses the wrong file type`() =
+        onDevice { device ->
+            val folder = Files.createTempDirectory("tap-listen")
+            val saved =
+                device.listenAudio(AudioSource.OUTPUT) {
+                    assertFailsWith<IllegalArgumentException> { save(folder.resolve("x.opus")) }
+                    assertFailsWith<IllegalArgumentException> { hear((-1).seconds) }
+                    assertEquals(6, packets.take(6).toList().size)
+                    assertTrue(hear(100.milliseconds).pcm.isEmpty()) // nothing more: ends on time
+                    save(folder.resolve("rest.wav"), 100.milliseconds)
+                }
+            assertEquals(44L, Files.size(saved))
+            val whole = folder.resolve("a/whole.wav")
+            device.listenAudio(duration = 1.seconds) { save(whole) }
+            assertEquals(44L + 8 * 3_840, Files.size(whole))
+            assertEquals(8 * 3_840, MicrophonePcm.fromWav(Files.readAllBytes(whole)).size)
+            device.listenAudio(format = AudioFormat.Opus) {
+                assertFailsWith<IllegalStateException> { hear(1.seconds) }
+                save(folder.resolve("heard.opus"), 100.milliseconds)
+            }
+            assertEquals("OggS", String(Files.readAllBytes(folder.resolve("heard.opus")), 0, 4))
+            assertFailsWith<IllegalArgumentException> { AudioFormat.Pcm(44_100) }
+        }
 
     @Test
     fun `detach stops a listener with a TapException`() {
@@ -3177,7 +3311,7 @@ class TapClientTest {
     @Test
     fun `OggOpusWriter writes RFC 7845 pages with valid checksums and fills gaps`() {
         val out = java.io.ByteArrayOutputStream()
-        val header = AudioStreamHeader("stream-1", "clock", "output", "OpusHead".toByteArray() + ByteArray(11), 48_000, 2)
+        val header = AudioStreamHeader("stream-1", "clock", AudioSource.OUTPUT, "OpusHead".toByteArray() + ByteArray(11), 48_000, 2)
         OggOpusWriter(out, header).use { ogg ->
             for ((seq, pts) in listOf(1L to 0L, 2L to 20_000L, 3L to 100_000L)) {
                 ogg.write(AudioStreamPacket(seq, pts, byteArrayOf(0xFC.toByte(), seq.toByte()), 20_000, 0, 0, 0))
@@ -3207,7 +3341,7 @@ class TapClientTest {
         assertEquals(listOf(2, 2, 1, 1, 1, 2), audio.map { it.third.size })
         assertEquals((1..6).map { 960L * it }, audio.map { it.second })
         assertEquals(4, audio.last().first)
-        assertFailsWith<IllegalArgumentException> { OggOpusWriter(java.io.ByteArrayOutputStream(), AudioStreamHeader("s", "c", "mic", ByteArray(3), 48_000, 2)) }
+        assertFailsWith<IllegalArgumentException> { OggOpusWriter(java.io.ByteArrayOutputStream(), AudioStreamHeader("s", "c", AudioSource.MIC, ByteArray(3), 48_000, 2)) }
     }
 
     /** CRC-32 of Ogg pages (polynomial 0x04C11DB7, no reflection), written out independently of the SDK. */
@@ -4189,67 +4323,122 @@ class TapClientTest {
         /** Completed once an injection call reached the server; each chunk waits on the gate. */
         val microphoneStarted = CompletableDeferred<Unit>()
         var microphoneGate: CompletableDeferred<Unit> = CompletableDeferred(Unit)
-        val microphoneTaken = java.util.concurrent.atomic.AtomicInteger()
 
-        override suspend fun injectMicrophone(
+        /** Completed once an injection was cancelled before it finished. */
+        @Volatile var microphoneCancelled = CompletableDeferred<Unit>()
+
+        override fun injectMicrophone(
             requests: kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest>,
-        ): io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse {
-            var preset = io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_UNSPECIFIED
-            val chunks = mutableListOf<Int>()
-            microphoneStarted.complete(Unit)
-            requests.collect {
-                if (it.hasHeader()) {
-                    preset = it.header.preset
-                } else {
-                    microphoneGate.await()
-                    chunks += it.pcm.size()
-                    microphoneTaken.incrementAndGet()
+        ): kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse> =
+            kotlinx.coroutines.flow.flow {
+                fun response() = io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse.newBuilder()
+
+                fun played(frames: Long) =
+                    io.github.noamcohen48.tap.api.v1.MicrophonePlayed.newBuilder().setFrames(frames).setMonotonicNs(1_000 + frames * 1_000_000 / 48)
+                var preset = io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_UNSPECIFIED
+                val chunks = mutableListOf<Int>()
+                var frames = 0L
+                try {
+                    requests.collect {
+                        if (it.hasHeader()) {
+                            preset = it.header.preset
+                            // Stands in for firmware that refuses the shell's audio policy.
+                            if (preset == io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_COMMUNICATION) {
+                                throw daemonFailure(Status.FAILED_PRECONDITION, FailureReason.FAILURE_REASON_MICROPHONE_INJECTION, "policy refused", "emulator-5554")
+                            }
+                            emit(
+                                response().setStarted(
+                                    io.github.noamcohen48.tap.api.v1.MicrophoneStarted.newBuilder().setClockId("clock-1").setStartedMonotonicNs(1_000),
+                                ).build(),
+                            )
+                            microphoneStarted.complete(Unit)
+                        } else {
+                            microphoneGate.await()
+                            chunks += it.pcm.size()
+                            frames += it.pcm.size() / 4
+                            emit(response().setPlayed(played(frames)).build())
+                        }
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    microphoneCancelled.complete(Unit)
+                    throw cancelled
                 }
+                microphone += preset to chunks
+                emit(response().setFinished(played(frames)).build())
             }
-            microphone += preset to chunks
-            // Stands in for firmware that refuses the shell's audio policy.
-            if (preset == io.github.noamcohen48.tap.api.v1.MicrophonePreset.MICROPHONE_PRESET_VOICE_COMMUNICATION) {
-                throw daemonFailure(Status.FAILED_PRECONDITION, FailureReason.FAILURE_REASON_MICROPHONE_INJECTION, "policy refused", "emulator-5554")
+
+        private var playback: io.github.noamcohen48.tap.api.v1.MicrophoneStatus? = null
+
+        override suspend fun playMicrophone(
+            requests: kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.PlayMicrophoneRequest>,
+        ): io.github.noamcohen48.tap.api.v1.PlayMicrophoneResponse {
+            val status =
+                io.github.noamcohen48.tap.api.v1.MicrophoneStatus.newBuilder().setClockId("clock-1").setStartedMonotonicNs(1_000)
+                    .setState(io.github.noamcohen48.tap.api.v1.MicrophoneState.MICROPHONE_STATE_PLAYING)
+            requests.collect {
+                if (it.hasHeader()) status.setPreset(it.header.preset) else status.setFramesTotal(status.framesTotal + it.pcm.size() / 4)
             }
-            return io.github.noamcohen48.tap.api.v1.InjectMicrophoneResponse
-                .newBuilder()
-                .setFrames(chunks.sum() / 4L)
-                .build()
+            return io.github.noamcohen48.tap.api.v1.PlayMicrophoneResponse.newBuilder().setStatus(status.build().also { playback = it }).build()
         }
 
-        /** Sources each ListenAudio call asked for; each gets a header, six packets (two lost before the fifth), then waits. */
-        val listens = CopyOnWriteArrayList<String>()
+        override suspend fun stopMicrophone(
+            request: io.github.noamcohen48.tap.api.v1.StopMicrophoneRequest,
+        ): io.github.noamcohen48.tap.api.v1.StopMicrophoneResponse =
+            io.github.noamcohen48.tap.api.v1.StopMicrophoneResponse.newBuilder().setStatus(
+                playback!!.toBuilder().setFramesPlayed(24_000).setEndedMonotonicNs(2_000)
+                    .setState(io.github.noamcohen48.tap.api.v1.MicrophoneState.MICROPHONE_STATE_STOPPED),
+            ).build()
+
+        override suspend fun getMicrophoneStatus(
+            request: io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusRequest,
+        ): io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusResponse =
+            io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusResponse.newBuilder().setStatus(
+                playback?.toBuilder() ?: io.github.noamcohen48.tap.api.v1.MicrophoneStatus.newBuilder()
+                    .setState(io.github.noamcohen48.tap.api.v1.MicrophoneState.MICROPHONE_STATE_IDLE),
+            ).build()
+
+        /** Each ListenAudio call: a header, six packets (two lost before the fifth), then it waits until its limit. */
+        val listens = CopyOnWriteArrayList<io.github.noamcohen48.tap.api.v1.ListenAudioRequest>()
         val listenEnded = CompletableDeferred<Unit>()
 
         override fun listenAudio(
             request: io.github.noamcohen48.tap.api.v1.ListenAudioRequest,
         ): kotlinx.coroutines.flow.Flow<io.github.noamcohen48.tap.api.v1.ListenAudioResponse> =
             kotlinx.coroutines.flow.flow {
-                listens += request.source
+                listens += request
+                val auto = request.source == io.github.noamcohen48.tap.api.v1.AudioSource.AUDIO_SOURCE_AUTO
+                val header =
+                    io.github.noamcohen48.tap.api.v1.AudioStreamHeader.newBuilder().setStreamId("stream-1").setClockId("clock-1")
+                        .setSource(if (auto) io.github.noamcohen48.tap.api.v1.AudioSource.AUDIO_SOURCE_PLAYBACK else request.source)
+                        .setStartedMonotonicNs(5_000)
+                if (request.hasPcm()) {
+                    header.setSampleRate(request.pcm.sampleRate).setChannels(request.pcm.channels)
+                } else {
+                    header.setSampleRate(48_000).setChannels(2)
+                        .setOpusHead(com.google.protobuf.ByteString.copyFrom("OpusHead".toByteArray() + ByteArray(11)))
+                }
+                // Half of full scale, both signs.
+                val tone = java.nio.ByteBuffer.allocate(header.sampleRate / 50 * 2 * header.channels).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                while (tone.hasRemaining()) tone.putShort(if (tone.position() % 8 < 4) 16_384 else -16_384)
                 try {
-                    emit(
-                        io.github.noamcohen48.tap.api.v1.ListenAudioResponse.newBuilder().setHeader(
-                            io.github.noamcohen48.tap.api.v1.AudioStreamHeader.newBuilder()
-                                .setStreamId("stream-1").setClockId("clock-1").setSource(request.source)
-                                .setOpusHead(com.google.protobuf.ByteString.copyFrom("OpusHead".toByteArray() + ByteArray(11)))
-                                .setSampleRate(48_000).setChannels(2),
-                        ).build(),
-                    )
+                    emit(io.github.noamcohen48.tap.api.v1.ListenAudioResponse.newBuilder().setHeader(header).build())
                     var pts = 0L
                     for (seq in 1..6L) {
                         val dropped = if (seq == 5L) 2L else 0L
                         pts += dropped * 20_000
+                        val data = if (request.hasPcm()) tone.array() else byteArrayOf(0xFC.toByte(), seq.toByte())
                         emit(
                             io.github.noamcohen48.tap.api.v1.ListenAudioResponse.newBuilder().setPacket(
                                 io.github.noamcohen48.tap.api.v1.AudioStreamPacket.newBuilder()
                                     .setSeq(if (seq >= 5) seq + 2 else seq).setPtsUs(pts)
-                                    .setData(com.google.protobuf.ByteString.copyFrom(byteArrayOf(0xFC.toByte(), seq.toByte())))
+                                    .setData(com.google.protobuf.ByteString.copyFrom(data))
+                                    .setReceivedMonotonicNs(5_000 + seq)
                                     .setDurationUs(20_000).setReceivedEpochMs(1_000 + seq).setDroppedBefore(dropped),
                             ).build(),
                         )
                         pts += 20_000
                     }
-                    kotlinx.coroutines.awaitCancellation()
+                    if (request.maxDurationMs > 0) delay(request.maxDurationMs) else kotlinx.coroutines.awaitCancellation()
                 } finally {
                     listenEnded.complete(Unit)
                 }

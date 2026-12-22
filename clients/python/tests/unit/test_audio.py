@@ -5,10 +5,13 @@ from __future__ import annotations
 import io
 import struct
 import threading
+import time
+import wave
 
 import pytest  # type: ignore[import-not-found]
 
-from tap_e2e import AudioStreamHeader, AudioStreamPacket, OggOpusWriter, TapClient
+from tap_e2e import AudioStreamHeader, AudioStreamPacket, FailureReason, OggOpusWriter, ServerError, TapClient
+from tap_e2e import _gen as pb
 from tap_e2e._audio import _ogg_crc
 
 from .conftest import TOKEN
@@ -26,22 +29,81 @@ def device(fake):
     server.close()
 
 
-def test_listen_audio_returns_the_header_then_packets_with_their_losses(fake, device):
-    with device.listen_audio("mic") as listener:
-        assert listener.header.source == "mic"
+def test_opus_listener_returns_the_header_then_packets_with_their_losses(fake, device):
+    with device.listen_audio("mic", encoding="opus") as listener:
+        assert (listener.header.source, listener.header.encoding) == ("mic", "opus")
         assert listener.header.opus_head == OPUS_HEAD
         assert (listener.header.sample_rate, listener.header.channels, listener.header.clock_id) == (48_000, 2, "clock-1")
         packets = list(listener)
+        with pytest.raises(ValueError, match="pcm"):
+            listener.hear(1)
     assert [p.seq for p in packets] == [1, 2, 3, 4, 7, 8]
     assert packets[4].dropped_before == 2 and listener.dropped == 2
     assert packets[0].data == bytes([0xFC, 1]) and packets[0].received_epoch_ms == 1_001
-    assert fake.devices.listens == ["mic"]
     assert any(rpc == "listen_audio" for rpc, _ in fake.devices.owners)
 
 
-def test_listen_audio_checks_the_source_before_a_call(fake, device):
-    with pytest.raises(ValueError, match="output, playback, mic"):
-        device.listen_audio("speaker")  # type: ignore[arg-type]
+def test_hear_returns_pcm_with_losses_as_silence_and_its_level(fake, device, tmp_path):
+    heard = device.hear(seconds=0.5, sample_rate=16_000, channels=1)
+    request = fake.devices.listens[-1]
+    assert (request.source, request.max_duration_ms) == (pb.AUDIO_SOURCE_AUTO, 500)
+    assert (request.pcm.sample_rate, request.pcm.channels) == (16_000, 1)
+    assert (heard.source, heard.sample_rate, heard.channels, heard.clock_id) == ("playback", 16_000, 1, "clock-1")
+    # Six packets of 20 ms, and the two lost ones as silence where they were.
+    assert heard.duration == pytest.approx(0.16) and heard.dropped == 2
+    samples = struct.unpack(f"<{len(heard.pcm) // 2}h", heard.pcm)
+    assert samples == (8_192,) * 1_280 + (0,) * 640 + (8_192,) * 640
+    assert heard.started_monotonic_ns == 20_000_000
+    assert heard.peak_dbfs == pytest.approx(-12.04, abs=0.01) and heard.rms_dbfs < heard.peak_dbfs
+    assert not heard.is_silent() and heard.is_silent(threshold_dbfs=-10)
+    path = heard.save(tmp_path / "new" / "heard.wav")
+    with wave.open(str(path)) as wav:
+        assert (wav.getframerate(), wav.getnchannels(), wav.readframes(10_000)) == (16_000, 1, heard.pcm)
+
+
+def test_nothing_heard_is_silence(fake, device):
+    fake.devices.audio_packets = 0
+    heard = device.hear("output", 0.05)
+    assert heard.pcm == b"" and heard.duration == 0 and heard.is_silent()
+    assert (heard.peak_dbfs, heard.rms_dbfs, heard.started_monotonic_ns) == (-100, -100, 5_000)
+    fake.devices.audio_packets, fake.devices.audio_sample = 3, 0
+    assert device.hear("output", 0.05).peak_dbfs == -100
+
+
+def test_an_open_listener_hears_again_and_again_even_when_the_device_goes_quiet(fake, device):
+    fake.devices.audio_hold = True
+    with device.listen_audio() as listener:
+        started = time.monotonic()
+        first = listener.hear(0.3)  # everything since listening started; then nothing comes
+        assert 0.3 <= time.monotonic() - started < 3
+        assert first.duration == pytest.approx(0.16)
+        assert listener.hear(0.05).pcm == b""
+    with pytest.raises(ValueError, match="positive"):
+        device.hear(seconds=0)
+
+
+def test_save_writes_wav_or_opus_by_encoding(fake, device, tmp_path):
+    with device.listen_audio(seconds=0.05) as listener:
+        with pytest.raises(ValueError, match=r"\.wav"):
+            listener.save(tmp_path / "heard.opus")
+        path = listener.save(tmp_path / "a" / "heard.wav")
+    with wave.open(str(path)) as wav:
+        assert wav.getnframes() == 48_000 * 160 // 1_000
+    with device.listen_audio("mic", encoding="opus") as listener:
+        with pytest.raises(ValueError, match=r"\.opus or \.ogg"):
+            listener.save(tmp_path / "heard.wav")
+        opus = listener.save(tmp_path / "b" / "heard.opus")
+    pages = _pages(opus.read_bytes())
+    assert len(pages) == 2 + 8 and pages[-1][0] == 0x04
+
+
+def test_listen_audio_checks_its_options_before_a_call(fake, device):
+    for bad in (
+        {"source": "speaker"}, {"seconds": 0}, {"seconds": float("nan")}, {"encoding": "wav"}, {"sample_rate": 44_100},
+        {"channels": 3}, {"encoding": "opus", "sample_rate": 16_000},
+    ):
+        with pytest.raises(ValueError):
+            device.listen_audio(**bad)
     assert fake.devices.listens == []
 
 
@@ -59,10 +121,20 @@ def test_closing_a_listener_from_another_thread_ends_its_iteration_quietly(fake,
     assert len(heard) == 6
 
 
+def test_a_capture_that_fails_raises_after_what_was_heard(fake, device):
+    fake.devices.audio_failure = "the capture stopped"
+    with device.listen_audio() as listener:
+        heard = []
+        with pytest.raises(ServerError) as failed:
+            for packet in listener:
+                heard.append(packet)
+    assert len(heard) == 6 and failed.value.reason is FailureReason.AUDIO_CAPTURE
+
+
 def test_listening_runs_alongside_a_recording_and_an_open_microphone(fake, device):
     fake.devices.audio_hold = True
     with device.listen_audio("mic") as listener, device.microphone() as mic:
-        device.start_recording(video=False, audio_source="mic")
+        device.start_recording(video=False, audio="mic")
         mic.write(bytes(400))
         first = next(iter(listener))
         recording = device.stop_recording()

@@ -3,6 +3,31 @@ package io.github.noamcohen48.tap.daemon.grpc
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
+import io.github.jaredmdobson.concentus.OpusException
+import io.github.noamcohen48.tap.api.v1.AudioLevel
+import io.github.noamcohen48.tap.api.v1.AudioSource
+import io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusRequest
+import io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusResponse
+import io.github.noamcohen48.tap.api.v1.MicrophonePlayed
+import io.github.noamcohen48.tap.api.v1.MicrophoneStarted
+import io.github.noamcohen48.tap.api.v1.PcmFormat
+import io.github.noamcohen48.tap.api.v1.PlayMicrophoneRequest
+import io.github.noamcohen48.tap.api.v1.PlayMicrophoneResponse
+import io.github.noamcohen48.tap.api.v1.RecordingTimeline
+import io.github.noamcohen48.tap.api.v1.StopMicrophoneRequest
+import io.github.noamcohen48.tap.api.v1.StopMicrophoneResponse
+import io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader
+import io.github.noamcohen48.tap.daemon.core.OpusPcm
+import io.github.noamcohen48.tap.host.AudioCaptureException
+import io.github.noamcohen48.tap.host.CaptureBackendMissingException
+import io.github.noamcohen48.tap.host.MICROPHONE_INJECTION_API
+import io.github.noamcohen48.tap.host.MICROPHONE_INJECTION_ROOT_API
+import io.github.noamcohen48.tap.host.ScrcpyRecorder
+import io.github.noamcohen48.tap.host.TapHostException
+import io.github.noamcohen48.tap.host.UnsupportedApiException
+import io.github.noamcohen48.tap.host.VideoException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AppProfileResult
 import io.github.noamcohen48.tap.api.v1.CpuSamplingConfig
@@ -157,8 +182,6 @@ import io.github.noamcohen48.tap.host.DeviceWifi
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.host.MicrophoneInput
 import io.github.noamcohen48.tap.host.MicrophonePreset
-import io.github.noamcohen48.tap.host.MicrophoneStream
-import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.ANDROID_PACKAGE_NAME
 import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
 import io.github.noamcohen48.tap.host.PerformanceOptions
@@ -186,10 +209,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -215,6 +236,16 @@ private const val SYSTEM_TRACE_FORMAT = "perfetto-trace"
 
 /** `HeapDumpResult.format`: Android's hprof variant (`hprof-conv` turns it into standard hprof). */
 private const val HEAP_DUMP_FORMAT = "android-hprof"
+private const val MAX_RECORDING_NAME = 64
+
+/** The capture sources a request may name, as scrcpy calls them; AUTO is resolved to one of the others first. */
+private val AUDIO_SOURCES =
+    mapOf(
+        AudioSource.AUDIO_SOURCE_AUTO to "auto",
+        AudioSource.AUDIO_SOURCE_OUTPUT to "output",
+        AudioSource.AUDIO_SOURCE_PLAYBACK to "playback",
+        AudioSource.AUDIO_SOURCE_MIC to "mic",
+    )
 
 private val UNLOGGED_OPS = setOf(Command.OpCase.DEVICE_INFO, Command.OpCase.DUMP_HIERARCHY)
 
@@ -501,13 +532,26 @@ class DeviceService(
         reply {
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
             val client = attached.deviceSession.client
+            val api = client.driverContract.androidApiLevel.takeIf { it > 0 }
+            // Asked only where it decides something: microphone injection as root on Android 10 to 12.
+            val rootShell =
+                if (api != null && api in MICROPHONE_INJECTION_ROOT_API until MICROPHONE_INJECTION_API) {
+                    try {
+                        daemon.config.adb.shellIsRoot(attached.deviceSession.serial)
+                    } catch (_: TapHostException) {
+                        null
+                    }
+                } else {
+                    null
+                }
             val facts =
                 CapabilityFacts(
-                    apiLevel = client.driverContract.androidApiLevel.takeIf { it > 0 },
+                    apiLevel = api,
                     serial = attached.deviceSession.serial,
                     negotiatedCapabilities = client.enabledCapabilities,
                     scrcpyAvailable = attached.recording.captureAvailable(),
                     scrcpyServerAvailable = attached.recording.serverAvailable(),
+                    rootShell = rootShell,
                 )
             GetDeviceCapabilitiesResponse.newBuilder().addAllCapabilities(DeviceCapabilities.discover(facts)).build()
         }
@@ -1097,111 +1141,162 @@ class DeviceService(
 
     override suspend fun startRecording(request: StartRecordingRequest): StartRecordingResponse =
         reply {
-            val source = request.audioSource.takeIf { it.isNotBlank() }
-            argument(request.video || source != null) { "video or audio_source must be set" }
-            argument(source == null || source in setOf("output", "playback", "mic")) { "audio_source must be output, playback, or mic" }
-            argument(request.maxSeconds >= 0) { "max_seconds must be nonnegative" }
+            val wanted = request.audioSource
+            argument(request.video || wanted != AudioSource.AUDIO_SOURCE_UNSPECIFIED) { "video or audio_source must be set" }
+            argument(request.maxDurationMs >= 0) { "max_duration_ms must be nonnegative" }
             val maxSize = request.maxSize.takeIf { request.hasMaxSize() }
             argument(maxSize == null || (request.video && maxSize >= 0)) { "max_size must be nonnegative and requires video" }
+            argument(request.name.length <= MAX_RECORDING_NAME) { "name must be at most $MAX_RECORDING_NAME characters" }
+            val audio = wanted != AudioSource.AUDIO_SOURCE_UNSPECIFIED
+            if (audio) argument(wanted in AUDIO_SOURCES) { "audio_source is unknown" }
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
-            if (source != null) checkAudioApi(attached, source)
-            attached.recording.start(request.video, source, request.maxSeconds, maxSize)
-            StartRecordingResponse.getDefaultInstance()
+            val source = if (audio) audioSource(attached, wanted) else null
+            attached.recording.start(request.video, source?.let(AUDIO_SOURCES::getValue), request.maxDurationMs, maxSize, request.name)
+            StartRecordingResponse.newBuilder().apply { source?.let { audioSource = it } }.build()
         }
 
-    private suspend fun checkAudioApi(
+    /** The source [wanted] means on this device (AUTO picks one); [UnsupportedApiException] when it is too old for it. */
+    private suspend fun audioSource(
         attached: AttachedDevice,
-        source: String,
-    ) {
+        wanted: AudioSource,
+    ): AudioSource {
         val api =
             attached.deviceSession.client
                 .execute(Commands.deviceInfo(), Defaults.ACTION_TIMEOUT_MS)
                 .deviceInfo.apiLevel
-        if (api < OperationRequirements.RECORD_AUDIO_API ||
-            (source == "playback" && api < OperationRequirements.RECORD_PLAYBACK_API)
-        ) {
-            throw RecordingException("$source audio capture is unsupported on Android API $api")
+        val source =
+            when {
+                wanted != AudioSource.AUDIO_SOURCE_AUTO -> wanted
+                api >= OperationRequirements.RECORD_PLAYBACK_API -> AudioSource.AUDIO_SOURCE_PLAYBACK
+                else -> AudioSource.AUDIO_SOURCE_OUTPUT
+            }
+        val required =
+            if (source == AudioSource.AUDIO_SOURCE_PLAYBACK) OperationRequirements.RECORD_PLAYBACK_API else OperationRequirements.RECORD_AUDIO_API
+        if (api < required) {
+            throw UnsupportedApiException(attached.deviceSession.serial, required, api, "Capturing ${AUDIO_SOURCES.getValue(source)} audio")
         }
+        return source
     }
 
     /**
      * Live audio from the daemon's shared capture of the device and source ([SharedAudio]):
-     * the header, then packets until the client cancels, the capture fails or the device is
-     * detached. The listener is lossy: it never holds back the capture, a recording or another
-     * listener; what it was too slow for is counted in the next packet's `dropped_before`.
+     * the header, then packets until the time asked for passed, the client cancels, the capture
+     * fails or the device is detached. The listener is lossy: it never holds back the capture, a
+     * recording or another listener; what it was too slow for is counted in the next packet's
+     * `dropped_before`. PCM is decoded here, per listener: the capture itself stays Opus.
      */
     override fun listenAudio(request: ListenAudioRequest): Flow<ListenAudioResponse> =
         channelFlow {
-            val source = request.source
-            argument(source in AudioSettings.SOURCES) { "source must be output, playback, or mic" }
-            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
-            if (!attached.recording.serverAvailable()) {
-                throw DaemonPreconditionException("No scrcpy server configured: start the daemon with --scrcpy-server")
+            argument(request.source in AUDIO_SOURCES) { "source must be set" }
+            argument(request.maxDurationMs >= 0) { "max_duration_ms must be nonnegative" }
+            val pcm = request.pcm.takeIf { request.hasPcm() }
+            if (pcm != null) {
+                argument(pcm.sampleRate in OpusPcm.SAMPLE_RATES) { "pcm.sample_rate must be one of ${OpusPcm.SAMPLE_RATES.joinToString()}" }
+                argument(pcm.channels in 1..2) { "pcm.channels must be 1 or 2" }
             }
-            checkAudioApi(attached, source)
+            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
+            if (!attached.recording.serverAvailable()) throw CaptureBackendMissingException()
+            val source = audioSource(attached, request.source)
             val detach =
                 launch {
                     attached.detached.await()
                     throw UnknownAttachedDeviceException(attached.id)
                 }
-            daemon.sharedAudio.listen(attached.deviceSession.serial, AudioSettings(source)).collect { update ->
-                send(audioResponse(update, source))
+            val decoder = pcm?.let { OpusPcm(it.sampleRate, it.channels) }
+            val started = CompletableDeferred<Unit>()
+            val listening =
+                launch {
+                    daemon.sharedAudio.listen(attached.deviceSession.serial, AudioSettings(AUDIO_SOURCES.getValue(source))).collect { update ->
+                        if (!update.sample.packet.configuration) {
+                            send(audioPacket(update, decoder))
+                        } else if (!started.isCompleted) {
+                            send(audioHeader(update, source, pcm))
+                            started.complete(Unit)
+                        }
+                    }
+                }
+            listening.invokeOnCompletion { started.complete(Unit) }
+            started.await()
+            if (request.maxDurationMs > 0) {
+                withTimeoutOrNull(request.maxDurationMs) { listening.join() } ?: listening.cancelAndJoin()
+            } else {
+                listening.join()
             }
             detach.cancel()
         }.buffer(Channel.RENDEZVOUS)
-            .catch { error -> throw if (error is CancellationException) error else error.toStatus() }
+            .catch { error ->
+                throw when (error) {
+                    is CancellationException -> error
+                    is VideoException -> AudioCaptureException(error.message ?: "The audio capture failed", error).toStatus()
+                    else -> error.toStatus()
+                }
+            }
 
-    private fun audioResponse(
+    private fun audioHeader(
         update: AudioUpdate,
-        source: String,
-    ): ListenAudioResponse {
-        val packet = update.sample.packet
-        val response = ListenAudioResponse.newBuilder()
-        if (packet.configuration) {
-            response.setHeader(
+        source: AudioSource,
+        pcm: PcmFormat?,
+    ): ListenAudioResponse =
+        ListenAudioResponse
+            .newBuilder()
+            .setHeader(
                 AudioStreamHeader
                     .newBuilder()
                     .setStreamId(update.streamId)
                     .setClockId(MediaClock.id)
                     .setSource(source)
-                    .setOpusHead(ByteString.copyFrom(packet.bytes))
-                    .setSampleRate(48_000)
-                    .setChannels(2),
-            )
-        } else {
-            response.setPacket(
+                    .apply { if (pcm == null) opusHead = ByteString.copyFrom(update.sample.packet.bytes) }
+                    .setSampleRate(pcm?.sampleRate ?: 48_000)
+                    .setChannels(pcm?.channels ?: 2)
+                    .setStartedMonotonicNs(MediaClock.nowNs()),
+            ).build()
+
+    private fun audioPacket(
+        update: AudioUpdate,
+        decoder: OpusPcm?,
+    ): ListenAudioResponse {
+        val packet = update.sample.packet
+        val data =
+            try {
+                decoder?.decode(packet.bytes) ?: packet.bytes
+            } catch (error: OpusException) {
+                throw AudioCaptureException("The device sent audio that is not Opus: ${error.message}", error)
+            }
+        return ListenAudioResponse
+            .newBuilder()
+            .setPacket(
                 AudioStreamPacket
                     .newBuilder()
                     .setSeq(update.seq)
                     .setPtsUs(packet.ptsUs)
-                    .setData(ByteString.copyFrom(packet.bytes))
+                    .setData(ByteString.copyFrom(data))
                     .setDurationUs(Mp4Writer.opusSamples(packet.bytes) * 1_000_000L / 48_000)
                     .setReceivedMonotonicNs(update.sample.receivedMonotonicNs)
                     .setReceivedEpochMs(update.sample.receivedEpochMs)
                     .setDroppedBefore(update.droppedBefore),
-            )
-        }
-        return response.build()
+            ).build()
     }
 
+    /** The whole recording in one reply, up to [ScrcpyRecorder.UNARY_MAX_BYTES]. */
     override suspend fun stopRecording(request: StopRecordingRequest): StopRecordingResponse =
         reply {
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-            val (media, timeline) = attached.recording.stop()
-            val hash = MessageDigest.getInstance("SHA-256").digest(media.bytes).joinToString("") { "%02x".format(it) }
-            StopRecordingResponse
-                .newBuilder()
-                .setData(ByteString.copyFrom(media.bytes))
-                .setFormat(media.format)
-                .setSha256(hash)
-                .apply { timeline?.let { setTimeline(it.toBuilder().setAttachedDeviceId(attached.id)) } }
-                .build()
+            attached.recording.finish(request.name) { file, format, timeline, level ->
+                val bytes =
+                    withContext(Dispatchers.IO) {
+                        ScrcpyRecorder.checkUnarySize(Files.size(file), attached.deviceSession.serial)
+                        Files.readAllBytes(file)
+                    }
+                recordingResult(attached, format, timeline, level, MessageDigest.getInstance("SHA-256").digest(bytes))
+                    .setData(ByteString.copyFrom(bytes))
+                    .build()
+            }
         }
 
     override fun stopRecordingStream(request: StopRecordingStreamRequest): Flow<StopRecordingStreamResponse> =
         flow {
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-            attached.recording.finishWithTimeline { file, format, timeline ->
+            attached.recording.finish(request.name) { file, format, timeline, level ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(PULL_CHUNK_BYTES)
                 Files.newInputStream(file).use { input ->
@@ -1212,15 +1307,27 @@ class DeviceService(
                         emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(buffer, 0, read)).build())
                     }
                 }
-                val result = StopRecordingResponse.newBuilder()
-                    .setFormat(format)
-                    .apply { timeline?.let { setTimeline(it.toBuilder().setAttachedDeviceId(attached.id)) } }
-                    .setSha256(digest.digest().joinToString("") { "%02x".format(it) })
-                emit(StopRecordingStreamResponse.newBuilder().setResult(result).build())
+                emit(StopRecordingStreamResponse.newBuilder().setResult(recordingResult(attached, format, timeline, level, digest.digest())).build())
             }
         }.catch { error ->
             throw if (error is CancellationException) error else error.toStatus()
         }
+
+    private fun recordingResult(
+        attached: AttachedDevice,
+        format: String,
+        timeline: RecordingTimeline?,
+        level: AudioLevel?,
+        sha256: ByteArray,
+    ): StopRecordingResponse.Builder =
+        StopRecordingResponse
+            .newBuilder()
+            .setFormat(format)
+            .setSha256(sha256.joinToString("") { "%02x".format(it) })
+            .apply {
+                timeline?.let { setTimeline(it.toBuilder().setAttachedDeviceId(attached.id)) }
+                level?.let { audioLevel = it }
+            }
 
     override suspend fun driverLog(request: DriverLogRequest): DriverLogResponse =
         reply {
@@ -1532,90 +1639,196 @@ class DeviceService(
         }
 
     /**
-     * Header first, then PCM forwarded chunk by chunk as it arrives. The device paces it: the
-     * helper's bounded queue, the pipe, [MicrophoneInput.write] blocking, the 64-message request
-     * buffer of [produceIn] and gRPC flow control hold a fast client back, so nothing buffers
-     * without bound. No duration limit: the device plays silence while the client sends nothing.
-     * A normal end drains and confirms every frame; any failure or cancellation stops the helper
-     * at once. The event log holds the whole call, from the header to its end, failures included.
+     * The header starts the helper; `started` tells the client that apps hear it. PCM is then
+     * forwarded chunk by chunk as it arrives. The device paces it: the helper's bounded queue,
+     * the pipe, [MicrophoneInput.write] blocking, the 64-message request buffer of [produceIn]
+     * and gRPC flow control hold a fast client back, so nothing buffers without bound. No
+     * duration limit: the device plays silence while the client sends nothing. A normal end
+     * drains and confirms every frame; any failure or cancellation stops the helper at once. The
+     * event log holds the whole call, from the header to its end, failures included.
      */
-    override suspend fun injectMicrophone(requests: Flow<InjectMicrophoneRequest>): InjectMicrophoneResponse =
-        reply {
-            coroutineScope {
-                val parts = requests.produceIn(this)
-                try {
-                    val first = parts.receiveCatching().getOrNull() ?: throw InvalidArgumentException("the header is required")
-                    argument(first.partCase == InjectMicrophoneRequest.PartCase.HEADER) { "the header must come before any PCM" }
-                    val h = first.header
-                    val preset = microphonePreset(h.preset)
-                    val device = daemon.attachedDevice(h.attachedDeviceId, h.clientConnectionId)
-                    val logged =
-                        DeviceCall
-                            .newBuilder()
-                            .setOperation("inject_microphone")
-                            .setMicrophonePreset(preset.argument)
-                            .build()
-                    val played = device.recorded({ setDevice(logged) }) { injectMicrophone(device, preset, parts) }
-                    InjectMicrophoneResponse.newBuilder().setFrames(played).build()
-                } finally {
-                    parts.cancel()
+    override fun injectMicrophone(requests: Flow<InjectMicrophoneRequest>): Flow<InjectMicrophoneResponse> =
+        channelFlow {
+            val played =
+                coroutineScope {
+                    val parts = requests.produceIn(this)
+                    try {
+                        val first = parts.receiveCatching().getOrNull() ?: throw InvalidArgumentException("the header is required")
+                        argument(first.partCase == InjectMicrophoneRequest.PartCase.HEADER) { "the header must come before any PCM" }
+                        val preset = microphonePreset(first.header.preset)
+                        val device = daemon.attachedDevice(first.header.attachedDeviceId, first.header.clientConnectionId)
+                        device.recorded({ setDevice(microphoneCall("inject_microphone", preset)) }) {
+                            playOnMicrophone(
+                                device,
+                                preset,
+                                live = { ns ->
+                                    val started = MicrophoneStarted.newBuilder().setClockId(MediaClock.id).setStartedMonotonicNs(ns)
+                                    send(InjectMicrophoneResponse.newBuilder().setStarted(started).build())
+                                },
+                                played = { send(InjectMicrophoneResponse.newBuilder().setPlayed(playedFrames(it)).build()) },
+                            ) { write ->
+                                for (part in parts) {
+                                    argument(part.partCase == InjectMicrophoneRequest.PartCase.PCM) {
+                                        if (part.partCase == InjectMicrophoneRequest.PartCase.HEADER) "the header must be sent exactly once, first" else "part must be set"
+                                    }
+                                    write(pcmChunk(part.pcm))
+                                }
+                            }
+                        }
+                    } finally {
+                        parts.cancel()
+                    }
                 }
-            }
-        }
+            // Only now: the helper is stopped, the device is back to its real microphone.
+            send(InjectMicrophoneResponse.newBuilder().setFinished(playedFrames(played)).build())
+        }.buffer(Channel.RENDEZVOUS)
+            .catch { error -> throw if (error is CancellationException) error else error.toStatus() }
 
-    private suspend fun injectMicrophone(
+    private fun playedFrames(frames: Long) = MicrophonePlayed.newBuilder().setFrames(frames).setMonotonicNs(MediaClock.nowNs())
+
+    private fun microphoneCall(
+        operation: String,
+        preset: MicrophonePreset,
+    ): DeviceCall =
+        DeviceCall
+            .newBuilder()
+            .setOperation(operation)
+            .setMicrophonePreset(preset.argument)
+            .build()
+
+    private fun pcmChunk(pcm: ByteString): ByteArray {
+        argument(
+            pcm.size() in MicrophoneInput.FRAME_BYTES..MicrophoneInput.MAX_CHUNK_BYTES &&
+                pcm.size() % MicrophoneInput.FRAME_BYTES == 0,
+        ) { "pcm must be 4..${MicrophoneInput.MAX_CHUNK_BYTES} bytes of whole 4-byte frames, not ${pcm.size()}" }
+        return pcm.toByteArray()
+    }
+
+    /**
+     * Runs one injection: starts the helper, calls [live] once apps hear it, lets [feed] write
+     * the PCM while [played] follows the frames the device played, drains, and always stops the
+     * helper. Returns the frames played.
+     */
+    private suspend fun playOnMicrophone(
         device: AttachedDevice,
         preset: MicrophonePreset,
-        parts: ReceiveChannel<InjectMicrophoneRequest>,
+        live: suspend (Long) -> Unit,
+        played: suspend (Long) -> Unit,
+        feed: suspend (suspend (ByteArray) -> Unit) -> Unit,
     ): Long {
-        var stream: MicrophoneStream? = null
+        val stream = device.deviceSession.startMicrophoneInjection(preset)
         var failure: Throwable? = null
         try {
+            live(MediaClock.nowNs())
             return coroutineScope {
-                var watcher: Job? = null
-                for (part in parts) {
-                    argument(part.partCase == InjectMicrophoneRequest.PartCase.PCM) {
-                        if (part.partCase == InjectMicrophoneRequest.PartCase.HEADER) "the header must be sent exactly once, first" else "part must be set"
-                    }
-                    val pcm = part.pcm
-                    argument(
-                        pcm.size() in MicrophoneInput.FRAME_BYTES..MicrophoneInput.MAX_CHUNK_BYTES &&
-                            pcm.size() % MicrophoneInput.FRAME_BYTES == 0,
-                    ) { "pcm must be 4..${MicrophoneInput.MAX_CHUNK_BYTES} bytes of whole 4-byte frames, not ${pcm.size()}" }
-                    // Started on the first PCM, not the header: a header alone changes nothing
-                    // on the device.
-                    val active =
-                        stream ?: device.deviceSession.startMicrophoneInjection(preset).also {
-                            stream = it
-                            // A helper that stops on its own (it lost the host, a device
-                            // failure) fails the call now, not when the client sends its next
-                            // chunk: a live caller may be silent for as long as it likes.
-                            watcher = launch { it.awaitStopped() }
-                        }
-                    active.write(pcm.toByteArray())
-                }
-                watcher?.cancelAndJoin()
-                argumentNotNull(stream) { "send at least one pcm chunk" }.finish()
+                // A helper that stops on its own (it lost the host, a device failure) fails the
+                // call now, not at the next chunk: a live caller may be silent for as long as it likes.
+                val watcher = launch { stream.awaitStopped() }
+                val progress = launch { stream.played.collect { if (it > 0) played(it) } }
+                feed(stream::write)
+                val frames = stream.finish()
+                watcher.cancel()
+                progress.cancelAndJoin()
+                frames
             }
         } catch (error: Throwable) {
             failure = error
             throw error
         } finally {
-            val active = stream
-            if (active != null) {
-                withContext(NonCancellable) {
-                    try {
-                        active.stop()
-                    } catch (stopFailure: Throwable) {
-                        // Detach retries the stop; a failed one never replaces the call's own
-                        // outcome, least of all a completed injection (a retry would play twice).
-                        failure?.addSuppressed(stopFailure)
-                            ?: System.err.println("[tap] microphone stop after a completed injection failed: $stopFailure")
-                    }
+            withContext(NonCancellable) {
+                try {
+                    stream.stop()
+                } catch (stopFailure: Throwable) {
+                    // Detach retries the stop; a failed one never replaces the call's own
+                    // outcome, least of all a completed injection (a retry would play twice).
+                    failure?.addSuppressed(stopFailure)
+                        ?: System.err.println("[tap] microphone stop after a completed injection failed: $stopFailure")
                 }
             }
         }
     }
+
+    /**
+     * Takes all of the PCM first, into an owner-only file, then plays it from there: the client
+     * is done as soon as apps hear it. The playback counts as use of the connection until it ends.
+     */
+    override suspend fun playMicrophone(requests: Flow<PlayMicrophoneRequest>): PlayMicrophoneResponse =
+        reply {
+            val upload = withContext(Dispatchers.IO) { uploadFile("microphone") }
+            var owned = true
+            try {
+                var header: InjectMicrophoneHeader? = null
+                withContext(Dispatchers.IO) {
+                    Files.newOutputStream(upload, StandardOpenOption.TRUNCATE_EXISTING).use { out ->
+                        requests.collect { part ->
+                            when (part.partCase) {
+                                PlayMicrophoneRequest.PartCase.HEADER -> {
+                                    argument(header == null) { "the header must be sent exactly once, first" }
+                                    // Refused before the audio is uploaded, not after.
+                                    microphonePreset(part.header.preset)
+                                    daemon.attachedDevice(part.header.attachedDeviceId, part.header.clientConnectionId)
+                                    header = part.header
+                                }
+
+                                PlayMicrophoneRequest.PartCase.PCM -> {
+                                    argument(header != null) { "the header must come before any PCM" }
+                                    out.write(pcmChunk(part.pcm))
+                                }
+
+                                else -> {
+                                    throw InvalidArgumentException("part must be set")
+                                }
+                            }
+                        }
+                    }
+                }
+                val h = argumentNotNull(header) { "the header is required" }
+                val frames = withContext(Dispatchers.IO) { Files.size(upload) } / MicrophoneInput.FRAME_BYTES
+                argument(frames > 0) { "send at least one pcm chunk" }
+                val preset = microphonePreset(h.preset)
+                val device = daemon.attachedDevice(h.attachedDeviceId, h.clientConnectionId)
+                owned = false
+                val status =
+                    device.microphone.start(h.preset, frames, cleanup = { Files.deleteIfExists(upload) }) { progress, unlessStopped ->
+                        device.recorded({ setDevice(microphoneCall("play_microphone", preset)) }) {
+                            daemon.attachedDevice(h.attachedDeviceId, h.clientConnectionId)
+                            unlessStopped {
+                                playOnMicrophone(device, preset, live = { progress.live(it) }, played = { progress.played(it) }) { write ->
+                                    pcmChunks(upload, write)
+                                }
+                            }
+                        }
+                    }
+                PlayMicrophoneResponse.newBuilder().setStatus(status).build()
+            } finally {
+                if (owned) withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(upload) }
+            }
+        }
+
+    private suspend fun pcmChunks(
+        file: Path,
+        write: suspend (ByteArray) -> Unit,
+    ) {
+        withContext(Dispatchers.IO) { Files.newInputStream(file) }.use { input ->
+            while (true) {
+                val chunk = withContext(Dispatchers.IO) { input.readNBytes(MicrophoneInput.MAX_CHUNK_BYTES) }
+                if (chunk.isEmpty()) return
+                write(chunk)
+            }
+        }
+    }
+
+    override suspend fun stopMicrophone(request: StopMicrophoneRequest): StopMicrophoneResponse =
+        reply {
+            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
+            StopMicrophoneResponse.newBuilder().setStatus(attached.microphone.stop()).build()
+        }
+
+    override suspend fun getMicrophoneStatus(request: GetMicrophoneStatusRequest): GetMicrophoneStatusResponse =
+        reply {
+            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
+            GetMicrophoneStatusResponse.newBuilder().setStatus(attached.microphone.status()).build()
+        }
 
     private fun microphonePreset(preset: io.github.noamcohen48.tap.api.v1.MicrophonePreset): MicrophonePreset =
         when (preset) {

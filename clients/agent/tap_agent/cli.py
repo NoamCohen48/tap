@@ -19,6 +19,7 @@ from .core import (
     EXIT_OK,
     EXIT_USAGE,
     KEYBOARD_ACTIONS,
+    AUDIO_SOURCES,
     MICROPHONE_PRESETS,
     NOTIFICATION_ACTIONS,
     PANELS,
@@ -67,7 +68,7 @@ def _duration(value: str) -> float:
 
 
 def _whole_seconds(text: str) -> int:
-    """A duration in whole seconds (``20s``, ``1m``), for the recording limit the server takes."""
+    """A duration in whole seconds (``20s``, ``1m``), for the limits the server takes in seconds."""
     seconds = _duration(text)
     if not float(seconds).is_integer():
         raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of seconds")
@@ -215,8 +216,8 @@ def parser() -> argparse.ArgumentParser:
     p = verb("media-record", "record video/audio and save privately on stop", on_device)
     p.add_argument("action", choices=("start", "stop"))
     p.add_argument("--no-video", action="store_false", dest="video", help="start: audio only")
-    p.add_argument("--audio-source", choices=("output", "playback", "mic"), help="start: output mutes speakers; mic captures microphone")
-    p.add_argument("--for", dest="duration", type=_whole_seconds, metavar="DURATION", help="start: stop after this many whole seconds (default: until stop)")
+    p.add_argument("--audio", choices=AUDIO_SOURCES, help="start: also record this sound; auto: playback, or output below Android 13; output mutes the speakers; mic is the microphone")
+    p.add_argument("--for", dest="duration", type=_duration, metavar="DURATION", help="start: stop after this long (10s, 1500ms; default: until stop)")
     p.add_argument("--max-size", type=int, help="start: video's long edge in pixels (default 1024; 0 for native resolution)")
     p.add_argument("-o", "--out", help="stop: additional new output; a private canonical copy is retained")
 
@@ -366,15 +367,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--name", help="file name on the device (default the local name)")
 
     p = verb("mic", "play a WAV to apps as if it reached the device microphone (experimental, Android 13+, or 10+ with adb root)", on_device)
-    p.add_argument("local", help="16-bit PCM WAV on this machine, mono or stereo, any rate, any length")
+    p.add_argument("local", metavar="{WAV | start WAV | stop | status}", nargs="+",
+                   help="a 16-bit PCM WAV on this machine (mono or stereo, any rate, any length): waits until it all played; "
+                   "start: returns once apps hear it, so that you can act while it plays; status: how far it is; stop: ends it")
     p.add_argument("--preset", choices=MICROPHONE_PRESETS, default="mic",
                    help="the recordings it replaces: an app's capture preset (default mic)")
 
-    p = verb("listen", "listen to the device's audio live for a while and save it as Ogg Opus", on_device)
-    p.add_argument("--for", dest="duration", type=_duration, required=True, metavar="DURATION", help="how long to listen (5s, 1m)")
-    p.add_argument("--source", choices=("output", "playback", "mic"), default="output",
-                   help="output: everything it plays (default); playback: apps' playback (Android 13+); mic: the microphone, or audio injected with the mic preset")
-    p.add_argument("-o", "--out", help="file (default .tap/agent/<serial>-<time>-<source>.opus)")
+    p = verb("listen", "record what the device plays, or its microphone, and say how loud it was", on_device)
+    p.add_argument("action", nargs="?", choices=("start", "stop"), help="start: returns once it listens, so that you can cause the sound; stop: ends it and saves (default: listen for --for)")
+    p.add_argument("--for", dest="duration", type=_duration, metavar="DURATION", help="how long to listen (5s, 1m)")
+    p.add_argument("--source", choices=AUDIO_SOURCES,
+                   help="auto (default): playback, or output below Android 13; playback: what apps play; output: everything, with the speakers muted; mic: the microphone, or audio injected with the mic preset")
+    p.add_argument("-o", "--out", help="additional new output (with --for or stop); a private canonical copy is retained")
 
     p = verb("clipboard", "print the device clipboard, or set it", on_device)
     p.add_argument("text", nargs="?", help="put this on the clipboard (omit to print it)")
@@ -715,7 +719,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
             raise UsageError("--timeout needs --wait")
         return agent.deaths(device, package=args.package, all_apps=args.all_apps, trace=args.trace, as_json=args.as_json)
     if v == "media-record":
-        return agent.recording(args.action, device, video=args.video, audio_source=args.audio_source, max_seconds=args.duration, max_size=args.max_size, out=args.out)
+        return agent.recording(args.action, device, video=args.video, audio=args.audio, seconds=args.duration, max_size=args.max_size, out=args.out)
     if v == "perf":
         return agent.perf(args.action, args.package, device, frames=args.frames, frame_interval=args.frame_interval, memory_interval=args.memory_interval, process_interval=args.process_interval, max_seconds=args.duration, out=args.out, as_json=args.as_json)
     if v == "profile":
@@ -768,9 +772,14 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     if v == "media":
         return agent.media(args.local, args.name, device)
     if v == "mic":
-        return agent.microphone(args.local, args.preset, device)
+        action, *local = args.local if len(args.local) > 1 or args.local[0] in ("start", "stop", "status") else ("play", *args.local)
+        if action not in ("play", "start", "stop", "status") or len(local) != (action in ("play", "start")):
+            raise AgentError("use `mic WAV`, `mic start WAV`, `mic status` or `mic stop`", EXIT_USAGE)
+        if action == "play":
+            return agent.play_microphone(local[0], args.preset, device)
+        return agent.microphone(action, *(local or [None]), args.preset, device)
     if v == "listen":
-        return agent.listen(args.duration, args.source, device, args.out)
+        return agent.listen(args.action, seconds=args.duration, source=args.source, device=device, out=args.out)
     if v == "clipboard":
         return agent.clipboard(args.text, device, as_json=args.as_json)
     if v == "notification":

@@ -89,7 +89,7 @@ def test_recording_saves_verified_private_video(real_agent):
     a.app("cold-launch", PACKAGE, ".FormActivity", timeout=10)
     a.app("visible", PACKAGE, timeout=5)
     a.wait("id=search_field", timeout=5)  # package visibility is not destination-screen readiness
-    a.recording("start", max_seconds=10)
+    a.recording("start", seconds=10)
     # Exercise the UI instead of assuming start acknowledgement means first-frame readiness.
     a.fill("id=search_field", "video evidence", timeout=5)
     a.wait("id=search_field", state="text", value="video evidence", timeout=5)
