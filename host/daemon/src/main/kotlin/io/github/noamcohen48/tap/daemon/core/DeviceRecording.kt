@@ -203,8 +203,8 @@ class DeviceRecording internal constructor(
  * from before the start (the stream's current key frame, needed to decode) get no screen time of
  * their own; between two frames received live the device's own timestamps are used when they
  * agree with receipt within a second, which keeps ADB batching jitter out of playback, and a
- * still screen (the encoder sends nothing) lasts as long as it did. Audio is placed by its first
- * packet's receipt and then packet after packet by each packet's own length (captured audio is
+ * still screen (the encoder sends nothing) lasts as long as it did. The file begins with its first
+ * frame, so audio is placed by its first packet's receipt after that frame, and then packet after packet by each packet's own length (captured audio is
  * continuous; device timestamps jitter), leaving a gap only where the device's timestamps show
  * the source paused. Both streams arrive through the same encode-and-ADB path, so they line up
  * within that path's jitter.
@@ -246,6 +246,9 @@ internal class HostRecording(
     private var hasLiveAnchor = false
     private var anchorSpacingNs = 1_000_000_000L
     private val anchors = mutableListOf(anchor(startNs, 0))
+
+    /** When the file's time 0 was: the first frame's receipt, or the start without video. Audio is placed from it. */
+    @Volatile private var zeroNs: Long? = if (video == null) startNs else null
 
     // Audio collector state.
     @Volatile private var audioSource: AudioStreamSource? = null
@@ -407,6 +410,7 @@ internal class HostRecording(
                 }
             }
         ) return
+        if (zeroNs == null) zeroNs = at
         videoTimeUs = next
         lastSeq = frame.seq
         lastReceiptNs = at
@@ -460,9 +464,11 @@ internal class HostRecording(
             return
         }
         if (!audioStarted.isCompleted) return
+        // The file begins with its first frame, however long that took: earlier sound has no picture.
+        val zeroNs = zeroNs ?: return
         val durationUs = Mp4Writer.opusSamples(packet.bytes) * 1_000_000L / 48_000
         // When the packet's audio began, by its receipt: the latest it can belong on the timeline.
-        val receivedUs = ((sample.receivedMonotonicNs - startNs) / 1_000 - durationUs).coerceAtLeast(0)
+        val receivedUs = ((sample.receivedMonotonicNs - zeroNs) / 1_000 - durationUs).coerceAtLeast(0)
         val previousPts = audioPtsUs
         val time =
             if (audioTimeUs < 0 || previousPts == null) {

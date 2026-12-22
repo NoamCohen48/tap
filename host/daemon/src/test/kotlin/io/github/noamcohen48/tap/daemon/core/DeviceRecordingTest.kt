@@ -143,6 +143,22 @@ class DeviceRecordingTest {
         return total
     }
 
+    /** Where track [trackId]'s first fragment begins, in its timescale. */
+    private fun firstDecodeTime(
+        file: Path,
+        trackId: Int,
+    ): Long {
+        val bytes = java.nio.ByteBuffer.wrap(Files.readAllBytes(file))
+        var track = 0
+        for (i in 0 until bytes.limit() - 8) {
+            when (String(bytes.array(), i + 4, 4, Charsets.US_ASCII)) {
+                "tfhd" -> track = bytes.getInt(i + 12)
+                "tfdt" -> if (track == trackId) return bytes.getLong(i + 12)
+            }
+        }
+        error("track $trackId has no fragment")
+    }
+
     /** Every sample duration of track [trackId]'s fragments, in order. */
     private fun durations(
         file: Path,
@@ -412,6 +428,32 @@ class DeviceRecordingTest {
             assertTrue(contains(saved, "avc1") && contains(saved, "Opus"))
             assertEquals(15 + 30, samples(saved))
             assertEquals(0L, Files.list(temp.resolve("recordings")).use { it.count() })
+            recording.close()
+            hub.stop()
+            hub.awaitStop(5000)
+        }
+
+    @Test fun `sound stays with the picture when the first frame is late`() =
+        runBlocking {
+            val source = Source()
+            val hub = SharedVideo { _, _ -> source }
+            val audio = Audio()
+            val recording = recording(hub) { audio }
+            val started = async { recording.start(video = true, audioSource = "playback", maxDurationMs = 0) }
+            withTimeout(5000) { audio.started.await() }
+            audio.configure()
+            audio.stream(0, 10) // before there is a picture
+            delay(1_000)
+            source.begin()
+            source.stream(0, 1)
+            started.await()
+            audio.stream(60, 5)
+            delay(200)
+            val saved = temp.resolve("late.mp4")
+            recording.finish { file, _ -> Files.copy(file, saved) }
+            assertEquals(5, durations(saved, 2).size)
+            // The first sound begins with the first frame, not a second after it.
+            assertTrue(firstDecodeTime(saved, 2) in 0..24_000, "audio begins at ${firstDecodeTime(saved, 2)}")
             recording.close()
             hub.stop()
             hub.awaitStop(5000)
