@@ -1,12 +1,13 @@
 // Streams and polls the page keeps open: activity (always), status and devices (polled), and
 // the selected device's video and log.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityStore } from "./activity";
 import { aborted, api, denied, errorText, permanent, sleep } from "./api";
 import type { ListDevicesResponse } from "./gen/device_pb";
-import type { StatusResponse } from "./gen/watcher_pb";
+import type { StatusResponse, WatchLogResponse, WatchPerformanceResponse } from "./gen/watcher_pb";
 import { LogStore } from "./log";
+import { PerfStore } from "./perf";
 import { FrameBuffer, type Limits } from "./video";
 
 export const store = new ActivityStore();
@@ -155,25 +156,26 @@ export function useVideo(serial: string, limits: Limits | undefined, onFrames: (
   return { buffer: buffer.current, version, state, error };
 }
 
-export type LogFeed = {
-  store: LogStore;
-  /** Bumped at most every 250 ms while entries arrive. */
+export type SerialFeed<S> = {
+  store: S;
+  /** Bumped at most every 250 ms while records arrive. */
   version: number;
   error: string;
 };
 
 /**
- * The selected device's log: what the back end retains for the serial, then live, resuming
- * after the last seq when the stream breaks.
+ * What the back end retains for a serial, then live, resuming after the last seq (kept by the
+ * store) when the stream breaks. A new [stream] starts over: memoize it by serial.
  */
-export function useLog(serial: string): LogFeed {
-  const log = useRef(new LogStore());
+function useSerial<S, T>(serial: string, stream: { create: () => S; open: (store: S, signal: AbortSignal) => AsyncIterable<T>; receive: (store: S, response: T, first: boolean) => boolean }): SerialFeed<S> {
+  const [initial] = useState(stream.create);
+  const current = useRef(initial);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const store = new LogStore();
-    log.current = store;
+    const store = stream.create();
+    current.current = store;
     setVersion((n) => n + 1);
     setError("");
     if (!serial) return;
@@ -187,8 +189,8 @@ export function useLog(serial: string): LogFeed {
       while (!abort.signal.aborted) {
         try {
           let first = true;
-          for await (const response of api.watchLog({ serial, afterSeq: store.lastSeq }, { signal: abort.signal })) {
-            if (store.receive(response, first)) render();
+          for await (const response of stream.open(store, abort.signal)) {
+            if (stream.receive(store, response, first)) render();
             if (first) setError("");
             first = false;
             retryMs = 1000;
@@ -206,9 +208,35 @@ export function useLog(serial: string): LogFeed {
       abort.abort();
       clearTimeout(timer);
     };
-  }, [serial]);
+  }, [serial, stream]);
 
-  return { store: log.current, version, error };
+  return { store: current.current, version, error };
+}
+
+/** The selected device's log. */
+export function useLog(serial: string): SerialFeed<LogStore> {
+  const stream = useMemo(
+    () => ({
+      create: () => new LogStore(),
+      open: (store: LogStore, signal: AbortSignal) => api.watchLog({ serial, afterSeq: store.lastSeq }, { signal }),
+      receive: (store: LogStore, response: WatchLogResponse, first: boolean) => store.receive(response, first),
+    }),
+    [serial],
+  );
+  return useSerial(serial, stream);
+}
+
+/** What the performance captures of the tests on the selected device read. */
+export function usePerformance(serial: string): SerialFeed<PerfStore> {
+  const stream = useMemo(
+    () => ({
+      create: () => new PerfStore(),
+      open: (store: PerfStore, signal: AbortSignal) => api.watchPerformance({ serial, afterSeq: store.lastSeq }, { signal }),
+      receive: (store: PerfStore, response: WatchPerformanceResponse) => store.receive(response),
+    }),
+    [serial],
+  );
+  return useSerial(serial, stream);
 }
 
 /** The current time, refreshed every [ms] (for "12 s ago" labels). */

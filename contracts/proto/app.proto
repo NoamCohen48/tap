@@ -7,6 +7,8 @@ syntax = "proto3";
 
 package tap.v1;
 
+import "performance.proto";
+
 option java_package = "io.github.noamcohen48.tap.api.v1";
 option java_multiple_files = true;
 option java_outer_classname = "AppProto";
@@ -39,6 +41,9 @@ service AppService {
   rpc OpenLink(OpenLinkRequest) returns (OpenLinkResponse);
   rpc Process(ProcessRequest) returns (ProcessResponse); // The single current process identity.
   rpc IsRunning(IsRunningRequest) returns (IsRunningResponse); // Whether any process of the package is alive.
+  // Android's `Displayed` / `Fully drawn` launch times for the package from logcat, optionally
+  // waiting for `Fully drawn` (`LaunchReportsRequest`).
+  rpc LaunchReports(LaunchReportsRequest) returns (LaunchReportsResponse);
   rpc AwaitIdle(AwaitIdleRequest) returns (AwaitIdleResponse); // Wait until the app's sync-sdk busy count is zero and stable for `stable_for_ms`.
 }
 
@@ -156,7 +161,9 @@ message LaunchRequest {
   repeated IntentExtra extras = 4; // ≤ 64, distinct keys
 }
 
-message LaunchResponse {}
+message LaunchResponse {
+  LaunchTiming timing = 1; // what `am start -W` reported
+}
 
 message ColdLaunchRequest {
   AppTarget app = 1;
@@ -167,6 +174,7 @@ message ColdLaunchRequest {
 
 message ColdLaunchResponse {
   ProcessIdentity process = 1;
+  LaunchTiming timing = 2; // what `am start -W` reported
 }
 
 message ForegroundRequest {
@@ -174,7 +182,9 @@ message ForegroundRequest {
   optional int64 timeout_ms = 2;
 }
 
-message ForegroundResponse {}
+message ForegroundResponse {
+  LaunchTiming timing = 1; // what `am start -W` reported
+}
 
 message OpenLinkRequest {
   AppTarget app = 1;
@@ -206,6 +216,30 @@ message IsRunningRequest {
 
 message IsRunningResponse {
   bool running = 1;
+}
+
+// `AppService.LaunchReports`: the launch times Android writes to its log for a package, the
+// `Displayed` line (time to the first frame of an activity, however it was started) and the
+// `Fully drawn` line (time until the app called `Activity.reportFullyDrawn()`, which arrives
+// after `am start -W` has returned and only if the app calls it). Read from logcat, with no
+// dependency on the attachment's device log capture.
+message LaunchReportsRequest {
+  AppTarget app = 1;
+  // Only lines Android logged at or after this time on the daemon clock (`LaunchTiming.started_monotonic_ns`
+  // of the launch); 0: every line logcat still holds.
+  int64 since_monotonic_ns = 2;
+  // When no `FULLY_DRAWN` report is found, wait up to this long for one (0 to 120000); 0 reads once.
+  // Not finding one is not an error: the response has none.
+  uint32 await_fully_drawn_ms = 3;
+}
+
+message LaunchReportsResponse {
+  string clock_id = 1;
+  // Oldest first.
+  repeated LaunchReport reports = 2;
+  // How device times were mapped onto `clock_id`; absent when the device clock could not be read
+  // (then no report has `host_monotonic_ns`).
+  DeviceClockMapping device_clock = 3;
 }
 
 message AwaitIdleRequest {

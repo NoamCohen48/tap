@@ -2,6 +2,7 @@
 from . import client_connection_pb2 as _client_connection_pb2
 from . import device_log_pb2 as _device_log_pb2
 from . import event_log_pb2 as _event_log_pb2
+from . import performance_pb2 as _performance_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
@@ -97,6 +98,20 @@ class WatchLogResponse(_message.Message):
     dropped: int
     clock_id: str
     def __init__(self, entries: _Optional[_Iterable[_Union[_device_log_pb2.LogEntry, _Mapping]]] = ..., dropped: _Optional[int] = ..., clock_id: _Optional[str] = ...) -> None: ...
+
+class WatchPerformanceRequest(_message.Message):
+    __slots__ = ("attached_device_id",)
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    attached_device_id: str
+    def __init__(self, attached_device_id: _Optional[str] = ...) -> None: ...
+
+class WatchPerformanceResponse(_message.Message):
+    __slots__ = ("capture_number", "samples")
+    CAPTURE_NUMBER_FIELD_NUMBER: _ClassVar[int]
+    SAMPLES_FIELD_NUMBER: _ClassVar[int]
+    capture_number: int
+    samples: _performance_pb2.PerformanceCapture
+    def __init__(self, capture_number: _Optional[int] = ..., samples: _Optional[_Union[_performance_pb2.PerformanceCapture, _Mapping]] = ...) -> None: ...
 
 class WatchVideoRequest(_message.Message):
     __slots__ = ("serial",)

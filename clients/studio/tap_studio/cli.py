@@ -48,6 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     replay.add_argument("--from-step", metavar="ID", help="start at this step")
     replay.add_argument("--results", metavar="FILE", help="write the run's results (tap-studio-run/1) to this new file")
     replay.add_argument("--evidence-dir", metavar="DIR", help="after a failure, save a screenshot, hierarchy and device logs here; they can show private data")
+    replay.add_argument("--measure", metavar="PACKAGE", help="measure how this app performs in each step (frames, CPU, memory); adds it to the results")
     exported = commands.add_parser("export", help="write a recording as a pytest file", description="Write a recording as a pytest file on tap-e2e's public API.")
     exported.add_argument("recording", help="a tap-recording file")
     exported.add_argument("-o", "--output", metavar="FILE", help="write to this new file (default: standard output)")
@@ -81,6 +82,7 @@ def _replay(args: argparse.Namespace) -> int:
         from_step=args.from_step,
         results=args.results,
         evidence_dir=args.evidence_dir,
+        measure=args.measure,
     )
 
 

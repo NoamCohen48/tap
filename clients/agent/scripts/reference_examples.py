@@ -151,6 +151,57 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
         ("tap-agent media-record start --for 20s", "recording started"),
         ("tap-agent media-record stop -o checkout.mp4", "saved recording to checkout.mp4"),
     ],
+    "perf": [
+        ("tap-agent perf start com.shop --memory-interval 2s --process-interval 500ms",
+         "performance capture of com.shop started (frames every 0.5s, memory every 2s, process every 0.5s); "
+         "sampling ends by itself after 600s"),
+        ("tap-agent perf stop",
+         "saved performance capture to .tap/agent/perf-emulator-5554-0d6b1f3a9c2e4b7d8a5f6e1c2b3a4d5e/capture.json\n"
+         "com.shop, 14.2s\n"
+         "frames  611 (2 flagged, left out) in 1 window  p50 7.9 ms  p90 12.4 ms  p95 15.1 ms  p99 28.6 ms  max 41.3 ms\n"
+         "memory  total PSS first 84211 KB, last 91872 KB, peak 92040 KB (7 samples)\n"
+         "cpu     average 31.4%, max 88.2% of one core, up to 41 threads (28 samples)\n"
+         "clock   device-to-host uncertainty 0.31 ms"),
+    ],
+    "trace": [
+        ("tap-agent trace start --app com.shop --for 30s", "system trace started; perfetto ends it by itself after 30s"),
+        ("tap-agent trace stop -o checkout.perfetto-trace",
+         "saved system trace to checkout.perfetto-trace (private canonical copy: "
+         ".tap/agent/trace-emulator-5554-5f0c2a9e1b7d4c8e9a3f6b2d1e0c7a54/trace.perfetto-trace), 18734211 bytes; open it in https://ui.perfetto.dev"),
+    ],
+    "heap": [
+        ("tap-agent heap com.shop --gc -o shop.hprof",
+         "saved heap dump to shop.hprof (private canonical copy: "
+         ".tap/agent/heap-emulator-5554-0b4e8d2c7a9f4e1b8c3d5a6f7e2b1c90/heap.hprof), 39123456 bytes of com.shop "
+         "(pid 4321, Android hprof); open it in https://ui.perfetto.dev or Android Studio, or convert it with hprof-conv"),
+    ],
+    "profile": [
+        ("tap-agent profile start com.shop --for 30s", "CPU profile of com.shop started; simpleperf ends it by itself after 30s"),
+        ("tap-agent profile stop -o feed.perf.data",
+         "saved app profile to feed.perf.data (private canonical copy: "
+         ".tap/agent/profile-emulator-5554-7d2e9b4c1a6f4e3b8c5d0a9f2e1b6c73/profile.perf.data), 2310456 bytes of com.shop "
+         "(simpleperf-perf-data) (simpleperf I cmd_record.cpp:891] Samples recorded: 8121. Samples lost: 0.); "
+         "read it with `analyze profile`, simpleperf report or Android Studio"),
+    ],
+    "analyze": [
+        ("tap-agent analyze trace checkout.perfetto-trace --startups --frames com.shop",
+         "trace processor  Perfetto v60.0-57f1f64de\n"
+         "startup  com.shop cold 512.3 ms (initial display 498.1 ms, full display 903.4 ms)\n"
+         "frames  com.shop: 214 frames, 6 janky (App Deadline Missed 5, Buffer Stuffing 1); slowest 48.2 ms"),
+        ("tap-agent analyze leaks shop.hprof",
+         "1 application leaks, 0 library leaks, 0 unreachable objects; analysed in 3412 ms (API 34)\n"
+         "application leak  com.shop.CheckoutActivity received Activity#onDestroy() callback (1 traces, retains 48216 bytes in 812 objects; signature 6f1c...)\n"
+         "  ┬───\n"
+         "  │ GC Root: System class\n"
+         "  ..."),
+        ("tap-agent analyze profile feed.perf.data --main-thread --mapping mapping.txt",
+         "8121 samples of cpu-clock in com.shop, 0 lost (API 34, simpleperf 1.build.13464643)\n"
+         "thread  100.0%  com.shop (4321, main)\n"
+         "functions  self, total, function (file)\n"
+         "  21.4%  38.0%  com.shop.PriceFormatter.format (/data/app/com.shop/base.apk)\n"
+         "  9.7%  9.7%  __memcpy_aarch64_simd (/apex/com.android.runtime/lib64/bionic/libc.so)\n"
+         "  ..."),
+    ],
     # Acting on elements
     "tap": [
         ("tap-agent tap @e4", "tapped @e4"),
@@ -208,6 +259,8 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
         ("tap-agent app launch com.shop .ui.ItemActivity --extra item:long=42", "launched com.shop"),
         ("tap-agent app grant com.shop android.permission.CAMERA", "granted android.permission.CAMERA to com.shop"),
         ("tap-agent app running com.shop", "com.shop is running"),
+        ("tap-agent app launch-times com.shop --timeout 5s",
+         "com.shop launch times (oldest first):\nDisplayed .MainActivity +812 ms\nFully drawn .MainActivity +1430 ms"),
     ],
     "permission": [
         ("tap-agent permission",

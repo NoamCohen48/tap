@@ -117,6 +117,20 @@ sealed interface StateKey {
         override val id: String get() = "network:${name.lowercase()}"
     }
 
+    /**
+     * A system property (`getprop` / `setprop`), absent (null) when empty. Only the properties in
+     * [PROPERTIES] are ever written.
+     */
+    data class Property(
+        val name: String,
+    ) : StateKey {
+        override val id: String get() = "prop:$name"
+
+        init {
+            require(name in PROPERTIES) { "Bad state key prop:$name" }
+        }
+    }
+
     data class Emulator(val control: String) : StateKey {
         override val id: String get() = "emulator:$control"
 
@@ -131,6 +145,18 @@ sealed interface StateKey {
     }
 
     companion object {
+        /**
+         * Whether Perfetto's tracing service runs (`1`): off by default on Android 9 and 10 outside
+         * Pixel phones; init starts `traced` and `traced_probes` when it becomes `1`.
+         */
+        const val TRACED_ENABLE = "persist.traced.enable"
+
+        /** Whether heapprofd runs (`1`): off by default on Android 10; init starts it when it becomes `1`. */
+        const val HEAPPROFD_ENABLE = "persist.heapprofd.enable"
+
+        /** The properties a session may change. */
+        val PROPERTIES = setOf(TRACED_ENABLE, HEAPPROFD_ENABLE)
+
         val ACCELEROMETER_ROTATION = Setting("system", "accelerometer_rotation").id
         val USER_ROTATION = Setting("system", "user_rotation").id
 
@@ -210,6 +236,7 @@ sealed interface StateKey {
                 id == SystemLocales.id -> SystemLocales
                 id == MockLocationProviders.id -> MockLocationProviders
                 id == DriverNotificationListener.id -> DriverNotificationListener
+                id.startsWith("prop:") -> Property(id.removePrefix("prop:"))
                 id.startsWith("emulator:") -> Emulator(id.removePrefix("emulator:"))
                 id.startsWith("network:") -> Network.entries.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Bad state key $id")
                 id.startsWith("file:") -> DeviceFile(id.removePrefix("file:").also { require(it.startsWith("/")) { "Bad state key $id" } })

@@ -10,6 +10,7 @@ package tap.v1;
 import "client_connection.proto";
 import "device_log.proto";
 import "event_log.proto";
+import "performance.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
 option java_multiple_files = true;
@@ -33,6 +34,13 @@ service WatchService {
   // cursor. NOT_FOUND for an attachment that is gone, FAILED_PRECONDITION when it captures no
   // log.
   rpc WatchLog(WatchLogRequest) returns (stream WatchLogResponse);
+  // The performance capture a test runs on an attached device
+  // (`DeviceService.StartPerformanceCapture`), while it runs. Watching starts no capture and
+  // changes nothing in one: without one the stream says so and waits. It first sends what the
+  // running capture (or the last one, once stopped) has read since its start, then new samples
+  // about four times a second, then the next captures, until the device is detached (the stream
+  // then ends normally) or the client cancels. NOT_FOUND for an attachment that is gone.
+  rpc WatchPerformance(WatchPerformanceRequest) returns (stream WatchPerformanceResponse);
 }
 
 message WatchRequest {
@@ -100,6 +108,23 @@ message WatchLogResponse {
   uint64 dropped = 2;
   // First response only: the clock of the entries' `host_monotonic_ns`.
   string clock_id = 3;
+}
+
+message WatchPerformanceRequest {
+  // `DeviceAttached.attached_device_id`.
+  string attached_device_id = 1;
+}
+
+message WatchPerformanceResponse {
+  // 1, 2, 3, … per attachment; 0 (first response only): no capture has run yet.
+  int64 capture_number = 1;
+  // The samples read since this stream's previous response of the same capture, each sent once
+  // and in the order they were read, so responses are concatenated. `windows` is always the
+  // whole list; `finished_monotonic_ns` is 0 until the capture has ended and all of it is sent.
+  // `frame_counters` and `device_clock.drift_ns` come only with `StopPerformanceCapture`, and so
+  // do later corrections: a frame is sent as it was first read, mapped with the clock reading of
+  // that moment.
+  PerformanceCapture samples = 2;
 }
 
 message WatchVideoRequest {

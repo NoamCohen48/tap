@@ -54,6 +54,7 @@ from .emulator import EmulatorAction, EmulatorNetwork, EmulatorPosterSlot
 from .events import DeviceEvents
 from .keys import Key
 from .logs import DeviceLog
+from .performance import AppProfile, AppProfileRun, HeapDump, PerformanceCapture, SystemTrace, SystemTraceRun
 from .selectors import Selector
 from .screen import Screen
 from .client import TapConnection, mapped_errors
@@ -1141,6 +1142,410 @@ class Device:
                 request, timeout=request.timeout_ms / 1000 + RPC_DEADLINE_SLACK
             )
         return _proto.screenshot(response, self.serial, request)
+
+    def start_performance_capture(
+        self,
+        package_name: str,
+        *,
+        frames: bool = True,
+        frame_interval: float = 0.5,
+        memory_interval: float | None = None,
+        process_interval: float | None = None,
+        max_seconds: int = 600,
+    ) -> None:
+        """Start sampling how ``package_name`` performs on this device, read-only and with nothing
+        changed in the app: per-frame render timings when ``frames`` (``dumpsys gfxinfo
+        framestats``, read every ``frame_interval`` seconds), ``dumpsys meminfo`` every
+        ``memory_interval`` seconds and ``/proc`` CPU time, threads and RSS every
+        ``process_interval`` seconds (``None`` = not sampled). The package's process is followed
+        across restarts. Sampling ends by itself after ``max_seconds``; collect it with
+        ``stop_performance_capture``. One capture per attached device at a time; detaching
+        discards an unfinished one.
+
+        Frames cover what the app draws with Android's renderer (Views, Compose), not SurfaceView,
+        GL or Vulkan content. A meminfo dump makes the app's own process walk its memory: keep
+        ``memory_interval`` long. Budgets and verdicts are the caller's."""
+        self._ensure_usable("start_performance_capture")
+        if not (frames or memory_interval is not None or process_interval is not None):
+            raise ValueError("sample frames, memory or process")
+        if not 0.1 <= frame_interval <= 2:
+            raise ValueError("frame_interval must be 0.1 to 2 seconds")
+        if memory_interval is not None and not 0.25 <= memory_interval <= 60:
+            raise ValueError("memory_interval must be 0.25 to 60 seconds")
+        if process_interval is not None and not 0.05 <= process_interval <= 60:
+            raise ValueError("process_interval must be 0.05 to 60 seconds")
+        if not 1 <= max_seconds <= 3600:
+            raise ValueError("max_seconds must be 1 to 3600")
+        with mapped_errors(self.serial):
+            self.client.device_stub.StartPerformanceCapture(
+                pb.StartPerformanceCaptureRequest(
+                    client_connection_id=self.owner_connection.id,
+                    attached_device_id=self.attached_device_id,
+                    package_name=package_name,
+                    frames=frames,
+                    frame_interval_ms=round(frame_interval * 1000),
+                    memory_interval_ms=round(memory_interval * 1000) if memory_interval is not None else 0,
+                    process_interval_ms=round(process_interval * 1000) if process_interval is not None else 0,
+                    max_seconds=max_seconds,
+                ),
+                timeout=60,
+            )
+
+    def stop_performance_capture(self) -> PerformanceCapture:
+        """End the running performance capture after one last frame read and return everything it
+        collected. Raises when no capture is running on this attachment."""
+        self._ensure_usable("stop_performance_capture")
+        with mapped_errors(self.serial):
+            response = self.client.device_stub.StopPerformanceCapture(
+                pb.StopPerformanceCaptureRequest(
+                    client_connection_id=self.owner_connection.id,
+                    attached_device_id=self.attached_device_id,
+                ),
+                timeout=60,
+            )
+        return PerformanceCapture._from_proto(response.capture)
+
+    def start_system_trace(
+        self,
+        *,
+        app_packages: Sequence[str] = (),
+        categories: Sequence[str] = (),
+        buffer_size_kb: int = 32768,
+        max_seconds: int = 60,
+        native_heap_packages: Sequence[str] = (),
+        native_heap_sampling_bytes: int = 4096,
+        java_heap_packages: Sequence[str] = (),
+        config_text: str | None = None,
+    ) -> str:
+        """Start a Perfetto system trace of the whole device (Android 10+) and return the config
+        perfetto runs, in text format. Collect it with ``stop_system_trace``.
+
+        By default Tap's config: CPU scheduling and frequency, Android's trace sections in
+        ``categories`` (empty: am, wm, gfx, view, input, dalvik, binder_driver, res), process
+        names, the frame timeline on Android 12+, and the app trace sections (``android.os.Trace``)
+        of ``app_packages``, in a ring buffer of ``buffer_size_kb`` (it keeps the end of a long
+        trace); perfetto ends the trace by itself after ``max_seconds``. ``config_text`` replaces
+        all of that with a Perfetto ``TraceConfig`` in text format, passed to ``perfetto --txt``
+        unchanged; it must set a top-level ``duration_ms`` (at most one hour) so the trace ends
+        on the device even if the server is lost.
+
+        Heap profiles of apps, in the same trace (a profileable or debuggable app on user builds):
+        ``native_heap_packages`` are sampled by heapprofd (native malloc, Android 10+, about one
+        sample per ``native_heap_sampling_bytes`` allocated; the profile of what was allocated and
+        not freed is written as the trace ends, and an app Android will not profile gets an empty
+        one), and ``java_heap_packages`` get a Java heap graph (every object, its class, size and
+        references, Android 11+) taken as the trace starts. Open them in ui.perfetto.dev.
+
+        On Android 10, where Perfetto's tracing service may be off, the server turns it on
+        (``persist.traced.enable``) and restores it at detach. One trace per attached device at a
+        time; detaching drops an unfinished one. Nothing in the app changes."""
+        self._ensure_usable("start_system_trace")
+        if config_text is not None:
+            if (
+                app_packages or categories or buffer_size_kb != 32768 or max_seconds != 60
+                or native_heap_packages or java_heap_packages or native_heap_sampling_bytes != 4096
+            ):
+                raise ValueError("config_text replaces the built-in config's options")
+            request = pb.StartSystemTraceRequest(config_text=config_text)
+        else:
+            if any(isinstance(names, str) for names in (app_packages, categories, native_heap_packages, java_heap_packages)):
+                raise TypeError("app_packages, categories and the heap packages are sequences of names")
+            if not 1 <= native_heap_sampling_bytes <= 16777216:
+                raise ValueError("native_heap_sampling_bytes must be 1 to 16777216")
+            if not 1024 <= buffer_size_kb <= 524288:
+                raise ValueError("buffer_size_kb must be 1024 to 524288")
+            if not 1 <= max_seconds <= 3600:
+                raise ValueError("max_seconds must be 1 to 3600")
+            request = pb.StartSystemTraceRequest(
+                built_in=pb.BuiltInTraceConfig(
+                    app_packages=list(app_packages),
+                    atrace_categories=list(categories),
+                    buffer_size_kb=buffer_size_kb,
+                    max_seconds=max_seconds,
+                    native_heap_packages=list(native_heap_packages),
+                    native_heap_sampling_bytes=native_heap_sampling_bytes,
+                    java_heap_packages=list(java_heap_packages),
+                )
+            )
+        request.client_connection_id = self.owner_connection.id
+        request.attached_device_id = self.attached_device_id
+        with mapped_errors(self.serial):
+            return self.client.device_stub.StartSystemTrace(request, timeout=60).config_text
+
+    def stop_system_trace(self, to: str | os.PathLike[str]) -> SystemTrace:
+        """End the running system trace, wait for perfetto to write it and save it to ``to``
+        (replaced only once the checksum matches). Raises when no trace is running on this
+        attachment."""
+        self._ensure_usable("stop_system_trace")
+        target = pathlib.Path(to).absolute()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        stream = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".tap-trace-", delete=False)
+        partial = pathlib.Path(stream.name)
+        request = pb.StopSystemTraceRequest(
+            client_connection_id=self.owner_connection.id,
+            attached_device_id=self.attached_device_id,
+        )
+        try:
+            digest = hashlib.sha256()
+            result = None
+            with stream, mapped_errors(self.serial):
+                parts = self.client.device_stub.StopSystemTrace(request)
+                try:
+                    for part in parts:
+                        if result is not None:
+                            raise TapError(f"unexpected data after the system trace checksum for {self.serial}")
+                        if part.HasField("result"):
+                            result = part.result
+                        else:
+                            digest.update(part.chunk)
+                            stream.write(part.chunk)
+                finally:
+                    parts.cancel()
+            if result is None or digest.hexdigest() != result.sha256:
+                raise TapError(f"system trace of {self.serial} failed its checksum")
+            os.replace(partial, target)
+        finally:
+            partial.unlink(missing_ok=True)
+        return SystemTrace._from_proto(result, target)
+
+    def dump_heap(
+        self, package_name: str, to: str | os.PathLike[str], *, collect_garbage: bool = False
+    ) -> HeapDump:
+        """Dump the Java heap of ``package_name``'s main process (``am dumpheap``, Android 10+)
+        and save it to ``to`` (replaced only once the checksum matches). Android dumps only a
+        debuggable app, or any app on a debuggable (userdebug or eng) build; otherwise this
+        raises. The app pauses while the dump is written, which can take seconds.
+        ``collect_garbage`` runs a collection first, so the dump holds only reachable objects."""
+        self._ensure_usable("dump_heap")
+        target = pathlib.Path(to).absolute()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        stream = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".tap-heap-", delete=False)
+        partial = pathlib.Path(stream.name)
+        request = pb.DumpHeapRequest(
+            client_connection_id=self.owner_connection.id,
+            attached_device_id=self.attached_device_id,
+            package_name=package_name,
+            collect_garbage=collect_garbage,
+        )
+        try:
+            digest = hashlib.sha256()
+            result = None
+            with stream, mapped_errors(self.serial):
+                parts = self.client.device_stub.DumpHeap(request)
+                try:
+                    for part in parts:
+                        if result is not None:
+                            raise TapError(f"unexpected data after the heap dump checksum for {self.serial}")
+                        if part.HasField("result"):
+                            result = part.result
+                        else:
+                            digest.update(part.chunk)
+                            stream.write(part.chunk)
+                finally:
+                    parts.cancel()
+            if result is None or digest.hexdigest() != result.sha256:
+                raise TapError(f"heap dump of {package_name} on {self.serial} failed its checksum")
+            os.replace(partial, target)
+        finally:
+            partial.unlink(missing_ok=True)
+        return HeapDump._from_proto(result, target)
+
+    @contextmanager
+    def system_trace(
+        self,
+        to: str | os.PathLike[str],
+        *,
+        app_packages: Sequence[str] = (),
+        categories: Sequence[str] = (),
+        buffer_size_kb: int = 32768,
+        max_seconds: int = 60,
+        native_heap_packages: Sequence[str] = (),
+        native_heap_sampling_bytes: int = 4096,
+        java_heap_packages: Sequence[str] = (),
+        config_text: str | None = None,
+    ) -> Iterator[SystemTraceRun]:
+        """Record a system trace (``start_system_trace`` with the same options) while the
+        ``with`` block runs and save it to ``to``; the yielded run's ``trace`` is set when the
+        block ends. The trace is stopped and saved even when the block raises; then the block's
+        exception propagates::
+
+            with device.system_trace("scroll.perfetto-trace", app_packages=[app.package_name]) as run:
+                screen.element(text("Feed")).swipe("up")
+            print(run.trace.path, run.trace.size_bytes)
+        """
+        self.start_system_trace(
+            app_packages=app_packages, categories=categories, buffer_size_kb=buffer_size_kb,
+            max_seconds=max_seconds, native_heap_packages=native_heap_packages,
+            native_heap_sampling_bytes=native_heap_sampling_bytes, java_heap_packages=java_heap_packages,
+            config_text=config_text,
+        )
+        run = SystemTraceRun()
+        try:
+            yield run
+        except BaseException:
+            try:
+                run.trace = self.stop_system_trace(to)
+            except Exception:  # the block's failure is the one to report
+                pass
+            raise
+        run.trace = self.stop_system_trace(to)
+
+    _CALL_GRAPHS = {
+        "dwarf": pb.CpuSamplingConfig.CALL_GRAPH_DWARF,
+        "frame_pointer": pb.CpuSamplingConfig.CALL_GRAPH_FRAME_POINTER,
+        "none": pb.CpuSamplingConfig.CALL_GRAPH_NONE,
+    }
+
+    def start_cpu_profile(
+        self,
+        package_name: str,
+        *,
+        frequency_hz: int = 1000,
+        event: str = "cpu-clock",
+        call_graph: Literal["dwarf", "frame_pointer", "none"] = "dwarf",
+        max_seconds: int = 60,
+    ) -> None:
+        """Start sampling ``package_name``'s CPU with simpleperf (``simpleperf record --app``,
+        Android 10+): the native and Java call stacks of its threads, ``frequency_hz`` samples per
+        second of ``event`` (``cpu-clock``: time on a CPU, works on emulators; ``cpu-cycles``
+        needs hardware counters), unwound with debug info (``dwarf``), frame pointers
+        (``frame_pointer``: cheaper, reliable only for arm64 code built with them) or not at all
+        (``none``). Processes the app starts meanwhile are included. simpleperf ends by itself
+        after ``max_seconds``. Collect it with ``stop_app_profile``.
+
+        Android profiles only a profileable (``<profileable android:shell="true"/>``) or
+        debuggable app on user builds; any other is refused. One app profile per attached device
+        at a time; detaching drops an unfinished one. Nothing in the app changes."""
+        self._ensure_usable("start_cpu_profile")
+        if not 1 <= frequency_hz <= 20000:
+            raise ValueError("frequency_hz must be 1 to 20000")
+        if not 1 <= max_seconds <= 3600:
+            raise ValueError("max_seconds must be 1 to 3600")
+        if call_graph not in self._CALL_GRAPHS:
+            raise ValueError("call_graph must be dwarf, frame_pointer or none")
+        self._start_app_profile(
+            pb.StartAppProfileRequest(
+                package_name=package_name,
+                cpu_sampling=pb.CpuSamplingConfig(
+                    frequency_hz=frequency_hz,
+                    event=event,
+                    call_graph=self._CALL_GRAPHS[call_graph],
+                    max_seconds=max_seconds,
+                ),
+            )
+        )
+
+    def start_method_trace(
+        self, package_name: str, *, sampling_interval_us: int = 1000, every_call: bool = False
+    ) -> int:
+        """Start ART's method tracer in ``package_name``'s main process (``am profile start``,
+        Android 10+) and return the traced pid: its Java and Kotlin call stacks every
+        ``sampling_interval_us``, or with ``every_call`` every method entry and exit (exact
+        counts, but the app runs many times slower). The process must be running; ART writes the
+        trace when ``stop_app_profile`` stops it, so a process that ends first leaves none. Same
+        app and attachment rules as ``start_cpu_profile``."""
+        self._ensure_usable("start_method_trace")
+        if not 100 <= sampling_interval_us <= 1_000_000:
+            raise ValueError("sampling_interval_us must be 100 to 1000000")
+        return self._start_app_profile(
+            pb.StartAppProfileRequest(
+                package_name=package_name,
+                method_trace=pb.MethodTraceConfig(sampling_interval_us=sampling_interval_us, every_call=every_call),
+            )
+        ).pid
+
+    def _start_app_profile(self, request: pb.StartAppProfileRequest) -> pb.StartAppProfileResponse:
+        request.client_connection_id = self.owner_connection.id
+        request.attached_device_id = self.attached_device_id
+        with mapped_errors(self.serial):
+            return self.client.device_stub.StartAppProfile(request, timeout=60)
+
+    def stop_app_profile(self, to: str | os.PathLike[str]) -> AppProfile:
+        """End the running app profile (``start_cpu_profile`` or ``start_method_trace``), wait
+        for it to be written and save it to ``to`` (replaced only once the checksum matches).
+        Raises when no profile is running on this attachment."""
+        self._ensure_usable("stop_app_profile")
+        target = pathlib.Path(to).absolute()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        stream = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".tap-profile-", delete=False)
+        partial = pathlib.Path(stream.name)
+        request = pb.StopAppProfileRequest(
+            client_connection_id=self.owner_connection.id,
+            attached_device_id=self.attached_device_id,
+        )
+        try:
+            digest = hashlib.sha256()
+            result = None
+            with stream, mapped_errors(self.serial):
+                parts = self.client.device_stub.StopAppProfile(request)
+                try:
+                    for part in parts:
+                        if result is not None:
+                            raise TapError(f"unexpected data after the app profile checksum for {self.serial}")
+                        if part.HasField("result"):
+                            result = part.result
+                        else:
+                            digest.update(part.chunk)
+                            stream.write(part.chunk)
+                finally:
+                    parts.cancel()
+            if result is None or digest.hexdigest() != result.sha256:
+                raise TapError(f"app profile on {self.serial} failed its checksum")
+            os.replace(partial, target)
+        finally:
+            partial.unlink(missing_ok=True)
+        return AppProfile._from_proto(result, target)
+
+    @contextmanager
+    def cpu_profile(
+        self,
+        package_name: str,
+        to: str | os.PathLike[str],
+        *,
+        frequency_hz: int = 1000,
+        event: str = "cpu-clock",
+        call_graph: Literal["dwarf", "frame_pointer", "none"] = "dwarf",
+        max_seconds: int = 60,
+    ) -> Iterator[AppProfileRun]:
+        """Sample ``package_name``'s CPU (``start_cpu_profile`` with the same options) while the
+        ``with`` block runs and save the profile to ``to``; the yielded run's ``profile`` is set
+        when the block ends. The profile is stopped and saved even when the block raises; then
+        the block's exception propagates::
+
+            with device.cpu_profile(app.package_name, "build/feed.perf.data") as run:
+                screen.element(text("Feed")).swipe("up")
+            print(run.profile.path, run.profile.profiler_output)
+        """
+        self.start_cpu_profile(
+            package_name, frequency_hz=frequency_hz, event=event, call_graph=call_graph, max_seconds=max_seconds
+        )
+        yield from self._profiled(to)
+
+    @contextmanager
+    def method_trace(
+        self,
+        package_name: str,
+        to: str | os.PathLike[str],
+        *,
+        sampling_interval_us: int = 1000,
+        every_call: bool = False,
+    ) -> Iterator[AppProfileRun]:
+        """Trace ``package_name``'s methods (``start_method_trace`` with the same options) while
+        the ``with`` block runs and save the trace to ``to``, like ``cpu_profile``."""
+        self.start_method_trace(package_name, sampling_interval_us=sampling_interval_us, every_call=every_call)
+        yield from self._profiled(to)
+
+    def _profiled(self, to: str | os.PathLike[str]) -> Iterator[AppProfileRun]:
+        run = AppProfileRun()
+        try:
+            yield run
+        except BaseException:
+            try:
+                run.profile = self.stop_app_profile(to)
+            except Exception:  # the block's failure is the one to report
+                pass
+            raise
+        run.profile = self.stop_app_profile(to)
 
     def start_recording(
         self, *, video: bool = True, audio_source: str | None = None,

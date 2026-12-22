@@ -33,6 +33,12 @@
             android:name=".DyingActivity"
             android:exported="true" />
         <activity
+            android:name=".FullyDrawnActivity"
+            android:exported="true" />
+        <activity
+            android:name=".LeakingActivity"
+            android:exported="true" />
+        <activity
             android:name=".ViewListActivity"
             android:exported="true" />
         <activity

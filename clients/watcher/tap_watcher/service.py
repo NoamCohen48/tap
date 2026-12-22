@@ -20,8 +20,10 @@ from tap_e2e.proto import watch_pb2 as watch
 
 from ._gen import watcher_pb2 as pb
 from .activity import ActivityHub, ReaderOverflow
+from .attachments import BATCH
 from .daemon import Daemon
-from .logs import BATCH, LogHub
+from .logs import LogHub
+from .performance import PerformanceHub
 from .recorder import Recorders
 from .recordings import MAX_LIBRARY_BYTES, Library
 from .video import HISTORY_BYTES, HISTORY_SECONDS, VideoHub
@@ -37,7 +39,10 @@ class Watcher:
         self.activity = ActivityHub(self.daemon)
         self.video = VideoHub(self.daemon)
         self.logs = LogHub(self.daemon, self.activity)
-        self.recorders = Recorders(library, self.activity, self.video, self.logs)
+        self.performance = PerformanceHub(self.daemon, self.activity)
+        self.recorders = Recorders(
+            library, self.activity, self.video, self.logs, self.performance
+        )
         self._following: asyncio.Task[None] | None = None
         self._sweeping: asyncio.Task[None] | None = None
 
@@ -69,6 +74,7 @@ class Watcher:
         await self.recorders.close()
         self.activity.close()
         await self.logs.close()
+        await self.performance.close()
         await self.video.close()
         for task in (self._following, self._sweeping):
             if task is not None:
@@ -157,6 +163,37 @@ class Watcher:
             ) from error
         finally:
             self.logs.unsubscribe(request.serial, subscription)
+
+    async def watch_performance(
+        self, request: pb.WatchPerformanceRequest, ctx: RequestContext
+    ) -> AsyncGenerator[pb.WatchPerformanceResponse, None]:
+        if not request.serial:
+            raise ConnectError(Code.INVALID_ARGUMENT, "serial is required")
+        if request.after_seq < 0:
+            raise ConnectError(Code.INVALID_ARGUMENT, "after_seq must be >= 0")
+        subscription = self.performance.subscribe(request.serial, request.after_seq)
+        try:
+            backlog = subscription.backlog
+            yield pb.WatchPerformanceResponse(
+                records=backlog[:BATCH],
+                dropped=subscription.dropped,
+                unavailable=subscription.unavailable,
+            )
+            for start in range(BATCH, len(backlog), BATCH):
+                yield pb.WatchPerformanceResponse(
+                    records=backlog[start : start + BATCH]
+                )
+            while (
+                batch := await self.performance.next_batch(subscription)
+            ) is not None:
+                yield pb.WatchPerformanceResponse(records=batch)
+        except ReaderOverflow as error:
+            raise ConnectError(
+                Code.RESOURCE_EXHAUSTED,
+                "performance reader fell behind; resume after the last seq",
+            ) from error
+        finally:
+            self.performance.unsubscribe(request.serial, subscription)
 
     async def start_recording(
         self, request: pb.StartRecordingRequest, ctx: RequestContext

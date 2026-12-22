@@ -16,6 +16,7 @@ from tap_e2e.proto import command_pb2 as command
 from tap_e2e.proto import device_log_pb2 as device_log
 from tap_e2e.proto import device_pb2 as device
 from tap_e2e.proto import event_log_pb2 as event_log
+from tap_e2e.proto import performance_pb2 as performance
 from tap_e2e.proto import watch_pb2 as watch
 
 Stream = tuple[watch.VideoHeader, list[watch.VideoFrame]]
@@ -109,6 +110,40 @@ def line(cursor: int, monotonic_ns: int, message: str = "") -> device_log.LogEnt
     )
 
 
+def samples(
+    number: int = 1,
+    frames: tuple[int, ...] = (),
+    memory: tuple[int, ...] = (),
+    finished: bool = False,
+) -> watch.WatchPerformanceResponse:
+    """What capture [number] read: 20 ms frames and memory samples at these host times."""
+    return watch.WatchPerformanceResponse(
+        capture_number=number,
+        samples=performance.PerformanceCapture(
+            clock_id="clock",
+            package_name="com.example",
+            started_monotonic_ns=1,
+            finished_monotonic_ns=2 if finished else 0,
+            frames=[
+                performance.FrameTiming(
+                    pid=7,
+                    intended_vsync_ns=5_000 + ns,
+                    frame_completed_ns=20_005_000 + ns,
+                    # 0: the daemon could not read the device's clock.
+                    host_monotonic_ns=ns or None,
+                )
+                for ns in frames
+            ],
+            memory=[
+                performance.MemorySample(
+                    host_monotonic_ns=ns, pid=7, total_pss_kb=1_000
+                )
+                for ns in memory
+            ],
+        ),
+    )
+
+
 def attached(attached_device_id: str, serial: str) -> watch.Activity:
     return watch.Activity(
         client_connection_id="c1",
@@ -145,6 +180,13 @@ class FakeDaemon(
         self.log_live: dict[str, asyncio.Queue[device_log.LogEntry | None]] = {}
         self.log_off: set[str] = set()
         self.log_calls: list[tuple[str, int]] = []
+        # `WatchPerformance`: what an attachment's captures read so far, then what its queue
+        # gets (None = detached, an exception = the stream breaks).
+        self.performance: dict[str, list[watch.WatchPerformanceResponse]] = {}
+        self.performance_live: dict[
+            str, asyncio.Queue[watch.WatchPerformanceResponse | None | Exception]
+        ] = {}
+        self.performance_calls: list[str] = []
 
     def _call(self, name: str, context: grpc.aio.ServicerContext) -> None:
         self.calls.append((name, tuple(context.invocation_metadata() or ())))
@@ -221,6 +263,33 @@ class FakeDaemon(
         )
         while (entry := await live.get()) is not None:
             yield watch.WatchLogResponse(entries=[entry])
+
+
+    def sampled(
+        self,
+        attached_device_id: str,
+        response: watch.WatchPerformanceResponse | None | Exception,
+    ) -> None:
+        if isinstance(response, watch.WatchPerformanceResponse):
+            self.performance.setdefault(attached_device_id, []).append(response)
+        self.performance_live.setdefault(
+            attached_device_id, asyncio.Queue()
+        ).put_nowait(response)
+
+    async def WatchPerformance(self, request, context):
+        self._call("WatchPerformance", context)
+        identifier = request.attached_device_id
+        self.performance_calls.append(identifier)
+        live = self.performance_live.setdefault(identifier, asyncio.Queue())
+        while not live.empty():
+            live.get_nowait()
+        for response in self.performance.get(identifier, []) or [samples(number=0)]:
+            yield response
+        while (response := await live.get()) is not None:
+            if isinstance(response, Exception):
+                await context.abort(grpc.StatusCode.UNAVAILABLE, str(response))
+                return
+            yield response
 
 
 async def serve(daemon: FakeDaemon) -> tuple[grpc.aio.Server, Endpoint]:

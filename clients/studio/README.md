@@ -53,7 +53,7 @@ User guide: `docs/studio/` (published at
   (the app, login and access checks), `service.py` (`StudioService`: session, device,
   recording), `tools.py` (closed SDK adapters for unrecorded app/private-data/diagnostic tools),
   `screen.py` (the per-device worker thread and the frame loop), `steps.py`
-  (completing and running a step), `recording.py` (the `/2` document and `/1` upgrade); `_gen/` is
+  (completing and running a step), `performance.py` (a measured replay's numbers per step), `recording.py` (the `/2` document and `/1` upgrade); `_gen/` is
   generated.
 - `web/`: the page (React + TypeScript 7, Bun + Vite): `App.tsx` (top bar, the three
   areas), `ScreenView.tsx` (frame, overlay, selecting), `Composer.tsx` (the selected element, the

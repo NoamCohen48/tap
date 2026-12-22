@@ -18,7 +18,8 @@ and so on, each at its own size. The Library plays them back to back.
 ## The Library
 
 Clips and recordings are saved in `~/.tap/recordings/watcher/<id>/` (or
-`TAP_WATCHER_RECORDINGS`): the video parts, `steps.json` and `log.json`. The **Library** view lists them
+`TAP_WATCHER_RECORDINGS`): the video parts, `steps.json`, `log.json` and, when a
+test captured performance meanwhile, `performance.json`. The **Library** view lists them
 by day, with their device, length, actions, failures and size, and:
 
 - shows how much of the **2 GiB** cap is used (a full library refuses new saves);
@@ -29,7 +30,8 @@ by day, with their device, length, actions, failures and size, and:
   and a dashed tick where the device rotated; click an action or a marker to jump to it, and
   download it as a ZIP of all its files;
 - shows the **device log** saved with it (the **Log** tab beside the actions): click an entry to
-  jump to that moment, and markers, errors and gaps are dots under the scrubber.
+  jump to that moment, and markers, errors and gaps are dots under the scrubber;
+- draws the [performance lanes](live.md#performance-lanes) of a capture a test ran meanwhile.
 
 Keyboard in the player: `space` play / pause, `←` / `→` one second (`shift` for 5), `j` / `k`
 next / previous action.
@@ -52,3 +54,9 @@ an action, a marker or a gap), its part, and its offset in that part and on the 
 recording. A recording keeps at most 200 000 entries (`omitted` counts the rest); a clip
 includes what the watcher still had of that time (it keeps the newest 50 000 per device).
 Entries saved before this existed have no `log.json`.
+
+`performance.json` (`tap-watch-performance/1`) holds the samples of the performance captures
+tests ran during the video: each as the server returned it (a frame, a memory or process sample,
+a display refresh rate or an event), with the app's package, its part, and its offset in that part
+and on the whole recording. At most 200 000 are kept (`omitted` counts the rest). There is no such
+file when no capture ran.

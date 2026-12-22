@@ -21,7 +21,7 @@ internal fun completionScript(shell: String): String {
     contexts["completion"] = listOf("bash", "zsh", "fish", "--help")
     contexts["help"] = roots.filterNot { it == "help" }
     val valueOptions = OPTION_HELP.filterValues { it.value != null }.keys.joinToString("|")
-    val fileOptions = "--state-dir|--adb|--scrcpy|--scrcpy-server|--driver-apk|--driver-test-apk|--out"
+    val fileOptions = "--state-dir|--adb|--scrcpy|--scrcpy-server|--trace-processor|--simpleperf|--driver-apk|--driver-test-apk|--out"
     val d = '$'
     val scan =
         """

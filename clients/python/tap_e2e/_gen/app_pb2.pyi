@@ -1,4 +1,5 @@
 # ruff: noqa
+from . import performance_pb2 as _performance_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
@@ -184,8 +185,10 @@ class LaunchRequest(_message.Message):
     def __init__(self, app: _Optional[_Union[AppTarget, _Mapping]] = ..., activity: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., extras: _Optional[_Iterable[_Union[IntentExtra, _Mapping]]] = ...) -> None: ...
 
 class LaunchResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("timing",)
+    TIMING_FIELD_NUMBER: _ClassVar[int]
+    timing: _performance_pb2.LaunchTiming
+    def __init__(self, timing: _Optional[_Union[_performance_pb2.LaunchTiming, _Mapping]] = ...) -> None: ...
 
 class ColdLaunchRequest(_message.Message):
     __slots__ = ("app", "activity", "timeout_ms", "extras")
@@ -200,10 +203,12 @@ class ColdLaunchRequest(_message.Message):
     def __init__(self, app: _Optional[_Union[AppTarget, _Mapping]] = ..., activity: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., extras: _Optional[_Iterable[_Union[IntentExtra, _Mapping]]] = ...) -> None: ...
 
 class ColdLaunchResponse(_message.Message):
-    __slots__ = ("process",)
+    __slots__ = ("process", "timing")
     PROCESS_FIELD_NUMBER: _ClassVar[int]
+    TIMING_FIELD_NUMBER: _ClassVar[int]
     process: ProcessIdentity
-    def __init__(self, process: _Optional[_Union[ProcessIdentity, _Mapping]] = ...) -> None: ...
+    timing: _performance_pb2.LaunchTiming
+    def __init__(self, process: _Optional[_Union[ProcessIdentity, _Mapping]] = ..., timing: _Optional[_Union[_performance_pb2.LaunchTiming, _Mapping]] = ...) -> None: ...
 
 class ForegroundRequest(_message.Message):
     __slots__ = ("app", "timeout_ms")
@@ -214,8 +219,10 @@ class ForegroundRequest(_message.Message):
     def __init__(self, app: _Optional[_Union[AppTarget, _Mapping]] = ..., timeout_ms: _Optional[int] = ...) -> None: ...
 
 class ForegroundResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("timing",)
+    TIMING_FIELD_NUMBER: _ClassVar[int]
+    timing: _performance_pb2.LaunchTiming
+    def __init__(self, timing: _Optional[_Union[_performance_pb2.LaunchTiming, _Mapping]] = ...) -> None: ...
 
 class OpenLinkRequest(_message.Message):
     __slots__ = ("app", "uri", "any_app", "timeout_ms")
@@ -260,6 +267,26 @@ class IsRunningResponse(_message.Message):
     RUNNING_FIELD_NUMBER: _ClassVar[int]
     running: bool
     def __init__(self, running: _Optional[bool] = ...) -> None: ...
+
+class LaunchReportsRequest(_message.Message):
+    __slots__ = ("app", "since_monotonic_ns", "await_fully_drawn_ms")
+    APP_FIELD_NUMBER: _ClassVar[int]
+    SINCE_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    AWAIT_FULLY_DRAWN_MS_FIELD_NUMBER: _ClassVar[int]
+    app: AppTarget
+    since_monotonic_ns: int
+    await_fully_drawn_ms: int
+    def __init__(self, app: _Optional[_Union[AppTarget, _Mapping]] = ..., since_monotonic_ns: _Optional[int] = ..., await_fully_drawn_ms: _Optional[int] = ...) -> None: ...
+
+class LaunchReportsResponse(_message.Message):
+    __slots__ = ("clock_id", "reports", "device_clock")
+    CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
+    REPORTS_FIELD_NUMBER: _ClassVar[int]
+    DEVICE_CLOCK_FIELD_NUMBER: _ClassVar[int]
+    clock_id: str
+    reports: _containers.RepeatedCompositeFieldContainer[_performance_pb2.LaunchReport]
+    device_clock: _performance_pb2.DeviceClockMapping
+    def __init__(self, clock_id: _Optional[str] = ..., reports: _Optional[_Iterable[_Union[_performance_pb2.LaunchReport, _Mapping]]] = ..., device_clock: _Optional[_Union[_performance_pb2.DeviceClockMapping, _Mapping]] = ...) -> None: ...
 
 class AwaitIdleRequest(_message.Message):
     __slots__ = ("app", "timeout_ms", "stable_for_ms")

@@ -13,6 +13,8 @@ import pathlib
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
+from .performance import LaunchTiming
+
 if TYPE_CHECKING:
     from .selectors import Selector
 
@@ -481,6 +483,8 @@ class AppProcess:
 
     pid: int
     start_token: str
+    launch_timing: LaunchTiming | None = None
+    """Android's timing of the launch that started it, when ``App.cold_launch`` returned it."""
 
 
 @dataclass(frozen=True)

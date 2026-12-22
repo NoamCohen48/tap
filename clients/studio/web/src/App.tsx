@@ -33,7 +33,7 @@ import { ScreenView, type OverlayFilter } from "./ScreenView";
 import { useReplay, type ReplayRequest } from "./replay";
 import * as stepsApi from "./steps";
 import { synthesized, type Target } from "./steps";
-import { ExportDrawer, StepsPanel, type LastRun } from "./StepsPanel";
+import { ExportDrawer, StepsPanel, firstApp, type LastRun } from "./StepsPanel";
 import { Library } from "./Library";
 import { ExecutionControls, requestBudgets, type Budgets } from "./ExecutionControls";
 import { Tools } from "./Tools";
@@ -207,6 +207,9 @@ function TopBar({ status, children }: { status: Status; children?: ReactNode }) 
 
 type RecordingState = { steps: Step[]; missingSecrets: string[]; parameters: Parameter[] };
 
+const replayingText = (measurePackage: string) =>
+  measurePackage ? `Replaying, and measuring ${measurePackage}. The screen here stands still meanwhile.` : "Replaying…";
+
 /** `launched`: the cold launch was just performed as step 1, so the replay starts after it and counts it. */
 type Checked = { launch?: boolean; launched?: boolean };
 type Dialog =
@@ -261,6 +264,10 @@ function Workspace({
     setRecording((r) => ({ ...r, steps: r.steps.map((s) => (s.id === stepId ? withOutcome(s, outcome) : s)) }));
   }, []);
   const replay = useReplay(client, onOutcome);
+  const [measuring, setMeasuring] = useState(false);
+  // What a measured replay measures: the App menu's app, else the one the recording launches first.
+  const measurable = app || (firstApp(steps) ?? "");
+  const measurePackage = measuring ? measurable : "";
 
   const apply = useCallback((r: { recording?: Recording; missingSecrets: string[] }) => {
     const next = r.recording?.steps ?? [];
@@ -389,7 +396,8 @@ function Workspace({
 
   /** Replays, first offering a cold launch of the App menu's app (from the first step) and asking
    * for missing secrets. */
-  const startReplay = (request: ReplayRequest, checked: Checked = {}) => {
+  const startReplay = (asked: ReplayRequest, checked: Checked = {}) => {
+    const request = { ...asked, measurePackage };
     setLastRun(null);
     if (app && !request.fromStepId && !checked.launch && steps[0]?.kind.case !== "app") {
       setDialog({ kind: "launch", request });
@@ -483,10 +491,10 @@ function Workspace({
         // Stopped before it began, no run was kept: the newest one is an earlier replay's.
         if (cancelled || !run?.startedAt || timestampDate(run.startedAt).getTime() < stoppedAfter) return;
         if (run.status === RunStatus.RUNNING) return;
-        if (run.status !== RunStatus.FAILED) return settleReplay(run, "");
-        // The list holds summaries: why it failed is in the whole run.
+        if (run.status !== RunStatus.FAILED && !run.performance) return settleReplay(run, "");
+        // The list holds summaries: why it failed and each step's numbers are in the whole run.
         return client.getRun({ id: run.id }).then((whole) => {
-          if (!cancelled) settleReplay(run, whole.run ? failureIn(whole.run) : "It did not pass.");
+          if (!cancelled) settleReplay(whole.run ?? run, whole.run ? failureIn(whole.run) : "It did not pass.");
         });
       },
       () => undefined, // the count stands
@@ -631,13 +639,17 @@ function Workspace({
           recording={session.recording}
           lastRun={
             replay.running
-              ? { tone: "info", text: replay.stopping ? "Stopping: no further step will start." : "Replaying…" }
+              ? { tone: "info", text: replay.stopping ? "Stopping: no further step will start." : replayingText(measurePackage) }
               : finishing && !observing
                 ? { tone: "info", text: "Finishing what was already sent to the device. It cannot be interrupted, and its result is not known yet." }
                 : (summary ?? lastRun)
           }
           selectedId={selectedStep}
           states={replay.states}
+          measured={replay.measured}
+          measurable={measurable}
+          measuring={measuring}
+          onMeasuring={setMeasuring}
           replaying={replay.running}
           busy={locked}
           nodes={nodes}

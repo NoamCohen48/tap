@@ -29,7 +29,7 @@ def real_agent(tmp_path):
     try:
         assert SERIAL is not None
         agent.attach(SERIAL)
-        assert agent.app("installed", PACKAGE) == "true", "Install the repository fixture explicitly first"
+        assert agent.app("installed", PACKAGE) == f"{PACKAGE} is installed", "Install the repository fixture explicitly first"
         yield agent
     finally:
         try:
@@ -99,6 +99,48 @@ def test_recording_saves_verified_private_video(real_agent):
     assert str(path) in result and path.stat().st_size > 0
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+
+
+def test_perf_summarises_a_capture_of_an_animation(real_agent):
+    a = real_agent
+    a.app("cold-launch", PACKAGE, ".MotionActivity", timeout=10)
+    a.wait("id=motion_button", timeout=5)
+    a.perf("start", PACKAGE, memory_interval=1, process_interval=.2, max_seconds=60)
+    a.tap("id=motion_button", timeout=5)
+    a.settle(package=PACKAGE, stable_for=.5, timeout=10)
+    summary = json.loads(a.perf("stop", as_json=True))
+    assert summary["frames"]["count"] >= 30, summary
+    assert summary["memory"]["samples"] >= 2 and summary["cpu"]["max_percent"] > 0, summary
+    (path,) = a.out_dir.glob("perf-*/capture.json")
+    assert json.loads(path.read_text())["package_name"] == PACKAGE
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_trace_saves_a_perfetto_trace(real_agent):
+    a = real_agent
+    a.app("cold-launch", PACKAGE, ".MotionActivity", timeout=10)
+    a.wait("id=motion_button", timeout=5)
+    a.trace("start", app_packages=[PACKAGE], max_seconds=30)
+    a.tap("id=motion_button", timeout=5)
+    a.settle(package=PACKAGE, stable_for=.5, timeout=10)
+    result = a.trace("stop")
+    (path,) = a.out_dir.glob("trace-*/trace.perfetto-trace")
+    assert str(path) in result and "time limit" not in result
+    data = path.read_bytes()
+    assert len(data) > 100_000 and b"Choreographer#doFrame" in data
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_heap_and_launch_times_of_the_fixture(real_agent):
+    a = real_agent
+    a.app("cold-launch", PACKAGE, ".FullyDrawnActivity", timeout=10)
+    times = a.app("launch-times", PACKAGE, timeout=10)
+    assert "Displayed .FullyDrawnActivity" in times and "Fully drawn .FullyDrawnActivity" in times, times
+    result = a.heap(PACKAGE)
+    (path,) = a.out_dir.glob("heap-*/heap.hprof")
+    assert str(path) in result and "Android hprof" in result
+    assert path.read_bytes().startswith(b"JAVA PROFILE 1.0.3\0")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 def test_named_steps_across_cli_processes_and_export_after_release(real_agent, tmp_path):

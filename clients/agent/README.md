@@ -44,7 +44,9 @@ tap-agent release
   external references in history; reads never capture fresh state. Cleaning
   history does not delete the separately saved files. Driver diagnostics are daemon administration:
   `tap logs driver --serial SERIAL`; `tap logs` still reads daemon.log.
-  `media-record start|stop` is separate video/audio capture. Converting history into tests remains the user's job.
+  `media-record start|stop` is separate video/audio capture; `perf start|stop` captures an
+  app's frame timings, memory and CPU; `trace start|stop` saves a Perfetto system trace (with `--native-heap` / `--java-heap` heap profiles); `profile start|stop` saves an app CPU profile (simpleperf, or `--method-trace`); `heap PACKAGE` saves a Java heap dump of a
+  debuggable app; `analyze trace|leaks|profile FILE` has the server analyse a saved trace, heap dump or CPU profile (Trace Processor, Shark, simpleperf); `app launch-times PACKAGE` prints the `Displayed` / `Fully drawn` times. Converting history into tests remains the user's job.
 - Every step ends with the crashes and ANRs of watched apps that no earlier step reported (top
   frames inline, the full trace in a private file under `deaths/`); such a step exits 4.
   `--expect-death` makes a step require one, `deaths` lists the server's record, and

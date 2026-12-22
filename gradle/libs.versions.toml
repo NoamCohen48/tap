@@ -16,6 +16,8 @@ junit = "5.13.4"
 junit-platform = "1.13.4"
 # The driver links it; :contracts:protocol compiles it in as UIAUTOMATOR_BUILD_ID.
 uiautomator = "2.4.0"
+# Only :host:core: LeakCanary's heap analysis library (JVM 8, no Android), behind FindLeaks.
+shark = "2.14"
 
 [libraries]
 grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
@@ -32,6 +34,7 @@ javax-annotation-api = { module = "javax.annotation:javax.annotation-api", versi
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+shark-android = { module = "com.squareup.leakcanary:shark-android", version.ref = "shark" }
 re2j = { module = "com.google.re2j:re2j", version = "1.8" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }

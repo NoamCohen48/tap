@@ -52,6 +52,27 @@ The watcher reads the log of every attached device from the moment it is attache
 not the page is open, and keeps the newest 50 000 entries per device, also after the test
 detached it. A device attached with log capture turned off has no log, and the tab says so.
 
+## Performance lanes
+
+While a test runs a [performance capture](../guide/performance.md) (`App.capture_performance` /
+`capturePerformance`), its samples appear as lanes under the scrubber, on the same time axis as
+the video:
+
+- **Frame time**: each frame's duration; frames that came too late are red;
+- **Memory**: PSS, or RSS when the capture takes only process samples;
+- **CPU**: of the app's process, in percent of one core.
+
+Only what the capture samples has a lane. Point at a lane to read the values there; click a
+spike to see the screen at that moment. Selecting an action adds one line for the time it took:
+"During the action: 14 frames, 3 late, slowest 41 ms · memory up to 61 MB · CPU up to 57%".
+A frame is late when it completed after the deadline Android gave it (Android 12 and later) or,
+without one, when it took longer than one refresh of the display. Frames Android leaves out of
+its own statistics, such as the first one of a window, are never late.
+
+The watcher only shows a capture a test started. It cannot start one, and Tap draws no
+conclusion from the numbers. Samples arrive about a second after they were taken. The newest
+100 000 are kept per device.
+
 ## Rotations
 
 A rotation (or a restart of the device's capture or of the server) starts a new video stream

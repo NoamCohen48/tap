@@ -9,13 +9,15 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { DeviceClockMapping, LaunchReport, LaunchTiming } from "./performance_pb";
+import { file_performance } from "./performance_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file app.proto.
  */
 export const file_app: GenFile = /*@__PURE__*/
-  fileDesc("CglhcHAucHJvdG8SBnRhcC52MSJbCglBcHBUYXJnZXQSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYASABKAkSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAIgASgJEhQKDHBhY2thZ2VfbmFtZRgDIAEoCSIzCg9Qcm9jZXNzSWRlbnRpdHkSCwoDcGlkGAEgASgFEhMKC3N0YXJ0X3Rva2VuGAIgASgJImsKDUluc3RhbGxIZWFkZXISHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQESEgoKc2l6ZV9ieXRlcxgDIAEoA0INCgtfdGltZW91dF9tcyJSCg5JbnN0YWxsUmVxdWVzdBInCgZoZWFkZXIYASABKAsyFS50YXAudjEuSW5zdGFsbEhlYWRlckgAEg8KBWNodW5rGAIgASgMSABCBgoEcGFydCIRCg9JbnN0YWxsUmVzcG9uc2UiMgoQVW5pbnN0YWxsUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IhMKEVVuaW5zdGFsbFJlc3BvbnNlIjQKEklzSW5zdGFsbGVkUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IigKE0lzSW5zdGFsbGVkUmVzcG9uc2USEQoJaW5zdGFsbGVkGAEgASgIIloKEEZvcmNlU3RvcFJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiEwoRRm9yY2VTdG9wUmVzcG9uc2UiWgoQQ2xlYXJEYXRhUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBAUINCgtfdGltZW91dF9tcyITChFDbGVhckRhdGFSZXNwb25zZSJMChZHcmFudFBlcm1pc3Npb25SZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSEgoKcGVybWlzc2lvbhgCIAEoCSIZChdHcmFudFBlcm1pc3Npb25SZXNwb25zZSJNChdSZXZva2VQZXJtaXNzaW9uUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhIKCnBlcm1pc3Npb24YAiABKAkiGgoYUmV2b2tlUGVybWlzc2lvblJlc3BvbnNlIlAKGklzUGVybWlzc2lvbkdyYW50ZWRSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSEgoKcGVybWlzc2lvbhgCIAEoCSIuChtJc1Blcm1pc3Npb25HcmFudGVkUmVzcG9uc2USDwoHZ3JhbnRlZBgBIAEoCCJEChFTZXRMb2NhbGVzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0Eg8KB2xvY2FsZXMYAiADKAkiFAoSU2V0TG9jYWxlc1Jlc3BvbnNlIjMKEUdldExvY2FsZXNSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQiJQoSR2V0TG9jYWxlc1Jlc3BvbnNlEg8KB2xvY2FsZXMYASADKAkikwEKC0ludGVudEV4dHJhEgsKA2tleRgBIAEoCRIWCgxzdHJpbmdfdmFsdWUYAiABKAlIABIUCgpib29sX3ZhbHVlGAMgASgISAASEwoJaW50X3ZhbHVlGAQgASgFSAASFAoKbG9uZ192YWx1ZRgFIAEoA0gAEhUKC2Zsb2F0X3ZhbHVlGAYgASgCSABCBwoFdmFsdWUioAEKDUxhdW5jaFJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIVCghhY3Rpdml0eRgCIAEoCUgAiAEBEhcKCnRpbWVvdXRfbXMYAyABKANIAYgBARIjCgZleHRyYXMYBCADKAsyEy50YXAudjEuSW50ZW50RXh0cmFCCwoJX2FjdGl2aXR5Qg0KC190aW1lb3V0X21zIhAKDkxhdW5jaFJlc3BvbnNlIqQBChFDb2xkTGF1bmNoUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhUKCGFjdGl2aXR5GAIgASgJSACIAQESFwoKdGltZW91dF9tcxgDIAEoA0gBiAEBEiMKBmV4dHJhcxgEIAMoCzITLnRhcC52MS5JbnRlbnRFeHRyYUILCglfYWN0aXZpdHlCDQoLX3RpbWVvdXRfbXMiPgoSQ29sZExhdW5jaFJlc3BvbnNlEigKB3Byb2Nlc3MYASABKAsyFy50YXAudjEuUHJvY2Vzc0lkZW50aXR5IlsKEUZvcmVncm91bmRSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSFwoKdGltZW91dF9tcxgCIAEoA0gAiAEBQg0KC190aW1lb3V0X21zIhQKEkZvcmVncm91bmRSZXNwb25zZSJ3Cg9PcGVuTGlua1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBILCgN1cmkYAiABKAkSDwoHYW55X2FwcBgDIAEoCBIXCgp0aW1lb3V0X21zGAQgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiNgoQT3BlbkxpbmtSZXNwb25zZRIVCghhY3Rpdml0eRgBIAEoCUgAiAEBQgsKCV9hY3Rpdml0eSJYCg5Qcm9jZXNzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBAUINCgtfdGltZW91dF9tcyI7Cg9Qcm9jZXNzUmVzcG9uc2USKAoHcHJvY2VzcxgBIAEoCzIXLnRhcC52MS5Qcm9jZXNzSWRlbnRpdHkiMgoQSXNSdW5uaW5nUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IiQKEUlzUnVubmluZ1Jlc3BvbnNlEg8KB3J1bm5pbmcYASABKAgiiAEKEEF3YWl0SWRsZVJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQESGgoNc3RhYmxlX2Zvcl9tcxgDIAEoA0gBiAEBQg0KC190aW1lb3V0X21zQhAKDl9zdGFibGVfZm9yX21zIhMKEUF3YWl0SWRsZVJlc3BvbnNlMq8JCgpBcHBTZXJ2aWNlEjwKB0luc3RhbGwSFi50YXAudjEuSW5zdGFsbFJlcXVlc3QaFy50YXAudjEuSW5zdGFsbFJlc3BvbnNlKAESQAoJVW5pbnN0YWxsEhgudGFwLnYxLlVuaW5zdGFsbFJlcXVlc3QaGS50YXAudjEuVW5pbnN0YWxsUmVzcG9uc2USRgoLSXNJbnN0YWxsZWQSGi50YXAudjEuSXNJbnN0YWxsZWRSZXF1ZXN0GhsudGFwLnYxLklzSW5zdGFsbGVkUmVzcG9uc2USQAoJRm9yY2VTdG9wEhgudGFwLnYxLkZvcmNlU3RvcFJlcXVlc3QaGS50YXAudjEuRm9yY2VTdG9wUmVzcG9uc2USQAoJQ2xlYXJEYXRhEhgudGFwLnYxLkNsZWFyRGF0YVJlcXVlc3QaGS50YXAudjEuQ2xlYXJEYXRhUmVzcG9uc2USUgoPR3JhbnRQZXJtaXNzaW9uEh4udGFwLnYxLkdyYW50UGVybWlzc2lvblJlcXVlc3QaHy50YXAudjEuR3JhbnRQZXJtaXNzaW9uUmVzcG9uc2USVQoQUmV2b2tlUGVybWlzc2lvbhIfLnRhcC52MS5SZXZva2VQZXJtaXNzaW9uUmVxdWVzdBogLnRhcC52MS5SZXZva2VQZXJtaXNzaW9uUmVzcG9uc2USXgoTSXNQZXJtaXNzaW9uR3JhbnRlZBIiLnRhcC52MS5Jc1Blcm1pc3Npb25HcmFudGVkUmVxdWVzdBojLnRhcC52MS5Jc1Blcm1pc3Npb25HcmFudGVkUmVzcG9uc2USQwoKU2V0TG9jYWxlcxIZLnRhcC52MS5TZXRMb2NhbGVzUmVxdWVzdBoaLnRhcC52MS5TZXRMb2NhbGVzUmVzcG9uc2USQwoKR2V0TG9jYWxlcxIZLnRhcC52MS5HZXRMb2NhbGVzUmVxdWVzdBoaLnRhcC52MS5HZXRMb2NhbGVzUmVzcG9uc2USNwoGTGF1bmNoEhUudGFwLnYxLkxhdW5jaFJlcXVlc3QaFi50YXAudjEuTGF1bmNoUmVzcG9uc2USQwoKQ29sZExhdW5jaBIZLnRhcC52MS5Db2xkTGF1bmNoUmVxdWVzdBoaLnRhcC52MS5Db2xkTGF1bmNoUmVzcG9uc2USQwoKRm9yZWdyb3VuZBIZLnRhcC52MS5Gb3JlZ3JvdW5kUmVxdWVzdBoaLnRhcC52MS5Gb3JlZ3JvdW5kUmVzcG9uc2USPQoIT3BlbkxpbmsSFy50YXAudjEuT3BlbkxpbmtSZXF1ZXN0GhgudGFwLnYxLk9wZW5MaW5rUmVzcG9uc2USOgoHUHJvY2VzcxIWLnRhcC52MS5Qcm9jZXNzUmVxdWVzdBoXLnRhcC52MS5Qcm9jZXNzUmVzcG9uc2USQAoJSXNSdW5uaW5nEhgudGFwLnYxLklzUnVubmluZ1JlcXVlc3QaGS50YXAudjEuSXNSdW5uaW5nUmVzcG9uc2USQAoJQXdhaXRJZGxlEhgudGFwLnYxLkF3YWl0SWRsZVJlcXVlc3QaGS50YXAudjEuQXdhaXRJZGxlUmVzcG9uc2VCLgogaW8uZ2l0aHViLm5vYW1jb2hlbjQ4LnRhcC5hcGkudjFCCEFwcFByb3RvUAFiBnByb3RvMw");
+  fileDesc("CglhcHAucHJvdG8SBnRhcC52MSJbCglBcHBUYXJnZXQSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYASABKAkSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAIgASgJEhQKDHBhY2thZ2VfbmFtZRgDIAEoCSIzCg9Qcm9jZXNzSWRlbnRpdHkSCwoDcGlkGAEgASgFEhMKC3N0YXJ0X3Rva2VuGAIgASgJImsKDUluc3RhbGxIZWFkZXISHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQESEgoKc2l6ZV9ieXRlcxgDIAEoA0INCgtfdGltZW91dF9tcyJSCg5JbnN0YWxsUmVxdWVzdBInCgZoZWFkZXIYASABKAsyFS50YXAudjEuSW5zdGFsbEhlYWRlckgAEg8KBWNodW5rGAIgASgMSABCBgoEcGFydCIRCg9JbnN0YWxsUmVzcG9uc2UiMgoQVW5pbnN0YWxsUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IhMKEVVuaW5zdGFsbFJlc3BvbnNlIjQKEklzSW5zdGFsbGVkUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IigKE0lzSW5zdGFsbGVkUmVzcG9uc2USEQoJaW5zdGFsbGVkGAEgASgIIloKEEZvcmNlU3RvcFJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiEwoRRm9yY2VTdG9wUmVzcG9uc2UiWgoQQ2xlYXJEYXRhUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBAUINCgtfdGltZW91dF9tcyITChFDbGVhckRhdGFSZXNwb25zZSJMChZHcmFudFBlcm1pc3Npb25SZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSEgoKcGVybWlzc2lvbhgCIAEoCSIZChdHcmFudFBlcm1pc3Npb25SZXNwb25zZSJNChdSZXZva2VQZXJtaXNzaW9uUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhIKCnBlcm1pc3Npb24YAiABKAkiGgoYUmV2b2tlUGVybWlzc2lvblJlc3BvbnNlIlAKGklzUGVybWlzc2lvbkdyYW50ZWRSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSEgoKcGVybWlzc2lvbhgCIAEoCSIuChtJc1Blcm1pc3Npb25HcmFudGVkUmVzcG9uc2USDwoHZ3JhbnRlZBgBIAEoCCJEChFTZXRMb2NhbGVzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0Eg8KB2xvY2FsZXMYAiADKAkiFAoSU2V0TG9jYWxlc1Jlc3BvbnNlIjMKEUdldExvY2FsZXNSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQiJQoSR2V0TG9jYWxlc1Jlc3BvbnNlEg8KB2xvY2FsZXMYASADKAkikwEKC0ludGVudEV4dHJhEgsKA2tleRgBIAEoCRIWCgxzdHJpbmdfdmFsdWUYAiABKAlIABIUCgpib29sX3ZhbHVlGAMgASgISAASEwoJaW50X3ZhbHVlGAQgASgFSAASFAoKbG9uZ192YWx1ZRgFIAEoA0gAEhUKC2Zsb2F0X3ZhbHVlGAYgASgCSABCBwoFdmFsdWUioAEKDUxhdW5jaFJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIVCghhY3Rpdml0eRgCIAEoCUgAiAEBEhcKCnRpbWVvdXRfbXMYAyABKANIAYgBARIjCgZleHRyYXMYBCADKAsyEy50YXAudjEuSW50ZW50RXh0cmFCCwoJX2FjdGl2aXR5Qg0KC190aW1lb3V0X21zIjYKDkxhdW5jaFJlc3BvbnNlEiQKBnRpbWluZxgBIAEoCzIULnRhcC52MS5MYXVuY2hUaW1pbmcipAEKEUNvbGRMYXVuY2hSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSFQoIYWN0aXZpdHkYAiABKAlIAIgBARIXCgp0aW1lb3V0X21zGAMgASgDSAGIAQESIwoGZXh0cmFzGAQgAygLMhMudGFwLnYxLkludGVudEV4dHJhQgsKCV9hY3Rpdml0eUINCgtfdGltZW91dF9tcyJkChJDb2xkTGF1bmNoUmVzcG9uc2USKAoHcHJvY2VzcxgBIAEoCzIXLnRhcC52MS5Qcm9jZXNzSWRlbnRpdHkSJAoGdGltaW5nGAIgASgLMhQudGFwLnYxLkxhdW5jaFRpbWluZyJbChFGb3JlZ3JvdW5kUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBAUINCgtfdGltZW91dF9tcyI6ChJGb3JlZ3JvdW5kUmVzcG9uc2USJAoGdGltaW5nGAEgASgLMhQudGFwLnYxLkxhdW5jaFRpbWluZyJ3Cg9PcGVuTGlua1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBILCgN1cmkYAiABKAkSDwoHYW55X2FwcBgDIAEoCBIXCgp0aW1lb3V0X21zGAQgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiNgoQT3BlbkxpbmtSZXNwb25zZRIVCghhY3Rpdml0eRgBIAEoCUgAiAEBQgsKCV9hY3Rpdml0eSJYCg5Qcm9jZXNzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBAUINCgtfdGltZW91dF9tcyI7Cg9Qcm9jZXNzUmVzcG9uc2USKAoHcHJvY2VzcxgBIAEoCzIXLnRhcC52MS5Qcm9jZXNzSWRlbnRpdHkiMgoQSXNSdW5uaW5nUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IiQKEUlzUnVubmluZ1Jlc3BvbnNlEg8KB3J1bm5pbmcYASABKAgicAoUTGF1bmNoUmVwb3J0c1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIaChJzaW5jZV9tb25vdG9uaWNfbnMYAiABKAMSHAoUYXdhaXRfZnVsbHlfZHJhd25fbXMYAyABKA0iggEKFUxhdW5jaFJlcG9ydHNSZXNwb25zZRIQCghjbG9ja19pZBgBIAEoCRIlCgdyZXBvcnRzGAIgAygLMhQudGFwLnYxLkxhdW5jaFJlcG9ydBIwCgxkZXZpY2VfY2xvY2sYAyABKAsyGi50YXAudjEuRGV2aWNlQ2xvY2tNYXBwaW5nIogBChBBd2FpdElkbGVSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSFwoKdGltZW91dF9tcxgCIAEoA0gAiAEBEhoKDXN0YWJsZV9mb3JfbXMYAyABKANIAYgBAUINCgtfdGltZW91dF9tc0IQCg5fc3RhYmxlX2Zvcl9tcyITChFBd2FpdElkbGVSZXNwb25zZTL9CQoKQXBwU2VydmljZRI8CgdJbnN0YWxsEhYudGFwLnYxLkluc3RhbGxSZXF1ZXN0GhcudGFwLnYxLkluc3RhbGxSZXNwb25zZSgBEkAKCVVuaW5zdGFsbBIYLnRhcC52MS5Vbmluc3RhbGxSZXF1ZXN0GhkudGFwLnYxLlVuaW5zdGFsbFJlc3BvbnNlEkYKC0lzSW5zdGFsbGVkEhoudGFwLnYxLklzSW5zdGFsbGVkUmVxdWVzdBobLnRhcC52MS5Jc0luc3RhbGxlZFJlc3BvbnNlEkAKCUZvcmNlU3RvcBIYLnRhcC52MS5Gb3JjZVN0b3BSZXF1ZXN0GhkudGFwLnYxLkZvcmNlU3RvcFJlc3BvbnNlEkAKCUNsZWFyRGF0YRIYLnRhcC52MS5DbGVhckRhdGFSZXF1ZXN0GhkudGFwLnYxLkNsZWFyRGF0YVJlc3BvbnNlElIKD0dyYW50UGVybWlzc2lvbhIeLnRhcC52MS5HcmFudFBlcm1pc3Npb25SZXF1ZXN0Gh8udGFwLnYxLkdyYW50UGVybWlzc2lvblJlc3BvbnNlElUKEFJldm9rZVBlcm1pc3Npb24SHy50YXAudjEuUmV2b2tlUGVybWlzc2lvblJlcXVlc3QaIC50YXAudjEuUmV2b2tlUGVybWlzc2lvblJlc3BvbnNlEl4KE0lzUGVybWlzc2lvbkdyYW50ZWQSIi50YXAudjEuSXNQZXJtaXNzaW9uR3JhbnRlZFJlcXVlc3QaIy50YXAudjEuSXNQZXJtaXNzaW9uR3JhbnRlZFJlc3BvbnNlEkMKClNldExvY2FsZXMSGS50YXAudjEuU2V0TG9jYWxlc1JlcXVlc3QaGi50YXAudjEuU2V0TG9jYWxlc1Jlc3BvbnNlEkMKCkdldExvY2FsZXMSGS50YXAudjEuR2V0TG9jYWxlc1JlcXVlc3QaGi50YXAudjEuR2V0TG9jYWxlc1Jlc3BvbnNlEjcKBkxhdW5jaBIVLnRhcC52MS5MYXVuY2hSZXF1ZXN0GhYudGFwLnYxLkxhdW5jaFJlc3BvbnNlEkMKCkNvbGRMYXVuY2gSGS50YXAudjEuQ29sZExhdW5jaFJlcXVlc3QaGi50YXAudjEuQ29sZExhdW5jaFJlc3BvbnNlEkMKCkZvcmVncm91bmQSGS50YXAudjEuRm9yZWdyb3VuZFJlcXVlc3QaGi50YXAudjEuRm9yZWdyb3VuZFJlc3BvbnNlEj0KCE9wZW5MaW5rEhcudGFwLnYxLk9wZW5MaW5rUmVxdWVzdBoYLnRhcC52MS5PcGVuTGlua1Jlc3BvbnNlEjoKB1Byb2Nlc3MSFi50YXAudjEuUHJvY2Vzc1JlcXVlc3QaFy50YXAudjEuUHJvY2Vzc1Jlc3BvbnNlEkAKCUlzUnVubmluZxIYLnRhcC52MS5Jc1J1bm5pbmdSZXF1ZXN0GhkudGFwLnYxLklzUnVubmluZ1Jlc3BvbnNlEkwKDUxhdW5jaFJlcG9ydHMSHC50YXAudjEuTGF1bmNoUmVwb3J0c1JlcXVlc3QaHS50YXAudjEuTGF1bmNoUmVwb3J0c1Jlc3BvbnNlEkAKCUF3YWl0SWRsZRIYLnRhcC52MS5Bd2FpdElkbGVSZXF1ZXN0GhkudGFwLnYxLkF3YWl0SWRsZVJlc3BvbnNlQi4KIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQghBcHBQcm90b1ABYgZwcm90bzM", [file_performance]);
 
 /**
  * The package an App call acts on, on a device the calling connection has attached.
@@ -565,6 +567,12 @@ export const LaunchRequestSchema: GenMessage<LaunchRequest> = /*@__PURE__*/
  * @generated from message tap.v1.LaunchResponse
  */
 export type LaunchResponse = Message<"tap.v1.LaunchResponse"> & {
+  /**
+   * what `am start -W` reported
+   *
+   * @generated from field: tap.v1.LaunchTiming timing = 1;
+   */
+  timing?: LaunchTiming | undefined;
 };
 
 /**
@@ -618,6 +626,13 @@ export type ColdLaunchResponse = Message<"tap.v1.ColdLaunchResponse"> & {
    * @generated from field: tap.v1.ProcessIdentity process = 1;
    */
   process?: ProcessIdentity | undefined;
+
+  /**
+   * what `am start -W` reported
+   *
+   * @generated from field: tap.v1.LaunchTiming timing = 2;
+   */
+  timing?: LaunchTiming | undefined;
 };
 
 /**
@@ -653,6 +668,12 @@ export const ForegroundRequestSchema: GenMessage<ForegroundRequest> = /*@__PURE_
  * @generated from message tap.v1.ForegroundResponse
  */
 export type ForegroundResponse = Message<"tap.v1.ForegroundResponse"> & {
+  /**
+   * what `am start -W` reported
+   *
+   * @generated from field: tap.v1.LaunchTiming timing = 1;
+   */
+  timing?: LaunchTiming | undefined;
 };
 
 /**
@@ -793,6 +814,77 @@ export const IsRunningResponseSchema: GenMessage<IsRunningResponse> = /*@__PURE_
   messageDesc(file_app, 35);
 
 /**
+ * `AppService.LaunchReports`: the launch times Android writes to its log for a package, the
+ * `Displayed` line (time to the first frame of an activity, however it was started) and the
+ * `Fully drawn` line (time until the app called `Activity.reportFullyDrawn()`, which arrives
+ * after `am start -W` has returned and only if the app calls it). Read from logcat, with no
+ * dependency on the attachment's device log capture.
+ *
+ * @generated from message tap.v1.LaunchReportsRequest
+ */
+export type LaunchReportsRequest = Message<"tap.v1.LaunchReportsRequest"> & {
+  /**
+   * @generated from field: tap.v1.AppTarget app = 1;
+   */
+  app?: AppTarget | undefined;
+
+  /**
+   * Only lines Android logged at or after this time on the daemon clock (`LaunchTiming.started_monotonic_ns`
+   * of the launch); 0: every line logcat still holds.
+   *
+   * @generated from field: int64 since_monotonic_ns = 2;
+   */
+  sinceMonotonicNs: bigint;
+
+  /**
+   * When no `FULLY_DRAWN` report is found, wait up to this long for one (0 to 120000); 0 reads once.
+   * Not finding one is not an error: the response has none.
+   *
+   * @generated from field: uint32 await_fully_drawn_ms = 3;
+   */
+  awaitFullyDrawnMs: number;
+};
+
+/**
+ * Describes the message tap.v1.LaunchReportsRequest.
+ * Use `create(LaunchReportsRequestSchema)` to create a new message.
+ */
+export const LaunchReportsRequestSchema: GenMessage<LaunchReportsRequest> = /*@__PURE__*/
+  messageDesc(file_app, 36);
+
+/**
+ * @generated from message tap.v1.LaunchReportsResponse
+ */
+export type LaunchReportsResponse = Message<"tap.v1.LaunchReportsResponse"> & {
+  /**
+   * @generated from field: string clock_id = 1;
+   */
+  clockId: string;
+
+  /**
+   * Oldest first.
+   *
+   * @generated from field: repeated tap.v1.LaunchReport reports = 2;
+   */
+  reports: LaunchReport[];
+
+  /**
+   * How device times were mapped onto `clock_id`; absent when the device clock could not be read
+   * (then no report has `host_monotonic_ns`).
+   *
+   * @generated from field: tap.v1.DeviceClockMapping device_clock = 3;
+   */
+  deviceClock?: DeviceClockMapping | undefined;
+};
+
+/**
+ * Describes the message tap.v1.LaunchReportsResponse.
+ * Use `create(LaunchReportsResponseSchema)` to create a new message.
+ */
+export const LaunchReportsResponseSchema: GenMessage<LaunchReportsResponse> = /*@__PURE__*/
+  messageDesc(file_app, 37);
+
+/**
  * @generated from message tap.v1.AwaitIdleRequest
  */
 export type AwaitIdleRequest = Message<"tap.v1.AwaitIdleRequest"> & {
@@ -819,7 +911,7 @@ export type AwaitIdleRequest = Message<"tap.v1.AwaitIdleRequest"> & {
  * Use `create(AwaitIdleRequestSchema)` to create a new message.
  */
 export const AwaitIdleRequestSchema: GenMessage<AwaitIdleRequest> = /*@__PURE__*/
-  messageDesc(file_app, 36);
+  messageDesc(file_app, 38);
 
 /**
  * @generated from message tap.v1.AwaitIdleResponse
@@ -832,7 +924,7 @@ export type AwaitIdleResponse = Message<"tap.v1.AwaitIdleResponse"> & {
  * Use `create(AwaitIdleResponseSchema)` to create a new message.
  */
 export const AwaitIdleResponseSchema: GenMessage<AwaitIdleResponse> = /*@__PURE__*/
-  messageDesc(file_app, 37);
+  messageDesc(file_app, 39);
 
 /**
  * @generated from service tap.v1.AppService
@@ -999,6 +1091,17 @@ export const AppService: GenService<{
     methodKind: "unary";
     input: typeof IsRunningRequestSchema;
     output: typeof IsRunningResponseSchema;
+  },
+  /**
+   * Android's `Displayed` / `Fully drawn` launch times for the package from logcat, optionally
+   * waiting for `Fully drawn` (`LaunchReportsRequest`).
+   *
+   * @generated from rpc tap.v1.AppService.LaunchReports
+   */
+  launchReports: {
+    methodKind: "unary";
+    input: typeof LaunchReportsRequestSchema;
+    output: typeof LaunchReportsResponseSchema;
   },
   /**
    * Wait until the app's sync-sdk busy count is zero and stable for `stable_for_ms`.

@@ -178,6 +178,18 @@ tap/
 |   |   |   +-- ScrcpyRecorder.kt        optional host-owned, serial-scoped scrcpy child; bounded Opus/MP4/Matroska capture and cleanup
 |   |   |   +-- MicrophoneInjection.kt  shell-uid microphone injector helper: launch protocol, PCM framing, bounds (InjectMicrophone)
 |   |   |   +-- Logcat.kt            LogcatLine + parseLogcatLine (`-v threadtime -v epoch -v uid`), LogcatCapture: one long-lived `logcat` child per attachment, restarted from the last line with backoff
+|   |   |   +-- PerformanceSampler.kt  one performance capture: long-lived `adb shell` loops (gfxinfo framestats, meminfo, /proc), device-clock mapping, frame dedup, events, limits (`.docs/performance-capture.md`)
+|   |   |   +-- PerformanceParsers.kt  gfxinfo framestats / summary, meminfo App Summary, /proc stat+status and `am start -W` launch-timing parsers
+|   |   |   +-- SystemTrace.kt  one Perfetto system trace: built-in / caller config checks, `perfetto --txt` over one `adb shell`, the trace streamed from perfetto's stdout (nothing on the device), `persist.traced.enable` on API 29
+|   |   |   +-- LaunchReports.kt  `Displayed` / `Fully drawn` lines from logcat (`-v monotonic`), mapped onto the server clock, awaiting `Fully drawn`
+|   |   |   +-- HeapDump.kt  `am dumpheap` of a package's process into a journaled /data/local/tmp file, pulled and removed
+|   |   |   +-- AppProfile.kt  one app CPU profile: `simpleperf record --app` (SIGINT to stop) or `am profile` into a journaled /data/local/tmp file, pulled and removed
+|   |   |   +-- TraceAnalyzer.kt  AnalyzeTrace's work: one `trace_processor_shell -D` per file (TraceProcessorShell), the startup / frame / heap-class SQL (TraceSql), timeout and response-size limits
+|   |   |   +-- TraceProcessorWire.kt  Trace Processor's QueryArgs / QueryResult read and written with protobuf-javalite's wire codec
+|   |   |   +-- CpuProfileAnalyzer.kt  AnalyzeCpuProfile's work: the host simpleperf's `report-sample` (Simpleperf), its protobuf report (SimpleperfReport), sums per function, thread and stack
+|   |   |   +-- ObfuscationMappings.kt  R8 / ProGuard mapping.txt (Shark's reader) for leaks and heap-class names
+|   |   |   +-- HeapLeakFinder.kt  FindLeaks' work: Shark's HeapAnalyzer with LeakCanary's Android defaults, cancellable through its progress listener
+|   |   |   +-- DeviceClockReadings.kt  device `CLOCK_MONOTONIC` readings mapped onto the host clock, shared by performance captures and system traces
 |   |   |   +-- BlobReceiver.kt      verifying blob reassembly
 |   |   |   +-- CommandException.kt  RemoteCommandException / CommandTransportException, selector rendering
 |   |   +-- src/test/kotlin/...      DriverClientTest (17), SessionJournalTest (6), FakeDriverServer
@@ -196,6 +208,9 @@ tap/
 |   |   |   |   +-- LogRedactor.kt     redaction on read: built-in secret shapes, `sensitive` typed text, caller patterns
 |   |   |   |   +-- DeviceEvidence.kt  `DeviceLogs`: the captured log (or the ring buffers), crashes, dumpsys; redacted
 |   |   |   |   +-- SharedVideo.kt     one scrcpy video producer per serial, preroll snapshot, bounded readers (`WatchVideo`)
+|   |   |   |   +-- DevicePerformance.kt  the attachment's one performance capture: start/stop/close, watch (WatchPerformance), discarded on detach
+|   |   |   |   +-- DeviceSystemTrace.kt  the attachment's one system trace: start/stop/close, dropped on detach
+|   |   |   |   +-- DeviceAppProfile.kt  the attachment's one app profile: start/stop/close, dropped on detach
 |   |   |   +-- daemon/snapshot/       screen snapshots with refs (`.docs/agent-surface.md` decision 2); diagnostic only, never on the action path
 |   |   |   |   +-- HierarchyParser.kt   hand XML parser for the UiAutomator dump (no DTD/entities: XXE-safe, no JAXP in the native image) → pre-order DumpNodes
 |   |   |   |   +-- DumpMatcher.kt       the driver's native-plan selector semantics (package predicate, resources, relations) evaluated over a dump
@@ -208,6 +223,7 @@ tap/
 |   |   |       +-- DeviceService.kt            inventory, owner-checked Attach/Detach/Execute/Screenshot/DriverLog/ScreenSnapshot/ResolveRef/StartRecording/StopRecording/WatchDeviceEvents, device conditions, streamed PushFile/AddMedia (spooled to <state-dir>/uploads) and PullFile
 |   |   |       +-- AppService.kt               AppLifecycle adapter, streamed Install spooled to <state-dir>/uploads
 |   |   |       +-- WatchService.kt             read-only Watch (activity) and WatchVideo; names no connection
+|   |   |       +-- AnalysisService.kt          AnalyzeTrace / AnalyzeCpuProfile / FindLeaks: header-checked uploads spooled to <state-dir>/uploads, two of each kind at once
 |   |   |       +-- DeviceLogService.kt         ReadLog (stream, follow, filters) / MarkLog / RedactLog over the attachment's DeviceLog
 |   |   |       +-- EventRecording.kt          records an Execute / app call and its outcome into the owner's EventLog
 |   |   |       +-- TokenAuthInterceptor.kt     bearer-token check on every call
@@ -285,6 +301,7 @@ tap/
     |   +-- FormActivity.kt          search field (IME action), copy/paste, toast button, typed launch extras, camera permission state
     |   +-- FieldStateActivity.kt    hinted input and setError validation for screen-snapshot regression tests
     |   +-- MotionActivity.kt        2 s handler-driven animation and an endless 100 ms ticker (screen-stability waits)
+    |   +-- FullyDrawnActivity.kt    calls reportFullyDrawn() 400 ms after onCreate (launch reports)
     |   +-- OcclusionActivity.kt     a popup over half a button and a button under the keyboard (adjustNothing) for OBSCURED
     |   +-- InsetWindowActivity.kt   a dialog's bottom-right corner and an elevated popup beside / over buttons (window surface insets)
     |   +-- DrawerActivity.kt        a DrawerLayout drawer over a counted button (in-window OBSCURED), a decorative not-important view
@@ -692,16 +709,18 @@ pytest run) respect each other because the lock is a file under the shared state
 Python/Connect loopback back end and React/Bun page, talking `tap.watcher.v1`
 (`clients/watcher/proto/watcher.proto`). The back end reads the daemon through
 `WatchService.Watch` (daemon-wide activity: connections, attachments, logged calls) and
-`WatchService.WatchVideo`, plus `Info` / `ListDevices`; it creates no connection or attachment.
+`WatchVideo`, `WatchLog` and `WatchPerformance`, plus `Info` / `ListDevices`; it creates no connection or attachment.
 
 ```
 tap_watcher/
   daemon.py      read-only channel to the daemon (lazy, re-resolved after a restart)
   activity.py    ActivityHub: one upstream Watch, renumbered seq, restart detection, page readers
   video.py       VideoHub/Feed: one WatchVideo per serial, GOP History, readers and sinks
-  logs.py        LogHub: one WatchLog per attached device, 50 000 entries kept per serial
+  attachments.py AttachmentHub: one upstream stream per attached device, resumed, kept per serial
+  logs.py        LogHub: WatchLog, 50 000 entries per serial
+  performance.py PerformanceHub: WatchPerformance, 100 000 samples per serial
   recorder.py    Recorder (a Sink) and Recorders: start/stop, limits, SaveClip
-  media.py       Mp4Writer (PyAV, no re-encode) and the steps.json document
+  media.py       Mp4Writer (PyAV, no re-encode) and the steps/log/performance.json documents
   recordings.py  Library: staging, commit, list, delete, ZIP on download
   service.py     the Connect service; server.py the routes, login cookie and Guard
 web/src/
@@ -710,6 +729,7 @@ web/src/
   activity.ts    ActivityStore (connections, actions per device)
   describe.ts    readable action rows from tap.v1 messages
   video.ts       FrameBuffer (absolute indices, binary search) and Player (WebCodecs)
+  perf.ts, PerfLanes.tsx  performance samples as lanes under the scrubber
   hooks.ts, api.ts
 ```
 

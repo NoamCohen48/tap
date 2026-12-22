@@ -2,6 +2,9 @@
   "format": "tap-agent-api-coverage/1",
   "note": "Covered means a practical SDK-backed tool, not identical signatures or raw RPC access. SDK helper aliases are grouped. Empty tool lists require an explicit client-only/deferred reason.",
   "rpcs": {
+    "tap.v1.AnalysisService": {
+      "AnalyzeTrace": ["analyze"], "FindLeaks": ["analyze"], "AnalyzeCpuProfile": ["analyze"]
+    },
     "tap.v1.ClientConnectionService": {
       "Connect": ["attach"], "Disconnect": ["release"], "Info": ["server_info"], "ListConnections": ["sessions", "devices"]
     },
@@ -12,6 +15,8 @@
       "SetEmulatorCameraImage": ["emulator_camera"], "ClearEmulatorCameraImage": ["emulator_camera"], "EmulatorAction": ["emulator_action"],
       "GetDeviceCapabilities": ["capabilities"], "Screenshot": ["screenshot"], "DriverLog": ["capture"], "DeviceLogs": ["capture"], "ListAppDeaths": ["deaths", "tap"], "AcknowledgeAppDeaths": ["tap"],
       "StartRecording": ["media_record"], "StopRecordingStream": ["media_record"],
+      "StartSystemTrace": ["trace"], "StopSystemTrace": ["trace"], "DumpHeap": ["heap"], "StartAppProfile": ["profile"], "StopAppProfile": ["profile"],
+      "StartPerformanceCapture": ["perf"], "StopPerformanceCapture": ["perf"],
       "ScreenSnapshot": ["snapshot", "settle"], "ResolveRef": ["tap"], "WatchDeviceEvents": ["watch", "tap"],
       "SetAnimations": ["condition"], "SetDarkMode": ["condition"], "SetFontScale": ["condition"], "SetDensity": ["condition"], "SetNetwork": ["condition"], "SetSystemLocales": ["condition"], "SetLocation": ["set_location"], "SetStayAwake": ["condition"], "SetShowImeWithHardKeyboard": ["condition"], "SetAccessibilityDisplay": ["condition"],
       "GetForegroundActivity": ["foreground_activity"], "PushFile": ["push_file"], "PullFile": ["pull_file"], "AddMedia": ["add_media"], "InjectMicrophone": ["inject_microphone"]
@@ -24,7 +29,7 @@
       "StartHistoryRecording": ["history_keep"], "StopHistoryRecording": ["history_keep", "release"], "ListHistoryRecordings": ["history_keep"], "DeleteHistoryRecording": ["history_keep"]
     },
     "tap.v1.AppService": {
-      "Install": ["app"], "Uninstall": ["app"], "IsInstalled": ["app"], "ForceStop": ["app"], "ClearData": ["app"], "GrantPermission": ["app"], "RevokePermission": ["app"], "IsPermissionGranted": ["app"], "SetLocales": ["app"], "GetLocales": ["app"], "Launch": ["app"], "ColdLaunch": ["app"], "Foreground": ["app"], "OpenLink": ["app"], "Process": ["app"], "IsRunning": ["app"]
+      "Install": ["app"], "Uninstall": ["app"], "IsInstalled": ["app"], "ForceStop": ["app"], "ClearData": ["app"], "GrantPermission": ["app"], "RevokePermission": ["app"], "IsPermissionGranted": ["app"], "SetLocales": ["app"], "GetLocales": ["app"], "Launch": ["app"], "ColdLaunch": ["app"], "Foreground": ["app"], "OpenLink": ["app"], "Process": ["app"], "IsRunning": ["app"], "LaunchReports": ["app"]
     },
     "tap.v1.AppDataService": {
       "GetCapabilities": ["app_data"], "ListFiles": ["app_data"], "ReadFile": ["app_data"], "WriteFile": ["app_data"], "DeleteFile": ["app_data"], "ExportDatabase": ["app_data"], "ImportDatabase": ["app_data"]
@@ -41,6 +46,7 @@
     "tap.v1.WatchService.Watch": "Passive shared observation belongs to tap-watcher, not an agent-owned recording.",
     "tap.v1.WatchService.WatchVideo": "Passive shared observation belongs to tap-watcher, not an agent-owned recording.",
     "tap.v1.WatchService.WatchHierarchy": "Passive shared hierarchy observation belongs to tap-watcher.",
+    "tap.v1.WatchService.WatchPerformance": "Passive observation of a running performance capture belongs to tap-watcher; perf reads its own.",
     "tap.v1.WatchService.WatchLog": "Passive shared observation belongs to tap-watcher; an agent reads its own device's log with ReadLog."
   },
   "operations": {
@@ -69,14 +75,21 @@
     "TapConnection": [
       {"methods": ["start_emulator", "wait_emulator_ready", "stop_emulator"], "tools": ["emulator_start", "emulator_wait", "emulator_stop"]},
       {"methods": ["attach_device", "attached_devices", "close"], "tools": ["attach", "sessions", "release"]},
+      {"methods": ["analysis"], "tools": ["analyze"]},
       {"methods": ["event_log", "events"], "tools": [], "reason": "The live bounded event ring is SDK diagnostics; agent history reads the server's kept calls."},
       {"methods": ["ensure_usable", "available_serials", "broken", "usable"], "tools": [], "reason": "Client usability/filtering helpers; devices exposes inventory, no raw connection escape hatch."}
     ],
+    "Analysis": [
+      {"methods": ["trace", "leaks", "cpu_profile"], "tools": ["analyze"]}
+    ],
     "App": [
+      {"methods": ["capture_performance"], "tools": ["perf"]},
       {"methods": ["elements"], "tools": ["elements"], "reason": "pkg restricts bulk reads to this app's nodes."},
       {"methods": ["deaths", "guard", "allow_deaths"], "tools": ["deaths"], "reason": "A session is always guarded: every step reports and takes the watched deaths since the previous one; deaths looks back."},
       {"methods": ["expect_death"], "tools": ["tap", "app"], "reason": "--expect-death / expect_death on any step that can send input."},
-      {"methods": ["element", "wait", "is_installed", "install", "uninstall", "force_stop", "clear_data", "grant_permission", "is_permission_granted", "set_locales", "locales", "revoke_permission", "launch", "await_visible", "foreground", "background", "open_link", "cold_launch", "process", "is_running"], "tools": ["app", "tap", "wait_for"]},
+      {"methods": ["element", "wait", "is_installed", "install", "uninstall", "force_stop", "clear_data", "grant_permission", "is_permission_granted", "set_locales", "locales", "revoke_permission", "launch", "await_visible", "foreground", "background", "open_link", "cold_launch", "process", "is_running", "launch_reports", "await_fully_drawn"], "tools": ["app", "tap", "wait_for"]},
+      {"methods": ["dump_heap"], "tools": ["heap"]},
+      {"methods": ["cpu_profile", "method_trace"], "tools": ["profile"]},
       {"methods": ["await_toast", "await_notification"], "tools": ["toast", "notification"], "reason": "Package filter supplies app scope."},
       {"methods": ["await_screen_stable", "await_settled", "await_animation_end"], "tools": ["settle"], "reason": "tree/pixels/all and explicit package preserve SDK shorthands."},
       {"methods": ["await_idle"], "tools": [], "reason": "Synchronization is intentionally deferred."}
@@ -85,6 +98,10 @@
       {"methods": ["capabilities", "list", "read", "write", "delete", "export_database", "import_database"], "tools": ["app_data"]}
     ],
     "Device": [
+      {"methods": ["start_performance_capture", "stop_performance_capture"], "tools": ["perf"]},
+      {"methods": ["start_system_trace", "stop_system_trace", "system_trace"], "tools": ["trace"]},
+      {"methods": ["dump_heap"], "tools": ["heap"]},
+      {"methods": ["start_cpu_profile", "start_method_trace", "stop_app_profile", "cpu_profile", "method_trace"], "tools": ["profile"]},
       {"methods": ["get_emulator_network", "set_emulator_network_speed", "set_emulator_network_latency"], "tools": ["emulator_network"]},
       {"methods": ["set_emulator_camera_image", "clear_emulator_camera_image", "emulator_action"], "tools": ["emulator_camera", "emulator_action"]},
       {"methods": ["app_deaths", "death_sequence", "take_unhandled_deaths", "await_app_deaths", "guard", "allow_deaths"], "tools": ["deaths"], "reason": "A session is always guarded: every step takes and reports the watched deaths since the previous one (take_unhandled_deaths from the sequence the agent keeps); deaths looks back, and the CLI's deaths --wait (await_app_deaths) blocks until the next one."},
@@ -124,7 +141,7 @@
   },
   "cli_field_aliases": {
     "*": {"timeout": "timeout_seconds", "focus_timeout": "focus_timeout_seconds", "idle": "idle_minutes", "wait_for_device": "wait_for_device_seconds", "level": "view", "accuracy": "accuracy_m", "altitude": "altitude_m", "local": "local_path", "out": "path", "extra": "extras", "event_timeout": "event_timeout_seconds"},
-    "tap": {"timeout": "timeout"}, "wait": {"stable_for": "stable_for_seconds"}, "permission": {"accuracy": "accuracy"}, "pull": {"out": "out"}, "app-data": {"local": "local"}, "key": {"name": "key"}, "panel": {"name": "panel"}, "watch": {"duration": "duration_seconds"}, "media-record": {"duration": "duration_seconds"}, "history": {"history_devices": "devices"}, "run": {"duration": "duration_seconds", "script_args": "args"}
+    "tap": {"timeout": "timeout"}, "wait": {"stable_for": "stable_for_seconds"}, "permission": {"accuracy": "accuracy"}, "pull": {"out": "out"}, "app-data": {"local": "local"}, "key": {"name": "key"}, "panel": {"name": "panel"}, "watch": {"duration": "duration_seconds"}, "media-record": {"duration": "duration_seconds"}, "trace": {"duration": "max_seconds"}, "analyze": {"file": "path"}, "profile": {"duration": "max_seconds"}, "perf": {"duration": "max_seconds", "frame_interval": "frame_interval_seconds", "memory_interval": "memory_interval_seconds", "process_interval": "process_interval_seconds"}, "history": {"history_devices": "devices"}, "run": {"duration": "duration_seconds", "script_args": "args"}
   },
   "cli_only_fields": {"devices": ["session", "action", "serial"], "sessions": ["session"], "server-info": ["session"], "deaths": ["wait", "timeout"], "watch": ["as_json"], "history": ["name", "long"], "capture": ["target"], "screenshot": ["as_json"]},
   "mcp_only_fields": {"screenshot": ["save"]},

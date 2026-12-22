@@ -40,6 +40,24 @@ the driver's error. If the recording does not start with an app step, the page o
 launch the app first, because a replay from an unknown screen is not reproducible. Steps with
 secrets ask for the values before the run. The values are kept only while the studio runs.
 
+### Measure the app during a replay
+
+Tick **Measure `<package>`** above the steps, then use Replay, Run or Run from here. The server
+takes a [performance capture](../guide/performance.md) of the app while the steps run, and when
+the replay ends each step shows its numbers: frames, late frames, the slowest frame, and the
+highest CPU use (percent of one core) and memory (RSS). The total is above the list, with a note
+when samples are missing. The package is the App menu's, or else the first one the recording starts.
+
+- A frame is late when it was finished after the deadline Android gave it (Android 12+), or, without
+  one, when it took longer than one refresh of the display.
+- A step's numbers run from its first call until the next step's, so an animation counts for the step
+  that started it, along with the wait at the start of the step. The last step's end with the replay.
+- The screen in the page stands still during a measured replay. Reading it makes the app itself
+  work, which would show up in the numbers.
+- The numbers are what was measured. Studio decides nothing from them, and a step does not fail
+  because of them. They are also in the run's **Results** file.
+- A cold launch added in front of the replay runs before the capture starts, so it is not measured.
+
 ## Export and open
 
 **Export** shows `tap-recording/2` JSON, with **Copy JSON** and **Download**. **Open** also accepts
@@ -125,6 +143,8 @@ tap-studio replay checkout.tap-recording.json --serial emulator-5554 \
   stays out of your shell history and process list.
 - `--from-step ID` starts at that step.
 - `--results FILE` writes the run's results to a new file. It never replaces an existing one.
+- `--measure PACKAGE` measures how this app performs, prints the numbers per step and adds them to
+  the results ([what they mean](#measure-the-app-during-a-replay)).
 - `--evidence-dir DIR` saves a screenshot, hierarchy and device logs after a failure. These can show
   private data, so nothing is captured unless you ask.
 
@@ -136,7 +156,7 @@ nothing.
 | 0 | Every step passed |
 | 1 | A step failed |
 | 2 | The recording or the options are wrong, and nothing ran |
-| 3 | No server, or the device could not be attached, and nothing ran |
+| 3 | No server, or the device could not be attached or measured, and nothing ran |
 | 130 | Interrupted. The running step may have sent its input, and it is not retried |
 
 ## Export a pytest file

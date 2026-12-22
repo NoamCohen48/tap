@@ -259,6 +259,53 @@ class DeviceSession private constructor(
         return apps.computeIfAbsent(packageName) { AppLifecycle(this, it) }
     }
 
+    /**
+     * Starts a Perfetto system trace ([SystemTrace]) on this device; the caller stops or closes
+     * it. [deviceClock] reads the device's CLOCK_MONOTONIC for the trace's clock mapping.
+     */
+    suspend fun startSystemTrace(
+        config: SystemTraceConfig,
+        deviceClock: suspend () -> Long?,
+        log: (String) -> Unit = {},
+    ): SystemTrace = SystemTrace(traceHost, config, deviceClock, log = log).also { it.start() }
+
+    /**
+     * Dumps the Java heap of [packageName]'s main process into [target] (`am dumpheap`, Android
+     * 10+, a debuggable app or a debuggable device build). The device file is journaled and
+     * removed afterwards.
+     */
+    suspend fun dumpHeap(
+        packageName: String,
+        collectGarbage: Boolean,
+        target: Path,
+    ): HeapDumpFile = takeHeapDump(traceHost, packageName, collectGarbage, target)
+
+    /**
+     * Starts a CPU profile of [packageName] ([AppProfile]: simpleperf or ART's method tracer,
+     * Android 10+); the caller stops or closes it. Its device file is journaled.
+     */
+    suspend fun startAppProfile(
+        packageName: String,
+        config: AppProfileConfig,
+        log: (String) -> Unit = {},
+    ): AppProfile = AppProfile(traceHost, packageName, config, log = log).also { it.start() }
+
+    private val traceHost: SystemTraceHost by lazy {
+        val session = this
+        object : SystemTraceHost {
+            override val adb: Adb get() = session.adb
+            override val serial: String get() = session.serial
+
+            override suspend fun apiLevel(): Int = session.apiLevel()
+
+            override suspend fun change(values: Map<String, String?>) = session.change(values)
+
+            override suspend fun captureBeforeChange(keys: List<String>) = session.captureBeforeChange(keys)
+
+            override suspend fun <T> guard(block: suspend () -> T): T = session.guardAdb(block)
+        }
+    }
+
     private val microphoneMutex = Mutex()
     private var microphone: MicrophoneInput? = null
 

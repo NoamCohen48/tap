@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import suppress
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from contextlib import nullcontext, suppress
 from typing import TypeVar, cast
 
 from connectrpc.code import Code
@@ -34,7 +34,7 @@ from tap_e2e import (
 )
 from tap_e2e import proto as tap
 
-from . import __version__, export, library, runs, steps, tools
+from . import __version__, export, library, performance, runs, steps, tools
 from ._gen import studio_pb2 as studio
 from .recording import FORMAT, RecordingError, dumps, loads, parameter_name, parameter_problems, secret_name
 from .screen import DeviceWorker, FrameError
@@ -299,6 +299,9 @@ class Studio:
                 # Its caller receives the failure; detach still runs. Do not log secret text.
                 with suppress(Exception):
                     await asyncio.shield(task)
+        if self._replay_step is not None:  # what ends the replay, once its accepted step has
+            with suppress(Exception):
+                await asyncio.shield(self._replay_step)
         await self._write_autosave()  # what the drained operation just recorded
         async with self._attaching:
             await self._release()
@@ -914,9 +917,18 @@ class Studio:
             raise ConnectError(Code.FAILED_PRECONDITION, f"values are needed for the secrets {', '.join(missing)}")
         self._replaying = True
         self._publish()
-        run = self._runs.begin(device.serial, len(chosen), {p.name: p.value for p in self.recording.parameters})
-        run_id = run.result.id
+        run: runs.Run | None = None
+        measurement = performance.Measurement(device, request.measure_package) if request.measure_package else None
+        if measurement is not None:
+            worker.hold_frames()
         try:
+            if measurement is not None:
+                try:
+                    await self._replay_call(worker.call(measurement.start, changes_screen=False))
+                except TapError as error:
+                    raise _connect_error(error) from None
+            run = self._runs.begin(device.serial, len(chosen), {p.name: p.value for p in self.recording.parameters})
+            run_id = run.result.id
             for step_id in chosen:
                 if self._closing:
                     return
@@ -928,34 +940,68 @@ class Studio:
                 value = self._secrets[name] if name is not None else None
 
                 runnable = self._resolved(step)
-                self._replay_step = asyncio.create_task(self._run_replay_step(worker, device, step, runnable, value, run), name="tap-studio replay step")
-                self._replay_step.add_done_callback(lambda done: None if done.cancelled() else done.exception())
-                message = await asyncio.shield(self._replay_step)
+                message = await self._replay_call(self._run_replay_step(worker, device, step, runnable, value, run, measurement))
                 yield studio.ReplayResponse(step_id=step_id, outcome=step.outcome, message=message, run_id=run_id)
                 if message:
                     return
         finally:
             # A canceled stream stops before the next step, but its accepted step still owns
             # the recording until its outcome is reconciled.
-            def settled(_=None):
-                run.finish()
-                self._replaying = False
-                self._replay_step = None
-                self._publish()
+            accepted = self._replay_step
+            left = accepted is not None and not accepted.done()
+            self._replay_step = ending = asyncio.create_task(
+                self._end_replay(worker, run, measurement, accepted if left else None), name="tap-studio replay end"
+            )
+            if not left:
+                await asyncio.shield(ending)
 
-            if self._replay_step is not None and not self._replay_step.done():
-                self._replay_step.add_done_callback(settled)
-            else:
-                settled()
+    async def _replay_call(self, work: Coroutine[None, None, T]) -> T:
+        """The task, not the stream, owns what a replay sent to the device."""
+        task = asyncio.create_task(work, name="tap-studio replay step")
+        task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        self._replay_step = task
+        return await asyncio.shield(task)
+
+    async def _end_replay(
+        self, worker: DeviceWorker, run: runs.Run | None, measurement: performance.Measurement | None, accepted: asyncio.Task | None
+    ) -> None:
+        try:
+            if accepted is not None:
+                await asyncio.wait([accepted])
+            if measurement is not None and measurement.started:
+                result = run.result if run is not None else studio.RunResult()
+                # Shutting down closes the worker; the detach then discards the capture.
+                with suppress(RuntimeError):
+                    await worker.call(lambda: measurement.finish(result), changes_screen=False)
+        finally:
+            if measurement is not None:
+                worker.release_frames()
+            if run is not None:
+                run.finish()
+            self._replaying = False
+            self._replay_step = None
+            self._publish()
 
     async def _run_replay_step(
-        self, worker: DeviceWorker, device: Device, step: studio.Step, runnable: studio.Step, value: str | None, run: runs.Run
+        self,
+        worker: DeviceWorker,
+        device: Device,
+        step: studio.Step,
+        runnable: studio.Step,
+        value: str | None,
+        run: runs.Run,
+        measurement: performance.Measurement | None,
     ) -> str:
         """Runs an accepted step and keeps its result. Why it failed, or empty when it passed."""
+
+        def perform() -> None:
+            with measurement.step(step.id) if measurement is not None else nullcontext():
+                steps.run(device, runnable, value)
+
         started = time.monotonic()
         failure: TapError | steps.CheckFailed | None = None
         try:
-            await worker.call(lambda: steps.run(device, runnable, value))
+            await worker.call(perform)
         except (TapError, steps.CheckFailed) as error:
             failure = error
         known = list(self._secrets.values())

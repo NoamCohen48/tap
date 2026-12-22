@@ -54,6 +54,11 @@ class WatchServiceStub:
                 request_serializer=watch__pb2.WatchLogRequest.SerializeToString,
                 response_deserializer=watch__pb2.WatchLogResponse.FromString,
                 _registered_method=True)
+        self.WatchPerformance = channel.unary_stream(
+                '/tap.v1.WatchService/WatchPerformance',
+                request_serializer=watch__pb2.WatchPerformanceRequest.SerializeToString,
+                response_deserializer=watch__pb2.WatchPerformanceResponse.FromString,
+                _registered_method=True)
 
 
 class WatchServiceServicer:
@@ -96,6 +101,18 @@ class WatchServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def WatchPerformance(self, request, context):
+        """The performance capture a test runs on an attached device
+        (`DeviceService.StartPerformanceCapture`), while it runs. Watching starts no capture and
+        changes nothing in one: without one the stream says so and waits. It first sends what the
+        running capture (or the last one, once stopped) has read since its start, then new samples
+        about four times a second, then the next captures, until the device is detached (the stream
+        then ends normally) or the client cancels. NOT_FOUND for an attachment that is gone.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_WatchServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -118,6 +135,11 @@ def add_WatchServiceServicer_to_server(servicer, server):
                     servicer.WatchLog,
                     request_deserializer=watch__pb2.WatchLogRequest.FromString,
                     response_serializer=watch__pb2.WatchLogResponse.SerializeToString,
+            ),
+            'WatchPerformance': grpc.unary_stream_rpc_method_handler(
+                    servicer.WatchPerformance,
+                    request_deserializer=watch__pb2.WatchPerformanceRequest.FromString,
+                    response_serializer=watch__pb2.WatchPerformanceResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -228,6 +250,33 @@ class WatchService:
             '/tap.v1.WatchService/WatchLog',
             watch__pb2.WatchLogRequest.SerializeToString,
             watch__pb2.WatchLogResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def WatchPerformance(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/tap.v1.WatchService/WatchPerformance',
+            watch__pb2.WatchPerformanceRequest.SerializeToString,
+            watch__pb2.WatchPerformanceResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -29,6 +29,11 @@ import io.github.noamcohen48.tap.host.JournalState
 import io.github.noamcohen48.tap.host.LogcatCapture
 import io.github.noamcohen48.tap.host.MicrophonePreset
 import io.github.noamcohen48.tap.host.MicrophoneStream
+import io.github.noamcohen48.tap.host.AppProfile
+import io.github.noamcohen48.tap.host.AppProfileConfig
+import io.github.noamcohen48.tap.host.HeapDumpFile
+import io.github.noamcohen48.tap.host.SystemTrace
+import io.github.noamcohen48.tap.host.SystemTraceConfig
 import io.github.noamcohen48.tap.host.ScrcpyAudioSource
 import io.github.noamcohen48.tap.host.ScrcpyRecorder
 import io.github.noamcohen48.tap.host.ScrcpyVideoSource
@@ -62,6 +67,10 @@ class DaemonConfig(
     val scrcpy: String = "scrcpy",
     /** The scrcpy server (4.1 to 5.1) `WatchVideo` and recordings push (`tap serve --scrcpy-server`); null = no shared video, recordings use [scrcpy]. */
     val scrcpyServer: Path? = null,
+    /** Perfetto's Trace Processor `AnalyzeTrace` runs (`tap serve --trace-processor`); only run on request. */
+    val traceProcessor: String = "trace_processor_shell",
+    /** The host simpleperf `AnalyzeCpuProfile` runs (`tap serve --simpleperf`); only run on request. */
+    val simpleperf: String = "simpleperf",
     /** Experimental bounded instrumentation reuse; 0 disables it. */
     val driverIdleTimeoutMs: Long = 0,
     /** Allowlisted CLI startup values and their sources; never credentials. */
@@ -224,6 +233,27 @@ internal interface DaemonDeviceSession {
     /** The resumed activity on top; fakes without a device leave the default. */
     suspend fun foregroundActivity(): Pair<String, String>? = throw UnsupportedOperationException("no foreground activity in this session")
 
+    /** [DeviceSession.startSystemTrace]; fakes without a device leave the default. */
+    suspend fun startSystemTrace(
+        config: SystemTraceConfig,
+        deviceClock: suspend () -> Long?,
+        log: (String) -> Unit,
+    ): SystemTrace = throw UnsupportedOperationException("no system tracing in this session")
+
+    /** [DeviceSession.startAppProfile]; fakes without a device leave the default. */
+    suspend fun startAppProfile(
+        packageName: String,
+        config: AppProfileConfig,
+        log: (String) -> Unit,
+    ): AppProfile = throw UnsupportedOperationException("no app profiles in this session")
+
+    /** [DeviceSession.dumpHeap]; fakes without a device leave the default. */
+    suspend fun dumpHeap(
+        packageName: String,
+        collectGarbage: Boolean,
+        target: Path,
+    ): HeapDumpFile = throw UnsupportedOperationException("no heap dumps in this session")
+
     /** [DeviceSession.startMicrophoneInjection]; fakes without a device leave the default. */
     suspend fun startMicrophoneInjection(preset: MicrophonePreset): MicrophoneStream =
         throw UnsupportedOperationException("no microphone injection in this session")
@@ -264,6 +294,24 @@ private class CoreDeviceSessionAdapter(
 
     override suspend fun foregroundActivity(): Pair<String, String>? = delegate.foregroundActivity()
 
+    override suspend fun startSystemTrace(
+        config: SystemTraceConfig,
+        deviceClock: suspend () -> Long?,
+        log: (String) -> Unit,
+    ): SystemTrace = delegate.startSystemTrace(config, deviceClock, log)
+
+    override suspend fun dumpHeap(
+        packageName: String,
+        collectGarbage: Boolean,
+        target: Path,
+    ): HeapDumpFile = delegate.dumpHeap(packageName, collectGarbage, target)
+
+    override suspend fun startAppProfile(
+        packageName: String,
+        config: AppProfileConfig,
+        log: (String) -> Unit,
+    ): AppProfile = delegate.startAppProfile(packageName, config, log)
+
     override suspend fun startMicrophoneInjection(preset: MicrophonePreset): MicrophoneStream = delegate.startMicrophoneInjection(preset)
 
     override fun checkUsable() = delegate.checkUsable()
@@ -298,6 +346,15 @@ class AttachedDevice internal constructor(
     internal var hierarchySample: WatchHierarchyResponse? = null
 
     internal val eventRedactor = logs?.redactor ?: LogRedactor()
+
+    /** The attachment's one performance capture; read-only, so detach just ends it. */
+    internal val performance = DevicePerformance(id)
+
+    /** The attachment's one system trace; detach ends it and drops the trace. */
+    internal val systemTrace = DeviceSystemTrace(id)
+
+    /** The attachment's one app profile; detach ends it and drops the profile. */
+    internal val appProfile = DeviceAppProfile(id)
 
     /** The logcat reader feeding [logs]; started once the attachment is registered. */
     internal var logcat: LogcatCapture? = null
@@ -881,6 +938,9 @@ class TapDaemon internal constructor(
             val outcome =
                 runCatching {
                     device.closeLogs()
+                    device.performance.close()
+                    device.systemTrace.close()
+                    device.appProfile.close()
                     val audioError = runCatching { device.recording.close() }.exceptionOrNull()?.message
                     val coreError = runCatching { device.deviceSession.close(timeoutMs.coerceAtLeast(1L)) }.exceptionOrNull()?.message
                     listOfNotNull(audioError, coreError).takeIf { it.isNotEmpty() }?.joinToString("; ")
@@ -899,7 +959,12 @@ class TapDaemon internal constructor(
     ): String? {
         device.appDeaths.close()
         // The logcat child is reaped off the caller's thread; it never fails a detach.
-        withContext(Dispatchers.IO) { device.closeLogs() }
+        withContext(Dispatchers.IO) {
+            device.closeLogs()
+            device.performance.close()
+            device.systemTrace.close()
+            device.appProfile.close()
+        }
         if (!shutdown) {
             // Outside shutdown nothing imposes a deadline, so the recorder does not borrow the
             // driver's: reaping scrcpy always ends (SIGTERM, then SIGKILL), and a slow scrcpy must

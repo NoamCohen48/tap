@@ -11,6 +11,7 @@ package tap.v1;
 import "command.proto";
 import "capabilities.proto";
 import "device_event.proto";
+import "performance.proto";
 import "selector.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
@@ -70,6 +71,35 @@ service DeviceService {
   rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
   // Finalizes the recording and transfers it in chunks, followed by its format and checksum.
   rpc StopRecordingStream(StopRecordingStreamRequest) returns (stream StopRecordingStreamResponse);
+  // One performance capture per attachment (`performance.proto`): the app's frame timings,
+  // memory and CPU, sampled by `adb shell` loops on the device until Stop. Read-only: nothing on
+  // the device or in the app changes, and the app needs no changes or debuggable build. A second
+  // Start while one runs is FAILED_PRECONDITION; detach ends an unfinished capture.
+  rpc StartPerformanceCapture(StartPerformanceCaptureRequest) returns (StartPerformanceCaptureResponse);
+  // Stops sampling (after one last frame read, so frames up to the call are in) and returns
+  // everything read. Without a running capture: FAILED_PRECONDITION.
+  rpc StopPerformanceCapture(StopPerformanceCaptureRequest) returns (StopPerformanceCaptureResponse);
+  // One Perfetto system trace per attachment (`performance.proto`), Android 10+. On Android 10,
+  // where the tracing service may be off (`persist.traced.enable`), Tap turns it on and restores
+  // it at detach. The trace streams to the server as perfetto writes it: nothing is left on the
+  // device. A second Start while one runs is FAILED_PRECONDITION; detach ends an unfinished trace
+  // and drops it.
+  rpc StartSystemTrace(StartSystemTraceRequest) returns (StartSystemTraceResponse);
+  // Ends the trace, waits for perfetto to write it and transfers it in chunks, then its checksum.
+  // Without a running trace: FAILED_PRECONDITION.
+  rpc StopSystemTrace(StopSystemTraceRequest) returns (stream StopSystemTraceResponse);
+  // A Java heap dump of a debuggable package's main process (`DumpHeapRequest`), transferred in
+  // chunks, then its checksum. No process: FAILED_PRECONDITION; not debuggable: FAILED_PRECONDITION.
+  rpc DumpHeap(DumpHeapRequest) returns (stream DumpHeapResponse);
+  // One app CPU profile per attachment (`StartAppProfileRequest`): simpleperf's sampled native
+  // and Java call stacks, or ART's method trace. Android 10+, a profileable or debuggable app on
+  // user builds; Android's refusal is FAILED_PRECONDITION. The profile file on the device is
+  // journaled and removed at Stop or detach. A second Start while one runs is FAILED_PRECONDITION;
+  // detach ends an unfinished profile and drops it.
+  rpc StartAppProfile(StartAppProfileRequest) returns (StartAppProfileResponse);
+  // Ends the profile, waits for it to be written and transfers it in chunks, then its checksum.
+  // Without a running profile: FAILED_PRECONDITION.
+  rpc StopAppProfile(StopAppProfileRequest) returns (stream StopAppProfileResponse);
   // A compact, ref-addressed outline of the screen, parsed from the diagnostic hierarchy dump
   // (`.docs/agent-surface.md`). Refs name selectors the daemon synthesised, never node handles.
   rpc ScreenSnapshot(ScreenSnapshotRequest) returns (ScreenSnapshotResponse);

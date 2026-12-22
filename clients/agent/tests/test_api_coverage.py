@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from tap_e2e import (
+    Analysis,
     App,
     AppData,
     Device,
@@ -30,7 +31,7 @@ from .test_reference import _generator
 
 ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = json.loads((ROOT / "clients/agent/api-coverage.json").read_text())
-SDK = (TapClient, TapConnection, Device, App, AppData, Element, Elements, ElementWait, Screen, Selector, History)
+SDK = (TapClient, TapConnection, Analysis, Device, App, AppData, Element, Elements, ElementWait, Screen, Selector, History)
 
 
 @pytest.fixture(scope="module")
@@ -59,6 +60,7 @@ def test_every_rpc_and_execute_operation_is_classified(tools):
         "tap.v1.DeviceService.StopRecording",
         "tap.v1.WatchService.Watch", "tap.v1.WatchService.WatchVideo",
         "tap.v1.WatchService.WatchLog", "tap.v1.WatchService.WatchHierarchy",
+        "tap.v1.WatchService.WatchPerformance",
         "tap.v1.DeviceService.ConnectWifi", "tap.v1.DeviceService.ListWifiNetworks", "tap.v1.DeviceService.ScanWifi",
     }
     assert all(excluded.values()) and not covered.intersection(excluded)

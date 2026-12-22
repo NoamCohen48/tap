@@ -5,6 +5,8 @@ import io.github.noamcohen48.tap.api.v1.WatchHierarchyResponse
 import io.github.noamcohen48.tap.api.v1.WatchHierarchyRequest
 import io.github.noamcohen48.tap.api.v1.WatchLogRequest
 import io.github.noamcohen48.tap.api.v1.WatchLogResponse
+import io.github.noamcohen48.tap.api.v1.WatchPerformanceRequest
+import io.github.noamcohen48.tap.api.v1.WatchPerformanceResponse
 import io.github.noamcohen48.tap.api.v1.WatchRequest
 import io.github.noamcohen48.tap.api.v1.WatchResponse
 import io.github.noamcohen48.tap.api.v1.WatchServiceGrpcKt
@@ -128,6 +130,12 @@ class WatchService(
             )
             batches.drop(1).forEach { emit(WatchLogResponse.newBuilder().addAllEntries(it).build()) }
             log.live(subscription).collect { emit(WatchLogResponse.newBuilder().addAllEntries(it).build()) }
+        }.mapErrors()
+
+    override fun watchPerformance(request: WatchPerformanceRequest): Flow<WatchPerformanceResponse> =
+        flow {
+            argument(request.attachedDeviceId.isNotBlank()) { "attached_device_id is required" }
+            emitAll(daemon.watchedAttachment(request.attachedDeviceId).performance.watch())
         }.mapErrors()
 
     private fun <T> Flow<T>.mapErrors(): Flow<T> =

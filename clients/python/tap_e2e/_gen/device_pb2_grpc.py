@@ -6,6 +6,7 @@ import warnings
 from . import capabilities_pb2 as capabilities__pb2
 from . import device_event_pb2 as device__event__pb2
 from . import device_pb2 as device__pb2
+from . import performance_pb2 as performance__pb2
 
 GRPC_GENERATED_VERSION = '1.84.0'
 GRPC_VERSION = grpc.__version__
@@ -160,6 +161,41 @@ class DeviceServiceStub:
                 '/tap.v1.DeviceService/StopRecordingStream',
                 request_serializer=device__pb2.StopRecordingStreamRequest.SerializeToString,
                 response_deserializer=device__pb2.StopRecordingStreamResponse.FromString,
+                _registered_method=True)
+        self.StartPerformanceCapture = channel.unary_unary(
+                '/tap.v1.DeviceService/StartPerformanceCapture',
+                request_serializer=performance__pb2.StartPerformanceCaptureRequest.SerializeToString,
+                response_deserializer=performance__pb2.StartPerformanceCaptureResponse.FromString,
+                _registered_method=True)
+        self.StopPerformanceCapture = channel.unary_unary(
+                '/tap.v1.DeviceService/StopPerformanceCapture',
+                request_serializer=performance__pb2.StopPerformanceCaptureRequest.SerializeToString,
+                response_deserializer=performance__pb2.StopPerformanceCaptureResponse.FromString,
+                _registered_method=True)
+        self.StartSystemTrace = channel.unary_unary(
+                '/tap.v1.DeviceService/StartSystemTrace',
+                request_serializer=performance__pb2.StartSystemTraceRequest.SerializeToString,
+                response_deserializer=performance__pb2.StartSystemTraceResponse.FromString,
+                _registered_method=True)
+        self.StopSystemTrace = channel.unary_stream(
+                '/tap.v1.DeviceService/StopSystemTrace',
+                request_serializer=performance__pb2.StopSystemTraceRequest.SerializeToString,
+                response_deserializer=performance__pb2.StopSystemTraceResponse.FromString,
+                _registered_method=True)
+        self.DumpHeap = channel.unary_stream(
+                '/tap.v1.DeviceService/DumpHeap',
+                request_serializer=performance__pb2.DumpHeapRequest.SerializeToString,
+                response_deserializer=performance__pb2.DumpHeapResponse.FromString,
+                _registered_method=True)
+        self.StartAppProfile = channel.unary_unary(
+                '/tap.v1.DeviceService/StartAppProfile',
+                request_serializer=performance__pb2.StartAppProfileRequest.SerializeToString,
+                response_deserializer=performance__pb2.StartAppProfileResponse.FromString,
+                _registered_method=True)
+        self.StopAppProfile = channel.unary_stream(
+                '/tap.v1.DeviceService/StopAppProfile',
+                request_serializer=performance__pb2.StopAppProfileRequest.SerializeToString,
+                response_deserializer=performance__pb2.StopAppProfileResponse.FromString,
                 _registered_method=True)
         self.ScreenSnapshot = channel.unary_unary(
                 '/tap.v1.DeviceService/ScreenSnapshot',
@@ -438,6 +474,70 @@ class DeviceServiceServicer:
 
     def StopRecordingStream(self, request, context):
         """Finalizes the recording and transfers it in chunks, followed by its format and checksum.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StartPerformanceCapture(self, request, context):
+        """One performance capture per attachment (`performance.proto`): the app's frame timings,
+        memory and CPU, sampled by `adb shell` loops on the device until Stop. Read-only: nothing on
+        the device or in the app changes, and the app needs no changes or debuggable build. A second
+        Start while one runs is FAILED_PRECONDITION; detach ends an unfinished capture.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StopPerformanceCapture(self, request, context):
+        """Stops sampling (after one last frame read, so frames up to the call are in) and returns
+        everything read. Without a running capture: FAILED_PRECONDITION.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StartSystemTrace(self, request, context):
+        """One Perfetto system trace per attachment (`performance.proto`), Android 10+. On Android 10,
+        where the tracing service may be off (`persist.traced.enable`), Tap turns it on and restores
+        it at detach. The trace streams to the server as perfetto writes it: nothing is left on the
+        device. A second Start while one runs is FAILED_PRECONDITION; detach ends an unfinished trace
+        and drops it.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StopSystemTrace(self, request, context):
+        """Ends the trace, waits for perfetto to write it and transfers it in chunks, then its checksum.
+        Without a running trace: FAILED_PRECONDITION.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DumpHeap(self, request, context):
+        """A Java heap dump of a debuggable package's main process (`DumpHeapRequest`), transferred in
+        chunks, then its checksum. No process: FAILED_PRECONDITION; not debuggable: FAILED_PRECONDITION.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StartAppProfile(self, request, context):
+        """One app CPU profile per attachment (`StartAppProfileRequest`): simpleperf's sampled native
+        and Java call stacks, or ART's method trace. Android 10+, a profileable or debuggable app on
+        user builds; Android's refusal is FAILED_PRECONDITION. The profile file on the device is
+        journaled and removed at Stop or detach. A second Start while one runs is FAILED_PRECONDITION;
+        detach ends an unfinished profile and drops it.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StopAppProfile(self, request, context):
+        """Ends the profile, waits for it to be written and transfers it in chunks, then its checksum.
+        Without a running profile: FAILED_PRECONDITION.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -747,6 +847,41 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     servicer.StopRecordingStream,
                     request_deserializer=device__pb2.StopRecordingStreamRequest.FromString,
                     response_serializer=device__pb2.StopRecordingStreamResponse.SerializeToString,
+            ),
+            'StartPerformanceCapture': grpc.unary_unary_rpc_method_handler(
+                    servicer.StartPerformanceCapture,
+                    request_deserializer=performance__pb2.StartPerformanceCaptureRequest.FromString,
+                    response_serializer=performance__pb2.StartPerformanceCaptureResponse.SerializeToString,
+            ),
+            'StopPerformanceCapture': grpc.unary_unary_rpc_method_handler(
+                    servicer.StopPerformanceCapture,
+                    request_deserializer=performance__pb2.StopPerformanceCaptureRequest.FromString,
+                    response_serializer=performance__pb2.StopPerformanceCaptureResponse.SerializeToString,
+            ),
+            'StartSystemTrace': grpc.unary_unary_rpc_method_handler(
+                    servicer.StartSystemTrace,
+                    request_deserializer=performance__pb2.StartSystemTraceRequest.FromString,
+                    response_serializer=performance__pb2.StartSystemTraceResponse.SerializeToString,
+            ),
+            'StopSystemTrace': grpc.unary_stream_rpc_method_handler(
+                    servicer.StopSystemTrace,
+                    request_deserializer=performance__pb2.StopSystemTraceRequest.FromString,
+                    response_serializer=performance__pb2.StopSystemTraceResponse.SerializeToString,
+            ),
+            'DumpHeap': grpc.unary_stream_rpc_method_handler(
+                    servicer.DumpHeap,
+                    request_deserializer=performance__pb2.DumpHeapRequest.FromString,
+                    response_serializer=performance__pb2.DumpHeapResponse.SerializeToString,
+            ),
+            'StartAppProfile': grpc.unary_unary_rpc_method_handler(
+                    servicer.StartAppProfile,
+                    request_deserializer=performance__pb2.StartAppProfileRequest.FromString,
+                    response_serializer=performance__pb2.StartAppProfileResponse.SerializeToString,
+            ),
+            'StopAppProfile': grpc.unary_stream_rpc_method_handler(
+                    servicer.StopAppProfile,
+                    request_deserializer=performance__pb2.StopAppProfileRequest.FromString,
+                    response_serializer=performance__pb2.StopAppProfileResponse.SerializeToString,
             ),
             'ScreenSnapshot': grpc.unary_unary_rpc_method_handler(
                     servicer.ScreenSnapshot,
@@ -1524,6 +1659,195 @@ class DeviceService:
             '/tap.v1.DeviceService/StopRecordingStream',
             device__pb2.StopRecordingStreamRequest.SerializeToString,
             device__pb2.StopRecordingStreamResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StartPerformanceCapture(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StartPerformanceCapture',
+            performance__pb2.StartPerformanceCaptureRequest.SerializeToString,
+            performance__pb2.StartPerformanceCaptureResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StopPerformanceCapture(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StopPerformanceCapture',
+            performance__pb2.StopPerformanceCaptureRequest.SerializeToString,
+            performance__pb2.StopPerformanceCaptureResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StartSystemTrace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StartSystemTrace',
+            performance__pb2.StartSystemTraceRequest.SerializeToString,
+            performance__pb2.StartSystemTraceResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StopSystemTrace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/tap.v1.DeviceService/StopSystemTrace',
+            performance__pb2.StopSystemTraceRequest.SerializeToString,
+            performance__pb2.StopSystemTraceResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DumpHeap(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/tap.v1.DeviceService/DumpHeap',
+            performance__pb2.DumpHeapRequest.SerializeToString,
+            performance__pb2.DumpHeapResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StartAppProfile(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StartAppProfile',
+            performance__pb2.StartAppProfileRequest.SerializeToString,
+            performance__pb2.StartAppProfileResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StopAppProfile(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/tap.v1.DeviceService/StopAppProfile',
+            performance__pb2.StopAppProfileRequest.SerializeToString,
+            performance__pb2.StopAppProfileResponse.FromString,
             options,
             channel_credentials,
             insecure,

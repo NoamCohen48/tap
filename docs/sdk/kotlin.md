@@ -525,6 +525,76 @@ app.element(res("query")).await().textEquals("order a pizza")
 device.injectMicrophone(synthesizer.stream("turn on the lights"), MicrophonePreset.VOICE_RECOGNITION)
 ```
 
+### Performance
+
+From [Performance](../guide/performance.md). Intervals are `Duration`s; `capturePerformance`
+returns the capture when the block ends (and stops it, keeping the block's failure, if the block
+throws).
+
+```kotlin
+val capture = app.capturePerformance(memoryInterval = 2.seconds, processInterval = 200.milliseconds) {
+    app.element(text("Feed")).swipe(Direction.UP)
+    app.element(text("Feed")).swipe(Direction.UP)
+}
+val summary = checkNotNull(capture.frameSummary())
+assertTrue(summary.p90 < 16.milliseconds) // your budget, not Tap's
+
+val stepCapture = capture.between(step.startedMonotonicNs, step.finishedMonotonicNs)
+
+val timing = app.coldLaunch().launchTiming
+println("${timing?.launchState} ${timing?.totalTime}") // e.g. COLD 812ms
+val drawn = timing?.let { app.awaitFullyDrawn(it, timeout = 10.seconds) } // null without reportFullyDrawn()
+println("${drawn?.activity} ${drawn?.duration}")
+println(capture.displayRefresh.map { it.refreshRateHz })
+
+val heap = app.dumpHeap(Path.of("build/heap/after-feed.hprof"), collectGarbage = true) // debuggable app
+```
+
+A system trace saves a Perfetto trace file; `maxDuration` is a `Duration`, and
+`startSystemTrace(configText)` takes your own Perfetto text config.
+
+```kotlin
+val trace = device.systemTrace(Path.of("build/traces/feed.perfetto-trace"), appPackages = listOf("com.example.app")) {
+    app.element(text("Feed")).swipe(Direction.UP)
+}
+println("${trace.path} ${trace.sizeBytes}")
+```
+
+`nativeHeapPackages` adds a native heap profile of those apps (Android 10+, sampled every
+`nativeHeapSamplingBytes`) and `javaHeapPackages` their Java heap graph (Android 11+); both need
+a profileable or debuggable app.
+
+A CPU profile samples the app with simpleperf (`perf.data`) or traces its methods with ART
+(`.trace`); both need a profileable or debuggable app.
+
+```kotlin
+val profile = app.cpuProfile(Path.of("build/profiles/feed.perf.data"), maxDuration = 30.seconds) {
+    app.element(text("Feed")).swipe(Direction.UP)
+}
+println(profile.profilerOutput) // ... Samples recorded: 8121 ...
+val methods = app.methodTrace(Path.of("build/profiles/feed.trace")) { app.element(text("Feed")).swipe(Direction.UP) }
+```
+
+The server analyses saved traces, profiles and heap dumps (`connection.analysis`; trace analysis
+needs `tap start --trace-processor`, profile reports `tap start --simpleperf`):
+
+```kotlin
+val analysis = device.ownerConnection.analysis
+val result = analysis.trace(trace.path, startups = true, framesOf = listOf("com.example.app"))
+val launch = result.startups.first { it.packageName == "com.example.app" }
+println("${launch.startupType} ${launch.durationNs / 1_000_000} ms")
+val janky = result.frames.getValue("com.example.app").filter { it.janky }
+val slowest = analysis.trace(trace.path, sql = listOf("SELECT name, dur FROM slice ORDER BY dur DESC LIMIT 5")).sql[0].asMaps()
+
+val leaks = analysis.leaks(heap.path)
+leaks.applicationLeaks.forEach { println("${it.shortDescription} ${it.retainedHeapBytes}\n${it.traces[0]}") }
+val classes = analysis.trace(heap.path, heapClasses = HeapClassesQuery()).heapClasses
+val report = analysis.cpuProfile(profile.path, mainThreadOnly = true)
+report.functions.take(10).forEach { println("${100 * it.selfEventCount / report.eventCount}% ${it.name}") }
+// A minified build: its mapping.txt restores the names.
+val original = analysis.leaks(heap.path, mapping = Path.of("app/build/outputs/mapping/release/mapping.txt"))
+```
+
 ### Screenshots and artifacts
 
 From [Screenshots and artifacts](../guide/artifacts.md).

@@ -87,7 +87,8 @@ details=true): the entire retained window is read even with no agent steps or li
 last excludes start/until. CRASH/ANR entries appear in every history read; JSON keeps their
 redacted diagnostics, details=true
 expands text stacks. Missing/inaccessible evidence cannot be recreated by a read flag.
-media_record is separate video/audio capture.
+media_record is separate video/audio capture; trace records a Perfetto system trace; perf captures an app's frame
+timings, memory and CPU and summarises them.
 Tools with events/expect_events parameters observe toast, window, content, click, scroll and
 text events, subscribing before input. Not every mutation supports them (scroll_until does not).
 expect_events=["toast:saved"] fails unless that event is observed within the budget, not proof
@@ -416,6 +417,107 @@ def create_server(
         by default, audio needs API 30+. Stop saves SDK-verified bytes privately. Never replay
         start/stop or relaunch an app on failure. Track, duration and resolution options are for start only."""
         return await call(session, lambda a: a.recording(action, device or None, video=video, audio_source=audio_source, max_seconds=duration_seconds, max_size=max_size, out=path or None))
+
+    @mcp.tool(name="perf")
+    async def perf(
+        action: Literal["start", "stop"],
+        package: Annotated[str, Field(description="Start: the app to sample.")] = "",
+        frames: Annotated[bool, Field(description="Start: read frame timings (gfxinfo framestats).")] = True,
+        frame_interval_seconds: Annotated[float | None, Field(ge=.1, le=2, description="Start: read frames this often, 0.5 by default.")] = None,
+        memory_interval_seconds: Annotated[float | None, Field(ge=.25, le=60, description="Start: meminfo this often; off by default, and each dump costs the app time.")] = None,
+        process_interval_seconds: Annotated[float | None, Field(ge=.05, le=60, description="Start: /proc CPU time, threads and RSS this often; off by default.")] = None,
+        max_seconds: Annotated[StrictInt | None, Field(ge=1, le=3600, description="Start: sampling ends by itself after this many seconds, 600 by default.")] = None,
+        path: Annotated[str, Field(description="Stop: additional new local JSON output; a private canonical copy is retained.")] = "",
+        as_json: Annotated[bool, Field(description="Stop: the summary as JSON.")] = False,
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Performance capture of one app on an agent-owned device, nothing added to the app:
+        per-frame render timings (Views/Compose, not SurfaceView/GL), meminfo and /proc samples,
+        process restarts. Stop saves the whole capture as JSON privately and returns a summary
+        (frame percentiles, memory first/last/peak, CPU). It measures; budgets are yours. Never
+        replay start/stop on failure. One capture per device at a time."""
+        return await call(session, lambda a: a.perf(action, package or None, device or None, frames=frames, frame_interval=frame_interval_seconds, memory_interval=memory_interval_seconds, process_interval=process_interval_seconds, max_seconds=max_seconds, out=path or None, as_json=as_json))
+
+    @mcp.tool(name="trace")
+    async def trace(
+        action: Literal["start", "stop"],
+        app_packages: Annotated[list[str], Field(description="Start: also record these apps' trace sections (android.os.Trace).")] = [],  # noqa: B006
+        categories: Annotated[list[str], Field(description="Start: atrace categories in place of the defaults (am, wm, gfx, view, input, dalvik, binder_driver, res).")] = [],  # noqa: B006
+        buffer_size_kb: Annotated[StrictInt | None, Field(ge=1024, le=524288, description="Start: ring buffer size, 32768 by default.")] = None,
+        max_seconds: Annotated[StrictInt | None, Field(ge=1, le=3600, description="Start: perfetto ends the trace by itself after this many seconds, 60 by default.")] = None,
+        config: Annotated[str, Field(description="Start: path of a Perfetto text config file in place of Tap's; it must set duration_ms.")] = "",
+        path: Annotated[str, Field(description="Stop: additional new local output; a private canonical copy is retained.")] = "",
+        native_heap: Annotated[list[str], Field(description="Start: sample these apps' native allocations with heapprofd (Android 10+, profileable or debuggable apps); the profile is written as the trace ends.")] = [],  # noqa: B006
+        java_heap: Annotated[list[str], Field(description="Start: dump these apps' Java heap graphs as the trace starts (Android 11+, profileable or debuggable apps).")] = [],  # noqa: B006
+        heap_sampling_bytes: Annotated[StrictInt | None, Field(ge=1, le=16777216, description="Start: one heapprofd sample per this many allocated bytes on average, 4096 by default.")] = None,
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """A Perfetto system trace of an agent-owned device (Android 10+): scheduling, CPU
+        frequency, Android's trace sections, process names and the frame timeline (Android 12+).
+        Stop saves the verified .perfetto-trace privately; open it in ui.perfetto.dev or
+        trace_processor. Never replay start/stop on failure. One trace per device at a time."""
+        return await call(session, lambda a: a.trace(action, device or None, app_packages=app_packages, categories=categories, buffer_size_kb=buffer_size_kb, max_seconds=max_seconds, config=config or None, out=path or None, native_heap=native_heap, java_heap=java_heap, heap_sampling_bytes=heap_sampling_bytes))
+
+    @mcp.tool(name="profile")
+    async def profile(
+        action: Literal["start", "stop"],
+        package: Annotated[str, Field(description="Start: the profileable or debuggable app.")] = "",
+        method_trace: Annotated[bool, Field(description="Start: ART's method tracer on the app's main process (Java/Kotlin only) instead of simpleperf.")] = False,
+        frequency_hz: Annotated[StrictInt | None, Field(ge=1, le=20000, description="Start: simpleperf samples per second, 1000 by default.")] = None,
+        event: Annotated[str, Field(description="Start: the perf event simpleperf samples, cpu-clock by default.")] = "",
+        call_graph: Annotated[Literal["dwarf", "frame_pointer", "none"] | None, Field(description="Start: how simpleperf unwinds stacks, dwarf by default.")] = None,
+        max_seconds: Annotated[StrictInt | None, Field(ge=1, le=3600, description="Start: simpleperf ends the profile by itself after this many seconds, 60 by default.")] = None,
+        sampling_interval_us: Annotated[StrictInt | None, Field(ge=100, le=1000000, description="Start: method trace sampling interval in microseconds, 1000 by default.")] = None,
+        every_call: Annotated[bool, Field(description="Start: trace every method call instead of sampling; the app runs much slower.")] = False,
+        path: Annotated[str, Field(description="Stop: additional new local output; a private canonical copy is retained.")] = "",
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """An app CPU profile on an agent-owned device (Android 10+, a profileable or debuggable
+        app): simpleperf's sampled native and Java call stacks (.perf.data), or ART's method trace
+        (.trace). Stop saves the verified file privately. Never replay start/stop on failure.
+        One profile per device at a time."""
+        return await call(session, lambda a: a.profile(action, package or None, device or None, method_trace=method_trace, frequency_hz=frequency_hz, event=event or None, call_graph=call_graph, max_seconds=max_seconds, sampling_interval_us=sampling_interval_us, every_call=every_call, out=path or None))
+
+    @mcp.tool(name="analyze")
+    async def analyze(
+        kind: Annotated[Literal["trace", "leaks", "profile"], Field(description="trace: Trace Processor queries over a system trace, method trace or heap dump; leaks: Shark's leak search over an Android heap dump; profile: the busiest functions and threads of a simpleperf profile.")],
+        path: Annotated[str, Field(description="The local file: a saved trace, profile (.trace, .perf.data) or heap dump (.hprof).")],
+        startups: Annotated[bool, Field(description="trace: every app startup with its time to initial and full display.")] = False,
+        frames_of: Annotated[list[str], Field(description="trace: apps whose frames and jank to report (Android 12+).")] = [],  # noqa: B006
+        heap_classes: Annotated[bool, Field(description="trace: instances and bytes per class of a heap dump or heap graph.")] = False,
+        heap: Annotated[Literal["app", "zygote", "image", "all"], Field(description="trace: the heap heap_classes counts.")] = "app",
+        include_unreachable: Annotated[bool, Field(description="trace: heap_classes counts uncollected garbage too.")] = False,
+        heap_package: Annotated[str, Field(description="trace: heap_classes of this process only (a trace's heap graph).")] = "",
+        sql: Annotated[list[str], Field(description="trace: PerfettoSQL queries, run in order; each may INCLUDE PERFETTO MODULE.")] = [],  # noqa: B006
+        retained_size: Annotated[bool, Field(description="leaks: compute what each leak retains (slower).")] = True,
+        mapping: Annotated[str, Field(description="The build's R8 / ProGuard mapping.txt: original names in leaks, heap_classes and profile.")] = "",
+        event: Annotated[str, Field(description="profile: the event to sum when several were recorded; the first by default.")] = "",
+        main_thread: Annotated[bool, Field(description="profile: only the app's main (UI) thread.")] = False,
+        as_json: Annotated[bool, Field(description="The whole result as JSON instead of a text summary.")] = False,
+        session: Session = "",
+    ) -> CallToolResult:
+        """Analyse a local trace, heap dump or CPU profile on the Tap server: startups, frames and jank, heap
+        classes and SQL through Perfetto's Trace Processor (the server needs --trace-processor or
+        trace_processor_shell on its PATH), leaked activities, fragments and views with Shark, or a
+        simpleperf profile's functions and threads (the server needs --simpleperf).
+        Needs no device; uses the session's connection when there is one."""
+        return await call(session, lambda a: a.analyze(kind, path, startups=startups, frames_of=frames_of, heap_classes=heap_classes, heap=heap, include_unreachable=include_unreachable, heap_package=heap_package or None, sql=sql, retained_size=retained_size, mapping=mapping or None, event=event, main_thread=main_thread, as_json=as_json))
+
+    @mcp.tool(name="heap")
+    async def heap(
+        package: Annotated[str, Field(description="The debuggable app whose Java heap to dump.")],
+        collect_garbage: Annotated[bool, Field(description="Run a garbage collection first, so only reachable objects are dumped.")] = False,
+        path: Annotated[str, Field(description="Additional new local output; a private canonical copy is retained.")] = "",
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """A Java heap dump (hprof) of a debuggable app on an agent-owned device (Android 10+, or
+        any app on a userdebug/eng build). The app pauses while Android writes it. Open it in
+        ui.perfetto.dev or Android Studio. Not retried on failure."""
+        return await call(session, lambda a: a.heap(package, device or None, collect_garbage=collect_garbage, out=path or None))
 
     @mcp.tool(name="scroll_until")
     async def scroll_until(
@@ -1106,6 +1208,7 @@ def create_server(
         action: Literal[
             "launch", "cold-launch", "foreground", "background", "open-link",
             "stop", "clear", "install", "uninstall", "grant", "revoke", "granted", "running", "locale", "installed", "process", "visible",
+            "launch-times",
         ],
         package: Annotated[str, Field(description="The app's package name.")],
         argument: Annotated[
@@ -1117,7 +1220,7 @@ def create_server(
         ] = "",
         any_app: Annotated[bool, Field(description="open-link: let any app handle the link, not only this one.")] = False,
         timeout_seconds: Budget = None,
-        as_json: Annotated[bool, Field(description="Reads (granted, running, locale, installed, process): the value as JSON.")] = False,
+        as_json: Annotated[bool, Field(description="Reads (granted, running, locale, installed, process, launch-times): the value as JSON.")] = False,
         settle: Annotated[bool, Field(description="launch, cold-launch, foreground, open-link: wait for the screen to settle, then return what changed (default true).")] = True,
         extras: Annotated[
             list[str] | None,

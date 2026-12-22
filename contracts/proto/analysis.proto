@@ -1,0 +1,253 @@
+// tap.v1 — analysis of files the caller already has: a system trace, an app CPU profile or a
+// heap dump (`DeviceService.StopSystemTrace`, `StopAppProfile`, `DumpHeap`, or any other source).
+// The server reads them with Perfetto's Trace Processor (`tap start --trace-processor`), the
+// Android NDK's simpleperf (`tap start --simpleperf`) and Shark, LeakCanary's heap analysis
+// library, and returns numbers and leak traces; budgets and
+// pass/fail stay the caller's (`.docs/performance-capture.md`). No device is involved: a client
+// connection is the only requirement.
+
+syntax = "proto3";
+
+package tap.v1;
+
+option java_package = "io.github.noamcohen48.tap.api.v1";
+option java_multiple_files = true;
+option java_outer_classname = "AnalysisProto";
+
+service AnalysisService {
+  // Uploads a trace (header first, then chunks), loads it into Trace Processor and runs the
+  // queries the header asks for. Perfetto traces, ART method traces and hprof heap dumps load;
+  // simpleperf profiles do not (AnalyzeCpuProfile). FAILED_PRECONDITION when the server has no Trace Processor;
+  // INVALID_ARGUMENT when the file does not load or an SQL query fails.
+  rpc AnalyzeTrace(stream AnalyzeTraceRequest) returns (AnalyzeTraceResponse);
+  // Uploads an Android heap dump (`am dumpheap`, `DumpHeap`) and has Shark find the objects
+  // Android says should be gone (destroyed activities, detached fragments and views, cleared
+  // view models and the like) and the shortest strong reference path that keeps each one.
+  rpc FindLeaks(stream FindLeaksRequest) returns (FindLeaksResponse);
+  // Uploads a simpleperf profile (`perf.data`, `StopAppProfile` with cpu_sampling) and sums its
+  // samples per function, thread and call stack. FAILED_PRECONDITION when the server has no
+  // simpleperf; INVALID_ARGUMENT when simpleperf cannot read the file.
+  rpc AnalyzeCpuProfile(stream AnalyzeCpuProfileRequest) returns (AnalyzeCpuProfileResponse);
+}
+
+// The Java heap a `HeapClassesQuery` counts.
+enum JavaHeap {
+  JAVA_HEAP_UNSPECIFIED = 0; // = APP
+  JAVA_HEAP_APP = 1; // objects the app allocated
+  JAVA_HEAP_ZYGOTE = 2; // objects inherited from the zygote at fork
+  JAVA_HEAP_IMAGE = 3; // objects of the boot image
+  JAVA_HEAP_ALL = 4;
+}
+
+// Instances and bytes per class in a heap dump, or in the heap graphs of a system trace recorded
+// with `java_heap_packages`.
+message HeapClassesQuery {
+  JavaHeap heap = 1;
+  // Count objects nothing reachable refers to (garbage not yet collected) too.
+  bool include_unreachable = 2;
+  // Only the heap of this process (a system trace's heap graph names its process); empty = all.
+  // An `am dumpheap` file names no process, so a filter there matches nothing.
+  string package_name = 3;
+}
+
+message TraceAnalysisHeader {
+  string client_connection_id = 1;
+  int64 size_bytes = 2; // exact file size, 1 byte to 4 GiB; the upload is rejected on mismatch
+  // Every app startup Android recorded (`android_startups`), with its time to initial and full
+  // display when the trace has them. Needs a system trace with the `am` and `wm` categories.
+  bool startups = 3;
+  // Every frame each of these apps drew (`actual_frame_timeline_slice`, Android 12+), with its
+  // deadline and jank classification. Needs the `frame_timeline` data source.
+  repeated string frame_packages = 4;
+  HeapClassesQuery heap_classes = 5; // set = run it
+  // Queries in Trace Processor's SQL (PerfettoSQL), run in order after the others. Each may
+  // `INCLUDE PERFETTO MODULE`; the rows of its last statement are returned.
+  repeated string sql = 6;
+  // Loading and every query together; 0 or unset = 600000 (10 minutes).
+  optional int64 timeout_ms = 7;
+  // Size of the R8 / ProGuard mapping (mapping.txt) of the build the file came from, sent as
+  // mapping_chunk parts; 0 = none. It restores HeapClass.class_name, so it needs heap_classes;
+  // sql results keep the names in the file.
+  int64 mapping_size_bytes = 8;
+}
+
+message AnalyzeTraceRequest {
+  oneof part {
+    TraceAnalysisHeader header = 1; // first message only
+    bytes chunk = 2; // the trace; later messages, in order
+    bytes mapping_chunk = 3; // the mapping, likewise
+  }
+}
+
+message AppStartup {
+  string package_name = 1;
+  string startup_type = 2; // "cold", "warm", "hot", or empty when Android did not say
+  int64 ts_ns = 3; // trace clock
+  int64 duration_ns = 4; // intent to first frame
+  optional int64 time_to_initial_display_ns = 5;
+  optional int64 time_to_full_display_ns = 6; // only when the app called reportFullyDrawn
+}
+
+message TraceFrame {
+  int64 ts_ns = 1;
+  int64 duration_ns = 2; // as presented
+  optional int64 expected_duration_ns = 3; // the frame's deadline
+  string layer_name = 4;
+  // Why the frame missed its deadline ("App Deadline Missed", "Buffer Stuffing", ...); empty =
+  // on time.
+  repeated string jank_types = 5;
+  string present_type = 6; // "On-time Present", "Late Present", "Dropped Frame", ...
+  bool on_time_finish = 7;
+  bool gpu_composition = 8;
+}
+
+message PackageFrames {
+  string package_name = 1;
+  repeated TraceFrame frames = 2; // in time order; empty when the trace has none for the app
+}
+
+message HeapClass {
+  string class_name = 1;
+  string heap = 2; // "app", "zygote" or "image"
+  int64 instances = 3;
+  int64 shallow_bytes = 4; // sum of the instances' own sizes
+  int64 native_bytes = 5; // native memory attributed to them (bitmaps and the like)
+}
+
+// One SQL value; none set = NULL.
+message SqlValue {
+  oneof value {
+    int64 long_value = 1;
+    double double_value = 2;
+    string string_value = 3;
+    bytes bytes_value = 4;
+  }
+}
+
+message SqlRow {
+  repeated SqlValue values = 1; // one per column
+}
+
+message SqlResult {
+  repeated string columns = 1;
+  repeated SqlRow rows = 2;
+}
+
+// Each list is empty when the header did not ask for it. Larger than 48 MiB in all is
+// RESOURCE_EXHAUSTED: ask for less (a narrower SQL query, one package).
+message AnalyzeTraceResponse {
+  repeated AppStartup startups = 1; // in time order
+  repeated PackageFrames frames = 2; // one per frame_packages entry, in its order
+  repeated HeapClass heap_classes = 3; // largest shallow size first
+  repeated SqlResult sql = 4; // one per sql entry, in its order
+  string trace_processor_version = 5; // `trace_processor_shell --version`
+}
+
+message FindLeaksHeader {
+  string client_connection_id = 1;
+  int64 size_bytes = 2; // exact file size, 1 byte to 4 GiB; the upload is rejected on mismatch
+  // Skip computing how much memory each leak retains (faster on large heaps).
+  bool skip_retained_size = 3;
+  // 0 or unset = 600000 (10 minutes).
+  optional int64 timeout_ms = 4;
+  // Size of the R8 / ProGuard mapping (mapping.txt) of the dumped build, sent as mapping_chunk
+  // parts; 0 = none. It restores class and field names in the leaks, and lets Shark recognise
+  // library classes (fragments, view models) whose names the build shortened. Up to 1 GiB.
+  int64 mapping_size_bytes = 5;
+}
+
+message FindLeaksRequest {
+  oneof part {
+    FindLeaksHeader header = 1; // first message only
+    bytes chunk = 2; // the heap dump; later messages, in order
+    bytes mapping_chunk = 3; // the mapping, likewise
+  }
+}
+
+// Leaks with the same reference path (signature) are one leak with several traces.
+message HeapLeak {
+  string signature = 1; // stable across dumps: the path's suspect references, hashed
+  string short_description = 2; // the leaking object's class and the path's first suspect reference
+  // A known leak of Android or of a library rather than of the app; what is known about it.
+  // Empty for an application leak.
+  string library_description = 3;
+  optional int64 retained_heap_bytes = 4; // unset with skip_retained_size
+  optional int64 retained_object_count = 5;
+  repeated string traces = 6; // each from a GC root to the leaking object, as Shark prints it
+}
+
+message FindLeaksResponse {
+  repeated HeapLeak application_leaks = 1;
+  repeated HeapLeak library_leaks = 2;
+  int32 unreachable_objects = 3; // objects Android says should be gone that nothing keeps
+  map<string, string> metadata = 4; // what Shark read about the device and app ("Build.VERSION.SDK_INT", ...)
+  int64 analysis_duration_ms = 5;
+}
+
+message CpuProfileHeader {
+  string client_connection_id = 1;
+  int64 size_bytes = 2; // exact file size, 1 byte to 4 GiB; the upload is rejected on mismatch
+  // Size of the R8 / ProGuard mapping (mapping.txt) of the profiled build, sent as mapping_chunk
+  // parts; 0 = none. It restores the names of Java and Kotlin functions. Up to 1 GiB.
+  int64 mapping_size_bytes = 3;
+  // 0 or unset = 600000 (10 minutes).
+  optional int64 timeout_ms = 4;
+  // The event whose samples to sum, one of the response's `events`; empty = the first recorded.
+  string event = 5;
+  // Only samples of the main (UI) thread of each process.
+  bool main_thread_only = 6;
+  // Also return every distinct call stack, what a flame graph is drawn from.
+  bool stacks = 7;
+}
+
+message AnalyzeCpuProfileRequest {
+  oneof part {
+    CpuProfileHeader header = 1; // first message only
+    bytes chunk = 2; // the profile; later messages, in order
+    bytes mapping_chunk = 3; // the mapping, likewise
+  }
+}
+
+// A function in one library, dex file or executable. "Self" counts the samples taken while the
+// function itself ran, "total" also those taken in what it called. An event count is what the
+// samples stand for: for `cpu-clock`, nanoseconds on a CPU.
+message CpuProfileFunction {
+  string name = 1; // demangled; empty = the file has no symbol there (all such frames together)
+  string file = 2;
+  int64 self_samples = 3;
+  int64 total_samples = 4;
+  int64 self_event_count = 5;
+  int64 total_event_count = 6;
+}
+
+message CpuProfileThread {
+  int32 thread_id = 1; // equal to process_id for a process's main thread
+  int32 process_id = 2;
+  string name = 3; // as the kernel keeps it: at most 15 characters
+  int64 samples = 4;
+  int64 event_count = 5;
+}
+
+message CpuProfileStack {
+  int32 thread_id = 1;
+  repeated int32 functions = 2; // indexes into the response's functions, innermost first
+  int64 samples = 3;
+  int64 event_count = 4;
+}
+
+// Counts are of the samples the header selects. Larger than 48 MiB in all is RESOURCE_EXHAUSTED:
+// ask for the main thread only, or without stacks.
+message AnalyzeCpuProfileResponse {
+  repeated CpuProfileFunction functions = 1; // largest self event count first
+  repeated CpuProfileThread threads = 2; // largest event count first
+  repeated CpuProfileStack stacks = 3; // largest event count first; empty unless asked for
+  string event = 4; // the event summed
+  repeated string events = 5; // every event the profile recorded
+  int64 samples = 6;
+  int64 event_count = 7;
+  int64 lost_samples = 8; // samples the kernel or simpleperf dropped while recording, all events
+  string package_name = 9; // the profiled app
+  // API level of the device it was recorded on; absent when the profile does not say (Android 10).
+  optional int32 android_api = 10;
+  string simpleperf_version = 11;
+}

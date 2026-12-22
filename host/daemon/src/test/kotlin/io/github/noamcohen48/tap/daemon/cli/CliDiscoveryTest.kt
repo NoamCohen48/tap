@@ -96,12 +96,16 @@ class CliDiscoveryTest {
     @Test
     fun `startup sources honor explicit flags environment defaults and exclude unknown values`() {
         val state = Files.createTempDirectory("tap-config")
-        val env = mapOf("TAP_ADB" to "environment-adb", "TAP_SCRCPY" to "environment-scrcpy", "TAP_TOKEN" to "not-for-output")
+        val env = mapOf("TAP_ADB" to "environment-adb", "TAP_SCRCPY" to "environment-scrcpy", "TAP_TRACE_PROCESSOR" to "/opt/perfetto/tp", "TAP_SIMPLEPERF" to "/opt/ndk/simpleperf", "TAP_TOKEN" to "not-for-output")
         val config = startupConfiguration(mapOf("--adb" to "explicit-adb", "--token" to "secret"), state, env::get)
         assertEquals("explicit-adb", config.values["--adb"])
         assertEquals("command line", config.sources["--adb"])
         assertEquals("environment-scrcpy", config.values["--scrcpy"])
         assertEquals("TAP_SCRCPY", config.sources["--scrcpy"])
+        assertEquals("/opt/perfetto/tp", config.values["--trace-processor"])
+        assertEquals("TAP_TRACE_PROCESSOR", config.sources["--trace-processor"])
+        assertEquals("/opt/ndk/simpleperf", config.values["--simpleperf"])
+        assertEquals("TAP_SIMPLEPERF", config.sources["--simpleperf"])
         assertEquals("default", config.sources["--port"])
         assertFalse(configurationJson(config.values, config.sources).toString().contains("secret"))
         assertFalse(configurationJson(config.values, config.sources).toString().contains("not-for-output"))

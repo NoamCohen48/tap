@@ -8,6 +8,7 @@ package tap.watcher.v1;
 
 import "device.proto";
 import "device_log.proto";
+import "performance.proto";
 import "watch.proto";
 
 service WatcherService {
@@ -28,6 +29,11 @@ service WatcherService {
   // attached device whether or not a page reads it, and keeps the newest 50000 entries per
   // serial, also after the device is detached.
   rpc WatchLog(WatchLogRequest) returns (stream WatchLogResponse);
+  // The samples of the performance captures tests run on a device
+  // (`tap.v1.WatchService.WatchPerformance`, for every attachment of the serial): the back end's
+  // retained ones after `after_seq`, then live ones. The watcher starts no capture itself. The
+  // newest 100000 samples per serial are kept, also after the device is detached.
+  rpc WatchPerformance(WatchPerformanceRequest) returns (stream WatchPerformanceResponse);
   // Records `serial` from its latest key frame until StopRecording or a limit. One per serial.
   // A new stream (rotation, encoder or daemon restart) continues it as the next part.
   rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
@@ -98,8 +104,44 @@ message LogRecord {
   tap.v1.LogEntry entry = 3;
 }
 
-// A saved library entry: `video-1.mp4` … `video-<parts>.mp4`, `steps.json` and `log.json` under
-// `/recordings/<id>/`, and `/recordings/<id>.zip` with all of them.
+message WatchPerformanceRequest {
+  string serial = 1;
+  // Only samples with a larger `PerformanceRecord.seq`; 0 for everything retained. Must be >= 0.
+  int64 after_seq = 2;
+}
+
+message WatchPerformanceResponse {
+  // In seq order.
+  repeated PerformanceRecord records = 1;
+  // First response only: samples after `after_seq` the back end no longer has.
+  int64 dropped = 2;
+  // First response only: set when the daemon is too old to serve them.
+  string unavailable = 3;
+}
+
+// One sample of a capture on a serial. Frames arrive up to about a second after they were drawn,
+// so records are in the order they were read, not in time order across kinds.
+message PerformanceRecord {
+  // 1, 2, 3, … per serial for the back end's lifetime.
+  int64 seq = 1;
+  // The clock of the sample's `host_monotonic_ns`: that of the video frames and actions the
+  // same daemon produced. Every sample has the time (a frame the daemon could not map onto its
+  // clock is left out).
+  string clock_id = 2;
+  // The app the capture samples.
+  string package_name = 3;
+  oneof sample {
+    tap.v1.FrameTiming frame = 4;
+    tap.v1.MemorySample memory = 5;
+    tap.v1.ProcessSample process = 6;
+    tap.v1.PerformanceEvent event = 7;
+    tap.v1.DisplayRefresh display_refresh = 8;
+  }
+}
+
+// A saved library entry: `video-1.mp4` … `video-<parts>.mp4`, `steps.json`, `log.json` and, when
+// a performance capture ran during it, `performance.json` under `/recordings/<id>/`, and
+// `/recordings/<id>.zip` with all of them.
 message Recording {
   string id = 1;
   RecordingKind kind = 2;
@@ -117,6 +159,8 @@ message Recording {
   uint32 parts = 11;
   // The device log entries saved with it (`log.json`).
   uint32 log_entries = 12;
+  // The performance samples saved with it (`performance.json`); 0: no such file.
+  uint32 performance_samples = 13;
 }
 
 message StartRecordingRequest {

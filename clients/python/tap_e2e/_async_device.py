@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from collections import deque
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
@@ -19,6 +20,7 @@ from .errors import CommandError, DeviceOperationInProgressError, TapError, Wait
 from .events import READY_TIMEOUT, DeviceEvent, _decode, _kind, _package, _TYPES
 from .keys import Key
 from .models import AppProcess, DeviceInfo, Long, Screenshot
+from .performance import LaunchTiming
 from .selectors import Selector
 
 if TYPE_CHECKING:
@@ -210,7 +212,8 @@ class AsyncApp:
         response = await self.device._call(
             "cold_launch", self.device.client._app_stub.ColdLaunch, request, seconds + RPC_DEADLINE_SLACK,
         )
-        return _proto.app_process(response.process)
+        timing = LaunchTiming._from_proto(response.timing) if response.HasField("timing") else None
+        return dataclasses.replace(_proto.app_process(response.process), launch_timing=timing)
 
     async def await_visible(self, timeout: float | None = None) -> None:
         await self.device._execute(
