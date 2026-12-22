@@ -50,6 +50,17 @@ message LoggedEvent {
   // Original attachment generation identity, never a persistent element handle.
   string attached_device_id = 16;
   CommandEvidence evidence = 17; // Execute only. No image data is retained.
+  // Injected touchscreen contacts, for video annotation.
+  repeated VideoTap video_taps = 18;
+}
+
+message VideoTap {
+  float x_fraction = 1;
+  float y_fraction = 2;
+  uint32 display_width = 3;
+  uint32 display_height = 4;
+  // Estimated input time on the enclosing event's host clock.
+  int64 monotonic_ns = 5;
 }
 
 // An AppService call. `operation` is the RPC in snake_case: install, uninstall, force_stop,

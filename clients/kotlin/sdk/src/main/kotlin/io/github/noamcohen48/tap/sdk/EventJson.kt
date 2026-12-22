@@ -317,6 +317,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.LoggedEvent): Jso
     if (value.getIndeterminate()) put("indeterminate", JsonPrimitive(value.getIndeterminate()))
     if (!value.getAttachedDeviceId().isEmpty()) put("attached_device_id", JsonPrimitive(value.getAttachedDeviceId()))
     if (value.hasEvidence()) put("evidence", eventJson(value.getEvidence()))
+    if (value.getVideoTapsList().isNotEmpty()) put("video_taps", JsonArray(value.getVideoTapsList().mapIndexed { index, item -> eventJson(item) }))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.LongTap): JsonObject = buildJsonObject {
@@ -550,6 +551,14 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.TypeText): JsonOb
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.UnfreezeRotation): JsonObject = buildJsonObject {
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.VideoTap): JsonObject = buildJsonObject {
+    if (value.getXFraction() != 0f) put("x_fraction", if (value.getXFraction().isFinite()) JsonPrimitive(value.getXFraction()) else JsonPrimitive(value.getXFraction().toString()))
+    if (value.getYFraction() != 0f) put("y_fraction", if (value.getYFraction().isFinite()) JsonPrimitive(value.getYFraction()) else JsonPrimitive(value.getYFraction().toString()))
+    if (value.getDisplayWidth() != 0) put("display_width", JsonPrimitive(value.getDisplayWidth().toUInt().toLong()))
+    if (value.getDisplayHeight() != 0) put("display_height", JsonPrimitive(value.getDisplayHeight().toUInt().toLong()))
+    if (value.getMonotonicNs() != 0L) put("monotonic_ns", JsonPrimitive(value.getMonotonicNs().toString()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitAppVisible): JsonObject = buildJsonObject {

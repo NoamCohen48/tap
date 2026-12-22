@@ -233,7 +233,7 @@ class ActivityHub:
         """Retained calls on [serial] that overlap [from_ns, to_ns] on clock [clock_id], with
         the id of the connection that made each."""
         found = []
-        for activity in self._history:
+        for activity in list(self._history):
             if not activity.HasField("event"):
                 continue
             event = activity.event

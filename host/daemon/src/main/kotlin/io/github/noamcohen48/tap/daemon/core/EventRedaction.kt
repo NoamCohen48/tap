@@ -308,6 +308,7 @@ internal fun redactLoggedEvent(value: io.github.noamcohen48.tap.api.v1.LoggedEve
         setIndeterminate(value.getIndeterminate())
         setAttachedDeviceId(redactedString(value.getAttachedDeviceId(), redact))
         if (value.hasEvidence()) setEvidence(redactCommandEvidence(value.getEvidence(), redact))
+        addAllVideoTaps(value.getVideoTapsList().map { redactVideoTap(it, redact) })
     }.build()
 
 internal fun redactLongTap(value: io.github.noamcohen48.tap.api.v1.LongTap, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.LongTap =
@@ -521,6 +522,15 @@ internal fun redactTypeText(value: io.github.noamcohen48.tap.api.v1.TypeText, re
 
 internal fun redactUnfreezeRotation(value: io.github.noamcohen48.tap.api.v1.UnfreezeRotation, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.UnfreezeRotation =
     io.github.noamcohen48.tap.api.v1.UnfreezeRotation.newBuilder().apply {
+    }.build()
+
+internal fun redactVideoTap(value: io.github.noamcohen48.tap.api.v1.VideoTap, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.VideoTap =
+    io.github.noamcohen48.tap.api.v1.VideoTap.newBuilder().apply {
+        setXFraction(value.getXFraction())
+        setYFraction(value.getYFraction())
+        setDisplayWidth(value.getDisplayWidth())
+        setDisplayHeight(value.getDisplayHeight())
+        setMonotonicNs(value.getMonotonicNs())
     }.build()
 
 internal fun redactWaitAppVisible(value: io.github.noamcohen48.tap.api.v1.WaitAppVisible, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.WaitAppVisible =

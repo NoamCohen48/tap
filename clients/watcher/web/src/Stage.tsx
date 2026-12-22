@@ -12,6 +12,7 @@ import * as Icon from "./icons";
 import { tickLabel, ticks, type LogRow } from "./log";
 import { during, type PerfStore } from "./perf";
 import { LANE_PX, PerfLanes, TRACK_PX } from "./PerfLanes";
+import { TapOverlay } from "./tapOverlay";
 import { FrameBuffer, Player, type Limits } from "./video";
 import { Overview, useZoom, ZoomControls } from "./zoom";
 
@@ -51,6 +52,8 @@ type Props = {
 
 export function Stage({ serial, attachment, limits, actions, selected, onSelect, recording, onRecordingChanged, onSaved, notify, log, logVersion, perf, perfVersion, seekRequest, onPlayhead, onLogTick }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const tapCanvas = useRef<HTMLCanvasElement>(null);
+  const tapOverlay = useRef<TapOverlay>(undefined);
   const beforeCanvas = useRef<HTMLCanvasElement>(null);
   const afterCanvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<Player>(undefined);
@@ -86,14 +89,18 @@ export function Stage({ serial, attachment, limits, actions, selected, onSelect,
   const buffer = feed.buffer;
 
   useEffect(() => {
-    if (!canvas.current || !beforeCanvas.current || !afterCanvas.current) return;
-    player.current = new Player(canvas.current, setDecodeError);
+    if (!canvas.current || !tapCanvas.current || !beforeCanvas.current || !afterCanvas.current) return;
+    tapOverlay.current = new TapOverlay(tapCanvas.current);
+    player.current = new Player(canvas.current, setDecodeError, (frames, us, width, height) =>
+      tapOverlay.current?.frame(frames, us, width, height, modeRef.current.kind === "live"),
+    );
     beforePlayer.current = new Player(beforeCanvas.current, setDecodeError);
     afterPlayer.current = new Player(afterCanvas.current, setDecodeError);
     return () => {
       player.current?.stop();
       beforePlayer.current?.stop();
       afterPlayer.current?.stop();
+      tapOverlay.current?.reset();
     };
   }, []);
 
@@ -102,8 +109,13 @@ export function Stage({ serial, attachment, limits, actions, selected, onSelect,
     setMode({ kind: "live" });
     setClip(undefined);
     setDecodeError("");
+    tapOverlay.current?.reset();
     for (const element of [canvas.current, beforeCanvas.current, afterCanvas.current]) element?.getContext("2d")?.clearRect(0, 0, element.width, element.height);
   }, [serial, setMode]);
+
+  useEffect(() => {
+    tapOverlay.current?.update(actions, modeRef.current.kind === "live");
+  }, [actions, serial]);
 
   // Seeks are coalesced: a drag asks for many, the decoder shows the latest.
   const seeking = useRef<{ running: boolean; pending?: number }>({ running: false });
@@ -165,6 +177,7 @@ export function Stage({ serial, attachment, limits, actions, selected, onSelect,
             setMode({ kind: "playing", index: buffer.indexAtMedia(mediaUs) });
           },
           goLive,
+          (us) => tapOverlay.current?.replay(buffer, us),
         );
       } catch (error) {
         setDecodeError(errorText(error));
@@ -353,6 +366,7 @@ export function Stage({ serial, attachment, limits, actions, selected, onSelect,
         <figure className="screen" hidden={showCompare}>
           <canvas ref={canvas} hidden={empty} aria-label="Device screen" />
           {!showCompare && bounds && header && <BoundsOverlay sample={bounds} header={header} />}
+          <canvas ref={tapCanvas} className="tap-rings" hidden={empty} aria-hidden="true" />
         </figure>
         <figure className="screen" hidden={!showCompare}>
           <canvas ref={beforeCanvas} aria-label="Screen before the action" />

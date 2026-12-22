@@ -117,6 +117,10 @@ internal class VisibleBounds(
     private fun display(node: AccessibilityNodeInfo): Rect {
         val displayId =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) node.window?.displayId ?: Display.DEFAULT_DISPLAY else Display.DEFAULT_DISPLAY
+        return display(displayId)
+    }
+
+    fun display(displayId: Int): Rect {
         val display =
             (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(displayId)
                 ?: return Rect()

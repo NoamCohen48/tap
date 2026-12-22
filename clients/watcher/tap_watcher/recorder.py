@@ -25,6 +25,7 @@ from .media import (
 )
 from .performance import LAG_S, PerformanceHub
 from .recordings import MAX_LIBRARY_BYTES, Library, LibraryFull
+from .tap_overlay import annotate
 from .video import Feed, Sink, VideoHub
 
 MAX_RECORDING_SECONDS = 30 * 60
@@ -162,6 +163,8 @@ class Recorder(Sink):
         def save() -> pb.Recording:
             try:
                 parts.close()
+                annotate(parts, events, True, max(0, self._budget - parts.bytes))
+                record.duration_seconds = parts.seconds
                 write_steps(
                     self._staging / "steps.json",
                     steps(
@@ -298,6 +301,7 @@ class Recorders:
                 events = _overlapping(self._activity, request.serial, parts, {})
                 log = _during(self._logs, request.serial, parts, {})
                 samples = _during(self._performance, request.serial, parts, {})
+                annotate(parts, events, False, max(0, MAX_LIBRARY_BYTES - self.library.used_bytes()))
                 record = _record(
                     pb.RECORDING_KIND_CLIP,
                     request.serial,

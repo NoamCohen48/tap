@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.core
 
+import io.github.noamcohen48.tap.api.v1.VideoTap
 import io.github.noamcohen48.tap.api.v1.AudioLevel
 import io.github.noamcohen48.tap.api.v1.RecordingTimeline
 import io.github.noamcohen48.tap.host.RecordingActiveException
@@ -74,6 +75,11 @@ class DeviceRecordings internal constructor(
                 }
             }
         }
+    }
+
+    suspend fun noteTaps(taps: List<VideoTap>) {
+        val recordings = mutex.withLock { active.values.map { it.recording } }
+        for (recording in recordings) recording.noteTaps(taps)
     }
 
     /** Finalizes recording [name], then keeps its file until [consume] returns; the name is free at once. */

@@ -193,6 +193,9 @@ artifact with the bytes in memory (`bytes`, `media_type`, `extension`, `save(pat
 few minutes of video; a path streams any size to disk and verifies it. `name=` tells several
 recordings apart, up to 4 at once per device.
 
+- **Tap indicators.** The host can burn in a short ring at each Tap contact on the default
+  display. Install FFmpeg with libass and libx264 and put `ffmpeg` and `ffprobe` on the daemon's
+  `PATH`. When rendering is unavailable, Tap saves the original recording.
 - **Tracks.** The default is silent video. `audio=` adds a track: `auto`, `playback`, `output` or
   `mic`; `video=False` records audio only. Every recording runs until stopped, for hours if need
   be, unless you give `seconds=`.

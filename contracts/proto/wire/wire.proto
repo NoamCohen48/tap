@@ -213,6 +213,17 @@ message Response {
     SyncState sync = 3; // sync_bootstrap, sync_poll
     CapturedEvidence evidence = 4; // capture_evidence
   }
+  repeated TapContact tap_contacts = 5;
+}
+
+// A successful touchscreen DOWN on the default display. Coordinates are in the display's
+// current orientation. Age is measured when the driver builds the terminal response.
+message TapContact {
+  float x_fraction = 1;
+  float y_fraction = 2;
+  uint32 display_width = 3;
+  uint32 display_height = 4;
+  uint64 age_ns = 5;
 }
 
 // ---- blob transfer ------------------------------------------------------------------------------

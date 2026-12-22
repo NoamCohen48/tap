@@ -7,6 +7,7 @@ import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandEvidence
 import io.github.noamcohen48.tap.api.v1.InputTarget
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
+import io.github.noamcohen48.tap.api.v1.VideoTap
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.host.MediaClock
@@ -35,6 +36,7 @@ internal suspend fun <T> AttachedDevice.recorded(
     keepEvent: Boolean = true,
     rules: EvidenceRules = evidenceRules,
     targetOf: (T) -> InputTarget? = { null },
+    videoTaps: () -> List<VideoTap> = { emptyList() },
     block: suspend () -> T,
 ): T {
     val step = STEP.get()
@@ -95,7 +97,7 @@ internal suspend fun <T> AttachedDevice.recorded(
             event.evidence = evidence.build()
         }
         if (keepEvent) {
-            val seq = events.appendRedacted(event.setFinishedMonotonicNs(finished).setDurationMs(durationMs), eventRedactor)
+            val seq = events.appendRedacted(event.setFinishedMonotonicNs(finished).setDurationMs(durationMs).addAllVideoTaps(videoTaps()), eventRedactor)
             if (evidence?.hasAfterEvidenceId() == true) captures += evidence.afterEvidenceId
             if (event.failure.hasEvidenceId()) captures += event.failure.evidenceId
             captures.distinct().forEach { this.evidence?.link(it, seq, aimed) }
