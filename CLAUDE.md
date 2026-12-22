@@ -71,6 +71,7 @@ See `CONTRIBUTING.md` for build/run commands.
   `guard` / `expectDeath`, the end-of-test check, tap-agent's per-step deaths).
 - `.docs/fast-attach.md` — approved plan and measured phone baseline for reducing attach/detach
   overhead, including safe bounded instrumentation reuse with fresh per-test sessions.
+- `.docs/system-controls.md` — decision record for typed Android system inspection, controls and intents.
 - `.docs/device-capabilities.md` — approved design and implementation plan for read-only
   per-attachment operation support, shared by the server, SDKs and tap-agent (G37).
 - `.docs/app-logs.md` — decision record: the device log (`DeviceLogService`): logcat streamed

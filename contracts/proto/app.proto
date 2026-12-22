@@ -151,6 +151,7 @@ message IntentExtra {
     int32 int_value = 4; // --ei
     int64 long_value = 5; // --el
     float float_value = 6; // --ef (finite)
+    string uri_value = 7; // --eu (absolute URI, AndroidSystemService intents)
   }
 }
 

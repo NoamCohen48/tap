@@ -41,6 +41,9 @@ class AsyncDevice:
         self.attached_device_id = response.attached_device_id
         self.driver_reused: bool | None = response.driver_reused if response.HasField("driver_reused") else None
         self.quarantine_reason: str | None = response.quarantine_reason if response.HasField("quarantine_reason") else None
+        from .android_system import AsyncAndroidSystem
+
+        self.android = AsyncAndroidSystem(self)
         self.timeouts = timeouts
         self.screen = AsyncScreen(self)
         self.events = AsyncDeviceEvents(self)

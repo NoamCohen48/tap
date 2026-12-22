@@ -17,6 +17,7 @@ import pytest  # type: ignore[import-not-found]
 from tap_e2e import _gen as pb
 from tap_e2e._gen import (
     analysis_pb2_grpc,
+    android_system_pb2_grpc,
     app_data_pb2_grpc,
     app_pb2_grpc,
     client_connection_pb2_grpc,
@@ -1059,11 +1060,26 @@ class FakeAnalysis(analysis_pb2_grpc.AnalysisServiceServicer):
         return self.profile_response
 
 
+class FakeAndroidSystem(android_system_pb2_grpc.AndroidSystemServiceServicer):
+    def __init__(self):
+        self.intents = []
+
+    def ActivityStack(self, request, context):
+        return pb.ActivityStackResponse(tasks=[pb.AndroidTask(task_id=7, display_id=2)])
+
+    def StartIntentActivity(self, request, context):
+        self.intents.append(request)
+        return pb.StartIntentActivityResponse(
+            activity=pb.AndroidComponent(package_name="test.app", class_name="test.app.Entry"),
+        )
+
+
 class Fake:
     def __init__(self) -> None:
         self.connections = FakeConnections()
         self.devices = FakeDevices()
         self.apps = FakeApps()
+        self.android = FakeAndroidSystem()
         self.app_data = FakeAppData()
         self.device_log = FakeDeviceLog()
         self.history = FakeHistory(self.connections, self.devices, self.device_log)
@@ -1080,6 +1096,7 @@ class Fake:
         )
         device_pb2_grpc.add_DeviceServiceServicer_to_server(self.devices, self.server)
         app_pb2_grpc.add_AppServiceServicer_to_server(self.apps, self.server)
+        android_system_pb2_grpc.add_AndroidSystemServiceServicer_to_server(self.android, self.server)
         app_data_pb2_grpc.add_AppDataServiceServicer_to_server(self.app_data, self.server)
         device_log_pb2_grpc.add_DeviceLogServiceServicer_to_server(self.device_log, self.server)
         history_pb2_grpc.add_HistoryServiceServicer_to_server(self.history, self.server)

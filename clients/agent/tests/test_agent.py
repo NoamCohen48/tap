@@ -775,6 +775,8 @@ def test_mic_plays_a_wav_with_the_chosen_preset_and_refuses_bad_input(fake, agen
 # --- MCP ---------------------------------------------------------------------------------------
 
 EXPECTED_TOOLS = {
+    "start_intent_activity", "send_broadcast", "start_intent_service", "stop_intent_service",
+    "activity_stack", "list_services", "list_jobs", "list_alarms", "list_exit_reasons", "kill_background_app", "run_job", "set_doze", "set_standby_bucket", "unplug_battery", "set_battery_level", "send_trim_memory",
     "avds", "emulator_start", "emulator_wait", "emulator_stop", "emulator_network", "emulator_camera", "emulator_action",
 
     "devices", "attach", "sessions", "release", "snapshot", "tap", "fill", "type_text", "clear",
@@ -1187,3 +1189,19 @@ async def test_app_launches_settle_and_other_app_actions_refuse_it(fake, server,
         result = await client.call_tool("app", {"action": "stop", "package": "com.example"})
         assert not result.is_error  # MCP's default settle is not offered to actions that do not take it
         assert sum(c.HasField("wait_screen_stable") for c in fake.devices.commands) == before + 1
+
+
+@pytest.mark.anyio
+async def test_android_intent_cli_and_mcp_share_the_typed_rpc(fake, server, agent):
+    import json
+
+    agent.attach("emulator-5554")
+    intent = {"action": "android.intent.action.SEND", "extras": [{"key": "text", "string_value": "hello"}]}
+    output = cli.run(cli.parser().parse_args(["start-intent-activity", json.dumps(intent)]), agent)
+    assert json.loads(output)["activity"]["class_name"] == "test.app.Entry"
+    async with Client(server, mode="legacy") as client:
+        response = await client.call_tool("start_intent_activity", {"intent": intent})
+        assert not response.is_error
+        assert json.loads(response.content[0].text)["activity"]["class_name"] == "test.app.Entry"
+    assert len(fake.android.intents) == 2
+    assert all(call.intent.extras[0].string_value == "hello" for call in fake.android.intents)

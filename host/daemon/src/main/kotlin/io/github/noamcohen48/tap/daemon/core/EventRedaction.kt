@@ -280,6 +280,7 @@ internal fun redactIntentExtra(value: io.github.noamcohen48.tap.api.v1.IntentExt
         if (value.hasIntValue()) setIntValue(value.getIntValue())
         if (value.hasLongValue()) setLongValue(value.getLongValue())
         if (value.hasFloatValue()) setFloatValue(value.getFloatValue())
+        if (value.hasUriValue()) setUriValue(redactedString(value.getUriValue(), { "<redacted>" }))
     }.build()
 
 internal fun redactListNotifications(value: io.github.noamcohen48.tap.api.v1.ListNotifications, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.ListNotifications =

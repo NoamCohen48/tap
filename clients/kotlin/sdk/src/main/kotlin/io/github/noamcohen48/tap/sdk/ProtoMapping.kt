@@ -147,8 +147,9 @@ internal fun intentExtras(extras: Map<String, Any>): List<IntentExtraProto> =
                 is Int -> intValue = value
                 is Long -> longValue = value
                 is Float -> floatValue = value
+                is IntentUri -> uriValue = value.value
                 else -> throw IllegalArgumentException(
-                    "Intent extra '$key' is a ${value::class.simpleName}; use String, Boolean, Int, Long or Float",
+                    "Intent extra '$key' is a ${value::class.simpleName}; use String, Boolean, Int, Long, Float or IntentUri",
                 )
             }
         }.build()

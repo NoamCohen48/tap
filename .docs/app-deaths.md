@@ -138,3 +138,6 @@ retry policy changed; no compiler-check bypass or toolchain upgrade was needed.
 
 Verification: unit tests per commit; the device suites (`:samples:fixture-tests`, Python) only
 when the owner asks.
+
+`AndroidSystemService.ListExitReasons` exposes the Android exit history as a separate read.
+It does not append to the attachment's crash/ANR record. See [system controls](system-controls.md).

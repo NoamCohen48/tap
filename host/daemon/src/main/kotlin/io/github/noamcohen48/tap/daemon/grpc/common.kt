@@ -22,6 +22,8 @@ import io.github.noamcohen48.tap.host.AdbCommandException
 import io.github.noamcohen48.tap.host.AdbReapUncertainException
 import io.github.noamcohen48.tap.host.AdbRunnerGatedException
 import io.github.noamcohen48.tap.host.AdbTimeoutException
+import io.github.noamcohen48.tap.host.AndroidSystemException
+import io.github.noamcohen48.tap.host.AndroidSystemIndeterminateException
 import io.github.noamcohen48.tap.host.WifiConnectionIndeterminateException
 import io.github.noamcohen48.tap.host.AppDataException
 import io.github.noamcohen48.tap.host.AppLifecycleException
@@ -199,7 +201,7 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_APP_LIFECYCLE }
             }
 
-            is RecordingException -> {
+            is RecordingException, is AndroidSystemException -> {
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
             }
 
@@ -243,6 +245,12 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
 
             is EmulatorUnavailableException -> {
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_DAEMON_PRECONDITION }
+            }
+
+            is AndroidSystemIndeterminateException -> {
+                failure.setReason(FailureReason.FAILURE_REASON_DAEMON_PRECONDITION)
+                    .setSerial(serial).setErrorCode(ErrorCode.ERR_INDETERMINATE)
+                Status.UNAVAILABLE
             }
 
             is EmulatorEffectUnknownException -> {

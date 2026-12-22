@@ -34,6 +34,12 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         ["devices", "attach", "sessions", "detach", "release", "server-info", "device-info", "capabilities", "run"],
     ),
     (
+        "Android system",
+        "Read typed system-server observations or control Android conditions on the attached device. "
+        "The daemon journals Doze, standby buckets, and battery changes for detach and crash recovery.",
+        ["activity-stack", "list-services", "list-jobs", "list-alarms", "list-exit-reasons", "kill-background-app", "run-job", "set-doze", "set-standby-bucket", "unplug-battery", "set-battery-level", "send-trim-memory", "start-intent-activity", "send-broadcast", "start-intent-service", "stop-intent-service"],
+    ),
+    (
         "Reading the screen",
         "`snapshot` is the main way to see the screen: text, one node per line, grouped by window, "
         "each with a ref (`@e12`) to act on. A ref names a selector the server found to match "
@@ -144,6 +150,23 @@ GROUPS: list[tuple[str, str, list[str]]] = [
 
 # CLI verb -> MCP tool, where the names differ. None: the verb has no MCP tool.
 MCP_NAMES: dict[str, str | None] = {
+    "activity-stack": "activity_stack",
+    "list-services": "list_services",
+    "list-jobs": "list_jobs",
+    "list-alarms": "list_alarms",
+    "list-exit-reasons": "list_exit_reasons",
+    "kill-background-app": "kill_background_app",
+    "run-job": "run_job",
+    "set-doze": "set_doze",
+    "set-standby-bucket": "set_standby_bucket",
+    "unplug-battery": "unplug_battery",
+    "set-battery-level": "set_battery_level",
+    "send-trim-memory": "send_trim_memory",
+    "start-intent-activity": "start_intent_activity",
+    "send-broadcast": "send_broadcast",
+    "start-intent-service": "start_intent_service",
+    "stop-intent-service": "stop_intent_service",
+
     "server-info": "server_info",
     "device-info": "device_info",
     "scroll-until": "scroll_until",

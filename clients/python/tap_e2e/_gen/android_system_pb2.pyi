@@ -1,0 +1,423 @@
+# ruff: noqa
+from . import app_pb2 as _app_pb2
+from google.protobuf.internal import containers as _containers
+from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
+from google.protobuf import descriptor as _descriptor
+from google.protobuf import message as _message
+from collections.abc import Iterable as _Iterable, Mapping as _Mapping
+from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
+
+DESCRIPTOR: _descriptor.FileDescriptor
+
+class AndroidJobState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    ANDROID_JOB_STATE_UNSPECIFIED: _ClassVar[AndroidJobState]
+    ANDROID_JOB_STATE_WAITING: _ClassVar[AndroidJobState]
+    ANDROID_JOB_STATE_READY: _ClassVar[AndroidJobState]
+    ANDROID_JOB_STATE_PENDING: _ClassVar[AndroidJobState]
+    ANDROID_JOB_STATE_RUNNING: _ClassVar[AndroidJobState]
+
+class AndroidAlarmType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    ANDROID_ALARM_TYPE_UNSPECIFIED: _ClassVar[AndroidAlarmType]
+    ANDROID_ALARM_TYPE_RTC_WAKEUP: _ClassVar[AndroidAlarmType]
+    ANDROID_ALARM_TYPE_RTC: _ClassVar[AndroidAlarmType]
+    ANDROID_ALARM_TYPE_ELAPSED_REALTIME_WAKEUP: _ClassVar[AndroidAlarmType]
+    ANDROID_ALARM_TYPE_ELAPSED_REALTIME: _ClassVar[AndroidAlarmType]
+
+class StandbyBucket(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    STANDBY_BUCKET_UNSPECIFIED: _ClassVar[StandbyBucket]
+    STANDBY_BUCKET_ACTIVE: _ClassVar[StandbyBucket]
+    STANDBY_BUCKET_WORKING_SET: _ClassVar[StandbyBucket]
+    STANDBY_BUCKET_FREQUENT: _ClassVar[StandbyBucket]
+    STANDBY_BUCKET_RARE: _ClassVar[StandbyBucket]
+    STANDBY_BUCKET_RESTRICTED: _ClassVar[StandbyBucket]
+
+class TrimMemoryLevel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    TRIM_MEMORY_LEVEL_UNSPECIFIED: _ClassVar[TrimMemoryLevel]
+    TRIM_MEMORY_LEVEL_HIDDEN: _ClassVar[TrimMemoryLevel]
+    TRIM_MEMORY_LEVEL_RUNNING_MODERATE: _ClassVar[TrimMemoryLevel]
+    TRIM_MEMORY_LEVEL_RUNNING_LOW: _ClassVar[TrimMemoryLevel]
+    TRIM_MEMORY_LEVEL_RUNNING_CRITICAL: _ClassVar[TrimMemoryLevel]
+    TRIM_MEMORY_LEVEL_BACKGROUND: _ClassVar[TrimMemoryLevel]
+    TRIM_MEMORY_LEVEL_MODERATE: _ClassVar[TrimMemoryLevel]
+    TRIM_MEMORY_LEVEL_COMPLETE: _ClassVar[TrimMemoryLevel]
+
+class AndroidIntentFlag(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    ANDROID_INTENT_FLAG_UNSPECIFIED: _ClassVar[AndroidIntentFlag]
+    ANDROID_INTENT_FLAG_NEW_TASK: _ClassVar[AndroidIntentFlag]
+    ANDROID_INTENT_FLAG_CLEAR_TASK: _ClassVar[AndroidIntentFlag]
+    ANDROID_INTENT_FLAG_CLEAR_TOP: _ClassVar[AndroidIntentFlag]
+    ANDROID_INTENT_FLAG_SINGLE_TOP: _ClassVar[AndroidIntentFlag]
+    ANDROID_INTENT_FLAG_NO_HISTORY: _ClassVar[AndroidIntentFlag]
+    ANDROID_INTENT_FLAG_GRANT_READ_URI_PERMISSION: _ClassVar[AndroidIntentFlag]
+    ANDROID_INTENT_FLAG_INCLUDE_STOPPED_PACKAGES: _ClassVar[AndroidIntentFlag]
+ANDROID_JOB_STATE_UNSPECIFIED: AndroidJobState
+ANDROID_JOB_STATE_WAITING: AndroidJobState
+ANDROID_JOB_STATE_READY: AndroidJobState
+ANDROID_JOB_STATE_PENDING: AndroidJobState
+ANDROID_JOB_STATE_RUNNING: AndroidJobState
+ANDROID_ALARM_TYPE_UNSPECIFIED: AndroidAlarmType
+ANDROID_ALARM_TYPE_RTC_WAKEUP: AndroidAlarmType
+ANDROID_ALARM_TYPE_RTC: AndroidAlarmType
+ANDROID_ALARM_TYPE_ELAPSED_REALTIME_WAKEUP: AndroidAlarmType
+ANDROID_ALARM_TYPE_ELAPSED_REALTIME: AndroidAlarmType
+STANDBY_BUCKET_UNSPECIFIED: StandbyBucket
+STANDBY_BUCKET_ACTIVE: StandbyBucket
+STANDBY_BUCKET_WORKING_SET: StandbyBucket
+STANDBY_BUCKET_FREQUENT: StandbyBucket
+STANDBY_BUCKET_RARE: StandbyBucket
+STANDBY_BUCKET_RESTRICTED: StandbyBucket
+TRIM_MEMORY_LEVEL_UNSPECIFIED: TrimMemoryLevel
+TRIM_MEMORY_LEVEL_HIDDEN: TrimMemoryLevel
+TRIM_MEMORY_LEVEL_RUNNING_MODERATE: TrimMemoryLevel
+TRIM_MEMORY_LEVEL_RUNNING_LOW: TrimMemoryLevel
+TRIM_MEMORY_LEVEL_RUNNING_CRITICAL: TrimMemoryLevel
+TRIM_MEMORY_LEVEL_BACKGROUND: TrimMemoryLevel
+TRIM_MEMORY_LEVEL_MODERATE: TrimMemoryLevel
+TRIM_MEMORY_LEVEL_COMPLETE: TrimMemoryLevel
+ANDROID_INTENT_FLAG_UNSPECIFIED: AndroidIntentFlag
+ANDROID_INTENT_FLAG_NEW_TASK: AndroidIntentFlag
+ANDROID_INTENT_FLAG_CLEAR_TASK: AndroidIntentFlag
+ANDROID_INTENT_FLAG_CLEAR_TOP: AndroidIntentFlag
+ANDROID_INTENT_FLAG_SINGLE_TOP: AndroidIntentFlag
+ANDROID_INTENT_FLAG_NO_HISTORY: AndroidIntentFlag
+ANDROID_INTENT_FLAG_GRANT_READ_URI_PERMISSION: AndroidIntentFlag
+ANDROID_INTENT_FLAG_INCLUDE_STOPPED_PACKAGES: AndroidIntentFlag
+
+class ActivityStackRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+
+class ActivityStackResponse(_message.Message):
+    __slots__ = ("tasks",)
+    TASKS_FIELD_NUMBER: _ClassVar[int]
+    tasks: _containers.RepeatedCompositeFieldContainer[AndroidTask]
+    def __init__(self, tasks: _Optional[_Iterable[_Union[AndroidTask, _Mapping]]] = ...) -> None: ...
+
+class AndroidTask(_message.Message):
+    __slots__ = ("task_id", "display_id", "activities")
+    TASK_ID_FIELD_NUMBER: _ClassVar[int]
+    DISPLAY_ID_FIELD_NUMBER: _ClassVar[int]
+    ACTIVITIES_FIELD_NUMBER: _ClassVar[int]
+    task_id: int
+    display_id: int
+    activities: _containers.RepeatedCompositeFieldContainer[AndroidActivity]
+    def __init__(self, task_id: _Optional[int] = ..., display_id: _Optional[int] = ..., activities: _Optional[_Iterable[_Union[AndroidActivity, _Mapping]]] = ...) -> None: ...
+
+class AndroidComponent(_message.Message):
+    __slots__ = ("package_name", "class_name")
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    CLASS_NAME_FIELD_NUMBER: _ClassVar[int]
+    package_name: str
+    class_name: str
+    def __init__(self, package_name: _Optional[str] = ..., class_name: _Optional[str] = ...) -> None: ...
+
+class AndroidActivity(_message.Message):
+    __slots__ = ("component", "user_id", "state")
+    COMPONENT_FIELD_NUMBER: _ClassVar[int]
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    component: AndroidComponent
+    user_id: int
+    state: str
+    def __init__(self, component: _Optional[_Union[AndroidComponent, _Mapping]] = ..., user_id: _Optional[int] = ..., state: _Optional[str] = ...) -> None: ...
+
+class ListServicesRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class ListServicesResponse(_message.Message):
+    __slots__ = ("services",)
+    SERVICES_FIELD_NUMBER: _ClassVar[int]
+    services: _containers.RepeatedCompositeFieldContainer[AndroidService]
+    def __init__(self, services: _Optional[_Iterable[_Union[AndroidService, _Mapping]]] = ...) -> None: ...
+
+class AndroidService(_message.Message):
+    __slots__ = ("component", "user_id", "foreground")
+    COMPONENT_FIELD_NUMBER: _ClassVar[int]
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    FOREGROUND_FIELD_NUMBER: _ClassVar[int]
+    component: AndroidComponent
+    user_id: int
+    foreground: bool
+    def __init__(self, component: _Optional[_Union[AndroidComponent, _Mapping]] = ..., user_id: _Optional[int] = ..., foreground: _Optional[bool] = ...) -> None: ...
+
+class ListJobsRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class ListJobsResponse(_message.Message):
+    __slots__ = ("jobs",)
+    JOBS_FIELD_NUMBER: _ClassVar[int]
+    jobs: _containers.RepeatedCompositeFieldContainer[AndroidJob]
+    def __init__(self, jobs: _Optional[_Iterable[_Union[AndroidJob, _Mapping]]] = ...) -> None: ...
+
+class AndroidJob(_message.Message):
+    __slots__ = ("job_id", "namespace", "service", "source_user_id", "required_constraints", "satisfied_constraints", "state")
+    JOB_ID_FIELD_NUMBER: _ClassVar[int]
+    NAMESPACE_FIELD_NUMBER: _ClassVar[int]
+    SERVICE_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_USER_ID_FIELD_NUMBER: _ClassVar[int]
+    REQUIRED_CONSTRAINTS_FIELD_NUMBER: _ClassVar[int]
+    SATISFIED_CONSTRAINTS_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    job_id: int
+    namespace: str
+    service: AndroidComponent
+    source_user_id: int
+    required_constraints: _containers.RepeatedScalarFieldContainer[str]
+    satisfied_constraints: _containers.RepeatedScalarFieldContainer[str]
+    state: AndroidJobState
+    def __init__(self, job_id: _Optional[int] = ..., namespace: _Optional[str] = ..., service: _Optional[_Union[AndroidComponent, _Mapping]] = ..., source_user_id: _Optional[int] = ..., required_constraints: _Optional[_Iterable[str]] = ..., satisfied_constraints: _Optional[_Iterable[str]] = ..., state: _Optional[_Union[AndroidJobState, str]] = ...) -> None: ...
+
+class ListAlarmsRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class ListAlarmsResponse(_message.Message):
+    __slots__ = ("alarms",)
+    ALARMS_FIELD_NUMBER: _ClassVar[int]
+    alarms: _containers.RepeatedCompositeFieldContainer[AndroidAlarm]
+    def __init__(self, alarms: _Optional[_Iterable[_Union[AndroidAlarm, _Mapping]]] = ...) -> None: ...
+
+class AndroidAlarm(_message.Message):
+    __slots__ = ("type", "original_trigger_ms", "trigger_elapsed_ms", "repeat_interval_ms")
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    ORIGINAL_TRIGGER_MS_FIELD_NUMBER: _ClassVar[int]
+    TRIGGER_ELAPSED_MS_FIELD_NUMBER: _ClassVar[int]
+    REPEAT_INTERVAL_MS_FIELD_NUMBER: _ClassVar[int]
+    type: AndroidAlarmType
+    original_trigger_ms: int
+    trigger_elapsed_ms: int
+    repeat_interval_ms: int
+    def __init__(self, type: _Optional[_Union[AndroidAlarmType, str]] = ..., original_trigger_ms: _Optional[int] = ..., trigger_elapsed_ms: _Optional[int] = ..., repeat_interval_ms: _Optional[int] = ...) -> None: ...
+
+class ListExitReasonsRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class ListExitReasonsResponse(_message.Message):
+    __slots__ = ("exits",)
+    EXITS_FIELD_NUMBER: _ClassVar[int]
+    exits: _containers.RepeatedCompositeFieldContainer[AndroidExitReason]
+    def __init__(self, exits: _Optional[_Iterable[_Union[AndroidExitReason, _Mapping]]] = ...) -> None: ...
+
+class AndroidExitReason(_message.Message):
+    __slots__ = ("timestamp", "pid", "process_name", "user_id", "reason_code", "reason", "subreason_code", "status")
+    TIMESTAMP_FIELD_NUMBER: _ClassVar[int]
+    PID_FIELD_NUMBER: _ClassVar[int]
+    PROCESS_NAME_FIELD_NUMBER: _ClassVar[int]
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    REASON_CODE_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    SUBREASON_CODE_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    timestamp: str
+    pid: int
+    process_name: str
+    user_id: int
+    reason_code: int
+    reason: str
+    subreason_code: int
+    status: int
+    def __init__(self, timestamp: _Optional[str] = ..., pid: _Optional[int] = ..., process_name: _Optional[str] = ..., user_id: _Optional[int] = ..., reason_code: _Optional[int] = ..., reason: _Optional[str] = ..., subreason_code: _Optional[int] = ..., status: _Optional[int] = ...) -> None: ...
+
+class KillBackgroundAppRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class KillBackgroundAppResponse(_message.Message):
+    __slots__ = ("observed_before", "still_running")
+    OBSERVED_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    STILL_RUNNING_FIELD_NUMBER: _ClassVar[int]
+    observed_before: _containers.RepeatedCompositeFieldContainer[_app_pb2.ProcessIdentity]
+    still_running: _containers.RepeatedCompositeFieldContainer[_app_pb2.ProcessIdentity]
+    def __init__(self, observed_before: _Optional[_Iterable[_Union[_app_pb2.ProcessIdentity, _Mapping]]] = ..., still_running: _Optional[_Iterable[_Union[_app_pb2.ProcessIdentity, _Mapping]]] = ...) -> None: ...
+
+class RunJobRequest(_message.Message):
+    __slots__ = ("app", "job_id", "namespace", "force")
+    APP_FIELD_NUMBER: _ClassVar[int]
+    JOB_ID_FIELD_NUMBER: _ClassVar[int]
+    NAMESPACE_FIELD_NUMBER: _ClassVar[int]
+    FORCE_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    job_id: int
+    namespace: str
+    force: bool
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ..., job_id: _Optional[int] = ..., namespace: _Optional[str] = ..., force: _Optional[bool] = ...) -> None: ...
+
+class RunJobResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class SetDozeRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "enabled")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    ENABLED_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    enabled: bool
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., enabled: _Optional[bool] = ...) -> None: ...
+
+class SetDozeResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class SetStandbyBucketRequest(_message.Message):
+    __slots__ = ("app", "bucket")
+    APP_FIELD_NUMBER: _ClassVar[int]
+    BUCKET_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    bucket: StandbyBucket
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ..., bucket: _Optional[_Union[StandbyBucket, str]] = ...) -> None: ...
+
+class SetStandbyBucketResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class UnplugBatteryRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+
+class UnplugBatteryResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class SetBatteryLevelRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "percent")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    PERCENT_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    percent: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., percent: _Optional[int] = ...) -> None: ...
+
+class SetBatteryLevelResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class SendTrimMemoryRequest(_message.Message):
+    __slots__ = ("app", "level", "process_suffix")
+    APP_FIELD_NUMBER: _ClassVar[int]
+    LEVEL_FIELD_NUMBER: _ClassVar[int]
+    PROCESS_SUFFIX_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    level: TrimMemoryLevel
+    process_suffix: str
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ..., level: _Optional[_Union[TrimMemoryLevel, str]] = ..., process_suffix: _Optional[str] = ...) -> None: ...
+
+class SendTrimMemoryResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class AndroidIntent(_message.Message):
+    __slots__ = ("action", "data_uri", "mime_type", "categories", "package_name", "component", "extras", "flags")
+    ACTION_FIELD_NUMBER: _ClassVar[int]
+    DATA_URI_FIELD_NUMBER: _ClassVar[int]
+    MIME_TYPE_FIELD_NUMBER: _ClassVar[int]
+    CATEGORIES_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    COMPONENT_FIELD_NUMBER: _ClassVar[int]
+    EXTRAS_FIELD_NUMBER: _ClassVar[int]
+    FLAGS_FIELD_NUMBER: _ClassVar[int]
+    action: str
+    data_uri: str
+    mime_type: str
+    categories: _containers.RepeatedScalarFieldContainer[str]
+    package_name: str
+    component: AndroidComponent
+    extras: _containers.RepeatedCompositeFieldContainer[_app_pb2.IntentExtra]
+    flags: _containers.RepeatedScalarFieldContainer[AndroidIntentFlag]
+    def __init__(self, action: _Optional[str] = ..., data_uri: _Optional[str] = ..., mime_type: _Optional[str] = ..., categories: _Optional[_Iterable[str]] = ..., package_name: _Optional[str] = ..., component: _Optional[_Union[AndroidComponent, _Mapping]] = ..., extras: _Optional[_Iterable[_Union[_app_pb2.IntentExtra, _Mapping]]] = ..., flags: _Optional[_Iterable[_Union[AndroidIntentFlag, str]]] = ...) -> None: ...
+
+class StartIntentActivityRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "intent")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    INTENT_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    intent: AndroidIntent
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., intent: _Optional[_Union[AndroidIntent, _Mapping]] = ...) -> None: ...
+
+class StartIntentActivityResponse(_message.Message):
+    __slots__ = ("activity", "wait_timed_out")
+    ACTIVITY_FIELD_NUMBER: _ClassVar[int]
+    WAIT_TIMED_OUT_FIELD_NUMBER: _ClassVar[int]
+    activity: AndroidComponent
+    wait_timed_out: bool
+    def __init__(self, activity: _Optional[_Union[AndroidComponent, _Mapping]] = ..., wait_timed_out: _Optional[bool] = ...) -> None: ...
+
+class SendBroadcastRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "intent")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    INTENT_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    intent: AndroidIntent
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., intent: _Optional[_Union[AndroidIntent, _Mapping]] = ...) -> None: ...
+
+class SendBroadcastResponse(_message.Message):
+    __slots__ = ("result_code",)
+    RESULT_CODE_FIELD_NUMBER: _ClassVar[int]
+    result_code: int
+    def __init__(self, result_code: _Optional[int] = ...) -> None: ...
+
+class StartIntentServiceRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "intent", "foreground")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    INTENT_FIELD_NUMBER: _ClassVar[int]
+    FOREGROUND_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    intent: AndroidIntent
+    foreground: bool
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., intent: _Optional[_Union[AndroidIntent, _Mapping]] = ..., foreground: _Optional[bool] = ...) -> None: ...
+
+class StartIntentServiceResponse(_message.Message):
+    __slots__ = ("component",)
+    COMPONENT_FIELD_NUMBER: _ClassVar[int]
+    component: AndroidComponent
+    def __init__(self, component: _Optional[_Union[AndroidComponent, _Mapping]] = ...) -> None: ...
+
+class StopIntentServiceRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "intent")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    INTENT_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    intent: AndroidIntent
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., intent: _Optional[_Union[AndroidIntent, _Mapping]] = ...) -> None: ...
+
+class StopIntentServiceResponse(_message.Message):
+    __slots__ = ("stopped",)
+    STOPPED_FIELD_NUMBER: _ClassVar[int]
+    stopped: bool
+    def __init__(self, stopped: _Optional[bool] = ...) -> None: ...

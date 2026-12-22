@@ -146,6 +146,55 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", dest="as_json", action="store_true", help="structured JSON instead of text")
     p = verb("device-info", "the whole device state: display, screen and keyguard, keyboard, conditions, top activity", on_device)
     p.add_argument("--json", dest="as_json", action="store_true", help="structured JSON instead of text")
+    verb("activity-stack", "Read tasks and activity lifecycle states in Android display order.", on_device)
+    p = verb("list-services", "Read live services and their foreground status for a package.", on_device)
+    p.add_argument("package_name")
+    p = verb("list-jobs", "Read registered jobs, constraints and scheduler state for a package.", on_device)
+    p.add_argument("package_name")
+    p = verb("list-alarms", "Read scheduled and deferred alarms attributed to a package.", on_device)
+    p.add_argument("package_name")
+    p = verb("list-exit-reasons", "Read Android process exit history for a package on API 30 and above.", on_device)
+    p.add_argument("package_name")
+
+    p = verb("kill-background-app", "Ask Android to kill background processes and show which observed process identities survived.", on_device)
+    p.add_argument("package_name")
+
+    p = verb("run-job", "Ask Android to start a scheduled job. Success means the request was accepted.", on_device)
+    p.add_argument("package_name")
+    p.add_argument("job_id", type=int)
+    p.add_argument("--namespace")
+    p.add_argument("--force", action="store_true")
+
+    p = verb("set-doze", "Force deep Doze or release the force. Tap restores the baseline on detach.", on_device)
+    p.add_argument("enabled", choices=("true", "false"))
+
+    p = verb("set-standby-bucket", "Set an app standby bucket until detach.", on_device)
+    p.add_argument("package_name")
+    p.add_argument("bucket", choices=("ACTIVE", "WORKING_SET", "FREQUENT", "RARE", "RESTRICTED"))
+
+    verb("unplug-battery", "Simulate battery unplugging until detach.", on_device)
+
+    p = verb("set-battery-level", "Simulate an Android battery percentage until detach.", on_device)
+    p.add_argument("percent", type=int)
+
+    p = verb("send-trim-memory", "Send a trim-memory callback to the app process.", on_device)
+    p.add_argument("package_name")
+    p.add_argument("level", choices=("HIDDEN", "RUNNING_MODERATE", "RUNNING_LOW", "RUNNING_CRITICAL", "BACKGROUND", "MODERATE", "COMPLETE"))
+    p.add_argument("--process-suffix")
+
+    p = verb("start-intent-activity", "Open an Android activity with a structured intent and return the component Android reports.", on_device)
+    p.add_argument("intent", help="Android intent as a JSON object")
+
+    p = verb("send-broadcast", "Send an ordered Android broadcast and return its result code.", on_device)
+    p.add_argument("intent", help="Android intent as a JSON object")
+
+    p = verb("start-intent-service", "Start an explicit Android service, optionally as a foreground service.", on_device)
+    p.add_argument("intent", help="Android intent as a JSON object")
+    p.add_argument("--foreground", action="store_true")
+
+    p = verb("stop-intent-service", "Stop an explicit Android service and report whether it was running.", on_device)
+    p.add_argument("intent", help="Android intent as a JSON object")
+
     p = verb("capabilities", "read SDK operation support and prerequisites; no device changes", on_device)
     p.add_argument("--json", dest="as_json", action="store_true", help="structured capability entries")
 
@@ -601,6 +650,33 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.server_info(as_json=args.as_json)
     if v == "device-info":
         return agent.device_info(device, as_json=args.as_json)
+    if v == "activity-stack":
+        return agent._android_system("activity_stack", device)
+    if v in {"list-services", "list-jobs", "list-alarms", "list-exit-reasons"}:
+        return agent._android_system(v.replace("-", "_"), device, package_name=args.package_name)
+    if v == "kill-background-app":
+        return agent._android_system("kill_background_app", device, package_name=args.package_name)
+    if v == "run-job":
+        return agent._android_system("run_job", device, package_name=args.package_name, job_id=args.job_id, namespace=args.namespace, force=args.force)
+    if v == "set-doze":
+        return agent._android_system("set_doze", device, enabled=args.enabled == "true")
+    if v == "set-standby-bucket":
+        return agent._android_system("set_standby_bucket", device, package_name=args.package_name, bucket=args.bucket)
+    if v == "unplug-battery":
+        return agent._android_system("unplug_battery", device)
+    if v == "set-battery-level":
+        return agent._android_system("set_battery_level", device, percent=args.percent)
+    if v == "send-trim-memory":
+        return agent._android_system("send_trim_memory", device, package_name=args.package_name, level=args.level, process_suffix=args.process_suffix)
+    if v in {"start-intent-activity", "send-broadcast", "start-intent-service", "stop-intent-service"}:
+        try:
+            intent = json.loads(args.intent)
+        except ValueError:
+            raise UsageError("Intent must be a JSON object") from None
+        if not isinstance(intent, dict):
+            raise UsageError("Intent must be a JSON object")
+        fields = {"foreground": args.foreground} if v == "start-intent-service" else {}
+        return agent._android_system(v.replace("-", "_"), device, intent=intent, **fields)
     if v == "capabilities":
         return agent.capabilities(device, as_json=args.as_json)
     if v == "deaths":

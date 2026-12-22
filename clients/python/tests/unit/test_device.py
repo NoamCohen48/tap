@@ -1070,3 +1070,15 @@ def test_sdk_visual_capture_delivers_command_errors_and_has_no_runner_limit(devi
     assert first.evidence is not None
     assert first.evidence.clock_id == "daemon"
     assert first.evidence.finished_monotonic_ns == 200
+
+
+def test_android_system_round_trips_a_typed_intent(fake, device):
+    from tap_e2e.android_system import AndroidIntent, IntentExtra
+
+    intent = AndroidIntent(data_uri="content://fixture/item", extras=[IntentExtra(key="message", string_value="-hello\nworld")])
+    response = device.android.start_intent_activity(intent)
+    assert response.activity.class_name == "test.app.Entry"
+    request, = fake.android.intents
+    assert request.attached_device_id == device.attached_device_id
+    assert request.client_connection_id == device.owner_connection.id
+    assert request.intent == intent

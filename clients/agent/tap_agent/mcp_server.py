@@ -131,6 +131,8 @@ Direction = Literal["up", "down", "left", "right"]
 ConditionName = Literal[CONDITIONS]  # pyright: ignore[reportInvalidTypeForm]  # the one condition table
 Session = Annotated[str, Field(description="Session name; omit for the server's default session.")]
 
+StandbyBucketName = Literal["ACTIVE", "WORKING_SET", "FREQUENT", "RARE", "RESTRICTED"]
+TrimMemoryLevelName = Literal["HIDDEN", "RUNNING_MODERATE", "RUNNING_LOW", "RUNNING_CRITICAL", "BACKGROUND", "MODERATE", "COMPLETE"]
 AsJson = Annotated[bool, Field(description="Structured JSON instead of text.")]
 ReadJson = Annotated[bool, Field(description="With a read (no action or value): structured JSON instead of text.")]
 Budget = Annotated[float | None, Field(ge=0.001, le=120, description="SDK command budget in seconds, 1ms..120s.")]
@@ -377,6 +379,103 @@ def create_server(
         """The whole device state, one line each: display, current package, screen and keyguard,
         keyboard, every condition and the foreground activity."""
         return await call(session, lambda a: a.device_info(device or None, as_json=as_json))
+
+    @mcp.tool(name="activity_stack", annotations=READ_ONLY)
+    async def activity_stack(session: Session = "", device: Device = "") -> CallToolResult:
+        """Read tasks and activity lifecycle states in Android display order."""
+        return await call(session, lambda a: a._android_system("activity_stack", device or None))
+
+    @mcp.tool(name="list_services", annotations=READ_ONLY)
+    async def list_services(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read live services and their foreground status for a package."""
+        return await call(session, lambda a: a._android_system("list_services", device or None, package_name=package_name))
+
+    @mcp.tool(name="list_jobs", annotations=READ_ONLY)
+    async def list_jobs(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read registered jobs, constraints and scheduler state for a package."""
+        return await call(session, lambda a: a._android_system("list_jobs", device or None, package_name=package_name))
+
+    @mcp.tool(name="list_alarms", annotations=READ_ONLY)
+    async def list_alarms(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read scheduled and deferred alarms attributed to a package."""
+        return await call(session, lambda a: a._android_system("list_alarms", device or None, package_name=package_name))
+
+    @mcp.tool(name="list_exit_reasons", annotations=READ_ONLY)
+    async def list_exit_reasons(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read Android process exit history for a package on API 30 and above."""
+        return await call(session, lambda a: a._android_system("list_exit_reasons", device or None, package_name=package_name))
+
+    @mcp.tool(name="kill_background_app", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def kill_background_app(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Ask Android to kill background processes and show which observed process identities survived."""
+        return await call(session, lambda a: a._android_system("kill_background_app", device or None, package_name=package_name))
+
+    @mcp.tool(name="run_job", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def run_job(package_name: str, job_id: int, namespace: str | None = None, force: bool = False, session: Session = "", device: Device = "") -> CallToolResult:
+        """Ask Android to start a scheduled job. Success means the request was accepted."""
+        return await call(session, lambda a: a._android_system("run_job", device or None, package_name=package_name, job_id=job_id, namespace=namespace, force=force))
+
+    @mcp.tool(name="set_doze", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def set_doze(enabled: bool, session: Session = "", device: Device = "") -> CallToolResult:
+        """Force deep Doze or release the force. Tap restores the baseline on detach."""
+        return await call(session, lambda a: a._android_system("set_doze", device or None, enabled=enabled))
+
+    @mcp.tool(name="set_standby_bucket", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def set_standby_bucket(package_name: str, bucket: StandbyBucketName, session: Session = "", device: Device = "") -> CallToolResult:
+        """Set an app standby bucket until detach."""
+        return await call(session, lambda a: a._android_system("set_standby_bucket", device or None, package_name=package_name, bucket=bucket))
+
+    @mcp.tool(name="unplug_battery", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def unplug_battery(session: Session = "", device: Device = "") -> CallToolResult:
+        """Simulate battery unplugging until detach."""
+        return await call(session, lambda a: a._android_system("unplug_battery", device or None))
+
+    @mcp.tool(name="set_battery_level", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def set_battery_level(percent: int, session: Session = "", device: Device = "") -> CallToolResult:
+        """Simulate an Android battery percentage until detach."""
+        return await call(session, lambda a: a._android_system("set_battery_level", device or None, percent=percent))
+
+    @mcp.tool(name="send_trim_memory", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def send_trim_memory(package_name: str, level: TrimMemoryLevelName, process_suffix: str | None = None, session: Session = "", device: Device = "") -> CallToolResult:
+        """Send a trim-memory callback to the app process."""
+        return await call(session, lambda a: a._android_system("send_trim_memory", device or None, package_name=package_name, level=level, process_suffix=process_suffix))
+
+    @mcp.tool(name="start_intent_activity", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def start_intent_activity(
+        intent: Annotated[dict, Field(description="Android intent object with action, data_uri, mime_type, categories, package_name, component, extras and flags.")],
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Open an Android activity with a structured intent and return the component Android reports."""
+        return await call(session, lambda a: a._android_system("start_intent_activity", device or None, intent=intent))
+
+    @mcp.tool(name="send_broadcast", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def send_broadcast(
+        intent: Annotated[dict, Field(description="Android intent object with action, data_uri, mime_type, categories, package_name, component, extras and flags.")],
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Send an ordered Android broadcast and return its result code."""
+        return await call(session, lambda a: a._android_system("send_broadcast", device or None, intent=intent))
+
+    @mcp.tool(name="start_intent_service", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def start_intent_service(
+        intent: Annotated[dict, Field(description="Android intent object with action, data_uri, mime_type, categories, package_name, component, extras and flags.")],
+        foreground: bool = False,
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Start an explicit Android service, optionally as a foreground service."""
+        return await call(session, lambda a: a._android_system("start_intent_service", device or None, intent=intent, foreground=foreground))
+
+    @mcp.tool(name="stop_intent_service", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
+    async def stop_intent_service(
+        intent: Annotated[dict, Field(description="Android intent object with action, data_uri, mime_type, categories, package_name, component, extras and flags.")],
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Stop an explicit Android service and report whether it was running."""
+        return await call(session, lambda a: a._android_system("stop_intent_service", device or None, intent=intent))
 
     @mcp.tool(name="capabilities", annotations=READ_ONLY)
     async def capabilities(as_json: AsJson = False, session: Session = "", device: Device = "") -> CallToolResult:

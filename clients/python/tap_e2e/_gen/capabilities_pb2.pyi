@@ -127,6 +127,23 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_CPU_PROFILE: _ClassVar[CapabilityId]
     CAPABILITY_METHOD_TRACE: _ClassVar[CapabilityId]
     CAPABILITY_STOP_APP_PROFILE: _ClassVar[CapabilityId]
+    CAPABILITY_ACTIVITY_STACK: _ClassVar[CapabilityId]
+    CAPABILITY_LIST_SERVICES: _ClassVar[CapabilityId]
+    CAPABILITY_LIST_JOBS: _ClassVar[CapabilityId]
+    CAPABILITY_LIST_ALARMS: _ClassVar[CapabilityId]
+    CAPABILITY_LIST_EXIT_REASONS: _ClassVar[CapabilityId]
+    CAPABILITY_KILL_BACKGROUND_APP: _ClassVar[CapabilityId]
+    CAPABILITY_RUN_JOB: _ClassVar[CapabilityId]
+    CAPABILITY_SET_DOZE: _ClassVar[CapabilityId]
+    CAPABILITY_SET_STANDBY_BUCKET: _ClassVar[CapabilityId]
+    CAPABILITY_UNPLUG_BATTERY: _ClassVar[CapabilityId]
+    CAPABILITY_SET_BATTERY_LEVEL: _ClassVar[CapabilityId]
+    CAPABILITY_SEND_TRIM_MEMORY: _ClassVar[CapabilityId]
+    CAPABILITY_START_INTENT_ACTIVITY: _ClassVar[CapabilityId]
+    CAPABILITY_SEND_BROADCAST: _ClassVar[CapabilityId]
+    CAPABILITY_START_INTENT_SERVICE: _ClassVar[CapabilityId]
+    CAPABILITY_STOP_INTENT_SERVICE: _ClassVar[CapabilityId]
+    CAPABILITY_START_INTENT_FOREGROUND_SERVICE: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -163,6 +180,7 @@ class CapabilityRequirement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_REQUIREMENT_DEBUGGABLE_APP: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_PROFILEABLE_APP: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE: _ClassVar[CapabilityRequirement]
+    CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL: _ClassVar[CapabilityRequirement]
 CAPABILITY_UNSPECIFIED: CapabilityId
 CAPABILITY_DEVICE_INFO: CapabilityId
 CAPABILITY_PRESS_KEY: CapabilityId
@@ -280,6 +298,23 @@ CAPABILITY_JAVA_HEAP_GRAPH: CapabilityId
 CAPABILITY_CPU_PROFILE: CapabilityId
 CAPABILITY_METHOD_TRACE: CapabilityId
 CAPABILITY_STOP_APP_PROFILE: CapabilityId
+CAPABILITY_ACTIVITY_STACK: CapabilityId
+CAPABILITY_LIST_SERVICES: CapabilityId
+CAPABILITY_LIST_JOBS: CapabilityId
+CAPABILITY_LIST_ALARMS: CapabilityId
+CAPABILITY_LIST_EXIT_REASONS: CapabilityId
+CAPABILITY_KILL_BACKGROUND_APP: CapabilityId
+CAPABILITY_RUN_JOB: CapabilityId
+CAPABILITY_SET_DOZE: CapabilityId
+CAPABILITY_SET_STANDBY_BUCKET: CapabilityId
+CAPABILITY_UNPLUG_BATTERY: CapabilityId
+CAPABILITY_SET_BATTERY_LEVEL: CapabilityId
+CAPABILITY_SEND_TRIM_MEMORY: CapabilityId
+CAPABILITY_START_INTENT_ACTIVITY: CapabilityId
+CAPABILITY_SEND_BROADCAST: CapabilityId
+CAPABILITY_START_INTENT_SERVICE: CapabilityId
+CAPABILITY_STOP_INTENT_SERVICE: CapabilityId
+CAPABILITY_START_INTENT_FOREGROUND_SERVICE: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus
@@ -307,6 +342,7 @@ CAPABILITY_REQUIREMENT_SYSTEM_TRACE_ACTIVE: CapabilityRequirement
 CAPABILITY_REQUIREMENT_DEBUGGABLE_APP: CapabilityRequirement
 CAPABILITY_REQUIREMENT_PROFILEABLE_APP: CapabilityRequirement
 CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE: CapabilityRequirement
+CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL: CapabilityRequirement
 
 class DeviceCapability(_message.Message):
     __slots__ = ("id", "status", "reasons", "required_api", "requirements", "detail")

@@ -14,16 +14,22 @@ from tap_e2e import (
     ToastShownEvent, text,
 )
 from tap_e2e import _gen as pb
-from tap_e2e._gen import app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc
+from tap_e2e._gen import android_system_pb2_grpc, app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc
 from tap_e2e._gen.engine_version import API_COMPATIBILITY, ENGINE_VERSION
 from tap_e2e.steps import step
 
 
 class FakeDaemon(
+    android_system_pb2_grpc.AndroidSystemServiceServicer,
     client_connection_pb2_grpc.ClientConnectionServiceServicer,
     device_pb2_grpc.DeviceServiceServicer,
     app_pb2_grpc.AppServiceServicer,
 ):
+    async def ActivityStack(self, request, context):
+        assert request.client_connection_id in self.connections
+        assert request.attached_device_id in self.attachments
+        return pb.ActivityStackResponse(tasks=[pb.AndroidTask(task_id=42, display_id=2)])
+
     def __init__(self):
         self.connections = {}
         self.attachments = {}
@@ -157,6 +163,7 @@ async def daemon():
     client_connection_pb2_grpc.add_ClientConnectionServiceServicer_to_server(fake, server)
     device_pb2_grpc.add_DeviceServiceServicer_to_server(fake, server)
     app_pb2_grpc.add_AppServiceServicer_to_server(fake, server)
+    android_system_pb2_grpc.add_AndroidSystemServiceServicer_to_server(fake, server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     try:
@@ -496,4 +503,15 @@ def test_daemon_must_prove_cancellation_safe_attach():
                 async with client.connect("test"):
                     pytest.fail("unsupported daemon accepted")
             assert not fake.connections
+    run(test)
+
+
+def test_android_system_uses_async_attachment_identity():
+    async def test():
+        async with daemon() as (_, address), AsyncTapClient(address, "token") as client:
+            async with client.connect("test") as connection:
+                async with connection.attach_device("left") as device:
+                    result = await device.android.activity_stack()
+                    assert [(task.task_id, task.display_id) for task in result] == [(42, 2)]
+
     run(test)

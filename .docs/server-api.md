@@ -898,3 +898,29 @@ A conforming client:
 
 - No remote (non-loopback) mode.
 - No test markers in the activity stream (deferred: `.docs/test-watcher-test-markers.md`).
+
+## AndroidSystemService
+
+Attachment-owned Android system-server reads. The activity stack returns ordered display and
+task IDs with activity components, lifecycle states and user IDs. `ListServices`,
+`ListJobs` and `ListAlarms` take an `AppTarget`. These reads use AOSP dump layouts from API 29
+onward. `ListExitReasons` takes an `AppTarget` and requires API 30. Android's retained exit
+history is independent of attachment crash and ANR tracking. See the
+[Android system controls decision](system-controls.md) for coverage and source tags.
+Unrecognized layouts fail with `FAILED_PRECONDITION`. Calls record their operation name in
+the attachment event log.
+
+The same service exposes `KillBackgroundApp`, `RunJob`, `SetDoze`,
+`SetStandbyBucket`, `UnplugBattery`, `SetBatteryLevel` and `SendTrimMemory`.
+Background kill returns named package process identities observed before the request and
+the subset still alive after the observation window. RunJob success means Android accepted
+the request. Job namespaces require API 34. Standby buckets require API 28, with RESTRICTED
+from API 31. The remaining controls are available from Tap's API 26 floor. Tap journals
+the original Doze force mode, standby bucket per user and package, and live battery state.
+Lost mutation replies have `ERR_INDETERMINATE`.
+
+`StartIntentActivity`, `SendBroadcast`, `StartIntentService` and `StopIntentService` take
+the same structured `AndroidIntent` on an attachment. An explicit service component is
+required. Android may return a resolver activity for an implicit activity launch. A broadcast's
+result code is the shell broadcast result, not a delivery count. Android's component export,
+URI permission and protected-action rules apply. Logs contain the operation name only.

@@ -131,6 +131,18 @@ sealed interface StateKey {
         }
     }
 
+    data object AndroidBattery : StateKey {
+        override val id = "android-battery"
+    }
+
+    data object ForcedDoze : StateKey {
+        override val id = "forced-doze"
+    }
+
+    data class AppStandby(val user: Int, val packageName: String) : StateKey {
+        override val id get() = "standby:$user/$packageName"
+    }
+
     data class Emulator(val control: String) : StateKey {
         override val id: String get() = "emulator:$control"
 
@@ -231,6 +243,14 @@ sealed interface StateKey {
 
         fun parse(id: String): StateKey =
             when {
+                id == AndroidBattery.id -> AndroidBattery
+                id == ForcedDoze.id -> ForcedDoze
+                id.startsWith("standby:") -> {
+                    val key = id.removePrefix("standby:")
+                    val user = key.substringBefore('/').toIntOrNull()?.takeIf { it >= 0 }
+                        ?: throw IllegalArgumentException("Bad standby state key")
+                    AppStandby(user, packageArgument(key.substringAfter('/', "")))
+                }
                 id == NightMode.id -> NightMode
                 id == Density.id -> Density
                 id == SystemLocales.id -> SystemLocales

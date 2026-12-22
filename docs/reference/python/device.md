@@ -14,3 +14,9 @@ elements. Guide: [Keys, screen and rotation](../../guide/device-control.md),
 ::: tap_e2e.device.Timeouts
 
 ::: tap_e2e._microphone.wav_to_microphone_pcm
+
+## Android system operations
+
+::: tap_e2e.android_system.AndroidSystem
+
+::: tap_e2e.android_system.AsyncAndroidSystem

@@ -10,6 +10,7 @@ import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbDeviceState
 import io.github.noamcohen48.tap.host.AdbReapUncertainException
 import io.github.noamcohen48.tap.host.AdbRunnerGatedException
+import io.github.noamcohen48.tap.host.AndroidSystem
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.AudioSettings
 import io.github.noamcohen48.tap.host.DEVICE_SESSION_CLOSE_TIMEOUT_MS
@@ -220,6 +221,8 @@ internal interface DaemonDeviceSession {
 
     fun app(packageName: String): AppLifecycle
 
+    val androidSystem: AndroidSystem get() = throw UnsupportedOperationException("no Android system operations in this session")
+
     /** Device-wide conditions; fakes without a device leave the default. */
     val conditions: DeviceConditions get() = throw UnsupportedOperationException("no device conditions in this session")
 
@@ -287,6 +290,7 @@ private class CoreDeviceSessionAdapter(
 
     override fun app(packageName: String): AppLifecycle = delegate.app(packageName)
 
+    override val androidSystem: AndroidSystem get() = delegate.androidSystem
     override val conditions: DeviceConditions get() = delegate.conditions
     override val wifi: DeviceWifi get() = delegate.wifi
     override val emulator: EmulatorControls get() = delegate.emulator

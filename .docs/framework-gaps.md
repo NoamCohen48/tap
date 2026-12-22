@@ -295,3 +295,10 @@ languages and nothing under `host/` depends on `clients/`. Remaining:
 3. Logcat + `dumpsys` in failure artifacts, run layout, JSONL events, then JUnit XML/HTML.
 4. Quarantine re-run and the remaining Phase 3 JUnit contracts. The coroutine façade and its
    13-device-test API 29/API 34 matrix are complete (`coroutines.md`).
+
+## Android system server
+
+Typed task, service, job, alarm and exit-history observations and typed Android controls
+are described in [Android system controls](system-controls.md). Intent entry points carry
+structured arguments and Android's result. OEM format and delivery verification remains pending
+on the device matrix. A raw shell RPC, clock changes and alarm firing are excluded.
