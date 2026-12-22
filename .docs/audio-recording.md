@@ -259,8 +259,13 @@ time, so the audio-only cap only made long voice tests impossible.
   `ScrcpyRecorderTest` (no default `--time-limit` for audio only, a 17 MiB Opus file streams, the
   unary limit names `StopRecordingStream`), `MicrophoneInjectionServiceTest` (a `mic` recording
   and an injection in either order, both stopped by detach, no `--time-limit`), and the Python,
-  Kotlin and tap-agent argument tests. Not yet on a device: the `mic`-hears-the-injection rule
-  and `output` while injecting.
+  Kotlin and tap-agent argument tests. On the API 34 emulator (2026-12-22): a `mic` recording
+  heard two injected tones in order, and nothing while an app on screen recorded at the same time
+  (`.docs/audio-listening.md`). Not yet on a device: `output` while injecting.
+- That run also showed sound up to 7 s behind the picture: the file's time 0 was the first video
+  frame, but audio was placed from the start call, so a slow first frame shifted it. Audio is
+  now placed from the first frame, and what came before it is left out. Measured after the fix, a
+  tone and the app that plays it lined up within the app's own start.
 
 
 ## Recording on the shared audio capture (2026-12)

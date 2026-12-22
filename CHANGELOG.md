@@ -35,6 +35,8 @@ name the components affected. Earlier releases used independent version lines. T
     - `device.supports(Capability.X)` answers one capability; the async Python client has
       recordings and `capabilities()`.
     - tap-agent adds `mic start|stop|status`, `listen` and `listen start|stop`.
+- **Recordings** with video and audio keep the two together when the device's first frame is late;
+  the sound used to lag by that delay.
 - **Daemon** captures (recordings, listening, the watcher's video) recover when a slow device
   needed longer to end one; the device used to refuse every later capture until a restart.
 - **Breaking, device audio:** `start_recording(audio_source=, max_seconds=)` is now `audio=`,
