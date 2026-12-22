@@ -44,6 +44,11 @@ class EvidenceServiceStub:
                 request_serializer=evidence__pb2.GetEvidenceRequest.SerializeToString,
                 response_deserializer=evidence__pb2.GetEvidenceResponse.FromString,
                 _registered_method=True)
+        self.SetEvidencePolicy = channel.unary_unary(
+                '/tap.v1.EvidenceService/SetEvidencePolicy',
+                request_serializer=evidence__pb2.SetEvidencePolicyRequest.SerializeToString,
+                response_deserializer=evidence__pb2.SetEvidencePolicyResponse.FromString,
+                _registered_method=True)
 
 
 class EvidenceServiceServicer:
@@ -60,7 +65,18 @@ class EvidenceServiceServicer:
     def GetEvidence(self, request, context):
         """Evidence by id, waiting for a capture that is still running. NOT_FOUND (UNKNOWN_EVIDENCE)
         when it is no longer kept: a connection keeps its newest 16, at most 16 MiB, until it ends.
-        Like history, it is readable by whoever holds the server's token.
+        Evidence kept in history is read by its id too, until retention removes it. Like history, it
+        is readable by whoever holds the server's token.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SetEvidencePolicy(self, request, context):
+        """Replaces the policy of an attached device from the next command on; a field left out takes its
+        default, as in AttachRequest. Requires the owning connection. Switching before_input off reads
+        the screen once more (CLOSING). Switching it, after_input or after_wait off returns when the
+        history has every screen of ended calls.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -78,6 +94,11 @@ def add_EvidenceServiceServicer_to_server(servicer, server):
                     servicer.GetEvidence,
                     request_deserializer=evidence__pb2.GetEvidenceRequest.FromString,
                     response_serializer=evidence__pb2.GetEvidenceResponse.SerializeToString,
+            ),
+            'SetEvidencePolicy': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetEvidencePolicy,
+                    request_deserializer=evidence__pb2.SetEvidencePolicyRequest.FromString,
+                    response_serializer=evidence__pb2.SetEvidencePolicyResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -134,6 +155,33 @@ class EvidenceService:
             '/tap.v1.EvidenceService/GetEvidence',
             evidence__pb2.GetEvidenceRequest.SerializeToString,
             evidence__pb2.GetEvidenceResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SetEvidencePolicy(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.EvidenceService/SetEvidencePolicy',
+            evidence__pb2.SetEvidencePolicyRequest.SerializeToString,
+            evidence__pb2.SetEvidencePolicyResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -19,6 +19,7 @@ package tap.v1;
 import "command.proto";
 import "device_log.proto";
 import "event_log.proto";
+import "evidence.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
 option java_multiple_files = true;
@@ -171,6 +172,10 @@ message HistoryEntry {
     // Connection sources.
     LoggedEvent call = 9;
     HistoryDeath death = 10;
+    // A screen kept around a call (EvidencePolicy.before_input, after_input, after_wait), received when the
+    // capture and the call had both ended: `call_seq` names the call, `moment` says on which side
+    // of it. Read the content with EvidenceService.GetEvidence.
+    ScreenEvidence evidence = 12;
     // Either kind: capture stopped here and entries may be missing until the next one: why.
     string gap = 11;
   }

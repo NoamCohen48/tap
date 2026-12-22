@@ -5,10 +5,13 @@ import io.github.noamcohen48.tap.host.HostWaitTimeoutException
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandEvidence
+import io.github.noamcohen48.tap.api.v1.InputTarget
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
+import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.host.MediaClock
 import io.github.noamcohen48.tap.protocol.ActionLog
+import io.github.noamcohen48.tap.protocol.isMutation
 import io.github.noamcohen48.tap.protocol.label
 import kotlinx.coroutines.CancellationException
 import io.github.noamcohen48.tap.api.v1.Error as CommandError
@@ -21,16 +24,37 @@ import io.github.noamcohen48.tap.api.v1.Error as CommandError
  * log when it starts and when it ends ([io.github.noamcohen48.tap.daemon.core.DeviceLog.hostAction]). Its start/finish boundaries are on [MediaClock], the
  * clock video frames are received on, so a viewer can line the two up. The step the call carried
  * ([STEP]) is copied to the event and to those log entries.
+ *
+ * An input ([changesTheScreen]) gets the screens [rules] ask for around it. The one before is read
+ * to the end first: it is not part of the call's time, and the input would change it.
  */
 internal suspend fun <T> AttachedDevice.recorded(
     call: LoggedEvent.Builder.() -> Unit,
     errorOf: (T) -> CommandError? = { null },
     evidence: CommandEvidence.Builder? = null,
     keepEvent: Boolean = true,
+    rules: EvidenceRules = evidenceRules,
+    targetOf: (T) -> InputTarget? = { null },
     block: suspend () -> T,
 ): T {
-    val started = MediaClock.nowNs()
     val step = STEP.get()
+    val input = rules.inHistory && keepEvent && LoggedEvent.newBuilder().apply(call).changesTheScreen()
+    val wait = rules.afterWait && keepEvent && LoggedEvent.newBuilder().apply(call).isWait()
+    val captures = mutableListOf<String>()
+    if (input && rules.beforeInput) {
+        this.evidence?.let { store ->
+            val id = store.capture(this, EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT, rules, step = step)
+            try {
+                store.await(id)
+            } catch (cancelled: CancellationException) {
+                store.link(id, null, null)
+                throw cancelled
+            }
+            captures += id
+            evidence?.beforeEvidenceId = id
+        }
+    }
+    val started = MediaClock.nowNs()
     val event =
         LoggedEvent
             .newBuilder()
@@ -63,14 +87,19 @@ internal suspend fun <T> AttachedDevice.recorded(
         }
     if (operation != null) logs?.hostAction(operation, target, step = step)
 
-    fun finish() {
+    fun finish(aimed: InputTarget? = null) {
         val finished = MediaClock.nowNs()
         val durationMs = (finished - started) / 1_000_000L
         if (evidence != null) {
             evidence.setStartedMonotonicNs(started).setFinishedMonotonicNs(finished)
             event.evidence = evidence.build()
         }
-        if (keepEvent) events.appendRedacted(event.setFinishedMonotonicNs(finished).setDurationMs(durationMs), eventRedactor)
+        if (keepEvent) {
+            val seq = events.appendRedacted(event.setFinishedMonotonicNs(finished).setDurationMs(durationMs), eventRedactor)
+            if (evidence?.hasAfterEvidenceId() == true) captures += evidence.afterEvidenceId
+            if (event.failure.hasEvidenceId()) captures += event.failure.evidenceId
+            captures.distinct().forEach { this.evidence?.link(it, seq, aimed) }
+        }
         if (operation != null) {
             val outcome =
                 when {
@@ -121,9 +150,53 @@ internal suspend fun <T> AttachedDevice.recorded(
         event.error = it
         if (it.code == io.github.noamcohen48.tap.api.v1.ErrorCode.ERR_INDETERMINATE) event.indeterminate = true
     }
-    finish()
+    try {
+        val after =
+            when {
+                event.hasError() -> null
+                input && rules.afterInput -> EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT
+                wait -> EvidenceMoment.EVIDENCE_MOMENT_AFTER_WAIT
+                else -> null
+            }
+        if (after != null) {
+            this.evidence
+                ?.capture(this, after, rules, evidence?.requestId?.takeIf { it > 0 }, step)
+                ?.let {
+                    captures += it
+                    evidence?.afterEvidenceId = it
+                }
+        }
+    } finally {
+        finish(targetOf(result))
+    }
     return result
 }
+
+/** App calls and device calls that put another screen in front, or take the current one away. */
+private val SCREEN_CHANGING_OPERATIONS =
+    setOf(
+        "install",
+        "uninstall",
+        "force_stop",
+        "clear_data",
+        "launch",
+        "cold_launch",
+        "foreground",
+        "open_link",
+        "set_locales",
+        "revoke_permission",
+        "start_intent_activity",
+    )
+
+private fun LoggedEvent.Builder.changesTheScreen(): Boolean =
+    when {
+        hasCommand() -> command.isMutation
+        hasApp() -> app.operation in SCREEN_CHANGING_OPERATIONS
+        hasDevice() -> device.operation in SCREEN_CHANGING_OPERATIONS
+        else -> false
+    }
+
+private fun LoggedEvent.Builder.isWait(): Boolean = hasCommand() && command.opCase in WAIT_OPS
 
 /** [status] naming the screen when a wait of the host itself ran out of time. */
 private suspend fun AttachedDevice.withEvidence(
@@ -132,8 +205,8 @@ private suspend fun AttachedDevice.withEvidence(
     step: String?,
 ): StatusRuntimeException {
     if (error !is HostWaitTimeoutException || !evidenceRules.onFailure) return status
-    val id = evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_AFTER_FAILURE, evidenceRules.image, step = step) ?: return status
     val failure = status.trailers?.get(FAILURE_TRAILER) ?: return status
+    val id = evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_AFTER_FAILURE, evidenceRules, step = step) ?: return status
     return failureStatus(status.status, failure.toBuilder().setEvidenceId(id).build())
 }
 

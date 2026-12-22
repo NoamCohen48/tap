@@ -43,7 +43,7 @@
       "ReadLog": ["history"], "MarkLog": ["history"], "RedactLog": ["history"]
     },
     "tap.v1.EvidenceService": {
-      "GetEvidence": ["evidence"], "CaptureEvidence": ["scroll_until"]
+      "GetEvidence": ["evidence"], "CaptureEvidence": ["scroll_until"], "SetEvidencePolicy": ["record_screens"]
     },
     "tap.v1.HistoryService": {
       "ReadHistory": ["history"], "ListHistorySources": ["history"],
@@ -120,6 +120,7 @@
       {"methods": ["capabilities", "list", "read", "write", "delete", "export_database", "import_database"], "tools": ["app_data"]}
     ],
     "Device": [
+      {"methods": ["set_evidence_policy"], "tools": ["record_screens"]},
       {"methods": ["start_performance_capture", "stop_performance_capture"], "tools": ["perf"]},
       {"methods": ["start_system_trace", "stop_system_trace", "system_trace"], "tools": ["trace"]},
       {"methods": ["dump_heap"], "tools": ["heap"]},
@@ -166,7 +167,7 @@
   "cli_field_aliases": {
     "send-trim-memory": {"level": "level"},
     "*": {"timeout": "timeout_seconds", "focus_timeout": "focus_timeout_seconds", "idle": "idle_minutes", "wait_for_device": "wait_for_device_seconds", "level": "view", "accuracy": "accuracy_m", "altitude": "altitude_m", "local": "local_path", "out": "path", "extra": "extras", "event_timeout": "event_timeout_seconds"},
-    "tap": {"timeout": "timeout"}, "wait": {"stable_for": "stable_for_seconds"}, "permission": {"accuracy": "accuracy"}, "pull": {"out": "out"}, "app-data": {"local": "local"}, "key": {"name": "key"}, "panel": {"name": "panel"}, "watch": {"duration": "duration_seconds"}, "media-record": {"duration": "duration_seconds"}, "trace": {"duration": "max_seconds"}, "analyze": {"file": "path"}, "profile": {"duration": "max_seconds"}, "perf": {"duration": "max_seconds", "frame_interval": "frame_interval_seconds", "memory_interval": "memory_interval_seconds", "process_interval": "process_interval_seconds"}, "history": {"history_devices": "devices"}, "run": {"duration": "duration_seconds", "script_args": "args"}
+    "tap": {"timeout": "timeout"}, "wait": {"stable_for": "stable_for_seconds"}, "permission": {"accuracy": "accuracy"}, "pull": {"out": "out"}, "app-data": {"local": "local"}, "key": {"name": "key"}, "panel": {"name": "panel"}, "watch": {"duration": "duration_seconds"}, "media-record": {"duration": "duration_seconds"}, "trace": {"duration": "max_seconds"}, "analyze": {"file": "path"}, "profile": {"duration": "max_seconds"}, "perf": {"duration": "max_seconds", "frame_interval": "frame_interval_seconds", "memory_interval": "memory_interval_seconds", "process_interval": "process_interval_seconds"}, "history": {"history_devices": "devices"}, "record-screens": {"settle": "settle_seconds"}, "run": {"duration": "duration_seconds", "script_args": "args"}
   },
   "cli_only_fields": {"devices": ["session", "action", "serial"], "sessions": ["session"], "server-info": ["session"], "deaths": ["wait", "timeout"], "watch": ["as_json"], "history": ["name", "long"], "capture": ["target"], "screenshot": ["as_json"], "evidence": ["as_json"]},
   "mcp_only_fields": {"screenshot": ["save"], "evidence": ["save"]},

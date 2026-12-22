@@ -11,6 +11,7 @@ import base64
 import datetime
 import inspect
 import json
+import os
 from typing import TYPE_CHECKING, Any, NoReturn
 
 from google.protobuf import json_format
@@ -195,7 +196,7 @@ def history(agent: Agent, action: str = "read", value: str | None = None, *, sta
             tags=(), grep: str | None = None, actions: bool = True, driver_lines: bool = False,
             since_marker: str | None = None, until_marker: str | None = None, step: str | int | None = None,
             last_action: bool = False, kept: str | None = None, after: str | None = None,
-            name: str | None = None, long: bool = False) -> str:
+            name: str | None = None, long: bool = False, save_screens: str | os.PathLike[str] | None = None) -> str:
     """Read what happened: the server's calls, crashes, ANRs and gaps (plus device logs with
     ``logs`` or any log filter), merged with the agent's steps and capture bundles; ``kept``
     reads a kept range. ``mark NAME`` / ``redact REGEX`` act on this session's held devices
@@ -214,6 +215,8 @@ def history(agent: Agent, action: str = "read", value: str | None = None, *, sta
     given = [flag for flag, bound in starts.items() if bound is not None]
     ends = [flag for flag, bound in {"--until": until, "--until-marker": until_marker}.items() if bound is not None]
     filters = bool(packages or priority or tags or grep is not None or not actions or driver_lines)
+    if save_screens is not None and action != "read":
+        _usage("--save-screens goes with reading history")
     if action == "keep":
         if given or ends or recording or devices or logs or details or filters or limit != 200:
             _usage("history keep takes only start|stop|list|clean, NAME, -L and --json")
@@ -251,7 +254,7 @@ def history(agent: Agent, action: str = "read", value: str | None = None, *, sta
             mode, edge, selected, cursor = _resumed(after)
             page = agent.client.history.resume(cursor, limit=limit)
             return _render(agent, page, backward=mode.startswith("b"), devices=selected, low=None, wanted_step=None,
-                logs=mode.endswith("l"), as_json=as_json, details=details, edge=edge)
+                logs=mode.endswith("l"), as_json=as_json, details=details, edge=edge, save_screens=save_screens)
         since: float | None = None
         upper: float | None = None
         wanted = None
@@ -298,7 +301,7 @@ def history(agent: Agent, action: str = "read", value: str | None = None, *, sta
             recorded = None
             page = _offline(error, upper)
         return _render(agent, page, backward=backward, devices=devices, low=since,
-            wanted_step=wanted, logs=logs, as_json=as_json, details=details, recording=recorded)
+            wanted_step=wanted, logs=logs, as_json=as_json, details=details, recording=recorded, save_screens=save_screens)
     return agent._run(run)
 
 
@@ -374,7 +377,8 @@ def complete(agent: Agent, connection_id: str, serial: str, since: float | None 
 
 def _render(agent: Agent, page: HistoryPage, *, backward: bool, devices: tuple[str, ...], low: float | None,
             wanted_step: str | None, logs: bool, as_json: bool, details: bool,
-            recording: HistoryRecording | None = None, edge: float | None = None) -> str:
+            recording: HistoryRecording | None = None, edge: float | None = None,
+            save_screens: str | os.PathLike[str] | None = None) -> str:
     """The page, oldest first, with the agent's steps and captures of the same span merged in.
     Consecutive pages own adjacent time slices (``edge`` is where the previous one ended), so a
     step without a call on any page is still shown exactly once."""
@@ -405,12 +409,15 @@ def _render(agent: Agent, page: HistoryPage, *, backward: bool, devices: tuple[s
     if page.next_cursor:
         position = _position(page.next_cursor, backward=backward, logs=logs,
             edge=(span_low if backward else span_high) or page.through, devices=devices)
+    saved = page.save_evidence(save_screens) if save_screens is not None else None
     if as_json:
         document = page.to_dict()
         del document["next_cursor"]  # `next` is what --after takes
         document["entries"] = [entry.to_dict() for entry in entries]
         document.update(steps=steps, markers=markers, artifacts=artifacts, next=position,
             order="oldest_first", kept=recording.to_dict() if recording is not None else None)
+        if saved is not None:
+            document["saved_screens"] = [str(path) for path in saved]
         return json_text(document)
     by_id = {step["id"]: step for step in steps if step.get("id")}
     rows: list[tuple[float, int, str]] = []  # (time, server order, text)
@@ -441,6 +448,9 @@ def _render(agent: Agent, page: HistoryPage, *, backward: bool, devices: tuple[s
     lines += [f"WARNING: {issue}" for issue in page.issues]
     if recording is not None:
         lines += [f"WARNING: {issue}" for issue in recording.issues]
+    if saved is not None:
+        lines.append(f"saved {len(saved)} files of the screens above to {save_screens}" if saved
+            else "no screens on this page to save (`record-screens on` records them)")
     if position is not None:
         lines.append(f"{'older' if backward else 'next'}: --after {position}")
     return "\n".join(lines) if lines else "nothing happened in this range (or none of it is kept)"

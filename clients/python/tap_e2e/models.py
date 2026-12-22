@@ -572,6 +572,33 @@ class EvidencePolicy:
     nothing, one that fails delays only the next command, while the screen is read."""
     image: bool | None = None
     """Take a picture as well as the structured screen. Default on. Pictures are not redacted."""
+    before_input: bool | None = None
+    """Keep the screen every input is made on in the connection's history (``HistoryEntry.evidence``),
+    read just before the input. Default off. The screen an input led to is the one before the next
+    input, as settled as your own waits made it; the last one is captured when this is switched
+    off or the device is detached. Each input waits for the read."""
+    after_input: bool | None = None
+    """Keep the screen right after every input that succeeded too. Default off. Nothing waits for
+    the app to react unless ``settle`` asks for it; the next command waits for the capture."""
+    after_wait: bool | None = None
+    """Keep the screen that ended every wait command that succeeded too, read right after it.
+    Default off. Unlike the screen before the next input, it is there when no input follows. The
+    next command waits for the capture. A wait the client polls itself is not one command and has
+    none: use ``Device.capture_evidence``."""
+    settle: float | None = None
+    """For ``after_input``: wait up to this many seconds (at most 5) for the screen's accessibility
+    events to pause before reading it. Default 0. ``EvidenceInfo.settled`` says whether they did."""
+    packages: tuple[str, ...] | None = None
+    """Keep only screens of these apps in history; another app's screen is kept as missing, with
+    the reason ``OTHER_APP``. None or empty: every app at attach, the device's list in a block."""
+
+    def __post_init__(self) -> None:
+        if isinstance(self.packages, str):
+            raise TypeError("packages is a sequence of package names, not one string")
+        if self.packages is not None:
+            object.__setattr__(self, "packages", tuple(self.packages) or None)
+        if self.settle is not None and not 0 <= self.settle <= 5:
+            raise ValueError("settle must be 0 to 5 seconds")
 
     def _over(self, base: EvidencePolicy | None) -> EvidencePolicy:
         """This policy, with ``base`` where it says nothing."""
@@ -695,6 +722,8 @@ class CommandEvidence:
     checkpoint_status: CheckpointStatus | None
     after_evidence_id: str | None = None
     """The screen after the command ended (``Device.evidence``); None when none was asked for."""
+    before_evidence_id: str | None = None
+    """The screen the input was made on; None unless ``EvidencePolicy.before_input`` asked."""
 
     def to_dict(self) -> dict:
         """JSON-ready metadata with lossless 64-bit request IDs and times."""
@@ -708,6 +737,7 @@ class CommandEvidence:
             "input_outcome": self.input_outcome.value,
             "checkpoint_status": self.checkpoint_status.value if self.checkpoint_status is not None else None,
             "after_evidence_id": self.after_evidence_id,
+            "before_evidence_id": self.before_evidence_id,
         }
 
 

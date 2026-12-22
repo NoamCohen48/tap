@@ -10,22 +10,67 @@ import java.nio.file.Path
 import java.time.Instant
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import io.github.noamcohen48.tap.api.v1.EvidencePart as EvidencePartProto
 import io.github.noamcohen48.tap.api.v1.EvidencePolicy as EvidencePolicyProto
 import io.github.noamcohen48.tap.api.v1.ScreenNode as ScreenNodeProto
 
 /**
- * What the server captures when a command fails. Null leaves a field to the surrounding
- * [withEvidencePolicy], then to [DeviceOptions.evidence], then to the server, whose default is
- * on for both.
+ * What the server captures around commands. Null (or no [packages]) leaves a field to the surrounding
+ * [withEvidencePolicy], then to [DeviceOptions.evidence] or [Device.setEvidencePolicy], then to
+ * the server, whose default is [onFailure] and [image] on and the rest off.
  */
 data class EvidencePolicy(
     /** Read the structured screen right after a failure. The failure is returned at once; the next command waits for the read. */
     val onFailure: Boolean? = null,
     /** Take a picture too. Pictures are not redacted. */
     val image: Boolean? = null,
+    /**
+     * Keep the screen every input is made on in the connection's history ([HistoryPayload.Evidence]),
+     * read just before the input, which waits for the read. The screen an input led to is the one
+     * before the next input, as settled as your own waits made it; the last one is captured when
+     * this is switched off or the device is detached.
+     */
+    val beforeInput: Boolean? = null,
+    /**
+     * Keep the screen right after every input that succeeded too. Nothing waits for the app to react
+     * unless [settle] asks for it; the next command waits for the capture.
+     */
+    val afterInput: Boolean? = null,
+    /**
+     * Keep the screen that ended every wait command that succeeded too, read right after it. Unlike
+     * the screen before the next input, it is there when no input follows. The next command waits
+     * for the capture. A wait the client polls itself is not one command and has none:
+     * use [Device.captureEvidence].
+     */
+    val afterWait: Boolean? = null,
+    /**
+     * For [afterInput]: wait up to this long, at most 5 seconds, for the screen's accessibility events
+     * to pause before reading it. [EvidenceInfo.settled] says whether they did.
+     */
+    val settle: Duration? = null,
+    /**
+     * Keep only screens of these apps in history; another app's screen is kept as missing, with the
+     * reason [EvidenceMissingReason.OTHER_APP]. Empty: every app, or the surrounding policy's list.
+     */
+    val packages: List<String> = emptyList(),
 ) {
-    internal fun over(outer: EvidencePolicy?) = EvidencePolicy(onFailure ?: outer?.onFailure, image ?: outer?.image)
+    init {
+        require(settle == null || settle in Duration.ZERO..5.seconds) { "settle must be 0 to 5 seconds" }
+    }
+
+    internal fun over(outer: EvidencePolicy?) =
+        EvidencePolicy(
+            onFailure ?: outer?.onFailure,
+            image ?: outer?.image,
+            beforeInput ?: outer?.beforeInput,
+            afterInput ?: outer?.afterInput,
+            afterWait ?: outer?.afterWait,
+            settle ?: outer?.settle,
+            packages.ifEmpty { outer?.packages.orEmpty() },
+        )
 }
 
 /** The policy [withEvidencePolicy] put on the commands of a block. */
@@ -49,15 +94,24 @@ internal class AskedEvidence(
  * withEvidencePolicy(onFailure = false) { while (!tryTap(button)) { … } }
  * ```
  *
+ * With [beforeInput] a block keeps the screens its own inputs were made on; the screen its last
+ * input led to is there only when a later input of the same policy, or [afterInput], reads it. To
+ * record a whole stretch use [Device.setEvidencePolicy].
+ *
  * A block inside a block overrides only the fields it names.
  */
 suspend fun <T> withEvidencePolicy(
     onFailure: Boolean? = null,
     image: Boolean? = null,
+    beforeInput: Boolean? = null,
+    afterInput: Boolean? = null,
+    afterWait: Boolean? = null,
+    settle: Duration? = null,
+    packages: List<String> = emptyList(),
     block: suspend CoroutineScope.() -> T,
 ): T {
     val outer = currentCoroutineContext()[EvidenceScope]?.policy
-    return withContext(EvidenceScope(EvidencePolicy(onFailure, image).over(outer)), block)
+    return withContext(EvidenceScope(EvidencePolicy(onFailure, image, beforeInput, afterInput, afterWait, settle, packages).over(outer)), block)
 }
 
 /** When evidence was captured. */
@@ -67,6 +121,18 @@ enum class EvidenceMoment {
 
     /** When [Device.captureEvidence] asked. */
     ON_REQUEST,
+
+    /** Just before an input was sent ([EvidencePolicy.beforeInput]). */
+    BEFORE_INPUT,
+
+    /** Right after an input succeeded ([EvidencePolicy.afterInput]). */
+    AFTER_INPUT,
+
+    /** Right after a wait succeeded ([EvidencePolicy.afterWait]). */
+    AFTER_WAIT,
+
+    /** When `beforeInput` was switched off or the device was detached: the screen the last input led to. */
+    CLOSING,
     UNKNOWN,
 }
 
@@ -96,6 +162,15 @@ enum class EvidenceMissingReason {
     CAPTURE_FAILED,
     TOO_LARGE,
     UNSUPPORTED,
+
+    /** The active window belonged to an app outside [EvidencePolicy.packages]. */
+    OTHER_APP,
+
+    /** The server's history was at its hard storage limit. */
+    STORAGE_LIMIT,
+
+    /** It was kept, and retention has removed it since. */
+    EXPIRED,
     UNKNOWN,
 }
 
@@ -165,7 +240,87 @@ data class EvidenceScreen(
     val displayWidth: Int,
     val displayHeight: Int,
     val densityDpi: Int,
+    /** The device's font scale, dark mode and BCP 47 locales; an app may override them for itself. */
+    val fontScale: Float = 0f,
+    val nightMode: Boolean = false,
+    val locales: String = "",
 )
+
+/** What an input aimed at, in pixels of the default display, as the command found it. */
+data class InputTarget(
+    /** The visible bounds of the matched element; of the first matches when it was ambiguous. */
+    val bounds: List<Bounds>,
+    /** Where the finger went down; null when no touch was sent. */
+    val touch: Point?,
+) {
+    data class Point(
+        val x: Int,
+        val y: Int,
+    )
+}
+
+/**
+ * What a capture is about and whether its parts were read, without the parts themselves: what a
+ * [HistoryPayload.Evidence] holds. [TapClient.evidence] with its [evidenceId] reads them.
+ */
+open class EvidenceInfo internal constructor(
+    private val evidence: io.github.noamcohen48.tap.api.v1.ScreenEvidence,
+) {
+    val evidenceId: String get() = evidence.evidenceId
+    val serial: String get() = evidence.serial
+    val attachedDeviceId: String get() = evidence.attachedDeviceId
+    val generation: Long get() = evidence.sessionGeneration
+
+    /**
+     * The command, as [CommandEvidence.requestId] names it; null for a capture on request, a wait
+     * the server ran itself and a command the driver never received.
+     */
+    val requestId: Long? get() = evidence.run { if (hasRequestId()) requestId else null }
+
+    /** The [withStep] the command ran in. */
+    val step: String? get() = evidence.run { if (hasStep()) step else null }
+    val moment: EvidenceMoment =
+        EvidenceMoment.entries.firstOrNull { "EVIDENCE_MOMENT_${it.name}" == evidence.moment.name } ?: EvidenceMoment.UNKNOWN
+    val clockId: String get() = evidence.clockId
+
+    /**
+     * Commands other callers ran between the command and the capture. Not 0: the screen may no
+     * longer be the one the command left.
+     */
+    val commandsBetween: Int get() = evidence.commandsBetween
+    val screenPart: EvidencePart = evidence.screen.toModel()
+    val imagePart: EvidencePart = evidence.image.toModel()
+
+    /** In history: the call it belongs to, the `seq` of its event on the same connection; null for [EvidenceMoment.CLOSING]. */
+    val callSeq: Long? get() = evidence.run { if (hasCallSeq()) callSeq else null }
+
+    /** In history: what the call aimed at; null for keys and other input without an element. */
+    val target: InputTarget? =
+        if (!evidence.hasTarget()) {
+            null
+        } else {
+            evidence.target.run {
+                InputTarget(
+                    boundsList.map { Bounds(it.left, it.top, it.right, it.bottom) },
+                    if (hasTouchX()) InputTarget.Point(touchX, touchY) else null,
+                )
+            }
+        }
+
+    /** The picture's SHA-256 in hex: equal means the same picture. Kept after the picture itself expired. */
+    val imageSha256: String? get() = evidence.imageSha256.ifEmpty { null }
+
+    /** The app the active window belonged to; null when the structured screen was not read. */
+    val packageName: String? get() = evidence.packageName.ifEmpty { null }
+
+    /** With [EvidencePolicy.settle]: whether the screen's events paused before the read. */
+    val settled: Boolean? get() = evidence.run { if (hasSettled()) settled else null }
+
+    override fun toString(): String {
+        fun state(part: EvidencePart) = part.status.name + (part.reason?.let { " ($it)" } ?: "")
+        return "${javaClass.simpleName}($evidenceId $moment on $serial: screen ${state(screenPart)}, image ${state(imagePart)})"
+    }
+}
 
 /**
  * The screen captured around one command ([Device.evidence], [TapClient.evidence]).
@@ -176,34 +331,11 @@ data class EvidenceScreen(
  */
 class ScreenEvidence internal constructor(
     private val response: GetEvidenceResponse,
-) : Artifact {
-    val evidenceId: String get() = response.evidence.evidenceId
-    val serial: String get() = response.evidence.serial
-    val attachedDeviceId: String get() = response.evidence.attachedDeviceId
-    val generation: Long get() = response.evidence.sessionGeneration
-
-    /**
-     * The command, as [CommandEvidence.requestId] names it; null for a capture on request, a wait
-     * the server ran itself and a command the driver never received.
-     */
-    val requestId: Long? get() = response.evidence.run { if (hasRequestId()) requestId else null }
-
-    /** The [withStep] the command ran in. */
-    val step: String? get() = response.evidence.run { if (hasStep()) step else null }
-    val moment: EvidenceMoment =
-        EvidenceMoment.entries.firstOrNull { "EVIDENCE_MOMENT_${it.name}" == response.evidence.moment.name } ?: EvidenceMoment.UNKNOWN
-    val clockId: String get() = response.evidence.clockId
-
-    /**
-     * Commands other callers ran between the command and the capture. Not 0: the screen may no
-     * longer be the one the command left.
-     */
-    val commandsBetween: Int get() = response.evidence.commandsBetween
-    val screenPart: EvidencePart = response.evidence.screen.toModel()
-    val imagePart: EvidencePart = response.evidence.image.toModel()
+) : EvidenceInfo(response.evidence),
+    Artifact {
     val screen: EvidenceScreen? = if (response.hasScreen()) response.screen.toModel() else null
 
-    /** A JPEG at most 1280 pixels on its long edge. */
+    /** A JPEG at most 1280 pixels on its long edge, 640 around an input. */
     val image: Screenshot? =
         if (response.jpeg.isEmpty) {
             null
@@ -222,11 +354,6 @@ class ScreenEvidence internal constructor(
         dir: Path,
         prefix: String = serial,
     ): List<Path> = listOfNotNull(this, image).map { it.save(dir.resolve("$prefix.evidence.${it.extension}")) }
-
-    override fun toString(): String {
-        fun state(part: EvidencePart) = part.status.name + (part.reason?.let { " ($it)" } ?: "")
-        return "ScreenEvidence($evidenceId on $serial: screen ${state(screenPart)}, image ${state(imagePart)})"
-    }
 }
 
 /** The evidence id [failure] carries, else the one of its cause; a [TapException] saying why when there is none. */
@@ -255,10 +382,23 @@ internal fun EvidencePolicy.toProto(): EvidencePolicyProto =
         .apply {
             this@toProto.onFailure?.let(::setOnFailure)
             this@toProto.image?.let(::setImage)
+            this@toProto.beforeInput?.let(::setBeforeInput)
+            this@toProto.afterInput?.let(::setAfterInput)
+            this@toProto.afterWait?.let(::setAfterWait)
+            this@toProto.settle?.let { setSettleMs(it.inWholeMilliseconds) }
+            addAllPackages(this@toProto.packages)
         }.build()
 
 internal fun EvidencePolicyProto.toModel(): EvidencePolicy =
-    EvidencePolicy(if (hasOnFailure()) onFailure else null, if (hasImage()) image else null)
+    EvidencePolicy(
+        if (hasOnFailure()) onFailure else null,
+        if (hasImage()) image else null,
+        if (hasBeforeInput()) beforeInput else null,
+        if (hasAfterInput()) afterInput else null,
+        if (hasAfterWait()) afterWait else null,
+        if (hasSettleMs()) settleMs.milliseconds else null,
+        packagesList.toList(),
+    )
 
 internal fun GetEvidenceResponse.toModel(): ScreenEvidence = ScreenEvidence(this)
 
@@ -287,6 +427,9 @@ private fun io.github.noamcohen48.tap.api.v1.EvidenceScreen.toModel(): EvidenceS
         displayWidth,
         displayHeight,
         densityDpi,
+        fontScale,
+        nightMode,
+        locales,
     )
 
 private fun ScreenNodeProto.toModel(): ScreenNode =

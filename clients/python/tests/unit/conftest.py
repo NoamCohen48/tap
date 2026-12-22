@@ -1085,6 +1085,13 @@ class FakeEvidence(evidence_pb2_grpc.EvidenceServiceServicer):
         self.responses: dict[str, pb.GetEvidenceResponse] = {}
         self.captures: list[pb.CaptureEvidenceRequest] = []
         self.capture_failure: tuple[grpc.StatusCode, int, str] | None = None
+        self.policies: list[pb.SetEvidencePolicyRequest] = []
+
+    def SetEvidencePolicy(self, request, context):
+        self.policies.append(request)
+        policy = pb.EvidencePolicy(on_failure=True, image=True, before_input=False, after_input=False, after_wait=False, settle_ms=0)
+        policy.MergeFrom(request.policy)
+        return pb.SetEvidencePolicyResponse(policy=policy)
 
     def CaptureEvidence(self, request, context):
         if self.capture_failure is not None:

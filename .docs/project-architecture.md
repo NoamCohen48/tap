@@ -222,7 +222,7 @@ tap/
 |   |   |       +-- ClientConnectionService.kt  Connect/Disconnect/Info/ListConnections/Events + exactly-one Observe (observing/heartbeat/closing)
 |   |   |       +-- DeviceService.kt            inventory, owner-checked Attach/Detach/Execute/Screenshot/DriverLog/ScreenSnapshot/ResolveRef/StartRecording/StopRecording/WatchDeviceEvents, device conditions, streamed PushFile/AddMedia (spooled to <state-dir>/uploads) and PullFile
 |   |   |       +-- AppService.kt               AppLifecycle adapter, streamed Install spooled to <state-dir>/uploads
-|   |   |       +-- EvidenceService.kt         GetEvidence / CaptureEvidence over core/EvidenceStore.kt (the captures of failed commands, in memory)
+|   |   |       +-- EvidenceService.kt         GetEvidence / CaptureEvidence / SetEvidencePolicy over core/EvidenceStore.kt (captures in memory, handed to history when an attachment records its inputs) and core/EvidenceFiles.kt (their content on disk, by SHA-256)
 |   |   |       +-- WatchService.kt             read-only Watch (activity) and WatchVideo; names no connection
 |   |   |       +-- AnalysisService.kt          AnalyzeTrace / AnalyzeCpuProfile / FindLeaks: header-checked uploads spooled to <state-dir>/uploads, two of each kind at once
 |   |   |       +-- DeviceLogService.kt         ReadLog (stream, follow, filters) / MarkLog / RedactLog over the attachment's DeviceLog

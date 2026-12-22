@@ -51,6 +51,7 @@ internal class GestureCommands(
     private val outsidePanel: OutsidePanel,
     private val faults: FaultHooks,
     private val events: ToastWatcher,
+    private val aim: InputAim,
 ) {
     private val keys = KeyPresses { instrumentation.uiAutomation }
     private val pointer = PointerGestures({ instrumentation.uiAutomation }, instrumentation.context.resources.displayMetrics.density)
@@ -72,6 +73,7 @@ internal class GestureCommands(
         touchDown = { element ->
             val bounds = visibleBounds.of(element.accessibilityNodeInfo)
             visual?.target(element) { bounds }
+            aim.at(element) { bounds }
             Point(bounds.centerX(), bounds.centerY())
         },
         onAmbiguous = visual?.let { checkpoint ->
@@ -130,14 +132,16 @@ internal class GestureCommands(
         target: CompiledSelector,
     ): OutsideTouch {
         context.checkpoint()
-        val element = objects.resolveTarget(target)
+        val element = objects.resolveTarget(target, aim)
         try {
+            aim.at(element) { element.visibleBounds }
             if (element.displayId != Display.DEFAULT_DISPLAY) {
                 throw CommandFailure(ErrorCode.ERR_UNSUPPORTED, message = "A tap outside a panel requires the default display")
             }
             val placement = outsidePanel.place(element.accessibilityNodeInfo, command.allowReachBelow)
             context.markMutationStarted()
             pointer.tap(placement.point)
+            aim.touched(element, placement.point)
             return OutsideTouch
                 .newBuilder()
                 .setX(placement.point.x)
@@ -171,7 +175,7 @@ internal class GestureCommands(
         val to =
             objects.resolveTarget(destination).let { element ->
                 try {
-                    center(element)
+                    visibleBounds.center(element.accessibilityNodeInfo)
                 } finally {
                     element.recycle()
                 }
@@ -187,7 +191,7 @@ internal class GestureCommands(
         context: CommandContext,
         command: Pinch,
         target: CompiledSelector,
-    ) = gesture(context, target, TouchPoints::center) { element, _ ->
+    ) = gesture(context, target, { aimed(it, TouchPoints.center(it)) }) { element, _ ->
         val percent = fraction(if (command.hasPercent()) command.percent else DEFAULT_GESTURE_PERCENT)
         when (command.direction) {
             PinchDirection.PINCH_OPEN -> element.pinchOpen(percent)
@@ -211,7 +215,7 @@ internal class GestureCommands(
     ): ScrollObservation {
         val evidence = ScrollEvidence(command.direction)
         var settled = false
-        gesture(context, target, { TouchPoints.scrollStart(it, uiDirection(command.direction)) }) { element, _ ->
+        gesture(context, target, { aimed(it, TouchPoints.scrollStart(it, uiDirection(command.direction))) }) { element, _ ->
             val finger =
                 when (uiDirection(command.direction)) {
                     androidx.test.uiautomator.Direction.UP -> androidx.test.uiautomator.Direction.DOWN
@@ -249,7 +253,7 @@ internal class GestureCommands(
         context: CommandContext,
         command: Swipe,
         target: CompiledSelector,
-    ) = gesture(context, target, { TouchPoints.swipeStart(it, uiDirection(command.direction)) }) { element, _ ->
+    ) = gesture(context, target, { aimed(it, TouchPoints.swipeStart(it, uiDirection(command.direction))) }) { element, _ ->
         val distance = if (command.hasDistancePercent()) command.distancePercent else DEFAULT_GESTURE_PERCENT
         element.swipe(uiDirection(command.direction), fraction(distance))
     }
@@ -261,7 +265,7 @@ internal class GestureCommands(
         target: CompiledSelector,
     ): ScrollObservation {
         val evidence = ScrollEvidence(command.direction)
-        gesture(context, target, { TouchPoints.scrollStart(it, uiDirection(command.direction)) }) { element, _ ->
+        gesture(context, target, { aimed(it, TouchPoints.scrollStart(it, uiDirection(command.direction))) }) { element, _ ->
             val node = element.accessibilityNodeInfo
             observed(node, command.direction, evidence) {
                 val distance = if (command.hasDistancePercent()) command.distancePercent else DEFAULT_GESTURE_PERCENT
@@ -434,7 +438,19 @@ internal class GestureCommands(
      * `UiObject2` injects itself (swipe, scroll, fling, pinch) keep [TouchPoints], so the
      * occlusion check tests the point that is touched.
      */
-    private fun center(element: UiObject2): Point = visibleBounds.center(element.accessibilityNodeInfo)
+    private fun center(element: UiObject2): Point {
+        val bounds = visibleBounds.of(element.accessibilityNodeInfo)
+        aim.at(element) { bounds }
+        return Point(bounds.centerX(), bounds.centerY())
+    }
+
+    private fun aimed(
+        element: UiObject2,
+        point: Point,
+    ): Point {
+        aim.at(element) { element.visibleBounds }
+        return point
+    }
 
     private inline fun gesture(
         context: CommandContext,
@@ -446,7 +462,11 @@ internal class GestureCommands(
         action: (UiObject2, Point) -> Unit,
     ) {
         context.checkpoint()
-        val resolved = objects.resolve(target, onAmbiguous)
+        val resolved =
+            objects.resolve(target) { elements ->
+                aim.ambiguous(elements)
+                onAmbiguous?.invoke(elements)
+            }
         val element = resolved.element ?: throw CommandFailure(requireNotNull(resolved.errorCode))
         try {
             val point = touchDown(element)
@@ -464,6 +484,7 @@ internal class GestureCommands(
             // cancellation is ignored from here on and the gesture result is definitive.
             context.markMutationStarted()
             action(element, point)
+            aim.touched(element, point)
         } finally {
             element.recycle()
         }

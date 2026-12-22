@@ -26,6 +26,12 @@ import io.github.noamcohen48.tap.api.v1.Failure
 import io.github.noamcohen48.tap.api.v1.FailureReason as FailureReasonProto
 import io.github.noamcohen48.tap.api.v1.GetEvidenceRequest
 import io.github.noamcohen48.tap.api.v1.GetEvidenceResponse
+import io.github.noamcohen48.tap.api.v1.Bounds as BoundsProto
+import io.github.noamcohen48.tap.api.v1.HistoryEntry as HistoryEntryProto
+import io.github.noamcohen48.tap.api.v1.HistoryServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.InputTarget as InputTargetProto
+import io.github.noamcohen48.tap.api.v1.ReadHistoryRequest
+import io.github.noamcohen48.tap.api.v1.ReadHistoryResponse
 import io.github.noamcohen48.tap.api.v1.InfoRequest
 import io.github.noamcohen48.tap.api.v1.InfoResponse
 import io.github.noamcohen48.tap.api.v1.NodeFlag
@@ -52,12 +58,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import io.github.noamcohen48.tap.api.v1.CommandEvidence as CommandEvidenceProto
 import io.github.noamcohen48.tap.api.v1.Error as ErrorProto
 import io.github.noamcohen48.tap.api.v1.EvidencePolicy as PolicyProto
 import io.github.noamcohen48.tap.api.v1.EvidenceScreen as ScreenProto
 import io.github.noamcohen48.tap.api.v1.ScreenEvidence as EvidenceProto
 import io.github.noamcohen48.tap.api.v1.ScreenNode as NodeProto
+import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
+import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyResponse
 
 class EvidenceTest {
     private val attaches = CopyOnWriteArrayList<AttachRequest>()
@@ -65,6 +75,7 @@ class EvidenceTest {
     private val asked = CopyOnWriteArrayList<CaptureEvidenceRequest>()
     private val stored = mutableMapOf<String, GetEvidenceResponse>()
     private var result: CommandResult = CommandResult.getDefaultInstance()
+    private val changed = CopyOnWriteArrayList<SetEvidencePolicyRequest>()
     private var askFailure: Status? = null
 
     private val devices =
@@ -88,6 +99,11 @@ class EvidenceTest {
                 askFailure?.let { throw it.asException() }
                 asked += request
                 return CaptureEvidenceResponse.newBuilder().setEvidenceId("asked-${asked.size}").build()
+            }
+
+            override suspend fun setEvidencePolicy(request: SetEvidencePolicyRequest): SetEvidencePolicyResponse {
+                changed += request
+                return SetEvidencePolicyResponse.newBuilder().setPolicy(request.policy.toBuilder().setOnFailure(true)).build()
             }
 
             override suspend fun getEvidence(request: GetEvidenceRequest): GetEvidenceResponse =
@@ -224,6 +240,65 @@ class EvidenceTest {
             }
             val off = PolicyProto.newBuilder().setOnFailure(false).build()
             assertEquals(listOf(null, off, off.toBuilder().setImage(true).build()), policies.toList())
+        }
+    }
+
+    @Test
+    fun `the screens around inputs are a policy that can change on a live device`() =
+        withDevice { device ->
+            val now = device.setEvidencePolicy(EvidencePolicy(beforeInput = true, settle = 1500.milliseconds, packages = listOf("com.shop")))
+            val sent = changed.single()
+            assertEquals("d1", sent.attachedDeviceId)
+            assertEquals(PolicyProto.newBuilder().setBeforeInput(true).setSettleMs(1500).addPackages("com.shop").build(), sent.policy)
+            assertEquals(EvidencePolicy(true, null, true, null, null, 1500.milliseconds, listOf("com.shop")), now)
+            assertEquals(now, device.evidencePolicy)
+            withEvidencePolicy(afterInput = true, afterWait = true, packages = listOf("com.pay")) { withEvidencePolicy(settle = Duration.ZERO) { device.pressBack() } }
+            assertEquals(PolicyProto.newBuilder().setAfterInput(true).setAfterWait(true).setSettleMs(0).addPackages("com.pay").build(), policies.last())
+            assertFailsWith<IllegalArgumentException> { EvidencePolicy(settle = 6.seconds) }
+        }
+
+    @Test
+    fun `history has the screens around inputs and exports them`(
+        @TempDir dir: Path,
+    ) {
+        val before =
+            captured {
+                setMoment(MomentProto.EVIDENCE_MOMENT_BEFORE_INPUT).setCallSeq(4).setPackageName("com.shop").setImageSha256("ab")
+                setTarget(InputTargetProto.newBuilder().addBounds(BoundsProto.newBuilder().setLeft(1).setTop(2).setRight(3).setBottom(4)).setTouchX(0).setTouchY(3))
+            }
+        val gone = EvidenceProto.newBuilder().setEvidenceId("gone").setSerial("phone").setMoment(MomentProto.EVIDENCE_MOMENT_CLOSING)
+        stored["e1"] = before
+        val history =
+            object : HistoryServiceGrpcKt.HistoryServiceCoroutineImplBase() {
+                override suspend fun readHistory(request: ReadHistoryRequest) =
+                    ReadHistoryResponse
+                        .newBuilder()
+                        .addEntries(HistoryEntryProto.newBuilder().setSequence(7).setReceivedAtMs(1000).setEvidence(before.evidence))
+                        .addEntries(HistoryEntryProto.newBuilder().setSequence(8).setReceivedAtMs(2000).setEvidence(gone))
+                        .build()
+            }
+        val name = InProcessServerBuilder.generateName()
+        val server = InProcessServerBuilder.forName(name).directExecutor().addService(history).addService(evidence).build().start()
+        val channel = InProcessChannelBuilder.forName(name).directExecutor().build()
+        try {
+            runBlocking {
+                val client = TapClient(name, channel)
+                val page = client.history.read()
+                val (first, last) = page.entries.map { (it.payload as HistoryPayload.Evidence).value }
+                assertEquals("phone", page.entries.first().serial)
+                assertEquals(EvidenceMoment.BEFORE_INPUT to 4L, first.moment to first.callSeq)
+                assertEquals(InputTarget(listOf(Bounds(1, 2, 3, 4)), InputTarget.Point(0, 3)), first.target)
+                assertEquals("com.shop" to "ab", first.packageName to first.imageSha256)
+                assertEquals(EvidenceMoment.CLOSING to null, last.moment to last.callSeq)
+                // The second screen is no longer kept at all: left out, not an error.
+                assertEquals(
+                    listOf("json", "jpg").map { "19700101T000001000Z-000007-phone-before_input.evidence.$it" },
+                    client.history.saveEvidence(page, dir).map { it.fileName.toString() },
+                )
+            }
+        } finally {
+            channel.shutdownNow()
+            server.shutdownNow()
         }
     }
 

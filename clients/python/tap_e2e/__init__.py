@@ -53,12 +53,14 @@ from .client import (
 )
 from .device import Device, Timeouts
 from .evidence import (
+    EvidenceInfo,
     EvidenceMissingReason,
     EvidenceMoment,
     EvidencePart,
     EvidencePolicy,
     EvidenceScreen,
     EvidenceStatus,
+    InputTarget,
     ScreenEvidence,
     evidence_policy,
 )
@@ -327,12 +329,14 @@ __all__ = [
     "Capture",
     "CheckpointStatus",
     "CommandEvidence",
+    "EvidenceInfo",
     "EvidenceMissingReason",
     "EvidenceMoment",
     "EvidencePart",
     "EvidencePolicy",
     "EvidenceScreen",
     "EvidenceStatus",
+    "InputTarget",
     "ScreenEvidence",
     "evidence_policy",
     "ContentChange",

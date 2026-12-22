@@ -18,7 +18,7 @@ from ._gen.engine_version import API_COMPATIBILITY
 from .client import FIRST_EVENT_TIMEOUT, Endpoint, _map_rpc_error, _read_descriptor, server_incompatibility, state_dir
 from .device import Timeouts, _attach_request
 from .errors import DeviceBusyError, DeviceQuarantinedError, ServerError, TapError
-from .evidence import GET_TIMEOUT, EvidencePolicy, ScreenEvidence, evidence_id_of
+from .evidence import GET_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, evidence_id_of
 from .models import DeviceEntry, FailureReason, ServerInfo
 from .steps import current_step
 
@@ -97,7 +97,7 @@ class AsyncTapClient:
                 raise
         return self
 
-    async def evidence(self, source: str | BaseException, timeout: float = GET_TIMEOUT) -> ScreenEvidence:
+    async def evidence(self, source: str | EvidenceInfo | BaseException, timeout: float = GET_TIMEOUT) -> ScreenEvidence:
         """The screen captured around a command, as in ``TapClient.evidence``."""
         request = pb.GetEvidenceRequest(evidence_id=evidence_id_of(source))
         return ScreenEvidence(await self._unary(self._evidence_stub.GetEvidence, request, timeout=timeout))

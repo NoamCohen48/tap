@@ -131,6 +131,50 @@ the picture, for an attachment or for a block that expects failures:
 
 `TAP_CAPTURE=off` turns it off for a pytest or JUnit run.
 
+### The screen around every input
+
+To go through a whole flow later, not only its failure, let the server keep the screen every input
+was made on. It is off by default, because each input then waits while its screen is read:
+
+=== "Python"
+
+    ```python
+    device.set_evidence_policy(EvidencePolicy(before_input=True))   # or evidence= at attach
+    checkout(device)
+    device.set_evidence_policy(EvidencePolicy())                    # back to failures only
+
+    for page in client.history.pages(connections=[connection]):
+        page.save_evidence("artifacts/checkout")
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    device.setEvidencePolicy(EvidencePolicy(beforeInput = true))    // or DeviceOptions.evidence
+    checkout(device)
+    device.setEvidencePolicy(EvidencePolicy())                      // back to failures only
+
+    client.history.pages(HistoryQuery(HistorySelection(connectionIds = listOf(connection.id)))).collect { page ->
+        client.history.saveEvidence(page, Path.of("artifacts/checkout"))
+    }
+    ```
+
+- **The screen an input led to is the one before the next input.** Tap does not guess when your app
+  has finished reacting; your own waits have settled the screen by the time the next input comes.
+  The last one is captured when you switch it off or detach.
+- `after_input=True` adds the screen right after each input. It is not settled, unless you ask
+  with `settle=1` (seconds, at most 5); `settled` then says whether the screen stopped changing.
+- `after_wait=True` adds the screen that ended each wait, such as `wait(...).visible()`. Use it to
+  see the last checks of a test, which no input follows. A wait your test polls itself has none.
+- **It is an entry of the [history](logs.md#history-after-the-script)**, next to its call: `entry.evidence`
+  has the `call_seq`, the `moment`, the `target` (the element's bounds and where the finger went down)
+  and the app. Read by step, time or recording like any entry, then `client.evidence(entry.evidence)`
+  returns the screen. It outlives the connection and a server restart.
+- **It obeys the history's limits.** Equal screens are stored once. Screens use at most half of the
+  history's size; an older one then says `EXPIRED`. A recording keeps those inside it.
+- `packages=["com.shop"]` keeps only that app's screens; for another app only its name is recorded.
+- Pictures (at most 640 pixels) are not redacted. `image=False` keeps the structured screens alone.
+
 ## Recordings
 
 Use `device.start_recording()` to begin a capture and `device.stop_recording()` to retrieve it.

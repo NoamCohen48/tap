@@ -4,8 +4,10 @@
 // The server asks the driver for the capture before it returns the failed command, so nothing the
 // caller sends next can change the screen first. The failure itself is returned at once; the
 // capture (at most two seconds) delays only the next command, and never changes the command's
-// result. Every part says when it was read, on the server's clock and as a delay after the command
-// ended on the device's. A part that could not be read says why; it is never left out silently.
+// result. On request (EvidencePolicy.before_input, after_input, after_wait) it does the same
+// around every input and after every wait, and keeps the screens in the connection's history. Every part says when it was read, on
+// the server's clock and as a delay after the command ended on the device's. A part that could not
+// be read says why; it is never left out silently.
 //
 // Text of sensitive input and text a redaction names is masked in the structured screen, as are
 // password fields. Pictures are NOT redacted.
@@ -16,6 +18,8 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { EvidencePolicy, InputTarget } from "./command_pb";
+import { file_command } from "./command_pb";
 import type { ScreenNode } from "./device_pb";
 import { file_device } from "./device_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -24,7 +28,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file evidence.proto.
  */
 export const file_evidence: GenFile = /*@__PURE__*/
-  fileDesc("Cg5ldmlkZW5jZS5wcm90bxIGdGFwLnYxIuYBCgxFdmlkZW5jZVBhcnQSJgoGc3RhdHVzGAEgASgOMhYudGFwLnYxLkV2aWRlbmNlU3RhdHVzEi0KBnJlYXNvbhgCIAEoDjIdLnRhcC52MS5FdmlkZW5jZU1pc3NpbmdSZWFzb24SDgoGZGV0YWlsGAMgASgJEh0KFWNhcHR1cmVkX21vbm90b25pY19ucxgEIAEoAxIcChRjYXB0dXJlZF9hdF9lcG9jaF9tcxgFIAEoAxIdChBhZnRlcl9jb21tYW5kX21zGAYgASgDSACIAQFCEwoRX2FmdGVyX2NvbW1hbmRfbXMimQMKDlNjcmVlbkV2aWRlbmNlEhMKC2V2aWRlbmNlX2lkGAEgASgJEhwKFGNsaWVudF9jb25uZWN0aW9uX2lkGAIgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgDIAEoCRIOCgZzZXJpYWwYBCABKAkSGgoSc2Vzc2lvbl9nZW5lcmF0aW9uGAUgASgDEhcKCnJlcXVlc3RfaWQYBiABKANIAIgBARIRCgRzdGVwGAcgASgJSAGIAQESJgoGbW9tZW50GAggASgOMhYudGFwLnYxLkV2aWRlbmNlTW9tZW50EhAKCGNsb2NrX2lkGAkgASgJEiQKBnNjcmVlbhgKIAEoCzIULnRhcC52MS5FdmlkZW5jZVBhcnQSIwoFaW1hZ2UYCyABKAsyFC50YXAudjEuRXZpZGVuY2VQYXJ0EhMKC2ltYWdlX3dpZHRoGAwgASgFEhQKDGltYWdlX2hlaWdodBgNIAEoBRIYChBjb21tYW5kc19iZXR3ZWVuGA4gASgFQg0KC19yZXF1ZXN0X2lkQgcKBV9zdGVwIokBCg5FdmlkZW5jZVNjcmVlbhIhCgVub2RlcxgBIAMoCzISLnRhcC52MS5TY3JlZW5Ob2RlEhAKCHJvdGF0aW9uGAIgASgFEhUKDWRpc3BsYXlfd2lkdGgYAyABKAUSFgoOZGlzcGxheV9oZWlnaHQYBCABKAUSEwoLZGVuc2l0eV9kcGkYBSABKAUicAoWQ2FwdHVyZUV2aWRlbmNlUmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSEgoFaW1hZ2UYAyABKAhIAIgBAUIICgZfaW1hZ2UiLgoXQ2FwdHVyZUV2aWRlbmNlUmVzcG9uc2USEwoLZXZpZGVuY2VfaWQYASABKAkiKQoSR2V0RXZpZGVuY2VSZXF1ZXN0EhMKC2V2aWRlbmNlX2lkGAEgASgJInUKE0dldEV2aWRlbmNlUmVzcG9uc2USKAoIZXZpZGVuY2UYASABKAsyFi50YXAudjEuU2NyZWVuRXZpZGVuY2USJgoGc2NyZWVuGAIgASgLMhYudGFwLnYxLkV2aWRlbmNlU2NyZWVuEgwKBGpwZWcYAyABKAwqdAoORXZpZGVuY2VNb21lbnQSHwobRVZJREVOQ0VfTU9NRU5UX1VOU1BFQ0lGSUVEEAASIQodRVZJREVOQ0VfTU9NRU5UX0FGVEVSX0ZBSUxVUkUQARIeChpFVklERU5DRV9NT01FTlRfT05fUkVRVUVTVBACKoUBCg5FdmlkZW5jZVN0YXR1cxIfChtFVklERU5DRV9TVEFUVVNfVU5TUEVDSUZJRUQQABIcChhFVklERU5DRV9TVEFUVVNfQ0FQVFVSRUQQARIXChNFVklERU5DRV9TVEFUVVNfT0ZGEAISGwoXRVZJREVOQ0VfU1RBVFVTX01JU1NJTkcQAyqGAwoVRXZpZGVuY2VNaXNzaW5nUmVhc29uEicKI0VWSURFTkNFX01JU1NJTkdfUkVBU09OX1VOU1BFQ0lGSUVEEAASKQolRVZJREVOQ0VfTUlTU0lOR19SRUFTT05fU0VDVVJFX1dJTkRPVxABEiUKIUVWSURFTkNFX01JU1NJTkdfUkVBU09OX1RJTUVEX09VVBACEicKI0VWSURFTkNFX01JU1NJTkdfUkVBU09OX0RSSVZFUl9CVVNZEAMSJwojRVZJREVOQ0VfTUlTU0lOR19SRUFTT05fRFJJVkVSX0xPU1QQBBIkCiBFVklERU5DRV9NSVNTSU5HX1JFQVNPTl9ERVRBQ0hFRBAFEioKJkVWSURFTkNFX01JU1NJTkdfUkVBU09OX0NBUFRVUkVfRkFJTEVEEAYSJQohRVZJREVOQ0VfTUlTU0lOR19SRUFTT05fVE9PX0xBUkdFEAcSJwojRVZJREVOQ0VfTUlTU0lOR19SRUFTT05fVU5TVVBQT1JURUQQCDKtAQoPRXZpZGVuY2VTZXJ2aWNlElIKD0NhcHR1cmVFdmlkZW5jZRIeLnRhcC52MS5DYXB0dXJlRXZpZGVuY2VSZXF1ZXN0Gh8udGFwLnYxLkNhcHR1cmVFdmlkZW5jZVJlc3BvbnNlEkYKC0dldEV2aWRlbmNlEhoudGFwLnYxLkdldEV2aWRlbmNlUmVxdWVzdBobLnRhcC52MS5HZXRFdmlkZW5jZVJlc3BvbnNlQjMKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQg1FdmlkZW5jZVByb3RvUAFiBnByb3RvMw", [file_device]);
+  fileDesc("Cg5ldmlkZW5jZS5wcm90bxIGdGFwLnYxIuYBCgxFdmlkZW5jZVBhcnQSJgoGc3RhdHVzGAEgASgOMhYudGFwLnYxLkV2aWRlbmNlU3RhdHVzEi0KBnJlYXNvbhgCIAEoDjIdLnRhcC52MS5FdmlkZW5jZU1pc3NpbmdSZWFzb24SDgoGZGV0YWlsGAMgASgJEh0KFWNhcHR1cmVkX21vbm90b25pY19ucxgEIAEoAxIcChRjYXB0dXJlZF9hdF9lcG9jaF9tcxgFIAEoAxIdChBhZnRlcl9jb21tYW5kX21zGAYgASgDSACIAQFCEwoRX2FmdGVyX2NvbW1hbmRfbXMisAQKDlNjcmVlbkV2aWRlbmNlEhMKC2V2aWRlbmNlX2lkGAEgASgJEhwKFGNsaWVudF9jb25uZWN0aW9uX2lkGAIgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgDIAEoCRIOCgZzZXJpYWwYBCABKAkSGgoSc2Vzc2lvbl9nZW5lcmF0aW9uGAUgASgDEhcKCnJlcXVlc3RfaWQYBiABKANIAIgBARIRCgRzdGVwGAcgASgJSAGIAQESJgoGbW9tZW50GAggASgOMhYudGFwLnYxLkV2aWRlbmNlTW9tZW50EhAKCGNsb2NrX2lkGAkgASgJEiQKBnNjcmVlbhgKIAEoCzIULnRhcC52MS5FdmlkZW5jZVBhcnQSIwoFaW1hZ2UYCyABKAsyFC50YXAudjEuRXZpZGVuY2VQYXJ0EhMKC2ltYWdlX3dpZHRoGAwgASgFEhQKDGltYWdlX2hlaWdodBgNIAEoBRIYChBjb21tYW5kc19iZXR3ZWVuGA4gASgFEhUKCGNhbGxfc2VxGA8gASgDSAKIAQESIwoGdGFyZ2V0GBAgASgLMhMudGFwLnYxLklucHV0VGFyZ2V0EhQKDGltYWdlX3NoYTI1NhgRIAEoCRIUCgxwYWNrYWdlX25hbWUYEiABKAkSFAoHc2V0dGxlZBgTIAEoCEgDiAEBQg0KC19yZXF1ZXN0X2lkQgcKBV9zdGVwQgsKCV9jYWxsX3NlcUIKCghfc2V0dGxlZCLCAQoORXZpZGVuY2VTY3JlZW4SIQoFbm9kZXMYASADKAsyEi50YXAudjEuU2NyZWVuTm9kZRIQCghyb3RhdGlvbhgCIAEoBRIVCg1kaXNwbGF5X3dpZHRoGAMgASgFEhYKDmRpc3BsYXlfaGVpZ2h0GAQgASgFEhMKC2RlbnNpdHlfZHBpGAUgASgFEhIKCmZvbnRfc2NhbGUYBiABKAISEgoKbmlnaHRfbW9kZRgHIAEoCBIPCgdsb2NhbGVzGAggASgJInwKGFNldEV2aWRlbmNlUG9saWN5UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSJgoGcG9saWN5GAMgASgLMhYudGFwLnYxLkV2aWRlbmNlUG9saWN5IkMKGVNldEV2aWRlbmNlUG9saWN5UmVzcG9uc2USJgoGcG9saWN5GAEgASgLMhYudGFwLnYxLkV2aWRlbmNlUG9saWN5InAKFkNhcHR1cmVFdmlkZW5jZVJlcXVlc3QSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYASABKAkSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAIgASgJEhIKBWltYWdlGAMgASgISACIAQFCCAoGX2ltYWdlIi4KF0NhcHR1cmVFdmlkZW5jZVJlc3BvbnNlEhMKC2V2aWRlbmNlX2lkGAEgASgJIikKEkdldEV2aWRlbmNlUmVxdWVzdBITCgtldmlkZW5jZV9pZBgBIAEoCSJ1ChNHZXRFdmlkZW5jZVJlc3BvbnNlEigKCGV2aWRlbmNlGAEgASgLMhYudGFwLnYxLlNjcmVlbkV2aWRlbmNlEiYKBnNjcmVlbhgCIAEoCzIWLnRhcC52MS5FdmlkZW5jZVNjcmVlbhIMCgRqcGVnGAMgASgMKvQBCg5FdmlkZW5jZU1vbWVudBIfChtFVklERU5DRV9NT01FTlRfVU5TUEVDSUZJRUQQABIhCh1FVklERU5DRV9NT01FTlRfQUZURVJfRkFJTFVSRRABEh4KGkVWSURFTkNFX01PTUVOVF9PTl9SRVFVRVNUEAISIAocRVZJREVOQ0VfTU9NRU5UX0JFRk9SRV9JTlBVVBADEh8KG0VWSURFTkNFX01PTUVOVF9BRlRFUl9JTlBVVBAEEhsKF0VWSURFTkNFX01PTUVOVF9DTE9TSU5HEAUSHgoaRVZJREVOQ0VfTU9NRU5UX0FGVEVSX1dBSVQQBiqFAQoORXZpZGVuY2VTdGF0dXMSHwobRVZJREVOQ0VfU1RBVFVTX1VOU1BFQ0lGSUVEEAASHAoYRVZJREVOQ0VfU1RBVFVTX0NBUFRVUkVEEAESFwoTRVZJREVOQ0VfU1RBVFVTX09GRhACEhsKF0VWSURFTkNFX1NUQVRVU19NSVNTSU5HEAMq/QMKFUV2aWRlbmNlTWlzc2luZ1JlYXNvbhInCiNFVklERU5DRV9NSVNTSU5HX1JFQVNPTl9VTlNQRUNJRklFRBAAEikKJUVWSURFTkNFX01JU1NJTkdfUkVBU09OX1NFQ1VSRV9XSU5ET1cQARIlCiFFVklERU5DRV9NSVNTSU5HX1JFQVNPTl9USU1FRF9PVVQQAhInCiNFVklERU5DRV9NSVNTSU5HX1JFQVNPTl9EUklWRVJfQlVTWRADEicKI0VWSURFTkNFX01JU1NJTkdfUkVBU09OX0RSSVZFUl9MT1NUEAQSJAogRVZJREVOQ0VfTUlTU0lOR19SRUFTT05fREVUQUNIRUQQBRIqCiZFVklERU5DRV9NSVNTSU5HX1JFQVNPTl9DQVBUVVJFX0ZBSUxFRBAGEiUKIUVWSURFTkNFX01JU1NJTkdfUkVBU09OX1RPT19MQVJHRRAHEicKI0VWSURFTkNFX01JU1NJTkdfUkVBU09OX1VOU1VQUE9SVEVEEAgSJQohRVZJREVOQ0VfTUlTU0lOR19SRUFTT05fT1RIRVJfQVBQEAkSKQolRVZJREVOQ0VfTUlTU0lOR19SRUFTT05fU1RPUkFHRV9MSU1JVBAKEiMKH0VWSURFTkNFX01JU1NJTkdfUkVBU09OX0VYUElSRUQQCzKHAgoPRXZpZGVuY2VTZXJ2aWNlElIKD0NhcHR1cmVFdmlkZW5jZRIeLnRhcC52MS5DYXB0dXJlRXZpZGVuY2VSZXF1ZXN0Gh8udGFwLnYxLkNhcHR1cmVFdmlkZW5jZVJlc3BvbnNlEkYKC0dldEV2aWRlbmNlEhoudGFwLnYxLkdldEV2aWRlbmNlUmVxdWVzdBobLnRhcC52MS5HZXRFdmlkZW5jZVJlc3BvbnNlElgKEVNldEV2aWRlbmNlUG9saWN5EiAudGFwLnYxLlNldEV2aWRlbmNlUG9saWN5UmVxdWVzdBohLnRhcC52MS5TZXRFdmlkZW5jZVBvbGljeVJlc3BvbnNlQjMKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQg1FdmlkZW5jZVByb3RvUAFiBnByb3RvMw", [file_command, file_device]);
 
 /**
  * One part of the evidence: the structured screen or the picture.
@@ -161,6 +165,43 @@ export type ScreenEvidence = Message<"tap.v1.ScreenEvidence"> & {
    * @generated from field: int32 commands_between = 14;
    */
   commandsBetween: number;
+
+  /**
+   * In history: the call it belongs to, LoggedEvent.seq of the same connection. Absent for
+   * CLOSING and ON_REQUEST.
+   *
+   * @generated from field: optional int64 call_seq = 15;
+   */
+  callSeq?: bigint | undefined;
+
+  /**
+   * In history: what the call aimed at (CommandResult.input_target).
+   *
+   * @generated from field: tap.v1.InputTarget target = 16;
+   */
+  target?: InputTarget | undefined;
+
+  /**
+   * In history: the picture's SHA-256 in hex; equal pictures are stored once. Kept after the
+   * picture itself expired. Empty when none was kept.
+   *
+   * @generated from field: string image_sha256 = 17;
+   */
+  imageSha256: string;
+
+  /**
+   * The app the active window belonged to. Empty when the structured screen was not read.
+   *
+   * @generated from field: string package_name = 18;
+   */
+  packageName: string;
+
+  /**
+   * With EvidencePolicy.settle_ms: whether the accessibility events paused before the read.
+   *
+   * @generated from field: optional bool settled = 19;
+   */
+  settled?: boolean | undefined;
 };
 
 /**
@@ -202,6 +243,24 @@ export type EvidenceScreen = Message<"tap.v1.EvidenceScreen"> & {
    * @generated from field: int32 density_dpi = 5;
    */
   densityDpi: number;
+
+  /**
+   * The device's font scale, dark mode and BCP 47 locales when it was read. An app may override
+   * them for itself.
+   *
+   * @generated from field: float font_scale = 6;
+   */
+  fontScale: number;
+
+  /**
+   * @generated from field: bool night_mode = 7;
+   */
+  nightMode: boolean;
+
+  /**
+   * @generated from field: string locales = 8;
+   */
+  locales: string;
 };
 
 /**
@@ -210,6 +269,52 @@ export type EvidenceScreen = Message<"tap.v1.EvidenceScreen"> & {
  */
 export const EvidenceScreenSchema: GenMessage<EvidenceScreen> = /*@__PURE__*/
   messageDesc(file_evidence, 2);
+
+/**
+ * @generated from message tap.v1.SetEvidencePolicyRequest
+ */
+export type SetEvidencePolicyRequest = Message<"tap.v1.SetEvidencePolicyRequest"> & {
+  /**
+   * @generated from field: string client_connection_id = 1;
+   */
+  clientConnectionId: string;
+
+  /**
+   * @generated from field: string attached_device_id = 2;
+   */
+  attachedDeviceId: string;
+
+  /**
+   * @generated from field: tap.v1.EvidencePolicy policy = 3;
+   */
+  policy?: EvidencePolicy | undefined;
+};
+
+/**
+ * Describes the message tap.v1.SetEvidencePolicyRequest.
+ * Use `create(SetEvidencePolicyRequestSchema)` to create a new message.
+ */
+export const SetEvidencePolicyRequestSchema: GenMessage<SetEvidencePolicyRequest> = /*@__PURE__*/
+  messageDesc(file_evidence, 3);
+
+/**
+ * @generated from message tap.v1.SetEvidencePolicyResponse
+ */
+export type SetEvidencePolicyResponse = Message<"tap.v1.SetEvidencePolicyResponse"> & {
+  /**
+   * The policy now in force, every field set.
+   *
+   * @generated from field: tap.v1.EvidencePolicy policy = 1;
+   */
+  policy?: EvidencePolicy | undefined;
+};
+
+/**
+ * Describes the message tap.v1.SetEvidencePolicyResponse.
+ * Use `create(SetEvidencePolicyResponseSchema)` to create a new message.
+ */
+export const SetEvidencePolicyResponseSchema: GenMessage<SetEvidencePolicyResponse> = /*@__PURE__*/
+  messageDesc(file_evidence, 4);
 
 /**
  * @generated from message tap.v1.CaptureEvidenceRequest
@@ -238,7 +343,7 @@ export type CaptureEvidenceRequest = Message<"tap.v1.CaptureEvidenceRequest"> & 
  * Use `create(CaptureEvidenceRequestSchema)` to create a new message.
  */
 export const CaptureEvidenceRequestSchema: GenMessage<CaptureEvidenceRequest> = /*@__PURE__*/
-  messageDesc(file_evidence, 3);
+  messageDesc(file_evidence, 5);
 
 /**
  * @generated from message tap.v1.CaptureEvidenceResponse
@@ -255,7 +360,7 @@ export type CaptureEvidenceResponse = Message<"tap.v1.CaptureEvidenceResponse"> 
  * Use `create(CaptureEvidenceResponseSchema)` to create a new message.
  */
 export const CaptureEvidenceResponseSchema: GenMessage<CaptureEvidenceResponse> = /*@__PURE__*/
-  messageDesc(file_evidence, 4);
+  messageDesc(file_evidence, 6);
 
 /**
  * @generated from message tap.v1.GetEvidenceRequest
@@ -272,7 +377,7 @@ export type GetEvidenceRequest = Message<"tap.v1.GetEvidenceRequest"> & {
  * Use `create(GetEvidenceRequestSchema)` to create a new message.
  */
 export const GetEvidenceRequestSchema: GenMessage<GetEvidenceRequest> = /*@__PURE__*/
-  messageDesc(file_evidence, 5);
+  messageDesc(file_evidence, 7);
 
 /**
  * @generated from message tap.v1.GetEvidenceResponse
@@ -291,7 +396,8 @@ export type GetEvidenceResponse = Message<"tap.v1.GetEvidenceResponse"> & {
   screen?: EvidenceScreen | undefined;
 
   /**
-   * JPEG, at most 1280 pixels on the long edge and 256 KiB. Set when `evidence.image` is CAPTURED.
+   * JPEG, at most 1280 pixels on the long edge (640 around an input or after a wait) and 256 KiB. Set when
+   * `evidence.image` is CAPTURED.
    *
    * @generated from field: bytes jpeg = 3;
    */
@@ -303,7 +409,7 @@ export type GetEvidenceResponse = Message<"tap.v1.GetEvidenceResponse"> & {
  * Use `create(GetEvidenceResponseSchema)` to create a new message.
  */
 export const GetEvidenceResponseSchema: GenMessage<GetEvidenceResponse> = /*@__PURE__*/
-  messageDesc(file_evidence, 6);
+  messageDesc(file_evidence, 8);
 
 /**
  * @generated from enum tap.v1.EvidenceMoment
@@ -327,6 +433,35 @@ export enum EvidenceMoment {
    * @generated from enum value: EVIDENCE_MOMENT_ON_REQUEST = 2;
    */
   ON_REQUEST = 2,
+
+  /**
+   * Just before an input was sent.
+   *
+   * @generated from enum value: EVIDENCE_MOMENT_BEFORE_INPUT = 3;
+   */
+  BEFORE_INPUT = 3,
+
+  /**
+   * Right after an input succeeded.
+   *
+   * @generated from enum value: EVIDENCE_MOMENT_AFTER_INPUT = 4;
+   */
+  AFTER_INPUT = 4,
+
+  /**
+   * When `before_input` was switched off or the device was detached: the screen the last input
+   * led to.
+   *
+   * @generated from enum value: EVIDENCE_MOMENT_CLOSING = 5;
+   */
+  CLOSING = 5,
+
+  /**
+   * Right after a wait succeeded.
+   *
+   * @generated from enum value: EVIDENCE_MOMENT_AFTER_WAIT = 6;
+   */
+  AFTER_WAIT = 6,
 }
 
 /**
@@ -435,6 +570,27 @@ export enum EvidenceMissingReason {
    * @generated from enum value: EVIDENCE_MISSING_REASON_UNSUPPORTED = 8;
    */
   UNSUPPORTED = 8,
+
+  /**
+   * The active window belonged to an app outside EvidencePolicy.packages.
+   *
+   * @generated from enum value: EVIDENCE_MISSING_REASON_OTHER_APP = 9;
+   */
+  OTHER_APP = 9,
+
+  /**
+   * The history's storage was at its hard limit.
+   *
+   * @generated from enum value: EVIDENCE_MISSING_REASON_STORAGE_LIMIT = 10;
+   */
+  STORAGE_LIMIT = 10,
+
+  /**
+   * It was kept, and retention has removed it since.
+   *
+   * @generated from enum value: EVIDENCE_MISSING_REASON_EXPIRED = 11;
+   */
+  EXPIRED = 11,
 }
 
 /**
@@ -461,7 +617,8 @@ export const EvidenceService: GenService<{
   /**
    * Evidence by id, waiting for a capture that is still running. NOT_FOUND (UNKNOWN_EVIDENCE)
    * when it is no longer kept: a connection keeps its newest 16, at most 16 MiB, until it ends.
-   * Like history, it is readable by whoever holds the server's token.
+   * Evidence kept in history is read by its id too, until retention removes it. Like history, it
+   * is readable by whoever holds the server's token.
    *
    * @generated from rpc tap.v1.EvidenceService.GetEvidence
    */
@@ -469,6 +626,19 @@ export const EvidenceService: GenService<{
     methodKind: "unary";
     input: typeof GetEvidenceRequestSchema;
     output: typeof GetEvidenceResponseSchema;
+  },
+  /**
+   * Replaces the policy of an attached device from the next command on; a field left out takes its
+   * default, as in AttachRequest. Requires the owning connection. Switching before_input off reads
+   * the screen once more (CLOSING). Switching it, after_input or after_wait off returns when the
+   * history has every screen of ended calls.
+   *
+   * @generated from rpc tap.v1.EvidenceService.SetEvidencePolicy
+   */
+  setEvidencePolicy: {
+    methodKind: "unary";
+    input: typeof SetEvidencePolicyRequestSchema;
+    output: typeof SetEvidencePolicyResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_evidence, 0);

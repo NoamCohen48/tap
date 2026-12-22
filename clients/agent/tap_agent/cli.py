@@ -536,13 +536,21 @@ def parser() -> argparse.ArgumentParser:
     screenshot_mode.add_argument("--overlay-refs", action="store_true", help="label interactive nodes from the paired snapshot")
     p.add_argument("--json", dest="as_json", action="store_true", help="print the path and image geometry as JSON")
 
-    p = verb("evidence", "show the screen as it was when a command failed, by the id its error printed, and save its picture", common)
+    p = verb("evidence", "show the screen as it was when a command failed, by the id its error printed (or a recorded screen, by the id `history` prints), and save its picture", common)
     p.add_argument("evidence_id", metavar="ID")
     p.add_argument("-o", "--out", help="the picture's file (default .tap/agent/evidence-<ID>.jpg)")
     evidence_mode = p.add_mutually_exclusive_group()
     evidence_mode.add_argument("-i", "--interactive", dest="level", action="store_const", const=render.INTERACTIVE, help="interactive controls only, as in `snapshot`")
     evidence_mode.add_argument("--all", dest="level", action="store_const", const=render.ALL, help="every node, layout containers too")
     evidence_mode.add_argument("--json", dest="as_json", action="store_true", help="the whole evidence as JSON (tap.v1.GetEvidenceResponse)")
+
+    p = verb("record-screens", "record the screen around every input in the server's history (`history` lists them, `evidence ID` shows one), or stop", on_device)
+    p.add_argument("state", choices=("on", "off"))
+    p.add_argument("--after", action="store_true", help="the screen right after each input too, not only the one it was made on")
+    p.add_argument("--waits", action="store_true", help="the screen that ended each wait too")
+    p.add_argument("--settle", type=_duration, metavar="DURATION", help="with --after: wait up to DURATION, at most 5s, for the screen to stop changing first")
+    p.add_argument("--package", dest="packages", action="append", default=[], help="keep only this app's screens (repeatable)")
+    p.add_argument("--no-image", dest="image", action="store_false", help="record without pictures; pictures are never redacted")
 
     p = verb("capture", "save one evidence bundle (the screen, hierarchy, device/driver logs and activity/window state now, and the device's history as text and JSON); or list, show or clean the bundles taken", on_device)
     p.add_argument("action", nargs="?", choices=("list", "show", "clean"), help="omit to take a bundle; list, show NAME|ID or clean NAME|ID manage the ones taken")
@@ -606,6 +614,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--no-actions", dest="actions", action="store_false", help="leave Tap's own action entries out of the logs")
     p.add_argument("--driver-lines", action="store_true", help="keep the Tap driver's own logcat lines")
     p.add_argument("--details", action="store_true", help="show crash and ANR stack traces")
+    p.add_argument("--save-screens", metavar="DIR", help="write the page's recorded screens (`record-screens on`) to DIR, as JSON and JPEG")
     p.add_argument("--limit", type=int, default=200, metavar="N", help="at most N server entries per page, 1 to 5000 (default 200); a step's calls print as its one line")
     p.add_argument("--json", dest="as_json", action="store_true", help="JSON (tap-history/2) instead of text, on stdout; keep list: the kept ranges")
 
@@ -850,6 +859,8 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     if v == "evidence":
         shown = agent.evidence(args.evidence_id, args.out, level=args.level or render.DEFAULT)
         return json_text(shown.metadata()) if args.as_json else shown.text()
+    if v == "record-screens":
+        return agent.record_screens(args.state, device, after=args.after, waits=args.waits, settle=args.settle, packages=args.packages, image=args.image)
     if v == "capture":
         if args.action is not None and args.name is not None:
             raise UsageError(f"--name labels a new bundle; capture {args.action} takes NAME|ID")
@@ -861,7 +872,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
             logs=args.logs, as_json=args.as_json, details=args.details, devices=args.history_devices, packages=args.packages,
             priority=args.priority, tags=args.tags, grep=args.grep, actions=args.actions, driver_lines=args.driver_lines,
             since_marker=args.since_marker, until_marker=args.until_marker, step=args.step, last_action=args.last_action,
-            kept=args.kept, after=args.after, name=args.name, long=args.long)
+            kept=args.kept, after=args.after, name=args.name, long=args.long, save_screens=args.save_screens)
     if v == "app-data":
         return agent.app_data(args.action, args.package, args.path, args.local, device, overwrite=args.overwrite)
     if v == "app":

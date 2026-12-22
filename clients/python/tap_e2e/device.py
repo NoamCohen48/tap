@@ -58,7 +58,7 @@ from .performance import AppProfile, AppProfileRun, HeapDump, PerformanceCapture
 from .selectors import Selector
 from .screen import Screen
 from .client import TapConnection, mapped_errors
-from .evidence import CAPTURE_TIMEOUT, EvidencePolicy, ScreenEvidence, _policy_for_command, _wanted
+from .evidence import CAPTURE_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, _policy_for_command, _wanted
 from .visual import _OPERATIONS as _VISUAL_OPERATIONS, _active_capture, _step as _visual_step
 
 # A long press is the device's long-press timeout: 0.4-0.5 s by default, up to 1.5 s with the
@@ -1862,7 +1862,7 @@ class Device:
             produced.get(Capture.LOGS),  # type: ignore[arg-type]
         )
 
-    def evidence(self, source: str | BaseException, timeout: float = 20.0) -> ScreenEvidence:
+    def evidence(self, source: str | EvidenceInfo | BaseException, timeout: float = 20.0) -> ScreenEvidence:
         """The screen as it was when a command failed or a wait gave up, by the error or by its
         ``evidence_id``. The server read it right then, before any later command could change the
         screen; ``after_command_ms`` says how long after. See ``TapClient.evidence``; also usable
@@ -1882,6 +1882,22 @@ class Device:
                     attached_device_id=self.attached_device_id, image=image,
                 ), timeout=CAPTURE_TIMEOUT,
             ).evidence_id
+
+    def set_evidence_policy(self, policy: EvidencePolicy) -> EvidencePolicy:
+        """Changes what the server captures around the inputs from here on, without a new attachment: ``before_input=True`` to start
+        recording the screens around them, ``EvidencePolicy()`` to go back to the defaults (which
+        captures the screen the last input led to). It replaces the policy: a field left None takes
+        the server's default. Returns the policy now in force, every field set."""
+        self._ensure_usable("set the evidence policy")
+        with mapped_errors(self.serial):
+            response = self.client.evidence_stub.SetEvidencePolicy(
+                pb.SetEvidencePolicyRequest(
+                    client_connection_id=self.owner_connection.id, attached_device_id=self.attached_device_id,
+                    policy=_proto.evidence_policy_message(policy),
+                ), timeout=CAPTURE_TIMEOUT,
+            )
+        self.evidence_policy = _proto.evidence_policy(response.policy)
+        return self.evidence_policy
 
     def _timeout_evidence(self) -> dict[str, str]:
         """``WaitTimeoutError`` keywords for a wait this client polled. Never raises: the timeout

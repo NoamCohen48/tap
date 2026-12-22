@@ -135,6 +135,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.CommandEvidence):
     if (value.getInputOutcomeValue() != 0) put("input_outcome", if (value.getInputOutcome().name == "UNRECOGNIZED") JsonPrimitive(value.getInputOutcomeValue()) else JsonPrimitive(value.getInputOutcome().name))
     if (value.getCheckpointStatusValue() != 0) put("checkpoint_status", if (value.getCheckpointStatus().name == "UNRECOGNIZED") JsonPrimitive(value.getCheckpointStatusValue()) else JsonPrimitive(value.getCheckpointStatus().name))
     if (value.hasAfterEvidenceId()) put("after_evidence_id", JsonPrimitive(value.getAfterEvidenceId()))
+    if (value.hasBeforeEvidenceId()) put("before_evidence_id", JsonPrimitive(value.getBeforeEvidenceId()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Count): JsonObject = buildJsonObject {
@@ -236,6 +237,9 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.EvidenceScreen): 
     if (value.getDisplayWidth() != 0) put("display_width", JsonPrimitive(value.getDisplayWidth()))
     if (value.getDisplayHeight() != 0) put("display_height", JsonPrimitive(value.getDisplayHeight()))
     if (value.getDensityDpi() != 0) put("density_dpi", JsonPrimitive(value.getDensityDpi()))
+    if (value.getFontScale() != 0f) put("font_scale", if (value.getFontScale().isFinite()) JsonPrimitive(value.getFontScale()) else JsonPrimitive(value.getFontScale().toString()))
+    if (value.getNightMode()) put("night_mode", JsonPrimitive(value.getNightMode()))
+    if (!value.getLocales().isEmpty()) put("locales", JsonPrimitive(value.getLocales()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ExactlyOne): JsonObject = buildJsonObject {
@@ -277,6 +281,12 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.GetEvidenceRespon
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.HideKeyboard): JsonObject = buildJsonObject {
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.InputTarget): JsonObject = buildJsonObject {
+    if (value.getBoundsList().isNotEmpty()) put("bounds", JsonArray(value.getBoundsList().mapIndexed { index, item -> eventJson(item) }))
+    if (value.hasTouchX()) put("touch_x", JsonPrimitive(value.getTouchX()))
+    if (value.hasTouchY()) put("touch_y", JsonPrimitive(value.getTouchY()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.IntentExtra): JsonObject = buildJsonObject {
@@ -421,6 +431,11 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenEvidence): 
     if (value.getImageWidth() != 0) put("image_width", JsonPrimitive(value.getImageWidth()))
     if (value.getImageHeight() != 0) put("image_height", JsonPrimitive(value.getImageHeight()))
     if (value.getCommandsBetween() != 0) put("commands_between", JsonPrimitive(value.getCommandsBetween()))
+    if (value.hasCallSeq()) put("call_seq", JsonPrimitive(value.getCallSeq().toString()))
+    if (value.hasTarget()) put("target", eventJson(value.getTarget()))
+    if (!value.getImageSha256().isEmpty()) put("image_sha256", JsonPrimitive(value.getImageSha256()))
+    if (!value.getPackageName().isEmpty()) put("package_name", JsonPrimitive(value.getPackageName()))
+    if (value.hasSettled()) put("settled", JsonPrimitive(value.getSettled()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenNode): JsonObject = buildJsonObject {

@@ -31,6 +31,10 @@ internal fun durableEvent(
         safe.evidence = safe.evidence.toBuilder()
             .setClockId(event.evidence.clockId)
             .setAttachedDeviceId(event.evidence.attachedDeviceId)
+            .apply {
+                if (event.evidence.hasBeforeEvidenceId()) beforeEvidenceId = event.evidence.beforeEvidenceId
+                if (event.evidence.hasAfterEvidenceId()) afterEvidenceId = event.evidence.afterEvidenceId
+            }
             .build()
     }
     if (event.hasCommand() && (

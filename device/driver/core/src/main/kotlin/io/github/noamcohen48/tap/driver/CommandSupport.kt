@@ -15,8 +15,11 @@ import io.github.noamcohen48.tap.protocol.ErrorDetail
 internal fun CommandContext.elapsed(): Long = nowMs() - acceptedAtMs
 
 /** Pre-mutation resolution; `NOT_FOUND`/`AMBIGUOUS` here still promise no input. */
-internal fun UiObjectAccess.resolveTarget(target: CompiledSelector): UiObject2 {
-    val resolved = resolve(target)
+internal fun UiObjectAccess.resolveTarget(
+    target: CompiledSelector,
+    aim: InputAim? = null,
+): UiObject2 {
+    val resolved = resolve(target, aim?.let { it::ambiguous })
     return resolved.element ?: throw CommandFailure(requireNotNull(resolved.errorCode))
 }
 

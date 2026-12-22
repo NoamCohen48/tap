@@ -17,7 +17,7 @@ from .client import _map_rpc_error
 from .device import RPC_DEADLINE_SLACK, Timeouts, _or
 from .element import _tap_command
 from .errors import CommandError, DeviceOperationInProgressError, TapError, WaitTimeoutError
-from .evidence import CAPTURE_TIMEOUT, GET_TIMEOUT, EvidencePolicy, ScreenEvidence, _policy_for_command
+from .evidence import CAPTURE_TIMEOUT, GET_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, _policy_for_command
 from .events import READY_TIMEOUT, DeviceEvent, _decode, _kind, _package, _TYPES
 from .keys import Key
 from .models import AppProcess, DeviceInfo, Long, Screenshot
@@ -135,7 +135,7 @@ class AsyncDevice:
         response = await self._call("screenshot", self.client._device_stub.Screenshot, request, seconds + RPC_DEADLINE_SLACK)
         return await asyncio.to_thread(_proto.screenshot, response, self.serial, request)
 
-    async def evidence(self, source: str | BaseException, timeout: float = GET_TIMEOUT) -> ScreenEvidence:
+    async def evidence(self, source: str | EvidenceInfo | BaseException, timeout: float = GET_TIMEOUT) -> ScreenEvidence:
         """The screen as it was when a command failed, as in ``Device.evidence``. It is read from
         the server, not the device: it may run beside a command, and after the lease ended."""
         return await self.client.evidence(source, timeout)
@@ -149,6 +149,17 @@ class AsyncDevice:
             pb.CaptureEvidenceRequest(image=image, **self._identity()), timeout=CAPTURE_TIMEOUT,
         )
         return response.evidence_id
+
+    async def set_evidence_policy(self, policy: EvidencePolicy) -> EvidencePolicy:
+        """Change what the server captures from here on, as in ``Device.set_evidence_policy``."""
+        self._ensure_attached()
+        response = await self.client._unary(
+            self.client._evidence_stub.SetEvidencePolicy,
+            pb.SetEvidencePolicyRequest(policy=_proto.evidence_policy_message(policy), **self._identity()),
+            timeout=CAPTURE_TIMEOUT,
+        )
+        self.evidence_policy = _proto.evidence_policy(response.policy)
+        return self.evidence_policy
 
     def _stop(self, cause: TapError | None = None) -> None:
         self._stopped = True

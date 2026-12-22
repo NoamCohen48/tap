@@ -75,7 +75,8 @@ See `CONTRIBUTING.md` for build/run commands.
 - `.docs/device-capabilities.md` — approved design and implementation plan for read-only
   per-attachment operation support, shared by the server, SDKs and tap-agent (G37).
 - `.docs/step-evidence.md` — decision record: the screen as it was when a command failed
-  (`EvidenceService`, `EvidencePolicy`): who captures and when, its budget, the default and its
+  and, on request, around every input, kept in history (`EvidenceService`, `EvidencePolicy`): who
+  captures and when, what "after" means, its budget and storage, the default and its
   cost, privacy.
 - `.docs/app-logs.md` — decision record: the device log (`DeviceLogService`): logcat streamed
   for the whole attachment with the driver's own action lines, markers and redaction;

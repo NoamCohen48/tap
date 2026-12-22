@@ -1,4 +1,4 @@
-"""The screen a failed command left (``Agent.evidence``), as text for an agent."""
+"""One captured screen (``Agent.evidence``), as text for an agent."""
 
 from __future__ import annotations
 
@@ -25,12 +25,20 @@ class EvidenceExport:
         what = f"on {evidence.serial}"
         if evidence.request_id is not None:
             what += f" (request {evidence.request_id})"
-        failed = evidence.moment is EvidenceMoment.AFTER_FAILURE
-        lines = [f"The screen {'after a failed command' if failed else 'when evidence was asked for'} {what}, "
+        moment = {
+            EvidenceMoment.AFTER_FAILURE: "after a failed command", EvidenceMoment.BEFORE_INPUT: "the next input was made on,",
+            EvidenceMoment.AFTER_INPUT: "after an input", EvidenceMoment.AFTER_WAIT: "after a wait", EvidenceMoment.CLOSING: "the last input led to",
+        }.get(evidence.moment, "when evidence was asked for")
+        lines = [f"The screen {moment} {what}, "
                  + _state(evidence.screen_part)]
         picture = f" {self.path}" if self.path is not None else ""
         lines.append(f"picture:{picture} {_state(evidence.image_part)}"
                      + ("; not redacted" if evidence.image is not None else ""))
+        if evidence.settled is False:
+            lines.append("! it was still changing when it was read")
+        if (target := evidence.target) is not None and target.bounds:
+            shown = " or ".join(f"[{b.left},{b.top}][{b.right},{b.bottom}]" for b in target.bounds)
+            lines.append(f"the input aimed at {shown}" + (f", touched {target.touch[0]},{target.touch[1]}" if target.touch else ""))
         if evidence.commands_between:
             lines.append(f"! {evidence.commands_between} other command(s) ran before it was read: "
                          "this may not be the screen the failed one left")

@@ -64,6 +64,7 @@
   {"name": "io.github.noamcohen48.tap.api.v1.DeleteHistoryRecordingRequest", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.DeleteHistoryRecordingResponse", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.daemon.storage.StoredEntry", "allDeclaredFields": true},
+  {"name": "io.github.noamcohen48.tap.daemon.storage.StoredEvidence", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.daemon.storage.StoredSpan", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.daemon.storage.StoredRecording", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.daemon.storage.StoredSourceBoundary", "allDeclaredFields": true},
@@ -987,6 +988,18 @@
   },
   {
     "name": "io.github.noamcohen48.tap.api.v1.GetEvidenceResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.SetEvidencePolicyResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.InputTarget",
     "allDeclaredFields": true
   },
   {

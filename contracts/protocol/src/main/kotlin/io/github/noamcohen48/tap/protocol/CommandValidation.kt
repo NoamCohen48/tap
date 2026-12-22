@@ -103,6 +103,8 @@ object CommandValidation {
                 val capture = request.captureEvidence
                 if (capture.afterRequestId < 0) invalidRequest("after_request_id must not be negative")
                 if (capture.budgetMs !in 1..MAX_EVIDENCE_BUDGET_MS) invalidRequest("budget_ms must be in 1..$MAX_EVIDENCE_BUDGET_MS")
+                if (capture.maxImageEdge < 0) invalidRequest("max_image_edge must not be negative")
+                if (capture.settleMs !in 0..MAX_EVIDENCE_SETTLE_MS) invalidRequest("settle_ms must be in 0..$MAX_EVIDENCE_SETTLE_MS")
             }
 
             BodyCase.HEALTH -> {

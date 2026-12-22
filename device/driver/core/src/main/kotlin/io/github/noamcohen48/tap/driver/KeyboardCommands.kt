@@ -20,6 +20,7 @@ internal class KeyboardCommands(
     private val instrumentation: Instrumentation,
     private val device: UiDevice,
     private val objects: UiObjectAccess,
+    private val aim: InputAim,
 ) {
     val shown: Boolean
         get() {
@@ -65,10 +66,11 @@ internal class KeyboardCommands(
                 "The keyboard action needs API 30 (this device is API ${Build.VERSION.SDK_INT})",
             )
         }
-        val element = objects.resolveTarget(target)
+        val element = objects.resolveTarget(target, aim)
         val accepted =
             try {
                 val node = element.accessibilityNodeInfo
+                aim.at(element, node)
                 val imeEnter = AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER
                 // TextView answers true to the action whatever the view, so what the node offers is
                 // the signal: an editable field offers it only while it has input focus.

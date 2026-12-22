@@ -842,6 +842,22 @@ class DriverClientTest {
         }
 
     @Test
+    fun aCaptureWaitsForTheOneBeforeItAndHasTimeToSettle() =
+        runBlocking {
+            val first = client.submitEvidence(afterRequestId = 4, image = true)
+            val (frame, plain) = driver.nextRequest()
+            val second = async(Dispatchers.IO) { client.submitEvidence(afterRequestId = 5, image = true, maxImageEdge = 640, settleMs = 1_000) }
+            delay(150)
+            assertFalse(second.isCompleted, "its own time would be spent behind the first")
+            driver.respond(frame.requestId, Responses.done().toBuilder().setEvidence(CapturedEvidence.getDefaultInstance()).build())
+            first.await()
+            withTimeout(2_000) { second.await() }
+            val request = driver.nextRequest().second
+            assertEquals(640 to 1_000L, request.captureEvidence.maxImageEdge to request.captureEvidence.settleMs)
+            assertEquals(plain.timeoutMs + 1_000, request.timeoutMs)
+        }
+
+    @Test
     fun aCaptureTheDriverNeverReachesIsCancelledAndTheTransportLives() =
         runBlocking {
             val capture = client.submitEvidence(afterRequestId = 0, image = false)

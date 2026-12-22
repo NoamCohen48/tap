@@ -1003,9 +1003,10 @@ class Agent:
         self, evidence_id: str, out: str | os.PathLike[str] | None = None, *, level: str = render.DEFAULT, save: bool = True,
     ) -> EvidenceExport:
         """The screen as it was when a command failed or a wait gave up, by the id its error
-        printed. The server captured it right then, so it does not matter what happened on the
+        printed, or a screen ``record_screens`` kept, by the id history prints. The server captured it right then, so it does not matter what happened on the
         device since; its nodes have no refs, for the same reason. ``out`` names the picture's
-        file; ``save=False`` writes none. The server keeps the newest 16 of a session."""
+        file; ``save=False`` writes none. The server keeps the newest 16
+        failures of a session, and recorded screens as long as its history."""
         def step() -> EvidenceExport:
             captured = self.client.evidence(evidence_id)
             path = None
@@ -1013,6 +1014,38 @@ class Agent:
                 path = captured.image.save(pathlib.Path(out) if out else self.out_dir / f"evidence-{captured.evidence_id}.jpg")
             return EvidenceExport(captured, path, level)
 
+        return self._run(step)
+
+    def record_screens(
+        self, state: Literal["on", "off"], device: str | None = None, *, after: bool = False, waits: bool = False, settle: float | None = None,
+        packages: Sequence[str] = (), image: bool = True,
+    ) -> str:
+        """Records the screen around every input from here on, in the server's history: the outline
+        and a picture just before each input, and one more when it is switched off or the device
+        is detached. ``after`` adds the screen right after each input, ``settle`` seconds (at most
+        5) of waiting for it to stop changing; ``waits`` the screen that ended each wait; ``packages`` keeps only these apps' screens;
+        ``image=False`` takes no pictures. ``history`` lists them and ``evidence ID`` shows one."""
+        if state not in ("on", "off"):
+            raise AgentError("record-screens takes on or off", EXIT_USAGE)
+        if state == "off" and (after or waits or settle is not None or packages or not image):
+            raise AgentError("record-screens off takes no other option", EXIT_USAGE)
+        if settle is not None and (not after or not 0 <= settle <= 5):
+            raise AgentError("--settle takes up to 5s and goes with --after", EXIT_USAGE)
+
+        def step() -> str:
+            d = self._device(device)
+            before = d.evidence_policy or EvidencePolicy()
+            on = state == "on"
+            # Off leaves the pictures of failures as they are; the screens' own options go.
+            d.set_evidence_policy(EvidencePolicy(
+                on_failure=before.on_failure, image=image if on else before.image, before_input=on,
+                after_input=after, after_wait=waits, settle=settle, packages=tuple(packages) or None,
+            ))
+            if not on:
+                return f"stopped recording screens on {d.serial}; the screen the last input led to is recorded too"
+            return (f"recording the screen before{' and after' if after else ''} every input{' and after every wait' if waits else ''} on {d.serial}: "
+                    "`history` lists them, `evidence ID` shows one"
+                    + ("; pictures are not redacted" if image else ""))
         return self._run(step)
 
     def capture(self, action: str | None = None, name: str | None = None, device: str | None = None,
@@ -1038,7 +1071,8 @@ class Agent:
                 devices: Sequence[str] = (), packages: Sequence[str] = (), priority: str | None = None, tags: Sequence[str] = (),
                 grep: str | None = None, actions: bool = True, driver_lines: bool = False, since_marker: str | None = None,
                 until_marker: str | None = None, step: str | int | None = None, last_action: bool = False,
-                kept: str | None = None, after: str | None = None, name: str | None = None, long: bool = False) -> str:
+                kept: str | None = None, after: str | None = None, name: str | None = None, long: bool = False,
+                save_screens: str | os.PathLike[str] | None = None) -> str:
         """What happened: the server's calls, crashes, ANRs and gaps (``logs`` or any log filter
         adds device logs), merged with this agent's steps and capture bundles, oldest first.
 
@@ -1047,11 +1081,13 @@ class Agent:
         printed); without one, the newest ``limit`` entries. ``until`` / ``until_marker`` end it.
         ``kept`` reads a kept range's entries. ``mark``/``redact`` with ``value`` act on this
         session's held devices instead; ``keep`` with ``value`` start|stop|list|clean and ``name``
-        keeps a named range past the server's retention (``long``: list details)."""
+        keeps a named range past the server's retention (``long``: list details). ``save_screens``
+        writes the page's recorded screens (``record_screens``) to that directory."""
         from .history import history
         return history(self, action, value, start=start, until=until, last=last, limit=limit, logs=logs, as_json=as_json, details=details,
             devices=devices, packages=packages, priority=priority, tags=tags, grep=grep, actions=actions, driver_lines=driver_lines,
-            since_marker=since_marker, until_marker=until_marker, step=step, last_action=last_action, kept=kept, after=after, name=name, long=long)
+            since_marker=since_marker, until_marker=until_marker, step=step, last_action=last_action, kept=kept, after=after, name=name, long=long,
+            save_screens=save_screens)
 
     def _end_ended_histories(self) -> bool:
         """Stops each live step history whose held connection the server no longer has (an idle
