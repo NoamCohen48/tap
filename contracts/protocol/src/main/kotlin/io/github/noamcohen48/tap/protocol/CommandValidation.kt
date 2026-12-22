@@ -99,6 +99,12 @@ object CommandValidation {
                 }
             }
 
+            BodyCase.CAPTURE_EVIDENCE -> {
+                val capture = request.captureEvidence
+                if (capture.afterRequestId < 0) invalidRequest("after_request_id must not be negative")
+                if (capture.budgetMs !in 1..MAX_EVIDENCE_BUDGET_MS) invalidRequest("budget_ms must be in 1..$MAX_EVIDENCE_BUDGET_MS")
+            }
+
             BodyCase.HEALTH -> {
                 Unit
             }

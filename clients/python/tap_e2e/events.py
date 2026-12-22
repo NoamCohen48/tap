@@ -394,6 +394,7 @@ class ExpectedEvent(Generic[E]):
         default_timeout: float,
     ) -> None:
         self._serial = device.serial
+        self._device = device
         self._where = where
         self._default_timeout = default_timeout
         self._matched = threading.Event()
@@ -435,6 +436,7 @@ class ExpectedEvent(Generic[E]):
                     int((time.monotonic() - started) * 1000),
                     polls=self._seen,
                     last=f"{self._seen} events of that kind did not match" if self._seen else "no events of that kind",
+                    **self._device._timeout_evidence(),
                 )
             self._matched.wait(min(remaining, 0.05))
         assert self._event is not None

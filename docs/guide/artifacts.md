@@ -55,6 +55,82 @@ for part, why in capture.failures.items():
     print(f"no {part}: {why}")
 ```
 
+## The screen when a step failed
+
+By the time an `except` block takes a screenshot, the dialog is gone or the next screen is up. So
+the server reads the screen itself, right after a command fails and before anything else can run
+on the device: the structured screen and a picture. The error carries its id, and reading it is a
+separate call:
+
+=== "Python"
+
+    ```python
+    from tap_e2e import CommandError
+
+    try:
+        pay.tap()
+    except CommandError as error:
+        evidence = device.evidence(error)
+        evidence.save_to("artifacts")            # <serial>.evidence.json and .evidence.jpg
+        print([node.text for node in evidence.screen.nodes if node.text])
+        raise
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    try {
+        pay.tap()
+    } catch (failed: CommandException) {
+        val evidence = device.evidence(failed)
+        evidence.saveTo(Path.of("artifacts"))    // <serial>.evidence.json and .evidence.jpg
+        println(evidence.screen?.nodes?.mapNotNull { it.text })
+        throw failed
+    }
+    ```
+
+It works for failed actions, for waits that ran out of time (`WaitTimeoutError`) and for an error
+that was raised from either. The pytest plugin and the JUnit extension do this for you: a failed
+test's artifacts include `evidence` and `evidence-image`. For a failure only your test can see, such
+as an assertion, `device.capture_evidence()` asks for the screen now and returns its id.
+
+- **It says when it was read.** `screen_part.after_command_ms` is how long after the command ended,
+  measured on the device. The picture is read first, the tree just after it. `commands_between` is
+  not 0 when another caller ran a command in between.
+- **A missing part says why.** `image` or `screen` is `None` and `image_part.reason` is one of
+  `SECURE_WINDOW` (the app forbids capture; you never get a black picture), `TIMED_OUT` (usually an
+  app that does not respond), `DRIVER_BUSY`, `DRIVER_LOST`, `DETACHED`, `CAPTURE_FAILED`,
+  `TOO_LARGE` or `UNSUPPORTED`. The original error is never changed or replaced.
+- **Pictures are not redacted.** In the structured screen, password fields, text typed with
+  `sensitive` and text your [redaction patterns](logs.md) name are masked.
+- **It is kept for a while.** The newest 16 of a connection, at most 16 MiB, until the connection
+  ends; also after the device was detached. Save what you need.
+
+It is on by default. A command that succeeds costs nothing, and the failure itself is not delayed;
+only the next command waits for the capture, at most 4.5 seconds when the app hangs. Turn it off, or only
+the picture, for an attachment or for a block that expects failures:
+
+=== "Python"
+
+    ```python
+    from tap_e2e import EvidencePolicy, evidence_policy
+
+    device = connection.attach_device(serial, evidence=EvidencePolicy(image=False))
+    with evidence_policy(on_failure=False):
+        while not try_tap(button): ...
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    val device = connection.attachDevice(serial, options = DeviceOptions(evidence = EvidencePolicy(image = false)))
+    withEvidencePolicy(onFailure = false) {
+        while (!tryTap(button)) { /* … */ }
+    }
+    ```
+
+`TAP_CAPTURE=off` turns it off for a pytest or JUnit run.
+
 ## Recordings
 
 Use `device.start_recording()` to begin a capture and `device.stop_recording()` to retrieve it.
@@ -312,6 +388,10 @@ the result:
     ├── activities.txt             dumpsys activity activities, at the failure
     └── windows.txt                dumpsys window windows, at the failure
 ```
+
+With them come `evidence` (JSON) and `evidence-image` (JPEG): [the screen when the step
+failed](#the-screen-when-a-step-failed), which the screenshot above, taken once the test function
+had ended, may no longer show.
 
 The logs come from the device itself, so they cover what the driver cannot see: the app's own
 log lines, a crash of the app (its `FATAL EXCEPTION` and stack trace) or an ANR, and which

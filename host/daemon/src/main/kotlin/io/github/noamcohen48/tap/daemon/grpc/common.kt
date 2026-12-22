@@ -11,6 +11,7 @@ import io.github.noamcohen48.tap.daemon.core.NotOwnerException
 import io.github.noamcohen48.tap.daemon.core.UnknownAttachedDeviceException
 import io.github.noamcohen48.tap.daemon.core.UnknownClientConnectionException
 import io.github.noamcohen48.tap.daemon.core.UnknownLogMarkerException
+import io.github.noamcohen48.tap.daemon.core.UnknownEvidenceException
 import io.github.noamcohen48.tap.daemon.core.UnknownHistoryRecordingException
 import io.github.noamcohen48.tap.daemon.core.VideoReaderOverflowException
 import io.github.noamcohen48.tap.daemon.snapshot.RefNotAddressableException
@@ -156,6 +157,10 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
                     failure.reason =
                         FailureReason.FAILURE_REASON_UNKNOWN_ATTACHED_DEVICE
                 }
+            }
+
+            is UnknownEvidenceException -> {
+                Status.NOT_FOUND.also { failure.reason = FailureReason.FAILURE_REASON_UNKNOWN_EVIDENCE }
             }
 
             is NotOwnerException -> {

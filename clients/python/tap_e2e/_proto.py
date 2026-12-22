@@ -4,6 +4,7 @@ schema needs a matching model constant; until then it maps to the model's "unkno
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import hashlib
 from collections.abc import Mapping
@@ -17,6 +18,7 @@ from .models import (
     AppDeathKind,
     AppProcess,
     AttachedDeviceEntry,
+    EvidencePolicy,
     Bounds,
     CheckpointStatus,
     CommandEvidence,
@@ -493,6 +495,14 @@ def server_info(info: pb.InfoResponse) -> ServerInfo:
     )
 
 
+def evidence_policy_message(policy: EvidencePolicy) -> pb.EvidencePolicy:
+    return pb.EvidencePolicy(**{f.name: v for f in dataclasses.fields(policy) if (v := getattr(policy, f.name)) is not None})
+
+
+def evidence_policy(message: pb.EvidencePolicy) -> EvidencePolicy:
+    return EvidencePolicy(**{field.name: value for field, value in message.ListFields()})
+
+
 def connection_entry(entry: pb.ConnectionEntry) -> ConnectionEntry:
     return ConnectionEntry(
         id=entry.client_connection_id,
@@ -500,7 +510,9 @@ def connection_entry(entry: pb.ConnectionEntry) -> ConnectionEntry:
         hold=entry.hold.idle_timeout_ms / 1000 if entry.HasField("hold") else None,
         idle=entry.idle_ms / 1000,
         attached_devices=tuple(
-            AttachedDeviceEntry(d.attached_device_id, d.serial, d.generation)
+            AttachedDeviceEntry(
+                d.attached_device_id, d.serial, d.generation, evidence_policy(d.evidence) if d.HasField("evidence") else None,
+            )
             for d in entry.attached_devices
         ),
     )
@@ -537,6 +549,7 @@ def command_evidence(result: pb.CommandResult) -> CommandEvidence | None:
         evidence.started_monotonic_ns, evidence.finished_monotonic_ns,
         _named(InputOutcome, pb.InputOutcome, evidence.input_outcome, "INPUT_OUTCOME_", InputOutcome.UNKNOWN),
         _named(CheckpointStatus, pb.CheckpointStatus, evidence.checkpoint_status, "CHECKPOINT_STATUS_", None),
+        evidence.after_evidence_id if evidence.HasField("after_evidence_id") else None,
     )
 
 

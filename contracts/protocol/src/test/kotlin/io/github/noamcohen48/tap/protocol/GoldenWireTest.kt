@@ -2,6 +2,10 @@ package io.github.noamcohen48.tap.protocol
 
 import com.google.protobuf.ByteString
 import com.google.protobuf.MessageLite
+import io.github.noamcohen48.tap.api.v1.EvidenceMissingReason
+import io.github.noamcohen48.tap.api.v1.EvidenceStatus
+import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
+import io.github.noamcohen48.tap.wire.v1.CapturedPart
 import io.github.noamcohen48.tap.api.v1.Bounds
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.DeviceInfo
@@ -186,6 +190,23 @@ class GoldenWireTest {
             ),
             "request-health" to (envelope(Requests.health()) to Request::parseFrom),
             "request-screenshot" to (envelope(Requests.screenshot()) to Request::parseFrom),
+            "request-capture-evidence" to (envelope(Requests.captureEvidence(31, 2_000, image = true)) to Request::parseFrom),
+            "response-captured-evidence" to (
+                Responses.done().stamped(32, 140, 0).toBuilder()
+                    .setEvidence(
+                        CapturedEvidence
+                            .newBuilder()
+                            .setScreen(CapturedPart.newBuilder().setStatus(EvidenceStatus.EVIDENCE_STATUS_CAPTURED).setAgeMs(3).setAfterCommandMs(130))
+                            .setImage(
+                                CapturedPart
+                                    .newBuilder()
+                                    .setStatus(EvidenceStatus.EVIDENCE_STATUS_MISSING)
+                                    .setReason(EvidenceMissingReason.EVIDENCE_MISSING_REASON_SECURE_WINDOW)
+                                    .setDetail("FLAG_SECURE: $AUT/.LoginActivity"),
+                            ).setHierarchyXml("<hierarchy/>")
+                            .setCommandsBetween(1),
+                    ).build() to Response::parseFrom
+            ),
             "request-sync-poll" to (
                 envelope(
                     Requests.syncPoll(4242, "1234567", "5b4c2f4e-0a8d-4d2a-9d63-7a0c9f5f6f01", "session-identity", AUT, "$AUT.tap-sync"),

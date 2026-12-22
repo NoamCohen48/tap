@@ -341,6 +341,9 @@ enum class FailureReason {
      * Android refused the audio policy, or the helper stopped or stalled.
      */
     MICROPHONE_INJECTION,
+
+    /** The evidence is no longer kept, or never was: a connection keeps its newest 16. */
+    UNKNOWN_EVIDENCE,
 }
 
 /** Why a device-side wait timed out ([WaitTimeoutException.reason]). */
@@ -568,6 +571,8 @@ data class AttachedDeviceEntry(
     val attachedDeviceId: String,
     val serial: String,
     val generation: Long,
+    /** What it captures when a command fails; null from a server that does not say. */
+    val evidence: EvidencePolicy? = null,
 )
 
 /**

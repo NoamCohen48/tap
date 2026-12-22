@@ -377,15 +377,17 @@ class Element:
                 break
             last_scroll = self.scroll(direction, distance_percent, timeout=min(remaining, self.device.timeouts.action, 120.0))
             scrolls += 1
+        waited_ms = int((time.monotonic() - started) * 1000)
         observation = f"{reason} after {scrolls} scrolls"
         if last_scroll is not None and last_scroll.edge is ScrollEdge.REACHED:
             observation += "; last scroll observed the edge"
         raise WaitTimeoutError(
             f"{target.render()} to scroll into view in {container.render()}",
             self.device.serial,
-            int((time.monotonic() - started) * 1000),
+            waited_ms,
             polls=scrolls,
             last=observation,
+            **self.device._timeout_evidence(),
         )
 
     # --- derived ----------------------------------------------------------------------------------

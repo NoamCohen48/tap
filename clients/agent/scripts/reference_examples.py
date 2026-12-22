@@ -141,6 +141,14 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     ],
     "activity": [("tap-agent activity", "com.shop/com.shop.CheckoutActivity")],
     "screenshot": [("tap-agent screenshot -o checkout.png", "checkout.png")],
+    "evidence": [
+        ("tap-agent evidence 7f3a9c",
+         "The screen after a failed command on emulator-5554 (request 41), read 60 ms after it ended\n"
+         "picture: .tap/agent/evidence-7f3a9c.jpg read 25 ms after it ended; not redacted\n"
+         "\n"
+         "# com.shop · window 1\n"
+         "  [TextView] \"Card declined\""),
+    ],
     "capture": [
         ("tap-agent capture --name checkout-bug",
          "capture checkout-bug saved to .tap/agent/capture-emulator-5554-checkout-bug-20261121-215915-931\n"
@@ -375,6 +383,9 @@ NOTES: dict[str, list[str]] = {
                "anything happens."],
     "key": ["As for `tap`: `--long` holds for the device's long-press time, `--duration` for a time you give "
             "(and implies `--long`); `--count N` repeats with `--interval` between presses."],
+    "evidence": ["Every command that fails and every wait that gives up prints an id here, unless the device was "
+                 "attached with `--evidence off`. The server keeps the newest 16 of a session, until it ends. For the "
+                 "screen now, use `snapshot` or `screenshot`."],
     "capture": ["`screenshot` saves only the image and `snapshot` saves nothing; `capture` is the bundle to "
                 "attach to a bug. `-o DIR` must be a new directory: nothing is overwritten."],
     "history": [

@@ -48,7 +48,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "match, in one bulk call, without a diagnostic snapshot; `--texts` projects raw text. "
         "Snapshots and settle append unread historical toasts; `toast` reads retained "
         "toasts without consuming them, and `toast --wait` waits for one. Gaps/resets are explicit; history is not current UI.",
-        ["snapshot", "inspect", "exists", "count", "elements", "settle", "wait", "activity", "screenshot", "capture", "deaths", "media-record", "perf", "trace", "profile", "heap", "analyze"],
+        ["snapshot", "inspect", "exists", "count", "elements", "settle", "wait", "activity", "screenshot", "evidence", "capture", "deaths", "media-record", "perf", "trace", "profile", "heap", "analyze"],
     ),
     (
         "Acting on elements",

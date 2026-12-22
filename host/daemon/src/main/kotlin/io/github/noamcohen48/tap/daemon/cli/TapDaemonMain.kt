@@ -13,6 +13,7 @@ import io.github.noamcohen48.tap.daemon.grpc.ClientConnectionService
 import io.github.noamcohen48.tap.daemon.grpc.DAEMON_VERSION
 import io.github.noamcohen48.tap.daemon.grpc.DeviceLogService
 import io.github.noamcohen48.tap.daemon.grpc.DeviceService
+import io.github.noamcohen48.tap.daemon.grpc.EvidenceService
 import io.github.noamcohen48.tap.daemon.grpc.HistoryService
 import io.github.noamcohen48.tap.daemon.grpc.StepInterceptor
 import io.github.noamcohen48.tap.daemon.grpc.TokenAuthInterceptor
@@ -131,6 +132,7 @@ internal fun serve(
             .addService(AppDataService(daemon))
             .addService(DeviceLogService(daemon))
             .addService(HistoryService(daemon))
+            .addService(EvidenceService(daemon))
             .addService(WatchService(daemon))
             .addService(AnalysisService(daemon))
             .intercept(StepInterceptor())

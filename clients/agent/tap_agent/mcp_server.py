@@ -332,6 +332,8 @@ def create_server(
             ),
         ] = False,
         driver_start: Annotated[Literal["auto", "cold"], Field(description="cold forces fresh instrumentation; detach an existing attachment first.")] = "auto",
+        evidence: Annotated[Literal["on-failure", "off"], Field(description="off: do not capture the screen when a command fails (see `evidence`).")] = "on-failure",
+        evidence_image: Annotated[bool, Field(description="Capture that screen with a picture; pictures are never redacted.")] = True,
         session: Session = "",
     ) -> CallToolResult:
         """Attach a device with a fresh session, creating the held connection if needed. Call this first."""
@@ -344,6 +346,8 @@ def create_server(
                 wait_for_device=wait_for_device_seconds,
                 inspect_quarantined=inspect_quarantined,
                 driver_start=driver_start,
+                evidence=evidence,
+                evidence_image=evidence_image,
             ),
         )
 
@@ -1244,6 +1248,27 @@ def create_server(
         return CallToolResult(
             content=content, structuredContent=result.metadata() if crop_on or overlay_refs or not save else None,
         )
+
+    @mcp.tool(name="evidence", annotations=WRITES_FILES)
+    async def evidence(
+        evidence_id: Annotated[str, Field(description="The id a failed step printed.")],
+        session: Session = "",
+        path: Annotated[str, Field(description="The picture's file; default under .tap/agent.")] = "",
+        view: Annotated[Literal["interactive", "default", "all"], Field(description="How much of the outline to show, as in `snapshot`.")] = "default",
+        save: Annotated[bool, Field(description="Save the picture to disk as well as returning it.")] = True,
+    ) -> CallToolResult:
+        """The screen as it was when a command failed or a wait gave up: its outline and picture,
+        captured right then, whatever happened on the device since. Its nodes have no refs."""
+        try:
+            result = await anyio.to_thread.run_sync(lambda: agent(session).evidence(
+                evidence_id, path or None, level=view, save=save,
+            ))
+        except AgentError as error:
+            return _error(error)
+        content: list[ContentBlock] = [TextContent(type="text", text=result.text())]
+        if (image := result.evidence.image) is not None:
+            content.append(ImageContent(type="image", data=base64.b64encode(image.bytes).decode("ascii"), mime_type=image.media_type))
+        return CallToolResult(content=content)
 
     @mcp.tool(name="condition")
     async def condition(

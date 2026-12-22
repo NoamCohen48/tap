@@ -802,7 +802,7 @@ EXPECTED_TOOLS = {
     "condition", "accessibility_action", "set_progress", "set_location", "push_file", "pull_file", "add_media", "inject_microphone",
     "foreground_activity", "notification", "app_data", "inspect", "exists", "count", "elements",
     "detach", "server_info", "device_info", "capabilities", "media_record", "perf", "trace", "profile", "heap", "analyze", "scroll_until", "history", "history_keep",
-    "unquarantine", "deaths", "watch",
+    "unquarantine", "deaths", "watch", "evidence",
 }
 
 

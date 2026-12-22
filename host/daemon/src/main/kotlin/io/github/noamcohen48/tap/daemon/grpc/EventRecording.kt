@@ -1,5 +1,8 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
+import io.grpc.StatusRuntimeException
+import io.github.noamcohen48.tap.host.HostWaitTimeoutException
+import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandEvidence
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
@@ -101,7 +104,7 @@ internal suspend fun <T> AttachedDevice.recorded(
             finish()
             throw cancelled
         } catch (error: Throwable) {
-            val status = error.toStatus()
+            val status = withEvidence(error, error.toStatus(), step)
             val failure = status.trailers?.get(FAILURE_TRAILER)
             if (failure != null) {
                 event.failure = failure
@@ -120,6 +123,18 @@ internal suspend fun <T> AttachedDevice.recorded(
     }
     finish()
     return result
+}
+
+/** [status] naming the screen when a wait of the host itself ran out of time. */
+private suspend fun AttachedDevice.withEvidence(
+    error: Throwable,
+    status: StatusRuntimeException,
+    step: String?,
+): StatusRuntimeException {
+    if (error !is HostWaitTimeoutException || !evidenceRules.onFailure) return status
+    val id = evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_AFTER_FAILURE, evidenceRules.image, step = step) ?: return status
+    val failure = status.trailers?.get(FAILURE_TRAILER) ?: return status
+    return failureStatus(status.status, failure.toBuilder().setEvidenceId(id).build())
 }
 
 /**

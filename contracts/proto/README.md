@@ -22,6 +22,7 @@ top-level files only.
 | `command.proto` | `ErrorCode`, `Direction`, `StabilitySignal`, one message per public command, `Command` (`oneof op`), result payloads, `Error`, `CommandResult` (`oneof outcome`) |
 | `failure.proto` | `FailureReason`, `Failure` — the `tap-failure-bin` trailer on every non-OK status |
 | `client_connection.proto` | `ClientConnectionService` — Connect / Observe / Disconnect / Info (with the daemon's `Defaults`) / ListConnections / Events |
+| `evidence.proto` | `EvidenceService` — the screen when a command failed: GetEvidence / CaptureEvidence |
 | `event_log.proto` | `LoggedEvent`, `AppCall` — a connection's device calls as `Events` returns them |
 | `device.proto` | `DeviceService` — ListDevices / Attach / Detach / Execute / Screenshot / DriverLog / ScreenSnapshot / ResolveRef / StartRecording / StopRecording |
 | `app.proto` | `AppService` — streamed install, uninstall, launch, cold launch, force-stop, clear-data, permissions, process, idle |

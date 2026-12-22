@@ -179,7 +179,10 @@ internal fun ConnectionEntryProto.toModel(): ConnectionEntry =
         name = name,
         hold = if (hasHold()) hold.idleTimeoutMs.milliseconds else null,
         idle = idleMs.milliseconds,
-        attachedDevices = attachedDevicesList.map { AttachedDeviceEntry(it.attachedDeviceId, it.serial, it.generation) },
+        attachedDevices =
+            attachedDevicesList.map {
+                AttachedDeviceEntry(it.attachedDeviceId, it.serial, it.generation, if (it.hasEvidence()) it.evidence.toModel() else null)
+            },
     )
 
 internal fun InfoResponse.toModel(): ServerInfo =

@@ -134,6 +134,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.CommandEvidence):
     if (value.getFinishedMonotonicNs() != 0L) put("finished_monotonic_ns", JsonPrimitive(value.getFinishedMonotonicNs().toString()))
     if (value.getInputOutcomeValue() != 0) put("input_outcome", if (value.getInputOutcome().name == "UNRECOGNIZED") JsonPrimitive(value.getInputOutcomeValue()) else JsonPrimitive(value.getInputOutcome().name))
     if (value.getCheckpointStatusValue() != 0) put("checkpoint_status", if (value.getCheckpointStatus().name == "UNRECOGNIZED") JsonPrimitive(value.getCheckpointStatusValue()) else JsonPrimitive(value.getCheckpointStatus().name))
+    if (value.hasAfterEvidenceId()) put("after_evidence_id", JsonPrimitive(value.getAfterEvidenceId()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Count): JsonObject = buildJsonObject {
@@ -220,6 +221,23 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Error): JsonObjec
     if (value.hasPackageName()) put("package_name", JsonPrimitive(value.getPackageName()))
 }
 
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.EvidencePart): JsonObject = buildJsonObject {
+    if (value.getStatusValue() != 0) put("status", if (value.getStatus().name == "UNRECOGNIZED") JsonPrimitive(value.getStatusValue()) else JsonPrimitive(value.getStatus().name))
+    if (value.getReasonValue() != 0) put("reason", if (value.getReason().name == "UNRECOGNIZED") JsonPrimitive(value.getReasonValue()) else JsonPrimitive(value.getReason().name))
+    if (!value.getDetail().isEmpty()) put("detail", JsonPrimitive(value.getDetail()))
+    if (value.getCapturedMonotonicNs() != 0L) put("captured_monotonic_ns", JsonPrimitive(value.getCapturedMonotonicNs().toString()))
+    if (value.getCapturedAtEpochMs() != 0L) put("captured_at_epoch_ms", JsonPrimitive(value.getCapturedAtEpochMs().toString()))
+    if (value.hasAfterCommandMs()) put("after_command_ms", JsonPrimitive(value.getAfterCommandMs().toString()))
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.EvidenceScreen): JsonObject = buildJsonObject {
+    if (value.getNodesList().isNotEmpty()) put("nodes", JsonArray(value.getNodesList().mapIndexed { index, item -> eventJson(item) }))
+    if (value.getRotation() != 0) put("rotation", JsonPrimitive(value.getRotation()))
+    if (value.getDisplayWidth() != 0) put("display_width", JsonPrimitive(value.getDisplayWidth()))
+    if (value.getDisplayHeight() != 0) put("display_height", JsonPrimitive(value.getDisplayHeight()))
+    if (value.getDensityDpi() != 0) put("density_dpi", JsonPrimitive(value.getDensityDpi()))
+}
+
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ExactlyOne): JsonObject = buildJsonObject {
 }
 
@@ -233,6 +251,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Failure): JsonObj
     if (value.getWaitedMs() != 0L) put("waited_ms", JsonPrimitive(value.getWaitedMs().toString()))
     if (value.getErrorCodeValue() != 0) put("error_code", if (value.getErrorCode().name == "UNRECOGNIZED") JsonPrimitive(value.getErrorCodeValue()) else JsonPrimitive(value.getErrorCode().name))
     if (!value.getDetail().isEmpty()) put("detail", JsonPrimitive(value.getDetail()))
+    if (value.hasEvidenceId()) put("evidence_id", JsonPrimitive(value.getEvidenceId()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.First): JsonObject = buildJsonObject {
@@ -249,6 +268,12 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Fling): JsonObjec
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.GetClipboard): JsonObject = buildJsonObject {
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.GetEvidenceResponse): JsonObject = buildJsonObject {
+    if (value.hasEvidence()) put("evidence", eventJson(value.getEvidence()))
+    if (value.hasScreen()) put("screen", eventJson(value.getScreen()))
+    if (!value.getJpeg().isEmpty()) put("jpeg", JsonPrimitive(java.util.Base64.getEncoder().encodeToString(value.getJpeg().toByteArray())))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.HideKeyboard): JsonObject = buildJsonObject {
@@ -381,6 +406,49 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ResourceId): Json
     if (value.hasPackageName()) put("package_name", JsonPrimitive(value.getPackageName()))
 }
 
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenEvidence): JsonObject = buildJsonObject {
+    if (!value.getEvidenceId().isEmpty()) put("evidence_id", JsonPrimitive(value.getEvidenceId()))
+    if (!value.getClientConnectionId().isEmpty()) put("client_connection_id", JsonPrimitive(value.getClientConnectionId()))
+    if (!value.getAttachedDeviceId().isEmpty()) put("attached_device_id", JsonPrimitive(value.getAttachedDeviceId()))
+    if (!value.getSerial().isEmpty()) put("serial", JsonPrimitive(value.getSerial()))
+    if (value.getSessionGeneration() != 0L) put("session_generation", JsonPrimitive(value.getSessionGeneration().toString()))
+    if (value.hasRequestId()) put("request_id", JsonPrimitive(value.getRequestId().toString()))
+    if (value.hasStep()) put("step", JsonPrimitive(value.getStep()))
+    if (value.getMomentValue() != 0) put("moment", if (value.getMoment().name == "UNRECOGNIZED") JsonPrimitive(value.getMomentValue()) else JsonPrimitive(value.getMoment().name))
+    if (!value.getClockId().isEmpty()) put("clock_id", JsonPrimitive(value.getClockId()))
+    if (value.hasScreen()) put("screen", eventJson(value.getScreen()))
+    if (value.hasImage()) put("image", eventJson(value.getImage()))
+    if (value.getImageWidth() != 0) put("image_width", JsonPrimitive(value.getImageWidth()))
+    if (value.getImageHeight() != 0) put("image_height", JsonPrimitive(value.getImageHeight()))
+    if (value.getCommandsBetween() != 0) put("commands_between", JsonPrimitive(value.getCommandsBetween()))
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenNode): JsonObject = buildJsonObject {
+    if (!value.getRef().isEmpty()) put("ref", JsonPrimitive(value.getRef()))
+    if (value.getDepth() != 0) put("depth", JsonPrimitive(value.getDepth()))
+    if (!value.getWindowPackage().isEmpty()) put("window_package", JsonPrimitive(value.getWindowPackage()))
+    if (value.hasClassName()) put("class_name", JsonPrimitive(value.getClassName()))
+    if (value.hasResourceName()) put("resource_name", JsonPrimitive(value.getResourceName()))
+    if (value.hasText()) put("text", JsonPrimitive(value.getText()))
+    if (value.hasContentDescription()) put("content_description", JsonPrimitive(value.getContentDescription()))
+    if (value.hasHint()) put("hint", JsonPrimitive(value.getHint()))
+    if (value.hasBounds()) put("bounds", eventJson(value.getBounds()))
+    if (value.getFlagsList().isNotEmpty()) put("flags", JsonArray(value.getFlagsList().mapIndexed { index, item -> if (item.name == "UNRECOGNIZED") JsonPrimitive(value.getFlagsValueList()[index]) else JsonPrimitive(item.name) }))
+    if (value.getPassword()) put("password", JsonPrimitive(value.getPassword()))
+    if (value.getInteractive()) put("interactive", JsonPrimitive(value.getInteractive()))
+    if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
+    if (value.getByIndex()) put("by_index", JsonPrimitive(value.getByIndex()))
+    if (value.getChangeValue() != 0) put("change", if (value.getChange().name == "UNRECOGNIZED") JsonPrimitive(value.getChangeValue()) else JsonPrimitive(value.getChange().name))
+    if (value.getCandidatesList().isNotEmpty()) put("candidates", JsonArray(value.getCandidatesList().mapIndexed { index, item -> eventJson(item) }))
+    if (value.getShowingHint()) put("showing_hint", JsonPrimitive(value.getShowingHint()))
+    if (value.getContentInvalid()) put("content_invalid", JsonPrimitive(value.getContentInvalid()))
+    if (value.hasError()) put("error", JsonPrimitive(value.getError()))
+    if (value.getWindowIndex() != 0) put("window_index", JsonPrimitive(value.getWindowIndex()))
+    if (value.getWindowKindValue() != 0) put("window_kind", if (value.getWindowKind().name == "UNRECOGNIZED") JsonPrimitive(value.getWindowKindValue()) else JsonPrimitive(value.getWindowKind().name))
+    if (value.getActionsList().isNotEmpty()) put("actions", JsonArray(value.getActionsList().mapIndexed { index, item -> if (item.name == "UNRECOGNIZED") JsonPrimitive(value.getActionsValueList()[index]) else JsonPrimitive(item.name) }))
+    if (value.getCustomActionsList().isNotEmpty()) put("custom_actions", JsonArray(value.getCustomActionsList().mapIndexed { index, item -> JsonPrimitive(item) }))
+}
+
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Scroll): JsonObject = buildJsonObject {
     if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
     if (value.getDirectionValue() != 0) put("direction", if (value.getDirection().name == "UNRECOGNIZED") JsonPrimitive(value.getDirectionValue()) else JsonPrimitive(value.getDirection().name))
@@ -392,6 +460,11 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Selector): JsonOb
     if (value.hasExactlyOne()) put("exactly_one", eventJson(value.getExactlyOne()))
     if (value.hasFirst()) put("first", eventJson(value.getFirst()))
     if (value.hasAt()) put("at", eventJson(value.getAt()))
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.SelectorCandidate): JsonObject = buildJsonObject {
+    if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
+    if (value.getKindValue() != 0) put("kind", if (value.getKind().name == "UNRECOGNIZED") JsonPrimitive(value.getKindValue()) else JsonPrimitive(value.getKind().name))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.SelectorNarrowing): JsonObject = buildJsonObject {

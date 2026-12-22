@@ -1,0 +1,252 @@
+package io.github.noamcohen48.tap.sdk
+
+import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.AttachRequest
+import io.github.noamcohen48.tap.api.v1.AttachResponse
+import io.github.noamcohen48.tap.api.v1.CaptureEvidenceRequest
+import io.github.noamcohen48.tap.api.v1.CaptureEvidenceResponse
+import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.CommandResult
+import io.github.noamcohen48.tap.api.v1.ConnectRequest
+import io.github.noamcohen48.tap.api.v1.ConnectResponse
+import io.github.noamcohen48.tap.api.v1.DetachRequest
+import io.github.noamcohen48.tap.api.v1.DetachResponse
+import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.DisconnectRequest
+import io.github.noamcohen48.tap.api.v1.DisconnectResponse
+import io.github.noamcohen48.tap.api.v1.ErrorCode as ErrorCodeProto
+import io.github.noamcohen48.tap.api.v1.EvidenceMissingReason as MissingReasonProto
+import io.github.noamcohen48.tap.api.v1.EvidenceMoment as MomentProto
+import io.github.noamcohen48.tap.api.v1.EvidencePart as PartProto
+import io.github.noamcohen48.tap.api.v1.EvidenceServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.EvidenceStatus as StatusProto
+import io.github.noamcohen48.tap.api.v1.ExecuteRequest
+import io.github.noamcohen48.tap.api.v1.ExecuteResponse
+import io.github.noamcohen48.tap.api.v1.Failure
+import io.github.noamcohen48.tap.api.v1.FailureReason as FailureReasonProto
+import io.github.noamcohen48.tap.api.v1.GetEvidenceRequest
+import io.github.noamcohen48.tap.api.v1.GetEvidenceResponse
+import io.github.noamcohen48.tap.api.v1.InfoRequest
+import io.github.noamcohen48.tap.api.v1.InfoResponse
+import io.github.noamcohen48.tap.api.v1.NodeFlag
+import io.github.noamcohen48.tap.api.v1.ObserveRequest
+import io.github.noamcohen48.tap.api.v1.ObserveResponse
+import io.github.noamcohen48.tap.api.v1.Observing
+import io.github.noamcohen48.tap.api.v1.TAP_API_COMPATIBILITY
+import io.grpc.Metadata
+import io.grpc.Status
+import io.grpc.inprocess.InProcessChannelBuilder
+import io.grpc.inprocess.InProcessServerBuilder
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import io.github.noamcohen48.tap.api.v1.CommandEvidence as CommandEvidenceProto
+import io.github.noamcohen48.tap.api.v1.Error as ErrorProto
+import io.github.noamcohen48.tap.api.v1.EvidencePolicy as PolicyProto
+import io.github.noamcohen48.tap.api.v1.EvidenceScreen as ScreenProto
+import io.github.noamcohen48.tap.api.v1.ScreenEvidence as EvidenceProto
+import io.github.noamcohen48.tap.api.v1.ScreenNode as NodeProto
+
+class EvidenceTest {
+    private val attaches = CopyOnWriteArrayList<AttachRequest>()
+    private val policies = CopyOnWriteArrayList<PolicyProto?>()
+    private val asked = CopyOnWriteArrayList<CaptureEvidenceRequest>()
+    private val stored = mutableMapOf<String, GetEvidenceResponse>()
+    private var result: CommandResult = CommandResult.getDefaultInstance()
+    private var askFailure: Status? = null
+
+    private val devices =
+        object : DeviceServiceGrpcKt.DeviceServiceCoroutineImplBase() {
+            override suspend fun attach(request: AttachRequest): AttachResponse {
+                attaches += request
+                return AttachResponse.newBuilder().setAttachedDeviceId("d1").setSerial(request.serial).setGeneration(3).build()
+            }
+
+            override suspend fun detach(request: DetachRequest): DetachResponse = DetachResponse.newBuilder().setClean(true).build()
+
+            override suspend fun execute(request: ExecuteRequest): ExecuteResponse {
+                policies += if (request.hasEvidence()) request.evidence else null
+                return ExecuteResponse.newBuilder().setResult(result).build()
+            }
+        }
+
+    private val evidence =
+        object : EvidenceServiceGrpcKt.EvidenceServiceCoroutineImplBase() {
+            override suspend fun captureEvidence(request: CaptureEvidenceRequest): CaptureEvidenceResponse {
+                askFailure?.let { throw it.asException() }
+                asked += request
+                return CaptureEvidenceResponse.newBuilder().setEvidenceId("asked-${asked.size}").build()
+            }
+
+            override suspend fun getEvidence(request: GetEvidenceRequest): GetEvidenceResponse =
+                stored[request.evidenceId] ?: throw Status.NOT_FOUND.asException(
+                    Metadata().apply {
+                        put(FAILURE_TRAILER, Failure.newBuilder().setReason(FailureReasonProto.FAILURE_REASON_UNKNOWN_EVIDENCE).build())
+                    },
+                )
+        }
+
+    private val connections =
+        object : ClientConnectionServiceGrpcKt.ClientConnectionServiceCoroutineImplBase() {
+            override suspend fun connect(request: ConnectRequest): ConnectResponse =
+                ConnectResponse.newBuilder().setClientConnectionId("c1").build()
+
+            override fun observe(request: ObserveRequest) =
+                flow {
+                    emit(ObserveResponse.newBuilder().setObserving(Observing.newBuilder().setClientConnectionId("c1")).build())
+                    awaitCancellation()
+                }
+
+            override suspend fun disconnect(request: DisconnectRequest): DisconnectResponse = DisconnectResponse.getDefaultInstance()
+
+            override suspend fun info(request: InfoRequest): InfoResponse =
+                InfoResponse.newBuilder().setApiCompatibility(TAP_API_COMPATIBILITY).build()
+        }
+
+    private fun withDevice(
+        policy: EvidencePolicy = EvidencePolicy(),
+        block: suspend (Device) -> Unit,
+    ) = runBlocking {
+        val name = InProcessServerBuilder.generateName()
+        val server =
+            InProcessServerBuilder.forName(name).directExecutor().addService(devices).addService(evidence).addService(connections).build().start()
+        val channel = InProcessChannelBuilder.forName(name).directExecutor().build()
+        try {
+            TapClient(name, channel).connect("evidence").use { it.attach("phone", options = DeviceOptions(evidence = policy), block = block) }
+        } finally {
+            channel.shutdownNow()
+            server.shutdownNow()
+        }
+    }
+
+    private fun captured(change: EvidenceProto.Builder.() -> Unit = {}): GetEvidenceResponse {
+        val part =
+            PartProto
+                .newBuilder()
+                .setStatus(StatusProto.EVIDENCE_STATUS_CAPTURED)
+                .setCapturedMonotonicNs(5)
+                .setCapturedAtEpochMs(2500)
+                .setAfterCommandMs(40)
+        return GetEvidenceResponse
+            .newBuilder()
+            .setEvidence(
+                EvidenceProto
+                    .newBuilder()
+                    .setEvidenceId("e1")
+                    .setSerial("phone")
+                    .setRequestId(9)
+                    .setMoment(MomentProto.EVIDENCE_MOMENT_AFTER_FAILURE)
+                    .setScreen(part)
+                    .setImage(part)
+                    .setImageWidth(20)
+                    .setImageHeight(10)
+                    .apply(change),
+            ).setScreen(
+                ScreenProto.newBuilder().setDisplayWidth(200).addNodes(
+                    NodeProto.newBuilder().setText("Card declined").addFlags(NodeFlag.FLAG_ENABLED),
+                ),
+            ).setJpeg(ByteString.copyFromUtf8("jpeg"))
+            .build()
+    }
+
+    private fun failing(id: String?) {
+        result =
+            CommandResult
+                .newBuilder()
+                .setError(ErrorProto.newBuilder().setCode(ErrorCodeProto.ERR_NOT_FOUND))
+                .setEvidence(CommandEvidenceProto.newBuilder().apply { if (id != null) setAfterEvidenceId(id) })
+                .build()
+    }
+
+    @Test
+    fun `a failed command leads to the screen it left`(
+        @TempDir dir: Path,
+    ) = withDevice { device ->
+        failing("e1")
+        stored["e1"] = captured()
+        val failure = assertFailsWith<CommandException> { device.pressBack() }
+        val evidence = device.evidence(IllegalStateException("checkout failed", failure))
+        assertEquals(9, evidence.requestId)
+        assertEquals(EvidenceMoment.AFTER_FAILURE, evidence.moment)
+        val node = evidence.screen!!.nodes.single()
+        assertEquals("Card declined" to setOf(NodeState.ENABLED), node.text to node.states)
+        assertEquals(40, evidence.screenPart.afterCommandMs)
+        assertEquals(ImageFormat.JPEG, evidence.image!!.format)
+        assertContentEquals("jpeg".encodeToByteArray(), evidence.image!!.bytes)
+        val saved = evidence.saveTo(dir)
+        assertEquals(listOf("phone.evidence.json", "phone.evidence.jpg"), saved.map { it.fileName.toString() })
+        val json = Files.readString(saved.first())
+        assertTrue("Card declined" in json && "FLAG_ENABLED" in json && "EVIDENCE_STATUS_CAPTURED" in json)
+        assertFalse("\"jpeg\"" in json)
+    }
+
+    @Test
+    fun `a missing picture says why and evidence that is not there is an error`() =
+        withDevice { device ->
+            val missing =
+                PartProto
+                    .newBuilder()
+                    .setStatus(StatusProto.EVIDENCE_STATUS_MISSING)
+                    .setReason(MissingReasonProto.EVIDENCE_MISSING_REASON_SECURE_WINDOW)
+            stored["e1"] = captured { setImage(missing) }.toBuilder().clearJpeg().build()
+            val evidence = device.evidence("e1")
+            assertNull(evidence.image)
+            assertEquals(EvidenceMissingReason.SECURE_WINDOW, evidence.imagePart.reason)
+            assertNull(evidence.imagePart.capturedAt)
+            failing(null)
+            val failure = assertFailsWith<CommandException> { device.pressBack() }
+            assertNull(failure.evidenceId)
+            assertTrue("has no evidence" in assertFailsWith<TapException> { device.evidence(failure) }.message!!)
+            assertEquals(FailureReason.UNKNOWN_EVIDENCE, assertFailsWith<ServerException> { device.evidence("old") }.reason)
+        }
+
+    @Test
+    fun `the policy is set at attach and overridden in a block`() {
+        withDevice { assertFalse(attaches.last().hasEvidence()) }
+        withDevice(EvidencePolicy(image = false)) { device ->
+            assertEquals(PolicyProto.newBuilder().setImage(false).build(), attaches.last().evidence)
+            device.pressBack()
+            withEvidencePolicy(onFailure = false) {
+                device.pressBack()
+                withEvidencePolicy(image = true) { device.pressBack() }
+            }
+            val off = PolicyProto.newBuilder().setOnFailure(false).build()
+            assertEquals(listOf(null, off, off.toBuilder().setImage(true).build()), policies.toList())
+        }
+    }
+
+    @Test
+    fun `a wait the client polls asks for evidence and keeps its timeout`() =
+        withDevice(EvidencePolicy(image = false)) { device ->
+            suspend fun timeout() = assertFailsWith<WaitTimeoutException> { device.awaitUntil("the order", Duration.ZERO) { false } }
+            assertEquals("asked-1", timeout().evidenceId)
+            assertFalse(asked.single().image)
+            withEvidencePolicy(onFailure = false) { assertNull(timeout().evidenceId) }
+            device.awaitUntil("nothing", Duration.ZERO) { true }
+            assertEquals(1, asked.size)
+            askFailure = Status.NOT_FOUND.withDescription("device gone")
+            val unanswered = timeout()
+            assertNull(unanswered.evidenceId)
+            assertTrue("device gone" in unanswered.evidenceMissing!!)
+            assertTrue("device gone" in assertFailsWith<TapException> { device.evidence(unanswered) }.message!!)
+        }
+
+    @Test
+    fun `a wait the server runs carries its evidence`() {
+        val failure = Failure.newBuilder().setReason(FailureReasonProto.FAILURE_REASON_HOST_WAIT_TIMEOUT).setEvidenceId("e7").build()
+        val status = Status.DEADLINE_EXCEEDED.asException(Metadata().apply { put(FAILURE_TRAILER, failure) })
+        assertEquals("e7", (mapStatus(status.status, "phone", status) as WaitTimeoutException).evidenceId)
+    }
+}

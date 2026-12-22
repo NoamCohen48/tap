@@ -475,14 +475,18 @@ class Element internal constructor(
             lastScroll = scroll(direction, distancePercent, minOf(scrollBudget, device.timeouts.action, 120.seconds))
             scrolls++
         }
+        val elapsed = started.elapsedNow()
+        val asked = device.askForEvidence()
         val observation = "$reason after $scrolls scrolls" +
             if (lastScroll?.edge == ScrollEdge.REACHED) "; last scroll observed the edge" else ""
         throw WaitTimeoutException(
             "${target.render()} to scroll into view in ${selector.render()}",
             device.serial,
-            started.elapsedNow().inWholeMilliseconds,
+            elapsed.inWholeMilliseconds,
             polls = scrolls,
             lastObservation = observation,
+            evidenceId = asked.id,
+            evidenceMissing = asked.missing,
         )
     }
 

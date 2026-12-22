@@ -2,6 +2,8 @@ package io.github.noamcohen48.tap.junit5
 
 import io.github.noamcohen48.tap.api.v1.AttachRequest
 import io.github.noamcohen48.tap.api.v1.AttachResponse
+import io.github.noamcohen48.tap.api.v1.CaptureEvidenceRequest
+import io.github.noamcohen48.tap.api.v1.CaptureEvidenceResponse
 import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
@@ -12,6 +14,7 @@ import io.github.noamcohen48.tap.api.v1.DetachResponse
 import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DisconnectRequest
 import io.github.noamcohen48.tap.api.v1.DisconnectResponse
+import io.github.noamcohen48.tap.api.v1.EvidenceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
 import io.github.noamcohen48.tap.api.v1.ExecuteResponse
 import io.github.noamcohen48.tap.api.v1.InfoRequest
@@ -24,6 +27,7 @@ import io.github.noamcohen48.tap.sdk.Keys
 import io.github.noamcohen48.tap.sdk.TapClient
 import io.github.noamcohen48.tap.sdk.TapConnection
 import io.github.noamcohen48.tap.sdk.TapUsageException
+import io.github.noamcohen48.tap.sdk.WaitTimeoutException
 import io.github.noamcohen48.tap.sdk.tapScope
 import io.github.noamcohen48.tap.sdk.text
 import io.grpc.ManagedChannel
@@ -42,6 +46,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -72,6 +77,14 @@ class TapTestBridgeTest {
     private lateinit var serverName: String
     private lateinit var fakeConnections: FakeConnections
     private lateinit var fakeDevices: FakeDevices
+    private val evidenceAsks = CopyOnWriteArrayList<String>()
+    private val fakeEvidence =
+        object : EvidenceServiceGrpcKt.EvidenceServiceCoroutineImplBase() {
+            override suspend fun captureEvidence(request: CaptureEvidenceRequest): CaptureEvidenceResponse {
+                evidenceAsks += request.attachedDeviceId
+                return CaptureEvidenceResponse.newBuilder().setEvidenceId("asked-${request.attachedDeviceId}").build()
+            }
+        }
     private lateinit var grpcServer: io.grpc.Server
     private lateinit var channel: ManagedChannel
 
@@ -86,6 +99,7 @@ class TapTestBridgeTest {
                 .directExecutor()
                 .addService(fakeConnections)
                 .addService(fakeDevices)
+                .addService(fakeEvidence)
                 .build()
                 .start()
         channel = InProcessChannelBuilder.forName(serverName).directExecutor().build()
@@ -377,6 +391,27 @@ class TapTestBridgeTest {
                 }
             } finally {
                 connection.close()
+            }
+        }
+
+    @Test
+    fun `a failure keeps its command's evidence and asks for the other devices, once`(): Unit =
+        runBlocking {
+            client().connect("test").use { connection ->
+                val devices = tapScope { mapOf("a" to connection.attachDevice("serial-aaa"), "b" to connection.attachDevice("serial-bbb")) }
+                val failure = AssertionError("checkout", WaitTimeoutException("the receipt", "serial-aaa", 5, evidenceId = "e1"))
+                val state = TestState(Job(), devices, emptyMap(), "evidence")
+                // JUnit calls the extension from a plain thread.
+                withContext(Dispatchers.IO) {
+                    val extension = TapExtension()
+                    extension.noteEvidence(state, org.opentest4j.TestAbortedException("skipped"))
+                    assertTrue(state.evidence.isEmpty() && evidenceAsks.isEmpty())
+                    extension.noteEvidence(state, failure)
+                    extension.noteEvidence(state, AssertionError("a later failure of @AfterEach"))
+                }
+                assertEquals(mapOf("serial-aaa" to "e1", "serial-bbb" to "asked-sess-serial-bbb"), state.evidence.toMap())
+                assertEquals(listOf("sess-serial-bbb"), evidenceAsks.toList())
+                tapScope { devices.values.forEach { it.detach() } }
             }
         }
 

@@ -1,0 +1,85 @@
+"""`evidence`: the screen a failed command left."""
+import base64
+import json
+
+import pytest
+from mcp import Client
+
+from tap_agent import AgentError
+from tap_agent.cli import main
+from tap_agent.mcp_server import create_server
+from tap_e2e import proto as pb
+
+from .conftest import TOKEN
+
+
+def captured(**fields) -> pb.GetEvidenceResponse:
+    part = pb.EvidencePart(status=pb.EVIDENCE_STATUS_CAPTURED, captured_monotonic_ns=5, captured_at_epoch_ms=5, after_command_ms=60)
+    defaults = {"evidence_id": "e1", "serial": "emulator-5554", "request_id": 41,
+                "moment": pb.EVIDENCE_MOMENT_AFTER_FAILURE, "screen": part, "image": part}
+    return pb.GetEvidenceResponse(
+        evidence=pb.ScreenEvidence(**defaults | fields),
+        screen=pb.EvidenceScreen(nodes=[
+            pb.ScreenNode(window_package="com.shop", class_name="android.widget.TextView", text="Card declined", flags=[pb.FLAG_ENABLED]),
+        ]),
+        jpeg=b"jpeg",
+    )
+
+
+@pytest.fixture
+def failed(fake, agent, monkeypatch):
+    monkeypatch.setenv("TAP_SERVER", fake.address)
+    monkeypatch.setenv("TAP_TOKEN", TOKEN)
+    agent.attach("emulator-5554")
+    fake.evidence.responses["e1"] = captured()
+    fake.devices.responder = lambda command: pb.CommandResult(
+        error=pb.Error(code=pb.ERR_NOT_FOUND), evidence=pb.CommandEvidence(after_evidence_id="e1"),
+    )
+    with pytest.raises(AgentError) as error:
+        agent.tap("text=Pay")
+    fake.devices.responder = None
+    return str(error.value)
+
+
+def test_a_failed_step_names_its_evidence_and_the_verb_shows_it(fake, failed, tmp_path, capsys):
+    assert "`evidence e1` shows the screen as it was when this failed" in failed
+    picture = tmp_path / "failed.jpg"
+    assert main(["evidence", "e1", "-o", str(picture)]) == 0
+    shown = capsys.readouterr().out
+    assert "after a failed command on emulator-5554 (request 41), read 60 ms after it ended" in shown
+    assert '"Card declined"' in shown and "@" not in shown  # no refs: they would not resolve
+    assert str(picture) in shown and "not redacted" in shown
+    assert picture.read_bytes() == b"jpeg"
+    assert main(["evidence", "e1", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["screen"]["nodes"][0]["text"] == "Card declined"
+    assert main(["evidence", "gone"]) == 1
+
+
+def test_missing_parts_and_other_commands_are_said(fake, agent, failed):
+    missing = captured(commands_between=2, image=pb.EvidencePart(
+        status=pb.EVIDENCE_STATUS_MISSING, reason=pb.EVIDENCE_MISSING_REASON_SECURE_WINDOW, detail="com.bank",
+    ))
+    missing.ClearField("jpeg")
+    fake.evidence.responses["e1"] = missing
+    result = agent.evidence("e1")
+    assert result.path is None
+    assert "picture: missing: SECURE_WINDOW (com.bank)" in result.text()
+    assert "2 other command(s)" in result.text()
+
+
+def test_the_policy_is_chosen_at_attach(fake, agent):
+    agent.attach("emulator-5554")
+    assert fake.devices.attach_requests[-1].evidence == pb.EvidencePolicy(on_failure=True, image=True)
+    agent.attach("other", evidence="off", evidence_image=False)
+    assert fake.devices.attach_requests[-1].evidence == pb.EvidencePolicy(on_failure=False, image=False)
+
+
+@pytest.mark.anyio
+async def test_mcp_returns_the_picture_with_the_outline(fake, agent, failed):
+    async with Client(create_server(lambda _: agent), mode="legacy") as client:
+        result = await client.call_tool("evidence", {"evidence_id": "e1", "save": False})
+        unknown = await client.call_tool("evidence", {"evidence_id": "gone"})
+    assert not result.is_error and "Card declined" in result.content[0].text
+    assert base64.b64decode(result.content[1].data) == b"jpeg" and result.content[1].mime_type == "image/jpeg"
+    assert not list(agent.out_dir.glob("evidence-*"))
+    assert unknown.is_error

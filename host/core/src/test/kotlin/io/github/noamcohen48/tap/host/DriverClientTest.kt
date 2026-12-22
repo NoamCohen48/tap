@@ -19,6 +19,7 @@ import io.github.noamcohen48.tap.protocol.errorCode
 import io.github.noamcohen48.tap.protocol.ok
 import io.github.noamcohen48.tap.wire.v1.ProtocolVersion
 import io.github.noamcohen48.tap.wire.v1.BlobStart
+import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
 import io.github.noamcohen48.tap.wire.v1.Request
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -43,6 +44,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DriverClientTest {
@@ -818,6 +820,48 @@ class DriverClientTest {
             } finally {
                 stale.close()
             }
+        }
+
+    @Test
+    fun theNextCommandIsSentOnlyWhenTheEvidenceCaptureEnded() =
+        runBlocking {
+            val capture = client.submitEvidence(afterRequestId = 4, image = true)
+            val (frame, request) = driver.nextRequest()
+            assertEquals(4, request.captureEvidence.afterRequestId)
+            assertTrue(request.captureEvidence.image)
+            assertEquals(DriverClient.EVIDENCE_BUDGET_MS, request.captureEvidence.budgetMs)
+            assertTrue(request.timeoutMs > request.captureEvidence.budgetMs)
+            val next = async(Dispatchers.IO) { client.submit(Commands.exists(selector), 1_000) }
+            delay(150)
+            assertFalse(next.isCompleted, "a command would pay for the capture out of its own budget")
+            val evidence = CapturedEvidence.newBuilder().setHierarchyXml("<hierarchy/>").setCommandsBetween(1)
+            driver.respond(frame.requestId, Responses.done().toBuilder().setEvidence(evidence).build())
+            assertEquals("<hierarchy/>", capture.await()?.evidence?.hierarchyXml)
+            withTimeout(2_000) { next.await() }
+            assertTrue(driver.nextRequest().second.command.hasExists())
+        }
+
+    @Test
+    fun aCaptureTheDriverNeverReachesIsCancelledAndTheTransportLives() =
+        runBlocking {
+            val capture = client.submitEvidence(afterRequestId = 0, image = false)
+            val (frame, _) = driver.nextRequest()
+            assertNull(withTimeout(10_000) { capture.await() })
+            val cancel = driver.nextFrame()
+            assertEquals(FrameType.CANCEL to frame.requestId, cancel.type to cancel.requestId)
+            // Not answered yet, and past its deadline: it holds nothing back any more.
+            withTimeout(1_000) { client.submit(Commands.exists(selector)) }
+            assertTrue(driver.nextRequest().second.command.hasExists())
+        }
+
+    @Test
+    fun aLostDriverFailsTheCaptureAndReleasesTheNextCommand() =
+        runBlocking<Unit> {
+            val capture = client.submitEvidence(afterRequestId = 0, image = false)
+            driver.nextRequest()
+            driver.dropConnection()
+            assertFailsWith<CommandTransportException> { capture.await() }
+            assertFailsWith<CommandTransportException> { withTimeout(1_000) { client.submit(Commands.exists(selector)) } }
         }
 
     @Test

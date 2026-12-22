@@ -50,6 +50,8 @@ data class CommandEvidence(
     val finishedMonotonicNs: Long,
     val inputOutcome: InputOutcome,
     val checkpointStatus: CheckpointStatus?,
+    /** The evidence of this command's failure ([Device.evidence]); null when none was captured. */
+    val afterEvidenceId: String? = null,
 )
 
 internal fun CommandResult.evidenceOrNull(): CommandEvidence? {
@@ -61,6 +63,7 @@ internal fun CommandResult.evidenceOrNull(): CommandEvidence? {
         evidence.startedMonotonicNs, evidence.finishedMonotonicNs,
         InputOutcome.entries.firstOrNull { "INPUT_OUTCOME_${it.name}" == evidence.inputOutcome.name } ?: InputOutcome.UNKNOWN,
         CheckpointStatus.entries.firstOrNull { "CHECKPOINT_STATUS_${it.name}" == evidence.checkpointStatus.name },
+        if (evidence.hasAfterEvidenceId()) evidence.afterEvidenceId else null,
     )
 }
 

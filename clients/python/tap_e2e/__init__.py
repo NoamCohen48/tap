@@ -52,6 +52,16 @@ from .client import (
     stop_daemon,
 )
 from .device import Device, Timeouts
+from .evidence import (
+    EvidenceMissingReason,
+    EvidenceMoment,
+    EvidencePart,
+    EvidencePolicy,
+    EvidenceScreen,
+    EvidenceStatus,
+    ScreenEvidence,
+    evidence_policy,
+)
 from .visual import VisualFrame, VisualStep, capture_visual_checkpoints
 from .keys import Key
 from .element import DOWN, LEFT, RIGHT, UP, Element, ElementWait
@@ -317,6 +327,14 @@ __all__ = [
     "Capture",
     "CheckpointStatus",
     "CommandEvidence",
+    "EvidenceMissingReason",
+    "EvidenceMoment",
+    "EvidencePart",
+    "EvidencePolicy",
+    "EvidenceScreen",
+    "EvidenceStatus",
+    "ScreenEvidence",
+    "evidence_policy",
     "ContentChange",
     "ContentChangedEvent",
     "DeviceEvent",

@@ -1069,7 +1069,7 @@ class VisualCheckpoint(_message.Message):
     def __init__(self, jpeg: _Optional[bytes] = ..., screen_width: _Optional[int] = ..., screen_height: _Optional[int] = ..., targets: _Optional[_Iterable[_Union[Bounds, _Mapping]]] = ..., touch_x: _Optional[int] = ..., touch_y: _Optional[int] = ..., observed_text: _Optional[str] = ..., status: _Optional[_Union[CheckpointStatus, str]] = ...) -> None: ...
 
 class CommandEvidence(_message.Message):
-    __slots__ = ("clock_id", "attached_device_id", "session_generation", "request_id", "started_monotonic_ns", "finished_monotonic_ns", "input_outcome", "checkpoint_status")
+    __slots__ = ("clock_id", "attached_device_id", "session_generation", "request_id", "started_monotonic_ns", "finished_monotonic_ns", "input_outcome", "checkpoint_status", "after_evidence_id")
     CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     SESSION_GENERATION_FIELD_NUMBER: _ClassVar[int]
@@ -1078,6 +1078,7 @@ class CommandEvidence(_message.Message):
     FINISHED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
     INPUT_OUTCOME_FIELD_NUMBER: _ClassVar[int]
     CHECKPOINT_STATUS_FIELD_NUMBER: _ClassVar[int]
+    AFTER_EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
     clock_id: str
     attached_device_id: str
     session_generation: int
@@ -1086,7 +1087,16 @@ class CommandEvidence(_message.Message):
     finished_monotonic_ns: int
     input_outcome: InputOutcome
     checkpoint_status: CheckpointStatus
-    def __init__(self, clock_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., session_generation: _Optional[int] = ..., request_id: _Optional[int] = ..., started_monotonic_ns: _Optional[int] = ..., finished_monotonic_ns: _Optional[int] = ..., input_outcome: _Optional[_Union[InputOutcome, str]] = ..., checkpoint_status: _Optional[_Union[CheckpointStatus, str]] = ...) -> None: ...
+    after_evidence_id: str
+    def __init__(self, clock_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., session_generation: _Optional[int] = ..., request_id: _Optional[int] = ..., started_monotonic_ns: _Optional[int] = ..., finished_monotonic_ns: _Optional[int] = ..., input_outcome: _Optional[_Union[InputOutcome, str]] = ..., checkpoint_status: _Optional[_Union[CheckpointStatus, str]] = ..., after_evidence_id: _Optional[str] = ...) -> None: ...
+
+class EvidencePolicy(_message.Message):
+    __slots__ = ("on_failure", "image")
+    ON_FAILURE_FIELD_NUMBER: _ClassVar[int]
+    IMAGE_FIELD_NUMBER: _ClassVar[int]
+    on_failure: bool
+    image: bool
+    def __init__(self, on_failure: _Optional[bool] = ..., image: _Optional[bool] = ...) -> None: ...
 
 class CommandResult(_message.Message):
     __slots__ = ("scroll_observation", "visual_checkpoint", "evidence", "mutation_started", "duration_ms", "request_id", "session_generation", "done", "bool", "count", "text", "snapshot", "device_info", "error", "permission_prompt", "toast", "notification", "notifications", "outside_touch", "snapshots", "toast_history")

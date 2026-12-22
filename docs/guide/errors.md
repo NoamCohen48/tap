@@ -159,6 +159,9 @@ device runs (`visible()`, `one()`, `gone()`, `until` and its shortcuts, `app.awa
 whether it held, read from that same node. A `NO_MATCH` from `visible()`, `one()` or a state
 wait also carries `narrowing`, as `NOT_FOUND` does.
 
+The screen as it was when the time ran out is one call away: `device.evidence(error)`, see
+[The screen when a step failed](artifacts.md#the-screen-when-a-step-failed).
+
 ## Why nothing matched
 
 When a selector finds no node (`NOT_FOUND`, or a wait that times out with `NO_MATCH`), the device

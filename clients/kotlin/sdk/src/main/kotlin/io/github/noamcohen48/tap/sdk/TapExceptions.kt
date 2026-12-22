@@ -56,6 +56,9 @@ open class CommandException(
     ) {
     val inputOutcome: InputOutcome get() = evidence?.inputOutcome ?: InputOutcome.UNKNOWN
 
+    /** The screen this command left when it failed, for [Device.evidence]; null when none was captured. */
+    val evidenceId: String? get() = evidence?.afterEvidenceId
+
     internal constructor(
         result: CommandResult,
         operation: String,
@@ -138,6 +141,10 @@ class WaitTimeoutException(
      */
     val narrowing: SelectorNarrowing? = null,
     val evidence: CommandEvidence? = null,
+    /** The screen when the time ran out, for [Device.evidence]; null when none was captured. */
+    val evidenceId: String? = evidence?.afterEvidenceId,
+    /** Why a wait the client polls has no [evidenceId] although evidence is on; null otherwise. */
+    val evidenceMissing: String? = null,
 ) : TapException(
         buildString {
             append("Timed out after ${elapsedMs}ms waiting for $description on $serial")

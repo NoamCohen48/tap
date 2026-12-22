@@ -6,6 +6,11 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+- **Daemon, SDKs and Tap Agent** keep the screen as it was when a command or wait failed: the
+  structured screen and a picture, read before anything else can run on the device
+  (`device.evidence(error)`, tap-agent `evidence ID`). On by default, at no cost to commands that
+  succeed; `EvidencePolicy` turns it, or only its picture, off per attachment or block. The pytest
+  plugin and the JUnit extension save it with a failed test. Pictures are not redacted.
 - **Python SDK** adds `AsyncTapClient` for concurrent workflows across Android devices,
   with async device leases, UI commands, screenshots, and event streams.
 - **Daemon, SDKs, and Tap Agent** add Android Emulator lifecycle, network settings,

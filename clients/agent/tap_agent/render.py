@@ -68,7 +68,7 @@ def accepts(node: ScreenNode) -> list[str]:
 
 def node_line(node: ScreenNode, context: str = "") -> str:
     """``@e3  [Button] "Log in"  id=login_button  focused``."""
-    parts = [f"@{node.ref}"]
+    parts = [f"@{node.ref}"] if node.ref else []
     if node.class_name:
         parts.append(f"[{node.class_name.rsplit('.', 1)[-1]}]")
     if node.showing_hint:

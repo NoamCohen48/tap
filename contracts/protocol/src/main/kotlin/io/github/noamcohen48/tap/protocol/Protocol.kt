@@ -46,6 +46,15 @@ const val RUNTIME_PARK_CAPABILITY = "runtime.park.v1"
 /** Accessibility events (`EVENT_FILTER` / `DEVICE_EVENTS`); used only when 5.3 is negotiated too. */
 const val DEVICE_EVENTS_CAPABILITY = "events.accessibility.v1"
 const val SCREENSHOT_GEOMETRY_CAPABILITY = "artifact.screenshot.geometry.v1"
+
+/** `CaptureEvidence`: the screen and a picture after a command, within a budget of their own. */
+const val EVIDENCE_CAPABILITY = "evidence.capture.v1"
+
+/** Longest time a capture may spend reading; the next command waits no longer than about this. */
+const val MAX_EVIDENCE_BUDGET_MS = 10_000L
+
+/** Largest picture in a `CapturedEvidence`: with the largest hierarchy it still fits one control frame. */
+const val MAX_EVIDENCE_IMAGE_BYTES = 256 * 1024
 const val MIN_RUNTIME_IDLE_MS = 1_000L
 const val MAX_RUNTIME_IDLE_MS = 300_000L
 val SUPPORTED_CAPABILITIES =
@@ -54,6 +63,7 @@ val SUPPORTED_CAPABILITIES =
         "artifact.screenshot.v1",
         "diagnostic.hierarchy.v1",
         DEVICE_EVENTS_CAPABILITY,
+        EVIDENCE_CAPABILITY,
         "input.key-events.v1",
         "product.probe.v1",
         RUNTIME_PARK_CAPABILITY,

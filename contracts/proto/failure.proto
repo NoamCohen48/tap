@@ -75,6 +75,9 @@ enum FailureReason {
   // Microphone injection did not start or did not finish (FAILED_PRECONDITION): one is already
   // running on the device, Android refused the audio policy, or the helper stopped or stalled.
   FAILURE_REASON_MICROPHONE_INJECTION = 27;
+  // No evidence with that id is kept: it was never captured, newer evidence replaced it, or its
+  // connection ended (NOT_FOUND).
+  FAILURE_REASON_UNKNOWN_EVIDENCE = 28;
 }
 
 message Failure {
@@ -86,4 +89,7 @@ message Failure {
   // DRIVER_COMMAND / DRIVER_TRANSPORT: the driver or transport error code and its detail.
   ErrorCode error_code = 4;
   string detail = 5;
+  // HOST_WAIT_TIMEOUT: the screen when the wait gave up (`EvidenceService.GetEvidence`). Absent
+  // when the attachment's EvidencePolicy.on_failure is off.
+  optional string evidence_id = 6;
 }

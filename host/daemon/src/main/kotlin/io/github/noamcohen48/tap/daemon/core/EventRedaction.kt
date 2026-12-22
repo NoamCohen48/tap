@@ -144,6 +144,7 @@ internal fun redactCommandEvidence(value: io.github.noamcohen48.tap.api.v1.Comma
         setFinishedMonotonicNs(value.getFinishedMonotonicNs())
         setInputOutcomeValue(value.getInputOutcomeValue())
         setCheckpointStatusValue(value.getCheckpointStatusValue())
+        if (value.hasAfterEvidenceId()) setAfterEvidenceId(redactedString(value.getAfterEvidenceId(), redact))
     }.build()
 
 internal fun redactCount(value: io.github.noamcohen48.tap.api.v1.Count, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Count =
@@ -248,6 +249,7 @@ internal fun redactFailure(value: io.github.noamcohen48.tap.api.v1.Failure, reda
         setWaitedMs(value.getWaitedMs())
         setErrorCodeValue(value.getErrorCodeValue())
         setDetail(redactedString(value.getDetail(), redact))
+        if (value.hasEvidenceId()) setEvidenceId(redactedString(value.getEvidenceId(), redact))
     }.build()
 
 internal fun redactFirst(value: io.github.noamcohen48.tap.api.v1.First, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.First =

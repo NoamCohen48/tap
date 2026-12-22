@@ -26,6 +26,7 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     App,
     AppDeath,
     CommandError,
+    EvidencePolicy,
     ConnectionEntry,
     DatabaseBundle,
     Device,
@@ -61,6 +62,7 @@ from . import events as device_events
 from . import render
 from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
+from .evidence import EvidenceExport
 from .screenshots import ScreenshotExport, overlay
 from .step_capture import CURRENT, command_evidence, instrument, sending
 from .targets import (
@@ -378,7 +380,9 @@ class Agent:
                 ) from error
             raise AgentError(_hint(error)) from error
         except TapError as error:
-            raise AgentError(_hint(error)) from error
+            evidence_id = getattr(error, "evidence_id", None)
+            seen = f"\n`evidence {evidence_id}` shows the screen as it was when this failed" if evidence_id else ""
+            raise AgentError(_hint(error) + seen) from error
         except OSError as error:
             raise AgentError(str(error)) from error
 
@@ -700,16 +704,22 @@ class Agent:
         wait_for_device: float = 0,
         inspect_quarantined: bool = False,
         driver_start: Literal["auto", "cold"] = "auto",
+        evidence: Literal["on-failure", "off"] = "on-failure",
+        evidence_image: bool = True,
     ) -> str:
         """Attaches ``serial`` to the session, creating the session (a held connection with an
         ``idle`` timeout) when it does not exist. ``inspect_quarantined`` attaches a quarantined
         device to inspect and fix it; it stays quarantined after detach until ``unquarantine``.
         ``driver_start="cold"`` forces a fresh driver, independently of APK installation. Release
-        an existing attachment first; cold mode never silently replaces an active session."""
+        an existing attachment first; cold mode never silently replaces an active session.
+        ``evidence="off"`` captures no screen when a command fails (``evidence``);
+        ``evidence_image=False`` captures it without a picture, which is never redacted."""
 
         def step() -> str:
             if driver_start not in ("auto", "cold"):
                 raise AgentError("driver_start must be auto or cold", EXIT_USAGE)
+            if evidence not in ("on-failure", "off"):
+                raise AgentError("evidence must be on-failure or off", EXIT_USAGE)
             entry = self._held()
             created = entry is None
             if entry is None:
@@ -725,6 +735,7 @@ class Agent:
                 device = connection.attach_device(
                     serial, wait_for_device=wait_for_device, inspect_quarantined=inspect_quarantined,
                     driver_start=driver_start,
+                    evidence=EvidencePolicy(on_failure=evidence == "on-failure", image=evidence_image),
                 )
             except BaseException:
                 if created:  # leave no empty session behind
@@ -985,6 +996,22 @@ class Agent:
                 path = pathlib.Path(out) if out else self.out_dir / f"{d.serial}-{_stamp()}.png"
                 result = replace(result, path=result.image.save(path))
             return result
+
+        return self._run(step)
+
+    def evidence(
+        self, evidence_id: str, out: str | os.PathLike[str] | None = None, *, level: str = render.DEFAULT, save: bool = True,
+    ) -> EvidenceExport:
+        """The screen as it was when a command failed or a wait gave up, by the id its error
+        printed. The server captured it right then, so it does not matter what happened on the
+        device since; its nodes have no refs, for the same reason. ``out`` names the picture's
+        file; ``save=False`` writes none. The server keeps the newest 16 of a session."""
+        def step() -> EvidenceExport:
+            captured = self.client.evidence(evidence_id)
+            path = None
+            if save and captured.image is not None:
+                path = captured.image.save(pathlib.Path(out) if out else self.out_dir / f"evidence-{captured.evidence_id}.jpg")
+            return EvidenceExport(captured, path, level)
 
         return self._run(step)
 

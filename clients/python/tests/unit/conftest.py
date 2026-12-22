@@ -23,6 +23,7 @@ from tap_e2e._gen import (
     client_connection_pb2_grpc,
     device_log_pb2_grpc,
     device_pb2_grpc,
+    evidence_pb2_grpc,
     history_pb2_grpc,
 )
 from tap_e2e._gen.engine_version import API_COMPATIBILITY
@@ -156,7 +157,8 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
         return pb.DisconnectResponse()
 
     def Info(self, request, context):
-        return pb.InfoResponse(daemon_version=self.daemon_version, api_compatibility=self.api_compatibility)
+        return pb.InfoResponse(
+            attach_cancellation_safe=True,daemon_version=self.daemon_version, api_compatibility=self.api_compatibility)
 
 
 # A DeviceEvent's `kind` case and the type a subscription asks for.
@@ -179,6 +181,7 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         # Execute is refused like the daemon refuses it: (status code, FailureReason, message).
         self.execute_failure: tuple[grpc.StatusCode, int, str] | None = None
         self.commands: list[pb.Command] = []
+        self.policies: list[pb.EvidencePolicy | None] = []
         self.steps: list[str | None] = []
         self.detaches: list[str] = []
         self.detach_error: grpc.StatusCode | None = None
@@ -343,6 +346,7 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         if self.execute_failure is not None:
             fail(context, *self.execute_failure)
         self.commands.append(request.command)
+        self.policies.append(request.evidence if request.HasField("evidence") else None)
         self.steps.append(dict(context.invocation_metadata()).get("tap-step"))
         result = (pb.CommandResult(toast_history=pb.ToastHistory(stream_id="fake-toast-stream", oldest_sequence=1))
                   if request.command.HasField("read_toast_history") else pb.CommandResult(done=pb.Done()))
@@ -1074,8 +1078,30 @@ class FakeAndroidSystem(android_system_pb2_grpc.AndroidSystemServiceServicer):
         )
 
 
+class FakeEvidence(evidence_pb2_grpc.EvidenceServiceServicer):
+    """``responses`` by id; ``captures`` are the CaptureEvidence requests, answered "asked-N"."""
+
+    def __init__(self) -> None:
+        self.responses: dict[str, pb.GetEvidenceResponse] = {}
+        self.captures: list[pb.CaptureEvidenceRequest] = []
+        self.capture_failure: tuple[grpc.StatusCode, int, str] | None = None
+
+    def CaptureEvidence(self, request, context):
+        if self.capture_failure is not None:
+            fail(context, *self.capture_failure)
+        self.captures.append(request)
+        return pb.CaptureEvidenceResponse(evidence_id=f"asked-{len(self.captures)}")
+
+    def GetEvidence(self, request, context):
+        response = self.responses.get(request.evidence_id)
+        if response is None:
+            fail(context, grpc.StatusCode.NOT_FOUND, pb.FAILURE_REASON_UNKNOWN_EVIDENCE, "no such evidence")
+        return response
+
+
 class Fake:
     def __init__(self) -> None:
+        self.evidence = FakeEvidence()
         self.connections = FakeConnections()
         self.devices = FakeDevices()
         self.apps = FakeApps()
@@ -1101,6 +1127,7 @@ class Fake:
         device_log_pb2_grpc.add_DeviceLogServiceServicer_to_server(self.device_log, self.server)
         history_pb2_grpc.add_HistoryServiceServicer_to_server(self.history, self.server)
         analysis_pb2_grpc.add_AnalysisServiceServicer_to_server(self.analysis, self.server)
+        evidence_pb2_grpc.add_EvidenceServiceServicer_to_server(self.evidence, self.server)
         self.port = self.server.add_insecure_port("127.0.0.1:0")
         self.address = f"127.0.0.1:{self.port}"
         self.server.start()

@@ -13,11 +13,12 @@ import grpc
 from . import _gen as pb, _proto
 from ._async_cleanup import _await_rpc, _close_all, _finish, _record_cleanup
 from ._async_device import AsyncDevice
-from ._gen import app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc
+from ._gen import app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc, evidence_pb2_grpc
 from ._gen.engine_version import API_COMPATIBILITY
 from .client import FIRST_EVENT_TIMEOUT, Endpoint, _map_rpc_error, _read_descriptor, server_incompatibility, state_dir
 from .device import Timeouts, _attach_request
 from .errors import DeviceBusyError, DeviceQuarantinedError, ServerError, TapError
+from .evidence import GET_TIMEOUT, EvidencePolicy, ScreenEvidence, evidence_id_of
 from .models import DeviceEntry, FailureReason, ServerInfo
 from .steps import current_step
 
@@ -82,6 +83,7 @@ class AsyncTapClient:
         from ._gen.android_system_pb2_grpc import AndroidSystemServiceStub
 
         self._android_stub = AndroidSystemServiceStub(self._channel)
+        self._evidence_stub = evidence_pb2_grpc.EvidenceServiceStub(self._channel)
         self._app_stub = app_pb2_grpc.AppServiceStub(self._channel)
         if not address:
             try:
@@ -94,6 +96,11 @@ class AsyncTapClient:
                     raise TapError(f"no running tap server (no live descriptor in {directory}); run `tap start`") from error
                 raise
         return self
+
+    async def evidence(self, source: str | BaseException, timeout: float = GET_TIMEOUT) -> ScreenEvidence:
+        """The screen captured around a command, as in ``TapClient.evidence``."""
+        request = pb.GetEvidenceRequest(evidence_id=evidence_id_of(source))
+        return ScreenEvidence(await self._unary(self._evidence_stub.GetEvidence, request, timeout=timeout))
 
     @staticmethod
     def _local_descriptor():
@@ -264,14 +271,14 @@ class AsyncTapConnection:
     async def attach_device(
         self, serial: str, *, timeouts: Timeouts | None = None, skip_driver_install: bool = False,
         wait_for_device: float = 0, inspect_quarantined: bool = False, capture_logs: bool = True,
-        driver_start: Literal["auto", "cold"] = "auto",
+        driver_start: Literal["auto", "cold"] = "auto", evidence: EvidencePolicy | None = None,
     ) -> AsyncIterator[AsyncDevice]:
         """Lease a serial until scope exit. An ambiguous attach closes the connection."""
         self._ensure_usable()
         timeouts = timeouts or Timeouts()
         request = _attach_request(
             self.id, serial, timeouts, skip_driver_install=skip_driver_install, wait_for_device=wait_for_device,
-            inspect_quarantined=inspect_quarantined, capture_logs=capture_logs, driver_start=driver_start,
+            inspect_quarantined=inspect_quarantined, capture_logs=capture_logs, driver_start=driver_start, evidence=evidence,
         )
         call = self.client._device_stub.Attach(request, timeout=180 + wait_for_device, metadata=self.client._metadata())
         self._attaches.add(call)
@@ -291,7 +298,7 @@ class AsyncTapConnection:
         except BaseException as error:
             await _finish(self._start_close(), error)
             raise
-        device = AsyncDevice(self, response, timeouts)
+        device = AsyncDevice(self, response, timeouts, evidence)
         self._devices.add(device)
         primary = None
         try:

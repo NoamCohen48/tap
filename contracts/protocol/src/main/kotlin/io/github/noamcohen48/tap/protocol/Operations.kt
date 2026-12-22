@@ -78,7 +78,9 @@ import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
 import io.github.noamcohen48.tap.wire.v1.ArtifactInfo
+import io.github.noamcohen48.tap.wire.v1.CaptureEvidence
 import io.github.noamcohen48.tap.wire.v1.CaptureScreenshot
+import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
 import io.github.noamcohen48.tap.wire.v1.Health
 import io.github.noamcohen48.tap.wire.v1.Request
 import io.github.noamcohen48.tap.wire.v1.Request.BodyCase
@@ -127,7 +129,7 @@ val Request.op: String
     get() =
         when (bodyCase) {
             BodyCase.COMMAND -> command.op
-            BodyCase.HEALTH, BodyCase.SCREENSHOT, BodyCase.SYNC_BOOTSTRAP, BodyCase.SYNC_POLL -> bodyCase.wireName
+            BodyCase.HEALTH, BodyCase.SCREENSHOT, BodyCase.CAPTURE_EVIDENCE, BodyCase.SYNC_BOOTSTRAP, BodyCase.SYNC_POLL -> bodyCase.wireName
             BodyCase.BODY_NOT_SET, null -> "unset"
         }
 
@@ -516,6 +518,16 @@ object Requests {
             CaptureScreenshot.newBuilder().setIncludeSnapshot(includeSnapshot).apply { element?.let(::setElement) },
         ).build()
 
+    fun captureEvidence(
+        afterRequestId: Long,
+        budgetMs: Long,
+        image: Boolean,
+    ): Request =
+        Request
+            .newBuilder()
+            .setCaptureEvidence(CaptureEvidence.newBuilder().setAfterRequestId(afterRequestId).setBudgetMs(budgetMs).setImage(image))
+            .build()
+
     fun syncBootstrap(
         observedPid: Int,
         observedStartToken: String,
@@ -647,6 +659,8 @@ interface CommandHandler {
 
     fun screenshot(command: CaptureScreenshot): ArtifactInfo
 
+    fun captureEvidence(command: CaptureEvidence): CapturedEvidence
+
     fun syncBootstrap(command: SyncBootstrap): SyncState
 
     fun syncPoll(command: SyncPoll): SyncState
@@ -772,6 +786,10 @@ fun Request.dispatch(handler: CommandHandler): Response {
 
         BodyCase.SCREENSHOT -> {
             response.setResult(done).setArtifact(handler.screenshot(screenshot))
+        }
+
+        BodyCase.CAPTURE_EVIDENCE -> {
+            response.setResult(done).setEvidence(handler.captureEvidence(captureEvidence))
         }
 
         BodyCase.SYNC_BOOTSTRAP -> {

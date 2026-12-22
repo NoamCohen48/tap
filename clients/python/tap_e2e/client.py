@@ -36,6 +36,7 @@ from ._gen import (
     device_log_pb2_grpc,
     client_connection_pb2_grpc,
     device_pb2_grpc,
+    evidence_pb2_grpc,
     history_pb2_grpc,
     watch_pb2_grpc,
 )
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
 
     from .analysis import Analysis
     from .device import Device, Timeouts
+    from .evidence import EvidencePolicy, ScreenEvidence
     from .history import History
 
 
@@ -304,7 +306,10 @@ def _map_rpc_error(error: grpc.RpcError, serial: str | None = None) -> TapError:
             reason,
         )
     if reason is FailureReason.HOST_WAIT_TIMEOUT:
-        return WaitTimeoutError(details, failed_serial, failure.waited_ms)
+        return WaitTimeoutError(
+            details, failed_serial, failure.waited_ms,
+            evidence_id=failure.evidence_id if failure.HasField("evidence_id") else None,
+        )
     if reason is FailureReason.DEVICE_BUSY:
         return DeviceBusyError(details)
     if reason is FailureReason.DEVICE_QUARANTINED:
@@ -383,6 +388,7 @@ class TapClient:
         self.app_data = app_data_pb2_grpc.AppDataServiceStub(self.channel)
         self.device_log = device_log_pb2_grpc.DeviceLogServiceStub(self.channel)
         self.history_stub = history_pb2_grpc.HistoryServiceStub(self.channel)
+        self.evidence_stub = evidence_pb2_grpc.EvidenceServiceStub(self.channel)
         self.watch_stub = watch_pb2_grpc.WatchServiceStub(self.channel)
         self._version_checked = False
 
@@ -420,6 +426,18 @@ class TapClient:
         and those devices' logs, kept after detach and restart."""
         from .history import History
         return History(self)
+
+    def evidence(self, source: str | BaseException, timeout: float = 20.0) -> ScreenEvidence:
+        """The screen captured around a command, by evidence id or by the error that carries one
+        (``CommandError``, ``WaitTimeoutError``, or an error one of them caused). Waits for a
+        capture that is still running. The server keeps a connection's newest 16 captures, at most
+        16 MiB, until the connection ends; after that ``ServerError`` with
+        ``FailureReason.UNKNOWN_EVIDENCE``."""
+        from .evidence import ScreenEvidence, evidence_id_of  # circular import at module load
+
+        request = pb.GetEvidenceRequest(evidence_id=evidence_id_of(source))
+        with mapped_errors():
+            return ScreenEvidence(self.evidence_stub.GetEvidence(request, timeout=timeout))
 
     def list_avds(self) -> list[str]:
         """List pre-provisioned Android Virtual Devices on the daemon host."""
@@ -717,6 +735,7 @@ class TapConnection:
         inspect_quarantined: bool = False,
         capture_logs: bool = True,
         driver_start: Literal["auto", "cold"] = "auto",
+        evidence: EvidencePolicy | None = None,
     ) -> Device:
         """Attach ``serial`` with a fresh session, checking/installing the driver unless
         ``skip_driver_install`` is set. ``timeouts`` are this device's defaults;
@@ -727,6 +746,8 @@ class TapConnection:
         ``driver_start="auto"`` allows verified instrumentation reuse when the daemon enables
         it; ``"cold"`` forces fresh instrumentation and stops it on detach. Both create fresh
         generations and restore state between attachments. This is independent of installation.
+        ``evidence`` says what the server captures around this device's commands; by default the
+        structured screen and a picture of every command that fails (``Device.evidence``).
         Raises ``TapError`` without an RPC once the connection is closed or broken.
 
         ``inspect_quarantined`` attaches a quarantined device to inspect and fix it before
@@ -746,6 +767,7 @@ class TapConnection:
             inspect_quarantined=inspect_quarantined,
             capture_logs=capture_logs,
             driver_start=driver_start,
+            evidence=evidence,
         )
 
     def attached_devices(self, timeouts: Timeouts | None = None) -> list[Device]:
