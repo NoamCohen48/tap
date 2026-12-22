@@ -57,6 +57,8 @@ class OutsidePanelTest {
         opener: String,
         inside: String,
     ) {
+        // After a panel closes, the screen under it comes back to the tree a moment later.
+        app.await(text(opener)).visible()
         app.element(text(opener)).tap()
         app.await(text(inside)).visible()
         app.awaitScreenStable()

@@ -45,8 +45,9 @@ class MainScreenTest {
             assertEquals("hello tap", input.text())
 
             keyboard.typeText("abc")
+            // The keys are injected, not awaited: the app may still be handling the last ones.
+            app.await(res("keyboard_input")).textEquals("abc")
             app.await(text("Keyboard event received")).visible()
-            assertEquals("abc", keyboard.text())
 
             keyboard.clearText()
             // Android reports an empty field's hint as its text; the snapshot says so.
