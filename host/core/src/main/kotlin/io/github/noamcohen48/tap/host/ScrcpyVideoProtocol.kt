@@ -10,10 +10,14 @@ open class VideoException(
     cause: Throwable? = null,
 ) : IOException(message, cause)
 
-/** Cleanup is unproven: the caller must gate new producers on this serial, not retry blindly. */
+/**
+ * A capture's scrcpy server, forward or JAR may still be on the device: the caller must start no
+ * new capture on this serial until [retry], the same cleanup again, has returned.
+ */
 class VideoCleanupException(
     message: String,
     cause: Throwable,
+    val retry: suspend () -> Unit,
 ) : VideoException(message, cause)
 
 sealed interface VideoPacket {

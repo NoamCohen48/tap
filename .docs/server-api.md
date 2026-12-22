@@ -814,8 +814,8 @@ history: looking back is the reader's job (the watcher keeps its own). A GOP ove
 (`VIDEO_JOIN_BYTES`) is not kept; a reader joining then waits for the next key frame. Limits: four producers, eight readers per producer; each reader queue is 128
 updates / 4 MiB. Slow readers receive `RESOURCE_EXHAUSTED` (`VideoReaderOverflowException`),
 never blocking the producer or owner. Cancellation removes only that reader; last-reader exit
-stops capture. A stopping producer cannot be replaced before cleanup ends; unproven cleanup
-gates that serial. Daemon shutdown stops all producers within its existing deadline. Optional
+stops capture. A stopping producer cannot be replaced before cleanup ends; after a cleanup that
+failed, the next capture on that serial repeats it first and is refused until it succeeds (`CaptureGate`, video and audio). Daemon shutdown stops all producers within its existing deadline. Optional
 capture failures are `UNAVAILABLE` with `DAEMON_PRECONDITION`. No owner or journal state is
 changed.
 

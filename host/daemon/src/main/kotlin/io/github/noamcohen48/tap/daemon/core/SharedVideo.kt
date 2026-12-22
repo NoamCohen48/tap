@@ -59,7 +59,7 @@ internal class SharedVideo(
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val producers = HashMap<Pair<String, VideoSettings>, Producer>()
-    private val gated = HashSet<String>()
+    private val gate = CaptureGate()
     private var closed = false
 
     private class Reader {
@@ -95,9 +95,10 @@ internal class SharedVideo(
             val reader = Reader()
             val producer: Producer
             val backlog: List<VideoResponse>
+            gate.pass(serial)
             synchronized(lock) {
                 if (closed) throw VideoException("Video service is closing")
-                if (serial in gated) throw VideoException("Video cleanup unproven on $serial; reconcile before restarting")
+                if (gate.isClosed(serial)) throw VideoException("An earlier capture on $serial is still being cleaned up; retry shortly")
                 val key = serial to settings
                 val existing = producers[key]
                 if (existing?.stopping == true) throw VideoException("Video producer is stopping; retry shortly")
@@ -111,7 +112,7 @@ internal class SharedVideo(
                                 created.source.run { publish(created, it) }
                             } catch (error: Throwable) {
                                 synchronized(lock) {
-                                    if (error is VideoCleanupException) gated.add(serial)
+                                    if (error is VideoCleanupException) gate.close(serial, error)
                                     created.readers.forEach { it.channel.close(error) }
                                 }
                             } finally {

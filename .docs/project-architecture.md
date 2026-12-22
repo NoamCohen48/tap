@@ -208,6 +208,7 @@ tap/
 |   |   |   |   +-- LogRedactor.kt     redaction on read: built-in secret shapes, `sensitive` typed text, caller patterns
 |   |   |   |   +-- DeviceEvidence.kt  `DeviceLogs`: the captured log (or the ring buffers), crashes, dumpsys; redacted
 |   |   |   |   +-- SharedVideo.kt     one scrcpy video producer per serial, preroll snapshot, bounded readers (`WatchVideo`)
+|   |   |   |   +-- CaptureGate.kt     repeats a capture's failed device cleanup before the next capture on that serial
 |   |   |   |   +-- SharedAudio.kt     one scrcpy audio capture per serial and source, lossy listeners and lossless recordings (`ListenAudio`)
 |   |   |   |   +-- OpusPcm.kt         Opus to PCM (Concentus) and the audio level in dBFS
 |   |   |   |   +-- DeviceRecordings.kt  an attachment's named recordings, up to 4 (`DeviceRecording` is one)

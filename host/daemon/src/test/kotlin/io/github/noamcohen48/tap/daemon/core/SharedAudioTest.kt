@@ -170,14 +170,17 @@ class SharedAudioTest {
             hub.awaitStop(1000)
         }
 
-    @Test fun `a failed capture fails its readers and unproven cleanup gates the serial`() =
+    @Test fun `a failed capture fails its readers and a failed cleanup is repeated before the next capture`() =
         runBlocking {
+            val retries = AtomicInteger()
             val source =
                 object : AudioStreamSource {
                     override fun interrupt() = Unit
 
                     override suspend fun run(receive: suspend (AudioSample) -> Unit): Unit =
-                        throw VideoCleanupException("cleanup unproven", IllegalStateException())
+                        throw VideoCleanupException("not cleaned up", IllegalStateException()) {
+                            if (retries.incrementAndGet() == 1) throw VideoException("server still runs")
+                        }
                 }
             val launches = AtomicInteger()
             val hub = SharedAudio { _, _ -> source.also { launches.incrementAndGet() } }
@@ -185,7 +188,12 @@ class SharedAudioTest {
             assertInstanceOf(VideoCleanupException::class.java, failure)
             val gated = runCatching { hub.listen("serial", mic).collect { } }.exceptionOrNull()
             assertInstanceOf(VideoCleanupException::class.java, gated)
+            assertTrue(gated!!.message!!.contains("server still runs"), gated.message)
             assertEquals(1, launches.get())
+            // The next attempt proves the cleanup, so a new capture starts.
+            runCatching { hub.listen("serial", mic).collect { } }
+            assertEquals(2, retries.get())
+            assertEquals(2, launches.get())
             // Another device is unaffected by the gate.
             hub.stop()
             val closed = runCatching { hub.listen("other", mic).collect { } }.exceptionOrNull()

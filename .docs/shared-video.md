@@ -25,7 +25,7 @@ reshaped the watcher in [test-watcher-review.md](test-watcher-review.md).
   Blocking reads on a static display can be interrupted. Logs retain a 4096-character tail.
   A bounded PID-report signal is awaited before publishing: a fast socket previously raced
   the stdout drain and could skip remote termination. Cleanup failure is a typed
-  `VideoCleanupException`; a manager must gate that serial rather than restart blindly.
+  `VideoCleanupException`; a manager must gate that serial until its `retry` has succeeded.
 - Framing validates H.264 negotiation, explicit session metadata, dimension bounds,
   packet flags and a 1 MiB packet limit before allocating payload storage. Truncated
   data is never published. 4.1 session headers expose encoder resets/rotation.
@@ -88,7 +88,7 @@ is the watcher's (it was a 120 s / 32 MiB window, a second copy of the watcher's
 sixteen producers (keyed by serial and `VideoSettings`; video recordings are readers too, see
 `DeviceRecording`), eight readers per producer, 128 updates / 4 MiB per reader. Slow readers are
 closed (`VideoReaderOverflowException`) without blocking; last-reader exit stops capture.
-Cleanup failure gates restart. Daemon shutdown interrupts producers within the existing
+A failed cleanup is repeated before the next capture on that device. Daemon shutdown interrupts producers within the existing
 shutdown budget.
 
 The watcher's back end is one daemon reader per serial however many pages are open. It keeps
