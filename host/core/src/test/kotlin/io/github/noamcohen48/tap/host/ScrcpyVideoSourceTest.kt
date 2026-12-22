@@ -74,7 +74,7 @@ class ScrcpyVideoSourceTest {
                         override suspend fun stopVideoServer(
                             serial: String,
                             scid: String,
-                            pid: Int,
+                            pid: Int?,
                         ) {
                             calls += "stop:$serial:$scid:$pid"
                         }
@@ -183,7 +183,7 @@ class ScrcpyVideoSourceTest {
                         override suspend fun stopVideoServer(
                             serial: String,
                             scid: String,
-                            pid: Int,
+                            pid: Int?,
                         ) {}
 
                         override suspend fun removeForward(
@@ -207,6 +207,61 @@ class ScrcpyVideoSourceTest {
                 sender.join(1000)
                 assertEquals(listOf("4.1", "5.0.1"), versions)
             }
+        }
+
+    @Test fun `a cleanup that failed can be repeated and does only what is left`() =
+        runBlocking {
+            val calls = CopyOnWriteArrayList<String>()
+            val adb =
+                object : Adb() {
+                    override suspend fun pushVideoServer(
+                        serial: String,
+                        server: Path,
+                        scid: String,
+                    ) {}
+
+                    override suspend fun forwardVideoSocket(
+                        serial: String,
+                        scid: String,
+                    ): Int = 1
+
+                    override suspend fun startVideoServer(
+                        serial: String,
+                        scid: String,
+                        version: String,
+                        capture: ScrcpyCapture,
+                    ): Process = FakeProcess(stdout = "TAP_VIDEO_PID=1234\n", exitCode = 1, exitDelayMs = 100)
+
+                    override suspend fun stopVideoServer(
+                        serial: String,
+                        scid: String,
+                        pid: Int?,
+                    ) {
+                        calls += "stop:$pid"
+                        if (calls.count { it.startsWith("stop") } == 1) throw VideoException("device is busy")
+                    }
+
+                    override suspend fun removeForward(
+                        serial: String,
+                        hostPort: Int,
+                    ) {
+                        calls += "remove"
+                    }
+
+                    override suspend fun deleteVideoServer(
+                        serial: String,
+                        scid: String,
+                    ) {
+                        calls += "delete"
+                    }
+                }
+            val source = ScrcpyVideoSource(adb, "serial", Files.createFile(temp.resolve("server")))
+            val failure = withTimeout(10_000) { runCatching { source.run {} }.exceptionOrNull() }
+            assertInstanceOf(VideoCleanupException::class.java, failure)
+            assertTrue(failure!!.message!!.contains("device is busy"), failure.message)
+            assertEquals(listOf("stop:1234", "remove", "delete"), calls)
+            (failure as VideoCleanupException).retry()
+            assertEquals(listOf("stop:1234", "delete"), calls.drop(3))
         }
 
     @Test fun `an incompatible server version is refused by name`() {

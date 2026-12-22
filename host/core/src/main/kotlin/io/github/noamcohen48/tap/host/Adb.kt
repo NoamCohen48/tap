@@ -2349,22 +2349,33 @@ open class Adb internal constructor(
             processStarter.start(listOf(executable, "-s", serial, "shell", command))
         }
 
-    /** Kill only the PID reported by this child, after validating its producer-specific process name. */
+    /**
+     * Ends the server [startVideoServer] started for [scid] and proves it gone: SIGTERM, then
+     * SIGKILL for one that ignores it. [pid] is what it reported; null (it never did) looks for it
+     * by its private name. Only a process that carries that name is signalled, in any phase of its
+     * start: the launching shell and `app_process` before its rename carry it as an argument.
+     */
     open suspend fun stopVideoServer(
         serial: String,
         scid: String,
-        pid: Int,
+        pid: Int?,
     ) {
         videoServerArguments(scid)
-        require(pid > 0)
+        require(pid == null || pid > 0)
+        // The name is split where this script mentions it, so that it never matches itself.
+        val found = pid?.toString() ?: "\$(pgrep -f 'tapv[-]$scid')"
         val command =
-            "case \"\$(cat /proc/$pid/cmdline 2>/dev/null)\" in " +
-                "tapv-$scid*) kill -TERM $pid;; '') exit 0;; *) exit 42;; esac; " +
-                "for i in 1 2 3 4 5 6 7 8 9 10; do " +
-                "case \"\$(cat /proc/$pid/cmdline 2>/dev/null)\" in tapv-$scid*) sleep 0.1;; *) exit 0;; esac; " +
+            "ours() { case \"\$(cat /proc/\$1/cmdline 2>/dev/null)\" in *tapv-\"\"$scid*) return 0;; esac; return 1; }; " +
+                "left() { for p in \$pids; do ours \$p && return 0; done; return 1; }; " +
+                "pids=\"$found\"; " +
+                "for signal in TERM KILL; do " +
+                "for p in \$pids; do ours \$p && kill -\$signal \$p; done; " +
+                "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do left || exit 0; sleep 0.1; done; " +
                 "done; exit 42"
         val result = execResult(serial, "shell", command)
-        if (result.exitCode != 0) throw VideoException("Video child $pid could not be stopped safely on $serial")
+        if (result.exitCode != 0) {
+            throw VideoException("scrcpy server ${pid ?: scid} could not be stopped on $serial (exit ${result.exitCode}: ${result.output.trim()})")
+        }
     }
 
     // ---- forwards ----------------------------------------------------------------------------

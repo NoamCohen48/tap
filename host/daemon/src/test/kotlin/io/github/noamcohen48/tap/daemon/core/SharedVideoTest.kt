@@ -131,7 +131,9 @@ class SharedVideoTest {
                         override fun interrupt() {}
 
                         override suspend fun run(receive: suspend (VideoSample) -> Unit): Unit =
-                            throw VideoCleanupException("unknown child", IllegalStateException())
+                            throw VideoCleanupException("unknown child", IllegalStateException()) {
+                                throw VideoException("unproven")
+                            }
                     }
                 }
             val failure = runCatching { withTimeout(5000) { hub.watch("serial").first() } }.exceptionOrNull()

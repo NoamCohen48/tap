@@ -221,50 +221,62 @@ internal class ScrcpyServerSession(
                 primaryFailure = error
                 throw error
             } finally {
+                closeSocket() // not interrupt(): a version relaunch follows this cleanup
+                val cleanup = Cleanup(process, drains, port, pid, reportedPid)
                 try {
-                    withContext(NonCancellable) {
-                        closeSocket() // not interrupt(): a version relaunch follows this cleanup
-                        try {
-                            // The host adb child alone is not proof its remote process exited. Target its reported PID.
-                            if (process != null) {
-                                val remotePid =
-                                    pid.get().takeIf { it > 0 }
-                                        ?: withTimeoutOrNull(1000) { reportedPid.await() }
-                                        ?: throw VideoException("Video child PID was not reported; remote cleanup is unproven on $serial")
-                                adb.stopVideoServer(serial, scid, remotePid)
-                            }
-                        } finally {
-                            val child = process
-                            if (child != null) {
-                                child.destroy()
-                                if (!child.waitFor(2, TimeUnit.SECONDS)) {
-                                    child.destroyForcibly()
-                                    if (!child.waitFor(
-                                            2,
-                                            TimeUnit.SECONDS,
-                                        )
-                                    ) {
-                                        throw VideoException("Video ADB child could not be reaped on $serial")
-                                    }
-                                }
-                                child.inputStream.close()
-                                child.errorStream.close()
-                                drains.forEach { it.join(1000) }
-                            }
-                            try {
-                                port?.let { adb.removeForward(serial, it) }
-                            } finally {
-                                adb.deleteVideoServer(serial, scid)
-                            }
-                        }
-                    }
+                    withContext(NonCancellable) { cleanup.run() }
                 } catch (error: Throwable) {
-                    throw VideoCleanupException("Video cleanup unproven on $serial ($scid)", error).also { failure ->
-                        primaryFailure?.let(failure::addSuppressed)
-                    }
+                    throw VideoCleanupException(
+                        "$kind capture of $serial could not be cleaned up ($scid): ${error.message}",
+                        error,
+                        retry = { withContext(NonCancellable + Dispatchers.IO) { cleanup.run() } },
+                    ).also { failure -> primaryFailure?.let(failure::addSuppressed) }
                 }
             }
         }
+
+    /** Removes exactly what one launch left; [run] again after a failure repeats only what is not done. */
+    private inner class Cleanup(
+        private val process: Process?,
+        private val drains: List<Thread>,
+        private var port: Int?,
+        private val pid: AtomicInteger,
+        private val reportedPid: CompletableDeferred<Int>,
+    ) {
+        private var stopped = process == null
+
+        suspend fun run() {
+            try {
+                // The host adb child alone is not proof its remote process exited.
+                if (!stopped) {
+                    val remotePid = pid.get().takeIf { it > 0 } ?: withTimeoutOrNull(1000) { reportedPid.await() }
+                    // Without its JAR, a server the device has yet to start ends by itself.
+                    if (remotePid == null) adb.deleteVideoServer(serial, scid)
+                    adb.stopVideoServer(serial, scid, remotePid)
+                    stopped = true
+                }
+            } finally {
+                process?.let(::reap)
+                try {
+                    port?.let { adb.removeForward(serial, it) }
+                    port = null
+                } finally {
+                    adb.deleteVideoServer(serial, scid)
+                }
+            }
+        }
+
+        private fun reap(child: Process) {
+            child.destroy()
+            if (!child.waitFor(2, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                if (!child.waitFor(2, TimeUnit.SECONDS)) throw VideoException("$kind ADB child could not be reaped on $serial")
+            }
+            child.inputStream.close()
+            child.errorStream.close()
+            drains.forEach { it.join(1000) }
+        }
+    }
 
     /** Why the server exited: a version mismatch is named, anything else carries the log tail. */
     private fun exitedException(log: StringBuilder): VideoException {

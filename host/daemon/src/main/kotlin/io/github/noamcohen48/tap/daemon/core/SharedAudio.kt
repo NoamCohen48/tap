@@ -66,7 +66,7 @@ internal class SharedAudio(
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val producers = HashMap<Pair<String, AudioSettings>, Producer>()
-    private val gated = HashSet<String>()
+    private val gate = CaptureGate()
     private var closed = false
 
     private class Reader(
@@ -103,15 +103,11 @@ internal class SharedAudio(
             var joined: Producer? = null
             var backlog: AudioSample? = null
             while (joined == null) {
+                gate.pass(serial)
                 val previous: Job? =
                     synchronized(lock) {
                         if (closed) throw VideoException("Audio service is closing")
-                        if (serial in gated) {
-                            throw VideoCleanupException(
-                                "Audio cleanup unproven on $serial; reconcile before restarting",
-                                IllegalStateException("an earlier audio capture's cleanup failed"),
-                            )
-                        }
+                        if (gate.isClosed(serial)) return@synchronized null // closed since: pass it again
                         val existing = producers[key]
                         // The previous capture of this source is still cleaning up on the device.
                         if (existing?.stopping == true) return@synchronized existing.job
@@ -159,7 +155,7 @@ internal class SharedAudio(
                         throw VideoException("audio stream of $serial ended")
                     } catch (error: Throwable) {
                         synchronized(lock) {
-                            if (error is VideoCleanupException) gated.add(serial)
+                            if (error is VideoCleanupException) gate.close(serial, error)
                             val cause = error.takeUnless { it is CancellationException }
                             created.readers.forEach { reader -> reader.channel.close(cause) }
                         }

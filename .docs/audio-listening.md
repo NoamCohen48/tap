@@ -97,5 +97,25 @@ device cleanup and a new reader waits for it; the cleanup gate), `ListenAudioSer
 listener alongside a recording and a microphone injection shares one capture, detach ends it
 with `NOT_FOUND`; source, API-level and no-server refusals), `DeviceRecordingTest` (recordings on
 the shared capture), the Kotlin SDK tests (header, packets, drops, detach, Ogg pages and CRC),
-the Python sync and async tests and tap-agent's `listen`. `OpusPcmTest` covers the decoder on encoded tones (rates, mono, level). Not run on a device: the API 30
-unlock requirement, latency, and `output` muting the speakers while a listener runs.
+the Python sync and async tests and tap-agent's `listen`. `OpusPcmTest` covers the decoder on encoded tones (rates, mono, level).
+
+On the API 34 emulator (2026-12-22, a separate app playing a tone; Python sync and async, tap-agent):
+
+- `playback` and `auto` heard the tone with its pitch, at -8.6 dBFS for a tone of -8.7 dBFS, and
+  digital silence (-100) when nothing played; also at 16 kHz mono. 8 s of a steady tone had no
+  pause above 8 ms and no dropped packet. `output` heard it 32 dB quieter, whatever volume the
+  speaker was set to (its route has its own volume, see the guide).
+- `mic` heard an injection. While an app on screen recorded from the microphone, `mic` heard only
+  silence, live and in a recording, and heard again once the app stopped: Android's
+  [input sharing](https://developer.android.com/media/platform/sharing-audio-input) gives one of
+  two ordinary recorders the sound, and the one on screen wins. Nothing in Tap can change that,
+  so the guides say it.
+- Two bugs that run found, both fixed with a unit test. On a loaded machine the scrcpy server's
+  cleanup failed when the server was still starting (its process did not have its private name
+  yet) or took more than a second to end; the device then refused every capture until the server
+  restarted. The cleanup now recognises the process in every phase, uses SIGKILL after SIGTERM, and
+  a failed one is repeated before the next capture (`CaptureGate`). 12 captures in a row, started
+  and stopped at once, then left the device free. The other was in recordings, see
+  `.docs/audio-recording.md`.
+
+Not run on a device: the API 30 unlock requirement, and `output` muting the speakers.
