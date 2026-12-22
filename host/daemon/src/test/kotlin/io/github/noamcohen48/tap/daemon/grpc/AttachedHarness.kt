@@ -5,6 +5,7 @@ import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.DeviceLogServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.EvidenceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
 import io.github.noamcohen48.tap.api.v1.HistoryServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.WatchServiceGrpcKt
@@ -12,6 +13,7 @@ import io.github.noamcohen48.tap.daemon.core.AttachedDevice
 import io.github.noamcohen48.tap.daemon.core.DaemonConfig
 import io.github.noamcohen48.tap.daemon.core.DaemonDeviceSession
 import io.github.noamcohen48.tap.daemon.core.DeviceSessionOpener
+import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AppLifecycle
@@ -51,6 +53,7 @@ internal class AttachedHarness private constructor(
     val apps = AppServiceGrpcKt.AppServiceCoroutineStub(channel)
     val logs = DeviceLogServiceGrpcKt.DeviceLogServiceCoroutineStub(channel)
     val history = HistoryServiceGrpcKt.HistoryServiceCoroutineStub(channel)
+    val evidence = EvidenceServiceGrpcKt.EvidenceServiceCoroutineStub(channel)
     val watch = WatchServiceGrpcKt.WatchServiceCoroutineStub(channel)
 
     /** Sends [command], with the `tap-step` header when [step] is given, and answers it, as the driver would, with [result]. */
@@ -138,6 +141,7 @@ internal class AttachedHarness private constructor(
             microphone: (MicrophonePreset) -> MicrophoneStream = { error("no microphone in this fake") },
             captureLogs: Boolean = false,
             holdIdleMs: Long? = null,
+            evidence: EvidenceRules = EvidenceRules.OFF,
             block: suspend AttachedHarness.() -> T,
         ): T {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -169,6 +173,7 @@ internal class AttachedHarness private constructor(
                                 defaultTimeoutMs = 5_000,
                                 leaseTimeoutMs = 0,
                                 captureLogs = captureLogs,
+                                evidence = evidence,
                             ),
                         )
                     }
@@ -182,6 +187,7 @@ internal class AttachedHarness private constructor(
                         .addService(AndroidSystemService(daemon))
                         .addService(DeviceLogService(daemon))
                         .addService(HistoryService(daemon))
+                        .addService(EvidenceService(daemon))
                         .addService(WatchService(daemon))
                         .intercept(StepInterceptor())
                         .build()

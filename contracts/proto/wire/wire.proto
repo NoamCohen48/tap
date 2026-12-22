@@ -16,6 +16,7 @@ package tap.wire.v1;
 import "command.proto";
 import "device.proto";
 import "device_event.proto";
+import "evidence.proto";
 import "selector.proto";
 
 option java_multiple_files = true;
@@ -105,6 +106,37 @@ message CaptureScreenshot {
   bool include_snapshot = 2;
 }
 
+// The screen as evidence of a command that ended (evidence.capture.v1). Observation only. The
+// parts are read on a thread of their own, so a hung app costs the command executor at most
+// `budget_ms`; a part that is not ready by then is TIMED_OUT, and the request still succeeds.
+message CaptureEvidence {
+  int64 after_request_id = 1; // the command the delays are measured from; 0 = none
+  int64 budget_ms = 2;
+  bool image = 3;
+}
+
+message CapturedPart {
+  tap.v1.EvidenceStatus status = 1;
+  tap.v1.EvidenceMissingReason reason = 2;
+  string detail = 3;
+  // How long before this reply was built the part was read.
+  int64 age_ms = 4;
+  // From the end of `after_request_id` to the read, on the driver's clock. Absent when the
+  // driver never ran that request.
+  optional int64 after_command_ms = 5;
+}
+
+message CapturedEvidence {
+  CapturedPart screen = 1;
+  CapturedPart image = 2;
+  string hierarchy_xml = 3;
+  bytes jpeg = 4;
+  int32 image_width = 5;
+  int32 image_height = 6;
+  // Commands that ran between `after_request_id` and this capture.
+  int32 commands_between = 7;
+}
+
 // First contact with one app's sync provider for the process the host observed.
 message SyncBootstrap {
   int32 observed_pid = 1;
@@ -137,6 +169,7 @@ message Request {
     CaptureScreenshot screenshot = 6;
     SyncBootstrap sync_bootstrap = 7;
     SyncPoll sync_poll = 8;
+    CaptureEvidence capture_evidence = 9;
   }
 }
 
@@ -172,6 +205,7 @@ message Response {
   oneof internal {
     ArtifactInfo artifact = 2; // screenshot
     SyncState sync = 3; // sync_bootstrap, sync_poll
+    CapturedEvidence evidence = 4; // capture_evidence
   }
 }
 

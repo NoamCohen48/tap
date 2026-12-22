@@ -1,5 +1,8 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
+import io.github.noamcohen48.tap.daemon.core.EvidenceRules
+import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AppProfileResult
 import io.github.noamcohen48.tap.api.v1.CpuSamplingConfig
@@ -205,6 +208,17 @@ private const val SYSTEM_TRACE_FORMAT = "perfetto-trace"
 private const val HEAP_DUMP_FORMAT = "android-hprof"
 
 private val UNLOGGED_OPS = setOf(Command.OpCase.DEVICE_INFO, Command.OpCase.DUMP_HIERARCHY)
+
+/** Refused before the device looked at its screen, which therefore explains nothing. */
+private val REJECTED_UNSEEN =
+    setOf(
+        ErrorCode.ERR_INVALID_REQUEST,
+        ErrorCode.ERR_INVALID_SELECTOR,
+        ErrorCode.ERR_UNSUPPORTED,
+        ErrorCode.ERR_UNAUTHENTICATED,
+        ErrorCode.ERR_SESSION_MISMATCH,
+        ErrorCode.ERR_DUPLICATE_OR_STALE,
+    )
 
 /**
  * Waits: a death of a watched app while one runs ends it at once (`CANCEL`), as `AUT_CRASHED` /
@@ -436,6 +450,7 @@ class DeviceService(
                             },
                         inspectQuarantined = request.hasInspectQuarantined() && request.inspectQuarantined,
                         captureLogs = !request.hasCaptureLogs() || request.captureLogs,
+                        evidence = EvidenceRules.DEFAULT.with(request.evidence),
                         driverStart =
                             when (request.driverStart) {
                                 io.github.noamcohen48.tap.api.v1.DriverStartPolicy.DRIVER_START_POLICY_UNSPECIFIED,
@@ -564,6 +579,22 @@ class DeviceService(
                     else CheckpointStatus.CHECKPOINT_STATUS_NOT_REQUESTED,
                 )
             val keepEvent = command.opCase !in UNLOGGED_OPS
+            val rules = attachedDevice.evidenceRules.with(request.evidence)
+            // As soon as the command failed: explaining the failure may wait for the crash log.
+            val onFailure: suspend (CommandResult) -> Unit = { result ->
+                if (result.hasError() && rules.onFailure && keepEvent && command.opCase != Command.OpCase.SNAPSHOT &&
+                    result.error.code !in REJECTED_UNSEEN
+                ) {
+                    attachedDevice.evidence
+                        ?.capture(
+                            attachedDevice,
+                            EvidenceMoment.EVIDENCE_MOMENT_AFTER_FAILURE,
+                            rules.image,
+                            evidence.requestId.takeIf { it > 0 },
+                            STEP.get(),
+                        )?.let(evidence::setAfterEvidenceId)
+                }
+            }
             val result =
                 attachedDevice.recorded(
                     { setCommand(command.forLog()) },
@@ -580,7 +611,7 @@ class DeviceService(
                         try {
                             attachedDevice.deviceSession.client.submit(Requests.of(command), timeoutMs)
                         } catch (loss: CommandTransportException) {
-                            return@recorded transportResult(loss, command, evidence)
+                            return@recorded transportResult(loss, command, evidence).also { onFailure(it) }
                         }
                     evidence.requestId = pending.requestId
                     if (keepEvent) {
@@ -589,11 +620,11 @@ class DeviceService(
                         // A death first: an app that crashed was installed.
                         explainMissingApp(
                             command,
-                            watchingDeaths(attachedDevice.appDeaths, pending, command, evidence),
+                            watchingDeaths(attachedDevice.appDeaths, pending, command, evidence, onFailure),
                             attachedDevice.deviceSession::isInstalled,
                         )
                     } else {
-                        resultOf(pending, command, evidence)
+                        resultOf(pending, command, evidence, onFailure)
                     }
                 }
             ExecuteResponse.newBuilder().setResult(result.toBuilder().setEvidence(evidence)).build()
@@ -609,17 +640,18 @@ class DeviceService(
         pending: DriverClient.PendingCommand,
         command: Command,
         evidence: CommandEvidence.Builder,
+        onFailure: suspend (CommandResult) -> Unit,
     ): CommandResult {
         if (command.isMutation) {
             val result =
                 try {
-                    resultOf(pending, command, evidence)
+                    resultOf(pending, command, evidence, onFailure)
                 } finally {
                     deaths.inputSent()
                 }
             return deaths.explain(result)
         }
-        if (command.opCase !in WAIT_OPS || !deaths.watching) return deaths.explain(resultOf(pending, command, evidence))
+        if (command.opCase !in WAIT_OPS || !deaths.watching) return deaths.explain(resultOf(pending, command, evidence, onFailure))
         val from = deaths.lastSequence
         val endedFor =
             java.util.concurrent.atomic
@@ -635,7 +667,7 @@ class DeviceService(
                         }
                     }
                 try {
-                    resultOf(pending, command, evidence)
+                    resultOf(pending, command, evidence, onFailure)
                 } finally {
                     watcher.cancel()
                 }
@@ -654,6 +686,7 @@ class DeviceService(
         pending: DriverClient.PendingCommand,
         command: Command,
         evidence: CommandEvidence.Builder,
+        onFailure: suspend (CommandResult) -> Unit,
     ): CommandResult =
         try {
             pending.await().result.also { result ->
@@ -672,7 +705,7 @@ class DeviceService(
             }
         } catch (loss: CommandTransportException) {
             transportResult(loss, command, evidence)
-        }
+        }.also { onFailure(it) }
 
     private fun transportResult(
         loss: CommandTransportException,

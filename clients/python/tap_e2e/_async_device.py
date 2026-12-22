@@ -17,6 +17,7 @@ from .client import _map_rpc_error
 from .device import RPC_DEADLINE_SLACK, Timeouts, _or
 from .element import _tap_command
 from .errors import CommandError, DeviceOperationInProgressError, TapError, WaitTimeoutError
+from .evidence import CAPTURE_TIMEOUT, GET_TIMEOUT, EvidencePolicy, ScreenEvidence, _policy_for_command
 from .events import READY_TIMEOUT, DeviceEvent, _decode, _kind, _package, _TYPES
 from .keys import Key
 from .models import AppProcess, DeviceInfo, Long, Screenshot
@@ -33,7 +34,8 @@ _DETACH_TIMEOUT = 120.0
 class AsyncDevice:
     """One device lease. Start only one command at a time; event streams are independent."""
 
-    def __init__(self, connection: AsyncTapConnection, response: pb.AttachResponse, timeouts: Timeouts):
+    def __init__(self, connection: AsyncTapConnection, response: pb.AttachResponse, timeouts: Timeouts,
+                 evidence_policy: EvidencePolicy | None = None):
         self.owner_connection = connection
         self.client = connection.client
         self.serial = response.serial
@@ -45,6 +47,7 @@ class AsyncDevice:
 
         self.android = AsyncAndroidSystem(self)
         self.timeouts = timeouts
+        self.evidence_policy = evidence_policy
         self.screen = AsyncScreen(self)
         self.events = AsyncDeviceEvents(self)
         self._active: tuple[str, grpc.aio.UnaryUnaryCall] | None = None
@@ -94,7 +97,7 @@ class AsyncDevice:
         (name,) = op
         command = pb.Command(timeout_ms=int(_or(timeout, self.timeouts.action) * 1000), **op)
         response = await self._call(
-            name, self.client._device_stub.Execute, pb.ExecuteRequest(command=command, **self._identity()),
+            name, self.client._device_stub.Execute, pb.ExecuteRequest(command=command, evidence=_policy_for_command(), **self._identity()),
             command.timeout_ms / 1000 + RPC_DEADLINE_SLACK,
         )
         result = response.result
@@ -131,6 +134,21 @@ class AsyncDevice:
         )
         response = await self._call("screenshot", self.client._device_stub.Screenshot, request, seconds + RPC_DEADLINE_SLACK)
         return await asyncio.to_thread(_proto.screenshot, response, self.serial, request)
+
+    async def evidence(self, source: str | BaseException, timeout: float = GET_TIMEOUT) -> ScreenEvidence:
+        """The screen as it was when a command failed, as in ``Device.evidence``. It is read from
+        the server, not the device: it may run beside a command, and after the lease ended."""
+        return await self.client.evidence(source, timeout)
+
+    async def capture_evidence(self, image: bool | None = None) -> str:
+        """Ask the server to capture the screen now and return the evidence id, as in
+        ``Device.capture_evidence``."""
+        self._ensure_attached()
+        response = await self.client._unary(
+            self.client._evidence_stub.CaptureEvidence,
+            pb.CaptureEvidenceRequest(image=image, **self._identity()), timeout=CAPTURE_TIMEOUT,
+        )
+        return response.evidence_id
 
     def _stop(self, cause: TapError | None = None) -> None:
         self._stopped = True

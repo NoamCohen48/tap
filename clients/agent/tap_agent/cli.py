@@ -125,6 +125,8 @@ def parser() -> argparse.ArgumentParser:
     p = verb("attach", "attach a device to the session (created if needed)", common)
     p.add_argument("serial")
     p.add_argument("--driver-start", choices=("auto", "cold"), default="auto", help="cold: start fresh instrumentation; detach an existing attachment first")
+    p.add_argument("--evidence", choices=("on-failure", "off"), default="on-failure", help="off: do not capture the screen when a command fails (see `evidence`)")
+    p.add_argument("--no-evidence-image", dest="evidence_image", action="store_false", help="capture that screen without a picture; pictures are never redacted")
     p.add_argument("--idle", type=_duration, default=None, help="end the session after this long unused (default 15m)")
     p.add_argument("--wait-for-device", type=_duration, default=0, metavar="DURATION", help="wait this long for a device another session holds")
     p.add_argument(
@@ -534,6 +536,14 @@ def parser() -> argparse.ArgumentParser:
     screenshot_mode.add_argument("--overlay-refs", action="store_true", help="label interactive nodes from the paired snapshot")
     p.add_argument("--json", dest="as_json", action="store_true", help="print the path and image geometry as JSON")
 
+    p = verb("evidence", "show the screen as it was when a command failed, by the id its error printed, and save its picture", common)
+    p.add_argument("evidence_id", metavar="ID")
+    p.add_argument("-o", "--out", help="the picture's file (default .tap/agent/evidence-<ID>.jpg)")
+    evidence_mode = p.add_mutually_exclusive_group()
+    evidence_mode.add_argument("-i", "--interactive", dest="level", action="store_const", const=render.INTERACTIVE, help="interactive controls only, as in `snapshot`")
+    evidence_mode.add_argument("--all", dest="level", action="store_const", const=render.ALL, help="every node, layout containers too")
+    evidence_mode.add_argument("--json", dest="as_json", action="store_true", help="the whole evidence as JSON (tap.v1.GetEvidenceResponse)")
+
     p = verb("capture", "save one evidence bundle (the screen, hierarchy, device/driver logs and activity/window state now, and the device's history as text and JSON); or list, show or clean the bundles taken", on_device)
     p.add_argument("action", nargs="?", choices=("list", "show", "clean"), help="omit to take a bundle; list, show NAME|ID or clean NAME|ID manage the ones taken")
     p.add_argument("target", nargs="?", metavar="NAME|ID", help="show/clean: the bundle's name, or its id (as `capture list -L` shows it)")
@@ -621,7 +631,7 @@ def parser() -> argparse.ArgumentParser:
 
 # Verbs after which no app deaths are reported: they need no device or session (record, export
 # and the inventory work without one), end the session, or list deaths themselves.
-UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "deaths", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
+UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
 
 
 def run(args: argparse.Namespace, agent: Agent) -> str:
@@ -632,7 +642,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         kwargs = {} if args.idle is None else {"idle": args.idle}
         return agent.attach(
             args.serial, wait_for_device=args.wait_for_device, inspect_quarantined=args.inspect_quarantined,
-            driver_start=args.driver_start, **kwargs
+            driver_start=args.driver_start, evidence=args.evidence, evidence_image=args.evidence_image, **kwargs
         )
     if v == "sessions":
         return agent.sessions(as_json=args.as_json)
@@ -837,6 +847,9 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     if v == "screenshot":
         result = agent.screenshot_export(device, args.out, crop_on=args.crop_on, overlay_refs=args.overlay_refs)
         return json_text(result.metadata()) if args.as_json else result.text()
+    if v == "evidence":
+        shown = agent.evidence(args.evidence_id, args.out, level=args.level or render.DEFAULT)
+        return json_text(shown.metadata()) if args.as_json else shown.text()
     if v == "capture":
         if args.action is not None and args.name is not None:
             raise UsageError(f"--name labels a new bundle; capture {args.action} takes NAME|ID")

@@ -1,4 +1,5 @@
 # ruff: noqa
+from . import command_pb2 as _command_pb2
 from . import event_log_pb2 as _event_log_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
@@ -152,14 +153,16 @@ class ListConnectionsRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class AttachedDeviceEntry(_message.Message):
-    __slots__ = ("attached_device_id", "serial", "generation")
+    __slots__ = ("attached_device_id", "serial", "generation", "evidence")
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     SERIAL_FIELD_NUMBER: _ClassVar[int]
     GENERATION_FIELD_NUMBER: _ClassVar[int]
+    EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     attached_device_id: str
     serial: str
     generation: int
-    def __init__(self, attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., generation: _Optional[int] = ...) -> None: ...
+    evidence: _command_pb2.EvidencePolicy
+    def __init__(self, attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., generation: _Optional[int] = ..., evidence: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ...) -> None: ...
 
 class ConnectionEntry(_message.Message):
     __slots__ = ("client_connection_id", "name", "hold", "idle_ms", "attached_devices", "created_at_epoch_ms", "last_activity_at_epoch_ms", "in_flight", "observing")

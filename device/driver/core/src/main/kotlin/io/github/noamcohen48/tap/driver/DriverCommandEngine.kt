@@ -74,7 +74,9 @@ import io.github.noamcohen48.tap.protocol.dispatch
 import io.github.noamcohen48.tap.protocol.selectors
 import io.github.noamcohen48.tap.protocol.stamped
 import io.github.noamcohen48.tap.wire.v1.ArtifactInfo
+import io.github.noamcohen48.tap.wire.v1.CaptureEvidence
 import io.github.noamcohen48.tap.wire.v1.CaptureScreenshot
+import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
 import io.github.noamcohen48.tap.wire.v1.Request
 import io.github.noamcohen48.tap.wire.v1.Response
 import io.github.noamcohen48.tap.wire.v1.SyncBootstrap
@@ -135,6 +137,8 @@ internal class DriverCommandEngine(
         )
     private val screenStability = ScreenStability(instrumentation)
     private val artifacts = ArtifactCommands(instrumentation, device, objects, visibleBounds)
+    private val commandEnds = CommandEnds()
+    private val evidence = EvidenceCommands(instrumentation, artifacts, commandEnds)
 
     @Volatile private var syncUsed = false
     private var toastGeneration: Long? = null
@@ -142,6 +146,7 @@ internal class DriverCommandEngine(
     /** Sync provider work is deferred: never reuse a process that may retain a provider call. */
     fun closeForReuse() {
         check(!syncUsed) { "Sessions using synchronization require a cold driver" }
+        check(evidence.idle) { "A screen read is still running" }
         location.close()
         toasts.reset()
     }
@@ -165,6 +170,7 @@ internal class DriverCommandEngine(
             return executeWithEvidence(context, request, generation, visual)
         } finally {
             visual?.close()
+            if (request.hasCommand()) commandEnds.ended(context.requestId, context.nowMs())
         }
     }
 
@@ -276,6 +282,8 @@ internal class DriverCommandEngine(
 
         override fun screenshot(command: CaptureScreenshot): ArtifactInfo =
             artifacts.screenshot(context, if (command.hasElement()) selectors[command.element] else null, command.includeSnapshot)
+
+        override fun captureEvidence(command: CaptureEvidence): CapturedEvidence = evidence.capture(context, command)
 
         override fun syncBootstrap(command: SyncBootstrap): SyncState = sync.bootstrap(context, command)
 

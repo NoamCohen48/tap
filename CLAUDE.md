@@ -74,6 +74,9 @@ See `CONTRIBUTING.md` for build/run commands.
 - `.docs/system-controls.md` — decision record for typed Android system inspection, controls and intents.
 - `.docs/device-capabilities.md` — approved design and implementation plan for read-only
   per-attachment operation support, shared by the server, SDKs and tap-agent (G37).
+- `.docs/step-evidence.md` — decision record: the screen as it was when a command failed
+  (`EvidenceService`, `EvidencePolicy`): who captures and when, its budget, the default and its
+  cost, privacy.
 - `.docs/app-logs.md` — decision record: the device log (`DeviceLogService`): logcat streamed
   for the whole attachment with the driver's own action lines, markers and redaction;
   the log parser pipeline (HTTP exchanges) is deferred to `.docs/feature-todo.md`.

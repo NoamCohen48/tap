@@ -775,6 +775,23 @@ message CommandEvidence {
   int64 finished_monotonic_ns = 6;
   InputOutcome input_outcome = 7;
   CheckpointStatus checkpoint_status = 8;
+  // The screen after the command ended (`evidence.proto`), captured in the background: read it
+  // with EvidenceService.GetEvidence, which also says when it is missing and why. For a failed
+  // command it is the screen as it was when the command gave up. Absent when none was asked for.
+  optional string after_evidence_id = 9;
+}
+
+// What the server captures around the commands of an attachment, for whoever reads a failure
+// later. In AttachRequest an absent field takes the default named here; in ExecuteRequest it
+// takes the attachment's value.
+message EvidencePolicy {
+  // The screen of a command that failed, read from the device right after it gave up. Default
+  // true: a command that succeeds costs nothing. Kept in memory with the connection. Not for
+  // `snapshot`, which callers poll until the node exists, nor for a command that was rejected
+  // before the device looked at its screen.
+  optional bool on_failure = 1;
+  // Take a picture as well as the structured screen. Default true. Pictures are never redacted.
+  optional bool image = 2;
 }
 
 // One protocol response: exactly one `outcome`, named like the protocol result `kind`.

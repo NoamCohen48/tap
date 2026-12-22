@@ -23,7 +23,7 @@ def generate() -> dict[pathlib.Path, str]:
     with tempfile.TemporaryDirectory() as temp:
         descriptor = pathlib.Path(temp) / "schema.pb"
         subprocess.run([sys.executable, "-m", "grpc_tools.protoc", f"-I{ROOT / 'contracts/proto'}",
-            "--include_imports", f"--descriptor_set_out={descriptor}", "event_log.proto"], check=True)
+            "--include_imports", f"--descriptor_set_out={descriptor}", "event_log.proto", "evidence.proto"], check=True)
         schema = dp.FileDescriptorSet.FromString(descriptor.read_bytes())
     messages = {}
 
@@ -86,6 +86,8 @@ def generate() -> dict[pathlib.Path, str]:
             presence = not repeated and (field.type == dp.FieldDescriptorProto.TYPE_MESSAGE or field.proto3_optional or field.HasField("oneof_index"))
             lines.append(f"        if (value.has{suffix}()) {setter}" if presence else f"        {setter}")
         lines += ["    }.build()", ""]
+    # Never retained through this redaction, but the SDK writes it as an artifact.
+    visit("tap.v1.GetEvidenceResponse")
     return {OUTPUT: "\n".join(lines), JSON_OUTPUT: generate_json(messages, reached)}
 
 

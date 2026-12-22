@@ -2,11 +2,14 @@ package io.github.noamcohen48.tap.junit5
 
 import io.github.noamcohen48.tap.sdk.AppDeath
 import io.github.noamcohen48.tap.sdk.AppDiedException
+import io.github.noamcohen48.tap.sdk.CommandException
 import io.github.noamcohen48.tap.sdk.Device
 import io.github.noamcohen48.tap.sdk.DeviceBusyException
 import io.github.noamcohen48.tap.sdk.DeviceOptions
+import io.github.noamcohen48.tap.sdk.EvidencePolicy
 import io.github.noamcohen48.tap.sdk.TapContext
 import io.github.noamcohen48.tap.sdk.TapException
+import io.github.noamcohen48.tap.sdk.WaitTimeoutException
 import io.github.noamcohen48.tap.sdk.capture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -216,7 +219,7 @@ class TapExtension :
     ) {
         val cleanupJob = Job()
         try {
-            bound(invocation, extensionContext) { TestState(cleanupJob, it.devices, it.assignment, it.method, it.visual) }
+            bound(invocation, extensionContext) { TestState(cleanupJob, it.devices, it.assignment, it.method, it.visual, it.evidence) }
         } finally {
             cleanupJob.cancel()
         }
@@ -236,8 +239,37 @@ class TapExtension :
         TapTestBinding.current.set(binding(state))
         try {
             invocation.proceed()
+        } catch (failure: Throwable) {
+            // Before any @AfterEach method can change the screen.
+            noteEvidence(state, failure)
+            throw failure
         } finally {
             TapTestBinding.current.remove()
+        }
+    }
+
+    /**
+     * The evidence of the test's first failure, one id per device: what the failing command
+     * carries, and for the other devices (every one of them when an assertion failed) the screen
+     * now. Only asks; [captureArtifacts] reads it. Best effort.
+     */
+    internal fun noteEvidence(
+        state: TestState,
+        failure: Throwable,
+    ) {
+        if (failure is TestAbortedException || state.evidence.isNotEmpty() || TapConfig.current.capture != CaptureMode.ON_FAILURE) return
+        generateSequence(failure) { it.cause }.take(MAX_CAUSES).forEach { error ->
+            when (error) {
+                is CommandException -> error.evidenceId?.let { state.evidence.putIfAbsent(error.serial, it) }
+                is WaitTimeoutException -> error.evidenceId?.let { state.evidence.putIfAbsent(error.serial, it) }
+            }
+        }
+        runCatching {
+            runBlocking(TapContext("junit:${state.method}:evidence")) {
+                state.devices.values.filterNot { state.evidence.containsKey(it.serial) }.forEach { device ->
+                    launch { runCatching { device.captureEvidence() }.onSuccess { state.evidence[device.serial] = it } }
+                }
+            }
         }
     }
 
@@ -257,6 +289,8 @@ class TapExtension :
                 ?.let(::AppDiedException)
         if (died != null && thrown != null) thrown.addSuppressed(died)
         val failure = thrown ?: died
+        // Nothing yet when the failure came from outside the test's own methods (an app's death).
+        if (failure != null) noteEvidence(state, failure)
         // Stop test coroutines promptly; sessions stay usable for artifact capture below.
         state.rootJob.cancel(CancellationException("test finished"))
         try {
@@ -451,13 +485,13 @@ class TapExtension :
         if (candidates.size > 1) {
             for (serial in candidates) {
                 try {
-                    return mapOf(role to connection.attachDevice(serial, options = DeviceOptions()))
+                    return mapOf(role to connection.attachDevice(serial, options = DeviceOptions(evidence = evidencePolicy(config))))
                 } catch (_: DeviceBusyException) {
                     // Held by another session right now: try the next device.
                 }
             }
         }
-        val options = DeviceOptions(waitForDevice = config.acquireTimeout)
+        val options = DeviceOptions(waitForDevice = config.acquireTimeout, evidence = evidencePolicy(config))
         return mapOf(role to connection.attachDevice(candidates.first(), options = options))
     }
 
@@ -506,7 +540,7 @@ class TapExtension :
             "duplicate serial assignment $assignment; each role needs its own device"
         }
         val opened = linkedMapOf<String, Device>()
-        val options = DeviceOptions(waitForDevice = config.acquireTimeout)
+        val options = DeviceOptions(waitForDevice = config.acquireTimeout, evidence = evidencePolicy(config))
         try {
             assignment.entries.sortedBy { it.value }.forEach { (role, serial) ->
                 opened[role] = connection.attachDevice(serial, options = options)
@@ -546,8 +580,8 @@ class TapExtension :
     }
 
     /**
-     * Failure artifacts: `failure.txt` with the stack trace, then [capture] of every device in
-     * parallel, saved as `<role>-<serial>.<part>.<ext>`. Never masks the test failure: a part or
+     * Failure artifacts: `failure.txt` with the stack trace, then the evidence of the failure
+     * ([noteEvidence]) and [capture] of every device in parallel, saved as `<role>-<serial>.<part>.<ext>`. Never masks the test failure: a part or
      * file that cannot be produced is simply missing.
      */
     private suspend fun captureArtifacts(
@@ -573,6 +607,12 @@ class TapExtension :
         coroutineScope {
             state.devices.forEach { (role, device) ->
                 launch {
+                    state.evidence[device.serial]?.let { id ->
+                        runCatching {
+                            val evidence = device.evidence(id)
+                            withContext(Dispatchers.IO) { evidence.saveTo(dir, "$role-${device.serial}") }
+                        }
+                    }
                     val captured = runCatching { device.capture() }.getOrNull() ?: return@launch
                     withContext(Dispatchers.IO) { runCatching { captured.saveTo(dir, "$role-${device.serial}") } }
                 }
@@ -594,6 +634,16 @@ class TapExtension :
             state.devices.forEach { (role, device) ->
                 launch {
                     val identity = mapOf("role" to role, "serial" to device.serial, "generation" to device.generation)
+                    state.evidence[device.serial]?.let { id ->
+                        runCatching {
+                            val evidence = device.evidence(id)
+                            withContext(Dispatchers.IO) {
+                                listOfNotNull("evidence" to evidence, evidence.image?.let { "evidence-image" to it }).forEach { (part, artifact) ->
+                                    run.artifact(key, part, artifact.bytes, artifact.extension, artifact.mediaType, role, device.serial, device.generation)
+                                }
+                            }
+                        }.onFailure { error -> recordError("evidence", error, identity) }
+                    }
                     val captured = runCatching { device.capture() }.getOrElse { error ->
                         recordError("capture", error, identity)
                         return@launch
@@ -627,7 +677,12 @@ class TapExtension :
         val devices: Map<String, Device>,
     )
 
+    /** `tap.capture=off` means the devices capture nothing either. */
+    private fun evidencePolicy(config: TapConfig) =
+        if (config.capture == CaptureMode.ON_FAILURE) EvidencePolicy() else EvidencePolicy(onFailure = false)
+
     private companion object {
+        const val MAX_CAUSES = 32
         const val KEY = "tap.devices"
         const val HELD = "tap.classDevices"
         const val DEATH_MARKS = "tap.deathMarks"

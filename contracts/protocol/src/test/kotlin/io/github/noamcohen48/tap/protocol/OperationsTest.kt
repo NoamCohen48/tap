@@ -73,7 +73,9 @@ import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
 import io.github.noamcohen48.tap.api.v1.WaitVisible
 import io.github.noamcohen48.tap.wire.v1.ArtifactInfo
+import io.github.noamcohen48.tap.wire.v1.CaptureEvidence
 import io.github.noamcohen48.tap.wire.v1.CaptureScreenshot
+import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
 import io.github.noamcohen48.tap.wire.v1.Request
 import io.github.noamcohen48.tap.wire.v1.Request.BodyCase
 import io.github.noamcohen48.tap.wire.v1.Response
@@ -92,7 +94,7 @@ class OperationsTest {
     fun theCatalogueIsTheSchemaCases() {
         val ops = OpCase.entries.filter { it != OpCase.OP_NOT_SET }.map { it.name.lowercase() }
         assertEquals(ops.sorted(), Operations.PUBLIC)
-        assertEquals(listOf("health", "screenshot", "sync_bootstrap", "sync_poll"), Operations.HOST_INTERNAL)
+        assertEquals(listOf("capture_evidence", "health", "screenshot", "sync_bootstrap", "sync_poll"), Operations.HOST_INTERNAL)
         assertEquals((Operations.PUBLIC + Operations.HOST_INTERNAL).sorted(), Operations.ALL)
         assertEquals(Operations.ALL.distinct(), Operations.ALL)
         assertTrue("tap" in Operations.PUBLIC && "scroll" in Operations.PUBLIC && "wait_screen_stable" in Operations.PUBLIC)
@@ -211,6 +213,7 @@ class OperationsTest {
     fun dispatchCarriesHostInternalDataBesideDone() {
         val internal =
             mapOf(
+                "capture_evidence" to Response.InternalCase.EVIDENCE,
                 "health" to Response.InternalCase.INTERNAL_NOT_SET,
                 "screenshot" to Response.InternalCase.ARTIFACT,
                 "sync_bootstrap" to Response.InternalCase.SYNC,
@@ -315,6 +318,9 @@ class OperationsTest {
         ): T = value.also { calls += name }
 
         override fun health() = record("health", Unit)
+
+        override fun captureEvidence(command: CaptureEvidence): CapturedEvidence =
+            record("capture_evidence", CapturedEvidence.newBuilder().setHierarchyXml("<hierarchy/>").build())
 
         override fun screenshot(command: CaptureScreenshot): ArtifactInfo = record("screenshot", ArtifactInfo.newBuilder().setBlobId("blob").build())
 
@@ -493,6 +499,7 @@ class OperationsTest {
         /** One valid request per host-internal operation. */
         val sampleRequests: Map<String, Request> =
             mapOf(
+                "capture_evidence" to Requests.captureEvidence(7, 2_000, image = true),
                 "health" to Requests.health(),
                 "screenshot" to Requests.screenshot(),
                 "sync_bootstrap" to Requests.syncBootstrap(4242, "1234567", AUT, AUTHORITY),

@@ -112,7 +112,7 @@ name with camelCase and dots turned into underscores, upper-cased (`tap.artifact
 | `tap.device.<role>` | pin one role to a serial (must be in `tap.serials` when that is set) | — |
 | `tap.artifactsDir` | run records and failure artifacts root | `build/tap-artifacts` |
 | `tap.report` | `on` = structured run records; `off` = legacy failure-artifact layout only | `on` |
-| `tap.capture` | `onFailure` = `device.capture()` every device of a failed test into the artifacts root; `off` = capture nothing | `onFailure` |
+| `tap.capture` | `onFailure` = `device.capture()` every device of a failed test into the artifacts root, with the [screen of the failed step](../guide/artifacts.md#the-screen-when-a-step-failed); `off` = capture nothing, and attach with that evidence off | `onFailure` |
 | `tap.appDeaths` | `fail` = a test whose watched app crashed or stopped responding (in the test or its `@BeforeEach` / `@AfterEach`), and no client took the death, fails with `AppDiedException`; `off` = no end-of-test check ([Crashes and ANRs](../guide/app-deaths.md#the-end-of-test-check); `@AllowAppDeath` per test or class) | `fail` |
 | `tap.acquireTimeoutSeconds` | how long to wait for a device another session holds | `300` |
 | `tap.server` | `host:port` of a running server | the one in `daemon.json` |

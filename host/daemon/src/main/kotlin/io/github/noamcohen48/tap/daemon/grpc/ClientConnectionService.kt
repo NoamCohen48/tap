@@ -181,6 +181,7 @@ internal fun ConnectionInfo.toEntry(): ConnectionEntry =
                     .setAttachedDeviceId(device.id)
                     .setSerial(device.deviceSession.serial)
                     .setGeneration(device.deviceSession.generation)
+                    .setEvidence(device.evidenceRules.toPolicy())
                     .build()
             },
         ).build()

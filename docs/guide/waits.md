@@ -159,6 +159,9 @@ device.await_until(
 )
 ```
 
+When it gives up, `await_until` asks the server for [evidence](artifacts.md#the-screen-when-a-step-failed)
+of the screen, before it calls `observe`.
+
 Prefer `wait(selector)` for anything that is a UI condition: it polls on the device without a
 round trip per poll.
 

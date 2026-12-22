@@ -16,6 +16,7 @@ import io.github.noamcohen48.tap.api.v1.AttachRequest
 import io.github.noamcohen48.tap.api.v1.AwaitNotification
 import io.github.noamcohen48.tap.api.v1.AwaitToast
 import io.github.noamcohen48.tap.api.v1.ChoosePermission
+import io.github.noamcohen48.tap.api.v1.CaptureEvidenceRequest
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.DetachRequest
@@ -206,6 +207,8 @@ data class DeviceOptions(
     val captureLogs: Boolean = true,
     /** Instrumentation startup policy, independent of [skipDriverInstall]. */
     val driverStart: DriverStart = DriverStart.AUTO,
+    /** What the server captures when a command of this device fails; [withEvidencePolicy] overrides it for a block. */
+    val evidence: EvidencePolicy = EvidencePolicy(),
 )
 
 /**
@@ -247,6 +250,7 @@ class Device internal constructor(
     val quarantineReason: String? = null,
     /** Whether this new attachment reused instrumentation; null for older servers/resumed handles. */
     val driverReused: Boolean? = null,
+    private val evidencePolicy: EvidencePolicy? = null,
 ) {
     /** Android system-server inspection and control for this attachment. */
     val android: AndroidSystem = AndroidSystem(this)
@@ -2102,16 +2106,76 @@ class Device internal constructor(
                 polls++
                 if (condition()) return@admitted
                 if (System.nanoTime() >= deadline) {
+                    val elapsedMs = (System.nanoTime() - started) / 1_000_000
+                    // Before observe(), whose own calls may take long.
+                    val asked = askForEvidence()
                     throw WaitTimeoutException(
                         description,
                         serial,
-                        (System.nanoTime() - started) / 1_000_000,
+                        elapsedMs,
                         polls,
                         observeOrNull { observe() },
+                        evidenceId = asked.id,
+                        evidenceMissing = asked.missing,
                     )
                 }
                 delay(pollInterval)
             }
+        }
+    }
+
+    /**
+     * The screen as it was when [failure] happened, from the exception or from the one that
+     * caused it. A [TapException] says why when it carries none. A capture that is still running
+     * is waited for; the read works after [detach] too, until the connection ends or 16 newer
+     * captures displace it ([ServerException] with [FailureReason.UNKNOWN_EVIDENCE]).
+     *
+     * ```
+     * try { pay.tap() } catch (failed: CommandException) {
+     *     device.evidence(failed).saveTo(Path.of("artifacts"))
+     *     throw failed
+     * }
+     * ```
+     */
+    suspend fun evidence(failure: Throwable): ScreenEvidence = client.evidence(failure)
+
+    /** The evidence with this id ([CommandException.evidenceId], [captureEvidence]). */
+    suspend fun evidence(evidenceId: String): ScreenEvidence = client.evidence(evidenceId)
+
+    /**
+     * Asks for evidence of the screen as it is now and returns its id at once, for a failure the
+     * server cannot see (an assertion of the test). The server captures it before any later
+     * command of this device; read it with [evidence]. [image] null = the attachment's policy.
+     */
+    suspend fun captureEvidence(image: Boolean? = null): String {
+        ensureTapBound("Device.captureEvidence")
+        return admitted("Device.captureEvidence") { requestEvidence(image) }
+    }
+
+    private suspend fun requestEvidence(image: Boolean?): String =
+        mapped(serial) {
+            client.evidenceStub
+                .withDeadlineAfter(5, TimeUnit.SECONDS)
+                .captureEvidence(
+                    CaptureEvidenceRequest
+                        .newBuilder()
+                        .setClientConnectionId(ownerConnection.id)
+                        .setAttachedDeviceId(attachedDeviceId)
+                        .apply { if (image != null) setImage(image) }
+                        .build(),
+                ).evidenceId
+        }
+
+    /** Evidence for a wait the client polls, as the policy asks; never replaces the timeout it is for. */
+    internal suspend fun askForEvidence(): AskedEvidence {
+        val policy = (currentCoroutineContext()[EvidenceScope]?.policy ?: EvidencePolicy()).over(evidencePolicy)
+        if (policy.onFailure == false) return AskedEvidence(null, null)
+        return try {
+            AskedEvidence(requestEvidence(policy.image), null)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            AskedEvidence(null, failure.message ?: failure.javaClass.simpleName)
         }
     }
 
@@ -2362,8 +2426,9 @@ class Device internal constructor(
         return result
     }
 
-    private suspend fun sendCommand(command: Command): CommandResult =
-        mapped(serial) {
+    private suspend fun sendCommand(command: Command): CommandResult {
+        val policy = currentCoroutineContext()[EvidenceScope]?.policy
+        return mapped(serial) {
             client.devices
                 .withDeadlineAfter(command.timeoutMs + RPC_DEADLINE_SLACK_MS, TimeUnit.MILLISECONDS)
                 .execute(
@@ -2372,9 +2437,11 @@ class Device internal constructor(
                         .setClientConnectionId(ownerConnection.id)
                         .setAttachedDeviceId(attachedDeviceId)
                         .setCommand(command)
+                        .apply { if (policy != null) setEvidence(policy.toProto()) }
                         .build(),
                 ).result
         }
+    }
 
     /** Best-effort diagnostics for a timeout message: null on failure, but never swallows cancellation. */
     private suspend fun <T> observeOrNull(block: suspend () -> T): T? =
@@ -2415,6 +2482,7 @@ class Device internal constructor(
                         if (options.inspectQuarantined) setInspectQuarantined(true)
                         // Absent = the server captures the device log.
                         if (!options.captureLogs) setCaptureLogs(false)
+                        if (options.evidence != EvidencePolicy()) setEvidence(options.evidence.toProto())
                     }.build()
             val response =
                 mapped(serial) {
@@ -2431,6 +2499,7 @@ class Device internal constructor(
                 bounds,
                 quarantineReason = if (response.hasQuarantineReason()) response.quarantineReason else null,
                 driverReused = if (response.hasDriverReused()) response.driverReused else null,
+                evidencePolicy = options.evidence,
             )
         }
     }

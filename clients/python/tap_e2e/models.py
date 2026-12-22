@@ -10,7 +10,7 @@ import enum
 import json
 import os
 import pathlib
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields, replace
 from typing import TYPE_CHECKING
 
 from .performance import LaunchTiming
@@ -225,6 +225,7 @@ class FailureReason(enum.Enum):
     SESSION_UNUSABLE = "SESSION_UNUSABLE"
     DAEMON_PRECONDITION = "DAEMON_PRECONDITION"
     UNKNOWN_REF = "UNKNOWN_REF"
+    UNKNOWN_EVIDENCE = "UNKNOWN_EVIDENCE"
     UNKNOWN_LOG_MARKER = "UNKNOWN_LOG_MARKER"
     REF_NOT_ADDRESSABLE = "REF_NOT_ADDRESSABLE"
     UNSUPPORTED_API = "UNSUPPORTED_API"
@@ -561,12 +562,33 @@ class ServerInfo:
 
 
 @dataclass(frozen=True)
+class EvidencePolicy:
+    """What the server captures around commands (``TapConnection.attach_device(evidence=...)``,
+    or ``evidence_policy()`` for one block). None leaves a field as it is: at attach the server's
+    default, in a block the device's own policy."""
+
+    on_failure: bool | None = None
+    """Capture the screen of a command that failed. Default on: a command that succeeds costs
+    nothing, one that fails delays only the next command, while the screen is read."""
+    image: bool | None = None
+    """Take a picture as well as the structured screen. Default on. Pictures are not redacted."""
+
+    def _over(self, base: EvidencePolicy | None) -> EvidencePolicy:
+        """This policy, with ``base`` where it says nothing."""
+        if base is None:
+            return self
+        return replace(base, **{f.name: v for f in fields(self) if (v := getattr(self, f.name)) is not None})
+
+
+@dataclass(frozen=True)
 class AttachedDeviceEntry:
     """A device attached to a connection (``ConnectionEntry.attached_devices``)."""
 
     attached_device_id: str
     serial: str
     generation: int
+    evidence: EvidencePolicy | None = None
+    """What the server captures around its commands."""
 
 
 @dataclass(frozen=True)
@@ -671,6 +693,8 @@ class CommandEvidence:
     finished_monotonic_ns: int
     input_outcome: InputOutcome
     checkpoint_status: CheckpointStatus | None
+    after_evidence_id: str | None = None
+    """The screen after the command ended (``Device.evidence``); None when none was asked for."""
 
     def to_dict(self) -> dict:
         """JSON-ready metadata with lossless 64-bit request IDs and times."""
@@ -683,6 +707,7 @@ class CommandEvidence:
             "finished_monotonic_ns": str(self.finished_monotonic_ns),
             "input_outcome": self.input_outcome.value,
             "checkpoint_status": self.checkpoint_status.value if self.checkpoint_status is not None else None,
+            "after_evidence_id": self.after_evidence_id,
         }
 
 
@@ -917,14 +942,16 @@ class ImageFormat(enum.Enum):
     """The encoding of a ``Screenshot``'s bytes."""
 
     PNG = "PNG"
+    JPEG = "JPEG"
+    """Only the picture of a ``ScreenEvidence``."""
 
     @property
     def media_type(self) -> str:
-        return {"PNG": "image/png"}[self.value]
+        return {"PNG": "image/png", "JPEG": "image/jpeg"}[self.value]
 
     @property
     def extension(self) -> str:
-        return {"PNG": "png"}[self.value]
+        return {"PNG": "png", "JPEG": "jpg"}[self.value]
 
 
 @dataclass(frozen=True)

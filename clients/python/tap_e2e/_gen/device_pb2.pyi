@@ -204,7 +204,7 @@ class ListDevicesResponse(_message.Message):
     def __init__(self, devices: _Optional[_Iterable[_Union[DeviceEntry, _Mapping]]] = ...) -> None: ...
 
 class AttachRequest(_message.Message):
-    __slots__ = ("client_connection_id", "serial", "skip_driver_install", "default_timeout_ms", "lease_timeout_ms", "inspect_quarantined", "capture_logs", "driver_start")
+    __slots__ = ("client_connection_id", "serial", "skip_driver_install", "default_timeout_ms", "lease_timeout_ms", "inspect_quarantined", "capture_logs", "driver_start", "evidence")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     SERIAL_FIELD_NUMBER: _ClassVar[int]
     SKIP_DRIVER_INSTALL_FIELD_NUMBER: _ClassVar[int]
@@ -213,6 +213,7 @@ class AttachRequest(_message.Message):
     INSPECT_QUARANTINED_FIELD_NUMBER: _ClassVar[int]
     CAPTURE_LOGS_FIELD_NUMBER: _ClassVar[int]
     DRIVER_START_FIELD_NUMBER: _ClassVar[int]
+    EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     serial: str
     skip_driver_install: bool
@@ -221,7 +222,8 @@ class AttachRequest(_message.Message):
     inspect_quarantined: bool
     capture_logs: bool
     driver_start: DriverStartPolicy
-    def __init__(self, client_connection_id: _Optional[str] = ..., serial: _Optional[str] = ..., skip_driver_install: _Optional[bool] = ..., default_timeout_ms: _Optional[int] = ..., lease_timeout_ms: _Optional[int] = ..., inspect_quarantined: _Optional[bool] = ..., capture_logs: _Optional[bool] = ..., driver_start: _Optional[_Union[DriverStartPolicy, str]] = ...) -> None: ...
+    evidence: _command_pb2.EvidencePolicy
+    def __init__(self, client_connection_id: _Optional[str] = ..., serial: _Optional[str] = ..., skip_driver_install: _Optional[bool] = ..., default_timeout_ms: _Optional[int] = ..., lease_timeout_ms: _Optional[int] = ..., inspect_quarantined: _Optional[bool] = ..., capture_logs: _Optional[bool] = ..., driver_start: _Optional[_Union[DriverStartPolicy, str]] = ..., evidence: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ...) -> None: ...
 
 class AttachResponse(_message.Message):
     __slots__ = ("attached_device_id", "serial", "generation", "device_info", "quarantine_reason", "driver_reused")
@@ -256,14 +258,16 @@ class DetachResponse(_message.Message):
     def __init__(self, clean: _Optional[bool] = ..., detail: _Optional[str] = ...) -> None: ...
 
 class ExecuteRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "command")
+    __slots__ = ("client_connection_id", "attached_device_id", "command", "evidence")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     COMMAND_FIELD_NUMBER: _ClassVar[int]
+    EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
     command: _command_pb2.Command
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., command: _Optional[_Union[_command_pb2.Command, _Mapping]] = ...) -> None: ...
+    evidence: _command_pb2.EvidencePolicy
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., command: _Optional[_Union[_command_pb2.Command, _Mapping]] = ..., evidence: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ...) -> None: ...
 
 class ExecuteResponse(_message.Message):
     __slots__ = ("result",)

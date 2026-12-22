@@ -10,7 +10,7 @@ import java.nio.file.Path
 
 /**
  * Something the device produced that a test may keep: a [Screenshot], a [Hierarchy], a
- * [DeviceInfo] or a [DriverLog]. Every artifact is plain data with its serialized [bytes] and
+ * [DeviceInfo], a [DriverLog] or a [ScreenEvidence]. Every artifact is plain data with its serialized [bytes] and
  * [mediaType], so it can go to a file ([save]), a report, an HTTP upload or an assertion without
  * touching the device again.
  */
@@ -93,6 +93,9 @@ enum class ImageFormat(
     val extension: String,
 ) {
     PNG("image/png", "png"),
+
+    /** Only the pictures of [ScreenEvidence]. */
+    JPEG("image/jpeg", "jpg"),
 }
 
 /**

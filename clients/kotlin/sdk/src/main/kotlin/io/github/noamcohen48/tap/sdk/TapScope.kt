@@ -120,7 +120,13 @@ internal fun mapStatus(
         }
 
         FailureReasonProto.FAILURE_REASON_HOST_WAIT_TIMEOUT -> {
-            WaitTimeoutException(details, failedSerial, failure.waitedMs, cause = cause)
+            WaitTimeoutException(
+                details,
+                failedSerial,
+                failure.waitedMs,
+                cause = cause,
+                evidenceId = if (failure.hasEvidenceId()) failure.evidenceId else null,
+            )
         }
 
         FailureReasonProto.FAILURE_REASON_DEVICE_BUSY -> {

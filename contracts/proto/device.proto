@@ -269,6 +269,8 @@ message AttachRequest {
   // the device's ring buffers at the time of the call.
   optional bool capture_logs = 10;
   DriverStartPolicy driver_start = 11;
+  // What to capture around this attachment's commands.
+  EvidencePolicy evidence = 12;
 }
 
 message AttachResponse {
@@ -297,6 +299,8 @@ message ExecuteRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
   Command command = 3;
+  // Overrides the attachment's policy for this command, field by field.
+  EvidencePolicy evidence = 4;
 }
 
 message ExecuteResponse {

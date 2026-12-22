@@ -14,7 +14,8 @@ Configuration (ini option, or environment variable):
     tap_visual_report / TAP_VISUAL_REPORT
                                    on = save visual checkpoints in the run records (default off)
     tap_capture   / TAP_CAPTURE    onFailure (default) = Device.capture() every device of a
-                                   failed test into that directory; off = capture nothing
+                                   failed test into that directory, with the evidence of the
+                                   failed step; off = capture nothing, on the server either
     tap_device_scope / TAP_DEVICE_SCOPE
                                    function (default) = attach before each test, detach after it;
                                    class / module / session = keep the devices for the next test of
@@ -43,8 +44,9 @@ mode the starting device rotates from test to test, and a
 single-role test moves on to the next device when one is held by another session (waiting only
 when all are). Before each test one device per role is attached in sorted
 serial order so concurrent multi-device tests cannot deadlock; after it, a failed test's
-devices are captured (``Device.capture()``: screenshot, hierarchy, device info, driver log,
-device logs) while they remain attached, then they are detached. Each device's log
+devices are captured: the screen the failing command left (``Device.evidence``; for a failed
+assertion the screen right after it, before any fixture is torn down), then ``Device.capture()``
+(screenshot, hierarchy, device info, driver log, device logs) while they remain attached, then they are detached. Each device's log
 (``Device.logs``) gets a marker ``test <nodeid>`` when the test gets the device and
 ``test passed <nodeid>`` / ``test failed <nodeid>`` when it is done. Attachments never outlive a test, unless ``tap_device_scope`` says
 otherwise: then consecutive tests of one class / module / the session that declare the same roles
@@ -81,6 +83,7 @@ import pytest  # type: ignore[import-not-found]
 from .device import Device
 from .errors import AppDiedError, DeviceBusyError, DeviceQuarantinedError
 from .client import TapConnection, TapClient, start_daemon, stop_daemon
+from .evidence import EvidencePolicy, _chain
 from .models import DeviceEntry
 from ._run_records import RunRecords
 from ._visual_report import VisualReport
@@ -430,6 +433,9 @@ class TestDevices:
     reports: dict[str, pytest.TestReport] = field(default_factory=dict)
     # Each role's death sequence when the devices were attached; None when the check is off.
     death_marks: dict[str, int] | None = None
+    capture: bool = True
+    evidence: dict[str, str] = field(default_factory=dict)
+    """Serial → evidence id of the failure (``_note_evidence``)."""
 
 
 # The attached devices of the running test, shared by the fixture and the report hook.
@@ -702,6 +708,11 @@ def _assign(roles: list[str], available: list[str], start: int) -> dict[str, str
     return dict(zip(roles, _rotate(available, start), strict=False))
 
 
+def _attach_options(config: TapConfig) -> dict[str, EvidencePolicy]:
+    """``tap_capture=off`` means the devices capture nothing either."""
+    return {} if config.capture_on_failure else {"evidence": EvidencePolicy(on_failure=False)}
+
+
 def _attach_single(
     connection: TapConnection, config: TapConfig, candidates: list[str]
 ) -> Device:
@@ -710,11 +721,11 @@ def _attach_single(
     if len(candidates) > 1:
         for serial in candidates:
             try:
-                return connection.attach_device(serial)
+                return connection.attach_device(serial, **_attach_options(config))
             except DeviceBusyError:
                 continue  # held by another session right now: try the next device
     return connection.attach_device(
-        candidates[0], wait_for_device=config.acquire_timeout
+        candidates[0], wait_for_device=config.acquire_timeout, **_attach_options(config)
     )
 
 
@@ -728,7 +739,7 @@ def _attach_all(
     try:
         for role, serial in sorted(assignment.items(), key=lambda item: item[1]):
             opened[role] = connection.attach_device(
-                serial, wait_for_device=config.acquire_timeout
+                serial, wait_for_device=config.acquire_timeout, **_attach_options(config)
             )
     except BaseException:
         for device in opened.values():
@@ -787,7 +798,7 @@ def tap_devices(
         )
     if key is not None and reused is None:
         request.config.stash[_HELD] = _Held(tap_config.device_scope, key, roles, devices, criteria)
-    state = TestDevices(devices, [device.serial for device in devices.values()])
+    state = TestDevices(devices, [device.serial for device in devices.values()], capture=tap_config.capture_on_failure)
     request.node.stash[_STATE] = state
     if tap_config.app_deaths and request.node.get_closest_marker("tap_allow_app_death") is None:
         state.death_marks = _death_marks(devices)
@@ -889,6 +900,23 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
         state.reports[call.when] = report
         if report.failed and call.excinfo is not None:
             state.failure = call.excinfo.value
+            if state.capture:
+                _note_evidence(state)
+
+
+def _note_evidence(state: TestDevices) -> None:
+    """The evidence of a failure, one id per device: what the failing command carries, and for the
+    other devices (every one of them when the test's own assertion failed) the screen now, before
+    any fixture is torn down. Only asks: ``_capture_artifacts`` reads it."""
+    state.evidence.clear()
+    for error in _chain(state.failure):
+        evidence_id, serial = getattr(error, "evidence_id", None), getattr(error, "serial", None)
+        if isinstance(evidence_id, str) and isinstance(serial, str):
+            state.evidence.setdefault(serial, evidence_id)
+    for device in state.devices.values():
+        if device.serial not in state.evidence:
+            with contextlib.suppress(Exception):
+                state.evidence[device.serial] = device.capture_evidence()
 
 
 def _capture_artifacts(
@@ -914,7 +942,7 @@ def _capture_artifacts(
         max_workers=len(state.devices), thread_name_prefix="tap-artifacts"
     ) as pool:
         for role, device in state.devices.items():
-            pool.submit(_capture_device, directory, role, device)
+            pool.submit(_capture_device, directory, role, device, state.evidence.get(device.serial))
 
 
 def _capture_run_artifacts(item: pytest.Item, state: TestDevices, records: RunRecords, key: str) -> None:
@@ -925,6 +953,14 @@ def _capture_run_artifacts(item: pytest.Item, state: TestDevices, records: RunRe
 
     def capture(role: str, device: Device) -> None:
         identity = {"role": role, "serial": device.serial, "generation": device.generation}
+        if (evidence_id := state.evidence.get(device.serial)) is not None:
+            try:
+                evidence = device.evidence(evidence_id)
+                records.artifact(key, "evidence", evidence.bytes, evidence.extension, evidence.media_type, **identity)
+                if (image := evidence.image) is not None:
+                    records.artifact(key, "evidence-image", image.bytes, image.extension, image.media_type, **identity)
+            except Exception as error:
+                _record(item.config, lambda error=error: records.error(key, "evidence", error, **identity))
         try:
             captured = device.capture()
         except Exception as error:
@@ -945,7 +981,10 @@ def _capture_run_artifacts(item: pytest.Item, state: TestDevices, records: RunRe
                 _record(item.config, future.result)
 
 
-def _capture_device(directory: pathlib.Path, role: str, device: Device) -> None:
+def _capture_device(directory: pathlib.Path, role: str, device: Device, evidence_id: str | None) -> None:
+    if evidence_id is not None:
+        with contextlib.suppress(Exception):
+            device.evidence(evidence_id).save_to(directory, f"{role}-{device.serial}")
     with contextlib.suppress(Exception):
         device.capture().save_to(directory, f"{role}-{device.serial}")
 

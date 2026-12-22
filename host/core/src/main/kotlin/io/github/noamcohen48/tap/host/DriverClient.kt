@@ -8,6 +8,7 @@ import io.github.noamcohen48.tap.api.v1.Selector
 import io.github.noamcohen48.tap.protocol.CommandValidation
 import io.github.noamcohen48.tap.protocol.DRIVER_APK_BUILD_ID
 import io.github.noamcohen48.tap.protocol.DRIVER_TEST_APK_BUILD_ID
+import io.github.noamcohen48.tap.protocol.EVIDENCE_CAPABILITY
 import io.github.noamcohen48.tap.protocol.ErrorDetail
 import io.github.noamcohen48.tap.protocol.Frame
 import io.github.noamcohen48.tap.protocol.FrameCodec
@@ -133,6 +134,13 @@ class DriverClient private constructor(
         private set
 
     companion object {
+        /** How long the driver may read the screen for evidence, whatever budget the command had. */
+        const val EVIDENCE_BUDGET_MS = 2_000L
+
+        /** From the driver accepting a capture to its answer: another command may still be running. */
+        private const val EVIDENCE_TIMEOUT_MS = 2 * EVIDENCE_BUDGET_MS
+        private const val EVIDENCE_GIVE_UP_MARGIN_MS = 500L
+
         private val ROTATION_OPS =
             setOf(
                 Command.OpCase.SET_ORIENTATION,
@@ -316,6 +324,12 @@ class DriverClient private constructor(
 
         val isDone: Boolean get() = result.isCompleted
 
+        internal suspend fun join() = result.join()
+
+        internal fun onEnd(block: () -> Unit) {
+            result.invokeOnCompletion { block() }
+        }
+
         /** Diagnostic view of an already-terminal response; null while in flight or failed. */
         val responseOrNull: Response? get() = terminal
 
@@ -495,7 +509,52 @@ class DriverClient private constructor(
         if (request.bodyCase == Request.BodyCase.COMMAND && request.command.opCase in ROTATION_OPS) {
             beforeRotationMutation?.invoke()
         }
+        // A command's budget starts when the driver accepts it: behind a capture it would pay for
+        // the capture. So it waits here, on its caller's time but not on its own budget.
+        capturing.get()?.join()
         return transport.submit(request.withEnvelope(sessionId, generation, timeoutMs)) { sessionGate?.invoke() }
+    }
+
+    /** The latest evidence capture; [submit] lets it finish first. */
+    private val capturing = AtomicReference<EvidenceCapture?>(null)
+
+    /** Whether the connected driver can capture evidence. */
+    val capturesEvidence: Boolean get() = EVIDENCE_CAPABILITY in enabledCapabilities
+
+    /**
+     * Asks the driver for the screen as [afterRequestId] left it (0: no command) and returns once
+     * the request is written: the driver runs requests in order, so nothing sent afterwards comes
+     * before the capture. Observation only.
+     */
+    suspend fun submitEvidence(
+        afterRequestId: Long,
+        image: Boolean,
+    ): EvidenceCapture {
+        val request = Requests.captureEvidence(afterRequestId, EVIDENCE_BUDGET_MS, image)
+        val pending = transport.submit(request.withEnvelope(sessionId, generation, EVIDENCE_TIMEOUT_MS)) { sessionGate?.invoke() }
+        val capture = EvidenceCapture(pending, System.nanoTime() + (EVIDENCE_TIMEOUT_MS + EVIDENCE_GIVE_UP_MARGIN_MS) * 1_000_000L)
+        capturing.set(capture)
+        pending.onEnd { capturing.compareAndSet(capture, null) }
+        return capture
+    }
+
+    /** One capture the driver was asked for; given up on at [untilNanos]. */
+    class EvidenceCapture internal constructor(
+        private val pending: PendingCommand,
+        private val untilNanos: Long,
+    ) {
+        private fun remainingMs() = ((untilNanos - System.nanoTime()) / 1_000_000L).coerceAtLeast(0L)
+
+        /**
+         * The driver's answer, whose `evidence` says for each part whether it was read and why not.
+         * Null when the driver was still busy with other work at the end: the request is then
+         * cancelled, so it neither runs late nor counts as a driver that stopped answering.
+         */
+        suspend fun await(): Response? = withTimeoutOrNull(remainingMs()) { pending.await() }
+
+        internal suspend fun join() {
+            withTimeoutOrNull(remainingMs()) { pending.join() }
+        }
     }
 
     /** PNG screenshot: the verified bytes plus the driver's artifact metadata. */

@@ -1,0 +1,141 @@
+// tap.v1 — evidence: the structured screen and a picture, captured by the server around a
+// command so that a failure can be read later as it was, not as the screen looks by then.
+//
+// The server asks the driver for the capture before it returns the failed command, so nothing the
+// caller sends next can change the screen first. The failure itself is returned at once; the
+// capture (at most two seconds) delays only the next command, and never changes the command's
+// result. Every part says when it was read, on the server's clock and as a delay after the command
+// ended on the device's. A part that could not be read says why; it is never left out silently.
+//
+// Text of sensitive input and text a redaction names is masked in the structured screen, as are
+// password fields. Pictures are NOT redacted.
+syntax = "proto3";
+
+package tap.v1;
+
+import "device.proto";
+
+option java_package = "io.github.noamcohen48.tap.api.v1";
+option java_multiple_files = true;
+option java_outer_classname = "EvidenceProto";
+
+service EvidenceService {
+  // Captures the screen now, for a failure the server cannot see: a condition the client polled
+  // itself, an assertion of the test. Returns at once with the id. Requires the owning connection.
+  rpc CaptureEvidence(CaptureEvidenceRequest) returns (CaptureEvidenceResponse);
+  // Evidence by id, waiting for a capture that is still running. NOT_FOUND (UNKNOWN_EVIDENCE)
+  // when it is no longer kept: a connection keeps its newest 16, at most 16 MiB, until it ends.
+  // Like history, it is readable by whoever holds the server's token.
+  rpc GetEvidence(GetEvidenceRequest) returns (GetEvidenceResponse);
+}
+
+enum EvidenceMoment {
+  EVIDENCE_MOMENT_UNSPECIFIED = 0;
+  // Right after a command failed.
+  EVIDENCE_MOMENT_AFTER_FAILURE = 1;
+  // When CaptureEvidence asked.
+  EVIDENCE_MOMENT_ON_REQUEST = 2;
+}
+
+enum EvidenceStatus {
+  EVIDENCE_STATUS_UNSPECIFIED = 0;
+  EVIDENCE_STATUS_CAPTURED = 1;
+  // Not asked for.
+  EVIDENCE_STATUS_OFF = 2;
+  // Asked for and missing: `reason` says why.
+  EVIDENCE_STATUS_MISSING = 3;
+}
+
+enum EvidenceMissingReason {
+  EVIDENCE_MISSING_REASON_UNSPECIFIED = 0;
+  // A window on screen forbids capture (FLAG_SECURE): Android draws it black, so Tap returns no
+  // picture. The structured screen is still read.
+  EVIDENCE_MISSING_REASON_SECURE_WINDOW = 1;
+  // Not read within the capture's own time budget, usually because the app is not responding.
+  EVIDENCE_MISSING_REASON_TIMED_OUT = 2;
+  // The driver was still busy: with another command, or with an earlier capture that hung.
+  EVIDENCE_MISSING_REASON_DRIVER_BUSY = 3;
+  // The driver connection was lost, before or during the capture.
+  EVIDENCE_MISSING_REASON_DRIVER_LOST = 4;
+  // The device was detached before the capture finished.
+  EVIDENCE_MISSING_REASON_DETACHED = 5;
+  // Android or the app refused the read: `detail` has its words.
+  EVIDENCE_MISSING_REASON_CAPTURE_FAILED = 6;
+  // Larger than Tap carries.
+  EVIDENCE_MISSING_REASON_TOO_LARGE = 7;
+  // The driver cannot capture evidence.
+  EVIDENCE_MISSING_REASON_UNSUPPORTED = 8;
+}
+
+// One part of the evidence: the structured screen or the picture.
+message EvidencePart {
+  EvidenceStatus status = 1;
+  EvidenceMissingReason reason = 2;
+  string detail = 3;
+  // When it was read, on the server's monotonic clock (`ScreenEvidence.clock_id`, the clock of
+  // CommandEvidence and of recordings) and in Unix milliseconds. Off by the reply's transit, a
+  // few milliseconds. 0 when missing.
+  int64 captured_monotonic_ns = 4;
+  int64 captured_at_epoch_ms = 5;
+  // How long after the command ended it was read, measured on the device. Absent when there is
+  // no command, or the driver never ran it.
+  optional int64 after_command_ms = 6;
+}
+
+message ScreenEvidence {
+  string evidence_id = 1;
+  string client_connection_id = 2;
+  string attached_device_id = 3;
+  string serial = 4;
+  int64 session_generation = 5;
+  // The command, as CommandEvidence.request_id names it. Absent for ON_REQUEST, for a wait the
+  // server runs itself, and for a command the driver never received.
+  optional int64 request_id = 6;
+  // The step the command was sent in (`tap-step`).
+  optional string step = 7;
+  EvidenceMoment moment = 8;
+  string clock_id = 9;
+  // The two parts are read one after the other, the picture first: on a moving screen they can
+  // differ. Compare their times.
+  EvidencePart screen = 10;
+  EvidencePart image = 11;
+  int32 image_width = 12;
+  int32 image_height = 13;
+  // Commands other callers ran between the command and the capture. Not 0: the screen may no
+  // longer be the one the command left.
+  int32 commands_between = 14;
+}
+
+// The structured screen, as ScreenSnapshot reads it but outside its refs: `ref`, `change` and
+// `candidates` are not set, and reading it leaves the refs of the latest snapshot alone. A node
+// has no `selector` when masking changed it.
+message EvidenceScreen {
+  repeated ScreenNode nodes = 1;
+  int32 rotation = 2;
+  int32 display_width = 3;
+  int32 display_height = 4;
+  int32 density_dpi = 5;
+}
+
+message CaptureEvidenceRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  // Absent = the attachment's EvidencePolicy.image.
+  optional bool image = 3;
+}
+
+message CaptureEvidenceResponse {
+  string evidence_id = 1;
+}
+
+message GetEvidenceRequest {
+  string evidence_id = 1;
+}
+
+message GetEvidenceResponse {
+  ScreenEvidence evidence = 1;
+  // Set when `evidence.screen` is CAPTURED.
+  EvidenceScreen screen = 2;
+  // JPEG, at most 1280 pixels on the long edge and 256 KiB. Set when `evidence.image` is CAPTURED.
+  bytes jpeg = 3;
+}

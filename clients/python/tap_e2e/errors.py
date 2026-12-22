@@ -91,6 +91,9 @@ class CommandError(TapError):
         """Why the selector found no node, read on the device after a ``NOT_FOUND``; None
         otherwise."""
         self.evidence = evidence
+        self.evidence_id = evidence.after_evidence_id if evidence is not None else None
+        """The screen as it was when the command failed: ``Device.evidence(error)`` reads it. None
+        when none was captured (``EvidencePolicy.on_failure``)."""
         self.input_outcome = evidence.input_outcome if evidence is not None else InputOutcome.UNKNOWN
         self.app_death = app_death
         """For ``AUT_CRASHED`` / ``AUT_ANR``: the app's death that replaced the code; None
@@ -194,8 +197,15 @@ class WaitTimeoutError(TapError):
         condition_parts: tuple[ConditionPart, ...] = (),
         narrowing: SelectorNarrowing | None = None,
         evidence: CommandEvidence | None = None,
+        evidence_id: str | None = None,
+        evidence_missing: str | None = None,
     ):
         self.evidence = evidence
+        self.evidence_id = evidence_id or (evidence.after_evidence_id if evidence is not None else None)
+        """The screen as it was when the wait gave up: ``Device.evidence(error)`` reads it. None
+        when none was captured (``EvidencePolicy.on_failure``)."""
+        self.evidence_missing = evidence_missing
+        """For a wait the client polls: why the server could not be asked for evidence."""
         self.description = description
         self.serial = serial
         self.elapsed_ms = elapsed_ms

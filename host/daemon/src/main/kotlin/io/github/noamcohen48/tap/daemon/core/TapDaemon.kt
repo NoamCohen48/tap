@@ -351,6 +351,9 @@ class AttachedDevice internal constructor(
     internal val appDeaths: AppDeaths,
     /** The device's log since the attachment opened; null when the attachment captures none. */
     internal val logs: DeviceLog? = null,
+    /** Where captures around this device's commands go; null in tests that construct one alone. */
+    internal val evidence: EvidenceStore? = null,
+    internal val evidenceRules: EvidenceRules = EvidenceRules.OFF,
 ) {
     internal val hierarchyCapture = Mutex()
     internal var hierarchySample: WatchHierarchyResponse? = null
@@ -465,6 +468,9 @@ class TapDaemon internal constructor(
                 runCatching { retainedLogs.maintain() }.onFailure { config.log("retained log maintenance failed: ${it.message}") }
             }
         }
+
+    /** The screens captured around commands (`EvidenceService`). */
+    internal val evidence = EvidenceStore(cleanupScope)
     private val runtimeCache =
         config.driverIdleTimeoutMs.takeIf { it > 0 }?.let {
             io.github.noamcohen48.tap.host
@@ -823,8 +829,9 @@ class TapDaemon internal constructor(
             return@withContext devices.size
         }
 
-    /** A closed connection's recordings end with it, after its devices' logs closed. */
+    /** A closed connection's evidence and recordings end with it, after its devices' logs closed. */
     private fun endRecordings(id: String) {
+        evidence.endConnection(id)
         runCatching { retainedLogs.endConnection(id) }.onFailure { config.log("could not end the history recordings of connection $id") }
     }
 
@@ -944,6 +951,7 @@ class TapDaemon internal constructor(
     ) {
         device.appDeaths.close()
         cleanupScope.launch {
+            evidence.detach(device, waitMs = 0)
             // Detached cleanup already runs in its own job; pass the full core close bound.
             val outcome =
                 runCatching {
@@ -968,6 +976,8 @@ class TapDaemon internal constructor(
         shutdown: Boolean,
     ): String? {
         device.appDeaths.close()
+        // The last command may have failed: its capture is why the caller will read it.
+        evidence.detach(device, if (shutdown) 0 else EvidenceStore.DETACH_WAIT_MS)
         // The logcat child is reaped off the caller's thread; it never fails a detach.
         withContext(Dispatchers.IO) {
             device.closeLogs()
@@ -1107,6 +1117,8 @@ class TapDaemon internal constructor(
         /** Read the device's logcat for the whole attachment ([AttachedDevice.logs]). */
         val captureLogs: Boolean = false,
         val driverStart: io.github.noamcohen48.tap.host.DriverStart = io.github.noamcohen48.tap.host.DriverStart.AUTO,
+        /** What to capture around the attachment's commands; the service defaults it to on. */
+        val evidence: EvidenceRules = EvidenceRules.OFF,
     )
 
     /**
@@ -1233,6 +1245,8 @@ class TapDaemon internal constructor(
                                     } else {
                                         null
                                     },
+                                    evidence,
+                                    options.evidence,
                                 )
                             val redactor = attachedDevice.eventRedactor
                             val deathArchive = retainedLogs.archive(ownerConnectionId, ownerConnectionId)

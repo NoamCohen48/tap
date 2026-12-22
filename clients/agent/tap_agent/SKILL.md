@@ -319,6 +319,13 @@ not an app-state assertion. None of this uses synchronization/awaitIdle.
 
 ## Evidence
 
+A command that fails, and a wait that gives up, prints an evidence id. `evidence ID` shows the
+screen **as it was at that moment**, outline and picture, whatever the app did since: read it
+before deciding why a step failed, instead of a `snapshot` of what is there now. It says how long
+after the failure each part was read, and why a part is missing (`SECURE_WINDOW`: the app forbids
+pictures). Its nodes have no refs; take a new `snapshot` to act. The newest 16 of a session are
+kept until it ends. Pictures are not redacted: `attach --no-evidence-image` captures none.
+
 `screenshot` saves a PNG and prints its path. Use `--crop-on TARGET` to isolate one selector
 or ref, or `--overlay-refs` to draw interactive refs from the paired snapshot. CLI `--json`
 adds dimensions and geometry. MCP uses `crop_on` or `overlay_refs` and can return the image

@@ -14,6 +14,8 @@ import io.github.noamcohen48.tap.api.v1.DeviceLogServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DisconnectRequest
 import io.github.noamcohen48.tap.api.v1.Hold
+import io.github.noamcohen48.tap.api.v1.EvidenceServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.GetEvidenceRequest
 import io.github.noamcohen48.tap.api.v1.HistoryServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.InfoRequest
 import io.github.noamcohen48.tap.api.v1.ListConnectionsRequest
@@ -111,10 +113,27 @@ class TapClient public constructor(
     internal val historyStub = HistoryServiceGrpcKt.HistoryServiceCoroutineStub(callChannel)
     internal val analysis = AnalysisServiceGrpcKt.AnalysisServiceCoroutineStub(callChannel)
 
+    internal val evidenceStub = EvidenceServiceGrpcKt.EvidenceServiceCoroutineStub(callChannel)
+
     /** Retained calls and device logs, including from ended sessions. */
     val history: History = History(this)
 
     private val versionChecked = AtomicBoolean(false)
+
+    /**
+     * The evidence with this id, waiting for a capture that is still running. Works after the
+     * device was detached, until its connection ends or newer evidence displaces it: then a
+     * [ServerException] with reason [FailureReason.UNKNOWN_EVIDENCE].
+     */
+    suspend fun evidence(evidenceId: String): ScreenEvidence =
+        mapped {
+            evidenceStub
+                .withDeadlineAfter(20, TimeUnit.SECONDS)
+                .getEvidence(GetEvidenceRequest.newBuilder().setEvidenceId(evidenceId).build())
+        }.toModel()
+
+    /** The evidence of [failure], or of the exception that caused it ([evidence]); a [TapException] says why when it has none. */
+    suspend fun evidence(failure: Throwable): ScreenEvidence = evidence(evidenceIdOf(failure))
 
     /** Daemon version and pid, protocol version, ADB executable, state dir, whether a driver is available. */
     suspend fun info(): ServerInfo =
@@ -586,7 +605,7 @@ class TapConnection internal constructor(
             val devices =
                 entry.attachedDevices.map { attached ->
                     liveDevices.firstOrNull { it.attachedDeviceId == attached.attachedDeviceId && it.timeouts == timeouts }
-                        ?: Device(this, attached.attachedDeviceId, attached.serial, attached.generation, timeouts, deviceBounds)
+                        ?: Device(this, attached.attachedDeviceId, attached.serial, attached.generation, timeouts, deviceBounds, evidencePolicy = attached.evidence)
                             .also { liveDevices.add(it) }
                 }
             unusableCause.get()?.let { cause -> devices.forEach { it.markConnectionInvalid(cause) } }

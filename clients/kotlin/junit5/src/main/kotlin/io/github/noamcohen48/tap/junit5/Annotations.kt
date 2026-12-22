@@ -16,7 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith
  * | `tap.device.<role>` | pin a role to one serial (optional) |
  * | `tap.artifactsDir` | run records and failure artifacts root (default `build/tap-artifacts`) |
  * | `tap.report` | `on` (default) writes run metadata, lifecycle JSONL and an artifact manifest; `off` keeps legacy failure-artifact paths |
- * | `tap.capture` | `onFailure` (default) = `Device.capture()` every device of a failed test into the artifacts root; `off` = capture nothing |
+ * | `tap.capture` | `onFailure` (default) = save the evidence of the failure (the screen the failing step left) and `Device.capture()` of every device of a failed test into the artifacts root; `off` = capture nothing, on the server either |
  * | `tap.appDeaths` | `fail` (default) = a test whose watched app crashed or stopped responding, and nothing handed the death to the test, fails with `AppDiedException`; `off` = no end-of-test check (see [AllowAppDeath]) |
  * | `tap.acquireTimeoutSeconds` | how long to wait for a device another session holds (default 300) |
  * | `tap.server` | `host:port` of a running server (default: the one `tap start` recorded in the state dir) |

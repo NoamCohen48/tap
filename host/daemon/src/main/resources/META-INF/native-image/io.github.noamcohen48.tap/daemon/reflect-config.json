@@ -958,6 +958,38 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.EvidencePolicy",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.EvidencePart",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.ScreenEvidence",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.EvidenceScreen",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.CaptureEvidenceRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.CaptureEvidenceResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.GetEvidenceRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.GetEvidenceResponse",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.ExecuteRequest",
     "allDeclaredFields": true
   },
@@ -1567,6 +1599,18 @@
   },
   {
     "name": "io.github.noamcohen48.tap.wire.v1.BlobStart",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.wire.v1.CaptureEvidence",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.wire.v1.CapturedPart",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.wire.v1.CapturedEvidence",
     "allDeclaredFields": true
   },
   {

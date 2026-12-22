@@ -24,6 +24,8 @@ from ._gen import (  # noqa: F401
     device_pb2,
     device_pb2_grpc,
     event_log_pb2,
+    evidence_pb2,
+    evidence_pb2_grpc,
     failure_pb2,
     selector_pb2,
     watch_pb2,

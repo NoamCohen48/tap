@@ -90,7 +90,7 @@ tap/
 |
 +-- contracts/                   what the three components agree on
 |   +-- proto/                   the one protobuf schema; single source for every generated binding
-|   |   +-- *.proto              package tap.v1 (public): selector, command, failure, client_connection, device, device_log, app, event_log, watch
+|   |   +-- *.proto              package tap.v1 (public): selector, command, failure, client_connection, device, device_log, app, event_log, evidence, watch
 |   |   +-- wire/wire.proto      package tap.wire.v1 (internal): TAP1 payloads — handshake, Request(Command)/Response(CommandResult), host-internal ops, blob metadata
 |   |   +-- buf.yaml, BREAKING_BASELINE   lint/breaking config; commit before which CI skips `buf breaking` (the deliberate 3.0 break)
 |   +-- conformance/client-conformance.json   defaults + failure-reason → exception table loaded by the daemon, Kotlin and Python unit suites
@@ -222,6 +222,7 @@ tap/
 |   |   |       +-- ClientConnectionService.kt  Connect/Disconnect/Info/ListConnections/Events + exactly-one Observe (observing/heartbeat/closing)
 |   |   |       +-- DeviceService.kt            inventory, owner-checked Attach/Detach/Execute/Screenshot/DriverLog/ScreenSnapshot/ResolveRef/StartRecording/StopRecording/WatchDeviceEvents, device conditions, streamed PushFile/AddMedia (spooled to <state-dir>/uploads) and PullFile
 |   |   |       +-- AppService.kt               AppLifecycle adapter, streamed Install spooled to <state-dir>/uploads
+|   |   |       +-- EvidenceService.kt         GetEvidence / CaptureEvidence over core/EvidenceStore.kt (the captures of failed commands, in memory)
 |   |   |       +-- WatchService.kt             read-only Watch (activity) and WatchVideo; names no connection
 |   |   |       +-- AnalysisService.kt          AnalyzeTrace / AnalyzeCpuProfile / FindLeaks: header-checked uploads spooled to <state-dir>/uploads, two of each kind at once
 |   |   |       +-- DeviceLogService.kt         ReadLog (stream, follow, filters) / MarkLog / RedactLog over the attachment's DeviceLog

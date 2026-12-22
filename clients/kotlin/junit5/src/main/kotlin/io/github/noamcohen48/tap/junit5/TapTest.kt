@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Per-test coroutine root and devices, created in `BeforeEach` and consumed by [tapTest].
@@ -21,6 +22,8 @@ internal class TestState(
     val assignment: Map<String, String>,
     val method: String,
     val visual: VisualReport? = null,
+    /** Serial → evidence id of the test's first failure ([TapExtension.noteEvidence]). */
+    val evidence: ConcurrentHashMap<String, String> = ConcurrentHashMap(),
 )
 
 /**

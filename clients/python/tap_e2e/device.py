@@ -58,6 +58,7 @@ from .performance import AppProfile, AppProfileRun, HeapDump, PerformanceCapture
 from .selectors import Selector
 from .screen import Screen
 from .client import TapConnection, mapped_errors
+from .evidence import CAPTURE_TIMEOUT, EvidencePolicy, ScreenEvidence, _policy_for_command, _wanted
 from .visual import _OPERATIONS as _VISUAL_OPERATIONS, _active_capture, _step as _visual_step
 
 # A long press is the device's long-press timeout: 0.4-0.5 s by default, up to 1.5 s with the
@@ -106,6 +107,7 @@ def _or(value: float | None, default: float) -> float:
 def _attach_request(
     connection_id: str, serial: str, timeouts: Timeouts, *, skip_driver_install: bool,
     wait_for_device: float, inspect_quarantined: bool, capture_logs: bool, driver_start: Literal["auto", "cold"],
+    evidence: EvidencePolicy | None = None,
 ) -> pb.AttachRequest:
     if driver_start not in ("auto", "cold"):
         raise ValueError("driver_start must be 'auto' or 'cold'")
@@ -121,6 +123,8 @@ def _attach_request(
         request.inspect_quarantined = True
     if not capture_logs:
         request.capture_logs = False
+    if evidence is not None:
+        request.evidence.CopyFrom(_proto.evidence_policy_message(evidence))
     return request
 
 
@@ -146,6 +150,7 @@ class Device:
         owner_connection: TapConnection,
         response: pb.AttachResponse,
         timeouts: Timeouts,
+        evidence_policy: EvidencePolicy | None = None,
     ):
         self.owner_connection = owner_connection
         self.client = owner_connection.client
@@ -175,6 +180,8 @@ class Device:
         ``expect`` / ``wait_for`` one event."""
         self.timeouts: Timeouts = timeouts
         """Default timeouts for actions, waits and app lifecycle calls on this device."""
+        self.evidence_policy: EvidencePolicy | None = evidence_policy
+        """What the server captures around this device's commands; None: its defaults."""
         self._detached = False
 
     @classmethod
@@ -188,6 +195,7 @@ class Device:
         inspect_quarantined: bool = False,
         capture_logs: bool = True,
         driver_start: Literal["auto", "cold"] = "auto",
+        evidence: EvidencePolicy | None = None,
     ) -> Device:
         """Attach ``serial`` (used by ``TapConnection.attach_device``).
         The attachment holds the device's per-serial lock until ``detach``; if another device session holds
@@ -198,13 +206,13 @@ class Device:
         request = _attach_request(
             owner_connection.id, serial, timeouts, skip_driver_install=skip_driver_install,
             wait_for_device=wait_for_device, inspect_quarantined=inspect_quarantined,
-            capture_logs=capture_logs, driver_start=driver_start,
+            capture_logs=capture_logs, driver_start=driver_start, evidence=evidence,
         )
         with mapped_errors(serial):
             response = owner_connection.client.device_stub.Attach(
                 request, timeout=180 + wait_for_device
             )
-        return cls(owner_connection, response, timeouts)
+        return cls(owner_connection, response, timeouts, evidence)
 
     @classmethod
     def _resume(
@@ -216,7 +224,7 @@ class Device:
             serial=entry.serial,
             generation=entry.generation,
         )
-        return cls(owner_connection, response, timeouts)
+        return cls(owner_connection, response, timeouts, entry.evidence)
 
     # --- protocol commands (private: the public API is the typed methods) ------------------------
 
@@ -239,6 +247,7 @@ class Device:
                     client_connection_id=self.owner_connection.id,
                     attached_device_id=self.attached_device_id,
                     command=command,
+                    evidence=_policy_for_command(),
                 ),
                 timeout=rpc_timeout if rpc_timeout is not None else command.timeout_ms / 1000 + RPC_DEADLINE_SLACK,
             ).result
@@ -1853,6 +1862,38 @@ class Device:
             produced.get(Capture.LOGS),  # type: ignore[arg-type]
         )
 
+    def evidence(self, source: str | BaseException, timeout: float = 20.0) -> ScreenEvidence:
+        """The screen as it was when a command failed or a wait gave up, by the error or by its
+        ``evidence_id``. The server read it right then, before any later command could change the
+        screen; ``after_command_ms`` says how long after. See ``TapClient.evidence``; also usable
+        after ``detach()``, while the connection is open."""
+        return self.client.evidence(source, timeout)
+
+    def capture_evidence(self, image: bool | None = None) -> str:
+        """Asks the server to capture the screen now, for a failure it cannot see (an assertion of
+        the test), and returns the evidence id at once: ``evidence(id)`` waits for the capture.
+        ``image`` overrides the policy's. The next command on the device waits until the screen
+        was read."""
+        self._ensure_usable("capture evidence")
+        with mapped_errors(self.serial):
+            return self.client.evidence_stub.CaptureEvidence(
+                pb.CaptureEvidenceRequest(
+                    client_connection_id=self.owner_connection.id,
+                    attached_device_id=self.attached_device_id, image=image,
+                ), timeout=CAPTURE_TIMEOUT,
+            ).evidence_id
+
+    def _timeout_evidence(self) -> dict[str, str]:
+        """``WaitTimeoutError`` keywords for a wait this client polled. Never raises: the timeout
+        is the failure to report."""
+        wanted = _wanted(self.evidence_policy)
+        if wanted.on_failure is False:
+            return {}
+        try:
+            return {"evidence_id": self.capture_evidence(wanted.image)}
+        except Exception as error:  # noqa: BLE001 - see above
+            return {"evidence_missing": f"{type(error).__name__}: {error}"}
+
     def _await_app_visible(self, package_name: str, timeout: float | None) -> None:
         """``App.await_visible``."""
         timeout = self.timeouts.wait if timeout is None else timeout
@@ -1919,6 +1960,8 @@ class Device:
             if condition():
                 return
             if time.monotonic() >= deadline:
+                waited_ms = int((time.monotonic() - started) * 1000)
+                evidence = self._timeout_evidence()  # before observe(), which may take its time
                 last = None
                 if observe:
                     try:
@@ -1928,9 +1971,10 @@ class Device:
                 raise WaitTimeoutError(
                     description,
                     self.serial,
-                    int((time.monotonic() - started) * 1000),
+                    waited_ms,
                     polls,
                     last,
+                    **evidence,
                 )
             time.sleep(poll_interval)
 
