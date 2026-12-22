@@ -253,6 +253,8 @@ class DeviceSession private constructor(
      * session's lifetime: it carries the sync identity handed out at bootstrap, which must
      * survive across calls for `awaitIdle` to stay guarded against a restarted process.
      */
+    val androidSystem = AndroidSystem(this, adb)
+
     fun app(packageName: String): AppLifecycle {
         require(!isDriverPackage(packageName)) { "$packageName is Tap's driver, not an app lifecycle target" }
         checkAdmissible()
@@ -421,18 +423,24 @@ class DeviceSession private constructor(
      * the session changes in between, and a daemon that dies leaves the record for the next
      * attach.
      */
-    internal suspend fun captureBeforeChange(keys: List<String>) {
+    internal val batteryControls = Mutex()
+
+    internal suspend fun captureBeforeChange(
+        keys: List<String>,
+        validate: (SavedState) -> Unit = {},
+    ) {
         savedStateMutex.withLock {
             val missing = keys.filter { key -> savedState.none { it.key == key } }
             if (missing.isEmpty()) return
             guardAdb {
                 val captured = missing.map { key ->
                     val boot = journal.bootId.takeIf { key.startsWith("emulator:") }
-                    SavedState(key, adb.readState(serial, key), boot, emulatorInstanceId.takeIf { boot != null })
+                    SavedState(key, adb.readState(serial, key), boot, emulatorInstanceId.takeIf { boot != null }).also(validate)
                 }
+                val next = journal.copy(savedState = savedState + captured, updatedAtEpochMs = System.currentTimeMillis())
+                store.write(next)
                 savedState += captured
-                journal = journal.copy(savedState = savedState.toList(), updatedAtEpochMs = System.currentTimeMillis())
-                store.write(journal)
+                journal = next
             }
         }
     }

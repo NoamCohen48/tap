@@ -538,3 +538,21 @@ state, `devices unquarantine SERIAL` puts it back in service and says what is st
 before unquarantining a device you did not check. One marked `retried on attach` needs none of
 this: the next attach retries its restore.
 Synchronization, observed test-client liveness and passive watcher streams are not agent tools.
+
+## Android system inspection
+
+Use `activity-stack`, `list-services PACKAGE`, `list-jobs PACKAGE`, `list-alarms PACKAGE`,
+and `list-exit-reasons PACKAGE` for JSON observations from the Android system server.
+Use the underscore spellings in MCP. Check capabilities for Android version support.
+Exit history is separate from the session's crash and ANR reports.
+
+Use `kill-background-app PACKAGE` to exercise process restoration, `run-job PACKAGE ID`
+for scheduler dispatch, or `send-trim-memory PACKAGE LEVEL` for the trim callback.
+`set-doze`, `set-standby-bucket`, `unplug-battery` and `set-battery-level` apply
+conditions restored when the attachment ends.
+
+Use `start-intent-activity`, `send-broadcast`, `start-intent-service` and
+`stop-intent-service` with an intent JSON object. For example,
+`tap-agent start-intent-activity '{"action":"android.settings.SETTINGS"}'`.
+For services, include `component` with its `package_name` and `class_name`.
+MCP accepts the same fields as an object.

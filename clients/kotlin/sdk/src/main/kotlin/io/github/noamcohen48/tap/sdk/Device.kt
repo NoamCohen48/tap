@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.sdk
 
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.BuiltInTraceConfig
+import io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.GetEmulatorNetworkRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkSpeedRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkLatencyRequest
@@ -247,6 +248,21 @@ class Device internal constructor(
     /** Whether this new attachment reused instrumentation; null for older servers/resumed handles. */
     val driverReused: Boolean? = null,
 ) {
+    /** Android system-server inspection and control for this attachment. */
+    val android: AndroidSystem = AndroidSystem(this)
+
+    internal suspend fun <T> androidCall(
+        operation: String,
+        block: suspend AndroidSystemServiceGrpcKt.AndroidSystemServiceCoroutineStub.() -> T,
+    ): T {
+        ensureTapBound(operation)
+        return admitted(operation) {
+            mapped(serial) {
+                client.androidSystem.withDeadlineAfter(45, TimeUnit.SECONDS).block()
+            }
+        }
+    }
+
     private val client get() = ownerConnection.client
     private val stateMutex = Mutex()
     private var activeOps = 0

@@ -376,6 +376,9 @@ class TapClient:
             self.channel
         )
         self.device_stub = device_pb2_grpc.DeviceServiceStub(self.channel)
+        from ._gen.android_system_pb2_grpc import AndroidSystemServiceStub
+
+        self._android_stub = AndroidSystemServiceStub(self.channel)
         self.apps = app_pb2_grpc.AppServiceStub(self.channel)
         self.app_data = app_data_pb2_grpc.AppDataServiceStub(self.channel)
         self.device_log = device_log_pb2_grpc.DeviceLogServiceStub(self.channel)

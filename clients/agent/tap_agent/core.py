@@ -817,6 +817,36 @@ class Agent:
             return render.fields_text(shown)
         return self._run(step)
 
+    def _android_system(self, operation: str, device: str | None = None, **fields) -> str:
+        """Run a typed Android system operation on the selected attachment."""
+        from google.protobuf.json_format import MessageToDict
+
+        def step() -> str:
+            system = self._device(device).android
+            method = getattr(system, operation)
+            from tap_e2e.android_system import StandbyBucket, TrimMemoryLevel
+
+            if "bucket" in fields:
+                fields["bucket"] = StandbyBucket.Value("STANDBY_BUCKET_" + fields["bucket"])
+            if "level" in fields and operation == "send_trim_memory":
+                fields["level"] = TrimMemoryLevel.Value("TRIM_MEMORY_LEVEL_" + fields["level"])
+            if "intent" in fields:
+                from google.protobuf.json_format import ParseDict, ParseError
+                from tap_e2e.android_system import AndroidIntent
+
+                try:
+                    fields["intent"] = ParseDict(fields["intent"], AndroidIntent())
+                except (ParseError, TypeError):
+                    raise UsageError("Invalid Android intent fields or value types") from None
+            result = method(**fields)
+            if result is None:
+                return "{}"
+            if isinstance(result, list):
+                return json_text([MessageToDict(item, preserving_proto_field_name=True, always_print_fields_with_no_presence=True) for item in result])
+            return json_text(MessageToDict(result, preserving_proto_field_name=True, always_print_fields_with_no_presence=True))
+
+        return self._run(step)
+
     def capabilities(self, device: str | None = None, *, as_json: bool = False) -> str:
         """Read SDK operation eligibility without input or implicit setup; not guaranteed success."""
         def step() -> str:

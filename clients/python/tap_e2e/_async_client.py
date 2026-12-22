@@ -79,6 +79,9 @@ class AsyncTapClient:
         )
         self._connection_stub = client_connection_pb2_grpc.ClientConnectionServiceStub(self._channel)
         self._device_stub = device_pb2_grpc.DeviceServiceStub(self._channel)
+        from ._gen.android_system_pb2_grpc import AndroidSystemServiceStub
+
+        self._android_stub = AndroidSystemServiceStub(self._channel)
         self._app_stub = app_pb2_grpc.AppServiceStub(self._channel)
         if not address:
             try:

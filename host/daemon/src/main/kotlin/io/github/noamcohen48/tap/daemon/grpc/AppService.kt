@@ -336,6 +336,8 @@ class AppService(
                     argument(extra.stringValue.length <= MAX_EXTRA_STRING_LENGTH) { "extra '$key' is longer than $MAX_EXTRA_STRING_LENGTH characters" }
                     argument(extra.stringValue.none { it == '\u0000' }) { "extra '$key' must not contain NUL" }
                 }
+                IntentExtra.ValueCase.URI_VALUE ->
+                    throw InvalidArgumentException("URI extras require AndroidSystemService.StartIntentActivity")
                 IntentExtra.ValueCase.FLOAT_VALUE -> argument(extra.floatValue.isFinite()) { "extra '$key' must be a finite float" }
                 IntentExtra.ValueCase.VALUE_NOT_SET, null -> throw InvalidArgumentException("extra '$key' needs a value")
                 else -> Unit

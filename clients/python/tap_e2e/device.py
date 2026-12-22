@@ -161,6 +161,9 @@ class Device:
         )
         """Why the device is quarantined, when it was attached with ``inspect_quarantined`` and
         is; ``None`` otherwise."""
+        from .android_system import AndroidSystem
+
+        self.android = AndroidSystem(self)
         self.screen: Screen = Screen(self)
         """Whatever is visible, without an implicit package predicate."""
         self.logs: DeviceLog = DeviceLog(self)

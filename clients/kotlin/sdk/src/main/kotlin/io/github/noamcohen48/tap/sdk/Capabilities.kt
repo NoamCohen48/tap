@@ -119,6 +119,23 @@ enum class Capability {
     CPU_PROFILE,
     METHOD_TRACE,
     STOP_APP_PROFILE,
+    ACTIVITY_STACK,
+    LIST_SERVICES,
+    LIST_JOBS,
+    LIST_ALARMS,
+    LIST_EXIT_REASONS,
+    KILL_BACKGROUND_APP,
+    RUN_JOB,
+    SET_DOZE,
+    SET_STANDBY_BUCKET,
+    UNPLUG_BATTERY,
+    SET_BATTERY_LEVEL,
+    SEND_TRIM_MEMORY,
+    START_INTENT_ACTIVITY,
+    SEND_BROADCAST,
+    START_INTENT_SERVICE,
+    STOP_INTENT_SERVICE,
+    START_INTENT_FOREGROUND_SERVICE,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */
@@ -143,6 +160,7 @@ enum class CapabilityRequirement {
     DEBUGGABLE_APP,
     PROFILEABLE_APP,
     APP_PROFILE_ACTIVE,
+    ANDROID_SYSTEM_SHELL,
     UNKNOWN,
 }
 

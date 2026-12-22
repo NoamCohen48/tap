@@ -1040,6 +1040,37 @@ class DeviceSessionTest {
         block: suspend (DeviceSession, FakeAdb) -> Unit,
     ) = openWithDriver(name, state) { session, adb, _ -> block(session, adb) }
 
+    @Test
+    fun `Android battery captures live baseline before changing and resets on close`() = runBlocking {
+        openWithState("android-battery", FakeDeviceState(emptyMap())) { session, adb ->
+            var simulated = false
+            var level = 87
+            val base = adb.responder
+            adb.responder = { serial, command ->
+                when (command) {
+                    "shell dumpsys battery" -> ok(androidBatteryDump(simulated, level))
+                    "shell cmd battery set level 42" -> {
+                        assertEquals(listOf(SavedState(StateKey.AndroidBattery.id, "live")), journalStore().read()?.savedState)
+                        simulated = true
+                        level = 42
+                        ok("")
+                    }
+                    "shell cmd battery reset" -> {
+                        simulated = false
+                        level = 87
+                        ok("")
+                    }
+                    else -> base?.invoke(serial, command)
+                }
+            }
+            session.androidSystem.setBatteryLevel(42)
+            assertTrue(simulated)
+            session.close()
+            assertFalse(simulated)
+            assertEquals(87, level)
+        }
+    }
+
     private suspend fun openWithDriver(
         name: String,
         state: FakeDeviceState,
@@ -2448,3 +2479,14 @@ class DeviceSessionTest {
             }
         }
 }
+
+
+internal fun androidBatteryDump(simulated: Boolean, level: Int): String =
+    buildString {
+        appendLine("Current Battery Service state:")
+        if (simulated) appendLine("  (UPDATES STOPPED -- use 'reset' to restart)")
+        appendLine("  AC powered: true")
+        appendLine("  USB powered: false")
+        appendLine("  Wireless powered: false")
+        appendLine("  level: $level")
+    }

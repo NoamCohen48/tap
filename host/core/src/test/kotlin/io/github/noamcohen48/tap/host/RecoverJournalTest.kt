@@ -220,6 +220,47 @@ class RecoverJournalTest {
         }
 
     @Test
+    fun `orphan Android conditions restore against the saved user and battery mode`() = runBlocking {
+        var batterySimulated = true
+        var doze = true
+        var bucket = "40"
+        val device = adb()
+        val original = device.responder
+        device.responder = { serial, command ->
+            when (command) {
+                "shell dumpsys battery" -> ok(androidBatteryDump(batterySimulated, 50))
+                "shell cmd battery reset" -> {
+                    batterySimulated = false
+                    ok("")
+                }
+                "shell cmd deviceidle get force" -> ok(doze.toString())
+                "shell cmd deviceidle unforce" -> {
+                    doze = false
+                    ok("")
+                }
+                "shell am get-standby-bucket --user 10 test.app" -> ok(bucket)
+                "shell am set-standby-bucket --user 10 test.app 20" -> {
+                    bucket = "20"
+                    ok("")
+                }
+                else -> original?.invoke(serial, command)
+            }
+        }
+        val prior = record(JournalState.ACTIVE).copy(savedState = listOf(
+            SavedState(StateKey.AndroidBattery.id, "live"),
+            SavedState(StateKey.ForcedDoze.id, "automatic"),
+            SavedState(StateKey.AppStandby(10, "test.app").id, "20"),
+        ))
+        store.write(prior)
+        val recovered = recoverJournal(device, serial, "boot-1", store)
+        val restored = restorePriorState(device, serial, store, checkNotNull(recovered))
+        assertEquals(emptyList(), restored.savedState)
+        assertEquals(false, batterySimulated)
+        assertEquals(false, doze)
+        assertEquals("20", bucket)
+    }
+
+    @Test
     fun `state a dead session changed is restored and cleared from the journal`() =
         runBlocking {
             val device = FakeDeviceState(mapOf(StateKey.FONT_SCALE to "1.3", StateKey.Density.id to "320"))

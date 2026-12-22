@@ -11,6 +11,22 @@ from __future__ import annotations
 
 # verb -> [(command line, output)]. An empty output prints no output block.
 EXAMPLES: dict[str, list[tuple[str, str]]] = {
+    "activity-stack": [("tap-agent activity-stack", "")],
+    "list-services": [("tap-agent list-services com.shop", "")],
+    "list-jobs": [("tap-agent list-jobs com.shop", "")],
+    "list-alarms": [("tap-agent list-alarms com.shop", "")],
+    "list-exit-reasons": [("tap-agent list-exit-reasons com.shop", "")],
+    "kill-background-app": [("tap-agent kill-background-app com.shop", "")],
+    "run-job": [("tap-agent run-job com.shop 7", "")],
+    "set-doze": [("tap-agent set-doze true", "")],
+    "set-standby-bucket": [("tap-agent set-standby-bucket com.shop RARE", "")],
+    "unplug-battery": [("tap-agent unplug-battery", "")],
+    "set-battery-level": [("tap-agent set-battery-level 42", "")],
+    "send-trim-memory": [("tap-agent send-trim-memory com.shop BACKGROUND", "")],
+    "start-intent-activity": [("tap-agent start-intent-activity '{\"action\":\"android.settings.SETTINGS\"}'", "")],
+    "send-broadcast": [("tap-agent send-broadcast '{\"action\":\"com.shop.REFRESH\",\"package_name\":\"com.shop\"}'", "")],
+    "start-intent-service": [("tap-agent start-intent-service '{\"component\":{\"package_name\":\"com.shop\",\"class_name\":\".SyncService\"}}'", "")],
+    "stop-intent-service": [("tap-agent stop-intent-service '{\"component\":{\"package_name\":\"com.shop\",\"class_name\":\".SyncService\"}}'", "")],
     # Sessions and devices
     "devices": [
         ("tap-agent devices",

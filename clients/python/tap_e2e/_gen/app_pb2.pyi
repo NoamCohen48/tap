@@ -157,20 +157,22 @@ class GetLocalesResponse(_message.Message):
     def __init__(self, locales: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class IntentExtra(_message.Message):
-    __slots__ = ("key", "string_value", "bool_value", "int_value", "long_value", "float_value")
+    __slots__ = ("key", "string_value", "bool_value", "int_value", "long_value", "float_value", "uri_value")
     KEY_FIELD_NUMBER: _ClassVar[int]
     STRING_VALUE_FIELD_NUMBER: _ClassVar[int]
     BOOL_VALUE_FIELD_NUMBER: _ClassVar[int]
     INT_VALUE_FIELD_NUMBER: _ClassVar[int]
     LONG_VALUE_FIELD_NUMBER: _ClassVar[int]
     FLOAT_VALUE_FIELD_NUMBER: _ClassVar[int]
+    URI_VALUE_FIELD_NUMBER: _ClassVar[int]
     key: str
     string_value: str
     bool_value: bool
     int_value: int
     long_value: int
     float_value: float
-    def __init__(self, key: _Optional[str] = ..., string_value: _Optional[str] = ..., bool_value: _Optional[bool] = ..., int_value: _Optional[int] = ..., long_value: _Optional[int] = ..., float_value: _Optional[float] = ...) -> None: ...
+    uri_value: str
+    def __init__(self, key: _Optional[str] = ..., string_value: _Optional[str] = ..., bool_value: _Optional[bool] = ..., int_value: _Optional[int] = ..., long_value: _Optional[int] = ..., float_value: _Optional[float] = ..., uri_value: _Optional[str] = ...) -> None: ...
 
 class LaunchRequest(_message.Message):
     __slots__ = ("app", "activity", "timeout_ms", "extras")

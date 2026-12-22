@@ -281,6 +281,38 @@ open class Adb internal constructor(
         return Result(exitCode, output.trim())
     }
 
+    /** Fixed system command with a capped drain and no command arguments in its public diagnostics. */
+    internal open suspend fun systemShell(serial: String, arguments: List<String>, mutation: Boolean): Result {
+        val command = listOf(executable, "-s", serial, "shell")
+        val invocation = arguments.joinToString(" ", transform = ::shellQuote)
+        val marker = "TAP-ANDROID-" + java.util.UUID.randomUUID() + ":"
+        // Capture the remote status separately from adb's transport status. The marker is
+        // unpredictable and may only be the last line, even when Android echoes an intent.
+        val script = if (mutation) "$invocation; printf '\\n${marker}%s\\n' \"\$?\"" else invocation
+        val diagnostic = command + "<Android system command>"
+        val (code, output) = try {
+            runAdbProcess(
+                command + script,
+                timeoutMs = if (mutation) 10_000 else 30_000,
+                completeAfterDispatch = mutation,
+                outputLimit = 4 * 1024 * 1024,
+                diagnosticCommand = diagnostic,
+            ) { "Android system command timed out" }
+        } catch (error: AdbTimeoutException) {
+            if (mutation) throw AndroidSystemIndeterminateException(serial)
+            throw error
+        } catch (error: AndroidSystemException) {
+            if (mutation) throw AndroidSystemIndeterminateException(serial)
+            throw error
+        }
+        if (!mutation) return Result(code, output.trim())
+        val body = output.trimEnd()
+        val status = body.substringAfterLast('\n').takeIf { it.startsWith(marker) }
+            ?.removePrefix(marker)?.toIntOrNull()
+        if (code != 0 || status == null) throw AndroidSystemIndeterminateException(serial)
+        return Result(status, body.substringBeforeLast('\n', "").trim())
+    }
+
     internal suspend fun emulatorCommand(serial: String, mutation: Boolean, vararg arguments: String): String {
         require(arguments.all { part -> part.none { it == '\n' || it == '\r' || it == '\u0000' } })
         if (!localEmulatorSerial(serial)) throw EmulatorUnavailableException("$serial is not a local SDK emulator")
@@ -497,6 +529,8 @@ open class Adb internal constructor(
         input: ByteArray? = null,
         completeAfterDispatch: Boolean = false,
         beforeProcessStart: (() -> Unit)? = null,
+        outputLimit: Int? = null,
+        diagnosticCommand: List<String> = command,
         timeoutMessage: () -> String,
     ): Pair<Int, String> {
         val attemptSerial = serialOf(command)
@@ -526,7 +560,26 @@ open class Adb internal constructor(
         val drain =
             drainScope.async {
                 if (input != null) process.outputStream.use { it.write(input) }
-                process.inputStream.bufferedReader().use { it.readText() }
+                process.inputStream.bufferedReader().use { reader ->
+                    if (outputLimit == null) {
+                        reader.readText()
+                    } else {
+                        val output = StringBuilder()
+                        val buffer = CharArray(8192)
+                        var overflow = false
+                        while (true) {
+                            val count = reader.read(buffer)
+                            if (count < 0) break
+                            if (!overflow && output.length + count <= outputLimit) {
+                                output.append(buffer, 0, count)
+                            } else {
+                                overflow = true
+                            }
+                        }
+                        if (overflow) throw AndroidSystemException("Android system command exceeded the output limit")
+                        output.toString()
+                    }
+                }
             }
         try {
             var primary: Throwable? = null
@@ -539,11 +592,16 @@ open class Adb internal constructor(
                         while (process.isAlive) delay(10)
                         true
                     }
-                if (exited != true) throw AdbTimeoutException(serialOf(command), command, timeoutMessage())
+                if (exited != true) throw AdbTimeoutException(serialOf(command), diagnosticCommand, timeoutMessage())
                 withContext(Dispatchers.IO) { process.waitFor(5, TimeUnit.SECONDS) }
                 val text =
-                    withTimeoutOrNull(5_000) { drain.await() }
-                        ?: throw AdbTimeoutException(serialOf(command), command, "ADB output drain timed out: ${command.joinToString(" ")}")
+                    try {
+                        withTimeoutOrNull(5_000) { drain.await() }
+                            ?: throw AdbTimeoutException(serialOf(command), diagnosticCommand, "ADB output drain timed out: ${diagnosticCommand.joinToString(" ")}")
+                    } catch (error: java.io.IOException) {
+                        if (outputLimit != null) throw AndroidSystemException("Android system command output was lost")
+                        throw error
+                    }
                 outcome = process.exitValue() to text
             }
             try {
@@ -556,10 +614,10 @@ open class Adb internal constructor(
                 primary = error
             }
             try {
-                reap(command, process, drain, primary)
+                reap(diagnosticCommand, process, drain, primary)
             } catch (reapError: AdbReapUncertainException) {
                 primary?.let(reapError::addSuppressed)
-                transferToResidual(token, serialOf(command), command, process, drain, drainExecutor, drainScope)
+                transferToResidual(token, serialOf(command), diagnosticCommand, process, drain, drainExecutor, drainScope)
                 transferred = true
                 throw reapError
             } catch (reapError: Throwable) {
@@ -1024,6 +1082,21 @@ open class Adb internal constructor(
     ): String? =
         when (val parsed = StateKey.parse(key)) {
             is StateKey.Emulator -> readEmulatorState(serial, parsed.control)
+            StateKey.AndroidBattery ->
+                if (AndroidBatteryState.parse(androidRead(serial, "dumpsys", "battery")).simulated) "simulated" else "live"
+            StateKey.ForcedDoze ->
+                when (androidRead(serial, "cmd", "deviceidle", "get", "force")) {
+                    "false" -> "automatic"
+                    "true" -> when (androidRead(serial, "cmd", "deviceidle", "get", "deep")) {
+                        "IDLE", "IDLE_MAINTENANCE" -> "deep"
+                        else -> "other"
+                    }
+                    else -> throw AndroidSystemException("Android did not report its Doze force state")
+                }
+            is StateKey.AppStandby -> androidRead(
+                serial, "am", "get-standby-bucket", "--user", parsed.user.toString(), parsed.packageName,
+            ).toIntOrNull()?.takeIf { it in 0..50 }?.toString()
+                ?: throw AndroidSystemException("Android did not report a standby bucket")
 
             is StateKey.Setting -> {
                 exec(serial, "shell", "settings", "get", parsed.namespace, parsed.name).trim().takeUnless { it == "null" }
@@ -1164,6 +1237,28 @@ open class Adb internal constructor(
     ) {
         when (val parsed = StateKey.parse(key)) {
             is StateKey.Emulator -> writeEmulatorState(serial, parsed.control, value)
+            StateKey.AndroidBattery -> {
+                require(value == "live")
+                androidMutation(serial, "battery reset", listOf("cmd", "battery", "reset"))
+            }
+            StateKey.ForcedDoze -> {
+                val action = when (value) {
+                    "automatic" -> listOf("unforce")
+                    "deep" -> listOf("force-idle", "deep")
+                    else -> throw AndroidSystemException("Unsupported saved Doze force mode")
+                }
+                val output = androidMutation(serial, "Doze", listOf("cmd", "deviceidle") + action)
+                if (value == "deep" && output != "Now forced in to deep idle mode") {
+                    throw AndroidSystemException("Android refused to force deep Doze")
+                }
+            }
+            is StateKey.AppStandby -> {
+                require(value?.toIntOrNull() in 0..50)
+                androidMutation(
+                    serial, "standby bucket",
+                    listOf("am", "set-standby-bucket", "--user", parsed.user.toString(), parsed.packageName, checkNotNull(value)),
+                )
+            }
 
             is StateKey.Setting -> {
                 if (value == null) {
@@ -2056,7 +2151,7 @@ open class Adb internal constructor(
         timeoutMs: Long,
         extras: List<IntentExtra> = emptyList(),
     ): String {
-        val args = listOf("shell", "am", "start", "-W") + extras.flatMap(::extraArguments) + listOf("-n", shellQuote(component))
+        val args = listOf("shell", "am", "start", "-W") + extras.flatMap(::extraArguments).map(::shellQuote) + listOf("-n", shellQuote(component))
         return exec(serial, *args.toTypedArray(), timeoutMs = timeoutMs)
     }
 
@@ -2487,8 +2582,8 @@ private val PROVIDER_NAME = Regex("[A-Za-z0-9_]+")
 /** `sha256sum` output: the lowercase hex digest, two spaces, the path. */
 private val SHA256SUM_LINE = Regex("""^([0-9a-f]{64})\s+\S.*$""")
 
-/** One `am start` extra: the flag of its type, its key and its value, each a shell argument. */
-private fun extraArguments(extra: IntentExtra): List<String> {
+/** One `am start` extra: the flag of its type, its key and its value, as separate, unquoted tokens. */
+internal fun extraArguments(extra: IntentExtra): List<String> {
     val (flag, value) =
         when (extra.valueCase) {
             IntentExtra.ValueCase.STRING_VALUE -> "--es" to extra.stringValue
@@ -2496,9 +2591,10 @@ private fun extraArguments(extra: IntentExtra): List<String> {
             IntentExtra.ValueCase.INT_VALUE -> "--ei" to extra.intValue.toString()
             IntentExtra.ValueCase.LONG_VALUE -> "--el" to extra.longValue.toString()
             IntentExtra.ValueCase.FLOAT_VALUE -> "--ef" to extra.floatValue.toString()
+            IntentExtra.ValueCase.URI_VALUE -> "--eu" to extra.uriValue
             else -> throw IllegalArgumentException("Intent extra ${extra.key} has no value")
         }
-    return listOf(flag, shellQuote(extra.key), shellQuote(value))
+    return listOf(flag, extra.key, value)
 }
 
 private val SHELL_SAFE = Regex("[A-Za-z0-9_@%+=:,./-]+")

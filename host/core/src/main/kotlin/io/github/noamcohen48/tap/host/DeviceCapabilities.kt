@@ -162,6 +162,25 @@ object DeviceCapabilities {
             "AwaitIdle" to emptySet(),
         )
 
+    val androidSystemRpcs = mapOf(
+        "ActivityStack" to CAPABILITY_ACTIVITY_STACK,
+        "ListServices" to CAPABILITY_LIST_SERVICES,
+        "ListJobs" to CAPABILITY_LIST_JOBS,
+        "ListAlarms" to CAPABILITY_LIST_ALARMS,
+        "ListExitReasons" to CAPABILITY_LIST_EXIT_REASONS,
+        "KillBackgroundApp" to CAPABILITY_KILL_BACKGROUND_APP,
+        "RunJob" to CAPABILITY_RUN_JOB,
+        "SetDoze" to CAPABILITY_SET_DOZE,
+        "SetStandbyBucket" to CAPABILITY_SET_STANDBY_BUCKET,
+        "UnplugBattery" to CAPABILITY_UNPLUG_BATTERY,
+        "SetBatteryLevel" to CAPABILITY_SET_BATTERY_LEVEL,
+        "SendTrimMemory" to CAPABILITY_SEND_TRIM_MEMORY,
+        "StartIntentActivity" to CAPABILITY_START_INTENT_ACTIVITY,
+        "SendBroadcast" to CAPABILITY_SEND_BROADCAST,
+        "StartIntentService" to CAPABILITY_START_INTENT_SERVICE,
+        "StopIntentService" to CAPABILITY_STOP_INTENT_SERVICE,
+    )
+
     private val pages =
         setOf(
             CAPABILITY_ACCESSIBILITY_PAGE_UP,
@@ -180,13 +199,17 @@ object DeviceCapabilities {
     private val emulator = setOf(CAPABILITY_EMULATOR_NETWORK, CAPABILITY_EMULATOR_CAMERA, CAPABILITY_EMULATOR_ACTIONS)
     private val recording =
         setOf(CAPABILITY_RECORD_VIDEO, CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_PLAYBACK, CAPABILITY_RECORD_AUDIO_MIC)
-    private val ids = (commands.values + deviceRpcs.values.flatten() + appRpcs.values.flatten() + actions).distinct().sortedBy { it.number }
+    private val ids = (commands.values + deviceRpcs.values.flatten() + appRpcs.values.flatten() + actions + androidSystemRpcs.values + CAPABILITY_START_INTENT_FOREGROUND_SERVICE).distinct().sortedBy { it.number }
 
     /** One result per catalog ID, sorted; no I/O, mutations, UI inspection or permission changes. */
     fun discover(facts: CapabilityFacts): List<DeviceCapability> =
         ids.map { id ->
             val minimum =
                 when (id) {
+                    CAPABILITY_LIST_EXIT_REASONS -> EXIT_HISTORY_API
+                    CAPABILITY_ACTIVITY_STACK, CAPABILITY_LIST_SERVICES, CAPABILITY_LIST_JOBS, CAPABILITY_LIST_ALARMS -> SYSTEM_DUMP_API
+                    CAPABILITY_SET_STANDBY_BUCKET -> STANDBY_BUCKET_API
+                    in androidSystemRpcs.values, CAPABILITY_START_INTENT_FOREGROUND_SERVICE -> 26
                     CAPABILITY_KEYBOARD_IME_ACTION -> OperationRequirements.IME_ACTION_API
                     in pages -> OperationRequirements.PAGE_ACTION_API
                     CAPABILITY_ACCESSIBILITY_PRESS_AND_HOLD -> OperationRequirements.PRESS_AND_HOLD_API
@@ -206,6 +229,7 @@ object DeviceCapabilities {
                 }
             val requirements =
                 buildList<CapabilityRequirement> {
+                    if (id in androidSystemRpcs.values || id == CAPABILITY_START_INTENT_FOREGROUND_SERVICE) add(CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL)
                     if (id in actions) add(CAPABILITY_REQUIREMENT_TARGET_OFFERS_ACTION)
                     if (id == CAPABILITY_DISMISS_KEYGUARD) add(CAPABILITY_REQUIREMENT_NONSECURE_KEYGUARD)
                     if (id == CAPABILITY_CHOOSE_PERMISSION) add(CAPABILITY_REQUIREMENT_PERMISSION_CHOICE_OFFERED)
@@ -282,6 +306,7 @@ object DeviceCapabilities {
                     if (minimum != null) add("Requires Android API $minimum; device API ${facts.apiLevel ?: "unknown"}.")
                     if (CAPABILITY_REASON_MISSING_HOST_TOOL in reasons) add("scrcpy is not executable on the daemon host.")
                     if (CAPABILITY_REASON_NETWORK_ADB in reasons) add("Refused: this change would disconnect network ADB.")
+                    if (id in androidSystemRpcs.values || id == CAPABILITY_START_INTENT_FOREGROUND_SERVICE) add("Requires the Android system service to expose its shell operation on this build.")
                     if (id == CAPABILITY_CONNECT_WIFI) add("Requires USB ADB or a local emulator, and a reachable Wi-Fi network.")
                     if (CAPABILITY_REASON_NOT_NEGOTIATED in reasons) add("Driver did not negotiate $wire.")
                     if (CAPABILITY_REASON_FACT_UNAVAILABLE in reasons) add("A required device or host fact could not be established.")

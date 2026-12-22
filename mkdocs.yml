@@ -134,6 +134,7 @@ nav:
       - Apps and the device:
           - Supported operations: guide/capabilities.md
           - App lifecycle: guide/app-lifecycle.md
+          - Android system: guide/android-system.md
           - Private app data: guide/app-data.md
           - Permissions: guide/permissions.md
           - Device conditions: guide/device-conditions.md

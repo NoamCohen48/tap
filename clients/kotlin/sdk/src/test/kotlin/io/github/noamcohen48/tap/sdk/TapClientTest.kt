@@ -118,6 +118,20 @@ class TapClientTest {
                 .addService(fakeConnections)
                 .addService(fakeDevices)
                 .addService(fakeApps)
+                .addService(object : io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt.AndroidSystemServiceCoroutineImplBase() {
+                    override suspend fun startIntentActivity(
+                        request: io.github.noamcohen48.tap.api.v1.StartIntentActivityRequest,
+                    ): io.github.noamcohen48.tap.api.v1.StartIntentActivityResponse {
+                        assertTrue(request.clientConnectionId.isNotEmpty())
+                        assertTrue(request.attachedDeviceId.isNotEmpty())
+                        assertEquals("content://fixture/item", request.intent.dataUri)
+                        assertEquals("payload", request.intent.extrasList.single().stringValue)
+                        return io.github.noamcohen48.tap.api.v1.StartIntentActivityResponse.newBuilder().setActivity(
+                            io.github.noamcohen48.tap.api.v1.AndroidComponent.newBuilder()
+                                .setPackageName("test.app").setClassName("test.app.Entry"),
+                        ).build()
+                    }
+                })
                 .addService(fakeAppData)
                 .addService(fakeLogs)
                 .intercept(
@@ -139,6 +153,16 @@ class TapClientTest {
                 ).build()
                 .start()
         channel = InProcessChannelBuilder.forName(serverName).directExecutor().build()
+    }
+
+    @Test
+    fun `Android intents cross the SDK transport with the attachment identity`() = runBlocking {
+        withDevice { device ->
+            val result = device.android.startIntentActivity(
+                AndroidIntent(dataUri = "content://fixture/item", extras = mapOf("text" to "payload")),
+            )
+            assertEquals(AndroidComponent("test.app", "test.app.Entry"), result.activity)
+        }
     }
 
     @AfterEach

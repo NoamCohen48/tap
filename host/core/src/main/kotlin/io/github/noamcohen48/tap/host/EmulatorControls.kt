@@ -259,14 +259,24 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
                 EmulatorAction.BATTERY_GET -> read("power", "display")
                 EmulatorAction.BATTERY_CAPACITY -> {
                     require(capacityPercent != null && capacityPercent in 0..100) { "capacity_percent must be in 0..100" }
-                    session.change(mapOf(StateKey.Emulator("capacity").id to capacityPercent.toString()))
-                    read("power", "display")
+                    session.batteryControls.withLock {
+                        if (session.hasCaptured(StateKey.AndroidBattery.id)) {
+                            throw EmulatorUnavailableException("Android battery simulation already owns battery state on this attachment")
+                        }
+                        session.change(mapOf(StateKey.Emulator("capacity").id to capacityPercent.toString()))
+                        read("power", "display")
+                    }
                 }
 
                 EmulatorAction.BATTERY_AC -> {
                     require(acConnected != null) { "ac_connected is required" }
-                    session.change(mapOf(StateKey.Emulator("ac").id to if (acConnected) "on" else "off"))
-                    read("power", "display")
+                    session.batteryControls.withLock {
+                        if (session.hasCaptured(StateKey.AndroidBattery.id)) {
+                            throw EmulatorUnavailableException("Android battery simulation already owns battery state on this attachment")
+                        }
+                        session.change(mapOf(StateKey.Emulator("ac").id to if (acConnected) "on" else "off"))
+                        read("power", "display")
+                    }
                 }
 
                 EmulatorAction.FINGER_TOUCH -> {

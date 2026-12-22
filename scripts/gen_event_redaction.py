@@ -73,7 +73,7 @@ def generate() -> dict[pathlib.Path, str]:
                 nested = "redact" + field.type_name.removeprefix(".tap.v1.").replace(".", "")
                 expression = f"{getter}.map {{ {nested}(it, redact) }}" if repeated else f"{nested}({getter}, redact)"
             elif field.type == dp.FieldDescriptorProto.TYPE_STRING:
-                transform = '{ "<redacted>" }' if "Clipboard" in short else "redact"
+                transform = '{ "<redacted>" }' if "Clipboard" in short or (short == "IntentExtra" and field.name == "uri_value") else "redact"
                 expression = f"{getter}.map {{ redactedString(it, {transform}) }}" if repeated else f"redactedString({getter}, {transform})"
             else:
                 expression = getter

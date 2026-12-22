@@ -47,6 +47,7 @@ internal class AttachedHarness private constructor(
     private val channel: ManagedChannel,
 ) {
     val devices = DeviceServiceGrpcKt.DeviceServiceCoroutineStub(channel)
+    val android = io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt.AndroidSystemServiceCoroutineStub(channel)
     val apps = AppServiceGrpcKt.AppServiceCoroutineStub(channel)
     val logs = DeviceLogServiceGrpcKt.DeviceLogServiceCoroutineStub(channel)
     val history = HistoryServiceGrpcKt.HistoryServiceCoroutineStub(channel)
@@ -175,6 +176,7 @@ internal class AttachedHarness private constructor(
                         .directExecutor()
                         .addService(DeviceService(daemon))
                         .addService(AppService(daemon))
+                        .addService(AndroidSystemService(daemon))
                         .addService(DeviceLogService(daemon))
                         .addService(HistoryService(daemon))
                         .addService(WatchService(daemon))

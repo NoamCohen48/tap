@@ -5,6 +5,24 @@
     "tap.v1.AnalysisService": {
       "AnalyzeTrace": ["analyze"], "FindLeaks": ["analyze"], "AnalyzeCpuProfile": ["analyze"]
     },
+    "tap.v1.AndroidSystemService": {
+      "ActivityStack": ["activity_stack"],
+      "ListServices": ["list_services"],
+      "ListJobs": ["list_jobs"],
+      "ListAlarms": ["list_alarms"],
+      "ListExitReasons": ["list_exit_reasons"],
+      "KillBackgroundApp": ["kill_background_app"],
+      "RunJob": ["run_job"],
+      "SetDoze": ["set_doze"],
+      "SetStandbyBucket": ["set_standby_bucket"],
+      "UnplugBattery": ["unplug_battery"],
+      "SetBatteryLevel": ["set_battery_level"],
+      "SendTrimMemory": ["send_trim_memory"],
+      "StartIntentActivity": ["start_intent_activity"],
+      "SendBroadcast": ["send_broadcast"],
+      "StartIntentService": ["start_intent_service"],
+      "StopIntentService": ["stop_intent_service"]
+    },
     "tap.v1.ClientConnectionService": {
       "Connect": ["attach"], "Disconnect": ["release"], "Info": ["server_info"], "ListConnections": ["sessions", "devices"]
     },
@@ -140,6 +158,7 @@
     ]
   },
   "cli_field_aliases": {
+    "send-trim-memory": {"level": "level"},
     "*": {"timeout": "timeout_seconds", "focus_timeout": "focus_timeout_seconds", "idle": "idle_minutes", "wait_for_device": "wait_for_device_seconds", "level": "view", "accuracy": "accuracy_m", "altitude": "altitude_m", "local": "local_path", "out": "path", "extra": "extras", "event_timeout": "event_timeout_seconds"},
     "tap": {"timeout": "timeout"}, "wait": {"stable_for": "stable_for_seconds"}, "permission": {"accuracy": "accuracy"}, "pull": {"out": "out"}, "app-data": {"local": "local"}, "key": {"name": "key"}, "panel": {"name": "panel"}, "watch": {"duration": "duration_seconds"}, "media-record": {"duration": "duration_seconds"}, "trace": {"duration": "max_seconds"}, "analyze": {"file": "path"}, "profile": {"duration": "max_seconds"}, "perf": {"duration": "max_seconds", "frame_interval": "frame_interval_seconds", "memory_interval": "memory_interval_seconds", "process_interval": "process_interval_seconds"}, "history": {"history_devices": "devices"}, "run": {"duration": "duration_seconds", "script_args": "args"}
   },

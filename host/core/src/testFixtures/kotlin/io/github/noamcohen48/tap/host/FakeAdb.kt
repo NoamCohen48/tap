@@ -33,6 +33,12 @@ class FakeAdb(
         return wifiJoin?.invoke(serial, ssid, security, password) ?: error("unexpected Wi-Fi join on $serial")
     }
 
+    internal override suspend fun systemShell(
+        serial: String,
+        arguments: List<String>,
+        mutation: Boolean,
+    ): Result = execResult(serial, "shell", *arguments.map(::shellQuote).toTypedArray(), timeoutMs = 30_000)
+
     internal override suspend fun readRotationSettings(
         serial: String,
         keys: List<String>,

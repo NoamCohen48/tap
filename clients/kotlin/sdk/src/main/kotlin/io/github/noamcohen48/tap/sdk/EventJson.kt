@@ -259,6 +259,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.IntentExtra): Jso
     if (value.hasIntValue()) put("int_value", JsonPrimitive(value.getIntValue()))
     if (value.hasLongValue()) put("long_value", JsonPrimitive(value.getLongValue().toString()))
     if (value.hasFloatValue()) put("float_value", if (value.getFloatValue().isFinite()) JsonPrimitive(value.getFloatValue()) else JsonPrimitive(value.getFloatValue().toString()))
+    if (value.hasUriValue()) put("uri_value", JsonPrimitive(value.getUriValue()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ListNotifications): JsonObject = buildJsonObject {

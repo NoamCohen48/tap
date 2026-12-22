@@ -1,0 +1,279 @@
+// Android system-server observations on a device owned by the calling connection.
+syntax = "proto3";
+
+package tap.v1;
+
+import "app.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "AndroidSystemProto";
+option java_package = "io.github.noamcohen48.tap.api.v1";
+
+service AndroidSystemService {
+  rpc ActivityStack(ActivityStackRequest) returns (ActivityStackResponse);
+  rpc ListServices(ListServicesRequest) returns (ListServicesResponse);
+  rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
+  rpc ListAlarms(ListAlarmsRequest) returns (ListAlarmsResponse);
+  rpc ListExitReasons(ListExitReasonsRequest) returns (ListExitReasonsResponse);
+  rpc KillBackgroundApp(KillBackgroundAppRequest) returns (KillBackgroundAppResponse);
+  rpc RunJob(RunJobRequest) returns (RunJobResponse);
+  rpc SetDoze(SetDozeRequest) returns (SetDozeResponse);
+  rpc SetStandbyBucket(SetStandbyBucketRequest) returns (SetStandbyBucketResponse);
+  rpc UnplugBattery(UnplugBatteryRequest) returns (UnplugBatteryResponse);
+  rpc SetBatteryLevel(SetBatteryLevelRequest) returns (SetBatteryLevelResponse);
+  rpc SendTrimMemory(SendTrimMemoryRequest) returns (SendTrimMemoryResponse);
+  rpc StartIntentActivity(StartIntentActivityRequest) returns (StartIntentActivityResponse);
+  rpc SendBroadcast(SendBroadcastRequest) returns (SendBroadcastResponse);
+  rpc StartIntentService(StartIntentServiceRequest) returns (StartIntentServiceResponse);
+  rpc StopIntentService(StopIntentServiceRequest) returns (StopIntentServiceResponse);
+}
+
+message ActivityStackRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message ActivityStackResponse {
+  repeated AndroidTask tasks = 1; // Top to bottom within each display.
+}
+
+message AndroidTask {
+  int32 task_id = 1;
+  int32 display_id = 2;
+  repeated AndroidActivity activities = 3; // Top to bottom.
+}
+
+message AndroidComponent {
+  string package_name = 1;
+  string class_name = 2; // Fully qualified.
+}
+
+message AndroidActivity {
+  AndroidComponent component = 1;
+  int32 user_id = 2;
+  string state = 3; // Android lifecycle state name.
+}
+
+message ListServicesRequest {
+  AppTarget app = 1;
+}
+
+message ListServicesResponse {
+  repeated AndroidService services = 1;
+}
+
+message AndroidService {
+  AndroidComponent component = 1;
+  int32 user_id = 2;
+  bool foreground = 3;
+}
+
+message ListJobsRequest {
+  AppTarget app = 1;
+}
+
+message ListJobsResponse {
+  repeated AndroidJob jobs = 1;
+}
+
+enum AndroidJobState {
+  ANDROID_JOB_STATE_UNSPECIFIED = 0;
+  ANDROID_JOB_STATE_WAITING = 1;
+  ANDROID_JOB_STATE_READY = 2;
+  ANDROID_JOB_STATE_PENDING = 3;
+  ANDROID_JOB_STATE_RUNNING = 4;
+}
+
+message AndroidJob {
+  int32 job_id = 1;
+  optional string namespace = 2;
+  AndroidComponent service = 3;
+  int32 source_user_id = 4;
+  repeated string required_constraints = 5;
+  repeated string satisfied_constraints = 6;
+  AndroidJobState state = 7;
+}
+
+message ListAlarmsRequest {
+  AppTarget app = 1;
+}
+
+message ListAlarmsResponse {
+  repeated AndroidAlarm alarms = 1;
+}
+
+enum AndroidAlarmType {
+  ANDROID_ALARM_TYPE_UNSPECIFIED = 0;
+  ANDROID_ALARM_TYPE_RTC_WAKEUP = 1;
+  ANDROID_ALARM_TYPE_RTC = 2;
+  ANDROID_ALARM_TYPE_ELAPSED_REALTIME_WAKEUP = 3;
+  ANDROID_ALARM_TYPE_ELAPSED_REALTIME = 4;
+}
+
+message AndroidAlarm {
+  AndroidAlarmType type = 1;
+  // Original trigger at scheduling, on the time base indicated by type.
+  int64 original_trigger_ms = 2;
+  optional int64 trigger_elapsed_ms = 3;
+  int64 repeat_interval_ms = 4;
+}
+
+message ListExitReasonsRequest {
+  AppTarget app = 1;
+}
+
+message ListExitReasonsResponse {
+  repeated AndroidExitReason exits = 1;
+}
+
+message AndroidExitReason {
+  string timestamp = 1; // Android local wall-clock display string.
+  int32 pid = 2;
+  string process_name = 3;
+  int32 user_id = 4;
+  int32 reason_code = 5;
+  string reason = 6;
+  optional int32 subreason_code = 7;
+  int32 status = 8;
+}
+
+message KillBackgroundAppRequest {
+  AppTarget app = 1;
+}
+
+message KillBackgroundAppResponse {
+  // Snapshot of named package processes before and after Android handled am kill.
+  repeated ProcessIdentity observed_before = 1;
+  repeated ProcessIdentity still_running = 2;
+}
+
+message RunJobRequest {
+  AppTarget app = 1;
+  optional int32 job_id = 2;
+  optional string namespace = 3; // API 34+.
+  bool force = 4;
+}
+
+message RunJobResponse {} // Android accepted the run request.
+
+message SetDozeRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  optional bool enabled = 3; // true forces deep Doze, false releases the force.
+}
+
+message SetDozeResponse {}
+
+enum StandbyBucket {
+  STANDBY_BUCKET_UNSPECIFIED = 0;
+  STANDBY_BUCKET_ACTIVE = 1;
+  STANDBY_BUCKET_WORKING_SET = 2;
+  STANDBY_BUCKET_FREQUENT = 3;
+  STANDBY_BUCKET_RARE = 4;
+  STANDBY_BUCKET_RESTRICTED = 5; // API 31+.
+}
+
+message SetStandbyBucketRequest {
+  AppTarget app = 1;
+  StandbyBucket bucket = 2;
+}
+
+message SetStandbyBucketResponse {}
+
+message UnplugBatteryRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message UnplugBatteryResponse {}
+
+message SetBatteryLevelRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  optional int32 percent = 3;
+}
+
+message SetBatteryLevelResponse {}
+
+enum TrimMemoryLevel {
+  TRIM_MEMORY_LEVEL_UNSPECIFIED = 0;
+  TRIM_MEMORY_LEVEL_HIDDEN = 1;
+  TRIM_MEMORY_LEVEL_RUNNING_MODERATE = 2;
+  TRIM_MEMORY_LEVEL_RUNNING_LOW = 3;
+  TRIM_MEMORY_LEVEL_RUNNING_CRITICAL = 4;
+  TRIM_MEMORY_LEVEL_BACKGROUND = 5;
+  TRIM_MEMORY_LEVEL_MODERATE = 6;
+  TRIM_MEMORY_LEVEL_COMPLETE = 7;
+}
+
+message SendTrimMemoryRequest {
+  AppTarget app = 1;
+  TrimMemoryLevel level = 2;
+  optional string process_suffix = 3; // Private process name after ':'. Defaults to the package process.
+}
+
+message SendTrimMemoryResponse {}
+
+message AndroidIntent {
+  optional string action = 1;
+  optional string data_uri = 2;
+  optional string mime_type = 3;
+  repeated string categories = 4;
+  optional string package_name = 5;
+  optional AndroidComponent component = 6;
+  repeated IntentExtra extras = 7;
+  repeated AndroidIntentFlag flags = 8;
+}
+
+enum AndroidIntentFlag {
+  ANDROID_INTENT_FLAG_UNSPECIFIED = 0;
+  ANDROID_INTENT_FLAG_NEW_TASK = 1;
+  ANDROID_INTENT_FLAG_CLEAR_TASK = 2;
+  ANDROID_INTENT_FLAG_CLEAR_TOP = 3;
+  ANDROID_INTENT_FLAG_SINGLE_TOP = 4;
+  ANDROID_INTENT_FLAG_NO_HISTORY = 5;
+  ANDROID_INTENT_FLAG_GRANT_READ_URI_PERMISSION = 6;
+  ANDROID_INTENT_FLAG_INCLUDE_STOPPED_PACKAGES = 7;
+}
+
+message StartIntentActivityRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  AndroidIntent intent = 3;
+}
+
+message StartIntentActivityResponse {
+  optional AndroidComponent activity = 1;
+  bool wait_timed_out = 2;
+}
+
+message SendBroadcastRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  AndroidIntent intent = 3;
+}
+
+message SendBroadcastResponse {
+  int32 result_code = 1; // Result of Android's ordered shell broadcast, not a delivery count.
+}
+
+message StartIntentServiceRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  AndroidIntent intent = 3;
+  bool foreground = 4;
+}
+
+message StartIntentServiceResponse {
+  AndroidComponent component = 1;
+}
+
+message StopIntentServiceRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  AndroidIntent intent = 3;
+}
+
+message StopIntentServiceResponse {
+  bool stopped = 1; // False when Android reported the service was not running.
+}
