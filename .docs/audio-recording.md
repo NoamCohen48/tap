@@ -221,7 +221,7 @@ Priority if revisited: (1) prevent unexpected power-on after a device test, with
 
 ## Longer-term direction and limits
 
-Clients never invoke ADB or scrcpy; capture belongs to the attached device and its owning connection. The host starts scrcpy only on request, keeps the recording file temporary, returns a bounded Opus/MP4/MKV artifact on Stop, and tears down scrcpy on detach and connection loss. This is independent of Tap's one-command driver executor. A future long-running pipeline would need streamed delivery, disk quotas, automatic failure-artifact policy, and AV synchronization rather than these short bounded unary artifacts. A sudden daemon `SIGKILL` can leave an external scrcpy child running until it is killed or the device disconnects (it has a `--time-limit` only when `max_seconds` was given; see "Audio only without a duration limit" below); the session lock is then OS-released, so crash recovery of that child remains a follow-up. This work does not alter Tap Studio's `screen-streaming.md` decision.
+Clients never invoke ADB or scrcpy; capture belongs to the attached device and its owning connection. The host starts scrcpy only on request, keeps the recording file temporary, returns a bounded Opus/MP4/MKV artifact on Stop, and tears down scrcpy on detach and connection loss. This is independent of Tap's one-command driver executor. A future long-running pipeline would need streamed delivery, disk quotas, automatic failure-artifact policy, and AV synchronization rather than these short bounded unary artifacts. A sudden daemon `SIGKILL` can leave an external scrcpy child running until it is killed or the device disconnects (it has a `--time-limit` only when a duration was given; see "Audio only without a duration limit" below); the session lock is then OS-released, so crash recovery of that child remains a follow-up. This work does not alter Tap Studio's `screen-streaming.md` decision.
 
 ## Audio only without a duration limit, and recording while injecting (2026-12)
 
@@ -236,7 +236,7 @@ time, so the audio-only cap only made long voice tests impossible.
 - The unary `StopRecording` keeps its 16 MiB bound for every format (`ScrcpyRecorder.
   checkUnarySize`); an oversize file now fails with a message naming `StopRecordingStream`
   instead of "requires streaming download".
-- scrcpy child fallback: `--time-limit` is passed only for an explicit `max_seconds`. The cost is
+- scrcpy child fallback: `--time-limit` is passed only for an explicit duration. The cost is
   the one already accepted for video: a scrcpy child orphaned by a daemon `SIGKILL` runs until it
   is killed or the device disconnects (crash recovery of that child stays a follow-up). Detach,
   owner loss and orderly shutdown still stop it before the device lock is released.
@@ -273,3 +273,21 @@ listeners drop and count. A recording's relaunch after a failed stream re-joins 
 capture. Stop still returns without waiting for the device cleanup when listeners remain;
 when the recording was the last reader it waits for the cleanup it started, so the next Start
 and detach find the device free. See `.docs/audio-listening.md`.
+
+## Named recordings, one source enum and the audio level (2026-12)
+
+- **Several at once.** An attachment has up to 4 recordings, told apart by `name`
+  (`DeviceRecordings` over `DeviceRecording`). tap-agent's `listen start` is a recording of its own
+  name, so it does not take the slot of `media-record`, and a test can record video for its
+  whole length and one step's audio inside it. They share captures, so a second one of the same
+  size and source costs the device nothing. With the scrcpy executable each is its own child.
+- **`AudioSource` replaces the source strings**, shared with `ListenAudio`, and gains `AUTO`.
+  `max_seconds` became `max_duration_ms`: tests ask for 1.5 s.
+- **`audio_level`.** The daemon also decodes the Opus it muxes and reports peak and RMS dBFS on
+  Stop, so "was there any sound" needs no decoder in a client. Absent from scrcpy-executable
+  recordings, which the daemon does not parse.
+- **Failure reasons** `RECORDING_ACTIVE`, `RECORDING` and `UNSUPPORTED_API` replace the general
+  precondition reason.
+- Clients: `record(path, …)` is a block that saves on every exit; `stop_recording(to=…)` returns
+  the `RecordingInfo`, so the separate `stop_recording_with_info` is gone. The async Python client
+  has all of it.

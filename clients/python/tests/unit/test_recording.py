@@ -17,15 +17,16 @@ class Stub:
         self.media_started = None
         self.media_stopped = None
         self.timeline = None
+        self.level = None
 
     def StartRecording(self, request, timeout):
         self.media_started = (request, timeout)
-        return pb.StartRecordingResponse()
+        return pb.StartRecordingResponse(audio_source=request.audio_source)
 
     def StopRecordingStream(self, request):
         self.media_stopped = request
         parts = [pb.StopRecordingStreamResponse(chunk=data) for data in (self.payload[:3], self.payload[3:])]
-        parts.append(pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="mkv", sha256=self.hash, timeline=self.timeline)))
+        parts.append(pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="mkv", sha256=self.hash, timeline=self.timeline, audio_level=self.level)))
         return RecordingCall(parts)
 
 
@@ -51,23 +52,23 @@ def attached():
 
 def test_audio_only_recording_sends_no_video_and_runs_until_stopped():
     device, stub = attached()
-    device.start_recording(video=False, audio_source="mic")
+    device.start_recording(video=False, audio="mic")
     request = stub.media_started[0]
     assert (request.client_connection_id, request.attached_device_id) == ("owner", "device")
     assert request.video is False
-    assert request.audio_source == "mic"
-    assert request.max_seconds == 0
-    device.start_recording(video=False, audio_source="mic", max_seconds=3_600)
-    assert stub.media_started[0].max_seconds == 3_600
+    assert request.audio_source == pb.AUDIO_SOURCE_MIC
+    assert request.max_duration_ms == 0
+    device.start_recording(video=False, audio="mic", seconds=3_600)
+    assert stub.media_started[0].max_duration_ms == 3_600_000
     assert Recording(b"x", "opus").media_type == "audio/ogg"
 
 
 def test_recording_selects_tracks_and_checks_artifact():
     device, stub = attached()
-    device.start_recording(audio_source="playback", max_seconds=120, max_size=512)
+    device.start_recording(audio="playback", seconds=0.25, max_size=512)
     assert stub.media_started[0].video is True
-    assert stub.media_started[0].audio_source == "playback"
-    assert stub.media_started[0].max_seconds == 120
+    assert stub.media_started[0].audio_source == pb.AUDIO_SOURCE_PLAYBACK
+    assert stub.media_started[0].max_duration_ms == 250
     assert stub.media_started[0].max_size == 512
     result = device.stop_recording()
     assert isinstance(result, Recording)
@@ -82,17 +83,18 @@ def test_recording_validation_and_corrupt_checksum(tmp_path):
     with pytest.raises(ValueError):
         device.start_recording(video=False)
     with pytest.raises(ValueError):
-        device.start_recording(video=False, audio_source="mic", max_seconds=0)
+        device.start_recording(video=False, audio="mic", seconds=0)
     with pytest.raises(ValueError):
-        device.start_recording(video=False, audio_source="mic", max_size=512)
+        device.start_recording(video=False, audio="mic", max_size=512)
     with pytest.raises(ValueError):
-        device.start_recording(audio_source="call")
+        device.start_recording(audio="call")
     assert stub.media_started is None
     device.start_recording(max_size=0)
-    assert stub.media_started[0].max_seconds == 0
+    assert stub.media_started[0].max_duration_ms == 0
     assert stub.media_started[0].HasField("max_size")
     target = tmp_path / "clip.mkv"
-    assert device.stop_recording(target) == "mkv"
+    saved = device.stop_recording(target)
+    assert (saved.format, saved.path, saved.audio_level) == ("mkv", target, None)
     assert target.read_bytes() == stub.payload
     stub.hash = "bad"
     with pytest.raises(TapError, match="checksum"):
@@ -109,10 +111,43 @@ def test_recording_file_exposes_timeline_without_loading_media(tmp_path):
         video_anchors=[pb.RecordingAnchor(host_monotonic_ns=40, video_time_us=30)],
     )
     target = tmp_path / "clip.mkv"
-    result = device.stop_recording_with_info(target)
+    result = device.stop_recording(target)
     assert target.read_bytes() == stub.payload
     assert result.sha256 == stub.hash
     assert result.timeline is not None
     assert result.timeline.clock_id == "daemon-clock"
     assert result.timeline.video_interruptions == 1
     assert result.timeline.video_anchors[0].video_time_us == 30
+
+
+def test_record_saves_the_block_under_the_recorded_format(tmp_path):
+    device, stub = attached()
+    stub.level = pb.AudioLevel(peak_dbfs=-100, rms_dbfs=-100)
+    with device.record(tmp_path / "new" / "checkout", audio="mic", video=False) as recording:
+        assert recording.path is None and recording.audio == "mic"
+    assert recording.path == tmp_path / "new" / "checkout.mkv"  # what the server recorded, not what was guessed
+    assert recording.path.read_bytes() == stub.payload
+    assert recording.info.audio_level.is_silent()
+    started, stopped = stub.media_started[0], stub.media_stopped
+    assert started.name == stopped.name != ""
+    with device.record(tmp_path / "v1.2.mp4") as second:
+        pass
+    assert second.path == tmp_path / "v1.2.mkv" and second.audio is None
+    with device.record(tmp_path / "v1.2") as third:
+        pass
+    assert third.path == tmp_path / "v1.2.mkv"
+    assert stub.media_started[0].name != started.name  # blocks can overlap
+
+
+def test_record_saves_a_failing_block_and_keeps_its_exception(tmp_path, caplog):
+    device, stub = attached()
+    with pytest.raises(AssertionError, match="no confirmation"):
+        with device.record(tmp_path / "failed") as recording:
+            raise AssertionError("no confirmation")
+    assert recording.path.read_bytes() == stub.payload
+    stub.hash = "bad"
+    with pytest.raises(AssertionError):
+        with device.record(tmp_path / "lost"):
+            raise AssertionError
+    assert "was not saved" in caplog.text
+    assert [p.name for p in tmp_path.iterdir()] == ["failed.mkv"]

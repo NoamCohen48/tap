@@ -342,6 +342,8 @@ class DeviceSession private constructor(
                     object : MicrophoneStream {
                         override suspend fun write(pcm: ByteArray) = stream.write(pcm)
 
+                        override val played get() = stream.played
+
                         override suspend fun finish() = stream.finish()
 
                         override suspend fun stop() = stopMicrophoneInjection(stream)

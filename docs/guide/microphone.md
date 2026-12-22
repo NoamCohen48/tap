@@ -9,104 +9,125 @@
     with `UNSUPPORTED_API`.
 
 !!! info "Examples are in Python"
-    Kotlin has the same method in camelCase (`inject_microphone` → `injectMicrophone`).
+    Kotlin has the same methods in camelCase.
     [Kotlin + JUnit 5](../sdk/kotlin.md#audio-into-the-microphone) shows this page's examples
     in Kotlin.
 
-`device.inject_microphone(audio, preset=MicrophonePreset.MIC)` makes an app that records from
-the microphone hear `audio` as if someone were talking into the phone. Use it to test voice
-search, voice notes, voice commands or a call screen without a person or a speaker next to the
-device. The device can be anywhere: the audio goes through the server, and no sound plays in the
-room.
-
-| `audio` | Is |
-|---|---|
-| a path (`str` / `PathLike`) | a 16-bit PCM WAV file on the test machine, mono or stereo, at any sample rate (it is converted to 48 kHz stereo) |
-| `bytes` | raw 48 kHz stereo signed 16-bit little-endian PCM |
-| an iterable of `bytes` | live PCM chunks in that format, each 4 to 32768 bytes of whole 4-byte frames, for example from a speech synthesizer |
+An app that records from the microphone can hear audio your test sends, as if someone were
+talking into the phone. Use it to test voice search, voice notes, voice commands or a call
+screen. The device can be anywhere: the audio goes through the server, and no sound plays in
+the room.
 
 ```python
-from tap_e2e import MicrophonePreset, res
+from tap_e2e import res
 
-app.element(res("voice_search")).tap()
-device.inject_microphone("fixtures/order-a-pizza.wav", preset=MicrophonePreset.VOICE_RECOGNITION)
+with device.microphone("voice-recognition") as mic:
+    app.element(res("voice_search")).tap()
+    mic.play("fixtures/order-a-pizza.wav")  # in the background
+    app.element(res("listening")).wait()    # so the test can look at the app meanwhile
 app.element(res("query")).wait().text_equals("order a pizza")
 ```
 
-- The call returns once every frame has played, in real time. There is no length limit: a WAV
-  of an hour streams from disk and is converted as it goes, without being read into memory, and
-  there is no client deadline. The helper can take several seconds to start, so keep the app's
-  microphone active through setup and playback.
-- A WAV or PCM the call cannot use fails with `ValueError` before anything is sent (a WAV's
-  header is checked before the call starts); `wav_to_microphone_pcm(path)` converts (and checks)
-  a WAV ahead of time.
-- For the whole call, an app recording with `preset` hears the injected audio instead of the
-  microphone; while no audio is queued (a live source that pauses) it hears silence, not the
-  room. Before and after, the app hears the real microphone. `preset` is the capture preset the
-  app opens its microphone with: `MIC` (most recorders), `VOICE_RECOGNITION` (speech
-  recognizers), `VOICE_COMMUNICATION` (calls and voice chat) or `CAMCORDER` (video recording).
-- An app that records with another preset, or from a Bluetooth or USB microphone, hears the real
-  microphone. Assert on what the app did with the audio, not on the call's return.
-- Audio is sent no faster than the device plays it: a live source that produces faster is held
-  back (the iterable is read, or `write` returns, about as fast as real time), so memory stays
-  flat however long the call runs.
-- If the iterable raises, the test cancels the call, the device is detached, the client loses
-  its connection to the server or the server shuts down, the audio stops at once and the device's
-  own microphone comes back. A device helper that stops hearing from the server for 5 s (a stalled
-  ADB connection) stops on its own, and the call fails with reason `MICROPHONE_INJECTION`.
-- One injection at a time per device.
-- If Android refuses the audio policy, the call fails with `ServerError`, reason
-  `MICROPHONE_INJECTION`. `device.capabilities()` lists the operation as
-  `INJECT_MICROPHONE`; on Android 10 to 12 its requirements include `ROOT_ADB_SHELL`.
+`device.microphone(preset)` returns once apps hear this input instead of the real microphone, or
+raises there and then why they cannot. Starting it takes a moment (up to several seconds right
+after the device booted), so open it before the app starts to listen.
+
+| Inside the block | |
+|---|---|
+| `mic.play(audio)` | plays `audio` in the background and returns a `Playback` at once: `wait()` for its end, `stop()` it early, `done` |
+| `mic.write(pcm)` | sends PCM your code produces, and returns about as fast as the device plays it |
+| `mic.wait_played()` | waits until everything so far was heard |
+| `mic.abort()` | cuts the sound now and gives the device its microphone back |
+
+Audio plays in the order of the calls. Between them the app hears silence, not the room, so a
+test can talk, wait for the app to answer, and talk again. Leaving the block plays out the
+rest; an exception in the block (a failed assertion, a cancelled task) cuts it off.
+
+## What you can play
+
+| `audio` | Is |
+|---|---|
+| a path (`str` / `PathLike`) | a 16-bit PCM WAV file on the test machine, mono or stereo, at any sample rate |
+| `bytes` | raw 48 kHz stereo signed 16-bit little-endian PCM |
+| an iterable of `bytes` | chunks of that PCM, for example from a speech synthesizer |
+
+- There is no length limit. A WAV is converted while it streams from disk, so an hour of audio
+  does not fill memory. An iterable is read about half a second ahead of the sound.
+- A WAV or PCM the call cannot use fails with `ValueError` before anything is sent.
+  `wav_to_microphone_pcm(path)` converts a WAV ahead of time.
+
+## Which app hears it
+
+`preset` is the capture preset the app opens its microphone with: `mic` (most recorders),
+`voice-recognition` (speech recognizers), `voice-communication` (calls and voice chat) or
+`camcorder` (video recording). `MicrophonePreset` has the same names.
+
+An app that records with another preset, or from a Bluetooth or USB microphone, hears the real
+microphone. Assert on what the app did with the audio, not on the call's return.
+
+## Playing and nothing else
+
+`inject_microphone` opens the microphone, plays one thing and returns when all of it was heard,
+in real time:
 
 ```python
-def tts_chunks():
-    for pcm in synthesizer.stream("turn on the lights", rate=48_000, channels=2):
-        yield pcm
-
-device.inject_microphone(tts_chunks(), preset=MicrophonePreset.VOICE_RECOGNITION)
+device.inject_microphone("fixtures/order-a-pizza.wav", "voice-recognition")
 ```
 
-## An open microphone
-
-`device.microphone(preset)` opens the microphone for as long as the `with` block runs. Each
-`mic.write(pcm)` plays after the previous one; between writes the app hears silence, so a test
-can talk, wait for the app to answer, and talk again in one call. Leaving the block plays out
-what was written and returns; an exception in the block stops the audio at once. `mic.close()`
-returns the frames played.
+`start_microphone` hands all of the audio to the server, which plays it by itself. Use it from a
+script that ends, or moves to another process, before the sound does. The connection must stay
+open.
 
 ```python
-from tap_e2e import wav_to_microphone_pcm
-
-with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
-    mic.write(wav_to_microphone_pcm("fixtures/hey-app.wav"))
-    app.element(res("listening")).wait()          # silence while the app reacts
-    mic.write(wav_to_microphone_pcm("fixtures/order-a-pizza.wav"))
+device.start_microphone("fixtures/hold-music.wav")
+status = device.microphone_status()  # status.playing, status.played, status.total
+device.stop_microphone()
 ```
 
-`write` blocks while the device is more than about half a second (plus gRPC's flow-control
-window) behind, so a fast producer cannot buffer without bound. With the asyncio SDK it is
-`async with device.microphone(preset) as mic: await mic.write(pcm)`, and
-`await device.inject_microphone(audio)` takes a path, `bytes`, or a sync or async iterable.
-In Kotlin, `device.microphone(preset) { write(pcm) }`.
+In a test prefer `microphone()`: it stops the sound when the test fails.
 
-## Recording while injecting
+## When it stops
 
-[A recording](artifacts.md) can run during an injection, started before or after it. An `output`
-or `playback` recording captures device playback and is unaffected. A `mic` recording uses the
-`MIC` capture preset, so it hears what an app recording with `MIC` hears: the injected audio
-(and silence in its pauses) while the injection's preset is `MicrophonePreset.MIC`, the real
-microphone otherwise. Inject with `MIC` to record what the app heard; inject with the app's own
-preset, such as `VOICE_RECOGNITION`, to keep the room on the recording.
+- Detaching the device, losing the connection to the server or stopping the server ends the
+  audio at once, and the device's own microphone comes back.
+- One injection at a time per device. A second one fails with reason `MICROPHONE_INJECTION`, as
+  does a device whose Android refuses the audio policy.
+- A device helper that stops hearing from the server for 5 s (a stalled ADB connection) stops
+  by itself, and the call fails with `MICROPHONE_INJECTION`.
+- `device.supports(Capability.INJECT_MICROPHONE)` is False on a device that is too old, so a test
+  can skip itself. On Android 10 to 12 `device.capabilities()` adds the requirement
+  `ROOT_ADB_SHELL`.
+
+## With recordings and listeners
+
+[A recording](artifacts.md#recordings) and [listeners](listening.md) can run during an
+injection, started before or after it. The `playback` and `output` sources capture what the
+device plays and are unaffected. The `mic` source is an app recording with the `mic` preset like
+any other: it hears audio injected with that preset (and its silences), and the real microphone
+otherwise.
+
+!!! warning "The app comes first"
+    Android gives the microphone to one app at a time, and prefers the one on screen. While your
+    app records, a Tap recording or listener with the `mic` source hears silence. Your app is not
+    affected. To keep what the app heard, keep the audio you played.
+
+`mic.started_monotonic_ns`, and `started_monotonic_ns` / `finished_monotonic_ns` of a
+`Playback`, are on the clock `mic.clock_id` names, the one [history](logs.md), recording
+timelines and listeners use. That tells you how long after the words ended the app answered.
+
+## Async Python
 
 ```python
-device.start_recording(video=False, audio_source="mic")
-device.inject_microphone("fixtures/order-a-pizza.wav")   # MIC preset: the recording hears it
-device.stop_recording(to="build/recordings/what-the-app-heard.mp4")
+async with device.microphone("voice-recognition") as mic:
+    mic.play("fixtures/order-a-pizza.wav")
+    await app.element(res("listening")).wait()
 ```
 
-[Listening](listening.md) with `mic` follows the same rule, so a test can hear the injection
-live while it plays.
+`play` is not awaited; `write`, `wait_played`, `Playback.wait` and the other calls are. An async
+iterable works too.
 
-tap-agent has the same feature as `tap-agent mic FILE.wav [--preset voice-recognition]` (a WAV
-of any length) and the MCP tool `inject_microphone`.
+## tap-agent
+
+`tap-agent mic FILE.wav` waits until the file played. `tap-agent mic start FILE.wav` returns once
+apps hear it, so the next commands run while it plays; `mic status` and `mic stop` go with it.
+All take `--preset voice-recognition`. The MCP tool is `inject_microphone`.

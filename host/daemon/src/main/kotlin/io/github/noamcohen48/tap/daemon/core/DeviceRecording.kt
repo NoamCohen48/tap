@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.core
 
+import io.github.noamcohen48.tap.api.v1.AudioLevel
 import io.github.noamcohen48.tap.api.v1.RecordingAnchor
 import io.github.noamcohen48.tap.api.v1.RecordingTimeline
 import io.github.noamcohen48.tap.api.v1.VideoFrame
@@ -9,7 +10,7 @@ import io.github.noamcohen48.tap.host.AudioSettings
 import io.github.noamcohen48.tap.host.AudioStreamSource
 import io.github.noamcohen48.tap.host.MediaClock
 import io.github.noamcohen48.tap.host.Mp4Writer
-import io.github.noamcohen48.tap.host.RecordedMedia
+import io.github.noamcohen48.tap.host.RecordingActiveException
 import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.ScrcpyRecorder
 import io.github.noamcohen48.tap.host.VideoCleanupException
@@ -43,11 +44,14 @@ const val RECORDING_FIRST_FRAME_MS = 15_000L
 /** Pause before a recording re-joins a stream that failed. */
 private const val RECORDING_RETRY_MS = 1_000L
 
+/** Decoding for the level alone; Opus's own full rate, so a high tone counts too. */
+private const val METER_RATE = 48_000
+
 /** A device timestamp gap beyond a packet's own length that counts as the audio source pausing. */
 private const val AUDIO_PAUSE_US = 150_000L
 
 /**
- * An attached device's one recording at a time. With a scrcpy server configured the host muxes
+ * One recording at a time ([DeviceRecordings] runs several of these). With a scrcpy server configured the host muxes
  * it to MP4 ([HostRecording]): video joins the daemon's shared stream of the device
  * ([SharedVideo]), so a watcher looking at the same device costs no second encoder, and audio
  * joins the daemon's shared capture of the device and source ([SharedAudio]) as a lossless
@@ -85,7 +89,7 @@ class DeviceRecording internal constructor(
     suspend fun start(
         video: Boolean,
         audioSource: String?,
-        maxSeconds: Int,
+        maxDurationMs: Long = 0,
         maxSize: Int? = null,
     ) {
         val hub = this.video
@@ -93,18 +97,18 @@ class DeviceRecording internal constructor(
         if ((video && hub == null) || (audioSource != null && audio == null)) {
             mutex.withLock {
                 if (closed) throw RecordingException("Recorder for $serial is closed")
-                if (host != null) throw RecordingException("Recording already started on $serial")
+                if (host != null) throw RecordingActiveException("Recording already started on $serial")
             }
-            return recorder.start(video, audioSource, maxSeconds, maxSize)
+            return recorder.start(video, audioSource, maxDurationMs, maxSize)
         }
         if (!video && audioSource == null) throw RecordingException("At least one recording track is required")
         if (audioSource != null && audioSource !in AudioSettings.SOURCES) throw RecordingException("Unsupported audio source: $audioSource")
-        if (maxSeconds < 0) throw RecordingException("max_seconds must be nonnegative")
+        if (maxDurationMs < 0) throw RecordingException("max_duration_ms must be nonnegative")
         if (maxSize != null && (!video || maxSize < 0)) throw RecordingException("max_size must be nonnegative and requires video")
         val recording =
             mutex.withLock {
                 if (closed) throw RecordingException("Recorder for $serial is closed")
-                if (host != null || recorder.busy) throw RecordingException("Recording already started on $serial")
+                if (host != null || recorder.busy) throw RecordingActiveException("Recording already started on $serial")
                 // The device's previous audio capture must be gone before another starts.
                 draining?.let { previous -> withContext(NonCancellable) { previous.awaitStopped() } }
                 draining = null
@@ -119,7 +123,7 @@ class DeviceRecording internal constructor(
                     directory,
                     if (video) checkNotNull(hub) to VideoSettings.forRecording(maxSize) else null,
                     audioSource?.let { source -> { checkNotNull(audio)(AudioSettings(source)) } },
-                    maxSeconds,
+                    maxDurationMs,
                     log,
                     scope,
                 ).also { host = it }
@@ -147,30 +151,21 @@ class DeviceRecording internal constructor(
         }
     }
 
-    /** Stop and read the whole file (the legacy unary RPC and its 16 MiB limit, audio included). */
-    suspend fun stop(): Pair<RecordedMedia, RecordingTimeline?> =
-        finishWithTimeline { file, format, timeline ->
-            withContext(Dispatchers.IO) {
-                ScrcpyRecorder.checkUnarySize(Files.size(file), serial)
-                RecordedMedia(Files.readAllBytes(file), format) to timeline
-            }
-        }
-
     /** Finalizes the recording, then keeps its file until [consume] returns. */
     suspend fun <T> finish(consume: suspend (Path, String) -> T): T =
-        finishWithTimeline { file, format, _ -> consume(file, format) }
+        finishWithTimeline { file, format, _, _ -> consume(file, format) }
 
-    suspend fun <T> finishWithTimeline(consume: suspend (Path, String, RecordingTimeline?) -> T): T {
+    suspend fun <T> finishWithTimeline(consume: suspend (Path, String, RecordingTimeline?, AudioLevel?) -> T): T {
         val recording =
             mutex.withLock {
                 host?.also {
                     host = null
                     draining = it
                 }
-            } ?: return recorder.finish { file, format -> consume(file, format, null) }
+            } ?: return recorder.finish { file, format -> consume(file, format, null, null) }
         try {
             val (file, timeline) = withContext(NonCancellable) { recording.finish() }
-            return consume(file, "mp4", timeline)
+            return consume(file, "mp4", timeline, recording.audioLevel())
         } finally {
             withContext(NonCancellable) { recording.discard() }
         }
@@ -225,7 +220,7 @@ internal class HostRecording(
     private val directory: Path,
     private val video: Pair<SharedVideo, VideoSettings>?,
     private val audio: (() -> AudioStreamSource)?,
-    maxSeconds: Int,
+    maxDurationMs: Long,
     private val log: (String) -> Unit,
     scope: CoroutineScope,
 ) {
@@ -235,7 +230,7 @@ internal class HostRecording(
     private val lock = Any()
     private val writer = Mp4Writer(file, video = video != null, audio = audio != null)
     private val startNs = MediaClock.nowNs()
-    private val limitUs = maxSeconds.takeIf { it > 0 }?.let { it * 1_000_000L }
+    private val limitUs = maxDurationMs.takeIf { it > 0 }?.let { it * 1_000L }
     private val videoStarted = CompletableDeferred<Unit>()
     private val audioStarted = CompletableDeferred<Unit>()
 
@@ -259,6 +254,10 @@ internal class HostRecording(
     private var audioDurationUs = 0L
     private var audioPtsUs: Long? = null
     private var audioFailures = 0
+
+    // How loud the recorded audio is. Decoding it must never cost the recording: a failure ends the metering.
+    private val meter = LevelMeter()
+    private var meterDecoder: OpusPcm? = if (audio != null) OpusPcm(METER_RATE, 2) else null
 
     /** Guarded by [lock]: false once [finish] or [discard] began, so no sample lands after the end. */
     private var accepting = true
@@ -477,11 +476,28 @@ internal class HostRecording(
                 if (pause > AUDIO_PAUSE_US) contiguous + pause.coerceAtMost((receivedUs - contiguous).coerceAtLeast(0)) else contiguous
             }
         if (limitUs != null && time >= limitUs) throw LimitReached()
-        if (!writeSample { writer.writeAudio(packet.bytes, time) }) return
+        if (!writeSample {
+                writer.writeAudio(packet.bytes, time)
+                measure(packet.bytes)
+            }
+        ) return
         audioTimeUs = time
         audioDurationUs = durationUs
         audioPtsUs = packet.ptsUs
     }
+
+    private fun measure(packet: ByteArray) {
+        val decoder = meterDecoder ?: return
+        try {
+            decoder.decode(packet) { samples, count -> meter.add(samples, count) }
+        } catch (error: Exception) {
+            meterDecoder = null
+            log("recording on $serial stops measuring its audio level: ${error.message}")
+        }
+    }
+
+    /** How loud the recorded audio is; null without audio, or when it could not be decoded. Silence that sent nothing is silence. */
+    fun audioLevel(): AudioLevel? = synchronized(lock) { if (meterDecoder != null) meter.level() else null }
 
     /** Stops taking samples now and asks both streams to end, without waiting for their cleanup. */
     private fun requestStop() {

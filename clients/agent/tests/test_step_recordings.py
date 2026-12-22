@@ -292,7 +292,7 @@ def test_every_recorded_action_marks_input_before_sending(fake, agent, monkeypat
         out.setsampwidth(2)
         out.setframerate(48_000)
         out.writeframes(bytes(4800))
-    calls = ACTION_CALLS + [("push", ((local, "/sdcard/f"), {})), ("media", ((local,), {})), ("microphone", ((wav,), {})),
+    calls = ACTION_CALLS + [("push", ((local, "/sdcard/f"), {})), ("media", ((local,), {})), ("microphone", (("start", wav), {})),
         ("app_data", (("write", "com.example", "f", str(local)), {})), ("app", (("install", "com.example", str(local)), {}))]
     agent.attach("first")
     covered = set()

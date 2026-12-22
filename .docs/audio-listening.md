@@ -5,10 +5,12 @@ Status: implemented (`ListenAudio`), verified device-free; not yet run on a devi
 ## What it is
 
 `DeviceService.ListenAudio` streams an attached device's audio to its owner while the
-caller reads: `output`, `playback` or `mic`, the same sources and meanings as an audio
-recording (`.docs/audio-recording.md`). There is no duration limit. The clients wrap it as
-`device.listen_audio(source)` (Python, sync and async), `device.listenAudio(source) { … }`
-(Kotlin) and `tap-agent listen --for DURATION` / MCP `listen_audio`, which write Ogg Opus.
+caller reads: `AUTO`, `OUTPUT`, `PLAYBACK` or `MIC`, the same sources and meanings as an audio
+recording (`.docs/audio-recording.md`), as PCM or as the capture's Opus packets. There is no
+duration limit unless the caller sets one. The clients wrap it as `device.listen_audio(source)` and
+`device.hear(seconds=…)` (Python, sync and async), `device.listenAudio(source) { … }` and
+`device.hear(…)` (Kotlin); tap-agent's `listen --for`, `listen start` / `listen stop` and MCP
+`listen_audio` are named audio-only recordings, so they outlive one command.
 
 ## Decisions
 
@@ -26,9 +28,18 @@ recording (`.docs/audio-recording.md`). There is no duration limit. The clients 
   never slows the capture, other listeners or a recording. The gRPC stream itself is
   `RENDEZVOUS`-buffered, so a slow network reader backs up into its own queue and is counted
   there.
-- **Raw Opus packets, not a container.** The header carries `OpusHead` (RFC 7845); each packet
+- **PCM is decoded in the daemon.** A test wants samples (is it silent, what did it say), and no
+  client should need an Opus library for that. With `pcm` set the daemon decodes with Concentus (a
+  pure Java Opus port, so it is in the native image too) to 8, 12, 16, 24 or 48 kHz, mono or
+  stereo: the rates Opus decodes to directly, so nothing resamples. PCM is the SDK default, Opus
+  is `encoding="opus"`. The level helpers (peak, RMS, `is_silent`) are arithmetic on that PCM.
+- **Source `AUTO` is the default** in the SDKs and tap-agent: `PLAYBACK` where it exists, as it
+  does not mute the device, `OUTPUT` on Android 11 and 12. The header names the choice.
+- **A server-side duration.** Silence can mean no packets, so a client that counts audio cannot
+  end "listen for 5 s" on time; `max_duration_ms` ends the stream by the clock.
+- **Opus is raw packets, not a container.** The header carries `OpusHead` (RFC 7845); each packet
   is one Opus packet with the device's `pts_us` and the host receipt time. Clients build Ogg
-  (`OggOpusWriter` in both SDKs: one packet per page, granule = cumulative 48 kHz samples, EOS
+  (`OggOpusWriter` in the Python SDK, its counterpart in Kotlin: one packet per page, granule = cumulative 48 kHz samples, EOS
   on the last page; a gap the stream reported is filled with 20 ms TOC-only packets that
   decoders conceal, at most 10 minutes per gap). A server-side container would have tied the
   stream to one consumer.
@@ -37,7 +48,7 @@ recording (`.docs/audio-recording.md`). There is no duration limit. The clients 
   timelines, so a test can line up a sound with a step or a log line. `received_epoch_ms` is
   for display only.
 - **Detach ends a listener with `NOT_FOUND`**, like any call on a detached attachment; a capture
-  failure ends every listener with `UNAVAILABLE` and a client listens again (a new
+  failure ends every listener with `UNAVAILABLE` / `AUDIO_CAPTURE` and a client listens again (a new
   `stream_id`). There is no silent relaunch of a listener's stream, unlike a recording, which
   re-joins into the same file: a listener sees the end and decides.
 - **Not in the event log.** Like `WatchVideo` it is a read, not an action; the recording or
@@ -86,5 +97,5 @@ device cleanup and a new reader waits for it; the cleanup gate), `ListenAudioSer
 listener alongside a recording and a microphone injection shares one capture, detach ends it
 with `NOT_FOUND`; source, API-level and no-server refusals), `DeviceRecordingTest` (recordings on
 the shared capture), the Kotlin SDK tests (header, packets, drops, detach, Ogg pages and CRC),
-the Python sync and async tests and tap-agent's `listen`. Not run on a device: the API 30
+the Python sync and async tests and tap-agent's `listen`. `OpusPcmTest` covers the decoder on encoded tones (rates, mono, level). Not run on a device: the API 30
 unlock requirement, latency, and `output` muting the speakers while a listener runs.

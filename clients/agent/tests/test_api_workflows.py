@@ -168,7 +168,7 @@ def recorder(client, monkeypatch):
             self.starts.append(request)
             if self.start_failure:
                 raise TapError("lost start acknowledgement")
-            return pb.StartRecordingResponse()
+            return pb.StartRecordingResponse(audio_source=request.audio_source)
         def stop(self, request):
             self.stops.append(request)
             if self.failure:
@@ -217,9 +217,9 @@ def test_element_input_budgets_are_forwarded(fake, agent, verb, arguments):
 
 def test_recording_tracks_identity_checksum_and_private_outputs(agent, recorder, tmp_path):
     agent.attach("first")
-    assert "microphone" in agent.recording("start", video=False, audio_source="mic", max_seconds=15)
+    assert agent.recording("start", video=False, audio="mic", seconds=1.5) == "recording started with mic audio"
     request = recorder.starts[0]
-    assert not request.video and request.audio_source == "mic" and request.max_seconds == 15
+    assert not request.video and request.audio_source == pb.AUDIO_SOURCE_MIC and request.max_duration_ms == 1_500
     assert request.attached_device_id == "attached-first"
     output = tmp_path / "out.mkv"
     assert str(output) in agent.recording("stop", out=str(output))
@@ -272,8 +272,11 @@ def test_recording_failures_never_replay_and_custom_copy_keeps_canonical(agent, 
     ("wait", {"target": "id=input", "state": "count", "value": "9" * 5000}),
     ("wait", {"target": "id=input", "state": "count", "value": 10**5000}),
     ("recording", {"action": "start", "video": False}),
-    ("recording", {"action": "start", "video": False, "audio_source": "mic", "max_seconds": 0}),
-    ("recording", {"action": "stop", "audio_source": "mic"}),
+    ("recording", {"action": "start", "video": False, "audio": "mic", "seconds": 0}),
+    ("recording", {"action": "stop", "audio": "mic"}),
+    ("recording", {"action": "start", "audio": "speaker"}),
+    ("listen", {}), ("listen", {"seconds": 0}), ("listen", {"seconds": 1, "source": "speaker"}), ("listen", {"action": "pause"}),
+    ("listen", {"action": "start", "seconds": 1}), ("listen", {"action": "start", "out": "x.opus"}), ("listen", {"action": "stop", "source": "mic"}),
     ("app", {"action": "installed", "package": "com.example", "timeout": 2}),
 ])
 def test_invalid_workflows_fail_before_connection_lookup(agent, method, kwargs):
@@ -377,11 +380,13 @@ def test_device_info_includes_the_top_activity_in_text_and_json(fake, agent, mon
     assert document["foreground_activity"] is None and "activity read lost" in document["foreground_activity_error"]
 
 
-def test_media_record_max_is_a_whole_second_duration():
+def test_media_record_and_listen_take_a_duration():
     parser = cli.parser()
     assert parser.parse_args(["media-record", "start", "--for", "20s"]).duration == 20
     assert parser.parse_args(["media-record", "start", "--for", "1m"]).duration == 60
-    for bad in (["--for", "1500ms"], ["--max-seconds", "20"], ["--max", "20s"]):
+    assert parser.parse_args(["media-record", "start", "--for", "1500ms"]).duration == 1.5
+    assert parser.parse_args(["listen", "--for", "500ms"]).duration == 0.5
+    for bad in (["--max-seconds", "20"], ["--max", "20s"]):
         with pytest.raises(SystemExit):
             parser.parse_args(["media-record", "start", *bad])
 

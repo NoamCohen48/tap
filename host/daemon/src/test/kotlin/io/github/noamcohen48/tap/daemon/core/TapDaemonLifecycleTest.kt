@@ -307,7 +307,7 @@ class TapDaemonLifecycleTest {
             val daemon = TapDaemon(testConfig(), DaemonDeps(opener, scrcpyLaunch = { _, _ -> scrcpy }))
             val owner = daemon.connectClient("owner")
             val attached = daemon.attachDevice(owner.id, "recording-serial", testOptions())
-            attached.recording.start(video = true, audioSource = null, maxSeconds = 5)
+            attached.recording.start(video = true, audioSource = null, maxDurationMs = 5_000)
             // The scrcpy stop alone outlasts the 500 ms detach budget; the session is still clean
             // and its close gets the whole budget (less the core margin), not what scrcpy left.
             assertNull(daemon.detachDevice(attached.id, owner.id, timeoutMs = 500))

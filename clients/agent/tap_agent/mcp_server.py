@@ -511,17 +511,18 @@ def create_server(
     async def media_record(
         action: Literal["start", "stop"],
         video: bool = True,
-        audio_source: Annotated[Literal["output", "playback", "mic"] | None, Field(description="Start: output mutes speakers; mic captures the microphone.")] = None,
-        duration_seconds: Annotated[StrictInt | None, Field(ge=1, le=2**31 - 1, description="Start: stop after this many seconds (default: until stop).")] = None,
+        audio: Annotated[Literal["auto", "playback", "output", "mic"] | None, Field(description="Start: also record this sound. auto: playback, or output below Android 13; output mutes the speakers; mic is the microphone.")] = None,
+        duration_seconds: Annotated[float | None, Field(gt=0, le=2**31 - 1, description="Start: stop after this many seconds (default: until stop).")] = None,
         path: Annotated[str, Field(description="Stop: additional new local output; a private canonical copy is retained.")] = "",
         session: Session = "",
         device: Device = "",
         max_size: Annotated[StrictInt | None, Field(ge=0, le=2**31 - 1, description="Start: video's long edge in pixels, 1024 by default or 0 for native resolution.")] = None,
     ) -> CallToolResult:
         """Explicit recording of an agent-owned device. Start needs scrcpy; video-only
-        by default, audio needs API 30+. Stop saves SDK-verified bytes privately. Never replay
+        by default, audio needs API 30+. Stop saves SDK-verified bytes privately and says how loud
+        the audio was. Never replay
         start/stop or relaunch an app on failure. Track, duration and resolution options are for start only."""
-        return await call(session, lambda a: a.recording(action, device or None, video=video, audio_source=audio_source, max_seconds=duration_seconds, max_size=max_size, out=path or None))
+        return await call(session, lambda a: a.recording(action, device or None, video=video, audio=audio, seconds=duration_seconds, max_size=max_size, out=path or None))
 
     @mcp.tool(name="perf")
     async def perf(
@@ -987,28 +988,33 @@ def create_server(
 
     @mcp.tool(name="inject_microphone")
     async def inject_microphone(
-        local_path: Annotated[str, Field(description="A 16-bit PCM WAV on this machine (mono or stereo, any sample rate, any length; streamed in real time).")],
+        action: Annotated[Literal["play", "start", "stop", "status"], Field(description="play: waits until it all played; start: returns once apps hear it, so that you can act while it plays; status: how far it is; stop: ends it now.")] = "play",
+        local_path: Annotated[str, Field(description="Play and start: a 16-bit PCM WAV on this machine (mono or stereo, any sample rate, any length).")] = "",
         preset: Annotated[Literal["mic", "camcorder", "voice-recognition", "voice-communication"], Field(description="The recordings it replaces: the capture preset the app records with.")] = "mic",
         session: Session = "",
         device: Device = "",
     ) -> CallToolResult:
         """Play a WAV to apps as if someone spoke into the device microphone (experimental,
-        Android 13+, or 10+ with `adb root`). Returns once it all played. An app recording with
+        Android 13+, or 10+ with `adb root`). An app that must already be listening (a held
+        talk button, a recording screen) needs start, then your steps. An app recording with
         another preset or route hears the real microphone, so check what the app recorded."""
-        return await call(session, lambda a: a.microphone(local_path, preset, device or None))
+        if action == "play":
+            return await call(session, lambda a: a.play_microphone(local_path, preset, device or None))
+        return await call(session, lambda a: a.microphone(action, local_path or None, preset, device or None))
 
     @mcp.tool(name="listen_audio")
     async def listen_audio(
-        duration_seconds: Annotated[float, Field(gt=0, le=3600, description="How long to listen.")],
-        source: Annotated[Literal["output", "playback", "mic"], Field(description="output: everything the device plays; playback: apps' playback (Android 13+); mic: the microphone, or audio injected with the mic preset.")] = "output",
-        path: Annotated[str, Field(description="Local Ogg Opus output (default .tap/agent/<serial>-<time>-<source>.opus).")] = "",
+        action: Annotated[Literal["start", "stop"] | None, Field(description="start: returns once it listens, so that you can cause the sound; stop: ends it and saves. Omit to listen for duration_seconds.")] = None,
+        duration_seconds: Annotated[float | None, Field(gt=0, le=3600, description="Without action: how long to listen.")] = None,
+        source: Annotated[Literal["auto", "playback", "output", "mic"] | None, Field(description="auto (default): playback, or output below Android 13; playback: what apps play; output: everything, with the speakers muted; mic: the microphone, or audio injected with the mic preset.")] = None,
+        path: Annotated[str, Field(description="Additional new local output (without action, or with stop); a private canonical copy is retained.")] = "",
         session: Session = "",
         device: Device = "",
     ) -> CallToolResult:
-        """Listen to the device's audio live (API 30+, needs the server's scrcpy server) and save
-        it as Ogg Opus. Runs alongside media_record and inject_microphone; mic hears audio injected
-        with the mic preset. Packets lost to a slow reader are reported, never buffered without bound."""
-        return await call(session, lambda a: a.listen(duration_seconds, source, device or None, path or None))
+        """Record what the device plays, or its microphone (API 30+), and report how loud it was:
+        silent, or its peak and average level. To check the sound a step causes: start, the
+        step, stop. Runs alongside media_record and inject_microphone."""
+        return await call(session, lambda a: a.listen(action, seconds=duration_seconds, source=source, device=device or None, out=path or None))
 
     @mcp.tool(name="clipboard")
     async def clipboard(

@@ -105,19 +105,20 @@ async def save(app):
         return await anext(toasts)
 ```
 
-An open microphone also runs alongside commands, for as long as its block: write audio and
-drive the app in the same task. Detach stops it.
+An open microphone also runs alongside commands, for as long as its block: `play` returns at
+once, so the same task drives the app. Cancelling the task cuts the sound.
 
 ```python
 async def voice_search(app):
-    async with app.device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
+    async with app.device.microphone("voice-recognition") as mic:
         await app.element(res("voice_search")).tap()
-        await mic.write(wav_to_microphone_pcm("fixtures/order-a-pizza.wav"))
+        mic.play("fixtures/order-a-pizza.wav")
     await app.wait(text("order a pizza"), timeout=10).visible()
 ```
 
-[Listening to device audio](../guide/listening.md) works the same way:
-`async with device.listen_audio("output") as listener:` then `async for packet in listener`.
+[Listening](../guide/listening.md) and [recording](../guide/artifacts.md#recordings) work the
+same way: `async with device.listen_audio() as listener:` then `await listener.hear(3)`, and
+`async with device.record("checkout", audio="auto"):`.
 
 If cancellation interrupts a dispatched attach and its result is unknown, Tap closes that
 connection and all its device leases. Use separate connections on one client when acquisition

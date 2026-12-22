@@ -38,15 +38,15 @@ class ScrcpyRecorderTest {
             Files.write(Path.of(cmd.last().removePrefix("--record=")), byteArrayOf(1, 2, 3))
             child
         })
-        recorder.start(video = false, audioSource = "playback", maxSeconds = 10)
+        recorder.start(video = false, audioSource = "playback", maxDurationMs = 10_000)
         assertEquals("emulator-5554", args[2])
         assertTrue("--audio-dup" in args)
-        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "mic", maxSeconds = 10) }
+        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "mic", maxDurationMs = 10_000) }
         assertContentEquals(byteArrayOf(1, 2, 3), recorder.stop().bytes)
         assertFalse(child.isAlive)
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
         recorder.close()
-        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "output", maxSeconds = 10) }
+        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "output", maxDurationMs = 10_000) }
     }
 
     @Test fun `one child records video and audio as matroska`() = runBlocking {
@@ -57,13 +57,13 @@ class ScrcpyRecorderTest {
             Files.write(Path.of(cmd.last().removePrefix("--record=")), byteArrayOf(4, 5))
             child
         })
-        recorder.start(video = true, audioSource = "playback", maxSeconds = 10)
+        recorder.start(video = true, audioSource = "playback", maxDurationMs = 10_000)
         assertTrue("--audio-dup" in args)
         assertTrue("--video-bit-rate=2M" in args)
         assertTrue("--max-size=1024" in args && "--max-fps=15" in args)
         assertTrue("--no-video" !in args && "--no-audio" !in args)
         assertTrue(args.last().endsWith(".mkv"))
-        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "mic", maxSeconds = 10) }
+        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "mic", maxDurationMs = 10_000) }
         val media = recorder.stop()
         assertEquals("mkv", media.format)
         assertContentEquals(byteArrayOf(4, 5), media.bytes)
@@ -79,7 +79,7 @@ class ScrcpyRecorderTest {
             }
             Child()
         })
-        recorder.start(video = true, audioSource = null, maxSeconds = 0, maxSize = 512)
+        recorder.start(video = true, audioSource = null, maxDurationMs = 0, maxSize = 512)
         assertTrue("--no-audio" in args)
         assertTrue(args.none { it.startsWith("--time-limit") })
         assertTrue("--max-size=512" in args && "--video-bit-rate=1000000" in args)
@@ -97,13 +97,13 @@ class ScrcpyRecorderTest {
             RandomAccessFile(cmd.last().removePrefix("--record="), "rw").use { it.setLength(17L * 1024 * 1024) }
             Child()
         })
-        recorder.start(video = false, audioSource = "mic", maxSeconds = 0)
+        recorder.start(video = false, audioSource = "mic", maxDurationMs = 0)
         assertTrue(args.none { it.startsWith("--time-limit") }, args.toString())
         recorder.finish { file, format ->
             assertEquals("opus", format)
             assertEquals(17L * 1024 * 1024, Files.size(file))
         }
-        recorder.start(video = false, audioSource = "mic", maxSeconds = 3_600)
+        recorder.start(video = false, audioSource = "mic", maxDurationMs = 3_600_000)
         assertTrue("--time-limit=3600" in args, args.toString())
         val tooBig = assertFailsWith<RecordingException> { recorder.stop() }
         assertTrue("StopRecordingStream" in tooBig.message.orEmpty(), tooBig.message)
@@ -116,7 +116,7 @@ class ScrcpyRecorderTest {
             Files.write(Path.of(cmd.last().removePrefix("--record=")), byteArrayOf(1))
             child
         })
-        recorder.start(video = false, audioSource = "output", maxSeconds = 1)
+        recorder.start(video = false, audioSource = "output", maxDurationMs = 1_000)
         recorder.close()
         recorder.close()
         assertFalse(child.isAlive)
@@ -126,9 +126,9 @@ class ScrcpyRecorderTest {
     @Test fun `validation prevents launching an unbounded capture`() = runBlocking {
         var launches = 0
         val recorder = ScrcpyRecorder("test-serial", directory, launch = { _, _ -> launches++; Child() })
-        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "call", maxSeconds = 10) }
-        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "output", maxSeconds = -1) }
-        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = null, maxSeconds = 10) }
+        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "call", maxDurationMs = 10_000) }
+        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "output", maxDurationMs = -1) }
+        assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = null, maxDurationMs = 10_000) }
         assertEquals(0, launches)
     }
 
@@ -139,7 +139,7 @@ class ScrcpyRecorderTest {
 
     @Test fun `a missing scrcpy fails start with the reason and leaves nothing behind`() = runBlocking {
         val recorder = ScrcpyRecorder("test-serial", directory, executable = directory.resolve("no-scrcpy").toString())
-        val error = assertFailsWith<RecordingException> { recorder.start(video = true, audioSource = null, maxSeconds = 5) }
+        val error = assertFailsWith<RecordingException> { recorder.start(video = true, audioSource = null, maxDurationMs = 5_000) }
         assertTrue("no-scrcpy" in error.message.orEmpty(), error.message)
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
     }

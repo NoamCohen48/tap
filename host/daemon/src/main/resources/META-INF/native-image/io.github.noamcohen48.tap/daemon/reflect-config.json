@@ -73,6 +73,14 @@
     "name": "android.app.Application"
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.StopMicrophoneResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.StopMicrophoneRequest",
+    "allDeclaredFields": true
+  },
+  {
     "name": "com.google.common.util.concurrent.AbstractFuture",
     "fields": [
       {
@@ -647,6 +655,10 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.AudioLevel",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.AutScope",
     "allDeclaredFields": true
   },
@@ -1079,6 +1091,14 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusRequest",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.GrantPermissionRequest",
     "allDeclaredFields": true
   },
@@ -1207,7 +1227,23 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.PcmFormat",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.Match",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.MicrophoneStatus",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.MicrophonePlayed",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.MicrophoneStarted",
     "allDeclaredFields": true
   },
   {
@@ -1264,6 +1300,14 @@
   },
   {
     "name": "io.github.noamcohen48.tap.api.v1.Pinch",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.PlayMicrophoneResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.PlayMicrophoneRequest",
     "allDeclaredFields": true
   },
   {

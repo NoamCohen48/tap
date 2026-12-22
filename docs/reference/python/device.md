@@ -13,7 +13,19 @@ elements. Guide: [Keys, screen and rotation](../../guide/device-control.md),
 
 ::: tap_e2e.device.Timeouts
 
+::: tap_e2e._microphone.Microphone
+
+::: tap_e2e._microphone.Playback
+
+::: tap_e2e._microphone.AsyncMicrophone
+
+::: tap_e2e._microphone.AsyncPlayback
+
+::: tap_e2e.models.MicrophoneStatus
+
 ::: tap_e2e._microphone.wav_to_microphone_pcm
+
+::: tap_e2e._audio.HeardAudio
 
 ::: tap_e2e._audio.AudioListener
 

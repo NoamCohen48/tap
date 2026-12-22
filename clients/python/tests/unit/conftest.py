@@ -7,6 +7,7 @@ import hashlib
 import queue
 import re
 import threading
+import struct
 import time
 from collections.abc import Callable, Generator
 from concurrent import futures
@@ -220,6 +221,11 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.audio_packets = 6
         self.audio_hold = False
         self.recordings: list = []  # StartRecording requests
+        self.recording: list = []  # those not stopped yet
+        self.microphone_finished: list = []  # frames of each injection that was played out
+        self.playback = pb.MicrophoneStatus(state=pb.MICROPHONE_STATE_IDLE)
+        self.audio_sample = 8_192  # every PCM sample ListenAudio sends: -12 dBFS
+        self.audio_failure = ""
         self.file_headers: list = []
         self.file_chunks: list[int] = []
         self.capabilities = pb.GetDeviceCapabilitiesResponse()
@@ -537,51 +543,92 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         return pb.AddMediaResponse(device_path=path)
 
     def InjectMicrophone(self, request_iterator, context):
-        header, chunks = None, []
-        for part in request_iterator:
-            if part.HasField("header"):
-                header = part.header
-                if self.microphone_gate is not None:
-                    self.microphone_gate.wait()
-            else:
-                chunks.append(bytes(part.pcm))
+        """Live at once, "plays" every chunk as it arrives (after ``microphone_gate``, if any)."""
+        header, chunks, frames = next(request_iterator).header, [], 0
         self._own("inject_microphone", header, context)
-        self.microphone.append((header.preset, chunks))
         if self.microphone_refused:
             fail(context, grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_MICROPHONE_INJECTION, "policy refused")
-        return pb.InjectMicrophoneResponse(frames=sum(len(c) for c in chunks) // 4)
+        self.microphone.append((header.preset, chunks))
+        yield pb.InjectMicrophoneResponse(started=pb.MicrophoneStarted(clock_id="clock-1", started_monotonic_ns=1_000))
+        for part in request_iterator:
+            chunks.append(bytes(part.pcm))
+            if self.microphone_gate is not None:
+                self.microphone_gate.wait()
+            frames += len(part.pcm) // 4
+            yield pb.InjectMicrophoneResponse(played=pb.MicrophonePlayed(frames=frames, monotonic_ns=1_000 + frames * 1_000_000 // 48))
+        self.microphone_finished.append(frames)
+        yield pb.InjectMicrophoneResponse(finished=pb.MicrophonePlayed(frames=frames, monotonic_ns=1_000 + frames * 1_000_000 // 48))
+
+    def PlayMicrophone(self, request_iterator, context):
+        header, chunks = next(request_iterator).header, []
+        chunks.extend(bytes(part.pcm) for part in request_iterator)
+        self._own("play_microphone", header, context)
+        self.microphone.append((header.preset, chunks))
+        self.playback = pb.MicrophoneStatus(
+            state=pb.MICROPHONE_STATE_PLAYING, preset=header.preset, frames_total=sum(map(len, chunks)) // 4,
+            clock_id="clock-1", started_monotonic_ns=1_000,
+        )
+        return pb.PlayMicrophoneResponse(status=self.playback)
+
+    def StopMicrophone(self, request, context):
+        self._own("stop_microphone", request, context)
+        if self.playback.state == pb.MICROPHONE_STATE_PLAYING:
+            self.playback.state = pb.MICROPHONE_STATE_STOPPED
+            self.playback.frames_played, self.playback.ended_monotonic_ns = 48, 2_000
+        return pb.StopMicrophoneResponse(status=self.playback)
+
+    def GetMicrophoneStatus(self, request, context):
+        self._own("microphone_status", request, context)
+        return pb.GetMicrophoneStatusResponse(status=self.playback)
 
     def StartRecording(self, request, context):
         self._own("start_recording", request, context)
+        if any(request.name == r.name for r in self.recording):
+            fail(context, grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_RECORDING_ACTIVE, "already recording")
         self.recordings.append(request)
-        return pb.StartRecordingResponse()
+        self.recording.append(request)
+        chosen = pb.AUDIO_SOURCE_PLAYBACK if request.audio_source == pb.AUDIO_SOURCE_AUTO else request.audio_source
+        return pb.StartRecordingResponse(audio_source=chosen)
 
     def ListenAudio(self, request, context):
         """The header, then ``audio_packets`` packets of 20 ms; the fifth reports two drops and
         skips their capture time. Then it waits until the client cancels (``audio_hold``)."""
         self._own("listen_audio", request, context)
-        self.listens.append(request.source)
+        self.listens.append(request)
+        pcm = request.HasField("pcm")
+        chosen = pb.AUDIO_SOURCE_PLAYBACK if request.source == pb.AUDIO_SOURCE_AUTO else request.source
         yield pb.ListenAudioResponse(header=pb.AudioStreamHeader(
-            stream_id="stream-1", clock_id="clock-1", source=request.source,
-            opus_head=b"OpusHead" + bytes([1, 2, 0x38, 1, 0x80, 0xBB, 0, 0, 0, 0, 0]), sample_rate=48_000, channels=2,
+            stream_id="stream-1", clock_id="clock-1", source=chosen, started_monotonic_ns=5_000,
+            opus_head=b"" if pcm else b"OpusHead" + bytes([1, 2, 0x38, 1, 0x80, 0xBB, 0, 0, 0, 0, 0]),
+            sample_rate=request.pcm.sample_rate if pcm else 48_000, channels=request.pcm.channels if pcm else 2,
         ))
         pts = 0
         for seq in range(1, self.audio_packets + 1):
             dropped = 2 if seq == 5 else 0
             pts += dropped * 20_000
             yield pb.ListenAudioResponse(packet=pb.AudioStreamPacket(
-                seq=seq + (2 if seq >= 5 else 0), pts_us=pts, data=bytes([0xFC, seq]), duration_us=20_000,
+                seq=seq + (2 if seq >= 5 else 0), pts_us=pts, duration_us=20_000,
+                data=struct.pack("<h", self.audio_sample) * (request.pcm.sample_rate // 50 * request.pcm.channels) if pcm else bytes([0xFC, seq]),
                 received_monotonic_ns=seq * 20_000_000, received_epoch_ms=1_000 + seq, dropped_before=dropped,
             ))
             pts += 20_000
-        while self.audio_hold and context.is_active():
+        if self.audio_failure:
+            fail(context, grpc.StatusCode.UNAVAILABLE, pb.FAILURE_REASON_AUDIO_CAPTURE, self.audio_failure)
+        ends = time.monotonic() + request.max_duration_ms / 1000 if request.max_duration_ms else None
+        while self.audio_hold and context.is_active() and (ends is None or time.monotonic() < ends):
             time.sleep(0.01)
 
     def StopRecordingStream(self, request, context):
         self._own("stop_recording", request, context)
+        running = [r for r in self.recording if r.name == request.name]
+        if not running:
+            fail(context, grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_RECORDING, "not running")
+        self.recording.remove(running[0])
         data = b"opus bytes"
         yield pb.StopRecordingStreamResponse(chunk=data)
-        yield pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="opus", sha256=hashlib.sha256(data).hexdigest()))
+        yield pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(
+            format="opus", sha256=hashlib.sha256(data).hexdigest(), audio_level=pb.AudioLevel(peak_dbfs=-6, rms_dbfs=-20),
+        ))
 
     def Detach(self, request, context):
         self._own("detach", request, context)

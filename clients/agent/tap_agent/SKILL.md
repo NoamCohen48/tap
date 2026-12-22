@@ -387,14 +387,17 @@ action or a change (`screen on`, `condition wifi off`) is a usage error.
 `media-record start --for 10s` starts silent video through the daemon's scrcpy.
 `media-record stop [-o NEW_FILE]` verifies and saves it privately. Video runs until stopped by
 default. Use `--max-size 512` to reduce the long edge from 1024 px, or `--max-size 0` for native
-resolution. Start can select `--audio-source output` (API 30+, mutes speakers), `playback`
-(API 33+, apps can opt out), or `mic` (captures microphone; while `mic` injects with the default
-`--preset mic` it records the injected audio). Use `--no-video` for audio only; it also runs
-until stopped. A recording and `mic` can run at the same time.
+resolution. Start can add sound with `--audio auto|playback|output|mic`: `auto` is `playback` (API
+33+, apps can opt out) or `output` below it (API 30+, mutes speakers); `mic` captures the
+microphone, or the audio `mic` injects with the default `--preset mic`. `--no-video` records
+audio only.
 
-`listen --for 10s [--source output|playback|mic] [-o heard.opus]` saves live device audio as
-Ogg Opus (API 30+, scrcpy server needed; `output` mutes the speakers while it runs). It shares
-the capture with a recording of the same source and runs alongside `mic`.
+To hear what an action causes: `listen start`, act, `listen stop [-o FILE]`; it saves the audio and
+prints its peak and average level (-100 dBFS is silence). `listen --for 5s` hears what already
+plays. To talk to the app: `mic start FILE.wav [--preset voice-recognition]` returns once apps hear
+the file, so act or wait while it plays; `mic status` and `mic stop` follow it, and `mic FILE.wav`
+waits until it all played. Use the preset the app records with. `media-record`, `listen` and `mic`
+run side by side.
 
 With the scrcpy server JAR configured, start waits for the first video frame and for any
 requested audio to initialize. The daemon writes MP4 and shares video with watchers using the

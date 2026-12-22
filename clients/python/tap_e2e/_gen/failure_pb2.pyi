@@ -38,6 +38,10 @@ class FailureReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     FAILURE_REASON_UNKNOWN_LOG_MARKER: _ClassVar[FailureReason]
     FAILURE_REASON_MICROPHONE_INJECTION: _ClassVar[FailureReason]
     FAILURE_REASON_UNKNOWN_EVIDENCE: _ClassVar[FailureReason]
+    FAILURE_REASON_RECORDING_ACTIVE: _ClassVar[FailureReason]
+    FAILURE_REASON_RECORDING: _ClassVar[FailureReason]
+    FAILURE_REASON_CAPTURE_BACKEND_MISSING: _ClassVar[FailureReason]
+    FAILURE_REASON_AUDIO_CAPTURE: _ClassVar[FailureReason]
 FAILURE_REASON_UNSPECIFIED: FailureReason
 FAILURE_REASON_INTERNAL: FailureReason
 FAILURE_REASON_INVALID_ARGUMENT: FailureReason
@@ -67,6 +71,10 @@ FAILURE_REASON_APP_DATA: FailureReason
 FAILURE_REASON_UNKNOWN_LOG_MARKER: FailureReason
 FAILURE_REASON_MICROPHONE_INJECTION: FailureReason
 FAILURE_REASON_UNKNOWN_EVIDENCE: FailureReason
+FAILURE_REASON_RECORDING_ACTIVE: FailureReason
+FAILURE_REASON_RECORDING: FailureReason
+FAILURE_REASON_CAPTURE_BACKEND_MISSING: FailureReason
+FAILURE_REASON_AUDIO_CAPTURE: FailureReason
 
 class Failure(_message.Message):
     __slots__ = ("reason", "serial", "waited_ms", "error_code", "detail", "evidence_id")

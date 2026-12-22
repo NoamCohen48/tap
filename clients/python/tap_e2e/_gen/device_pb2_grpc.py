@@ -297,10 +297,25 @@ class DeviceServiceStub:
                 request_serializer=device__pb2.AddMediaRequest.SerializeToString,
                 response_deserializer=device__pb2.AddMediaResponse.FromString,
                 _registered_method=True)
-        self.InjectMicrophone = channel.stream_unary(
+        self.InjectMicrophone = channel.stream_stream(
                 '/tap.v1.DeviceService/InjectMicrophone',
                 request_serializer=device__pb2.InjectMicrophoneRequest.SerializeToString,
                 response_deserializer=device__pb2.InjectMicrophoneResponse.FromString,
+                _registered_method=True)
+        self.PlayMicrophone = channel.stream_unary(
+                '/tap.v1.DeviceService/PlayMicrophone',
+                request_serializer=device__pb2.PlayMicrophoneRequest.SerializeToString,
+                response_deserializer=device__pb2.PlayMicrophoneResponse.FromString,
+                _registered_method=True)
+        self.StopMicrophone = channel.unary_unary(
+                '/tap.v1.DeviceService/StopMicrophone',
+                request_serializer=device__pb2.StopMicrophoneRequest.SerializeToString,
+                response_deserializer=device__pb2.StopMicrophoneResponse.FromString,
+                _registered_method=True)
+        self.GetMicrophoneStatus = channel.unary_unary(
+                '/tap.v1.DeviceService/GetMicrophoneStatus',
+                request_serializer=device__pb2.GetMicrophoneStatusRequest.SerializeToString,
+                response_deserializer=device__pb2.GetMicrophoneStatusResponse.FromString,
                 _registered_method=True)
 
 
@@ -461,12 +476,13 @@ class DeviceServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def StartRecording(self, request, context):
-        """One optional host-managed capture per attachment (video, audio or both); the driver never
-        encodes media. With a scrcpy server configured, video joins the daemon's shared capture of
-        the device (`WatchVideo`), audio joins the daemon's shared capture of the device and source
-        (`ListenAudio`), the daemon muxes both to MP4
-        and Start returns once the first frame is recorded and the audio has started; otherwise the
-        scrcpy executable on the daemon host records.
+        """Host-managed captures of the attachment (video, audio or both), up to 4 at once, told apart
+        by `name`; the driver never encodes media. With a scrcpy server configured, video joins the
+        daemon's shared capture of the device (`WatchVideo`), audio joins the daemon's shared capture
+        of the device and source (`ListenAudio`), the daemon muxes both to MP4 and Start returns once
+        the first frame is recorded and the audio has started; otherwise the scrcpy executable on the
+        daemon host records. FAILED_PRECONDITION / RECORDING_ACTIVE when `name` is already recording,
+        UNSUPPORTED_API when the device is too old for the audio source.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -550,11 +566,12 @@ class DeviceServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def ListenAudio(self, request, context):
-        """Live device audio as Opus packets until the client cancels, the capture fails or the device
-        is detached (NOT_FOUND / UNKNOWN_ATTACHED_DEVICE). Needs the daemon's scrcpy server. One
-        capture per device and source is shared with every listener and the attachment's recording,
-        so listening runs alongside a recording and InjectMicrophone. No duration limit and no
-        unbounded buffering: a listener that falls behind loses packets, counted in the next
+        """Live device audio, as PCM or Opus packets, until `max_duration_ms` passed, the client cancels,
+        the capture fails (UNAVAILABLE / AUDIO_CAPTURE) or the device is detached (NOT_FOUND /
+        UNKNOWN_ATTACHED_DEVICE). Needs the daemon's scrcpy server (CAPTURE_BACKEND_MISSING). One
+        capture per device and source is shared with every listener and the attachment's recordings,
+        so listening runs alongside a recording and InjectMicrophone. No duration limit of its own
+        and no unbounded buffering: a listener that falls behind loses packets, counted in the next
         packet's `dropped_before`.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -724,17 +741,44 @@ class DeviceServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def InjectMicrophone(self, request_iterator, context):
-        """Microphone input (Android 13+, experimental). Feeds PCM to apps as microphone input: an
-        InjectMicrophoneHeader first, then PCM chunks, then the client half-closes. A shell helper
-        registers an audio policy that serves the header's capture preset from the stream; apps
-        recording with that preset hear it instead of the microphone for the whole call, silence
-        whenever no PCM is queued. The device paces the stream in real time (flow control holds a
-        fast client back). No duration limit: the call lasts until the client half-closes (drains
-        every frame and returns the count) or cancels, detach, connection loss or daemon shutdown
-        (stop at once and drop what is buffered). One at a time per attached device.
-        FAILED_PRECONDITION / MICROPHONE_INJECTION when Android refuses the policy or the helper
-        fails, UNSUPPORTED_API below 33. Firmware may refuse it, and an app may bypass the preset:
-        check what it recorded.
+        """Microphone input (experimental; Android 13+, or 10 to 12 with a root ADB shell). Feeds PCM to
+        apps as microphone input: an InjectMicrophoneHeader first, then PCM chunks, then the client
+        half-closes. A shell helper registers an audio policy that serves the header's capture preset
+        from the stream; apps recording with that preset hear it instead of the microphone for the
+        whole call, silence whenever no PCM is queued. The header alone starts it: `started` is sent
+        once apps hear this input, then `played` as the device plays the PCM, then `finished` when the
+        client half-closed and every frame played. The device paces the stream in real time; a client
+        that wants to stay close to it (to stop soon, to know what was heard) keeps the PCM it sends
+        ahead of `played` small. No duration limit: the call lasts until the client half-closes or
+        cancels, detach, connection loss or daemon shutdown (stop at once and drop what is buffered).
+        One at a time per attached device, PlayMicrophone included. FAILED_PRECONDITION /
+        MICROPHONE_INJECTION when Android refuses the policy or the helper fails, UNSUPPORTED_API when
+        the device is too old. Firmware may refuse it, and an app may bypass the preset: check what it
+        recorded.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def PlayMicrophone(self, request_iterator, context):
+        """InjectMicrophone owned by the daemon, for callers that do not live as long as the audio: a
+        header, then all of the PCM as fast as the client can send it (spooled to a file under the
+        daemon's state directory), then half-close. Returns once apps hear it; the daemon plays it
+        until its end, StopMicrophone or detach.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StopMicrophone(self, request, context):
+        """Stops a running PlayMicrophone at once; a no-op when none runs. Returns how far it got.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetMicrophoneStatus(self, request, context):
+        """The running, or else the last, PlayMicrophone of the attachment.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -1003,10 +1047,25 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     request_deserializer=device__pb2.AddMediaRequest.FromString,
                     response_serializer=device__pb2.AddMediaResponse.SerializeToString,
             ),
-            'InjectMicrophone': grpc.stream_unary_rpc_method_handler(
+            'InjectMicrophone': grpc.stream_stream_rpc_method_handler(
                     servicer.InjectMicrophone,
                     request_deserializer=device__pb2.InjectMicrophoneRequest.FromString,
                     response_serializer=device__pb2.InjectMicrophoneResponse.SerializeToString,
+            ),
+            'PlayMicrophone': grpc.stream_unary_rpc_method_handler(
+                    servicer.PlayMicrophone,
+                    request_deserializer=device__pb2.PlayMicrophoneRequest.FromString,
+                    response_serializer=device__pb2.PlayMicrophoneResponse.SerializeToString,
+            ),
+            'StopMicrophone': grpc.unary_unary_rpc_method_handler(
+                    servicer.StopMicrophone,
+                    request_deserializer=device__pb2.StopMicrophoneRequest.FromString,
+                    response_serializer=device__pb2.StopMicrophoneResponse.SerializeToString,
+            ),
+            'GetMicrophoneStatus': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetMicrophoneStatus,
+                    request_deserializer=device__pb2.GetMicrophoneStatusRequest.FromString,
+                    response_serializer=device__pb2.GetMicrophoneStatusResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -2434,12 +2493,93 @@ class DeviceService:
             wait_for_ready=None,
             timeout=None,
             metadata=None):
-        return grpc.experimental.stream_unary(
+        return grpc.experimental.stream_stream(
             request_iterator,
             target,
             '/tap.v1.DeviceService/InjectMicrophone',
             device__pb2.InjectMicrophoneRequest.SerializeToString,
             device__pb2.InjectMicrophoneResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def PlayMicrophone(request_iterator,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.stream_unary(
+            request_iterator,
+            target,
+            '/tap.v1.DeviceService/PlayMicrophone',
+            device__pb2.PlayMicrophoneRequest.SerializeToString,
+            device__pb2.PlayMicrophoneResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StopMicrophone(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/StopMicrophone',
+            device__pb2.StopMicrophoneRequest.SerializeToString,
+            device__pb2.StopMicrophoneResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetMicrophoneStatus(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/GetMicrophoneStatus',
+            device__pb2.GetMicrophoneStatusRequest.SerializeToString,
+            device__pb2.GetMicrophoneStatusResponse.FromString,
             options,
             channel_credentials,
             insecure,

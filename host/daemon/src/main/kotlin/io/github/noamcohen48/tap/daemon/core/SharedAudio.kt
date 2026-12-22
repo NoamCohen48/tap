@@ -41,7 +41,7 @@ const val AUDIO_READER_PACKETS = 250
 internal class AudioUpdate(
     val streamId: String,
     val sample: AudioSample,
-    /** 0 for the configuration (`OpusHead`), then 1, 2, 3, … per stream, dropped packets included. */
+    /** 0 for the configuration (`OpusHead`), then 1, 2, 3, … per reader, dropped packets included. */
     val seq: Long,
     val droppedBefore: Long,
 )
@@ -74,6 +74,7 @@ internal class SharedAudio(
     ) {
         val channel = Channel<AudioUpdate>(AUDIO_READER_PACKETS)
         var dropped = 0L // guarded by lock
+        var seq = 0L // guarded by lock
     }
 
     private inner class Producer(
@@ -82,7 +83,6 @@ internal class SharedAudio(
         val readers = HashSet<Reader>()
         val streamId: String = UUID.randomUUID().toString()
         var configuration: AudioSample? = null
-        var seq = 0L
         var stopping = false
         lateinit var job: Job
     }
@@ -180,14 +180,9 @@ internal class SharedAudio(
         val updates: List<Pair<Reader, AudioUpdate>> =
             synchronized(lock) {
                 if (producer.stopping) return
-                val seq: Long
-                if (sample.packet.configuration) {
-                    producer.configuration = sample
-                    seq = 0
-                } else {
-                    seq = ++producer.seq
-                }
+                if (sample.packet.configuration) producer.configuration = sample
                 producer.readers.mapNotNull { reader ->
+                    val seq = if (sample.packet.configuration) 0 else ++reader.seq
                     val update = AudioUpdate(producer.streamId, sample, seq, if (reader.lossless) 0 else reader.dropped)
                     if (reader.lossless) return@mapNotNull reader to update
                     if (reader.channel.trySend(update).isSuccess) {

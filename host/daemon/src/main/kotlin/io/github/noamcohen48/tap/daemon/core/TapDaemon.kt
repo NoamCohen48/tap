@@ -7,6 +7,7 @@ import io.github.noamcohen48.tap.api.v1.DeviceAttached
 import io.github.noamcohen48.tap.api.v1.DeviceDetached
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import io.github.noamcohen48.tap.api.v1.WatchHierarchyResponse
+import io.github.noamcohen48.tap.host.CaptureBackendMissingException
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbDeviceState
 import io.github.noamcohen48.tap.host.AdbReapUncertainException
@@ -345,7 +346,7 @@ class AttachedDevice internal constructor(
     val driverLog: DriverLogBuffer,
     /** The owning connection's log; calls on this device are recorded into it. */
     val events: EventLog,
-    val recording: DeviceRecording,
+    val recording: DeviceRecordings,
     /** The device clock when the attachment opened: logs for evidence start here (null: unknown). */
     val attachedAtEpochSeconds: Long? = null,
     /** Turns a command failure caused by a dead or hung app into `AUT_CRASHED` / `AUT_ANR`. */
@@ -402,6 +403,9 @@ class AttachedDevice internal constructor(
 
     /** Completed when detach (or connection loss, or shutdown) begins: live audio listeners end. */
     internal val detached = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    /** The microphone playback `PlayMicrophone` started, if any. */
+    internal val microphone = MicrophonePlayback()
 
     /** The logcat reader feeding [logs]; started once the attachment is registered. */
     internal var logcat: LogcatCapture? = null
@@ -530,8 +534,7 @@ class TapDaemon internal constructor(
         SharedAudio { serial, settings ->
             deps.audioSource?.let { return@SharedAudio it(serial, settings) }
             val server =
-                config.scrcpyServer
-                    ?: throw DaemonPreconditionException("No scrcpy server configured: start the daemon with --scrcpy-server")
+                config.scrcpyServer ?: throw CaptureBackendMissingException()
             ScrcpyAudioSource(config.adb, serial, server, settings)
         }
     private var closing = false
@@ -1009,6 +1012,7 @@ class TapDaemon internal constructor(
                     device.performance.close()
                     device.systemTrace.close()
                     device.appProfile.close()
+                    runCatching { device.microphone.close() }
                     val audioError = runCatching { device.recording.close() }.exceptionOrNull()?.message
                     val coreError = runCatching { device.deviceSession.close(timeoutMs.coerceAtLeast(1L)) }.exceptionOrNull()?.message
                     listOfNotNull(audioError, coreError).takeIf { it.isNotEmpty() }?.joinToString("; ")
@@ -1036,6 +1040,9 @@ class TapDaemon internal constructor(
             device.systemTrace.close()
             device.appProfile.close()
         }
+        val started = System.nanoTime()
+        // The session's own close stops the helper too, so a playback that did not end costs nothing here.
+        runCatching { device.microphone.close() }
         if (!shutdown) {
             // Outside shutdown nothing imposes a deadline, so the recorder does not borrow the
             // driver's: reaping scrcpy always ends (SIGTERM, then SIGKILL), and a slow scrcpy must
@@ -1044,7 +1051,6 @@ class TapDaemon internal constructor(
             val sessionError = closeDeviceBounded(device.deviceSession, timeoutMs, "attached device ${device.id}")
             return listOfNotNull(audioError, sessionError).takeIf { it.isNotEmpty() }?.joinToString("; ")
         }
-        val started = System.nanoTime()
         val audioError = runCatching { device.recording.close() }.exceptionOrNull()?.message
         val elapsedMs = (System.nanoTime() - started).coerceAtLeast(0L) / 1_000_000L
         // Audio and driver cleanup share the same device budget, rather than adding two full
@@ -1274,19 +1280,21 @@ class TapDaemon internal constructor(
                                     options.defaultTimeoutMs,
                                     log,
                                     owner.events,
-                                    DeviceRecording(
-                                        serial,
-                                        config.stateDir,
-                                        deps.scrcpyLaunch?.let {
-                                            ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable, it)
-                                        } ?: ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable),
-                                        video.takeIf { config.scrcpyServer != null },
-                                        config.scrcpyServer?.let {
-                                            { settings: AudioSettings -> sharedAudio.recordingSource(serial, settings) }
-                                        },
-                                        config.log,
-                                        scrcpyServer = config.scrcpyServer,
-                                    ),
+                                    DeviceRecordings(serial) {
+                                        DeviceRecording(
+                                            serial,
+                                            config.stateDir,
+                                            deps.scrcpyLaunch?.let {
+                                                ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable, it)
+                                            } ?: ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable),
+                                            video.takeIf { config.scrcpyServer != null },
+                                            config.scrcpyServer?.let {
+                                                { settings: AudioSettings -> sharedAudio.recordingSource(serial, settings) }
+                                            },
+                                            config.log,
+                                            scrcpyServer = config.scrcpyServer,
+                                        )
+                                    },
                                     attachedAt,
                                     AppDeaths(config.adb, serial, attachedAt, config.log),
                                     if (options.captureLogs) {

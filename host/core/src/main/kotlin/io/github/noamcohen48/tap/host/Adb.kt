@@ -2265,7 +2265,7 @@ open class Adb internal constructor(
     }
 
     /** Whether `adb shell` runs as root on [serial] (`adb root`), which injection needs below Android 13. */
-    internal suspend fun shellIsRoot(serial: String): Boolean {
+    suspend fun shellIsRoot(serial: String): Boolean {
         val result = execResult(serial, "shell", "id -u")
         if (result.exitCode != 0) throw AdbCommandException(serial, listOf("shell", "id -u"), result.exitCode, result.output)
         return result.output.trim() == "0"

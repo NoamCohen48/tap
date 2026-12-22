@@ -177,54 +177,51 @@ was made on. It is off by default, because each input then waits while its scree
 
 ## Recordings
 
-Use `device.start_recording()` to begin a capture and `device.stop_recording()` to retrieve it.
-Passing a destination saves the file directly. With no destination, stop returns a `Recording`
-artifact (`bytes`, `media_type`, `extension`, `save(path)`).
-
 ```python
-device.start_recording(max_size=512)
-try:
-    app.element(res("play")).tap()
-    app.wait(text("0:05")).visible()
-finally:
-    device.stop_recording(to="build/recordings/playback.mp4")
+with device.record("build/recordings/checkout", audio="auto") as recording:
+    app.element(res("pay")).tap()
+    app.wait(text("Paid")).visible()
+print(recording.path, recording.info.audio_level)
 ```
 
-- **Tracks.** The default is video only (MP4, up to 15 fps) and runs until stopped. Add
-  `audio_source="output"` for video and audio in one file, or `video=False` with an audio source
-  for Opus audio only; it too runs until stopped. `max_seconds` ends the capture early. With a
-  scrcpy server configured (below) every recording is an MP4; with the scrcpy executable, video
-  and audio together are Matroska and audio only is an Opus file. The returned format says
-  which. `stop_recording()` without a destination returns the bytes in memory; past 16 MiB, pass
-  a destination (below).
+The block is recorded and saved when it ends, also when it raises: the failing test is the one
+you want to watch. The file gets the extension of what was recorded. Blocks may overlap or nest.
+
+When start and stop belong in different places, `device.start_recording()` begins one and
+`device.stop_recording(to=path)` saves it. Without a destination, stop returns a `Recording`
+artifact with the bytes in memory (`bytes`, `media_type`, `extension`, `save(path)`), up to a
+few minutes of video; a path streams any size to disk and verifies it. `name=` tells several
+recordings apart, up to 4 at once per device.
+
+- **Tracks.** The default is silent video. `audio=` adds a track: `auto`, `playback`, `output` or
+  `mic`; `video=False` records audio only. Every recording runs until stopped, for hours if need
+  be, unless you give `seconds=`.
+- **Audio sources.** They are the ones [listening](listening.md#sources) has, on Android 11 and
+  later: `playback` (Android 13+) keeps the device audible, but apps may opt out; `output`
+  redirects playback away from the device's speakers; `auto` picks `playback` where it exists and
+  `output` elsewhere; `mic` records the microphone, or the audio
+  [injected with the `mic` preset](microphone.md#with-recordings-and-listeners), and silence while
+  an app on screen records from the microphone itself.
+- **Levels.** `recording.info.audio_level` has `peak_dbfs`, `rms_dbfs` and `is_silent()` (with
+  the server's own capture, below). `output` records *after* the device's media volume, and that
+  route has its own volume (at the default 5 of 15 a test tone comes out about 32 dB quieter);
+  `playback` records the app's sound before volume. Use `playback` when levels matter, or set
+  the media volume while an `output` recording runs.
 - **Resolution and file size.** `max_size` sets the long edge in pixels while preserving the aspect
   ratio. It defaults to 1024, and zero requests native resolution. Smaller values also lower the
-  target bitrate. For long recordings, pass a destination to `stop_recording(to=...)` in Python
-  or `stopRecording(path)` in Kotlin to stream straight to disk and verify the checksum.
-- **Audio sources.** `output` (Android 11+) records device playback but redirects it away from
-  the device speakers; `playback` (Android 13+) keeps local playback, but apps may opt out;
-  `mic` records the device microphone. Android 10 and earlier can record video only.
-- **Recording while injecting.** A recording runs alongside
-  [audio into the microphone](microphone.md), in either order. `output` and `playback` record
-  device playback and are not affected by an injection. `mic` records with the `MIC` capture
-  preset, so it follows the same rule as an app: while an injection with
-  `MicrophonePreset.MIC` runs, it records the injected audio (what an app recording the
-  microphone hears, silence in the injection's pauses); with another injection preset, or
-  none, it records the real microphone. Inject with `MIC` to record what the app heard; inject
-  with the app's own preset (for example `VOICE_RECOGNITION`) to keep the room on the
-  recording. `output`
-  records *after* the device's media volume, and that route has its own volume (at the default
-  5 of 15 a test tone comes out about 32 dB quieter); `playback` records the app's sound before
-  volume. Use `playback` on Android 13+ when levels matter, or set the media volume while an
-  `output` recording runs.
+  target bitrate. Video has up to 15 fps.
+- **Failures.** `ServerError` with `UNSUPPORTED_API` when Android is too old for the audio source,
+  `RECORDING_ACTIVE` when that name is already recording, `RECORDING` when there is nothing to
+  stop or the capture failed.
 - **scrcpy.** With a scrcpy server configured (`tap start --scrcpy-server JAR`, or
   `TAP_SCRCPY_SERVER`; scrcpy 4.1 to 5.1), the server records itself: video joins its own
   capture of the device, so the device encodes once however many recordings and
   [watchers](../watcher/index.md) at the same size look at it; audio joins its shared audio-only
-  capture of the device, which [live listeners](listening.md) of the same source also read; and the server writes both into one MP4. Without a configured
-  server, the [scrcpy](https://github.com/Genymobile/scrcpy) executable records
-  (`tap start --scrcpy PATH`, default `scrcpy` on `PATH`). One recording per attached device;
-  detach discards an unfinished one.
+  capture of the device, which [live listeners](listening.md) of the same source also read; and the
+  server writes both into one MP4. Without a configured server, the
+  [scrcpy](https://github.com/Genymobile/scrcpy) executable records (`tap start --scrcpy PATH`,
+  default `scrcpy` on `PATH`): video is an MP4, video with audio Matroska and audio only an Opus
+  file. Detach discards an unfinished recording.
 - **Timing.** Through the server's capture, the start call returns once the first frame is in the
   file and the audio capture is running, so everything the test does afterwards is recorded; a
   device that sends no frame, or whose audio does not start, within 15 seconds fails the start.
@@ -290,10 +287,9 @@ request ID, and the command's start and end on the server's monotonic clock.
 Every call in the connection's history carries the same fields, and a screen
 kept in history names its call and says when it was read on the same clock.
 
-For a recording written to disk, use `device.stop_recording_with_info(path)`
-in Python or `device.stopRecordingWithInfo(path)` in Kotlin. For in-memory
-recordings, read `recording.info`. With the host scrcpy server configured, this
-returns a timeline and checksum along with the media format. Match the
+Every finished recording has a `RecordingInfo`: `recording.info` of a `record` block or of an
+in-memory `Recording`, and what `stop_recording(to=path)` returns. With the host scrcpy server
+configured, its `timeline` ties the media to the host clock. Match the
 `clock_id` and attachment ID before joining evidence.
 
 1. Find driver action log entries by request ID within the same attachment.

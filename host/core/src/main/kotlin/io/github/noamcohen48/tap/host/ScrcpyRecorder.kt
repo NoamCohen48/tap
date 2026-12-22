@@ -12,7 +12,10 @@ import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 /** A failed or unsupported external capture, never a driver command failure. */
-class RecordingException(message: String, cause: Throwable? = null) : TapHostException(message, cause)
+open class RecordingException(message: String, cause: Throwable? = null) : TapHostException(message, cause)
+
+/** A recording of that name, or as many as one device allows, already runs. */
+class RecordingActiveException(message: String) : RecordingException(message)
 
 /** An encoded recording for the legacy unary RPC. */
 data class RecordedMedia(val bytes: ByteArray, val format: String)
@@ -54,14 +57,14 @@ class ScrcpyRecorder(
      * Start one capture. Video-only works on Android 21+; scrcpy audio requires 11+,
      * while playback with device-side duplication requires 13+. Both tracks share one muxer.
      */
-    suspend fun start(video: Boolean, audioSource: String?, maxSeconds: Int, maxSize: Int? = null) = mutex.withLock {
+    suspend fun start(video: Boolean, audioSource: String?, maxDurationMs: Long, maxSize: Int? = null) = mutex.withLock {
         if (closed) throw RecordingException("Recorder for $serial is closed")
-        if (active != null) throw RecordingException("Recording already started on $serial")
+        if (active != null) throw RecordingActiveException("Recording already started on $serial")
         if (!video && audioSource == null) throw RecordingException("At least one recording track is required")
         if (audioSource != null && audioSource !in setOf("output", "playback", "mic")) {
             throw RecordingException("Unsupported audio source: $audioSource")
         }
-        if (maxSeconds < 0) throw RecordingException("max_seconds must be nonnegative")
+        if (maxDurationMs < 0) throw RecordingException("max_duration_ms must be nonnegative")
         if (maxSize != null && (!video || maxSize < 0)) {
             throw RecordingException("max_size must be nonnegative and requires video")
         }
@@ -96,7 +99,8 @@ class ScrcpyRecorder(
                 if (audioSource == "playback") add("--audio-dup")
             }
             // Audio only, like video, runs until stopped unless a limit was asked for.
-            if (maxSeconds > 0) add("--time-limit=$maxSeconds")
+            // scrcpy counts whole seconds.
+            if (maxDurationMs > 0) add("--time-limit=${(maxDurationMs + 999) / 1_000}")
             add("--record=$file")
         }
         try {

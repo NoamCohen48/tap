@@ -58,6 +58,7 @@ def test_every_rpc_and_execute_operation_is_classified(tools):
     assert set(excluded) == {
         "tap.v1.ClientConnectionService.Observe", "tap.v1.ClientConnectionService.Events", "tap.v1.AppService.AwaitIdle",
         "tap.v1.DeviceService.StopRecording",
+        "tap.v1.DeviceService.InjectMicrophone", "tap.v1.DeviceService.ListenAudio",
         "tap.v1.WatchService.Watch", "tap.v1.WatchService.WatchVideo",
         "tap.v1.WatchService.WatchLog", "tap.v1.WatchService.WatchHierarchy",
         "tap.v1.WatchService.WatchPerformance",

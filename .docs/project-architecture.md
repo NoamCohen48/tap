@@ -208,6 +208,10 @@ tap/
 |   |   |   |   +-- LogRedactor.kt     redaction on read: built-in secret shapes, `sensitive` typed text, caller patterns
 |   |   |   |   +-- DeviceEvidence.kt  `DeviceLogs`: the captured log (or the ring buffers), crashes, dumpsys; redacted
 |   |   |   |   +-- SharedVideo.kt     one scrcpy video producer per serial, preroll snapshot, bounded readers (`WatchVideo`)
+|   |   |   |   +-- SharedAudio.kt     one scrcpy audio capture per serial and source, lossy listeners and lossless recordings (`ListenAudio`)
+|   |   |   |   +-- OpusPcm.kt         Opus to PCM (Concentus) and the audio level in dBFS
+|   |   |   |   +-- DeviceRecordings.kt  an attachment's named recordings, up to 4 (`DeviceRecording` is one)
+|   |   |   |   +-- MicrophonePlayback.kt  `PlayMicrophone`: a spooled injection the daemon plays, its status and stop
 |   |   |   |   +-- DevicePerformance.kt  the attachment's one performance capture: start/stop/close, watch (WatchPerformance), discarded on detach
 |   |   |   |   +-- DeviceSystemTrace.kt  the attachment's one system trace: start/stop/close, dropped on detach
 |   |   |   |   +-- DeviceAppProfile.kt  the attachment's one app profile: start/stop/close, dropped on detach
@@ -220,7 +224,7 @@ tap/
 |   |   |   |   +-- ScreenSnapshotState.kt per-device latest snapshot, ref counter (`eN`, never reused), ResolveRef; UnknownRef/RefNotAddressable exceptions
 |   |   |   +-- daemon/grpc/
 |   |   |       +-- ClientConnectionService.kt  Connect/Disconnect/Info/ListConnections/Events + exactly-one Observe (observing/heartbeat/closing)
-|   |   |       +-- DeviceService.kt            inventory, owner-checked Attach/Detach/Execute/Screenshot/DriverLog/ScreenSnapshot/ResolveRef/StartRecording/StopRecording/WatchDeviceEvents, device conditions, streamed PushFile/AddMedia (spooled to <state-dir>/uploads) and PullFile
+|   |   |       +-- DeviceService.kt            inventory, owner-checked Attach/Detach/Execute/Screenshot/DriverLog/ScreenSnapshot/ResolveRef/StartRecording/StopRecording/ListenAudio/InjectMicrophone/PlayMicrophone/WatchDeviceEvents, device conditions, streamed PushFile/AddMedia (spooled to <state-dir>/uploads) and PullFile
 |   |   |       +-- AppService.kt               AppLifecycle adapter, streamed Install spooled to <state-dir>/uploads
 |   |   |       +-- EvidenceService.kt         GetEvidence / CaptureEvidence / SetEvidencePolicy over core/EvidenceStore.kt (captures in memory, handed to history when an attachment records its inputs) and core/EvidenceFiles.kt (their content on disk, by SHA-256)
 |   |   |       +-- WatchService.kt             read-only Watch (activity) and WatchVideo; names no connection

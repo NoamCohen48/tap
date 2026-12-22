@@ -4,19 +4,17 @@ open microphone (``Device.microphone`` / ``AsyncDevice.microphone``)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import os
-import queue
 import sys
 import threading
 from array import array
-from collections.abc import AsyncIterable, Callable, Iterable, Iterator
-from typing import IO, TYPE_CHECKING, Any
+from collections import deque
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine, Iterable, Iterator
+from typing import IO, Any, Union
 
 from . import _gen as pb
-
-if TYPE_CHECKING:
-    import grpc
 
 SAMPLE_RATE = 48_000
 """Microphone injection's wire format: 48 kHz, 2 channels, signed 16-bit little-endian."""
@@ -24,9 +22,9 @@ FRAME_BYTES = 4
 MAX_CHUNK_BYTES = 32_768
 CHUNK_BYTES = SAMPLE_RATE * FRAME_BYTES // 50
 """20 ms per message: small enough that a cancelled call stops promptly."""
-QUEUE_CHUNKS = 25
-"""An open microphone's local queue (0.5 s of 20 ms chunks). Together with gRPC flow control it
-bounds how far ``write`` runs ahead of the device's real-time playback."""
+LEAD_FRAMES = SAMPLE_RATE // 2
+"""How far writers run ahead of what the device reported as played: enough to hide the report's
+own delay (about 100 ms plus ADB), little enough that a stop is heard within half a second."""
 _READ_FRAMES = SAMPLE_RATE // 10
 """Input frames a WAV is read in: memory stays flat whatever its duration."""
 _PCM_SUBFORMAT = bytes.fromhex("01000000 0000 1000 8000 00aa00389b71")
@@ -279,38 +277,85 @@ def pieces(pcm: bytes | bytearray | memoryview) -> list[bytes]:
     return [bytes(view[offset : offset + CHUNK_BYTES]) for offset in range(0, len(view), CHUNK_BYTES)]
 
 
-class Source:
-    """Wraps the chunks gRPC pulls on its own thread: the first failure is kept for the caller,
-    who sees it instead of the call's cancellation."""
+Audio = Union[str, "os.PathLike[str]", bytes, bytearray, memoryview, Iterable[bytes]]
+"""What ``Microphone.play`` and ``Device.inject_microphone`` take: a 16-bit PCM WAV file (its path),
+48 kHz stereo PCM16LE bytes, or an iterable of such chunks."""
 
-    def __init__(self, stream: Iterator[bytes]) -> None:
-        self._stream = stream
-        self.failure: Exception | None = None
 
-    def __call__(self) -> Iterator[bytes]:
-        try:
-            yield from self._stream
-        except Exception as failure:
-            self.failure = failure
-            raise
+def open_audio(audio: Any) -> Iterator[bytes]:
+    """The wire chunks of ``audio``. A WAV's header and PCM bytes are checked now (``ValueError``),
+    a live iterable's chunks as they come."""
+    if isinstance(audio, (str, os.PathLike)):
+        return WavReader.open(audio).chunks()
+    if isinstance(audio, (bytes, bytearray, memoryview)):
+        return chunks(audio)
+    return checked(audio)
 
 
 def checked(stream: Iterable[bytes]) -> Iterator[bytes]:
-    """A caller's live chunks, refused before sending when one is not 4..32768 whole-frame bytes."""
+    """A caller's live chunks in wire-size pieces, refused when one is not whole frames."""
     for chunk in stream:
-        if not FRAME_BYTES <= len(chunk) <= MAX_CHUNK_BYTES or len(chunk) % FRAME_BYTES:
-            raise ValueError(f"each chunk must be {FRAME_BYTES}..{MAX_CHUNK_BYTES} bytes of whole frames, not {len(chunk)}")
-        yield bytes(chunk)
+        yield from pieces(chunk)
 
 
-def header(device: Any, preset: Any) -> pb.InjectMicrophoneRequest:
+async def async_pieces(audio: Any) -> AsyncIterator[bytes]:
+    """``open_audio`` for the event loop: an async iterable is awaited; a file and a caller's own
+    iterator, which may block, are read on a worker thread."""
+    if isinstance(audio, AsyncIterable):
+        async for chunk in audio:
+            for piece in pieces(chunk):
+                yield piece
+        return
+    source = open_audio(audio)
+    if isinstance(audio, (bytes, bytearray, memoryview)):
+        for piece in source:
+            yield piece
+        return
+    try:
+        while (piece := await asyncio.to_thread(next, source, None)) is not None:
+            yield piece
+    finally:
+        with contextlib.suppress(ValueError):  # still running on its thread: the loop is shutting down
+            source.close()  # type: ignore[attr-defined]
+
+
+def check(audio: Any) -> None:
+    """``ValueError`` (or ``OSError``) now for a WAV or PCM bytes ``play`` could not use."""
+    if isinstance(audio, (str, os.PathLike)):
+        WavReader.open(audio).close()
+    elif isinstance(audio, (bytes, bytearray, memoryview)):
+        chunks(audio)
+
+
+def preset(value: Any) -> int:
+    """The wire value of a ``MicrophonePreset`` or its name (``"voice-recognition"``)."""
     from .models import MicrophonePreset
 
-    return pb.InjectMicrophoneRequest(header=pb.InjectMicrophoneHeader(
+    return pb.MicrophonePreset.Value(f"MICROPHONE_PRESET_{MicrophonePreset(value).value}")
+
+
+def header(device: Any, value: Any) -> pb.InjectMicrophoneHeader:
+    return pb.InjectMicrophoneHeader(
         client_connection_id=device.owner_connection.id,
         attached_device_id=device.attached_device_id,
-        preset=pb.MicrophonePreset.Value(f"MICROPHONE_PRESET_{MicrophonePreset(preset).value}"),
-    ))
+        preset=preset(value),
+    )
+
+
+def status(message: pb.MicrophoneStatus) -> Any:
+    from .models import MicrophonePreset, MicrophoneState, MicrophoneStatus
+
+    name = pb.MicrophonePreset.Name(message.preset).removeprefix("MICROPHONE_PRESET_")
+    return MicrophoneStatus(
+        state=MicrophoneState(pb.MicrophoneState.Name(message.state).removeprefix("MICROPHONE_STATE_")),
+        preset=None if name == "UNSPECIFIED" else MicrophonePreset(name),
+        frames_played=message.frames_played,
+        frames_total=message.frames_total,
+        clock_id=message.clock_id,
+        started_monotonic_ns=message.started_monotonic_ns or None,
+        ended_monotonic_ns=message.ended_monotonic_ns or None,
+        error=message.error or None,
+    )
 
 
 def _stopped(serial: str) -> Exception:
@@ -319,97 +364,323 @@ def _stopped(serial: str) -> Exception:
     return TapError(f"microphone injection on {serial} was stopped")
 
 
-class Microphone:
-    """An open microphone injection on one device (``Device.microphone``): ``write`` PCM as it
-    becomes available, for as long as needed, then leave the ``with`` block (or ``close()``) to
-    play out what was written. Between writes the device plays silence, and the app keeps
-    hearing this input, not the real microphone, until the call ends.
+class _Playback:
+    """What ``Playback`` and ``AsyncPlayback`` share; written under the microphone's lock."""
 
-    ``write`` blocks while the device is behind: gRPC flow control and a 0.5 s local queue hold
-    a faster producer back to real time, so nothing buffers without bound. An exception in the
-    ``with`` block, ``abort()``, ``detach()`` or a lost connection stops the audio at once and
-    drops what was not played yet.
-    """
+    def __init__(self) -> None:
+        self._first = self._last = -1  # stream positions in frames; -1 until known
+        self._stopping = False
+        self._failure: BaseException | None = None
+        self.frames = 0
+        """Frames sent to the device so far."""
+        self.started_monotonic_ns: int | None = None
+        """When its first frame played, on the ``clock_id`` clock of the microphone; None before."""
+        self.finished_monotonic_ns: int | None = None
+        """When its last frame played; None before."""
 
-    def __init__(self, serial: str, start: Callable[[Iterator[pb.InjectMicrophoneRequest]], grpc.Future],
-                 first: pb.InjectMicrophoneRequest, mapped: Callable[[], Any]) -> None:
+    @property
+    def done(self) -> bool:
+        """It played to its end, was stopped, or failed."""
+        return self._failure is not None or self.finished_monotonic_ns is not None
+
+
+class _Injection:
+    """The state of one open microphone, without any waiting: which writer is next, how much was
+    written and played."""
+
+    def __init__(self, serial: str) -> None:
         self.serial = serial
         self.frames: int | None = None
-        """Frames the device played, once the microphone was closed normally."""
-        self._queue: queue.Queue[object] = queue.Queue(maxsize=QUEUE_CHUNKS)
-        self._closed = threading.Event()
+        """Frames the device played in total, once the microphone was closed normally."""
+        self.clock_id = ""
+        """The clock of every ``*_monotonic_ns`` here: the one event log entries, recording
+        timelines and ``listen_audio`` use."""
+        self.started_monotonic_ns = 0
+        """When apps started hearing this input."""
         self._written = 0
-        self._mapped = mapped
-        self._future: grpc.Future | None = None
-        self._future = start(self._requests(first))
+        self._played = 0
+        self._played_ns = 0
+        self._turns: deque[object] = deque()  # writers in calling order; the first one writes
+        self._playbacks: list[_Playback] = []
+        self._live = False
+        self._closed = False
+        self._aborted = False
+        self._ended = False
+        self._error: BaseException | None = None
 
-    def _requests(self, first: pb.InjectMicrophoneRequest) -> Iterator[pb.InjectMicrophoneRequest]:
-        yield first
+    @property
+    def frames_played(self) -> int:
+        """Frames the device played so far; reported about every 100 ms."""
+        return self._played
+
+    def _received(self, response: pb.InjectMicrophoneResponse) -> None:
+        part = response.WhichOneof("part")
+        if part == "started":
+            self.clock_id = response.started.clock_id
+            self.started_monotonic_ns = response.started.started_monotonic_ns
+            self._live = True
+        elif part in ("played", "finished"):
+            update = response.played if part == "played" else response.finished
+            self._played = max(self._played, update.frames)
+            self._played_ns = update.monotonic_ns
+            if part == "finished":
+                self.frames = update.frames
+            self._mark(update.monotonic_ns)
+
+    def _mark(self, now_ns: int) -> None:
+        for playback in list(self._playbacks):
+            first, last = playback._first, playback._last
+            if playback.started_monotonic_ns is None and first >= 0 and self._played > first:
+                since = (self._played - first) * 1_000_000_000 // SAMPLE_RATE
+                playback.started_monotonic_ns = max(self.started_monotonic_ns, now_ns - since)
+            if last >= 0 and self._played >= last:
+                playback.finished_monotonic_ns = now_ns
+                self._playbacks.remove(playback)
+
+    def _fail(self, error: BaseException | None) -> None:
+        """The call ended; ``error`` unless it finished normally."""
+        self._ended = True
+        if self._aborted or (error is None and self.frames is None):
+            error = _stopped(self.serial)
+        self._error = error
+        for playback in self._playbacks:
+            playback._failure = playback._failure or error or _stopped(self.serial)
+        self._playbacks.clear()
+
+    def _check(self) -> None:
+        if self._error is not None:
+            raise self._error
+        if self._ended:
+            raise ValueError("the microphone is closed")
+
+    def _writable(self) -> None:
+        if self._aborted:
+            raise _stopped(self.serial)
+        if self._closed and self._error is None:
+            raise ValueError("the microphone is closed")
+        self._check()
+
+    @property
+    def _room(self) -> bool:
+        return self._ended or self._written - self._played < LEAD_FRAMES
+
+
+class Playback(_Playback):
+    """Audio playing in the background (``Microphone.play``)."""
+
+    def __init__(self, microphone: Microphone) -> None:
+        super().__init__()
+        self._microphone = microphone
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Blocks until every frame of it played; False when ``timeout`` seconds passed first.
+        Raises why it could not play to its end."""
+        microphone = self._microphone
+        with microphone._changed:
+            finished = microphone._changed.wait_for(lambda: self.done, timeout)
+        if self._failure is not None:
+            raise self._failure
+        return finished
+
+    def stop(self) -> None:
+        """Sends no more of it. What the device already has (up to half a second) still plays;
+        ``Microphone.abort`` cuts that too, and ends the microphone."""
+        with self._microphone._changed:
+            self._stopping = True
+            self._microphone._changed.notify_all()
+
+
+class Microphone(_Injection):
+    """An open microphone injection on one device (``Device.microphone``): apps hear it from the
+    moment it is returned until it is closed. ``play`` audio in the background, or ``write`` PCM
+    as it becomes available; both play in the order they were called, and between them the device
+    plays silence: the app keeps hearing this input, not the real microphone.
+
+    Leaving the ``with`` block (or ``close()``) plays out everything first. An exception in the
+    block, ``abort()``, ``detach()`` or a lost connection stops the audio at once and drops what
+    was not played yet. Safe to use from several threads.
+    """
+
+    def __init__(self, serial: str, start: Callable[[Iterator[pb.InjectMicrophoneRequest]], Any],
+                 first: pb.InjectMicrophoneHeader, mapped: Callable[[], Any]) -> None:
+        super().__init__(serial)
+        self._changed = threading.Condition()
+        self._queue: deque[object] = deque()
+        self._mapped = mapped
+        self._source_failure: BaseException | None = None
+        self._call: Any = None
+        with mapped():
+            self._call = start(self._requests(first))
+        threading.Thread(target=self._receive, name=f"tap-microphone-{serial}", daemon=True).start()
+        try:
+            with self._changed:
+                self._changed.wait_for(lambda: self._live or self._ended)
+                self._check()
+        except BaseException:
+            self.abort()
+            raise
+
+    def _requests(self, first: pb.InjectMicrophoneHeader) -> Iterator[pb.InjectMicrophoneRequest]:
+        yield pb.InjectMicrophoneRequest(header=first)
         while True:
-            try:
-                item = self._queue.get(timeout=0.1)
-            except queue.Empty:
-                if self._future is not None and self._future.done():
-                    return
-                continue
+            with self._changed:
+                self._changed.wait_for(lambda: self._queue or self._ended)
+                item = self._queue.popleft() if self._queue else _END
             if item is _END:
                 return
             yield pb.InjectMicrophoneRequest(pcm=item)
 
-    def write(self, pcm: bytes | bytearray | memoryview) -> None:
-        """Queue ``pcm`` (48 kHz stereo signed 16-bit little-endian, whole 4-byte frames, any
-        length) to play after what was written before. Blocks while the device is behind real
-        time. Raises the call's error once it failed, ``ValueError`` for a partial frame."""
-        if self._closed.is_set():
-            raise ValueError("the microphone is closed")
-        for piece in pieces(pcm):
-            self._put(piece)
-            self._written += len(piece) // FRAME_BYTES
+    def _receive(self) -> None:
+        error: BaseException | None = None
+        try:
+            with self._mapped():
+                for response in self._call:
+                    with self._changed:
+                        self._received(response)
+                        self._changed.notify_all()
+        except Exception as failure:
+            error = failure
+        with self._changed:
+            self._fail(error)
+            self._changed.notify_all()
 
-    def _put(self, item: object) -> None:
-        assert self._future is not None
-        while True:
-            if self._future.done():
-                self._result()
-                raise ValueError("the microphone call ended")
-            try:
-                self._queue.put(item, timeout=0.1)
-                return
-            except queue.Full:
-                continue
+    def write(self, pcm: bytes | bytearray | memoryview) -> None:
+        """Plays ``pcm`` (48 kHz stereo signed 16-bit little-endian, whole 4-byte frames, any
+        length) after everything given before. Returns once the device is within half a second
+        of its end, so a producer is held to real time. Raises the failure of a microphone
+        that ended, ``ValueError`` for a partial frame."""
+        parts = pieces(pcm)
+        turn = self._turn()
+        try:
+            for piece in parts:
+                self._send(turn, piece)
+        finally:
+            self._leave(turn)
+
+    def play(self, audio: Audio) -> Playback:
+        """Plays ``audio`` in the background, after everything given before, and returns at once:
+
+            with device.microphone() as mic:
+                mic.play("turn-on-the-lights.wav")
+                app.element(res("search")).tap()  # while it plays
+
+        ``audio`` is a 16-bit PCM WAV file on this machine (mono or stereo, any sample rate,
+        any length: it is converted as it plays), 48 kHz stereo PCM16LE ``bytes``, or an iterable
+        of such chunks, which may pause as long as it likes. ``ValueError`` now for a WAV or
+        bytes it cannot use. Wait for its end with ``Playback.wait``, cut it with
+        ``Playback.stop``."""
+        with self._changed:
+            self._writable()
+        source = open_audio(audio)
+        playback = Playback(self)
+        turn = self._turn(playback)
+        threading.Thread(target=self._feed, args=(source, playback, turn), name=f"tap-play-{self.serial}", daemon=True).start()
+        return playback
+
+    def _feed(self, source: Iterator[bytes], playback: Playback, turn: object) -> None:
+        failure: BaseException | None = None
+        try:
+            for piece in source:
+                if not self._send(turn, piece, playback):
+                    break
+        except BaseException as error:  # noqa: BLE001 - reported by wait() and close()
+            failure = error
+        finally:
+            close = getattr(source, "close", None)
+            if close is not None:
+                close()
+        with self._changed:
+            self._changed.wait_for(lambda: self._ended or self._turns[0] is turn)
+            if playback._first < 0:
+                playback._first = self._written
+            if failure is not None and not self._ended:
+                playback._failure = failure
+                self._source_failure = self._source_failure or failure
+                self._playbacks.remove(playback)
+            elif not self._ended:
+                playback._last = self._written
+                if self._played >= playback._last:  # no later report will say so
+                    playback.finished_monotonic_ns = max(self._played_ns, self.started_monotonic_ns)
+                    self._playbacks.remove(playback)
+        self._leave(turn)
+
+    def _turn(self, playback: Playback | None = None) -> object:
+        turn = object()
+        with self._changed:
+            self._writable()
+            self._turns.append(turn)
+            if playback is not None:
+                self._playbacks.append(playback)
+        return turn
+
+    def _leave(self, turn: object) -> None:
+        with self._changed:
+            self._turns.remove(turn)
+            self._changed.notify_all()
+
+    def _send(self, turn: object, piece: bytes, playback: Playback | None = None) -> bool:
+        """Queues ``piece`` when it is this writer's turn and the device has room; False when the
+        playback was stopped."""
+        with self._changed:
+            self._changed.wait_for(
+                lambda: self._ended or (playback is not None and playback._stopping) or (self._turns[0] is turn and self._room),
+            )
+            if playback is not None and playback._stopping:
+                return False
+            self._check()
+            if playback is not None:
+                if playback._first < 0:
+                    playback._first = self._written
+                playback.frames += len(piece) // FRAME_BYTES
+            self._queue.append(piece)
+            self._written += len(piece) // FRAME_BYTES
+            self._changed.notify_all()
+            return True
+
+    def wait_played(self, timeout: float | None = None) -> bool:
+        """Blocks until everything given so far has played; False when ``timeout`` seconds
+        passed first."""
+        with self._changed:
+            played = self._changed.wait_for(
+                lambda: self._ended or (not self._turns and self._played >= self._written), timeout,
+            )
+            if self._error is not None:
+                raise self._error
+            return played
 
     def close(self) -> int:
-        """End the input, wait until every written frame played, and return the frame count
-        (0, and nothing started on the device, when nothing was written). Idempotent."""
+        """Plays out everything given so far, gives the app its real microphone back and returns
+        the frames played. Interrupting it (Ctrl-C) stops the audio at once. Idempotent."""
         if self.frames is not None:
             return self.frames
-        if self._closed.is_set():
-            raise _stopped(self.serial)
-        self._closed.set()
-        assert self._future is not None
-        if self._written == 0:
-            self._future.cancel()
-            self.frames = 0
-            return 0
-        self._put(_END)
-        self.frames = int(self._result().frames)
+        try:
+            with self._changed:
+                if self._aborted:
+                    raise _stopped(self.serial)
+                self._closed = True
+                self._changed.wait_for(lambda: self._ended or not self._turns)
+                if self._source_failure is not None:
+                    raise self._source_failure
+                self._queue.append(_END)
+                self._changed.notify_all()
+                self._changed.wait_for(lambda: self._ended)
+                if self._error is not None:
+                    raise self._error
+        except BaseException:
+            self.abort()
+            raise
+        assert self.frames is not None
         return self.frames
 
     def abort(self) -> None:
-        """Stop at once and drop what was not played yet. Idempotent."""
-        self._closed.set()
-        if self._future is not None:
-            self._future.cancel()
-
-    def _result(self) -> Any:
-        import grpc
-
-        assert self._future is not None
-        with self._mapped():
-            try:
-                return self._future.result()
-            except grpc.FutureCancelledError:
-                raise _stopped(self.serial) from None
+        """Stops at once and drops what was not played yet. Idempotent."""
+        with self._changed:
+            if self.frames is None:
+                self._aborted = True
+            self._closed = True
+            self._changed.notify_all()
+        if self._call is not None:
+            self._call.cancel()
 
     def __enter__(self) -> Microphone:
         return self
@@ -417,121 +688,236 @@ class Microphone:
     def __exit__(self, kind: object, error: object, traceback: object) -> None:
         if kind is not None:
             self.abort()
-        else:
+        elif not self._aborted:  # stopped on purpose in the block: nothing to play out
             self.close()
 
 
-class AsyncMicrophone:
-    """``Microphone`` for ``AsyncDevice.microphone``: ``await mic.write(pcm)`` inside
-    ``async with``. The same rules: silence between writes, ``write`` waits while the device is
-    behind real time, leaving the block normally plays out what was written, an exception or
-    cancellation stops at once."""
+class AsyncPlayback(_Playback):
+    """Audio playing in the background (``AsyncMicrophone.play``)."""
 
-    def __init__(self, serial: str, call: Any, queue_: asyncio.Queue[object], on_done: Callable[[], None]) -> None:
-        self.serial = serial
-        self.frames: int | None = None
-        """Frames the device played, once the microphone was closed normally."""
-        self._call = call
-        self._queue = queue_
-        self._task: asyncio.Future[Any] = asyncio.ensure_future(call)
-        self._task.add_done_callback(lambda _: on_done())
-        self._written = 0
-        self._closed = False
+    def __init__(self, microphone: AsyncMicrophone) -> None:
+        super().__init__()
+        self._microphone = microphone
 
-    @staticmethod
-    async def requests(first: pb.InjectMicrophoneRequest, queue_: asyncio.Queue[object]):
-        yield first
+    async def wait(self) -> None:
+        """Waits until every frame of it played; raises why it could not. Bound it with
+        ``asyncio.timeout``: the audio plays on."""
+        await self._microphone._until(lambda: self.done)
+        if self._failure is not None:
+            raise self._failure
+
+    def stop(self) -> None:
+        """Sends no more of it; what the device already has (up to half a second) still plays."""
+        self._stopping = True
+        self._microphone._wake()
+
+
+class AsyncMicrophone(_Injection):
+    """``Microphone`` for ``AsyncDevice.microphone``, open inside ``async with``: ``mic.play(...)``
+    plays in the background, ``await mic.write(pcm)`` waits while the device is behind real time.
+    Leaving the block normally plays out everything; an exception or cancellation, also while it
+    plays out, stops at once."""
+
+    def __init__(self, serial: str, call: Callable[[Any], Any], first: pb.InjectMicrophoneHeader, on_done: Callable[[], None]) -> None:
+        super().__init__(serial)
+        self._start = call
+        self._first = first
+        self._on_done = on_done
+        self._call: Any = None
+        self._queue: deque[object] = deque()
+        self._waiting: set[asyncio.Future[None]] = set()
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._source_failure: BaseException | None = None
+
+    def _wake(self) -> None:
+        for waiter in self._waiting:
+            if not waiter.done():
+                waiter.set_result(None)
+        self._waiting.clear()
+
+    async def _until(self, ready: Callable[[], Any]) -> None:
+        while not ready():
+            waiter: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            self._waiting.add(waiter)
+            try:
+                await waiter
+            finally:
+                self._waiting.discard(waiter)
+
+    async def _requests(self) -> AsyncIterator[pb.InjectMicrophoneRequest]:
+        yield pb.InjectMicrophoneRequest(header=self._first)
         while True:
-            item = await queue_.get()
+            await self._until(lambda: self._queue or self._ended)
+            item = self._queue.popleft() if self._queue else _END
             if item is _END:
                 return
             yield pb.InjectMicrophoneRequest(pcm=item)
 
-    async def write(self, pcm: bytes | bytearray | memoryview) -> None:
-        """Queue ``pcm`` (whole 4-byte frames, any length) after what was written before; waits
-        while the device is behind real time. Raises the call's error once it failed."""
-        if self._closed:
-            raise ValueError("the microphone is closed")
-        for piece in pieces(pcm):
-            await self._put(piece)
-            self._written += len(piece) // FRAME_BYTES
-
-    async def _put(self, item: object) -> None:
-        if self._task.done():
-            await self._result()
-            raise ValueError("the microphone call ended")
-        put = asyncio.ensure_future(self._queue.put(item))
-        try:
-            await asyncio.wait({put, self._task}, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            if not put.done():
-                put.cancel()
-        if not put.done() or put.cancelled():
-            await self._result()
-            raise ValueError("the microphone call ended")
-
-    async def close(self) -> int:
-        """End the input, wait until every written frame played, and return the frame count (0
-        when nothing was written). Idempotent."""
-        if self.frames is not None:
-            return self.frames
-        if self._closed:
-            raise _stopped(self.serial)
-        self._closed = True
-        if self._written == 0:
-            self._call.cancel()
-            self.frames = 0
-            return 0
-        await self._put(_END)
-        self.frames = int((await self._result()).frames)
-        return self.frames
-
-    def abort(self) -> None:
-        """Stop at once and drop what was not played yet. Idempotent."""
-        self._closed = True
-        self._call.cancel()
-
-    async def _result(self) -> Any:
+    async def _receive(self) -> None:
         import grpc
 
         from .client import _map_rpc_error
 
+        error: BaseException | None = None
         try:
-            return await asyncio.shield(self._task)
+            async for response in self._call:
+                self._received(response)
+                self._wake()
+        except grpc.aio.AioRpcError as failure:
+            error = _map_rpc_error(failure, self.serial)
+            error.__cause__ = failure
         except asyncio.CancelledError:
-            if self._task.cancelled():
-                raise _stopped(self.serial) from None
+            error = _stopped(self.serial)
+        except Exception as failure:
+            error = failure
+        self._fail(error)
+        self._wake()
+        self._on_done()
+
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.ensure_future(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def open(self) -> AsyncMicrophone:
+        """Starts it and returns once apps hear it; ``async with`` does this."""
+        if self._call is None:
+            self._call = self._start(self._requests())
+            self._spawn(self._receive())
+        try:
+            await self._until(lambda: self._live or self._ended)
+            self._check()
+        except BaseException:
+            self.abort()
             raise
-        except grpc.aio.AioRpcError as error:
-            raise _map_rpc_error(error, self.serial) from error
+        return self
+
+    async def write(self, pcm: bytes | bytearray | memoryview) -> None:
+        """Plays ``pcm`` (whole 4-byte frames, any length) after everything given before; waits
+        until the device is within half a second of its end. Raises the failure of a microphone
+        that ended."""
+        parts = pieces(pcm)
+        turn = self._turn()
+        try:
+            for piece in parts:
+                await self._send(turn, piece)
+        finally:
+            self._leave(turn)
+
+    def play(self, audio: Any) -> AsyncPlayback:
+        """Plays ``audio`` in the background, as ``Microphone.play``; an async iterable of PCM
+        chunks works too. Not a coroutine: it returns at once."""
+        if self._call is None:
+            raise ValueError("open the microphone first: async with device.microphone() as mic")
+        self._writable()
+        check(audio)
+        playback = AsyncPlayback(self)
+        self._spawn(self._feed(audio, playback, self._turn(playback)))
+        return playback
+
+    async def _feed(self, audio: Any, playback: AsyncPlayback, turn: object) -> None:
+        failure: BaseException | None = None
+        parts = async_pieces(audio)
+        try:
+            async for piece in parts:
+                if not await self._send(turn, piece, playback):
+                    break
+        except BaseException as error:  # noqa: BLE001 - reported by wait() and close()
+            failure = error
+        finally:
+            await parts.aclose()  # type: ignore[attr-defined]
+        await self._until(lambda: self._ended or self._turns[0] is turn)
+        if playback._first < 0:
+            playback._first = self._written
+        if failure is not None and not self._ended:
+            playback._failure = failure
+            self._source_failure = self._source_failure or failure
+            self._playbacks.remove(playback)
+        elif not self._ended:
+            playback._last = self._written
+            if self._played >= playback._last:
+                playback.finished_monotonic_ns = max(self._played_ns, self.started_monotonic_ns)
+                self._playbacks.remove(playback)
+        self._leave(turn)
+
+    def _turn(self, playback: AsyncPlayback | None = None) -> object:
+        if self._call is None:
+            raise ValueError("open the microphone first: async with device.microphone() as mic")
+        self._writable()
+        turn = object()
+        self._turns.append(turn)
+        if playback is not None:
+            self._playbacks.append(playback)
+        return turn
+
+    def _leave(self, turn: object) -> None:
+        self._turns.remove(turn)
+        self._wake()
+
+    async def _send(self, turn: object, piece: bytes, playback: AsyncPlayback | None = None) -> bool:
+        await self._until(
+            lambda: self._ended or (playback is not None and playback._stopping) or (self._turns[0] is turn and self._room),
+        )
+        if playback is not None and playback._stopping:
+            return False
+        self._check()
+        if playback is not None:
+            if playback._first < 0:
+                playback._first = self._written
+            playback.frames += len(piece) // FRAME_BYTES
+        self._queue.append(piece)
+        self._written += len(piece) // FRAME_BYTES
+        self._wake()
+        return True
+
+    async def wait_played(self) -> None:
+        """Waits until everything given so far has played."""
+        await self._until(lambda: self._ended or (not self._turns and self._played >= self._written))
+        if self._error is not None:
+            raise self._error
+
+    async def close(self) -> int:
+        """Plays out everything given so far, gives the app its real microphone back and returns
+        the frames played. Cancelling it stops the audio at once. Idempotent."""
+        if self.frames is not None:
+            return self.frames
+        try:
+            if self._aborted:
+                raise _stopped(self.serial)
+            self._closed = True
+            await self._until(lambda: self._ended or not self._turns)
+            if self._source_failure is not None:
+                raise self._source_failure
+            self._queue.append(_END)
+            self._wake()
+            await self._until(lambda: self._ended)
+            if self._error is not None:
+                raise self._error
+        except BaseException:
+            self.abort()
+            raise
+        assert self.frames is not None
+        return self.frames
+
+    def abort(self) -> None:
+        """Stops at once and drops what was not played yet. Idempotent."""
+        if self.frames is None:
+            self._aborted = True
+        self._closed = True
+        if self._call is not None:
+            self._call.cancel()
+        self._wake()
+
+    def _halt(self) -> None:
+        """The device is detached or its connection lost: ends the call, which ``close`` reports."""
+        if self._call is not None:
+            self._call.cancel()
 
     async def __aenter__(self) -> AsyncMicrophone:
-        return self
+        return await self.open()
 
     async def __aexit__(self, kind: object, error: object, traceback: object) -> None:
         if kind is not None:
             self.abort()
-        else:
+        elif not self._aborted:  # stopped on purpose in the block: nothing to play out
             await self.close()
-
-
-async def feed(mic: AsyncMicrophone, audio: Any) -> None:
-    """Writes ``audio`` (a WAV path, PCM bytes, or a sync/async iterable of chunks) to ``mic``;
-    a WAV is read and converted on a worker thread, chunk by chunk."""
-    if isinstance(audio, (str, os.PathLike)):
-        reader = await asyncio.to_thread(WavReader.open, audio)
-        stream = reader.chunks()
-        try:
-            while (chunk := await asyncio.to_thread(next, stream, None)) is not None:
-                await mic.write(chunk)
-        finally:
-            await asyncio.to_thread(stream.close)
-    elif isinstance(audio, (bytes, bytearray, memoryview)):
-        for chunk in chunks(audio):
-            await mic.write(chunk)
-    elif isinstance(audio, AsyncIterable):
-        async for chunk in audio:
-            await mic.write(next(checked((chunk,))))
-    else:
-        for chunk in checked(audio):
-            await mic.write(chunk)

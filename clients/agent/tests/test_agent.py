@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import time
 import pytest  # type: ignore[import-not-found]
 from mcp import Client
 from mcp_types import ImageContent, TextContent
@@ -749,61 +750,134 @@ def test_files_push_pull_and_media(fake, agent, tmp_path):
     assert taken.value.exit_code == EXIT_FAILED
 
 
-def test_mic_plays_a_wav_with_the_chosen_preset_and_refuses_bad_input(fake, agent, tmp_path):
+def _wav(path, seconds=0.5, *, channels=2, width=2, rate=48_000):
     import wave
 
-    from tap_e2e import _gen as pb
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(channels)
+        out.setsampwidth(width)
+        out.setframerate(rate)
+        out.writeframes(b"\x01" * int(rate * seconds) * channels * width)
+    return path
 
+
+def test_mic_start_returns_while_it_plays_and_refuses_bad_input(fake, agent, tmp_path):
     agent.attach("emulator-5554")
-    local = tmp_path / "hello.wav"
-    with wave.open(str(local), "wb") as out:
-        out.setnchannels(2)
-        out.setsampwidth(2)
-        out.setframerate(48_000)
-        out.writeframes(b"\x01\x00\x02\x00" * 24_000)
-    assert agent.microphone(local, "voice-recognition") == "played 0.50s into the microphone (voice-recognition preset)"
+    local = _wav(tmp_path / "hello.wav")
+    assert agent.microphone("status") == "nothing was played into the microphone"
+    assert agent.microphone("start", local, "voice-recognition").startswith("playing 0.50s into the microphone (voice-recognition preset)")
     preset, chunks = fake.devices.microphone[-1]
     assert preset == pb.MICROPHONE_PRESET_VOICE_RECOGNITION
     assert sum(len(c) for c in chunks) == 96_000
-    with pytest.raises(AgentError) as unknown:
-        agent.microphone(local, "speaker")
-    assert unknown.value.exit_code == EXIT_USAGE
-    with pytest.raises(AgentError) as missing:
-        agent.microphone(tmp_path / "nope.wav")
-    assert missing.value.exit_code == EXIT_USAGE
-    eight_bit = tmp_path / "eight.wav"
-    with wave.open(str(eight_bit), "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(1)
-        out.setframerate(8_000)
-        out.writeframes(bytes(800))
+    agent.key("back")  # the reason start returns: the app is used while it hears the sound
+    assert agent.microphone("status") == "playing: 0.00s of 0.50s (voice-recognition preset)"
+    assert agent.microphone("stop") == "stopped after 0.00s of 0.50s (voice-recognition preset)"
+
     sent = len(fake.devices.microphone)
-    with pytest.raises(AgentError) as bad:
-        agent.microphone(eight_bit)
-    assert bad.value.exit_code == EXIT_USAGE and "16-bit" in str(bad.value)
+    eight_bit = _wav(tmp_path / "eight.wav", channels=1, width=1, rate=8_000)
+    for args, says in [
+        (("start", local, "speaker"), "unknown preset"), (("start", tmp_path / "nope.wav"), "not a file"), (("start", eight_bit), "16-bit"),
+        (("start",), "takes a WAV"), (("stop", local), "takes a WAV"), (("pause",), "start, stop or status"),
+    ]:
+        with pytest.raises(AgentError, match=says) as bad:
+            agent.microphone(*args)
+        assert bad.value.exit_code == EXIT_USAGE
     assert len(fake.devices.microphone) == sent  # refused before anything was sent
-    fake.devices.microphone_refused = True
-    with pytest.raises(AgentError) as refused:
-        agent.microphone(local)
-    assert refused.value.exit_code == EXIT_FAILED
-    assert "policy refused" in str(refused.value)
 
 
+def _finish(fake, state, error=""):
+    playback = pb.MicrophoneStatus()
+    playback.CopyFrom(fake.devices.playback)
+    playback.state, playback.error, playback.frames_played = state, error, playback.frames_total
+    fake.devices.playback = playback
 
-def test_mic_streams_a_wav_longer_than_a_minute_in_full(fake, agent, tmp_path):
-    import wave
+
+def test_mic_play_waits_for_the_end_while_other_steps_run(fake, agent, tmp_path):
+    import threading
 
     agent.attach("emulator-5554")
-    local = tmp_path / "long.wav"
-    with wave.open(str(local), "wb") as out:  # 75 s of 16 kHz mono: resampled while it streams
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(16_000)
-        out.writeframes(b"\x01\x00" * (16_000 * 75))
-    assert agent.microphone(local) == "played 75.00s into the microphone (mic preset)"
+    local = _wav(tmp_path / "hello.wav")
+    for state, error, expected in [
+        (pb.MICROPHONE_STATE_FINISHED, "", "played 0.50s into the microphone (mic preset)"),
+        (pb.MICROPHONE_STATE_FAILED, "helper died", "failed after 0.50s of 0.50s: helper died"),
+    ]:
+        said = []
+
+        def play():
+            try:
+                said.append(agent.play_microphone(local))
+            except AgentError as failure:
+                said.append(str(failure))
+
+        sent = len(fake.devices.microphone)
+        player = threading.Thread(target=play)
+        player.start()
+        deadline = time.monotonic() + 5
+        while len(fake.devices.microphone) == sent and time.monotonic() < deadline:
+            time.sleep(0.01)
+        agent.key("back")  # not held up by the playback
+        assert not said
+        _finish(fake, state, error)
+        player.join(5)
+        assert len(said) == 1 and expected in said[0]
+
+
+def _interrupt_sleeps(monkeypatch):
+    """Ctrl-C at the agent's next sleep; only the agent's: other threads sleep too."""
+
+    class Time:
+        def __getattr__(self, name):
+            return getattr(time, name)
+
+        def sleep(self, _):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr("tap_agent.core.time", Time())
+
+
+def test_mic_play_stops_the_sound_when_interrupted(fake, agent, tmp_path, monkeypatch):
+    agent.attach("emulator-5554")
+
+    _interrupt_sleeps(monkeypatch)
+    with pytest.raises(KeyboardInterrupt):
+        agent.play_microphone(_wav(tmp_path / "hello.wav"))
+    assert fake.devices.playback.state == pb.MICROPHONE_STATE_STOPPED
+
+
+def test_mic_sends_a_wav_longer_than_a_minute_in_full(fake, agent, tmp_path):
+    agent.attach("emulator-5554")
+    agent.microphone("start", _wav(tmp_path / "long.wav", 75, channels=1, rate=16_000))  # resampled while it is sent
     _, chunks = fake.devices.microphone[-1]
     assert sum(len(c) for c in chunks) == 48_000 * 75 * 4
     assert max(len(c) for c in chunks) <= 32_768
+
+
+def test_listen_records_audio_and_says_how_loud_it_was(fake, agent, tmp_path):
+    agent.attach("emulator-5554")
+    heard = agent.listen(seconds=0.1, out=tmp_path / "heard.wav")
+    assert heard.startswith(f"heard 0.1s of playback audio, saved to {tmp_path / 'heard.opus'}")  # the recorded format's name
+    assert "peak -6.0 dBFS, average -20.0 dBFS" in heard
+    assert (tmp_path / "heard.opus").read_bytes() == b"opus bytes"
+    timed = fake.devices.recordings[-1]
+    assert not timed.video and timed.audio_source == pb.AUDIO_SOURCE_AUTO and timed.max_duration_ms == 100
+
+    assert "device speakers are silent" in agent.listen("start", source="output")
+    agent.recording("start", audio="playback")  # its own recording, so both run
+    agent.key("back")
+    with pytest.raises(AgentError, match="already"):
+        agent.listen("start")
+    assert "saved what was heard to" in agent.listen("stop")
+    assert [r.name for r in fake.devices.recording] == [""]
+
+
+def test_listen_stops_its_recording_when_interrupted(fake, agent, monkeypatch):
+    agent.attach("emulator-5554")
+
+    _interrupt_sleeps(monkeypatch)
+    with pytest.raises(KeyboardInterrupt):
+        agent.listen(seconds=5)
+    assert len(fake.devices.recordings) == 1 and not fake.devices.recording
+
 
 # --- MCP ---------------------------------------------------------------------------------------
 

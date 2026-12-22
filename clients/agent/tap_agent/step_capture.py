@@ -37,10 +37,10 @@ if TYPE_CHECKING:
 
 # Explicit policies make mixed read/write commands reviewable. A coverage test classifies every
 # public Agent method, so new methods cannot accidentally disappear from recordings.
-ACTIONS = frozenset({"tap", "fill", "clear", "scroll", "swipe", "fling", "pinch", "submit", "progress", "drag", "type", "panel", "rotate", "location", "push", "media", "microphone", "scroll_until", "emulator_camera"})
+ACTIONS = frozenset({"tap", "fill", "clear", "scroll", "swipe", "fling", "pinch", "submit", "progress", "drag", "type", "panel", "rotate", "location", "push", "media", "scroll_until", "emulator_camera"})
 WAITS = frozenset({"wait", "settle", "toast", "watch_first"})
-CONDITIONAL = frozenset({"key", "action", "keyboard", "screen", "condition", "clipboard", "notification", "permission", "app", "app_data", "emulator_network", "emulator_action"})
-EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "screenshot_export", "evidence", "record_screens", "capture", "recording", "listen", "perf", "trace", "profile", "heap", "analyze", "pull", "activity", "history", "connect_wifi", "wifi_networks", "scan_wifi", "avds", "emulator_start", "emulator_wait", "emulator_stop"})
+CONDITIONAL = frozenset({"key", "action", "keyboard", "screen", "condition", "clipboard", "notification", "permission", "app", "app_data", "emulator_network", "emulator_action", "microphone"})
+EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "screenshot_export", "evidence", "record_screens", "capture", "recording", "listen", "play_microphone", "perf", "trace", "profile", "heap", "analyze", "pull", "activity", "history", "connect_wifi", "wifi_networks", "scan_wifi", "avds", "emulator_start", "emulator_wait", "emulator_stop"})
 INTERNAL_ACTIONS = frozenset({"_run_script"})
 
 
@@ -67,6 +67,8 @@ def category(name: str, parameters: dict[str, Any]) -> str | None:
         return "action" if parameters["action"] not in (None, "") else None
     if name == "condition":
         return "action" if parameters["value"] is not None else None
+    if name == "microphone":
+        return None if parameters["action"] == "status" else "action"
     if name == "clipboard":
         return "action" if parameters["text"] is not None else None
     if name == "notification":

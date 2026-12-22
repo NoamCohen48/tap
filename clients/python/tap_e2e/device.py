@@ -11,18 +11,19 @@ import os
 import pathlib
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
 from . import _gen as pb
-from . import _audio, _deaths, _microphone, _proto
-from ._audio import AudioListener, AudioSource
+from . import _audio, _deaths, _microphone, _proto, _recording
+from ._audio import AudioListener, AudioSource, Encoding, HeardAudio
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
-from ._microphone import Microphone
+from ._microphone import Audio, Microphone
+from ._recording import ActiveRecording
 from .app import App
-from .capabilities import DeviceCapabilities, _from_proto as _capabilities_from_proto
+from .capabilities import Capability, DeviceCapabilities, _from_proto as _capabilities_from_proto
 from .errors import CommandError, ServerError, SettingsRestorationError, TapError, WaitTimeoutError, WifiError
 from .models import (
     AppDeath,
@@ -51,6 +52,7 @@ from .models import (
     ToastEvent,
     ToastHistory,
     MicrophonePreset,
+    MicrophoneStatus,
 )
 from .emulator import EmulatorAction, EmulatorNetwork, EmulatorPosterSlot
 from .events import DeviceEvents
@@ -90,6 +92,7 @@ MAX_FILE_BYTES = 512 << 20
 FILE_CHUNK_BYTES = 1 << 20
 """Size of each chunk the file uploads stream."""
 
+_log = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
 FILE_DEADLINE = 600.0
@@ -287,6 +290,15 @@ class Device:
                 ), timeout=30,
             )
         return _capabilities_from_proto(response)
+
+    def supports(self, capability: Capability) -> bool:
+        """Whether ``capability`` is worth trying here: False only when it is known not to work.
+        To skip a test: ``if not device.supports(Capability.INJECT_MICROPHONE): pytest.skip()``.
+        ``capabilities()[capability]`` says why, and what else an operation needs."""
+        return self.capabilities()[capability].usable
+
+    def _identity(self) -> dict[str, str]:
+        return {"client_connection_id": self.owner_connection.id, "attached_device_id": self.attached_device_id}
 
     def press_back(self) -> None:
         """Send ``Key.BACK``."""
@@ -526,7 +538,7 @@ class Device:
                 if hasattr(primary, "add_note"):
                     primary.add_note(str(SettingsRestorationError(failures)))
                 else:
-                    logging.getLogger(__name__).error("%s", restoration)
+                    _log.error("%s", restoration)
 
     def set_animations(self, enabled: bool) -> None:
         """Turn the window, transition and animator animations off (all three scales 0) or on
@@ -844,96 +856,114 @@ class Device:
         response = self._file_call("add_media", lambda: self.client.device_stub.AddMedia(parts, timeout=FILE_DEADLINE))
         return response.device_path
 
-    def inject_microphone(
-        self,
-        audio: str | os.PathLike[str] | bytes | bytearray | memoryview | Iterable[bytes],
-        *,
-        preset: MicrophonePreset = MicrophonePreset.MIC,
-    ) -> int:
-        """Play ``audio`` to apps as if it reached the microphone; return the frames played.
-        Experimental, Android 13+ (10+ with ``adb root``).
+    def microphone(self, preset: MicrophonePreset | str = MicrophonePreset.MIC) -> Microphone:
+        """Replace the microphone apps hear, for as long as you need; experimental, Android 13+
+        (10+ with ``adb root``). Returns once apps hear it, or raises here why they cannot::
 
-        ``audio`` is a 16-bit PCM WAV file on *this* machine (mono or stereo, any sample rate:
-        converted to 48 kHz stereo as it is read, so a long file does not fill memory), raw 48 kHz
-        stereo signed 16-bit little-endian PCM (``bytes``), or an iterable of such PCM chunks (4
-        to 32768 bytes of whole 4-byte frames each) to stream live, for example from a speech
-        synthesizer. There is no length limit; for a source you push to rather than pull from,
-        use ``microphone()``.
+            with device.microphone() as mic:
+                mic.play("turn-on-the-lights.wav")  # in the background
+                app.element(res("listening")).tap()
 
-        While it plays, an app recording with ``preset`` hears it instead of the microphone;
-        before and after, the microphone. The call returns once every frame played (real time).
-        A live iterable may pause as long as it likes: the device plays silence meanwhile.
-        Raising from the iterable or ``detach()`` from another thread stops it at once. One at a
-        time per device. ``ValueError`` for a WAV or PCM it cannot use, before anything is sent.
+        ``mic.play`` plays a WAV, PCM bytes or an iterable of PCM chunks without waiting;
+        ``mic.write(pcm)`` sends live PCM you produce, held to real time. Between them apps hear
+        silence, not the room. Leaving the block plays out the rest and sets ``mic.frames``; an
+        exception in it, ``mic.abort()`` or ``detach()`` stops at once.
 
-        Android may refuse it (``ServerError``, reason ``MICROPHONE_INJECTION``: the firmware
-        refused the shell's audio policy), and an app may record with another preset or route,
-        so assert on what the app recorded. ``UNSUPPORTED_API`` below Android 13.
+        Only apps recording with ``preset`` hear it: a ``MicrophonePreset`` or its name, such as
+        ``"voice-recognition"``. One at a time per device. ``ServerError`` with
+        ``UNSUPPORTED_API`` when Android is too old, ``MICROPHONE_INJECTION`` when the firmware
+        refuses it or another injection runs. An app may record with another preset or route, so
+        assert on what the app recorded.
         """
-        if isinstance(audio, (str, os.PathLike)):
-            pcm_chunks: Iterator[bytes] = _microphone.WavReader.open(audio).chunks()
-        elif isinstance(audio, (bytes, bytearray, memoryview)):
-            pcm_chunks = _microphone.chunks(audio)
-        else:
-            pcm_chunks = _microphone.checked(audio)
-        source = _microphone.Source(pcm_chunks)
-        parts = _upload(_microphone.header(self, preset), source, lambda c: pb.InjectMicrophoneRequest(pcm=c))
-        try:
-            response = self._file_call("inject_microphone", lambda: self.client.device_stub.InjectMicrophone(parts))
-        except TapError:
-            if source.failure is not None:
-                raise source.failure from None
-            raise
-        return response.frames
-
-    def microphone(self, preset: MicrophonePreset = MicrophonePreset.MIC) -> Microphone:
-        """Open the microphone for live audio you push, for as long as you need; experimental,
-        Android 13+ (10+ with ``adb root``). Use it as a context manager::
-
-            with device.microphone(MicrophonePreset.VOICE_RECOGNITION) as mic:
-                for pcm in synthesizer.stream("turn on the lights"):
-                    mic.write(pcm)  # 48 kHz stereo PCM16LE, whole 4-byte frames
-                think()  # silence plays meanwhile; the app still hears this input
-                mic.write(more_pcm)
-            print(mic.frames)
-
-        Leaving the block normally waits until everything written has played and sets
-        ``mic.frames``; an exception in the block, ``mic.abort()`` or ``detach()`` stops at
-        once. ``write`` blocks while the device is behind real time. The same rules as
-        ``inject_microphone`` otherwise: one at a time per device, the same failure reasons.
-        """
+        header = _microphone.header(self, preset)
         self._ensure_usable("microphone")
         return _microphone.Microphone(
-            self.serial,
-            lambda requests: self.client.device_stub.InjectMicrophone.future(requests),
-            _microphone.header(self, preset),
+            self.serial, lambda requests: self.client.device_stub.InjectMicrophone(requests), header,
             lambda: mapped_errors(self.serial),
         )
 
-    def listen_audio(self, source: AudioSource = "output") -> AudioListener:
-        """Listen to the device's audio live, for as long as you like: ``output`` (everything it
-        plays, Android 11+), ``playback`` (apps' playback, Android 13+) or ``mic`` (Android 11+;
-        while ``inject_microphone`` runs with ``MicrophonePreset.MIC`` it hears the injected
-        audio). Returns once the capture runs, with ``listener.header``; iterate it for raw Opus
-        packets, or save them with ``OggOpusWriter``::
+    def inject_microphone(self, audio: Audio, preset: MicrophonePreset | str = MicrophonePreset.MIC) -> int:
+        """Play ``audio`` into the microphone, wait until all of it played (real time) and return
+        its frames at 48 kHz: ``microphone()`` with one ``play``, whose rules apply. Experimental.
 
-            with device.listen_audio("output") as listener, OggOpusWriter("heard.opus", listener.header) as ogg:
-                app.element(res("play")).tap()
-                for packet in listener:
-                    ogg.write(packet)
-                    if packet.seq >= 250:  # five seconds of 20 ms packets
-                        break
-
-        Needs the server's scrcpy server (``tap start --scrcpy-server``). The server shares one
-        capture per device and source between every listener and this device's recording, so
-        it runs alongside ``start_recording`` and ``inject_microphone``. A listener that reads
-        too slowly loses packets, counted in ``packet.dropped_before`` and ``listener.dropped``;
-        nothing buffers without bound. Detach ends it with ``ServerError``
-        (``FailureReason.UNKNOWN_ATTACHED_DEVICE``).
+        ``audio`` is a 16-bit PCM WAV file on *this* machine (mono or stereo, any sample rate:
+        converted as it is read, so a long file does not fill memory), 48 kHz stereo signed
+        16-bit little-endian PCM ``bytes``, or an iterable of such chunks (whole 4-byte frames),
+        for example from a speech synthesizer. No length limit. ``ValueError`` for a WAV or PCM
+        it cannot use, before anything is sent. To act while it plays, use ``microphone()``.
         """
-        request = _audio.request(
-            {"client_connection_id": self.owner_connection.id, "attached_device_id": self.attached_device_id}, source,
+        _microphone.check(audio)
+        with self.microphone(preset) as microphone:
+            microphone.play(audio)
+        return microphone.frames or 0
+
+    def start_microphone(self, audio: Audio, preset: MicrophonePreset | str = MicrophonePreset.MIC) -> MicrophoneStatus:
+        """Hand all of ``audio`` to the server, which plays it into the microphone while this
+        program does something else or even ends (as long as the connection is held). Returns
+        once apps hear it; follow it with ``microphone_status``, cut it with
+        ``stop_microphone``. In a test, prefer ``microphone()``. ``audio`` as in
+        ``inject_microphone``, with an end: it is sent in full first."""
+        first = _microphone.header(self, preset)
+        _microphone.check(audio)
+        parts = _upload(
+            pb.PlayMicrophoneRequest(header=first), lambda: _microphone.open_audio(audio), lambda c: pb.PlayMicrophoneRequest(pcm=c),
         )
+        response = self._file_call("start_microphone", lambda: self.client.device_stub.PlayMicrophone(parts))
+        return _microphone.status(response.status)
+
+    def stop_microphone(self) -> MicrophoneStatus:
+        """Stop ``start_microphone``'s playback at once and return how far it got; harmless when
+        none runs."""
+        request = pb.StopMicrophoneRequest(**self._identity())
+        response = self._file_call("stop_microphone", lambda: self.client.device_stub.StopMicrophone(request, timeout=30))
+        return _microphone.status(response.status)
+
+    def microphone_status(self) -> MicrophoneStatus:
+        """How ``start_microphone``'s running, or else last, playback is doing."""
+        request = pb.GetMicrophoneStatusRequest(**self._identity())
+        response = self._file_call("microphone_status", lambda: self.client.device_stub.GetMicrophoneStatus(request, timeout=30))
+        return _microphone.status(response.status)
+
+    def hear(
+        self, source: AudioSource = "auto", seconds: float = 5, *, sample_rate: int = 48_000, channels: int = 2,
+    ) -> HeardAudio:
+        """Listen for ``seconds`` and return what was heard, as PCM::
+
+            app.element(res("play")).tap()
+            heard = device.hear(seconds=3)
+            assert not heard.is_silent()
+            heard.save("heard.wav")
+
+        ``sample_rate=16_000, channels=1`` is what most speech recognizers want: pass them
+        ``heard.pcm``. To catch a sound from its first moment, start listening before you cause
+        it: ``listen_audio``, whose rules apply."""
+        with self.listen_audio(source, seconds=seconds, sample_rate=sample_rate, channels=channels) as listener:
+            return listener.hear()
+
+    def listen_audio(
+        self, source: AudioSource = "auto", *, seconds: float | None = None, encoding: Encoding = "pcm",
+        sample_rate: int = 48_000, channels: int = 2,
+    ) -> AudioListener:
+        """Listen to the device's audio live. Returns once the capture runs::
+
+            with device.listen_audio() as listener:
+                app.element(res("play")).tap()
+                heard = listener.hear(3)
+            assert not heard.is_silent()
+
+        ``source`` is ``auto``, ``playback``, ``output`` or ``mic`` (see ``AudioSource``).
+        Listen until you close it, or for ``seconds``. Read it with ``listener.hear(seconds)``,
+        ``listener.save("heard.wav")`` or ``for packet in listener``. Packets hold signed 16-bit
+        PCM at ``sample_rate`` (8000, 12000, 16000, 24000 or 48000) with 1 or 2 ``channels``, or
+        the raw Opus of the capture with ``encoding="opus"``.
+
+        Needs the server's scrcpy server (``tap start --scrcpy-server``; else ``ServerError``
+        with ``CAPTURE_BACKEND_MISSING``); ``UNSUPPORTED_API`` when Android is too old for the
+        source. One capture per device and source is shared, so any number of listeners run
+        alongside ``record`` and ``microphone``. Up to about five seconds wait for a slow reader;
+        then packets are lost, counted in ``listener.dropped``.
+        """
+        request = _audio.request(self._identity(), source, seconds, encoding, sample_rate, channels)
         self._ensure_usable("listen_audio")
         with mapped_errors(self.serial):
             call = self.client.device_stub.ListenAudio(request)
@@ -1598,105 +1628,100 @@ class Device:
             raise
         run.profile = self.stop_app_profile(to)
 
-    def start_recording(
-        self, *, video: bool = True, audio_source: str | None = None,
-        max_seconds: int | None = None, max_size: int | None = None,
-    ) -> None:
-        """Begin recording this device through scrcpy on the server host.
+    @contextmanager
+    def record(
+        self, path: str | os.PathLike[str], *, video: bool = True, audio: AudioSource | None = None,
+        seconds: float | None = None, max_size: int | None = None,
+    ) -> Iterator[ActiveRecording]:
+        """Record the block to ``path``::
 
-        On a server started with ``--scrcpy-server JAR``, video joins the server's shared
-        capture of the device, the server writes one MP4 (with audio, if asked) and this returns
-        once the first frame is recorded and the audio is running, so every later action is
-        recorded. Otherwise the server runs ``tap start --scrcpy PATH`` (default ``scrcpy`` on
-        its ``PATH``); then capture begins shortly after this returns, a capture the device
-        refuses is reported by ``stop_recording``, both tracks are Matroska and audio only is
-        Opus. Defaults to silent H.264 video. Set ``audio_source`` to ``output`` (Android 11+,
-        mutes device playback), ``playback`` (Android 13+, retains local audio but apps may
-        opt out) or ``mic`` (the ``MIC`` capture preset: while ``inject_microphone`` or
-        ``microphone`` plays with ``MicrophonePreset.MIC`` it records the injected audio, what an
-        app recording the microphone hears; inject with another preset to keep recording the real
-        microphone); ``video=False`` records audio only. Video and audio record until stopped
-        unless ``max_seconds`` is set; there is no other duration limit. ``max_size`` limits the
-        video's long edge in pixels (default 1024, or 0 for native resolution). One recording per
-        attached device, alongside an injection if one runs; detach discards an unfinished one.
-        """
-        self._ensure_usable("start_recording")
-        if (not video and audio_source is None) or (audio_source is not None and audio_source not in ("output", "playback", "mic")):
-            raise ValueError("select video or an audio_source of output/playback/mic")
-        if max_seconds is not None and not 1 <= max_seconds <= 2**31 - 1:
-            raise ValueError("max_seconds must be 1..2147483647")
-        if max_size is not None and (not video or not 0 <= max_size <= 2**31 - 1):
-            raise ValueError("max_size must be a nonnegative 32-bit integer and requires video")
-        with mapped_errors(self.serial):
-            self.client.device_stub.StartRecording(
-                pb.StartRecordingRequest(
-                    client_connection_id=self.owner_connection.id,
-                    attached_device_id=self.attached_device_id,
-                    video=video,
-                    audio_source=audio_source or "",
-                    max_seconds=max_seconds or 0,
-                    max_size=max_size,
-                ), timeout=30,
-            )
+            with device.record("artifacts/checkout", audio="auto") as recording:
+                app.element(res("pay")).tap()
+            print(recording.path, recording.info.audio_level)
 
-    @overload
-    def stop_recording(self) -> Recording: ...
-
-    @overload
-    def stop_recording(self, to: str | os.PathLike[str]) -> str: ...
-
-    def stop_recording(self, to: str | os.PathLike[str] | None = None) -> Recording | str:
-        """Stop and verify the recording. With ``to``, stream it to a local file and return its
-        format (``mp4``, ``mkv`` or ``opus``). The destination is replaced only after verification.
-        Without ``to``, return a ``Recording`` containing the bytes in memory.
-        """
-        self._ensure_usable("stop_recording")
-        if to is None:
-            chunks: list[bytes] = []
-            info = self._download_recording(chunks.append)
-            return Recording(b"".join(chunks), info.format, info)
-        return self.stop_recording_with_info(to).format
-
-    def stop_recording_with_info(self, to: str | os.PathLike[str]) -> RecordingInfo:
-        """Stream verified media to a file and return its checksum and available clock anchors."""
-        self._ensure_usable("stop_recording")
-        target = pathlib.Path(to).absolute()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        stream = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
-        partial = pathlib.Path(stream.name)
+        The options are ``start_recording``'s: silent video by default. The file gets the
+        extension of what was recorded (``mp4``; ``mkv`` or ``opus`` without a scrcpy server),
+        and is saved also when the block raises; its exception then stays the one you see.
+        Blocks may overlap or nest."""
+        target = pathlib.Path(path)
+        active = ActiveRecording(None)
+        active.audio = self.start_recording(video=video, audio=audio, seconds=seconds, max_size=max_size, name=active.name)
         try:
-            with stream:
-                info = self._download_recording(stream.write)
-            os.replace(partial, target)
-        finally:
-            partial.unlink(missing_ok=True)
-        return info
+            yield active
+        except BaseException:
+            try:
+                active.info = self._save_recording(target, active.name, fit_name=True)
+            except Exception as error:
+                _log.warning("the recording %s of %s was not saved: %s", target, self.serial, error)
+            raise
+        active.info = self._save_recording(target, active.name, fit_name=True)
 
-    def _download_recording(self, write: Callable[[bytes], object]) -> RecordingInfo:
-        request = pb.StopRecordingStreamRequest(
-            client_connection_id=self.owner_connection.id,
-            attached_device_id=self.attached_device_id,
-        )
-        digest = hashlib.sha256()
-        result = None
+    def start_recording(
+        self, *, video: bool = True, audio: AudioSource | None = None, seconds: float | None = None,
+        max_size: int | None = None, name: str = "",
+    ) -> str | None:
+        """Begin recording this device on the server host, until ``stop_recording``; ``record``
+        does both around a block. Returns the audio source (the one ``auto`` chose), None without
+        audio.
+
+        Silent video by default. ``audio`` adds a track: ``auto``, ``playback``, ``output`` or
+        ``mic`` (see ``AudioSource``); ``video=False`` records audio only. It runs until stopped,
+        for hours if need be, unless ``seconds`` is given. ``max_size`` limits the video's long
+        edge in pixels (default 1024, 0 for the native resolution). ``name`` tells recordings
+        apart when you want several at once (up to 4 per device).
+
+        On a server started with ``--scrcpy-server JAR``, this returns once the first frame is
+        recorded and the audio is running, so every later action is recorded, in one MP4.
+        Otherwise the server runs ``tap start --scrcpy PATH`` (default ``scrcpy`` on its
+        ``PATH``): then capture begins shortly after this returns, what the device refuses is
+        reported by ``stop_recording``, both tracks are Matroska and audio only is Opus.
+        ``ServerError`` with ``UNSUPPORTED_API`` when Android is too old for the source,
+        ``RECORDING_ACTIVE`` when ``name`` is already recording. It runs alongside ``microphone``
+        and ``listen_audio``; detach discards an unfinished recording.
+        """
+        request = _recording.start_request(self._identity(), video, audio, seconds, max_size, name)
+        self._ensure_usable("start_recording")
         with mapped_errors(self.serial):
-            parts = self.client.device_stub.StopRecordingStream(request)
+            return _recording.chosen_source(self.client.device_stub.StartRecording(request, timeout=30))
+
+    @overload
+    def stop_recording(self, *, name: str = "") -> Recording: ...
+
+    @overload
+    def stop_recording(self, to: str | os.PathLike[str], *, name: str = "") -> RecordingInfo: ...
+
+    def stop_recording(self, to: str | os.PathLike[str] | None = None, *, name: str = "") -> Recording | RecordingInfo:
+        """Stop the recording ``start_recording`` began (under ``name``) and verify it.
+
+        With ``to``, stream it to that file and return its ``RecordingInfo``: ``format``
+        (``mp4``, ``mkv`` or ``opus``), ``audio_level`` and ``timeline``. The file is replaced
+        only after verification. Without, return a ``Recording`` with the bytes in memory and the
+        same ``info``."""
+        if to is not None:
+            return self._save_recording(to, name)
+        self._ensure_usable("stop_recording")
+        chunks: list[bytes] = []
+        info = self._download_recording(chunks.append, name)
+        return Recording(b"".join(chunks), info.format, info)
+
+    def _save_recording(self, to: str | os.PathLike[str], name: str, fit_name: bool = False) -> RecordingInfo:
+        self._ensure_usable("stop_recording")
+        destination = _recording.Destination(to, fit_name)
+        try:
+            return destination.finish(self._download_recording(destination.stream.write, name))
+        finally:
+            destination.discard()
+
+    def _download_recording(self, write: Callable[[bytes], object], name: str) -> RecordingInfo:
+        download = _recording.Download(self.serial, write)
+        with mapped_errors(self.serial):
+            parts = self.client.device_stub.StopRecordingStream(pb.StopRecordingStreamRequest(name=name, **self._identity()))
             try:
                 for part in parts:
-                    if result is not None:
-                        raise TapError(f"unexpected data after recording checksum for {self.serial}")
-                    if part.HasField("result"):
-                        result = part.result
-                    else:
-                        digest.update(part.chunk)
-                        write(part.chunk)
+                    download.add(part)
             finally:
                 parts.cancel()
-        if result is None or digest.hexdigest() != result.sha256:
-            raise TapError(f"recording of {self.serial} failed its checksum")
-        if result.format not in ("mp4", "mkv", "opus"):
-            raise TapError(f"unknown recording format: {result.format}")
-        return _proto.recording_info(result)
+        return download.info()
 
     def dump_hierarchy(self, timeout: float | None = None) -> Hierarchy:
         """The diagnostic accessibility ``Hierarchy``. Never used by selectors; keep it out of

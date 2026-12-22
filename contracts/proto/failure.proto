@@ -78,6 +78,15 @@ enum FailureReason {
   // No evidence with that id is kept: it was never captured, newer evidence replaced it, or its
   // connection ended (NOT_FOUND).
   FAILURE_REASON_UNKNOWN_EVIDENCE = 28;
+  // The device is already recording under that name, or records as much as it can at once
+  // (FAILED_PRECONDITION).
+  FAILURE_REASON_RECORDING_ACTIVE = 29;
+  // A recording did not start, produced nothing or was never started (FAILED_PRECONDITION).
+  FAILURE_REASON_RECORDING = 30;
+  // The daemon has no scrcpy server, which live audio needs (FAILED_PRECONDITION).
+  FAILURE_REASON_CAPTURE_BACKEND_MISSING = 31;
+  // The device's audio capture did not start or ended (UNAVAILABLE).
+  FAILURE_REASON_AUDIO_CAPTURE = 32;
 }
 
 message Failure {

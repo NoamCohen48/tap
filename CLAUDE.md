@@ -65,9 +65,9 @@ See `CONTRIBUTING.md` for build/run commands.
   and what is deferred (start readiness, shutdown-budget overrun, bundling scrcpy).
 - `.docs/audio-listening.md` — decision record: live device audio (`ListenAudio`), one shared
   scrcpy capture per device and source (`SharedAudio`), lossy listeners with counted drops,
-  lossless recordings, `MediaClock` timestamps, and why API 29 is unsupported.
+  lossless recordings, PCM decoded in the daemon, `MediaClock` timestamps, why API 29 is unsupported.
 - `.docs/microphone-injection.md` — decision record: audio into the device microphone
-  (`InjectMicrophone`, experimental, Android 13+) through a shell-uid `app_process` helper that
+  (`InjectMicrophone`, `PlayMicrophone`; experimental, Android 13+, or 10 to 12 with `adb root`) through a shell-uid `app_process` helper that
   registers a hidden AudioPolicy injector mix; journaled helper token, cleanup and quarantine.
 - `.docs/app-deaths.md` — decision record + work plan: crashes and ANRs as results (the server's
   per-attachment record from a followed crash log, `ListAppDeaths`, waits ended early, client

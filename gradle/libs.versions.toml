@@ -35,6 +35,8 @@ coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", ve
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 shark-android = { module = "com.squareup.leakcanary:shark-android", version.ref = "shark" }
+# Pure-Java Opus (a port of libopus, BSD-3-Clause): the daemon decodes device audio to PCM.
+concentus = { module = "io.github.jaredmdobson:concentus", version = "1.0.2" }
 re2j = { module = "com.google.re2j:re2j", version = "1.8" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }

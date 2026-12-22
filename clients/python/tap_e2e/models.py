@@ -240,11 +240,20 @@ class FailureReason(enum.Enum):
     MICROPHONE_INJECTION = "MICROPHONE_INJECTION"
     """Microphone injection did not start or finish: one is already running on the device,
     Android refused the audio policy, or the helper stopped or stalled."""
+    RECORDING_ACTIVE = "RECORDING_ACTIVE"
+    """The device is already recording under that name, or records as much as it can at once."""
+    RECORDING = "RECORDING"
+    """A recording did not start, produced nothing, or was never started."""
+    CAPTURE_BACKEND_MISSING = "CAPTURE_BACKEND_MISSING"
+    """Live audio needs the server's scrcpy server: ``tap start --scrcpy-server``."""
+    AUDIO_CAPTURE = "AUDIO_CAPTURE"
+    """The device's audio capture did not start, or ended."""
 
 
 class MicrophonePreset(enum.Enum):
-    """Which recordings ``Device.inject_microphone`` replaces: the capture preset (Android
-    ``MediaRecorder.AudioSource``) an app opens its microphone stream with."""
+    """Which recordings ``Device.microphone`` replaces: the capture preset (Android
+    ``MediaRecorder.AudioSource``) an app opens its microphone stream with. Wherever one is
+    taken its name works too, in any case: ``"voice-recognition"``."""
 
     MIC = "MIC"
     """``AudioSource.MIC``: what most recorders and ``SpeechRecognizer``-free apps use."""
@@ -252,6 +261,57 @@ class MicrophonePreset(enum.Enum):
     VOICE_RECOGNITION = "VOICE_RECOGNITION"
     VOICE_COMMUNICATION = "VOICE_COMMUNICATION"
     """Calls and VoIP apps."""
+
+    @classmethod
+    def _missing_(cls, value: object) -> MicrophonePreset | None:
+        if isinstance(value, str):
+            return cls.__members__.get(value.replace("-", "_").upper())
+        return None
+
+
+class MicrophoneState(enum.Enum):
+    """Where ``Device.start_microphone``'s playback is (``MicrophoneStatus.state``)."""
+
+    IDLE = "IDLE"
+    """``start_microphone`` was not called on this attachment."""
+    PLAYING = "PLAYING"
+    FINISHED = "FINISHED"
+    """It played to its end."""
+    STOPPED = "STOPPED"
+    """By ``stop_microphone``."""
+    FAILED = "FAILED"
+    """See ``MicrophoneStatus.error``."""
+
+
+@dataclass(frozen=True)
+class MicrophoneStatus:
+    """The running, or else the last, playback of ``Device.start_microphone``."""
+
+    state: MicrophoneState
+    preset: MicrophonePreset | None
+    frames_played: int
+    frames_total: int
+    clock_id: str
+    """The clock of the ``*_monotonic_ns`` fields: the one event log entries and recording
+    timelines use."""
+    started_monotonic_ns: int | None
+    ended_monotonic_ns: int | None
+    """None while it plays."""
+    error: str | None
+
+    @property
+    def playing(self) -> bool:
+        return self.state is MicrophoneState.PLAYING
+
+    @property
+    def played(self) -> float:
+        """Seconds played so far."""
+        return self.frames_played / 48_000
+
+    @property
+    def total(self) -> float:
+        """Seconds of audio in all."""
+        return self.frames_total / 48_000
 
 
 class WaitReason(enum.Enum):
@@ -931,17 +991,39 @@ class RecordingTimeline:
 
 
 @dataclass(frozen=True)
+class AudioLevel:
+    """How loud audio was, in dB relative to full scale: 0 is the loudest there is, -100 digital
+    silence. A quiet room through a microphone is around -60, speech -30 to -10."""
+
+    peak_dbfs: float
+    rms_dbfs: float
+    """The average loudness."""
+
+    def is_silent(self, threshold_dbfs: float = -60.0) -> bool:
+        """Nothing in it was as loud as ``threshold_dbfs``."""
+        return self.peak_dbfs < threshold_dbfs
+
+
+@dataclass(frozen=True)
 class RecordingInfo:
+    """A finished recording: its format (``mp4``, ``mkv`` or ``opus``) and what is known of it."""
+
     format: str
     sha256: str
     timeline: RecordingTimeline | None
+    """When it ran and how its time maps to the event log's; None when the scrcpy executable
+    recorded."""
+    audio_level: AudioLevel | None = None
+    """How loud its audio was; None without audio or when the scrcpy executable recorded."""
+    path: pathlib.Path | None = None
+    """The file it was saved to; None when the bytes were returned instead."""
 
 
 class Recording(Artifact):
     """An opt-in device recording: MP4 video, Matroska video+audio, or Opus audio.
 
-    ``Device.stop_recording()`` returns these verified bytes; save them wherever a test
-    keeps its artifacts. A recording is never started implicitly on failure.
+    ``Device.stop_recording()`` without a path returns these verified bytes, ``info`` has the
+    rest. A recording is never started implicitly on failure.
     """
 
     def __init__(self, data: builtins.bytes, format: str, info: RecordingInfo | None = None):  # noqa: A002

@@ -28,6 +28,14 @@ class DriverStartPolicy(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     DRIVER_START_AUTO: _ClassVar[DriverStartPolicy]
     DRIVER_START_COLD: _ClassVar[DriverStartPolicy]
 
+class AudioSource(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    AUDIO_SOURCE_UNSPECIFIED: _ClassVar[AudioSource]
+    AUDIO_SOURCE_AUTO: _ClassVar[AudioSource]
+    AUDIO_SOURCE_OUTPUT: _ClassVar[AudioSource]
+    AUDIO_SOURCE_PLAYBACK: _ClassVar[AudioSource]
+    AUDIO_SOURCE_MIC: _ClassVar[AudioSource]
+
 class SelectorKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     SELECTOR_KIND_UNSPECIFIED: _ClassVar[SelectorKind]
@@ -62,6 +70,15 @@ class MicrophonePreset(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     MICROPHONE_PRESET_CAMCORDER: _ClassVar[MicrophonePreset]
     MICROPHONE_PRESET_VOICE_RECOGNITION: _ClassVar[MicrophonePreset]
     MICROPHONE_PRESET_VOICE_COMMUNICATION: _ClassVar[MicrophonePreset]
+
+class MicrophoneState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    MICROPHONE_STATE_UNSPECIFIED: _ClassVar[MicrophoneState]
+    MICROPHONE_STATE_IDLE: _ClassVar[MicrophoneState]
+    MICROPHONE_STATE_PLAYING: _ClassVar[MicrophoneState]
+    MICROPHONE_STATE_FINISHED: _ClassVar[MicrophoneState]
+    MICROPHONE_STATE_STOPPED: _ClassVar[MicrophoneState]
+    MICROPHONE_STATE_FAILED: _ClassVar[MicrophoneState]
 
 class EmulatorPosterSlot(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -99,6 +116,11 @@ DEVICE_UNAUTHORIZED: DeviceState
 DRIVER_START_POLICY_UNSPECIFIED: DriverStartPolicy
 DRIVER_START_AUTO: DriverStartPolicy
 DRIVER_START_COLD: DriverStartPolicy
+AUDIO_SOURCE_UNSPECIFIED: AudioSource
+AUDIO_SOURCE_AUTO: AudioSource
+AUDIO_SOURCE_OUTPUT: AudioSource
+AUDIO_SOURCE_PLAYBACK: AudioSource
+AUDIO_SOURCE_MIC: AudioSource
 SELECTOR_KIND_UNSPECIFIED: SelectorKind
 SELECTOR_KIND_PLAIN: SelectorKind
 SELECTOR_KIND_COMBINED: SelectorKind
@@ -122,6 +144,12 @@ MICROPHONE_PRESET_MIC: MicrophonePreset
 MICROPHONE_PRESET_CAMCORDER: MicrophonePreset
 MICROPHONE_PRESET_VOICE_RECOGNITION: MicrophonePreset
 MICROPHONE_PRESET_VOICE_COMMUNICATION: MicrophonePreset
+MICROPHONE_STATE_UNSPECIFIED: MicrophoneState
+MICROPHONE_STATE_IDLE: MicrophoneState
+MICROPHONE_STATE_PLAYING: MicrophoneState
+MICROPHONE_STATE_FINISHED: MicrophoneState
+MICROPHONE_STATE_STOPPED: MicrophoneState
+MICROPHONE_STATE_FAILED: MicrophoneState
 EMULATOR_POSTER_SLOT_UNSPECIFIED: EmulatorPosterSlot
 EMULATOR_POSTER_SLOT_WALL: EmulatorPosterSlot
 EMULATOR_POSTER_SLOT_TABLE: EmulatorPosterSlot
@@ -319,33 +347,47 @@ class ScreenshotGeometry(_message.Message):
     target_bounds: _command_pb2.Bounds
     def __init__(self, display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., rotation: _Optional[int] = ..., region: _Optional[_Union[_command_pb2.Bounds, _Mapping]] = ..., target_bounds: _Optional[_Union[_command_pb2.Bounds, _Mapping]] = ...) -> None: ...
 
+class AudioLevel(_message.Message):
+    __slots__ = ("peak_dbfs", "rms_dbfs")
+    PEAK_DBFS_FIELD_NUMBER: _ClassVar[int]
+    RMS_DBFS_FIELD_NUMBER: _ClassVar[int]
+    peak_dbfs: float
+    rms_dbfs: float
+    def __init__(self, peak_dbfs: _Optional[float] = ..., rms_dbfs: _Optional[float] = ...) -> None: ...
+
 class StartRecordingRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "video", "audio_source", "max_seconds", "max_size")
+    __slots__ = ("client_connection_id", "attached_device_id", "video", "audio_source", "max_duration_ms", "max_size", "name")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     VIDEO_FIELD_NUMBER: _ClassVar[int]
     AUDIO_SOURCE_FIELD_NUMBER: _ClassVar[int]
-    MAX_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    MAX_DURATION_MS_FIELD_NUMBER: _ClassVar[int]
     MAX_SIZE_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
     video: bool
-    audio_source: str
-    max_seconds: int
+    audio_source: AudioSource
+    max_duration_ms: int
     max_size: int
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., video: _Optional[bool] = ..., audio_source: _Optional[str] = ..., max_seconds: _Optional[int] = ..., max_size: _Optional[int] = ...) -> None: ...
+    name: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., video: _Optional[bool] = ..., audio_source: _Optional[_Union[AudioSource, str]] = ..., max_duration_ms: _Optional[int] = ..., max_size: _Optional[int] = ..., name: _Optional[str] = ...) -> None: ...
 
 class StartRecordingResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("audio_source",)
+    AUDIO_SOURCE_FIELD_NUMBER: _ClassVar[int]
+    audio_source: AudioSource
+    def __init__(self, audio_source: _Optional[_Union[AudioSource, str]] = ...) -> None: ...
 
 class StopRecordingRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id")
+    __slots__ = ("client_connection_id", "attached_device_id", "name")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+    name: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
 class RecordingAnchor(_message.Message):
     __slots__ = ("host_monotonic_ns", "video_time_us")
@@ -374,24 +416,28 @@ class RecordingTimeline(_message.Message):
     def __init__(self, clock_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., started_monotonic_ns: _Optional[int] = ..., finished_monotonic_ns: _Optional[int] = ..., video_anchors: _Optional[_Iterable[_Union[RecordingAnchor, _Mapping]]] = ..., video_interruptions: _Optional[int] = ..., audio_interruptions: _Optional[int] = ...) -> None: ...
 
 class StopRecordingResponse(_message.Message):
-    __slots__ = ("data", "format", "sha256", "timeline")
+    __slots__ = ("data", "format", "sha256", "timeline", "audio_level")
     DATA_FIELD_NUMBER: _ClassVar[int]
     FORMAT_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
     TIMELINE_FIELD_NUMBER: _ClassVar[int]
+    AUDIO_LEVEL_FIELD_NUMBER: _ClassVar[int]
     data: bytes
     format: str
     sha256: str
     timeline: RecordingTimeline
-    def __init__(self, data: _Optional[bytes] = ..., format: _Optional[str] = ..., sha256: _Optional[str] = ..., timeline: _Optional[_Union[RecordingTimeline, _Mapping]] = ...) -> None: ...
+    audio_level: AudioLevel
+    def __init__(self, data: _Optional[bytes] = ..., format: _Optional[str] = ..., sha256: _Optional[str] = ..., timeline: _Optional[_Union[RecordingTimeline, _Mapping]] = ..., audio_level: _Optional[_Union[AudioLevel, _Mapping]] = ...) -> None: ...
 
 class StopRecordingStreamRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id")
+    __slots__ = ("client_connection_id", "attached_device_id", "name")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+    name: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
 class StopRecordingStreamResponse(_message.Message):
     __slots__ = ("chunk", "result")
@@ -401,31 +447,45 @@ class StopRecordingStreamResponse(_message.Message):
     result: StopRecordingResponse
     def __init__(self, chunk: _Optional[bytes] = ..., result: _Optional[_Union[StopRecordingResponse, _Mapping]] = ...) -> None: ...
 
+class PcmFormat(_message.Message):
+    __slots__ = ("sample_rate", "channels")
+    SAMPLE_RATE_FIELD_NUMBER: _ClassVar[int]
+    CHANNELS_FIELD_NUMBER: _ClassVar[int]
+    sample_rate: int
+    channels: int
+    def __init__(self, sample_rate: _Optional[int] = ..., channels: _Optional[int] = ...) -> None: ...
+
 class ListenAudioRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "source")
+    __slots__ = ("client_connection_id", "attached_device_id", "source", "pcm", "max_duration_ms")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     SOURCE_FIELD_NUMBER: _ClassVar[int]
+    PCM_FIELD_NUMBER: _ClassVar[int]
+    MAX_DURATION_MS_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
-    source: str
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., source: _Optional[str] = ...) -> None: ...
+    source: AudioSource
+    pcm: PcmFormat
+    max_duration_ms: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., source: _Optional[_Union[AudioSource, str]] = ..., pcm: _Optional[_Union[PcmFormat, _Mapping]] = ..., max_duration_ms: _Optional[int] = ...) -> None: ...
 
 class AudioStreamHeader(_message.Message):
-    __slots__ = ("stream_id", "clock_id", "source", "opus_head", "sample_rate", "channels")
+    __slots__ = ("stream_id", "clock_id", "source", "opus_head", "sample_rate", "channels", "started_monotonic_ns")
     STREAM_ID_FIELD_NUMBER: _ClassVar[int]
     CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
     SOURCE_FIELD_NUMBER: _ClassVar[int]
     OPUS_HEAD_FIELD_NUMBER: _ClassVar[int]
     SAMPLE_RATE_FIELD_NUMBER: _ClassVar[int]
     CHANNELS_FIELD_NUMBER: _ClassVar[int]
+    STARTED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
     stream_id: str
     clock_id: str
-    source: str
+    source: AudioSource
     opus_head: bytes
     sample_rate: int
     channels: int
-    def __init__(self, stream_id: _Optional[str] = ..., clock_id: _Optional[str] = ..., source: _Optional[str] = ..., opus_head: _Optional[bytes] = ..., sample_rate: _Optional[int] = ..., channels: _Optional[int] = ...) -> None: ...
+    started_monotonic_ns: int
+    def __init__(self, stream_id: _Optional[str] = ..., clock_id: _Optional[str] = ..., source: _Optional[_Union[AudioSource, str]] = ..., opus_head: _Optional[bytes] = ..., sample_rate: _Optional[int] = ..., channels: _Optional[int] = ..., started_monotonic_ns: _Optional[int] = ...) -> None: ...
 
 class AudioStreamPacket(_message.Message):
     __slots__ = ("seq", "pts_us", "data", "duration_us", "received_monotonic_ns", "received_epoch_ms", "dropped_before")
@@ -870,10 +930,92 @@ class InjectMicrophoneRequest(_message.Message):
     def __init__(self, header: _Optional[_Union[InjectMicrophoneHeader, _Mapping]] = ..., pcm: _Optional[bytes] = ...) -> None: ...
 
 class InjectMicrophoneResponse(_message.Message):
-    __slots__ = ("frames",)
+    __slots__ = ("started", "played", "finished")
+    STARTED_FIELD_NUMBER: _ClassVar[int]
+    PLAYED_FIELD_NUMBER: _ClassVar[int]
+    FINISHED_FIELD_NUMBER: _ClassVar[int]
+    started: MicrophoneStarted
+    played: MicrophonePlayed
+    finished: MicrophonePlayed
+    def __init__(self, started: _Optional[_Union[MicrophoneStarted, _Mapping]] = ..., played: _Optional[_Union[MicrophonePlayed, _Mapping]] = ..., finished: _Optional[_Union[MicrophonePlayed, _Mapping]] = ...) -> None: ...
+
+class MicrophoneStarted(_message.Message):
+    __slots__ = ("clock_id", "started_monotonic_ns")
+    CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
+    STARTED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    clock_id: str
+    started_monotonic_ns: int
+    def __init__(self, clock_id: _Optional[str] = ..., started_monotonic_ns: _Optional[int] = ...) -> None: ...
+
+class MicrophonePlayed(_message.Message):
+    __slots__ = ("frames", "monotonic_ns")
     FRAMES_FIELD_NUMBER: _ClassVar[int]
+    MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
     frames: int
-    def __init__(self, frames: _Optional[int] = ...) -> None: ...
+    monotonic_ns: int
+    def __init__(self, frames: _Optional[int] = ..., monotonic_ns: _Optional[int] = ...) -> None: ...
+
+class PlayMicrophoneRequest(_message.Message):
+    __slots__ = ("header", "pcm")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    PCM_FIELD_NUMBER: _ClassVar[int]
+    header: InjectMicrophoneHeader
+    pcm: bytes
+    def __init__(self, header: _Optional[_Union[InjectMicrophoneHeader, _Mapping]] = ..., pcm: _Optional[bytes] = ...) -> None: ...
+
+class PlayMicrophoneResponse(_message.Message):
+    __slots__ = ("status",)
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    status: MicrophoneStatus
+    def __init__(self, status: _Optional[_Union[MicrophoneStatus, _Mapping]] = ...) -> None: ...
+
+class MicrophoneStatus(_message.Message):
+    __slots__ = ("state", "preset", "frames_played", "frames_total", "clock_id", "started_monotonic_ns", "ended_monotonic_ns", "error")
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    PRESET_FIELD_NUMBER: _ClassVar[int]
+    FRAMES_PLAYED_FIELD_NUMBER: _ClassVar[int]
+    FRAMES_TOTAL_FIELD_NUMBER: _ClassVar[int]
+    CLOCK_ID_FIELD_NUMBER: _ClassVar[int]
+    STARTED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    ENDED_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
+    ERROR_FIELD_NUMBER: _ClassVar[int]
+    state: MicrophoneState
+    preset: MicrophonePreset
+    frames_played: int
+    frames_total: int
+    clock_id: str
+    started_monotonic_ns: int
+    ended_monotonic_ns: int
+    error: str
+    def __init__(self, state: _Optional[_Union[MicrophoneState, str]] = ..., preset: _Optional[_Union[MicrophonePreset, str]] = ..., frames_played: _Optional[int] = ..., frames_total: _Optional[int] = ..., clock_id: _Optional[str] = ..., started_monotonic_ns: _Optional[int] = ..., ended_monotonic_ns: _Optional[int] = ..., error: _Optional[str] = ...) -> None: ...
+
+class StopMicrophoneRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+
+class StopMicrophoneResponse(_message.Message):
+    __slots__ = ("status",)
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    status: MicrophoneStatus
+    def __init__(self, status: _Optional[_Union[MicrophoneStatus, _Mapping]] = ...) -> None: ...
+
+class GetMicrophoneStatusRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+
+class GetMicrophoneStatusResponse(_message.Message):
+    __slots__ = ("status",)
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    status: MicrophoneStatus
+    def __init__(self, status: _Optional[_Union[MicrophoneStatus, _Mapping]] = ...) -> None: ...
 
 class AddMediaRequest(_message.Message):
     __slots__ = ("header", "chunk")

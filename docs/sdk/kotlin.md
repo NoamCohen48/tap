@@ -516,24 +516,28 @@ device.pullFile("/data/local/tmp/trace.txt", Path.of("out/trace.txt"))
 
 ### Audio into the microphone
 
-From [Audio into the microphone](../guide/microphone.md). A `Path` is a 16-bit PCM WAV, a
-`ByteArray` is 48 kHz stereo 16-bit PCM (`MicrophonePcm`), and a `Flow<ByteArray>` streams live
-chunks. None has a length limit; a WAV streams from disk as it plays. `device.microphone(preset)`
-opens the microphone for a block: each `write` plays after the last, silence in between.
-`detach()` stops a running injection (it fails with `TapException`) instead of waiting for it.
+From [Audio into the microphone](../guide/microphone.md). `device.microphone(preset)` runs its
+block once apps hear the injected input. In it, `play` takes a `Path` (a 16-bit PCM WAV), a
+`ByteArray` (48 kHz stereo 16-bit PCM, see `MicrophonePcm`) or a `Flow<ByteArray>` of such chunks,
+and returns a `Playback` at once; `write` suspends at the device's pace. The block returns its
+last value after everything played. An exception, a cancellation or `detach()` cuts the sound.
 
 ```kotlin
-app.element(res("voice_search")).tap()
-device.injectMicrophone(Path.of("fixtures/order-a-pizza.wav"), MicrophonePreset.VOICE_RECOGNITION)
+device.microphone(MicrophonePreset.VOICE_RECOGNITION) {
+    app.element(res("voice_search")).tap()
+    play(Path.of("fixtures/order-a-pizza.wav")) // in the background
+    app.element(res("listening")).await()
+}
 app.element(res("query")).await().textEquals("order a pizza")
 
+// Play one thing and wait until it was heard.
+device.injectMicrophone(Path.of("fixtures/order-a-pizza.wav"), MicrophonePreset.VOICE_RECOGNITION)
 device.injectMicrophone(synthesizer.stream("turn on the lights"), MicrophonePreset.VOICE_RECOGNITION)
 
-device.microphone(MicrophonePreset.VOICE_RECOGNITION) {
-    write(MicrophonePcm.fromWav(Files.readAllBytes(Path.of("fixtures/hey-app.wav"))))
-    app.element(res("listening")).await()  // silence while the app reacts
-    write(MicrophonePcm.fromWav(Files.readAllBytes(Path.of("fixtures/order-a-pizza.wav"))))
-}
+// Played by the server, with no block to keep open.
+device.startMicrophone(Path.of("fixtures/hold-music.wav"))
+println(device.microphoneStatus().played)
+device.stopMicrophone()
 ```
 
 ### Performance
@@ -609,18 +613,26 @@ val original = analysis.leaks(heap.path, mapping = Path.of("app/build/outputs/ma
 ### Listening to device audio
 
 From [Listening to device audio](../guide/listening.md). `listenAudio(source)` runs its block once
-the capture is running; `header` holds the `OpusHead`, `packets` is a `Flow` of raw Opus packets
-for as long as the block collects it, and `dropped` counts packets lost to slow collection.
-`OggOpusWriter(out, header)` writes them as an Ogg Opus file. Detach ends it with `TapException`.
+the capture runs and returns the block's value. `source` is an `AudioSource`, `format` an
+`AudioFormat.Pcm(sampleRate, channels)` or `AudioFormat.Opus`.
 
 ```kotlin
-device.listenAudio("output") {
-    OggOpusWriter(Files.newOutputStream(Path.of("build/heard.opus")), header).use { ogg ->
-        app.element(res("play")).tap()
-        packets.take(500).collect { ogg.write(it) } // ten seconds of 20 ms packets
-    }
-    println("lost $dropped packets")
+val heard = device.listenAudio {
+    app.element(res("play")).tap()
+    hear(3.seconds)
 }
+assertFalse(heard.isSilent())
+heard.save(Path.of("build/heard.wav"))
+
+val now = device.hear(duration = 3.seconds) // a sound that already plays
+
+device.listenAudio(format = AudioFormat.Pcm(16_000, 1)) {
+    app.element(res("read_aloud")).tap()
+    println(recognizer.transcribe(hear(5.seconds).pcm))
+}
+
+device.listenAudio(AudioSource.MIC, duration = 10.minutes) { save(Path.of("build/call.wav")) }
+device.listenAudio { packets.take(500).collect { meter.feed(it.data) } }
 ```
 
 ### Screenshots and artifacts
@@ -636,7 +648,11 @@ val capture = device.capture()
 capture.saveTo(Path.of("build/evidence/after-login"))
 capture.failures.forEach { (part, why) -> println("no $part: ${why.message}") }
 
-device.startRecording(audioSource = "output")
-app.element(res("play")).tap()
-device.stopRecording().save(Path.of("build/recordings/playback.mkv"))
+val recording = device.record(Path.of("build/recordings/checkout"), audio = AudioSource.AUTO) {
+    app.element(res("pay")).tap()
+}
+println("${recording.path} ${recording.audioLevel}")
+
+device.startRecording(name = "whole-test") // or in two calls
+device.stopRecording(Path.of("build/recordings/whole-test.mp4"), name = "whole-test")
 ```
