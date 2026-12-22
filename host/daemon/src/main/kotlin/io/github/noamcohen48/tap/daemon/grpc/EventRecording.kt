@@ -216,9 +216,8 @@ private suspend fun AttachedDevice.withEvidence(
  */
 internal fun Command.forLog(): Command =
     when {
-        hasSetText() && setText.sensitive -> toBuilder().clearVisualCheckpoint().setSetText(setText.toBuilder().clearText()).build()
-        hasTypeText() && typeText.sensitive -> toBuilder().clearVisualCheckpoint().setTypeText(typeText.toBuilder().clearText()).build()
-        visualCheckpoint -> toBuilder().clearVisualCheckpoint().build()
+        hasSetText() && setText.sensitive -> toBuilder().setSetText(setText.toBuilder().clearText()).build()
+        hasTypeText() && typeText.sensitive -> toBuilder().setTypeText(typeText.toBuilder().clearText()).build()
         else -> this
     }
 

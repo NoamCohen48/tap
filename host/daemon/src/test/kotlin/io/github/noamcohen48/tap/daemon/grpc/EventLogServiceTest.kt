@@ -1,6 +1,5 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
-import io.github.noamcohen48.tap.api.v1.CheckpointStatus
 import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
@@ -14,7 +13,6 @@ import io.github.noamcohen48.tap.api.v1.ExecuteRequest
 import io.github.noamcohen48.tap.api.v1.InputOutcome
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.TypeText
-import io.github.noamcohen48.tap.api.v1.VisualCheckpoint
 import io.github.noamcohen48.tap.daemon.core.DaemonConfig
 import io.github.noamcohen48.tap.daemon.core.DaemonDeviceSession
 import io.github.noamcohen48.tap.daemon.core.DeviceSessionOpener
@@ -131,10 +129,9 @@ class EventLogServiceTest {
                     execute(Commands.deviceInfo(), CommandResult.newBuilder().setDeviceInfo(DeviceInfo.getDefaultInstance()))
                     val missing = Commands.tap(Selectors.text("Nope"))
                     val rejected = execute(
-                        missing.toBuilder().setVisualCheckpoint(true).build(),
+                        missing,
                         CommandResult.newBuilder()
-                            .setError(CommandError.newBuilder().setCode(ErrorCode.ERR_NOT_FOUND))
-                            .setVisualCheckpoint(VisualCheckpoint.newBuilder().setStatus(CheckpointStatus.CHECKPOINT_STATUS_SKIPPED)),
+                            .setError(CommandError.newBuilder().setCode(ErrorCode.ERR_NOT_FOUND)),
                     )
 
                     val all = events()
@@ -156,7 +153,6 @@ class EventLogServiceTest {
                     assertEquals(rejected.evidence, second.evidence)
                     assertEquals(InputOutcome.INPUT_OUTCOME_COMPLETED, first.evidence.inputOutcome)
                     assertEquals(InputOutcome.INPUT_OUTCOME_NOT_SENT, second.evidence.inputOutcome)
-                    assertEquals(CheckpointStatus.CHECKPOINT_STATUS_SKIPPED, second.evidence.checkpointStatus)
                     assertEquals(tapped.requestId, first.evidence.requestId)
                     assertEquals(attached.id, first.evidence.attachedDeviceId)
                     assertEquals(first.startedMonotonicNs, first.evidence.startedMonotonicNs)
@@ -212,13 +208,12 @@ class EventLogServiceTest {
                         ExecuteRequest.newBuilder()
                             .setClientConnectionId(connection.id)
                             .setAttachedDeviceId(attached.id)
-                            .setCommand(tap.toBuilder().setVisualCheckpoint(true))
+                            .setCommand(tap)
                             .build(),
                     ).result
                     assertEquals(ErrorCode.ERR_TRANSPORT_LOST, unsent.error.code)
                     assertEquals("NOT_WRITTEN", unsent.error.detail)
                     assertEquals(InputOutcome.INPUT_OUTCOME_NOT_SENT, unsent.evidence.inputOutcome)
-                    assertEquals(CheckpointStatus.CHECKPOINT_STATUS_INTERRUPTED, unsent.evidence.checkpointStatus)
                     assertFalse(unsent.evidence.hasRequestId())
                     assertEquals(unsent.evidence, events().eventsList.last().evidence)
                 } finally {

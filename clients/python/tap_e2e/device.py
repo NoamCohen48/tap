@@ -59,7 +59,6 @@ from .selectors import Selector
 from .screen import Screen
 from .client import TapConnection, mapped_errors
 from .evidence import CAPTURE_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, _policy_for_command, _wanted
-from .visual import _OPERATIONS as _VISUAL_OPERATIONS, _active_capture, _step as _visual_step
 
 # A long press is the device's long-press timeout: 0.4-0.5 s by default, up to 1.5 s with the
 # accessibility setting. The server counts it at 1.5 s against the 30 s key sequence cap, and so do we.
@@ -235,14 +234,8 @@ class Device:
         self._ensure_usable(f"execute {name}")
         command = pb.Command(timeout_ms=int(_or(timeout, self.timeouts.action) * 1000))
         getattr(command, name).CopyFrom(message)
-        visual = _active_capture.get() if name in _VISUAL_OPERATIONS else None
-        index = visual.reserve() if visual is not None else None
-        started_ns = 0
-        if index is not None:
-            command.visual_checkpoint = True
-            started_ns = time.monotonic_ns()
         with mapped_errors(self.serial):
-            result = self.client.device_stub.Execute(
+            return self.client.device_stub.Execute(
                 pb.ExecuteRequest(
                     client_connection_id=self.owner_connection.id,
                     attached_device_id=self.attached_device_id,
@@ -251,11 +244,6 @@ class Device:
                 ),
                 timeout=rpc_timeout if rpc_timeout is not None else command.timeout_ms / 1000 + RPC_DEADLINE_SLACK,
             ).result
-        if visual is not None and index is not None:
-            visual.record(_visual_step(
-                index, self.serial, self.generation, name, command, result, started_ns, time.monotonic_ns(),
-            ))
-        return result
 
     def _ensure_usable(self, operation: str) -> None:
         """Raises ``TapError`` when detached or when the owning connection is closed/broken."""
@@ -1884,10 +1872,11 @@ class Device:
             ).evidence_id
 
     def set_evidence_policy(self, policy: EvidencePolicy) -> EvidencePolicy:
-        """Changes what the server captures around the inputs from here on, without a new attachment: ``before_input=True`` to start
-        recording the screens around them, ``EvidencePolicy()`` to go back to the defaults (which
-        captures the screen the last input led to). It replaces the policy: a field left None takes
-        the server's default. Returns the policy now in force, every field set."""
+        """Changes what the server captures from here on, without a new attachment:
+        ``before_input=True`` to start recording the screens around the inputs,
+        ``EvidencePolicy()`` to go back to the defaults (which captures the screen the last input
+        led to). It replaces the policy: a field left None takes the server's default. Returns the
+        policy now in force, every field set."""
         self._ensure_usable("set the evidence policy")
         with mapped_errors(self.serial):
             response = self.client.evidence_stub.SetEvidencePolicy(

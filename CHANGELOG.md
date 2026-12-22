@@ -16,6 +16,11 @@ name the components affected. Earlier releases used independent version lines. T
   `record-screens on`. `after_input` and `after_wait` add the screen after each input and each wait.
   Each screen names its call and what the input aimed at; equal screens are
   stored once, within the history's limits. `page.save_evidence(dir)` writes them to files.
+- **Breaking: daemon and SDKs** drop visual checkpoints (`capture_visual_checkpoints` /
+  `captureVisualCheckpoints`, `Command.visual_checkpoint`, `checkpoint_status`): the screens kept
+  around inputs and after waits replace them and need no callback. The runners' visual report is built from those
+  screens: every input and wait is in it, not only taps, and it holds the newest 100 steps instead of the
+  first 40. Its timeline is a new format, `tap-visual/2`. Update clients and server together.
 - **Python SDK** adds `AsyncTapClient` for concurrent workflows across Android devices,
   with async device leases, UI commands, screenshots, and event streams.
 - **Daemon, SDKs, and Tap Agent** add Android Emulator lifecycle, network settings,

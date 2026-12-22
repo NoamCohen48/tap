@@ -33,7 +33,7 @@ from tap_e2e import (
     WifiError,
 )
 from tap_e2e import _gen as pb
-from tap_e2e import DOWN, STARTS_WITH, Key, Long, capture_visual_checkpoints, enabled, res, text
+from tap_e2e import DOWN, STARTS_WITH, Key, Long, enabled, res, text
 
 from .conftest import TOKEN
 
@@ -1032,49 +1032,6 @@ def test_count_wait_preserves_other_invalid_argument_errors(fake, device, monkey
     with pytest.raises(ServerError, match="Selector rejected"):
         device.screen.wait(text("Row")).count(2)
     assert not fake.devices.commands
-
-
-def test_sdk_visual_capture_delivers_command_errors_and_has_no_runner_limit(device, fake):
-    flags = []
-
-    def respond(command):
-        flags.append(command.visual_checkpoint)
-        return pb.CommandResult(
-            error=pb.Error(code=pb.ERR_AMBIGUOUS, detail="multiple"),
-            request_id=42,
-            evidence=pb.CommandEvidence(
-                clock_id="daemon", attached_device_id="device", request_id=42,
-                started_monotonic_ns=100, finished_monotonic_ns=200,
-                input_outcome=pb.INPUT_OUTCOME_NOT_SENT, checkpoint_status=pb.CHECKPOINT_STATUS_CAPTURED,
-            ),
-            visual_checkpoint=pb.VisualCheckpoint(jpeg=b"jpeg", screen_width=100, screen_height=200),
-        )
-
-    fake.devices.responder = respond
-    target = device.screen.element(res("target"))
-    received = []
-    with capture_visual_checkpoints(received.append):
-        for _ in range(41):
-            with pytest.raises(CommandError) as refused:
-                target.tap()
-            assert refused.value.input_outcome == "not_sent"
-            assert refused.value.evidence == received[-1].evidence
-    with pytest.raises(CommandError):
-        target.tap()
-
-    assert flags == [True] * 41 + [False]
-    assert [step.index for step in received] == list(range(1, 42))
-    first = received[0]
-    assert first.error == ErrorCode.AMBIGUOUS
-    assert first.error_detail == "multiple"
-    assert first.request_id == 42
-    assert first.started_monotonic_ns <= first.finished_monotonic_ns
-    assert first.frame is not None
-    assert first.frame.jpeg == b"jpeg"
-    assert first.frame.touch is None
-    assert first.evidence is not None
-    assert first.evidence.clock_id == "daemon"
-    assert first.evidence.finished_monotonic_ns == 200
 
 
 def test_android_system_round_trips_a_typed_intent(fake, device):

@@ -22,14 +22,11 @@ internal class StateWait<T : Any>(
     private val parts: (T) -> List<Boolean>,
     private val snapshot: (T) -> ElementSnapshot,
     private val recycle: (T) -> Unit,
-    private val onSatisfied: ((T) -> Unit)? = null,
 ) {
     /** One poll: whether the picked node satisfies the condition now. */
     fun poll(): Boolean =
         try {
-            withNode(onMissing = { false }) { node ->
-                holds(node).also { if (it) onSatisfied?.invoke(node) }
-            }
+            withNode(onMissing = { false }, holds)
         } catch (_: StaleObjectException) {
             false
         }

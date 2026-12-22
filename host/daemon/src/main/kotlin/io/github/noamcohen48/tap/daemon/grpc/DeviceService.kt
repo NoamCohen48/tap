@@ -39,7 +39,6 @@ import io.github.noamcohen48.tap.api.v1.EmulatorActionRequest
 import io.github.noamcohen48.tap.api.v1.EmulatorActionResponse
 import io.github.noamcohen48.tap.api.v1.AttachRequest
 import io.github.noamcohen48.tap.api.v1.AttachResponse
-import io.github.noamcohen48.tap.api.v1.CheckpointStatus
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandEvidence
 import io.github.noamcohen48.tap.api.v1.CommandResult
@@ -574,10 +573,6 @@ class DeviceService(
                 .setAttachedDeviceId(attachedDevice.id)
                 .setSessionGeneration(attachedDevice.deviceSession.generation)
                 .setInputOutcome(if (command.isMutation) InputOutcome.INPUT_OUTCOME_UNKNOWN else InputOutcome.INPUT_OUTCOME_NOT_APPLICABLE)
-                .setCheckpointStatus(
-                    if (command.visualCheckpoint) CheckpointStatus.CHECKPOINT_STATUS_INTERRUPTED
-                    else CheckpointStatus.CHECKPOINT_STATUS_NOT_REQUESTED,
-                )
             val keepEvent = command.opCase !in UNLOGGED_OPS
             val rules = attachedDevice.evidenceRules.with(request.evidence)
             // As soon as the command failed: explaining the failure may wait for the crash log.
@@ -693,17 +688,6 @@ class DeviceService(
         try {
             pending.await().result.also { result ->
                 evidence.inputOutcome = inputOutcome(command, result)
-                if (command.visualCheckpoint) {
-                    val checkpoint = result.visualCheckpoint
-                    evidence.checkpointStatus =
-                        when {
-                            !checkpoint.jpeg.isEmpty && checkpoint.screenWidth > 0 && checkpoint.screenHeight > 0 ->
-                                CheckpointStatus.CHECKPOINT_STATUS_CAPTURED
-                            checkpoint.status == CheckpointStatus.CHECKPOINT_STATUS_SKIPPED ->
-                                CheckpointStatus.CHECKPOINT_STATUS_SKIPPED
-                            else -> CheckpointStatus.CHECKPOINT_STATUS_UNAVAILABLE
-                        }
-                }
             }
         } catch (loss: CommandTransportException) {
             transportResult(loss, command, evidence)

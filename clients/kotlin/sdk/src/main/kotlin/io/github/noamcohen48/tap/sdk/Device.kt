@@ -2445,20 +2445,6 @@ class Device internal constructor(
             .build()
 
     private suspend fun rpcExecute(command: Command): CommandResult {
-        val description = currentCoroutineContext()[VisualCheckpoints]?.let { scope ->
-            val step = command.visualDescription()
-            if (step == null) null else scope.reserve()?.let { index -> Triple(scope, index, step) }
-        }
-        if (description == null) return sendCommand(command)
-        val (scope, index, step) = description
-        val captured = command.toBuilder().setVisualCheckpoint(true).build()
-        val startedNs = System.nanoTime()
-        val result = sendCommand(captured)
-        scope.record(result.visualStep(index, serial, generation, step, command.opCase, startedNs, System.nanoTime()))
-        return result
-    }
-
-    private suspend fun sendCommand(command: Command): CommandResult {
         val policy = currentCoroutineContext()[EvidenceScope]?.policy
         return mapped(serial) {
             client.devices

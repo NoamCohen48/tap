@@ -83,7 +83,6 @@ internal fun redactClearText(value: io.github.noamcohen48.tap.api.v1.ClearText, 
 internal fun redactCommand(value: io.github.noamcohen48.tap.api.v1.Command, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Command =
     io.github.noamcohen48.tap.api.v1.Command.newBuilder().apply {
         if (value.hasTimeoutMs()) setTimeoutMs(value.getTimeoutMs())
-        setVisualCheckpoint(value.getVisualCheckpoint())
         if (value.hasDeviceInfo()) setDeviceInfo(redactDeviceInfoQuery(value.getDeviceInfo(), redact))
         if (value.hasPressKey()) setPressKey(redactPressKey(value.getPressKey(), redact))
         if (value.hasDumpHierarchy()) setDumpHierarchy(redactDumpHierarchy(value.getDumpHierarchy(), redact))
@@ -143,7 +142,6 @@ internal fun redactCommandEvidence(value: io.github.noamcohen48.tap.api.v1.Comma
         setStartedMonotonicNs(value.getStartedMonotonicNs())
         setFinishedMonotonicNs(value.getFinishedMonotonicNs())
         setInputOutcomeValue(value.getInputOutcomeValue())
-        setCheckpointStatusValue(value.getCheckpointStatusValue())
         if (value.hasAfterEvidenceId()) setAfterEvidenceId(redactedString(value.getAfterEvidenceId(), redact))
         if (value.hasBeforeEvidenceId()) setBeforeEvidenceId(redactedString(value.getBeforeEvidenceId(), redact))
     }.build()

@@ -700,14 +700,6 @@ class InputOutcome(str, enum.Enum):
     NOT_APPLICABLE = "not_applicable"
 
 
-class CheckpointStatus(str, enum.Enum):
-    NOT_REQUESTED = "not_requested"
-    CAPTURED = "captured"
-    UNAVAILABLE = "unavailable"
-    INTERRUPTED = "interrupted"
-    SKIPPED = "skipped"
-
-
 @dataclass(frozen=True)
 class CommandEvidence:
     """A daemon-clock interval and request identity shared with the command event and logs."""
@@ -719,7 +711,6 @@ class CommandEvidence:
     started_monotonic_ns: int
     finished_monotonic_ns: int
     input_outcome: InputOutcome
-    checkpoint_status: CheckpointStatus | None
     after_evidence_id: str | None = None
     """The screen after the command ended (``Device.evidence``); None when none was asked for."""
     before_evidence_id: str | None = None
@@ -735,7 +726,6 @@ class CommandEvidence:
             "started_monotonic_ns": str(self.started_monotonic_ns),
             "finished_monotonic_ns": str(self.finished_monotonic_ns),
             "input_outcome": self.input_outcome.value,
-            "checkpoint_status": self.checkpoint_status.value if self.checkpoint_status is not None else None,
             "after_evidence_id": self.after_evidence_id,
             "before_evidence_id": self.before_evidence_id,
         }

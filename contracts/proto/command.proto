@@ -423,8 +423,6 @@ message DismissNotification { NotificationMatch match = 1; }
 // request ids). Exactly one `op` must be set; its case name is the protocol `op`.
 message Command {
   optional int64 timeout_ms = 1; // absent = the attached device's default action timeout
-  // Request a bounded visual checkpoint for a supported action or wait.
-  bool visual_checkpoint = 55;
   oneof op {
     DeviceInfoQuery device_info = 3;
     PressKey press_key = 4;
@@ -735,18 +733,6 @@ message ScrollObservation {
   Edge edge = 2;
 }
 
-// Coordinates use the original default-display screenshot's pixel dimensions.
-message VisualCheckpoint {
-  bytes jpeg = 1;
-  int32 screen_width = 2;
-  int32 screen_height = 3;
-  repeated Bounds targets = 4;
-  optional int32 touch_x = 5;
-  optional int32 touch_y = 6;
-  optional string observed_text = 7;
-  CheckpointStatus status = 8; // Driver observation, when available.
-}
-
 // What Tap knows about dispatch, independent of whether the app reacted.
 enum InputOutcome {
   INPUT_OUTCOME_UNSPECIFIED = 0;
@@ -754,15 +740,6 @@ enum InputOutcome {
   INPUT_OUTCOME_COMPLETED = 2;
   INPUT_OUTCOME_UNKNOWN = 3;
   INPUT_OUTCOME_NOT_APPLICABLE = 4; // A read or wait.
-}
-
-enum CheckpointStatus {
-  CHECKPOINT_STATUS_UNSPECIFIED = 0;
-  CHECKPOINT_STATUS_NOT_REQUESTED = 1;
-  CHECKPOINT_STATUS_CAPTURED = 2;
-  CHECKPOINT_STATUS_UNAVAILABLE = 3; // Requested, but the command returned no frame.
-  CHECKPOINT_STATUS_INTERRUPTED = 4; // No terminal driver reply was available.
-  CHECKPOINT_STATUS_SKIPPED = 5; // The driver did not attempt capture, for example when the budget ran out.
 }
 
 // The daemon's command interval and join key. Compare times only on the same clock.
@@ -774,7 +751,6 @@ message CommandEvidence {
   int64 started_monotonic_ns = 5;
   int64 finished_monotonic_ns = 6;
   InputOutcome input_outcome = 7;
-  CheckpointStatus checkpoint_status = 8;
   // The screen after the command ended (`evidence.proto`), captured in the background: read it
   // with EvidenceService.GetEvidence, which also says when it is missing and why. For a failed
   // command it is the screen as it was when the command gave up. Absent when none was asked for.
@@ -838,7 +814,6 @@ message EvidencePolicy {
 message CommandResult {
   // Optional metadata: older drivers omit it. Scroll and fling still report done.
   ScrollObservation scroll_observation = 21;
-  VisualCheckpoint visual_checkpoint = 22;
   CommandEvidence evidence = 23; // Populated by the daemon on Execute.
   // Driver observation for mutation commands: whether execution crossed the mutation gate.
   // Older drivers and some pipeline-generated replies leave it absent.

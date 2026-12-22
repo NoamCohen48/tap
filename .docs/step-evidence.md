@@ -66,8 +66,8 @@ SDKs call `CaptureEvidence` when it gives up.
 
 A failure nobody foresaw is the one that needs evidence, so opt-in would miss exactly those.
 Success costs nothing, and a test that failed usually sends no next command but teardown. Loops
-that expect failures (`tap` until it works) can turn it off for the call. The 100–300 ms is
-reasoned from the picture and tree times seen in earlier work, not measured: see "Unverified".
+that expect failures (`tap` until it works) can turn it off for the call. One measured failure
+took longer than the estimate: see "Device evidence".
 
 `EvidencePolicy` is set per attachment (`AttachRequest.evidence`) and overridden per command
 (`ExecuteRequest.evidence`), field by field.
@@ -130,6 +130,19 @@ screen, `GetEvidence` the picture.
 - Files are not synced to disk one by one. One cut short by a crash does not match its hash and reads
   as missing, never as another screen.
 
+### Visual checkpoints
+
+The kept screens replace visual checkpoints: `Command.visual_checkpoint`, the picture in
+`CommandResult`, and the capture scopes of the two SDKs that passed it to a callback. Both gave the
+screen and the aim of a tap; the checkpoint had no tree, was lost unless the caller stored it, was
+taken only when the command had time left, and covered taps and waits, not swipes, text or keys. A
+caller that wants its own sink reads the connection's history.
+
+`visual-report.zip` stays and is now built from the history when the test ends (`tap-visual/2`).
+The runner switches `before_input` and `after_wait` on for the test and off after it, which captures the closing
+screen and returns once the history has everything before it. The format has the pictures and the
+steps, not the trees, which are one `page.save_evidence` away while the history lasts.
+
 ### Cost
 
 | | Cost |
@@ -163,14 +176,16 @@ screen, `GetEvidence` the picture.
 | agent-device (`0ebd2540`) | A digest of the screen after an action as cheap evidence; `--settle` is explicit | Adopt explicit settling. A digest or screen signature is App Explorer's to design |
 | Appium UiAutomator2 driver (`7a54db00`) | A quick look found nothing that ties evidence to a command; screenshots are the client's | Nothing to adopt |
 
-## Unverified
+## Device evidence
 
-No device test has run for this yet; they are written
-(`clients/python/tests/test_evidence.py`, `EvidenceTest` in `samples/fixture-tests`). Until then:
+The device tests (`clients/python/tests/test_evidence.py`, `EvidenceTest` in `samples/fixture-tests`)
+run in CI on an API 34 emulator. They cover a secure window, a hung app, the screens around inputs
+and the input target. After one failure there the picture was read after about 160 ms and the
+structured screen after about 390 ms: 45 KB of JPEG and 41 KB of JSON.
 
-- The 100–300 ms the next command waits is an estimate.
-- Detecting `FLAG_SECURE` (black pixels, then the flags in `dumpsys window windows`) is tested on
-  hand-written samples of the API 29 and API 34 formats, not on real output.
-- That a hung app leaves the picture, and only the tree is `TIMED_OUT`.
-- The time an input waits for `before_input`, and the size of kept screens, are estimates too.
-- The input target (`InputAim` in the driver) has no unit test: it needs real UiAutomator nodes.
+Unverified:
+
+- API 29: nothing here has run on it. Detecting `FLAG_SECURE` (black pixels, then the flags in
+  `dumpsys window windows`) is tested there only on hand-written samples of its format.
+- What an input waits for `before_input`, and the size of kept screens, are estimates.
+- `visual-report.zip` has not been produced from a real device.
