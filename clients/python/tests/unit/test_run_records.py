@@ -2,19 +2,14 @@
 # pyright: reportMissingImports=false
 
 import hashlib
-import io
 import json
-import weakref
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import cast
-from zipfile import ZIP_STORED, ZipFile
 
 import pytest
 
 from tap_e2e._run_records import RunRecords
-from tap_e2e._visual_report import VisualReport
-from tap_e2e.visual import VisualFrame, VisualStep
 from tap_e2e.device import Device
 from tap_e2e.models import Capture, DeviceLogs
 from tap_e2e.pytest_plugin import TestDevices as DeviceState, _capture_run_artifacts, pytest_runtest_protocol
@@ -192,114 +187,3 @@ def test_ok(tap_client): pass
     result = pytester.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q", "-o", f"tap_artifacts={root}")
     result.assert_outcomes(passed=1)
     assert "Tap run records incomplete" in result.stderr.str()
-
-
-def test_visual_archive_releases_frames_and_refuses_late_callbacks():
-    report = VisualReport()
-    assert report.reserve() == 1
-    assert report.reserve() == 2
-    frame = VisualFrame(b"frame", 100, 200, (), None)
-    reference = weakref.ref(frame)
-    report.record(VisualStep(
-        index=1, serial="fake", generation=1, operation="tap", description="tap",
-        duration_ms=1, request_id=1, started_monotonic_ns=1, finished_monotonic_ns=2,
-        error=None, error_detail=None, match_count=None, observed_text=None, frame=frame,
-    ))
-    del frame
-    data = report.archive("test", "passed")
-    assert data is not None
-    with ZipFile(io.BytesIO(data)) as archive:
-        assert archive.read("frames/1.jpg") == b"frame"
-        timeline = json.loads(archive.read("timeline.json"))
-        assert timeline["steps"][1]["result_received"] is False
-    assert reference() is None
-    assert report.reserve() is None
-    late = VisualStep(
-        index=2, serial="fake", generation=1, operation="tap", description="tap",
-        duration_ms=1, request_id=2, started_monotonic_ns=3, finished_monotonic_ns=4,
-        error=None, error_detail=None, match_count=None, observed_text=None,
-        frame=VisualFrame(b"late", 100, 200, (), None),
-    )
-    assert late.frame is not None
-    reference = weakref.ref(late.frame)
-    report.record(late)
-    del late
-    assert reference() is None
-    assert report.archive("test", "passed") is None
-
-
-@pytest.mark.parametrize(("visual", "retry"), [("on", False), ("off", False), ("on", True)])
-def test_pytest_visual_report_uses_the_original_tap_rpc(pytester, monkeypatch, visual, retry):
-    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    monkeypatch.setenv("TAP_VISUAL_REPORT", visual)
-    monkeypatch.setenv("TAP_REPORT", "on")
-    monkeypatch.setenv("TAP_ARTIFACTS", str(pytester.path / "tap-artifacts"))
-    if retry:
-        pytester.makeconftest("""
-from _pytest.runner import runtestprotocol
-
-def pytest_runtest_protocol(item, nextitem):
-    runtestprotocol(item, nextitem=nextitem)
-    runtestprotocol(item, nextitem=nextitem)
-    return True
-""")
-    pytester.makepyfile("""
-import os
-from types import SimpleNamespace
-import pytest
-from tap_e2e import Device, Timeouts, capture_visual_checkpoints, res
-from tap_e2e import proto as pb
-
-@pytest.fixture
-def tap_device():
-    calls = []
-    def execute(request, timeout):
-        calls.append(request.command.visual_checkpoint)
-        evidence = pb.VisualCheckpoint(
-            jpeg=b"frame", screen_width=100, screen_height=200, touch_x=40, touch_y=60,
-            targets=[pb.Bounds(left=20, top=40, right=60, bottom=80)],
-        )
-        result = pb.CommandResult(done=pb.Done())
-        if request.command.visual_checkpoint:
-            result.visual_checkpoint.CopyFrom(evidence)
-        return pb.ExecuteResponse(result=result)
-    owner = SimpleNamespace(id="connection", ensure_usable=lambda _: None,
-        client=SimpleNamespace(device_stub=SimpleNamespace(Execute=execute)))
-    response = pb.AttachResponse(serial="fake", generation=1, attached_device_id="attachment")
-    return Device(owner, response, Timeouts()), calls
-
-def test_tap(tap_device):
-    device, calls = tap_device
-    target = device.screen.element(res("button"))
-    target.tap()
-    raw = []
-    with capture_visual_checkpoints(raw.append):
-        target.tap()
-    assert calls == [os.environ["TAP_VISUAL_REPORT"] == "on", True]
-    step, = raw
-    assert step.frame.jpeg == b"frame"
-    assert step.frame.touch == (40, 60)
-""")
-    pytester.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q").assert_outcomes(passed=2 if retry else 1)
-    run = next((pytester.path / "tap-artifacts").iterdir())
-    entries = read(run / "manifest.json")["artifacts"]
-    if visual == "off":
-        assert not entries
-        return
-    assert len(entries) == (2 if retry else 1)
-    assert len({entry["path"] for entry in entries}) == len(entries)
-    for entry in entries:
-        content = (run / entry["path"]).read_bytes()
-        assert hashlib.sha256(content).hexdigest() == entry["sha256"]
-        assert entry["media_type"] == "application/zip"
-        with ZipFile(io.BytesIO(content)) as archive:
-            timeline = json.loads(archive.read("timeline.json"))
-            assert timeline["schema"] == "tap-visual/1"
-            step, = timeline["steps"]
-            assert step["operation"] == "tap"
-            frame = step["frame"]
-            assert frame["phase"] == "before_action"
-            assert frame["touch"] == {"x": 40, "y": 60}
-            assert frame["targets"] == [{"left": 20, "top": 40, "right": 60, "bottom": 80}]
-            assert archive.getinfo(frame["path"]).compress_type == ZIP_STORED
-            assert archive.read(frame["path"]) == b"frame"

@@ -20,7 +20,6 @@ from .models import (
     AttachedDeviceEntry,
     EvidencePolicy,
     Bounds,
-    CheckpointStatus,
     CommandEvidence,
     ConnectionEntry,
     DeviceEntry,
@@ -554,7 +553,6 @@ def command_evidence(result: pb.CommandResult) -> CommandEvidence | None:
         evidence.request_id if evidence.HasField("request_id") else None,
         evidence.started_monotonic_ns, evidence.finished_monotonic_ns,
         _named(InputOutcome, pb.InputOutcome, evidence.input_outcome, "INPUT_OUTCOME_", InputOutcome.UNKNOWN),
-        _named(CheckpointStatus, pb.CheckpointStatus, evidence.checkpoint_status, "CHECKPOINT_STATUS_", None),
         evidence.after_evidence_id if evidence.HasField("after_evidence_id") else None,
         evidence.before_evidence_id if evidence.HasField("before_evidence_id") else None,
     )

@@ -12,6 +12,7 @@ import stat
 import grpc
 import pytest
 from mcp import Client
+from tap_e2e._gen.engine_version import API_COMPATIBILITY
 from tap_e2e import TapError, res
 from tap_e2e import _gen as pb
 
@@ -40,7 +41,7 @@ def test_metadata_candidates_and_exported_calls(fake, agent):
         properties=pb.DeviceProperties(api_level=34, manufacturer="Google", model="Phone", emulator=True))]
     assert "API 34  Google Phone  emulator" in agent.devices()
     assert isinstance(json.loads(agent.server_info(as_json=True)), dict)
-    assert "api compatibility  2" in agent.server_info()
+    assert f"api compatibility  {API_COMPATIBILITY}" in agent.server_info()
     agent.attach("first")
     fake.devices.responder = lambda c: pb.CommandResult(device_info=pb.DeviceInfo(current_package="com.example")) if c.WhichOneof("op") == "device_info" else None
     assert json.loads(agent.device_info(as_json=True))["current_package"] == "com.example"

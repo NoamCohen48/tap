@@ -273,77 +273,12 @@ exception types, not their potentially sensitive messages.
 Automatic failure capture still uses the legacy test directory layout in that mode.
 `TAP_CAPTURE=off` disables capture but keeps run metadata and outcomes.
 
-## Caller-owned visual checkpoints
-
-Use the SDK capture scope with a callback to receive each visual checkpoint
-directly. Choose the scope and sink yourself. You can append to a run-wide
-queue, write JPEGs to a test directory, or merge records in a separate process.
-The SDK scope has no per-test limit or output format. It captures ordinary taps
-and element visibility, disappearance, and state waits through the existing
-command RPC. The driver still bounds each JPEG.
-
-Each callback receives the original JPEG bytes when a frame is available,
-the original screen dimensions, target bounds, touch coordinates, command
-outcome, device identity, request ID, and client-side monotonic RPC start
-and finish times. Coordinates are in original screen pixels. The callback
-also receives command error results, such as an ambiguous tap with target
-bounds and no touch. Calls that raise before returning a command result
-produce no callback.
-
-=== "Python"
-
-    ```python
-    from pathlib import Path
-
-    from tap_e2e import capture_visual_checkpoints, res
-
-    output = Path("evidence/test-payment")
-    output.mkdir(parents=True, exist_ok=True)
-
-    def save_checkpoint(step):
-        if step.frame is not None:
-            (output / f"{step.index}.jpg").write_bytes(step.frame.jpeg)
-
-    with capture_visual_checkpoints(save_checkpoint):
-        app.element(res("pay")).tap()
-    ```
-
-=== "Kotlin"
-
-    Inside `tapScope` or `tapTest`:
-
-    ```kotlin
-    import io.github.noamcohen48.tap.sdk.captureVisualCheckpoints
-    import io.github.noamcohen48.tap.sdk.res
-    import java.nio.file.Files
-    import java.nio.file.Path
-
-    val output = Files.createDirectories(Path.of("evidence/test-payment"))
-    captureVisualCheckpoints(onCheckpoint = { step ->
-        step.frame?.let { Files.write(output.resolve("${step.index}.jpg"), it.jpeg) }
-    }) {
-        app.element(res("pay")).tap()
-    }
-    ```
-
-Indices restart for each capture scope. For a shared sink, add your own run or
-test identifiers. The monotonic timestamps are comparable within one process.
-Callbacks run inline after the command returns, so use a queue to move
-expensive work out of the command path. A callback exception propagates after
-the command has run. Use a thread-safe sink for concurrent calls. Kotlin child
-coroutines inherit the scope. In Python, pass a copied context to manually
-spawned threads using `contextvars.copy_context()`.
-
-A nested capture scope takes precedence for its commands. Leave the runner
-visual export off when using a custom sink for the whole run.
-
 ## Correlate commands, recordings and logs
 
-The checkpoint callback's `evidence` carries the attachment ID, driver
-generation, request ID, and the command's start and end on the daemon's
-monotonic clock. It is also available on command errors and in connection call
-history. The original checkpoint start and finish fields still use the client
-process's clock.
+The `evidence` of a command error carries the attachment ID, driver generation,
+request ID, and the command's start and end on the server's monotonic clock.
+Every call in the connection's history carries the same fields, and a screen
+kept in history names its call and says when it was read on the same clock.
 
 For a recording written to disk, use `device.stop_recording_with_info(path)`
 in Python or `device.stopRecordingWithInfo(path)` in Kotlin. For in-memory
@@ -357,10 +292,9 @@ returns a timeline and checksum along with the media format. Match the
 2. Bracket those host timestamps with the recording's video anchors. Each
    anchor gives a media position in microseconds. Positions between anchors are
    approximate. Values outside the timeline are outside the recording.
-3. Check the track interruption counts before interpreting a gap. Checkpoint
-   status distinguishes a captured frame, a checkpoint skipped before capture,
-   an unavailable frame, and a command interrupted before a
-   driver reply.
+3. Check the track interruption counts before interpreting a gap. A screen that
+   could not be read is in the history too, with the reason: a secure window,
+   a read that ran out of time, a device that was lost.
 
 The scrcpy-executable fallback does not return video clock anchors. Detach still
 discards a recording that was never finalized. The consumer decides when to
@@ -368,35 +302,36 @@ record, where to store the media, and how to use or display it.
 
 ## Visual reports for JUnit and pytest
 
-Set `TAP_VISUAL_REPORT=on` to
-save `visual-report.zip` under the test attempt's existing artifact directory.
-Download it from CI and extract `timeline.json` and the original captured JPEGs
-under `frames/`. The ZIP entries use the store method. Both passing and failing
-attempts can produce a report. Run records must be enabled. You can also set
-`tap.visualReport=on` as a JUnit JVM property or `tap_visual_report = on` in
-`pytest.ini`. Pytest tracks commands in the active test context. For commands
-run in a manually spawned thread, propagate that context with
-`contextvars.copy_context().run`.
+Set `TAP_VISUAL_REPORT=on` to save `visual-report.zip` with the artifacts of every
+test attempt, passed or failed: its steps, with the screen every input was made on
+and the one that ended every wait. You can also set `tap.visualReport=on` as a JUnit JVM property or
+`tap_visual_report = on` in `pytest.ini`. Run records must be enabled. Extract
+`timeline.json` and the JPEGs under `frames/`; both runners write the same format.
 
-The `tap-visual/1` timeline lists steps in request order with monotonic
-`started_us` offsets from the start of collection, command durations, device
-identities, and outcomes. A frame path is relative to the ZIP root. The
-`screen_width` and `screen_height` fields describe the coordinate space for
-the original target rectangles and completed touch. Scale these coordinates
-to the decoded JPEG dimensions when drawing overlays. Tap frames are captured
-before selector resolution, and wait frames after the check when time remains.
-An ambiguous tap can carry two target rectangles with a null touch. A received
-result can have a null frame, and a step with no response has
-`result_received: false`. The timeline also counts steps omitted by the cap.
-Plain JUnit and pytest assertions are reflected in the test verdict.
+The runner builds the report from the server's history. It switches `before_input`
+and `after_wait` on for the devices of the test ([the screen around every input](#the-screen-around-every-input))
+and puts their policy back when the test ends, so the steps of helper threads and
+child coroutines are in it without any setup.
 
-Capture is off by default. When enabled, it uses the original command RPC and
-takes at most one frame per supported command, up to 40 commands per attempt.
-Frames have a maximum long edge of 640 pixels and a 128 KiB JPEG limit. The driver
-skips capture when little of the command budget remains, and the runner writes
-the archive once after the test finishes. Missing frames and steps beyond the limit
-are indicated in the report. Like failure artifacts, visual reports can contain
-app data.
+`steps` in the `tap-visual/2` timeline lists, in order, the calls that have a screen,
+the waits, and the calls that failed:
+
+- `operation` and `call` say what ran, redacted as in the history; `seq` is its number there.
+- `ok` and `error` hold the outcome; `at_epoch_ms`, `duration_ms`, `serial` and `step` the rest.
+- `frames` holds the screens kept for it: `before_input` for an input, `after_wait` for a
+  wait that succeeded, and `after_failure` for either when it failed.
+- A frame has the `path` of its picture in the ZIP, or null with the reason in `missing`.
+  Equal screens share one picture.
+- `targets` and `touch` say what the input aimed at, in pixels of `display`. Scale them to the
+  size of the JPEG when you draw them. An ambiguous tap has several targets and no touch.
+
+`closing` holds the last screen of each device, the one its last input led to.
+
+A report has the newest 100 steps; `omitted_steps` counts the older ones. It is off by
+default because every input, and the command after every wait, waits for a screen to be read, which takes longer the more
+the screen holds. If a report cannot be completed, the manifest says so and the test's
+outcome stays what it was. Like failure artifacts, the pictures are not redacted and can
+contain app data.
 
 Try it with the fixture sample:
 

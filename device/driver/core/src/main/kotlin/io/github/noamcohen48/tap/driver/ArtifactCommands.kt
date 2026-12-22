@@ -32,7 +32,7 @@ internal class ArtifactCommands(
     private val objects: UiObjectAccess,
     private val visibleBounds: VisibleBounds,
 ) {
-    fun visualBitmap(): Bitmap? = instrumentation.uiAutomation.takeScreenshot()
+    fun bitmap(): Bitmap? = instrumentation.uiAutomation.takeScreenshot()
 
     fun dumpHierarchy(forScreenshot: Boolean = false): String =
         try {
@@ -60,7 +60,7 @@ internal class ArtifactCommands(
         val png =
             try {
                 context.checkpoint()
-                val captured = visualBitmap()
+                val captured = bitmap()
                     ?: throw CommandFailure(ErrorCode.ERR_ARTIFACT_TRANSFER_FAILED, detail = ErrorDetail.CAPTURE_FAILED)
                 bitmap = captured
                 if (display != null) {

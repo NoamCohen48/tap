@@ -1746,60 +1746,6 @@ class TapClientTest {
     }
 
     @Test
-    fun `SDK capture streams original JPEGs to the caller and restores the outer scope`() =
-        runBlocking {
-            val jpeg = byteArrayOf(1, 2, 3, 4)
-            fakeDevices.executeResponder = { request ->
-                CommandResult.newBuilder().setDone(Done.getDefaultInstance()).setRequestId(42).apply {
-                    if (request.command.visualCheckpoint) {
-                        setVisualCheckpoint(
-                            io.github.noamcohen48.tap.api.v1.VisualCheckpoint.newBuilder()
-                                .setJpeg(com.google.protobuf.ByteString.copyFrom(jpeg))
-                                .setScreenWidth(100)
-                                .setScreenHeight(200)
-                                .setTouchX(15)
-                                .setTouchY(60),
-                        )
-                    }
-                }.build()
-            }
-            val connection = client().connect("visual-sink")
-            try {
-                tapScope {
-                    val device = connection.attachDevice("emulator-5554")
-                    try {
-                        val target = device.screen.element(res("target"))
-                        val outer = mutableListOf<VisualStep>()
-                        val inner = mutableListOf<VisualStep>()
-                        target.tap()
-                        captureVisualCheckpoints({ outer.add(it) }) {
-                            target.tap()
-                            captureVisualCheckpoints({ inner.add(it) }) { target.tap() }
-                            target.tap()
-                        }
-                        target.tap()
-
-                        val taps = fakeDevices.executeRequests.map { it.command }.filter { it.hasTap() }
-                        assertEquals(listOf(false, true, true, true, false), taps.map { it.visualCheckpoint })
-                        assertEquals(listOf(1, 2), outer.map { it.index })
-                        assertEquals(1, inner.single().index)
-                        val step = outer.first()
-                        assertEquals("tap", step.operation)
-                        assertEquals(42L, step.requestId)
-                        assertTrue(step.finishedMonotonicNs - step.startedMonotonicNs >= 0)
-                        val frame = assertNotNull(step.frame)
-                        assertContentEquals(jpeg, frame.jpeg)
-                        assertEquals(VisualTouch(15, 60), frame.touch)
-                    } finally {
-                        device.detach()
-                    }
-                }
-            } finally {
-                connection.close()
-            }
-        }
-
-    @Test
     fun `counted taps and timed presses are single bounded commands`() =
         runBlocking {
             fakeDevices.executeResponder = { CommandResult.newBuilder().setDone(Done.getDefaultInstance()).build() }

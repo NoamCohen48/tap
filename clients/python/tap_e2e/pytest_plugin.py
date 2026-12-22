@@ -12,7 +12,7 @@ Configuration (ini option, or environment variable):
     tap_report    / TAP_REPORT     on (default) writes structured run records; off keeps legacy
                                    failure-artifact paths only
     tap_visual_report / TAP_VISUAL_REPORT
-                                   on = save visual checkpoints in the run records (default off)
+                                   on = save the screens around every step in the run records (default off)
     tap_capture   / TAP_CAPTURE    onFailure (default) = Device.capture() every device of a
                                    failed test into that directory, with the evidence of the
                                    failed step; off = capture nothing, on the server either
@@ -75,7 +75,7 @@ import pathlib
 import re
 import sys
 import traceback
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 
 import pytest  # type: ignore[import-not-found]
@@ -87,7 +87,6 @@ from .evidence import EvidencePolicy, _chain
 from .models import DeviceEntry
 from ._run_records import RunRecords
 from ._visual_report import VisualReport
-from .visual import _active_capture
 
 DEFAULT_ROLE = "device"
 
@@ -105,7 +104,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--tap-execution", choices=("distribute", "matrix"), default=None,
         help="distribute tests once (default), or run each device test on every configured serial",
     )
-    parser.addini("tap_visual_report", "on or off: save visual checkpoints to a ZIP archive", default="off")
+    parser.addini("tap_visual_report", "on or off: save the screens around every step to a ZIP archive", default="off")
     parser.addini("tap_report", "on or off: write structured run records", default="on")
     parser.addini(
         "tap_artifacts", "failure artifact directory", default="tap-artifacts"
@@ -483,14 +482,11 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
                 if config.visual_report:
                     item.stash[_VISUAL] = VisualReport()
             _record(item.config, start)
-    visual = item.stash.get(_VISUAL, None)
-    token = _active_capture.set(visual.capture) if visual is not None else None
     try:
         yield
         _finish_attempt(item, incomplete=True)
     finally:
-        if token is not None:
-            _active_capture.reset(token)
+        if _VISUAL in item.stash:
             del item.stash[_VISUAL]
 
 
@@ -505,8 +501,18 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
             item.stash[_ERROR_TYPE] = None
             if _VISUAL in item.stash:
                 item.stash[_VISUAL] = VisualReport()
-                _active_capture.set(item.stash[_VISUAL].capture)
         _record(item.config, start)
+
+
+def _visual(item: pytest.Item, action: Callable[[VisualReport], None]) -> None:
+    """``action`` on the attempt's visual report, if it has one. What fails goes to the manifest."""
+    report = item.stash.get(_VISUAL, None)
+    if report is None:
+        return
+    try:
+        action(report)
+    except Exception as error:  # noqa: BLE001 - a report never fails a test
+        _record(item.config, lambda error=error: item.config.stash[_RUN].error(item.stash[_RUN_KEY], "visual-report", error))
 
 
 def _finish_attempt(item: pytest.Item, incomplete: bool = False) -> None:
@@ -807,12 +813,14 @@ def tap_devices(
         for role, device in devices.items():
             _record(request.config, lambda role=role, device=device: request.config.stash[_RUN].device(run_key, role, device.serial, device.generation))
     _mark_logs(devices, f"test {request.node.nodeid}")
+    _visual(request.node, lambda report: report.start(tap_connection, devices))
     yield devices
     failed = any(report.failed for report in state.reports.values())
     # Deaths during the teardown of the test's other fixtures fail a passing test's teardown.
     died = None if failed or state.death_marks is None else _app_death_failure(devices, state.death_marks, None)
     _mark_logs(devices, f"test {'failed' if failed or died is not None else 'passed'} {request.node.nodeid}")
     try:
+        _visual(request.node, lambda report: report.collect(devices))
         if failed and tap_config.capture_on_failure:
             _capture_artifacts(request.node, tap_config, state)
     finally:

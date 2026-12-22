@@ -74,7 +74,6 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ClearText): JsonO
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Command): JsonObject = buildJsonObject {
     if (value.hasTimeoutMs()) put("timeout_ms", JsonPrimitive(value.getTimeoutMs().toString()))
-    if (value.getVisualCheckpoint()) put("visual_checkpoint", JsonPrimitive(value.getVisualCheckpoint()))
     if (value.hasDeviceInfo()) put("device_info", eventJson(value.getDeviceInfo()))
     if (value.hasPressKey()) put("press_key", eventJson(value.getPressKey()))
     if (value.hasDumpHierarchy()) put("dump_hierarchy", eventJson(value.getDumpHierarchy()))
@@ -133,7 +132,6 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.CommandEvidence):
     if (value.getStartedMonotonicNs() != 0L) put("started_monotonic_ns", JsonPrimitive(value.getStartedMonotonicNs().toString()))
     if (value.getFinishedMonotonicNs() != 0L) put("finished_monotonic_ns", JsonPrimitive(value.getFinishedMonotonicNs().toString()))
     if (value.getInputOutcomeValue() != 0) put("input_outcome", if (value.getInputOutcome().name == "UNRECOGNIZED") JsonPrimitive(value.getInputOutcomeValue()) else JsonPrimitive(value.getInputOutcome().name))
-    if (value.getCheckpointStatusValue() != 0) put("checkpoint_status", if (value.getCheckpointStatus().name == "UNRECOGNIZED") JsonPrimitive(value.getCheckpointStatusValue()) else JsonPrimitive(value.getCheckpointStatus().name))
     if (value.hasAfterEvidenceId()) put("after_evidence_id", JsonPrimitive(value.getAfterEvidenceId()))
     if (value.hasBeforeEvidenceId()) put("before_evidence_id", JsonPrimitive(value.getBeforeEvidenceId()))
 }

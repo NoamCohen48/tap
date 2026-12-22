@@ -65,7 +65,6 @@ class TapExtension :
         val config = TapConfig.current
         val method = context.requiredTestMethod.name
         val rootJob = Job()
-        val visual = RunReports.current(context.uniqueId)?.visual
         // Device opens run as children of the root job in a setup scope (SDK marker required);
         // the test body later uses the same root with its own marker via tapTest.
         try {
@@ -76,7 +75,8 @@ class TapExtension :
                     val held = if (perClass(context)) reusable(context, roles, criteria) else null
                     if (held != null) {
                         markLogs(held, "test ${testName(context)}")
-                        return@runBlocking TestState(rootJob, held, held.mapValues { it.value.serial }, method, visual)
+                        visualReport(context) { it.start(held.values) }
+                        return@runBlocking TestState(rootJob, held, held.mapValues { it.value.serial }, method)
                     }
                     val available =
                         config.serials.ifEmpty {
@@ -98,7 +98,8 @@ class TapExtension :
                         }
                     if (perClass(context)) context.classStore.put(HELD, HeldDevices(roles, criteria, devices))
                     markLogs(devices, "test ${testName(context)}")
-                    TestState(rootJob, devices, devices.mapValues { it.value.serial }, method, visual)
+                    visualReport(context) { it.start(devices.values) }
+                    TestState(rootJob, devices, devices.mapValues { it.value.serial }, method)
                 }
             context.store.put(KEY, state)
             if (checksAppDeaths(context)) context.store.put(DEATH_MARKS, DeathMarks(deathMarks(state.devices, method)))
@@ -219,7 +220,7 @@ class TapExtension :
     ) {
         val cleanupJob = Job()
         try {
-            bound(invocation, extensionContext) { TestState(cleanupJob, it.devices, it.assignment, it.method, it.visual, it.evidence) }
+            bound(invocation, extensionContext) { TestState(cleanupJob, it.devices, it.assignment, it.method, evidence = it.evidence) }
         } finally {
             cleanupJob.cancel()
         }
@@ -297,6 +298,7 @@ class TapExtension :
             val outcome = if (failure == null) "passed" else if (failure is TestAbortedException) "skipped" else "failed"
             runBlocking(TapContext("junit:${state.method}:log-marker")) {
                 markLogs(state.devices, "test $outcome ${testName(context)}")
+                withContext(NonCancellable) { visualReport(context) { it.collect(state.devices.values) } }
             }
             // An aborted test (a failed assumption) was skipped, not failed: nothing to explain.
             if (failure != null && failure !is TestAbortedException && TapConfig.current.capture == CaptureMode.ON_FAILURE) {
@@ -342,6 +344,21 @@ class TapExtension :
             withContext(NonCancellable) {
                 withTimeoutOrNull(5_000) { runCatching { device.logs.mark(printable, 5.seconds) } }
             }
+        }
+    }
+
+    /** Runs [action] on the test's visual report, if it has one. What fails goes to the manifest, never to the test. */
+    private suspend fun visualReport(
+        context: ExtensionContext,
+        action: suspend (VisualReport) -> Unit,
+    ) {
+        val recording = RunReports.current(context.uniqueId) ?: return
+        try {
+            action(recording.visual ?: return)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            runCatching { recording.run.error(recording.key, "visual-report", failure) }.onFailure { recording.run.markIncomplete() }
         }
     }
 

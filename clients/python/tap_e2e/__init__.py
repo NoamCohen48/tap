@@ -64,7 +64,6 @@ from .evidence import (
     ScreenEvidence,
     evidence_policy,
 )
-from .visual import VisualFrame, VisualStep, capture_visual_checkpoints
 from .keys import Key
 from .element import DOWN, LEFT, RIGHT, UP, Element, ElementWait
 from .elements import Elements
@@ -126,7 +125,6 @@ from .models import (
     AttachedDeviceEntry,
     Bounds,
     Capture,
-    CheckpointStatus,
     CommandEvidence,
     ConditionPart,
     ConnectionEntry,
@@ -327,7 +325,6 @@ __all__ = [
     "Direction",
     "DisplayRotation",
     "Capture",
-    "CheckpointStatus",
     "CommandEvidence",
     "EvidenceInfo",
     "EvidenceMissingReason",
@@ -446,15 +443,12 @@ __all__ = [
     "TapConnection",
     "TapError",
     "Timeouts",
-    "VisualFrame",
-    "VisualStep",
     "WaitReason",
     "WaitTimeoutError",
     "WifiError",
     "all_of",
     "any_of",
     "class_name",
-    "capture_visual_checkpoints",
     "checkable",
     "checked",
     "clickable",

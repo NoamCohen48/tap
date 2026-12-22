@@ -141,7 +141,7 @@ internal class EvidenceCommands(
      * Only then are the window flags read, so an ordinary picture costs nothing more.
      */
     private fun shoot(): Shot {
-        val bitmap = artifacts.visualBitmap()
+        val bitmap = artifacts.bitmap()
         if (bitmap != null && !hasBlackWindow(bitmap)) return Shot(bitmap, emptyList())
         val secure = runCatching { SecureWindows.onScreen(shell("dumpsys window windows")) }.getOrDefault(emptyList())
         if (bitmap == null && secure.isEmpty()) error("Android took no picture")
