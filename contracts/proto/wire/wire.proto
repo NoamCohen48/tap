@@ -113,6 +113,8 @@ message CaptureEvidence {
   int64 after_request_id = 1; // the command the delays are measured from; 0 = none
   int64 budget_ms = 2;
   bool image = 3;
+  int32 max_image_edge = 4; // pixels; 0 = 1280
+  int64 settle_ms = 5; // first wait this long at most for the accessibility events to pause; 0 = no
 }
 
 message CapturedPart {
@@ -135,6 +137,10 @@ message CapturedEvidence {
   int32 image_height = 6;
   // Commands that ran between `after_request_id` and this capture.
   int32 commands_between = 7;
+  optional bool settled = 8; // only with settle_ms
+  float font_scale = 9;
+  bool night_mode = 10;
+  string locales = 11; // BCP 47, comma separated
 }
 
 // First contact with one app's sync provider for the process the host observed.

@@ -24,6 +24,7 @@ import io.github.noamcohen48.tap.protocol.ErrorDetail
 internal class TextInputCommands(
     private val instrumentation: Instrumentation,
     private val objects: UiObjectAccess,
+    private val aim: InputAim,
 ) {
     fun setText(
         context: CommandContext,
@@ -46,10 +47,11 @@ internal class TextInputCommands(
         text: String,
     ) {
         context.checkpoint()
-        val element = objects.resolveTarget(target)
+        val element = objects.resolveTarget(target, aim)
         val accepted =
             try {
                 val node = element.accessibilityNodeInfo
+                aim.at(element, node)
                 val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
                 context.markMutationStarted()
                 node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)

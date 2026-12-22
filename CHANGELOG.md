@@ -11,6 +11,11 @@ name the components affected. Earlier releases used independent version lines. T
   (`device.evidence(error)`, tap-agent `evidence ID`). On by default, at no cost to commands that
   succeed; `EvidencePolicy` turns it, or only its picture, off per attachment or block. The pytest
   plugin and the JUnit extension save it with a failed test. Pictures are not redacted.
+- **Daemon, SDKs and Tap Agent** can record the screen around every input in the server's history:
+  `EvidencePolicy(before_input=True)` at attach, `device.set_evidence_policy(...)` later, tap-agent
+  `record-screens on`. `after_input` and `after_wait` add the screen after each input and each wait.
+  Each screen names its call and what the input aimed at; equal screens are
+  stored once, within the history's limits. `page.save_evidence(dir)` writes them to files.
 - **Python SDK** adds `AsyncTapClient` for concurrent workflows across Android devices,
   with async device leases, UI commands, screenshots, and event streams.
 - **Daemon, SDKs, and Tap Agent** add Android Emulator lifecycle, network settings,

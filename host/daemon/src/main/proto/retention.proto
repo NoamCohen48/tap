@@ -11,6 +11,7 @@ package tap.daemon.storage.v1;
 
 import "device_log.proto";
 import "event_log.proto";
+import "evidence.proto";
 import "history.proto";
 
 option java_package = "io.github.noamcohen48.tap.daemon.storage";
@@ -29,8 +30,16 @@ message StoredEntry {
     string gap = 6;
     tap.v1.LoggedEvent event = 8;
     tap.v1.HistoryDeath death = 9;
+    StoredEvidence evidence = 10;
   }
   int64 host_monotonic_ns = 7;
+}
+
+// A screen around a call. Its content is in the source's `evidence` directory, in files named by
+// the SHA-256 of what they hold, so equal screens share one file; a file that is gone expired.
+message StoredEvidence {
+  tap.v1.ScreenEvidence evidence = 1; // `image_sha256` names the JPEG
+  string screen_sha256 = 2; // a gzipped, redacted tap.v1.EvidenceScreen; empty when there is none
 }
 
 message StoredSpan {

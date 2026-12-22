@@ -1,6 +1,8 @@
 package io.github.noamcohen48.tap.driver
 
 import android.app.Instrumentation
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
@@ -16,6 +18,7 @@ import io.github.noamcohen48.tap.wire.v1.CaptureEvidence
 import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
 import io.github.noamcohen48.tap.wire.v1.CapturedPart
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeoutException
 import kotlin.math.max
 
 /**
@@ -42,12 +45,15 @@ internal class EvidenceCommands(
         command: CaptureEvidence,
     ): CapturedEvidence {
         val reads = reads ?: ScreenReads(context::nowMs).also { reads = it }
+        val settled = if (command.settleMs > 0) settle(command.settleMs) else null
         val until = context.nowMs() + command.budgetMs
         val (picture, hierarchy) = reads.start(if (command.image) ::shoot else null) { artifacts.dumpHierarchy() }
         val result = CapturedEvidence.newBuilder().setCommandsBetween(ends.since(command.afterRequestId))
+        settled?.let(result::setSettled)
+        conditions(result)
         // The picture is compressed here while the hierarchy is still being read.
         val image = picture?.await(until)
-        val encoded = (image as? Read.Done)?.value?.let(::encode)
+        val encoded = (image as? Read.Done)?.value?.let { encode(it, sizes(command.maxImageEdge)) }
         val screen = hierarchy.await(until)
         if (screen is Read.Done) result.hierarchyXml = screen.value
         encoded?.let { result.setJpeg(ByteString.copyFrom(it.bytes)).setImageWidth(it.width).setImageHeight(it.height) }
@@ -64,6 +70,23 @@ internal class EvidenceCommands(
                     else -> part(context, command, image)
                 },
             ).build()
+    }
+
+    /** Whether the accessibility events paused for [SETTLE_PAUSE_MS] within [timeoutMs]. */
+    private fun settle(timeoutMs: Long): Boolean =
+        try {
+            instrumentation.uiAutomation.waitForIdle(SETTLE_PAUSE_MS, timeoutMs)
+            true
+        } catch (_: TimeoutException) {
+            false
+        }
+
+    private fun conditions(result: CapturedEvidence.Builder) {
+        val configuration = Resources.getSystem().configuration
+        result
+            .setFontScale(configuration.fontScale)
+            .setNightMode(configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+            .setLocales(configuration.locales.toLanguageTags())
     }
 
     private fun part(
@@ -160,11 +183,14 @@ internal class EvidenceCommands(
         val height: Int,
     )
 
-    private fun encode(shot: Shot): Encoded? {
+    private fun encode(
+        shot: Shot,
+        sizes: List<Pair<Int, Int>>,
+    ): Encoded? {
         val source = shot.bitmap
         try {
             if (shot.secureWindows.isNotEmpty()) return null
-            for ((longest, quality) in SIZES) {
+            for ((longest, quality) in sizes) {
                 val scale = (longest.toFloat() / max(source.width, source.height)).coerceAtMost(1f)
                 val width = (source.width * scale).toInt().coerceAtLeast(1)
                 val height = (source.height * scale).toInt().coerceAtLeast(1)
@@ -189,7 +215,10 @@ internal class EvidenceCommands(
         const val ALPHA = 0xFF shl 24
         const val MAX_DETAIL_CHARS = 300
 
+        const val SETTLE_PAUSE_MS = 100L
+
         /** Long edge and JPEG quality, tried in order until the picture fits. */
-        val SIZES = listOf(1280 to 80, 1280 to 55, 640 to 70)
+        fun sizes(maxEdge: Int): List<Pair<Int, Int>> =
+            if (maxEdge > 0) listOf(maxEdge to 70, maxEdge to 40) else listOf(1280 to 80, 1280 to 55, 640 to 70)
     }
 }

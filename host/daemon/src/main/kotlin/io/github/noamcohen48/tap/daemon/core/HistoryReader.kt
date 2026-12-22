@@ -10,7 +10,9 @@ import io.github.noamcohen48.tap.api.v1.HistorySelection
 import io.github.noamcohen48.tap.api.v1.HistorySource
 import io.github.noamcohen48.tap.api.v1.ReadHistoryRequest
 import io.github.noamcohen48.tap.api.v1.ReadHistoryResponse
+import io.github.noamcohen48.tap.api.v1.ScreenEvidence
 import io.github.noamcohen48.tap.daemon.storage.StoredEntry
+import io.github.noamcohen48.tap.daemon.storage.StoredEvidence
 import io.github.noamcohen48.tap.daemon.storage.StoredHistoryCursor
 import io.github.noamcohen48.tap.daemon.storage.StoredPosition
 import io.github.noamcohen48.tap.daemon.storage.StoredSourceBoundary
@@ -179,22 +181,25 @@ internal class HistoryReader(
                     for (entry in snapshot.entries()) {
                         context.ensureActive()
                         if (runs != null &&
-                            !(if (source.events) entry.hasEvent() || runs.any { entry.hostTimeMs in it } else runs.any { entry.cursor in it })
+                            !(if (source.events) entry.hasEvent() || entry.hasEvidence() || runs.any { entry.hostTimeMs in it } else runs.any { entry.cursor in it })
                         ) {
                             continue
                         }
                         val serial =
                             when {
                                 entry.hasEvent() -> entry.event.serial
+                                entry.hasEvidence() -> entry.evidence.evidence.serial
                                 entry.hasDeath() -> entry.death.serial
                                 else -> source.serial
                             }
                         if (query.selection.serialsCount > 0 && serial.isNotEmpty() && serial !in query.selection.serialsList) continue
                         if (entry.hasEvent() && query.hasStep() && (!entry.event.hasStep() || entry.event.step != query.step)) continue
+                        if (entry.hasEvidence() && query.hasStep() && entry.evidence.evidence.step != query.step) continue
                         if (query.includeLogs && query.selection.sourceIdsCount == 0 && source.events) {
                             val deviceId =
                                 when {
                                     entry.hasEvent() -> entry.event.attachedDeviceId
+                                    entry.hasEvidence() -> entry.evidence.evidence.attachedDeviceId
                                     entry.hasDeath() -> entry.death.attachedDeviceId
                                     else -> ""
                                 }
@@ -229,7 +234,7 @@ internal class HistoryReader(
                                 }
                             }
                         }
-                        offer(historyEntry(source.id, entry))
+                        offer(historyEntry(source.id, entry) { store.keptEvidence(source, it) })
                     }
                     val aged = snapshot.expired - agedBefore
                     if (aged > 0) {
@@ -500,7 +505,7 @@ internal fun historySource(source: RetainedLogs.Archive): HistorySource =
         .setClockId(source.clockId)
         .setClosed(source.closed)
         .setLastSequence(source.cursor)
-        .setRetainedBytes(source.segments.sumOf { it.bytes })
+        .setRetainedBytes(source.segments.sumOf { it.bytes } + source.evidence.bytes)
         .apply {
             if (source.events) {
                 setConnection(HistoryConnectionSource.newBuilder().setConnectionId(source.owner))
@@ -537,6 +542,7 @@ internal fun historyIssue(
 private fun historyEntry(
     source: String,
     entry: StoredEntry,
+    evidence: (StoredEvidence) -> ScreenEvidence,
 ): HistoryEntry =
     HistoryEntry
         .newBuilder()
@@ -551,6 +557,7 @@ private fun historyEntry(
                 StoredEntry.KindCase.MARKER -> setMarker(entry.marker)
                 StoredEntry.KindCase.EVENT -> setCall(entry.event)
                 StoredEntry.KindCase.DEATH -> setDeath(entry.death)
+                StoredEntry.KindCase.EVIDENCE -> setEvidence(evidence(entry.evidence))
                 StoredEntry.KindCase.GAP -> setGap(entry.gap)
                 else -> error("retained entry without a kind")
             }

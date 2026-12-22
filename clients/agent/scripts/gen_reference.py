@@ -48,7 +48,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "match, in one bulk call, without a diagnostic snapshot; `--texts` projects raw text. "
         "Snapshots and settle append unread historical toasts; `toast` reads retained "
         "toasts without consuming them, and `toast --wait` waits for one. Gaps/resets are explicit; history is not current UI.",
-        ["snapshot", "inspect", "exists", "count", "elements", "settle", "wait", "activity", "screenshot", "evidence", "capture", "deaths", "media-record", "perf", "trace", "profile", "heap", "analyze"],
+        ["snapshot", "inspect", "exists", "count", "elements", "settle", "wait", "activity", "screenshot", "evidence", "record-screens", "capture", "deaths", "media-record", "perf", "trace", "profile", "heap", "analyze"],
     ),
     (
         "Acting on elements",
@@ -169,6 +169,7 @@ MCP_NAMES: dict[str, str | None] = {
 
     "server-info": "server_info",
     "device-info": "device_info",
+    "record-screens": "record_screens",
     "scroll-until": "scroll_until",
     "media-record": "media_record",
     "app-data": "app_data",

@@ -178,6 +178,11 @@ fall outside it even if the app logged it earlier.
 per connection, with `closed`, `retained_bytes` and per-source issues. Package-name filters
 need the server to know the attachment's app UIDs.
 
+When you ask for [the screen around every input](artifacts.md#the-screen-around-every-input),
+each screen is an entry too (`entry.evidence`), next to the call it belongs to. The page holds
+what the screen is of; `page.save_evidence(directory)` writes the screens and pictures of the page
+to files, and `client.evidence(entry.evidence)` reads one.
+
 Recordings bypass rolling eviction, not hard disk limits. A storage failure keeps older
 evidence and is reported as an `incomplete` issue. A stopped recording is kept until deleted;
 an open one becomes stopped on a server restart. Reattach to resume capture after a storage

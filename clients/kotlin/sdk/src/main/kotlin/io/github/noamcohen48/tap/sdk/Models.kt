@@ -342,7 +342,7 @@ enum class FailureReason {
      */
     MICROPHONE_INJECTION,
 
-    /** The evidence is no longer kept, or never was: a connection keeps its newest 16. */
+    /** The evidence is no longer kept, or never was: a connection keeps its newest 16, history what [EvidencePolicy.beforeInput] recorded. */
     UNKNOWN_EVIDENCE,
 }
 

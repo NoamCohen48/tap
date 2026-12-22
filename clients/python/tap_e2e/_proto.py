@@ -496,11 +496,17 @@ def server_info(info: pb.InfoResponse) -> ServerInfo:
 
 
 def evidence_policy_message(policy: EvidencePolicy) -> pb.EvidencePolicy:
-    return pb.EvidencePolicy(**{f.name: v for f in dataclasses.fields(policy) if (v := getattr(policy, f.name)) is not None})
+    values = {f.name: v for f in dataclasses.fields(policy) if (v := getattr(policy, f.name)) is not None}
+    if (settle := values.pop("settle", None)) is not None:
+        values["settle_ms"] = round(settle * 1000)
+    return pb.EvidencePolicy(**values)
 
 
 def evidence_policy(message: pb.EvidencePolicy) -> EvidencePolicy:
-    return EvidencePolicy(**{field.name: value for field, value in message.ListFields()})
+    values = {field.name: value for field, value in message.ListFields()}
+    if (settle_ms := values.pop("settle_ms", None)) is not None:
+        values["settle"] = settle_ms / 1000
+    return EvidencePolicy(**values)
 
 
 def connection_entry(entry: pb.ConnectionEntry) -> ConnectionEntry:
@@ -550,6 +556,7 @@ def command_evidence(result: pb.CommandResult) -> CommandEvidence | None:
         _named(InputOutcome, pb.InputOutcome, evidence.input_outcome, "INPUT_OUTCOME_", InputOutcome.UNKNOWN),
         _named(CheckpointStatus, pb.CheckpointStatus, evidence.checkpoint_status, "CHECKPOINT_STATUS_", None),
         evidence.after_evidence_id if evidence.HasField("after_evidence_id") else None,
+        evidence.before_evidence_id if evidence.HasField("before_evidence_id") else None,
     )
 
 

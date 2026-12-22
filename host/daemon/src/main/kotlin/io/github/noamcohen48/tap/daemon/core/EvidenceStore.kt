@@ -9,12 +9,15 @@ import io.github.noamcohen48.tap.api.v1.EvidencePolicy
 import io.github.noamcohen48.tap.api.v1.EvidenceScreen
 import io.github.noamcohen48.tap.api.v1.EvidenceStatus
 import io.github.noamcohen48.tap.api.v1.GetEvidenceResponse
+import io.github.noamcohen48.tap.api.v1.InputTarget
 import io.github.noamcohen48.tap.api.v1.ScreenEvidence
 import io.github.noamcohen48.tap.api.v1.ScreenNode
+import io.github.noamcohen48.tap.daemon.grpc.InvalidArgumentException
 import io.github.noamcohen48.tap.daemon.snapshot.ScreenSnapshots
 import io.github.noamcohen48.tap.host.CommandTransportException
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.host.MediaClock
+import io.github.noamcohen48.tap.protocol.MAX_EVIDENCE_SETTLE_MS
 import io.github.noamcohen48.tap.protocol.errorOrNull
 import io.github.noamcohen48.tap.protocol.label
 import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
@@ -23,8 +26,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
@@ -32,22 +39,55 @@ import java.util.UUID
 data class EvidenceRules(
     val onFailure: Boolean,
     val image: Boolean,
+    val beforeInput: Boolean = false,
+    val afterInput: Boolean = false,
+    val afterWait: Boolean = false,
+    val settleMs: Long = 0,
+    /** Empty: every app. */
+    val packages: Set<String> = emptySet(),
 ) {
+    /** Whether captures are kept in the connection's history as well. */
+    val inHistory: Boolean get() = beforeInput || afterInput || afterWait
+
     /** [policy] on top: a field it leaves out keeps this value. */
-    fun with(policy: EvidencePolicy): EvidenceRules =
-        EvidenceRules(
+    fun with(policy: EvidencePolicy): EvidenceRules {
+        val settle = if (policy.hasSettleMs()) policy.settleMs else settleMs
+        invalidUnless(settle in 0..MAX_EVIDENCE_SETTLE_MS) { "evidence.settle_ms must be 0 to $MAX_EVIDENCE_SETTLE_MS" }
+        invalidUnless(policy.packagesCount <= MAX_PACKAGES && policy.packagesList.all { it.length in 1..256 }) {
+            "evidence.packages holds at most $MAX_PACKAGES package names"
+        }
+        return EvidenceRules(
             onFailure = if (policy.hasOnFailure()) policy.onFailure else onFailure,
             image = if (policy.hasImage()) policy.image else image,
+            beforeInput = if (policy.hasBeforeInput()) policy.beforeInput else beforeInput,
+            afterInput = if (policy.hasAfterInput()) policy.afterInput else afterInput,
+            afterWait = if (policy.hasAfterWait()) policy.afterWait else afterWait,
+            settleMs = settle,
+            packages = policy.packagesList.toSet().ifEmpty { packages },
         )
+    }
 
     fun toPolicy(): EvidencePolicy =
         EvidencePolicy
             .newBuilder()
             .setOnFailure(onFailure)
             .setImage(image)
+            .setBeforeInput(beforeInput)
+            .setAfterInput(afterInput)
+            .setAfterWait(afterWait)
+            .setSettleMs(settleMs)
+            .addAllPackages(packages)
             .build()
 
+    private inline fun invalidUnless(
+        valid: Boolean,
+        message: () -> String,
+    ) {
+        if (!valid) throw InvalidArgumentException(message())
+    }
+
     companion object {
+        private const val MAX_PACKAGES = 64
         val DEFAULT = EvidenceRules(onFailure = true, image = true)
         val OFF = EvidenceRules(onFailure = false, image = false)
     }
@@ -58,13 +98,32 @@ class UnknownEvidenceException(
     id: String,
 ) : NoSuchElementException("No evidence $id: it was never captured, newer evidence replaced it, or its connection ended")
 
+/** Where [EvidenceStore] keeps evidence beyond its memory: [RetainedLogs] in the daemon. */
+internal interface EvidenceHistory {
+    /** Keeps [evidence] in its connection's history, its text through [redact]. */
+    fun keepEvidence(
+        evidence: ScreenEvidence,
+        screen: EvidenceScreen?,
+        jpeg: ByteString,
+        redact: (String) -> String,
+    )
+
+    /** The evidence with this id, with its content; null when it is not kept. */
+    fun findEvidence(id: String): GetEvidenceResponse?
+}
+
 /**
- * The screens captured around commands (`evidence.proto`), in memory: per connection the newest
- * [maxPerConnection], at most [maxBytes], until the connection ends. A capture runs in [scope],
- * never on its caller, and always ends in a result that says what is missing and why.
+ * The screens captured around commands (`evidence.proto`). A capture runs in [scope], never on its
+ * caller, and always ends in a result that says what is missing and why.
+ *
+ * In memory, per connection, the newest [maxPerConnection] of what failed or was asked for, at most
+ * [maxBytes], until the connection ends. With [EvidenceRules.inHistory] a capture also goes to
+ * [history] once it and its call have both ended, in the order the captures were made; the ones
+ * around inputs and after waits are then dropped from memory, so a long session costs none.
  */
 internal class EvidenceStore(
     private val scope: CoroutineScope,
+    private val history: EvidenceHistory? = null,
     private val maxPerConnection: Int = 16,
     private val maxBytes: Long = 16L * 1024 * 1024,
 ) {
@@ -74,15 +133,54 @@ internal class EvidenceStore(
         val jpeg: ByteString = ByteString.EMPTY,
     ) {
         val bytes: Long get() = (screen?.serializedSize ?: 0).toLong() + jpeg.size()
+
+        /** Without its content when the app in front is not one of [packages]; which app it was stays. */
+        fun only(packages: Set<String>): Captured {
+            if (packages.isEmpty() || evidence.packageName in packages) return this
+            val app = evidence.packageName
+
+            fun EvidencePart.withheld(): EvidencePart =
+                if (status != EvidenceStatus.EVIDENCE_STATUS_CAPTURED) {
+                    this
+                } else {
+                    missingPart(
+                        EvidenceMissingReason.EVIDENCE_MISSING_REASON_OTHER_APP,
+                        if (app.isEmpty()) "The app in front is not known" else "$app was in front",
+                    )
+                }
+            return Captured(
+                evidence
+                    .toBuilder()
+                    .setScreen(evidence.screen.withheld())
+                    .setImage(evidence.image.withheld())
+                    .clearImageWidth()
+                    .clearImageHeight()
+                    .build(),
+            )
+        }
     }
+
+    /** The call a capture belongs to, once it ended. */
+    private class Link(
+        val callSeq: Long?,
+        val target: InputTarget?,
+    )
 
     private class Record(
         /** What is known before the capture; its parts are not set. */
         val base: ScreenEvidence,
-        val image: Boolean,
+        val rules: EvidenceRules,
         val redactor: LogRedactor,
     ) {
+        val image: Boolean get() = rules.image
         val result = CompletableDeferred<Captured>()
+        val link = CompletableDeferred<Link?>()
+
+        /** Around an input or after a wait: kept for history only, not among the newest in memory. */
+        val historyOnly = base.moment in HISTORY_ONLY
+
+        /** Its way into history; null when it is not kept there. */
+        var storing: Job? = null
 
         @Volatile var bytes = 0L
 
@@ -100,15 +198,19 @@ internal class EvidenceStore(
 
     private val records = LinkedHashMap<String, Record>()
 
+    /** Per attached device, the storing of its latest capture: the next one waits for it. */
+    private val lastStoring = HashMap<String, Job>()
+
     /**
      * Captures the screen of [device] and returns the evidence's id once the driver has the
      * request, so that whatever runs next runs after the capture. It waits for that no longer
-     * than [SUBMIT_WAIT_MS]. [requestId] is the command the evidence is about.
+     * than [SUBMIT_WAIT_MS]. [requestId] is the command the evidence is about. A capture that
+     * [rules] keep in history needs its call's [link].
      */
     suspend fun capture(
         device: AttachedDevice,
         moment: EvidenceMoment,
-        image: Boolean,
+        rules: EvidenceRules,
         requestId: Long? = null,
         step: String? = null,
     ): String {
@@ -126,8 +228,15 @@ internal class EvidenceStore(
                     requestId?.let(::setRequestId)
                     step?.let(::setStep)
                 }.build()
-        val record = Record(base, image, device.eventRedactor)
-        synchronized(records) { records[base.evidenceId] = record }
+        val record = Record(base, rules, device.eventRedactor)
+        if (moment !in LINKED) record.link.complete(Link(null, null))
+        synchronized(records) {
+            records[base.evidenceId] = record
+            if (history != null && rules.inHistory) {
+                val previous = lastStoring[device.id]
+                record.storing = scope.launch { store(record, previous) }.also { lastStoring[device.id] = it }
+            }
+        }
         val submitted = CompletableDeferred<Unit>()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -141,8 +250,51 @@ internal class EvidenceStore(
                 submitted.complete(Unit)
             }
         }
-        withTimeoutOrNull(SUBMIT_WAIT_MS) { submitted.await() }
+        // Not cancellable: the caller must get the id, to say which call it belongs to.
+        withContext(NonCancellable) { withTimeoutOrNull(SUBMIT_WAIT_MS) { submitted.await() } }
         return base.evidenceId
+    }
+
+    /** Waits for the capture [id] to end: what its caller does next would change the screen. */
+    suspend fun await(id: String) {
+        synchronized(records) { records[id] }?.result?.await()
+    }
+
+    /**
+     * The call evidence [id] belongs to has ended, as event [callSeq] of its connection, having
+     * aimed at [target]. History waits for it. Null [callSeq]: the call never ran, so the evidence
+     * is dropped.
+     */
+    fun link(
+        id: String,
+        callSeq: Long?,
+        target: InputTarget?,
+    ) {
+        val record = synchronized(records) { records[id] } ?: return
+        record.link.complete(callSeq?.let { Link(it, target) })
+        if (callSeq == null) synchronized(records) { records.remove(id) }
+    }
+
+    private suspend fun store(
+        record: Record,
+        previous: Job?,
+    ) {
+        previous?.join()
+        val captured = record.result.await()
+        val link = record.link.await() ?: return
+        val kept = captured.only(record.rules.packages)
+        val evidence =
+            kept.evidence
+                .toBuilder()
+                .apply {
+                    link.callSeq?.let(::setCallSeq)
+                    link.target?.let(::setTarget)
+                }.build()
+        withContext(Dispatchers.IO) {
+            // A store that fails says so in the history itself; it never fails a call.
+            runCatching { history?.keepEvidence(evidence, kept.screen, kept.jpeg, record.redactor::redact) }
+        }
+        if (record.historyOnly) synchronized(records) { records.remove(record.base.evidenceId) }
     }
 
     private suspend fun read(
@@ -156,7 +308,13 @@ internal class EvidenceStore(
         }
         val response =
             try {
-                val capture = client.submitEvidence(if (record.base.hasRequestId()) record.base.requestId else 0, record.image)
+                val capture = 
+                    client.submitEvidence(
+                        afterRequestId = if (record.base.hasRequestId()) record.base.requestId else 0,
+                        image = record.image,
+                        maxImageEdge = if (record.historyOnly) HISTORY_IMAGE_EDGE else 0,
+                        settleMs = if (record.base.moment == EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT) record.rules.settleMs else 0,
+                    )
                 onSubmitted()
                 capture.await()
             } catch (loss: CommandTransportException) {
@@ -178,7 +336,7 @@ internal class EvidenceStore(
             return record.missing(reason, listOf(error.code.label, error.detail, error.message).filter { it.isNotEmpty() }.joinToString(": "))
         }
         val captured = response.evidence
-        val screen = if (captured.hasScreenPart()) runCatching { evidenceScreen(captured.hierarchyXml) } else null
+        val screen = if (captured.hasScreenPart()) runCatching { evidenceScreen(captured) } else null
 
         fun part(part: CapturedPart): EvidencePart =
             EvidencePart
@@ -203,8 +361,13 @@ internal class EvidenceStore(
                 .setImageWidth(captured.imageWidth)
                 .setImageHeight(captured.imageHeight)
                 .setCommandsBetween(captured.commandsBetween)
+                .setImageSha256(if (captured.jpeg.isEmpty) "" else sha256(captured.jpeg.toByteArray()))
+                // The hierarchy starts with the active window.
+                .setPackageName(screen?.getOrNull()?.nodesList?.firstOrNull()?.windowPackage.orEmpty())
+                .apply { if (captured.hasSettled()) settled = captured.settled }
                 .build()
         return Captured(evidence, screen?.getOrNull(), captured.jpeg)
+            .let { if (record.historyOnly) it.only(record.rules.packages) else it }
     }
 
     private fun CapturedEvidence.hasScreenPart() = screen.status == EvidenceStatus.EVIDENCE_STATUS_CAPTURED
@@ -216,7 +379,10 @@ internal class EvidenceStore(
         if (!record.result.complete(captured)) return
         record.bytes = captured.bytes
         synchronized(records) {
-            val own = records.entries.filter { it.value.base.clientConnectionId == record.base.clientConnectionId }
+            val own = 
+                records.entries.filter {
+                    it.value.base.clientConnectionId == record.base.clientConnectionId && !it.value.historyOnly
+                }
             var count = own.size
             var bytes = own.sumOf { it.value.bytes }
             for ((id, old) in own) {
@@ -233,7 +399,9 @@ internal class EvidenceStore(
      * secret named after the capture is masked too.
      */
     suspend fun get(id: String): GetEvidenceResponse {
-        val record = synchronized(records) { records[id] } ?: throw UnknownEvidenceException(id)
+        val record =
+            synchronized(records) { records[id] }
+                ?: return withContext(Dispatchers.IO) { history?.findEvidence(id) } ?: throw UnknownEvidenceException(id)
         val captured = record.result.await()
         return GetEvidenceResponse
             .newBuilder()
@@ -243,21 +411,44 @@ internal class EvidenceStore(
             .build()
     }
 
-    /** Lets a capture of [device] that still runs finish within [waitMs]; then it is `DETACHED`. */
+    /**
+     * Lets a capture of [device] that still runs finish within [waitMs]; then it is `DETACHED`.
+     * What goes into history is there afterwards, unless its call has not ended.
+     */
     suspend fun detach(
         device: AttachedDevice,
         waitMs: Long,
     ) {
-        val running = synchronized(records) { records.values.filter { it.base.attachedDeviceId == device.id && !it.result.isCompleted } }
-        if (running.isEmpty()) return
-        if (waitMs > 0) withTimeoutOrNull(waitMs) { running.map { it.result }.joinAll() }
+        val own = synchronized(records) { records.values.filter { it.base.attachedDeviceId == device.id } }
+        val running = own.filter { !it.result.isCompleted }
+        if (waitMs > 0 && running.isNotEmpty()) withTimeoutOrNull(waitMs) { running.map { it.result }.joinAll() }
         running.forEach {
             finish(it, it.missing(EvidenceMissingReason.EVIDENCE_MISSING_REASON_DETACHED, "The device was detached"))
         }
+        if (waitMs > 0) withTimeoutOrNull(STORE_WAIT_MS) { own.mapNotNull { it.storing }.joinAll() }
+        synchronized(records) { lastStoring.remove(device.id) }
+    }
+
+    /** Lets history take what the ended calls of [connectionId] have captured, for [waitMs] at most. */
+    suspend fun catchUp(
+        connectionId: String,
+        waitMs: Long,
+    ) {
+        val ended =
+            synchronized(records) {
+                records.values.filter { it.base.clientConnectionId == connectionId && it.link.isCompleted }.mapNotNull { it.storing }
+            }
+        withTimeoutOrNull(waitMs) { ended.joinAll() }
     }
 
     fun endConnection(connectionId: String) {
-        synchronized(records) { records.values.removeIf { it.base.clientConnectionId == connectionId } }
+        synchronized(records) {
+            val ended = records.values.filter { it.base.clientConnectionId == connectionId }
+            records.values.removeAll(ended.toSet())
+            // A call that never reported its end has none to keep the evidence under.
+            ended.forEach { it.link.complete(null) }
+            lastStoring.values.removeIf { it.isCompleted }
+        }
     }
 
     companion object {
@@ -267,9 +458,32 @@ internal class EvidenceStore(
         /** How long a detach waits for a running capture: the reads' budget and a margin. */
         const val DETACH_WAIT_MS = DriverClient.EVIDENCE_BUDGET_MS + 500
 
+        /** How long a detach then waits for the history to have it. */
+        private const val STORE_WAIT_MS = 1_000L
+
+        /** The long edge of the pictures around inputs and after waits: enough to recognise a screen, a quarter of the bytes. */
+        private const val HISTORY_IMAGE_EDGE = 640
+
+        private val HISTORY_ONLY =
+            setOf(
+                EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT,
+                EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT,
+                EvidenceMoment.EVIDENCE_MOMENT_AFTER_WAIT,
+                EvidenceMoment.EVIDENCE_MOMENT_CLOSING,
+            )
+
+        /** The moments that belong to a call. */
+        private val LINKED =
+            setOf(
+                EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT,
+                EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT,
+                EvidenceMoment.EVIDENCE_MOMENT_AFTER_WAIT,
+                EvidenceMoment.EVIDENCE_MOMENT_AFTER_FAILURE,
+            )
+
         private val OFF = EvidencePart.newBuilder().setStatus(EvidenceStatus.EVIDENCE_STATUS_OFF).build()
 
-        private fun missingPart(
+        fun missingPart(
             reason: EvidenceMissingReason,
             detail: String,
         ): EvidencePart =
@@ -280,8 +494,15 @@ internal class EvidenceStore(
                 .setDetail(detail)
                 .build()
 
-        fun evidenceScreen(xml: String): EvidenceScreen {
-            val screen = ScreenSnapshots.screen(xml)
+        fun sha256(bytes: ByteArray): String =
+            java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest
+                    .getInstance("SHA-256")
+                    .digest(bytes),
+            )
+
+        private fun evidenceScreen(captured: CapturedEvidence): EvidenceScreen {
+            val screen = ScreenSnapshots.screen(captured.hierarchyXml)
             return EvidenceScreen
                 .newBuilder()
                 .addAllNodes(screen.nodes)
@@ -289,6 +510,9 @@ internal class EvidenceStore(
                 .setDisplayWidth(screen.displayWidth)
                 .setDisplayHeight(screen.displayHeight)
                 .setDensityDpi(screen.densityDpi)
+                .setFontScale(captured.fontScale)
+                .setNightMode(captured.nightMode)
+                .setLocales(captured.locales)
                 .build()
         }
 

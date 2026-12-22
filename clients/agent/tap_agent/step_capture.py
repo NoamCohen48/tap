@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 ACTIONS = frozenset({"tap", "fill", "clear", "scroll", "swipe", "fling", "pinch", "submit", "progress", "drag", "type", "panel", "rotate", "location", "push", "media", "microphone", "scroll_until", "emulator_camera"})
 WAITS = frozenset({"wait", "settle", "toast", "watch_first"})
 CONDITIONAL = frozenset({"key", "action", "keyboard", "screen", "condition", "clipboard", "notification", "permission", "app", "app_data", "emulator_network", "emulator_action"})
-EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "screenshot_export", "evidence", "capture", "recording", "perf", "trace", "profile", "heap", "analyze", "pull", "activity", "history", "connect_wifi", "wifi_networks", "scan_wifi", "avds", "emulator_start", "emulator_wait", "emulator_stop"})
+EXCLUDED = frozenset({"close", "reporting_deaths", "observing_events", "watch", "deaths", "wait_for_death", "attach", "sessions", "release", "detach", "devices", "unquarantine", "server_info", "device_info", "capabilities", "snapshot", "inspect", "exists", "count", "elements", "screenshot", "screenshot_export", "evidence", "record_screens", "capture", "recording", "perf", "trace", "profile", "heap", "analyze", "pull", "activity", "history", "connect_wifi", "wifi_networks", "scan_wifi", "avds", "emulator_start", "emulator_wait", "emulator_stop"})
 INTERNAL_ACTIONS = frozenset({"_run_script"})
 
 

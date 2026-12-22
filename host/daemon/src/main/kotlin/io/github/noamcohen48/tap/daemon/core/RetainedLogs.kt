@@ -1,5 +1,13 @@
 package io.github.noamcohen48.tap.daemon.core
 
+import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.EvidenceMissingReason
+import io.github.noamcohen48.tap.api.v1.EvidencePart
+import io.github.noamcohen48.tap.api.v1.EvidenceScreen
+import io.github.noamcohen48.tap.api.v1.EvidenceStatus
+import io.github.noamcohen48.tap.api.v1.GetEvidenceResponse
+import io.github.noamcohen48.tap.api.v1.ScreenEvidence
+import io.github.noamcohen48.tap.daemon.storage.StoredEvidence
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -29,7 +37,7 @@ internal class RetainedLogs(
     private val now: () -> Long = System::currentTimeMillis,
     private val freeBytes: (Path) -> Long = { Files.getFileStore(it).usableSpace },
     private val warning: (String) -> Unit = {},
-) {
+) : EvidenceHistory {
     private val root = stateDir.resolve("history-logs")
     private val recordingsDir = root.resolve("recordings")
     private val archives = linkedMapOf<String, Archive>()
@@ -56,12 +64,21 @@ internal class RetainedLogs(
     ) {
         val segments = mutableListOf<Segment>()
 
+        /** The screens its evidence entries name. */
+        val evidence = EvidenceFiles(directory)
+
         /** Segments written since the last [sync]. */
         val unsynced = mutableSetOf<Path>()
     }
 
     /** Archives with entries or metadata not yet synced to disk; see [sync]. */
     private val dirty = linkedSetOf<Archive>()
+
+    /** Evidence content no recording protects, of all sources, as of the last [evictEvidence]. */
+    private var unprotectedEvidence = 0L
+
+    /** Whether evidence, segments or recordings changed since then. */
+    private var evidenceChanged = true
     private var flusher: Thread? = null
 
     internal data class Segment(
@@ -129,6 +146,7 @@ internal class RetainedLogs(
                                         entries.minOf { it.hostTimeMs },
                                     )
                                 archive.cursor = maxOf(archive.cursor, entries.last().cursor)
+                                entries.filter(LogEntry::hasEvidence).forEach(archive.evidence::add)
                             } else {
                                 Files.delete(path) // A torn first frame leaves no committed entries to retain.
                             }
@@ -137,6 +155,7 @@ internal class RetainedLogs(
                         }
                     }
                 }
+                archive.evidence.recover()
                 archives[archive.id] = archive
                 save(archive)
             }
@@ -296,6 +315,166 @@ internal class RetainedLogs(
         )
     }
 
+    /**
+     * Evidence of a connection's last calls arrives while its devices detach, when its log is
+     * already closed: unlike other entries it is still taken then. At a storage limit only the
+     * content is left out, and the entry says so.
+     */
+    @Synchronized
+    override fun keepEvidence(
+        evidence: ScreenEvidence,
+        screen: EvidenceScreen?,
+        jpeg: ByteString,
+        redact: (String) -> String,
+    ) {
+        val archive = archives[evidence.clientConnectionId] ?: return
+        if (archive.error.isNotEmpty()) return
+        refreshPolicy()
+        val stored = StoredEvidence.newBuilder()
+        // Redacted under the lock that also applies new rules to what is kept: none is missed.
+        val safe = redactedParts(evidence, redact).toBuilder().clearImageSha256()
+        val screenFile = screen?.takeIf { evidence.screen.isCaptured }?.let { EvidenceFiles.pack(EvidenceStore.redactScreen(it, redact)) }
+        val imageFile = jpeg.takeIf { evidence.image.isCaptured && !it.isEmpty }?.toByteArray()
+        val needed = listOfNotNull(screenFile, imageFile).sumOf { it.size.toLong() }
+        val fits =
+            diskBytes() + needed + metadataReserve() <= policy.hardBytes && freeBytes(root) >= policy.minFreeBytes + needed + metadataReserve()
+        val problem =
+            if (!fits) {
+                EvidenceMissingReason.EVIDENCE_MISSING_REASON_STORAGE_LIMIT to "The history is at its hard storage or free-space limit"
+            } else {
+                try {
+                    screenFile?.let { stored.screenSha256 = archive.evidence.write(it) }
+                    imageFile?.let { safe.imageSha256 = archive.evidence.write(it) }
+                    null
+                } catch (_: Exception) {
+                    EvidenceMissingReason.EVIDENCE_MISSING_REASON_STORAGE_LIMIT to "The history could not write it"
+                }
+            }
+        if (problem != null) {
+            stored.clearScreenSha256()
+            safe.clearImageSha256()
+            if (screenFile != null) safe.screen = EvidenceStore.missingPart(problem.first, problem.second)
+            if (imageFile != null) safe.image = EvidenceStore.missingPart(problem.first, problem.second)
+        }
+        val entry =
+            LogEntry
+                .newBuilder()
+                .setCursor(archive.cursor + 1)
+                .setHostTimeMs(now())
+                .setHostMonotonicNs(
+                    io.github.noamcohen48.tap.host.MediaClock
+                        .nowNs(),
+                ).setEvidence(stored.setEvidence(safe))
+                .build()
+        // Known before it is appended: the append evicts, and must not take it for unused.
+        archive.evidence.add(entry)
+        evidenceChanged = true
+        write(archive, entry)
+        if (archive.error.isNotEmpty()) archive.evidence.forget { it.cursor == entry.cursor }
+    }
+
+    /** The evidence with [id] and its content; what retention removed since is `EXPIRED`. */
+    @Synchronized
+    override fun findEvidence(id: String): GetEvidenceResponse? {
+        val (archive, kept) = locate(id) ?: return null
+        val evidence = keptEvidence(archive, kept).toBuilder()
+
+        fun lost() =
+            EvidenceStore.missingPart(
+                EvidenceMissingReason.EVIDENCE_MISSING_REASON_CAPTURE_FAILED,
+                "The kept file is damaged",
+            )
+        val response = GetEvidenceResponse.newBuilder()
+        if (evidence.screen.isCaptured) {
+            archive.evidence.read(kept.screenSha256)?.let { response.screen = EvidenceFiles.unpack(it) } ?: run { evidence.screen = lost() }
+        }
+        if (evidence.image.isCaptured) {
+            archive.evidence.read(evidence.imageSha256)?.let { response.jpeg = ByteString.copyFrom(it) } ?: run { evidence.image = lost() }
+        }
+        return response.setEvidence(evidence).build()
+    }
+
+    /**
+     * The structured screen of the kept evidence with [id] (`HistoryEntry.evidence.evidence_id`),
+     * redacted, without reading its picture; null when the entry or its screen is not kept.
+     */
+    @Synchronized
+    fun evidenceScreen(id: String): EvidenceScreen? {
+        val (archive, kept) = locate(id) ?: return null
+        return archive.evidence.read(kept.screenSha256)?.let(EvidenceFiles::unpack)
+    }
+
+    private fun locate(id: String): Pair<Archive, StoredEvidence>? {
+        refreshPolicy()
+        evict()
+        val archive = archives.values.firstOrNull { id in it.evidence.uses } ?: return null
+        if (archive.error == REDACTION_FAILED) throw RedactionFailedException()
+        val use = archive.evidence.uses.getValue(id)
+        if (use.at < now() - policy.maxAgeMs && !protected(archive, use)) return null
+        val segment = archive.segments.firstOrNull { use.cursor in it.first..it.last } ?: return null
+        return readSegment(segment.path, through = use.cursor).lastOrNull { it.cursor == use.cursor }?.let { archive to it.evidence }
+    }
+
+    /** [kept] as it can be read now: a part whose file is gone expired. */
+    @Synchronized
+    fun keptEvidence(
+        archive: Archive,
+        kept: StoredEvidence,
+    ): ScreenEvidence {
+        val expired =
+            EvidenceStore.missingPart(
+                EvidenceMissingReason.EVIDENCE_MISSING_REASON_EXPIRED,
+                "Retention removed it",
+            )
+        return kept.evidence
+            .toBuilder()
+            .apply {
+                if (screen.isCaptured && kept.screenSha256 !in archive.evidence) screen = expired
+                if (image.isCaptured && imageSha256 !in archive.evidence) image = expired
+            }.build()
+    }
+
+    /** For [redact]: [kept] and the screen it names through new rules. The old file goes once nothing uses it. */
+    fun redactEvidence(
+        archive: Archive,
+        kept: StoredEvidence,
+        redact: (String) -> String,
+    ): StoredEvidence {
+        val result = kept.toBuilder().setEvidence(redactedParts(kept.evidence, redact))
+        val name = kept.screenSha256
+        if (name.isNotEmpty() && name in archive.evidence) {
+            result.screenSha256 =
+                rewrittenScreens.getOrPut(name) {
+                    val content = archive.evidence.read(name)
+                    if (content == null) {
+                        archive.evidence.delete(name) // Damaged: nobody can read it, so it reads as expired.
+                        return@getOrPut name
+                    }
+                    val screen = EvidenceFiles.unpack(content)
+                    val masked = EvidenceStore.redactScreen(screen, redact)
+                    if (masked == screen) name else archive.evidence.write(EvidenceFiles.pack(masked))
+                }
+        }
+        return result.build()
+    }
+
+    /** The screens [redactEvidence] already went through in the running [redact], by their old name. */
+    private val rewrittenScreens = HashMap<String, String>()
+
+    private fun redactedParts(
+        evidence: ScreenEvidence,
+        redact: (String) -> String,
+    ): ScreenEvidence {
+        fun EvidencePart.safe() = toBuilder().setDetail(redact(detail)).build()
+        return evidence
+            .toBuilder()
+            .setScreen(evidence.screen.safe())
+            .setImage(evidence.image.safe())
+            .build()
+    }
+
+    private val EvidencePart.isCaptured: Boolean get() = status == EvidenceStatus.EVIDENCE_STATUS_CAPTURED
+
     @Synchronized
     fun interruption(
         archive: Archive,
@@ -322,12 +501,21 @@ internal class RetainedLogs(
         archive: Archive,
         entry: LogEntry,
     ) {
-        archive.cursor = maxOf(archive.cursor, entry.cursor)
-        archive.lastAt = now()
         if (archive.closed) {
+            archive.cursor = maxOf(archive.cursor, entry.cursor)
+            archive.lastAt = now()
             fail(archive, "capture received an entry after finalization")
             return
         }
+        write(archive, entry)
+    }
+
+    private fun write(
+        archive: Archive,
+        entry: LogEntry,
+    ) {
+        archive.cursor = maxOf(archive.cursor, entry.cursor)
+        archive.lastAt = now()
         if (archive.error.isNotEmpty()) return
         try {
             refreshPolicy()
@@ -464,11 +652,18 @@ internal class RetainedLogs(
                 val original = readSegment(segment.path)
                 val entries = original.map(redact)
                 if (entries != original) rewrite(segment, entries)
+                entries.filter(LogEntry::hasEvidence).forEach(archive.evidence::add)
+            }
+            if (rewrittenScreens.any { (old, new) -> old != new }) {
+                archive.evidence.dropUnused()
+                evidenceChanged = true
             }
         } catch (_: Exception) {
             // Fail closed: the caller must not believe its new rule reached durable evidence.
             fail(archive, REDACTION_FAILED)
             throw DaemonPreconditionException("could not apply redaction to retained logs; inspect private storage before sharing")
+        } finally {
+            rewrittenScreens.clear()
         }
     }
 
@@ -671,6 +866,7 @@ internal class RetainedLogs(
                 }
                 save(saved)
                 recordings[saved.id] = saved
+                evidenceChanged = true
             }
     }
 
@@ -713,7 +909,7 @@ internal class RetainedLogs(
         }
     }
 
-    /** Physical segment bytes backing a range, including shared segment tails. */
+    /** Physical bytes backing a range: its segments, including shared tails, and its evidence. */
     @Synchronized
     fun recordingBytes(recording: LogRecording): Long =
         recording.spansList
@@ -722,7 +918,14 @@ internal class RetainedLogs(
                     it.last > range.afterCursor && (!range.hasThroughCursor() || it.first <= range.throughCursor)
                 }
             }.distinctBy { it.path }
-            .sumOf { it.bytes }
+            .sumOf { it.bytes } +
+            recording.spansList.sumOf { range ->
+                val evidence = archives[range.sourceId]?.evidence ?: return@sumOf 0L
+                evidence.uses.values
+                    .filter { range.covers(it.cursor) }
+                    .flatMapTo(HashSet()) { it.files }
+                    .sumOf(evidence::size)
+            }
 
     @Synchronized
     fun delete(name: String) {
@@ -730,8 +933,16 @@ internal class RetainedLogs(
         if (!recording.hasStoppedAtMs()) throw HistoryRecordingStateException("stop the history recording before deleting it")
         Files.delete(recordingsDir.resolve("$name.pb"))
         recordings.remove(name)
+        evidenceChanged = true
         evict()
     }
+
+    private fun LogRecordingRange.covers(cursor: Long): Boolean = cursor > afterCursor && (!hasThroughCursor() || cursor <= throughCursor)
+
+    private fun protected(
+        archive: Archive,
+        use: EvidenceFiles.Use,
+    ): Boolean = recordings.values.any { recording -> recording.spansList.any { it.sourceId == archive.id && it.covers(use.cursor) } }
 
     private fun finalize(
         recording: LogRecording,
@@ -791,14 +1002,40 @@ internal class RetainedLogs(
 
     private fun diskBytes(): Long =
         archives.values.sumOf {
-            it.segments.sumOf(Segment::bytes) +
+            it.segments.sumOf(Segment::bytes) + it.evidence.bytes +
                 if (it.persisted) Files.size(it.directory.resolve("archive.properties")) else 0
         } +
             recordings.values.sumOf { Files.size(recordingsDir.resolve("${it.id}.pb")) }
 
     private fun metadataReserve(): Long = METADATA_RESERVE + (recordings.values.maxOfOrNull { it.serializedSize.toLong() * 2 } ?: 0)
 
+    /**
+     * Unprotected evidence content stays within half of the rolling limit, so that screens cannot
+     * push out the calls and logs that explain them. The content used longest ago goes first; its
+     * entries stay and read as `EXPIRED`.
+     */
+    private fun evictEvidence() {
+        if (!evidenceChanged) return
+        evidenceChanged = false
+        val lastUsed =
+            archives.values.filter { it.evidence.bytes > 0 }.flatMap { archive ->
+                val at = HashMap<String, Long>()
+                archive.evidence.uses.values.forEach { use ->
+                    val used = if (protected(archive, use)) Long.MAX_VALUE else use.at
+                    use.files.forEach { if (it in archive.evidence) at[it] = maxOf(at[it] ?: 0L, used) }
+                }
+                at.filterValues { it != Long.MAX_VALUE }.map { (name, used) -> Triple(archive, name, used) }
+            }
+        unprotectedEvidence = lastUsed.sumOf { (archive, name, _) -> archive.evidence.size(name) }
+        for ((archive, name, _) in lastUsed.sortedBy { it.third }) {
+            if (unprotectedEvidence <= policy.maxBytes / 2) break
+            unprotectedEvidence -= archive.evidence.size(name)
+            archive.evidence.delete(name)
+        }
+    }
+
     private fun evict() {
+        evictEvidence()
         val cutoff = now() - policy.maxAgeMs
         val candidates =
             archives.values
@@ -807,9 +1044,11 @@ internal class RetainedLogs(
                 }.sortedBy { it.second.at }
         var total = candidates.sumOf { it.second.bytes }
         for ((archive, segment) in candidates) {
-            if ((segment.at >= cutoff && total <= policy.maxBytes) || segment.path in readPins) continue
+            if ((segment.at >= cutoff && total <= policy.maxBytes - unprotectedEvidence) || segment.path in readPins) continue
             Files.deleteIfExists(segment.path)
             archive.segments.remove(segment)
+            archive.evidence.forget { it.cursor in segment.first..segment.last }
+            evidenceChanged = true
             archive.removedAt = maxOf(archive.removedAt, segment.at)
             runCatching { save(archive) }
             total -= segment.bytes
@@ -820,6 +1059,7 @@ internal class RetainedLogs(
                     recordings.values.none { recording -> recording.spansList.any { it.sourceId == archive.id } }
             }
         expired.forEach { archive ->
+            archive.evidence.deleteAll()
             Files.deleteIfExists(archive.directory.resolve("archive.properties"))
             Files.deleteIfExists(archive.directory)
             archives.remove(archive.id)
@@ -828,7 +1068,9 @@ internal class RetainedLogs(
 
     private fun refreshPolicy() {
         try {
-            policy = LoggingPolicy.read(stateDir)
+            val current = LoggingPolicy.read(stateDir)
+            if (current != policy) evidenceChanged = true
+            policy = current
             invalidPolicyWarned = false
         } catch (
             _: Exception,

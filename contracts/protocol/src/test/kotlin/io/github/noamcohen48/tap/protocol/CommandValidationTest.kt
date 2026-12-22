@@ -62,6 +62,14 @@ class CommandValidationTest {
     }
 
     @Test
+    fun aCaptureHasBoundedSizeAndSettling() {
+        CommandValidation.validate(Requests.captureEvidence(1, 2_000, image = true, maxImageEdge = 640, settleMs = MAX_EVIDENCE_SETTLE_MS))
+        val settles = Requests.captureEvidence(1, 2_000, image = true, settleMs = MAX_EVIDENCE_SETTLE_MS + 1)
+        assertInvalid(ErrorCode.ERR_INVALID_REQUEST) { CommandValidation.validate(settles) }
+        assertInvalid(ErrorCode.ERR_INVALID_REQUEST) { CommandValidation.validate(Requests.captureEvidence(1, 2_000, true, maxImageEdge = -1)) }
+    }
+
+    @Test
     fun bulkReadsRejectPicksAndMissingSelectors() {
         CommandValidation.validate(Commands.snapshots(button))
         for (picked in listOf(button.pickFirst(), button.pickAt(0))) {

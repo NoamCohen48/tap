@@ -5,6 +5,7 @@ import io.github.noamcohen48.tap.api.v1.BuiltInTraceConfig
 import io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.GetEmulatorNetworkRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkSpeedRequest
+import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkLatencyRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorCameraImageRequest
 import io.github.noamcohen48.tap.api.v1.ClearEmulatorCameraImageRequest
@@ -250,7 +251,7 @@ class Device internal constructor(
     val quarantineReason: String? = null,
     /** Whether this new attachment reused instrumentation; null for older servers/resumed handles. */
     val driverReused: Boolean? = null,
-    private val evidencePolicy: EvidencePolicy? = null,
+    evidencePolicy: EvidencePolicy? = null,
 ) {
     /** Android system-server inspection and control for this attachment. */
     val android: AndroidSystem = AndroidSystem(this)
@@ -2150,6 +2151,37 @@ class Device internal constructor(
     suspend fun captureEvidence(image: Boolean? = null): String {
         ensureTapBound("Device.captureEvidence")
         return admitted("Device.captureEvidence") { requestEvidence(image) }
+    }
+
+    /** What the server captures around this device's commands, as set at attach or by [setEvidencePolicy]. */
+    @Volatile
+    var evidencePolicy: EvidencePolicy? = evidencePolicy
+        private set
+
+    /**
+     * Changes what the server captures around the inputs from here on, without a new attachment:
+     * `beforeInput = true` to start recording the screens around them, `EvidencePolicy()` to go
+     * back to the defaults (which captures the screen the last input led to). It replaces the
+     * policy: a field left null takes the server's default. Returns the policy now in force, every
+     * field set.
+     */
+    suspend fun setEvidencePolicy(policy: EvidencePolicy): EvidencePolicy {
+        ensureTapBound("Device.setEvidencePolicy")
+        return admitted("Device.setEvidencePolicy") {
+            mapped(serial) {
+                client.evidenceStub
+                    .withDeadlineAfter(5, TimeUnit.SECONDS)
+                    .setEvidencePolicy(
+                        SetEvidencePolicyRequest
+                            .newBuilder()
+                            .setClientConnectionId(ownerConnection.id)
+                            .setAttachedDeviceId(attachedDeviceId)
+                            .setPolicy(policy.toProto())
+                            .build(),
+                    ).policy
+                    .toModel()
+            }.also { evidencePolicy = it }
+        }
     }
 
     private suspend fun requestEvidence(image: Boolean?): String =

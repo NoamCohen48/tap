@@ -323,7 +323,8 @@ class EvidenceServiceTest {
     fun `an attached device is listed with the policy in force`() =
         evidenceTest(EvidenceRules(onFailure = true, image = false)) {
             val listed = daemon.connections().single().toEntry().attachedDevicesList.single().evidence
-            assertEquals(EvidencePolicy.newBuilder().setOnFailure(true).setImage(false).build(), listed)
+            val every = EvidencePolicy.newBuilder().setOnFailure(true).setImage(false).setBeforeInput(false).setAfterInput(false).setAfterWait(false).setSettleMs(0)
+            assertEquals(every.build(), listed)
         }
 
     @Test

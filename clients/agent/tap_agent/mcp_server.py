@@ -1251,7 +1251,7 @@ def create_server(
 
     @mcp.tool(name="evidence", annotations=WRITES_FILES)
     async def evidence(
-        evidence_id: Annotated[str, Field(description="The id a failed step printed.")],
+        evidence_id: Annotated[str, Field(description="The id a failed step or history printed.")],
         session: Session = "",
         path: Annotated[str, Field(description="The picture's file; default under .tap/agent.")] = "",
         view: Annotated[Literal["interactive", "default", "all"], Field(description="How much of the outline to show, as in `snapshot`.")] = "default",
@@ -1269,6 +1269,21 @@ def create_server(
         if (image := result.evidence.image) is not None:
             content.append(ImageContent(type="image", data=base64.b64encode(image.bytes).decode("ascii"), mime_type=image.media_type))
         return CallToolResult(content=content)
+
+    @mcp.tool(name="record_screens")
+    async def record_screens(
+        state: Annotated[Literal["on", "off"], Field(description="on: from here on; off: stop, after one last screen.")],
+        after: Annotated[bool, Field(description="The screen right after each input too, not only the one it was made on.")] = False,
+        waits: Annotated[bool, Field(description="The screen that ended each wait too.")] = False,
+        settle_seconds: Annotated[float | None, Field(ge=0, le=5, description="With after: wait up to this many seconds for the screen to stop changing first.")] = None,
+        packages: Annotated[list[str] | None, Field(description="Keep only these apps' screens.")] = None,
+        image: Annotated[bool, Field(description="Record pictures too; pictures are never redacted.")] = True,
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Record the screen around every input in the server's history, or stop. history lists the
+        screens and evidence shows one by its id. Each input waits for its capture."""
+        return await call(session, lambda a: a.record_screens(state, device or None, after=after, waits=waits, settle=settle_seconds, packages=packages or (), image=image))
 
     @mcp.tool(name="condition")
     async def condition(
@@ -1398,6 +1413,7 @@ def create_server(
         actions: bool = True,
         driver_lines: bool = False,
         details: Annotated[bool, Field(description="Show crash and ANR stack traces.")] = False,
+        save_screens: Annotated[str, Field(description="Write the page's recorded screens (`record_screens`) to this directory, as JSON and JPEG.")] = "",
         limit: Annotated[int, Field(ge=1, le=5000, description="At most this many entries per page (default 200).")] = 200,
         as_json: Annotated[bool, Field(description="JSON (tap-history/2) instead of text.")] = False,
         session: Session = "",
@@ -1410,7 +1426,8 @@ def create_server(
             last=last or None, limit=limit, logs=logs, as_json=as_json, details=details, devices=devices or (), packages=packages or (),
             priority=priority, tags=tags or (), grep=grep or None, actions=actions, driver_lines=driver_lines,
             since_marker=since_marker or None, until_marker=until_marker or None, step=step or None,
-            last_action=last_action, kept=kept or None, after=after or None))
+            last_action=last_action, kept=kept or None, after=after or None,
+            save_screens=save_screens or None))
 
     @mcp.tool(name="history_keep")
     async def history_keep(

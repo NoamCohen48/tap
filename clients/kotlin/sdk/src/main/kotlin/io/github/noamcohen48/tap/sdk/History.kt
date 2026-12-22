@@ -15,7 +15,10 @@ import io.github.noamcohen48.tap.api.v1.StartHistoryRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StopHistoryRecordingRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import java.nio.file.Path
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -78,6 +81,12 @@ sealed interface HistoryPayload {
 
     /** The daemon's redacted event in proto3 JSON, using the original proto field names. */
     data class Call(val operation: String?, val ok: Boolean, val indeterminate: Boolean, val json: String) : HistoryPayload
+
+    /**
+     * A screen kept around a call ([EvidencePolicy.beforeInput]): [EvidenceInfo.callSeq] names the
+     * call and [EvidenceInfo.moment] its side of it. Read it with [TapClient.evidence] and its id.
+     */
+    data class Evidence(val value: EvidenceInfo) : HistoryPayload
 
     /** An entry kind this SDK does not recognize. */
     data object Unknown : HistoryPayload
@@ -152,6 +161,27 @@ class History internal constructor(private val client: TapClient) {
         }
     }
 
+    /**
+     * Writes the screens [page] has entries for ([HistoryPayload.Evidence]) to [dir], as
+     * [ScreenEvidence.saveTo] does, and returns the paths. The names sort in the order it happened.
+     * A screen retention removed since the page was read is left out. For a whole step, time range
+     * or recording, save each of [pages].
+     */
+    suspend fun saveEvidence(page: HistoryPage, dir: Path): List<Path> =
+        page.entries.flatMap { entry ->
+            val info = (entry.payload as? HistoryPayload.Evidence)?.value ?: return@flatMap emptyList()
+            val evidence =
+                try {
+                    client.evidence(info.evidenceId)
+                } catch (failure: ServerException) {
+                    if (failure.reason == FailureReason.UNKNOWN_EVIDENCE) return@flatMap emptyList()
+                    throw failure
+                }
+            val at = SAVED_AT.format(entry.receivedAt)
+            val name = "$at-${entry.sequence.toString().padStart(6, '0')}-${info.serial.replace(Regex("[^\\w.-]"), "_")}-${info.moment.name.lowercase()}"
+            evidence.saveTo(dir, name)
+        }
+
     suspend fun sources(selection: HistorySelection = HistorySelection(), timeout: Duration = 30.seconds): List<HistorySource> =
         mapped {
             stub(timeout).listHistorySources(ListHistorySourcesRequest.newBuilder().setSelection(selection.toProto()).build())
@@ -203,6 +233,8 @@ class History internal constructor(private val client: TapClient) {
         return limit
     }
 }
+
+private val SAVED_AT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS'Z'").withZone(ZoneOffset.UTC)
 
 private fun HistorySelection.toProto(): SelectionProto = SelectionProto.newBuilder().apply {
     addAllConnectionIds(connectionIds)
@@ -256,6 +288,7 @@ private fun EntryProto.toModel(source: HistorySource?): HistoryEntry {
             eventJson(call).toString(),
         )
         EntryProto.KindCase.DEATH -> HistoryPayload.Death(death.death.toModel(death.serial))
+        EntryProto.KindCase.EVIDENCE -> HistoryPayload.Evidence(EvidenceInfo(evidence))
         EntryProto.KindCase.GAP -> HistoryPayload.Gap(gap)
         else -> HistoryPayload.Unknown
     }
@@ -267,11 +300,13 @@ private fun EntryProto.toModel(source: HistorySource?): HistoryEntry {
         when (kindCase) {
             EntryProto.KindCase.CALL -> call.serial.ifEmpty { null }
             EntryProto.KindCase.DEATH -> death.serial.ifEmpty { null }
+            EntryProto.KindCase.EVIDENCE -> evidence.serial.ifEmpty { null }
             else -> source?.serial
         },
         when (kindCase) {
             EntryProto.KindCase.CALL -> call.attachedDeviceId.ifEmpty { null }
             EntryProto.KindCase.DEATH -> death.attachedDeviceId.ifEmpty { null }
+            EntryProto.KindCase.EVIDENCE -> evidence.attachedDeviceId.ifEmpty { null }
             else -> source?.attachedDeviceId
         },
         payload,

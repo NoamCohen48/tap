@@ -100,6 +100,7 @@ internal class DriverCommandEngine(
     private val compiler = SelectorCompiler()
     private val objects = UiObjectAccess(device)
     private val visibleBounds = VisibleBounds(instrumentation.context)
+    private val aim = InputAim()
     val events = AccessibilityEvents()
     private val toasts = ToastWatcher(instrumentation, events::onEvent)
     private val gestures =
@@ -112,15 +113,16 @@ internal class DriverCommandEngine(
             OutsidePanel(instrumentation.context) { instrumentation.uiAutomation },
             faults,
             toasts,
+            aim,
         )
-    private val textInput = TextInputCommands(instrumentation, objects)
+    private val textInput = TextInputCommands(instrumentation, objects, aim)
     private val rotation = RotationCommands(instrumentation, device)
     private val screen = ScreenCommands(instrumentation)
     private val permissions = PermissionCommands(device)
     private val waits = WaitCommands(device, objects)
     private val narrowing = SelectorNarrowingReader(compiler, objects)
-    private val keyboard = KeyboardCommands(instrumentation, device, objects)
-    private val accessibilityActions = AccessibilityActionCommands(objects)
+    private val keyboard = KeyboardCommands(instrumentation, device, objects, aim)
+    private val accessibilityActions = AccessibilityActionCommands(objects, aim)
     private val clipboard = ClipboardCommands(instrumentation)
     private val location = LocationCommands(instrumentation)
     private val notifications = NotificationCommands(instrumentation)
@@ -181,6 +183,7 @@ internal class DriverCommandEngine(
         visual: TapVisualCheckpoint?,
     ): Response {
         var compiledOk = false
+        aim.take()
         val op = request.command.opCase
         val response =
             try {
@@ -202,10 +205,12 @@ internal class DriverCommandEngine(
                 )
             }
         val stamped = response.stamped(context.elapsed(), context.requestId, generation)
+        val target = aim.take()
         val mutation = request.hasCommand() && request.command.isMutation
         if (!mutation && visual == null) return stamped
         val result = stamped.result.toBuilder()
         if (mutation) result.mutationStarted = context.mutationStarted
+        if (mutation) target?.let(result::setInputTarget)
         if (visual != null) {
             if (op in visualWaits && context.remainingMs() >= MIN_VISUAL_BUDGET_MS) visual.capture(artifacts)
             result.visualCheckpoint = visual.build()

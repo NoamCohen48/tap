@@ -4,8 +4,10 @@
 // The server asks the driver for the capture before it returns the failed command, so nothing the
 // caller sends next can change the screen first. The failure itself is returned at once; the
 // capture (at most two seconds) delays only the next command, and never changes the command's
-// result. Every part says when it was read, on the server's clock and as a delay after the command
-// ended on the device's. A part that could not be read says why; it is never left out silently.
+// result. On request (EvidencePolicy.before_input, after_input, after_wait) it does the same
+// around every input and after every wait, and keeps the screens in the connection's history. Every part says when it was read, on
+// the server's clock and as a delay after the command ended on the device's. A part that could not
+// be read says why; it is never left out silently.
 //
 // Text of sensitive input and text a redaction names is masked in the structured screen, as are
 // password fields. Pictures are NOT redacted.
@@ -13,6 +15,7 @@ syntax = "proto3";
 
 package tap.v1;
 
+import "command.proto";
 import "device.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
@@ -25,8 +28,14 @@ service EvidenceService {
   rpc CaptureEvidence(CaptureEvidenceRequest) returns (CaptureEvidenceResponse);
   // Evidence by id, waiting for a capture that is still running. NOT_FOUND (UNKNOWN_EVIDENCE)
   // when it is no longer kept: a connection keeps its newest 16, at most 16 MiB, until it ends.
-  // Like history, it is readable by whoever holds the server's token.
+  // Evidence kept in history is read by its id too, until retention removes it. Like history, it
+  // is readable by whoever holds the server's token.
   rpc GetEvidence(GetEvidenceRequest) returns (GetEvidenceResponse);
+  // Replaces the policy of an attached device from the next command on; a field left out takes its
+  // default, as in AttachRequest. Requires the owning connection. Switching before_input off reads
+  // the screen once more (CLOSING). Switching it, after_input or after_wait off returns when the
+  // history has every screen of ended calls.
+  rpc SetEvidencePolicy(SetEvidencePolicyRequest) returns (SetEvidencePolicyResponse);
 }
 
 enum EvidenceMoment {
@@ -35,6 +44,15 @@ enum EvidenceMoment {
   EVIDENCE_MOMENT_AFTER_FAILURE = 1;
   // When CaptureEvidence asked.
   EVIDENCE_MOMENT_ON_REQUEST = 2;
+  // Just before an input was sent.
+  EVIDENCE_MOMENT_BEFORE_INPUT = 3;
+  // Right after an input succeeded.
+  EVIDENCE_MOMENT_AFTER_INPUT = 4;
+  // When `before_input` was switched off or the device was detached: the screen the last input
+  // led to.
+  EVIDENCE_MOMENT_CLOSING = 5;
+  // Right after a wait succeeded.
+  EVIDENCE_MOMENT_AFTER_WAIT = 6;
 }
 
 enum EvidenceStatus {
@@ -65,6 +83,12 @@ enum EvidenceMissingReason {
   EVIDENCE_MISSING_REASON_TOO_LARGE = 7;
   // The driver cannot capture evidence.
   EVIDENCE_MISSING_REASON_UNSUPPORTED = 8;
+  // The active window belonged to an app outside EvidencePolicy.packages.
+  EVIDENCE_MISSING_REASON_OTHER_APP = 9;
+  // The history's storage was at its hard limit.
+  EVIDENCE_MISSING_REASON_STORAGE_LIMIT = 10;
+  // It was kept, and retention has removed it since.
+  EVIDENCE_MISSING_REASON_EXPIRED = 11;
 }
 
 // One part of the evidence: the structured screen or the picture.
@@ -104,6 +128,18 @@ message ScreenEvidence {
   // Commands other callers ran between the command and the capture. Not 0: the screen may no
   // longer be the one the command left.
   int32 commands_between = 14;
+  // In history: the call it belongs to, LoggedEvent.seq of the same connection. Absent for
+  // CLOSING and ON_REQUEST.
+  optional int64 call_seq = 15;
+  // In history: what the call aimed at (CommandResult.input_target).
+  InputTarget target = 16;
+  // In history: the picture's SHA-256 in hex; equal pictures are stored once. Kept after the
+  // picture itself expired. Empty when none was kept.
+  string image_sha256 = 17;
+  // The app the active window belonged to. Empty when the structured screen was not read.
+  string package_name = 18;
+  // With EvidencePolicy.settle_ms: whether the accessibility events paused before the read.
+  optional bool settled = 19;
 }
 
 // The structured screen, as ScreenSnapshot reads it but outside its refs: `ref`, `change` and
@@ -115,6 +151,22 @@ message EvidenceScreen {
   int32 display_width = 3;
   int32 display_height = 4;
   int32 density_dpi = 5;
+  // The device's font scale, dark mode and BCP 47 locales when it was read. An app may override
+  // them for itself.
+  float font_scale = 6;
+  bool night_mode = 7;
+  string locales = 8;
+}
+
+message SetEvidencePolicyRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  EvidencePolicy policy = 3;
+}
+
+message SetEvidencePolicyResponse {
+  // The policy now in force, every field set.
+  EvidencePolicy policy = 1;
 }
 
 message CaptureEvidenceRequest {
@@ -136,6 +188,7 @@ message GetEvidenceResponse {
   ScreenEvidence evidence = 1;
   // Set when `evidence.screen` is CAPTURED.
   EvidenceScreen screen = 2;
-  // JPEG, at most 1280 pixels on the long edge and 256 KiB. Set when `evidence.image` is CAPTURED.
+  // JPEG, at most 1280 pixels on the long edge (640 around an input or after a wait) and 256 KiB. Set when
+  // `evidence.image` is CAPTURED.
   bytes jpeg = 3;
 }

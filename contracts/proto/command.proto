@@ -778,7 +778,22 @@ message CommandEvidence {
   // The screen after the command ended (`evidence.proto`), captured in the background: read it
   // with EvidenceService.GetEvidence, which also says when it is missing and why. For a failed
   // command it is the screen as it was when the command gave up. Absent when none was asked for.
+  // With EvidencePolicy.after_input or after_wait, also the screen after an input or a wait that
+  // succeeded.
   optional string after_evidence_id = 9;
+  // The screen the input was made on (EvidencePolicy.before_input).
+  optional string before_evidence_id = 10;
+}
+
+// What an input aimed at, in pixels of the default display. Observed while the command resolved
+// its element; nothing is looked up again for it. Absent for keys, text typed into the focus and
+// other input without an element, and on other displays.
+message InputTarget {
+  // The visible bounds of the matched element. For AMBIGUOUS, of the first matches.
+  repeated Bounds bounds = 1;
+  // Where the finger went down. Absent when no touch was sent.
+  optional int32 touch_x = 2;
+  optional int32 touch_y = 3;
 }
 
 // What the server captures around the commands of an attachment, for whoever reads a failure
@@ -792,6 +807,31 @@ message EvidencePolicy {
   optional bool on_failure = 1;
   // Take a picture as well as the structured screen. Default true. Pictures are never redacted.
   optional bool image = 2;
+  // The screen every input is made on, read just before it: before each command that sends input
+  // or changes the device, and before app calls that replace the screen (launch, force-stop,
+  // clear-data, open link, …). Default false. The screen after input N is then the one before
+  // input N+1, as settled as the caller's own waits made it. The input waits for the read. One
+  // CLOSING capture is taken when this is switched off and when the device is detached.
+  //
+  // With this, `after_input` or `after_wait`, every capture, those of failures included, is also kept in the
+  // connection's history (HistoryEntry.evidence) under its retention and limits.
+  optional bool before_input = 3;
+  // The screen right after each input that succeeded. Default false. It says how long after the
+  // input it was read, not that the app has finished reacting: Tap waits for nothing unless
+  // `settle_ms` asks for it. The next command waits for the capture.
+  optional bool after_input = 4;
+  // For `after_input`: wait up to this long, at most 5000, for the accessibility events to pause
+  // before reading. ScreenEvidence.settled says whether they did. Default 0.
+  optional int64 settle_ms = 5;
+  // Keep only screens whose active window belongs to one of these apps; others are recorded as
+  // MISSING (OTHER_APP). Applies to what is kept in history. Empty = every app; in ExecuteRequest,
+  // the attachment's list.
+  repeated string packages = 6;
+  // The screen that ended each wait command that succeeded (`wait_*`, `await_toast`,
+  // `await_notification`), read right after it. Default false. Unlike the screen before the next
+  // input, it is there when no input follows. The next command waits for the capture. Waits a
+  // client runs itself by polling are not commands: use CaptureEvidence.
+  optional bool after_wait = 7;
 }
 
 // One protocol response: exactly one `outcome`, named like the protocol result `kind`.
@@ -803,6 +843,8 @@ message CommandResult {
   // Driver observation for mutation commands: whether execution crossed the mutation gate.
   // Older drivers and some pipeline-generated replies leave it absent.
   optional bool mutation_started = 24;
+  // What the input aimed at. Older drivers leave it absent.
+  InputTarget input_target = 25;
   int64 duration_ms = 1;
   // Identity of the protocol request the server issued, for diagnostics.
   int64 request_id = 2;

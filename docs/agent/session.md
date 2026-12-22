@@ -399,7 +399,10 @@ Exit codes: `0` ok, `1` the step failed, `2` usage, `3` no server running, `4` t
 watched app crashed or stopped responding ([below](#when-the-app-crashes)).
 
 `screenshot` and `capture` (screenshot, hierarchy, device info, driver log) save evidence
-under `.tap/agent/` and print the paths.
+under `.tap/agent/` and print the paths. `record-screens on` keeps the screen every following
+input was made on in the server's [history](../guide/logs.md#history-after-the-script), until
+`record-screens off`; each input then waits while its screen is read. `history --save-screens DIR`
+writes them to files. Pictures are not redacted.
 
 ```sh
 tap-agent screenshot --crop-on 'text=Pay' -o pay.png --json

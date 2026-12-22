@@ -326,6 +326,13 @@ after the failure each part was read, and why a part is missing (`SECURE_WINDOW`
 pictures). Its nodes have no refs; take a new `snapshot` to act. The newest 16 of a session are
 kept until it ends. Pictures are not redacted: `attach --no-evidence-image` captures none.
 
+`record-screens on` keeps the screen **every input was made on**, for a flow you want to go through
+later: `history` lists them between the steps, `evidence ID` shows one with what the input aimed
+at, `history --save-screens DIR` writes a page's to files. The screen an input led to is the one
+before the next; `record-screens off` records the last. `--after` adds the screen right after each
+input, unsettled unless `--settle 1s`; `--waits` the screen that ended each wait; `--package PKG`
+keeps only that app's. Inputs wait for their capture, so leave it off when nobody will look.
+
 `screenshot` saves a PNG and prints its path. Use `--crop-on TARGET` to isolate one selector
 or ref, or `--overlay-refs` to draw interactive refs from the paired snapshot. CLI `--json`
 adds dimensions and geometry. MCP uses `crop_on` or `overlay_refs` and can return the image

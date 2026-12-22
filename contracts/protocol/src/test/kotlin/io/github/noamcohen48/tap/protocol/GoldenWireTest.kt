@@ -15,6 +15,7 @@ import io.github.noamcohen48.tap.api.v1.DisplayRotation
 import io.github.noamcohen48.tap.api.v1.ElementSnapshot
 import io.github.noamcohen48.tap.api.v1.ElementSnapshotList
 import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.api.v1.InputTarget
 import io.github.noamcohen48.tap.api.v1.LocationAccuracy
 import io.github.noamcohen48.tap.api.v1.MatchMode
 import io.github.noamcohen48.tap.api.v1.NodeFlag
@@ -191,6 +192,33 @@ class GoldenWireTest {
             "request-health" to (envelope(Requests.health()) to Request::parseFrom),
             "request-screenshot" to (envelope(Requests.screenshot()) to Request::parseFrom),
             "request-capture-evidence" to (envelope(Requests.captureEvidence(31, 2_000, image = true)) to Request::parseFrom),
+            "request-capture-evidence-settled" to (
+                envelope(Requests.captureEvidence(31, 2_000, image = true, maxImageEdge = 640, settleMs = 1_500)) to Request::parseFrom
+            ),
+            "response-captured-evidence-settled" to (
+                Responses.done().stamped(33, 140, 0).toBuilder()
+                    .setEvidence(
+                        CapturedEvidence
+                            .newBuilder()
+                            .setSettled(false)
+                            .setFontScale(1.3f)
+                            .setNightMode(true)
+                            .setLocales("fr-FR,en"),
+                    ).build() to Response::parseFrom
+            ),
+            "response-tap-input-target" to (
+                Responses.done().stamped(34, 140, 0).let { response ->
+                    response.toBuilder().setResult(
+                        response.result.toBuilder().setInputTarget(
+                            InputTarget
+                                .newBuilder()
+                                .addBounds(Bounds.newBuilder().setLeft(10).setTop(20).setRight(110).setBottom(60))
+                                .setTouchX(60)
+                                .setTouchY(40),
+                        ),
+                    ).build()
+                } to Response::parseFrom
+            ),
             "response-captured-evidence" to (
                 Responses.done().stamped(32, 140, 0).toBuilder()
                     .setEvidence(

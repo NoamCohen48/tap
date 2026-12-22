@@ -53,6 +53,9 @@ const val EVIDENCE_CAPABILITY = "evidence.capture.v1"
 /** Longest time a capture may spend reading; the next command waits no longer than about this. */
 const val MAX_EVIDENCE_BUDGET_MS = 10_000L
 
+/** Longest wait for the accessibility events to pause before a capture. */
+const val MAX_EVIDENCE_SETTLE_MS = 5_000L
+
 /** Largest picture in a `CapturedEvidence`: with the largest hierarchy it still fits one control frame. */
 const val MAX_EVIDENCE_IMAGE_BYTES = 256 * 1024
 const val MIN_RUNTIME_IDLE_MS = 1_000L

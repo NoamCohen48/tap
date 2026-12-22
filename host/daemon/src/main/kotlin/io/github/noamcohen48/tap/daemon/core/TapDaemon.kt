@@ -5,6 +5,7 @@ import io.github.noamcohen48.tap.api.v1.ConnectionClosed
 import io.github.noamcohen48.tap.api.v1.ConnectionOpened
 import io.github.noamcohen48.tap.api.v1.DeviceAttached
 import io.github.noamcohen48.tap.api.v1.DeviceDetached
+import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import io.github.noamcohen48.tap.api.v1.WatchHierarchyResponse
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbDeviceState
@@ -353,8 +354,12 @@ class AttachedDevice internal constructor(
     internal val logs: DeviceLog? = null,
     /** Where captures around this device's commands go; null in tests that construct one alone. */
     internal val evidence: EvidenceStore? = null,
-    internal val evidenceRules: EvidenceRules = EvidenceRules.OFF,
+    evidenceRules: EvidenceRules = EvidenceRules.OFF,
 ) {
+    /** What is captured around the commands from the next one on; see [changeEvidenceRules]. */
+    @Volatile internal var evidenceRules: EvidenceRules = evidenceRules
+        private set
+
     internal val hierarchyCapture = Mutex()
     internal var hierarchySample: WatchHierarchyResponse? = null
 
@@ -368,6 +373,32 @@ class AttachedDevice internal constructor(
 
     /** The attachment's one app profile; detach ends it and drops the profile. */
     internal val appProfile = DeviceAppProfile(id)
+
+    /** The screen the last input led to, which no later input will show; see [EvidenceRules.beforeInput]. */
+    private suspend fun captureClosing(step: String?) {
+        val rules = evidenceRules
+        if (rules.beforeInput) evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_CLOSING, rules, step = step)
+    }
+
+    internal suspend fun changeEvidenceRules(
+        rules: EvidenceRules,
+        step: String?,
+    ) {
+        val old = evidenceRules
+        val closing = old.beforeInput && !rules.beforeInput
+        if (closing) captureClosing(step)
+        evidenceRules = rules
+        // Whoever switches a recording off reads the history next.
+        if (closing || (old.afterInput && !rules.afterInput) || (old.afterWait && !rules.afterWait)) {
+            evidence?.catchUp(ownerConnectionId, EvidenceStore.DETACH_WAIT_MS + if (old.afterInput) old.settleMs else 0)
+        }
+    }
+
+    /** The device's evidence ends here: the closing capture, then what still runs; see [EvidenceStore.detach]. */
+    internal suspend fun closeEvidence(shutdown: Boolean) {
+        if (!shutdown) captureClosing(null)
+        evidence?.detach(this, if (shutdown) 0 else EvidenceStore.DETACH_WAIT_MS)
+    }
 
     /** The logcat reader feeding [logs]; started once the attachment is registered. */
     internal var logcat: LogcatCapture? = null
@@ -470,7 +501,7 @@ class TapDaemon internal constructor(
         }
 
     /** The screens captured around commands (`EvidenceService`). */
-    internal val evidence = EvidenceStore(cleanupScope)
+    internal val evidence = EvidenceStore(cleanupScope, retainedLogs)
     private val runtimeCache =
         config.driverIdleTimeoutMs.takeIf { it > 0 }?.let {
             io.github.noamcohen48.tap.host
@@ -587,13 +618,16 @@ class TapDaemon internal constructor(
 
     /**
      * A stop first lets each device's log capture catch up, so lines logged before it (such as
-     * the driver's lines for the last call) are inside the recording; a device that does not
+     * the driver's lines for the last call) are inside the recording, and so are its screens; a device that does not
      * catch up in time gets a gap saying so. A stop during admitted work records a gap before
      * freezing its receipt boundary.
      */
     internal suspend fun stopHistoryRecording(id: String): io.github.noamcohen48.tap.daemon.storage.StoredRecording {
         val pending = retainedLogs.get(id)
-        if (!pending.hasStoppedAtMs()) catchUpLogs(pending.connectionId)
+        if (!pending.hasStoppedAtMs()) {
+            evidence.catchUp(pending.connectionId, EvidenceStore.DETACH_WAIT_MS)
+            catchUpLogs(pending.connectionId)
+        }
         return synchronized(lifecycleLock) {
             val recording = retainedLogs.get(id)
             if (!recording.hasStoppedAtMs() && (clientConnectionsById[recording.connectionId]?.inFlight ?: 0) > 0) {
@@ -951,7 +985,7 @@ class TapDaemon internal constructor(
     ) {
         device.appDeaths.close()
         cleanupScope.launch {
-            evidence.detach(device, waitMs = 0)
+            device.closeEvidence(shutdown = true)
             // Detached cleanup already runs in its own job; pass the full core close bound.
             val outcome =
                 runCatching {
@@ -977,7 +1011,7 @@ class TapDaemon internal constructor(
     ): String? {
         device.appDeaths.close()
         // The last command may have failed: its capture is why the caller will read it.
-        evidence.detach(device, if (shutdown) 0 else EvidenceStore.DETACH_WAIT_MS)
+        device.closeEvidence(shutdown)
         // The logcat child is reaped off the caller's thread; it never fails a detach.
         withContext(Dispatchers.IO) {
             device.closeLogs()
@@ -1275,13 +1309,16 @@ class TapDaemon internal constructor(
                             val previousRedaction = redactor.changed
                             redactor.changed = {
                                 previousRedaction()
-                                retainedLogs.redact(retainedLogs.archive(ownerConnectionId, ownerConnectionId)) { entry ->
+                                val connectionArchive = retainedLogs.archive(ownerConnectionId, ownerConnectionId)
+                                retainedLogs.redact(connectionArchive) { entry ->
                                     if (entry.hasEvent() &&
                                         entry.event.attachedDeviceId == attachedId
                                     ) {
                                         entry.toBuilder().setEvent(durableEvent(entry.event, redactor)).build()
                                     } else if (entry.hasDeath() && entry.death.attachedDeviceId == attachedId) {
                                         entry.toBuilder().setDeath(durableDeath(entry.death, redactor)).build()
+                                    } else if (entry.hasEvidence() && entry.evidence.evidence.attachedDeviceId == attachedId) {
+                                        entry.toBuilder().setEvidence(retainedLogs.redactEvidence(connectionArchive, entry.evidence, redactor::redact)).build()
                                     } else {
                                         entry
                                     }

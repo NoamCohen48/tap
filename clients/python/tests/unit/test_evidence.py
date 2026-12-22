@@ -8,7 +8,7 @@ import grpc
 import pytest
 
 from tap_e2e import (
-    AsyncTapClient, CommandError, EvidenceMissingReason, EvidenceMoment, EvidencePolicy, EvidenceStatus,
+    AsyncTapClient, Bounds, CommandError, EvidenceMissingReason, EvidenceMoment, EvidencePolicy, EvidenceStatus,
     FailureReason, ServerError, TapClient, TapError, WaitTimeoutError, evidence_policy, text,
 )
 from tap_e2e import _gen as pb
@@ -112,6 +112,47 @@ def test_the_policy_is_set_at_attach_and_overridden_in_a_block(fake, connection)
     ]
 
 
+def test_the_screens_around_inputs_are_a_policy_too(fake, connection):
+    device = connection.attach_device("emulator-5554")
+    now = device.set_evidence_policy(EvidencePolicy(before_input=True, settle=1.5, packages=("com.shop",)))
+    sent = fake.evidence.policies[-1]
+    assert sent.attached_device_id == device.attached_device_id
+    assert sent.policy == pb.EvidencePolicy(before_input=True, settle_ms=1500, packages=["com.shop"])
+    assert now == device.evidence_policy == EvidencePolicy(True, True, True, False, False, 1.5, ("com.shop",))
+    with evidence_policy(after_input=True, after_wait=True, settle=0, packages=["com.shop", "com.pay"]), evidence_policy(packages=[]):
+        device.press_back()
+    assert fake.devices.policies[-1] == pb.EvidencePolicy(after_input=True, after_wait=True, settle_ms=0, packages=["com.shop", "com.pay"])
+    with pytest.raises(ValueError, match="settle"):
+        EvidencePolicy(settle=6)
+    with pytest.raises(TypeError, match="packages"):
+        EvidencePolicy(packages="com.shop")
+
+
+def test_history_has_the_screens_around_inputs_and_exports_them(fake, connection, tmp_path):
+    part = pb.EvidencePart(status=pb.EVIDENCE_STATUS_CAPTURED)
+    before = captured("b1", moment=pb.EVIDENCE_MOMENT_BEFORE_INPUT, call_seq=4, package_name="com.shop",
+        image_sha256="ab", target=pb.InputTarget(bounds=[pb.Bounds(left=1, top=2, right=3, bottom=4)], touch_x=0, touch_y=3))
+    gone = pb.ScreenEvidence(evidence_id="b2", serial="emulator-5554", moment=pb.EVIDENCE_MOMENT_CLOSING, screen=part,
+        image=pb.EvidencePart(status=pb.EVIDENCE_STATUS_MISSING, reason=pb.EVIDENCE_MISSING_REASON_EXPIRED))
+    fake.evidence.responses["b1"] = before
+    fake.history.extra[connection.id] = [
+        pb.HistoryEntry(received_at_ms=1000, evidence=before.evidence), pb.HistoryEntry(received_at_ms=2000, evidence=gone),
+    ]
+    page = connection.client.history.read(connections=[connection])
+    first, second = page.entries
+    assert (first.kind, first.serial, first.evidence.call_seq) == ("evidence", "emulator-5554", 4)
+    assert first.evidence.target.bounds == (Bounds(1, 2, 3, 4),) and first.evidence.target.touch == (0, 3)
+    assert first.summary == "screen before call 4: com.shop, picture  [b1]"
+    assert second.evidence.target is None and second.evidence.call_seq is None and second.evidence.package_name is None
+    assert second.summary == "screen (closing): structure, no picture (expired)  [b2]"
+    assert json.loads(page.to_json())["entries"][0]["evidence"]["evidence_id"] == "b1"
+    assert connection.client.evidence(first.evidence).screen.nodes[0].text == "Card declined"
+    # The second screen is no longer kept at all: left out, not an error.
+    saved = page.save_evidence(tmp_path)
+    assert [path.suffix for path in saved] == [".json", ".jpg"]
+    assert saved[0].name.startswith("19700101T000001000Z-") and "before_input" in saved[0].name
+
+
 def test_a_wait_the_client_polls_asks_for_evidence_and_keeps_its_timeout(fake, connection):
     device = connection.attach_device("emulator-5554", evidence=EvidencePolicy(image=False))
     with pytest.raises(WaitTimeoutError) as timeout:
@@ -153,6 +194,8 @@ def test_async_clients_read_and_ask_for_evidence(fake):
                     await device.press_back()
                 evidence = await device.evidence(failed.value)
                 asked = await device.capture_evidence(image=False)
+                changed = await device.set_evidence_policy(EvidencePolicy(before_input=True))
+                assert device.evidence_policy == changed and changed.before_input
             return evidence, asked
 
     evidence, asked = asyncio.run(run())

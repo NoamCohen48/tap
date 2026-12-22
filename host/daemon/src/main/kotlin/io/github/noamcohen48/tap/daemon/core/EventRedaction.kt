@@ -145,6 +145,7 @@ internal fun redactCommandEvidence(value: io.github.noamcohen48.tap.api.v1.Comma
         setInputOutcomeValue(value.getInputOutcomeValue())
         setCheckpointStatusValue(value.getCheckpointStatusValue())
         if (value.hasAfterEvidenceId()) setAfterEvidenceId(redactedString(value.getAfterEvidenceId(), redact))
+        if (value.hasBeforeEvidenceId()) setBeforeEvidenceId(redactedString(value.getBeforeEvidenceId(), redact))
     }.build()
 
 internal fun redactCount(value: io.github.noamcohen48.tap.api.v1.Count, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Count =

@@ -529,10 +529,15 @@ class DriverClient private constructor(
     suspend fun submitEvidence(
         afterRequestId: Long,
         image: Boolean,
+        maxImageEdge: Int = 0,
+        settleMs: Long = 0,
     ): EvidenceCapture {
-        val request = Requests.captureEvidence(afterRequestId, EVIDENCE_BUDGET_MS, image)
-        val pending = transport.submit(request.withEnvelope(sessionId, generation, EVIDENCE_TIMEOUT_MS)) { sessionGate?.invoke() }
-        val capture = EvidenceCapture(pending, System.nanoTime() + (EVIDENCE_TIMEOUT_MS + EVIDENCE_GIVE_UP_MARGIN_MS) * 1_000_000L)
+        val request = Requests.captureEvidence(afterRequestId, EVIDENCE_BUDGET_MS, image, maxImageEdge, settleMs)
+        // Like a command: its time is its own, not what an earlier capture still takes.
+        capturing.get()?.join()
+        val timeoutMs = EVIDENCE_TIMEOUT_MS + settleMs
+        val pending = transport.submit(request.withEnvelope(sessionId, generation, timeoutMs)) { sessionGate?.invoke() }
+        val capture = EvidenceCapture(pending, System.nanoTime() + (timeoutMs + EVIDENCE_GIVE_UP_MARGIN_MS) * 1_000_000L)
         capturing.set(capture)
         pending.onEnd { capturing.compareAndSet(capture, null) }
         return capture

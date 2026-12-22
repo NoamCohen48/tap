@@ -60,7 +60,8 @@ The daemon keeps two kinds of **source** under `<state-dir>/history-logs` (0700 
   `indeterminate` for a call cancelled after admission and `attached_device_id` for the
   attachment it ran on) and every crash or ANR seen on its devices
   (`HistoryDeath{attached_device_id, serial, death: AppDeath}`), watched app or not, whether a
-  call was running or not (`HistoryConnectionSource{connection_id}`).
+  call was running or not (`HistoryConnectionSource{connection_id}`), and, when an attachment asked
+  for it, the screens around its inputs (`ScreenEvidence`, see EvidenceService).
 
 Both follow one daemon-wide retention policy (`tap config logging-policy`: rolling age and
 bytes, defaults 1 h / 256 MiB, a 1 GiB hard budget and a 256 MiB free-space reserve). Entries
@@ -72,7 +73,14 @@ is when it began.
 Calls are redacted with generated known-field-only copying (no reflection): unknown wire
 fields, binary payloads and free-form failure text are not copied, sensitive text commands
 redact their string selectors and arguments, clipboard strings are always withheld. A
-`RedactLog` rule added later also rewrites that attachment's calls and deaths already kept.
+`RedactLog` rule added later also rewrites that attachment's calls and deaths already kept, and
+the structured screens (never the pictures).
+
+Kept screens are files next to the segments, named by their SHA-256, so an unchanged screen or
+picture is stored once per connection. They count in `retained_bytes` and in every limit. Outside
+recordings they may use at most half of the policy's bytes, the least recently used going first;
+their entries stay and say `EXPIRED`. At the hard budget or the free-space reserve the entry is
+written without content and says `STORAGE_LIMIT`.
 
 | RPC | Notes |
 |---|---|
@@ -119,7 +127,7 @@ connection to keep parallel test workers apart, not to keep token holders apart.
 The private file format (`host/daemon/src/main/proto/retention.proto`,
 `tap.daemon.storage.v1`) is generated in `:host:daemon` only, so it is neither published with
 `tap-schema` nor bundled in the driver. It embeds tap.v1 `LogLine`, `LogAction`, `LoggedEvent`
-and `HistoryDeath`; a breaking change to one of those must keep decoding kept segments or
+`HistoryDeath` and `ScreenEvidence`; a breaking change to one of those must keep decoding kept segments or
 report their sources `UNAVAILABLE`. Remaining evidence boundaries:
 [debugging gaps](history-debugging-gaps.md).
 
@@ -613,16 +621,17 @@ device is looked up: stopping, clearing or uninstalling them would end the sessi
 
 All of them delegate to `AppLifecycle` in `:host:core`.
 
-### EvidenceService: the screen when a command failed (`evidence.proto`)
+### EvidenceService: the screen when a command failed, and around inputs (`evidence.proto`)
 
 Design, default and cost: [step-evidence.md](step-evidence.md).
 
 | RPC | Semantics |
 |---|---|
-| `GetEvidence(evidence_id)` → `{evidence, screen?, jpeg}` | Waits for a capture that is still running (4.5 s at most). `evidence` (`ScreenEvidence`) says for each part, structured screen and picture, `CAPTURED`, `OFF` or `MISSING` with a typed reason, and when it was read. `screen` has the nodes of `ScreenSnapshot` without refs, redacted when read; the JPEG (1280 px, 256 KiB at most) is not redacted. A connection keeps its newest 16, at most 16 MiB, in memory; they outlive the attachment and end with the connection. Then: `NOT_FOUND` / `UNKNOWN_EVIDENCE`. Any token holder may read, as with history. |
+| `GetEvidence(evidence_id)` → `{evidence, screen?, jpeg}` | Waits for a capture that is still running (4.5 s at most). `evidence` (`ScreenEvidence`) says for each part, structured screen and picture, `CAPTURED`, `OFF` or `MISSING` with a typed reason, and when it was read. `screen` has the nodes of `ScreenSnapshot` without refs, redacted when read; the JPEG (1280 px, 256 KiB at most) is not redacted. A connection keeps its newest 16, at most 16 MiB, in memory; they outlive the attachment and end with the connection. Evidence kept in history is found by its id too, after that and after a restart; content retention removed since is `MISSING` / `EXPIRED`. Neither: `NOT_FOUND` / `UNKNOWN_EVIDENCE`. Any token holder may read, as with history. |
 | `CaptureEvidence(client_connection_id, attached_device_id, image?)` → `{evidence_id}` | For a failure the server cannot see. Returns once the driver has the request (250 ms at most), so later commands run after the capture. |
+| `SetEvidencePolicy(client_connection_id, attached_device_id, policy)` → `{policy}` | Replaces the attachment's policy from the next command on; a field left out takes its default. Returns the policy in force, every field set. Switching `before_input` off first takes the `CLOSING` capture; switching it, `after_input` or `after_wait` off returns when history has every screen of ended calls. |
 
-`EvidencePolicy{on_failure, image}` on `AttachRequest.evidence` (absent: both on) and, field by
+`EvidencePolicy{on_failure, image, before_input, after_input, after_wait, settle_ms, packages}` on `AttachRequest.evidence` (absent: `on_failure` and `image` on, the rest off) and, field by
 field on top, on `ExecuteRequest.evidence`. A failed `Execute` names its capture in
 `CommandEvidence.after_evidence_id`; a host wait that ran out names it in `Failure.evidence_id`.
 Not captured: `snapshot`, `device_info` and `dump_hierarchy`, and commands refused before the
@@ -631,6 +640,20 @@ device looked at its screen (`INVALID_REQUEST`, `INVALID_SELECTOR`, `UNSUPPORTED
 attached device's policy in force. While a capture runs the device's next command is held back,
 so its own timeout does not pay for it. Detach waits up to 2.5 s for a running capture, which
 then ends `DETACHED`.
+
+With `before_input` the daemon reads the screen before each command that sends input or changes
+the device, and before the app calls that replace the screen (install, uninstall, force-stop,
+clear-data, launch, cold launch, foreground, open link, app locales, revoked permission, activity
+intent); the call is sent once the read ended. `after_input` reads it after each of them that
+succeeded, first waiting up to `settle_ms` (at most 5000) for the accessibility events to pause.
+`after_wait` reads it after each wait command that succeeded (`wait_*`, `await_toast`,
+`await_notification`), as `AFTER_WAIT`. While any of them is on, every capture of the attachment, those of failures and requests included, is
+kept as a `HistoryEntry.evidence` of the connection source: a `ScreenEvidence` with `call_seq`
+(`LoggedEvent.seq` of the call it belongs to), `target` (`CommandResult.input_target`: element
+bounds and touch point), `package_name`, `image_sha256` and its parts' states. The entries of an
+attachment are in capture order, so what belongs to a call is there before the entry of the next
+input. `packages` (at most 64) keeps only those apps' screens; another app's is `MISSING` /
+`OTHER_APP` and still names the package. The content is read with `GetEvidence`.
 
 ### DeviceLogService: the device log of an attachment (`device_log.proto`)
 

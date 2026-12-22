@@ -74,6 +74,37 @@ def test_the_policy_is_chosen_at_attach(fake, agent):
     assert fake.devices.attach_requests[-1].evidence == pb.EvidencePolicy(on_failure=False, image=False)
 
 
+def test_recording_screens_is_switched_on_a_live_device_and_keeps_the_failure_policy(fake, agent):
+    agent.attach("emulator-5554", evidence="off")
+    said = agent.record_screens("on", after=True, waits=True, settle=1, packages=["com.shop"])
+    assert "before and after every input and after every wait on emulator-5554" in said and "not redacted" in said
+    sent = fake.evidence.policies[-1].policy
+    assert (sent.on_failure, sent.before_input, sent.after_input, sent.after_wait, sent.settle_ms) == (False, True, True, True, 1000)
+    assert list(sent.packages) == ["com.shop"]
+    assert "stopped" in agent.record_screens("off")
+    sent = fake.evidence.policies[-1].policy
+    assert (sent.on_failure, sent.before_input, sent.after_input, sent.after_wait, list(sent.packages)) == (False, False, False, False, [])
+    for wrong in ({"state": "off", "after": True}, {"state": "off", "waits": True}, {"state": "on", "settle": 1}, {"state": "maybe"}):
+        with pytest.raises(AgentError):
+            agent.record_screens(**wrong)
+
+
+def test_history_lists_and_saves_recorded_screens(fake, agent, tmp_path):
+    agent.attach("emulator-5554")
+    screen = captured(moment=pb.EVIDENCE_MOMENT_BEFORE_INPUT, call_seq=2, package_name="com.shop",
+        target=pb.InputTarget(bounds=[pb.Bounds(left=1, top=2, right=3, bottom=4)], touch_x=2, touch_y=3))
+    fake.evidence.responses["e1"] = screen
+    connection = fake.devices.attach_requests[-1].client_connection_id
+    fake.history.extra[connection] = [pb.HistoryEntry(received_at_ms=1_790_000_000_000, evidence=screen.evidence)]
+    assert "screen before call 2: com.shop, picture  [e1]" in agent.history()
+    assert "saved 2 files" in agent.history(save_screens=tmp_path / "screens")
+    document = json.loads(agent.history(save_screens=tmp_path / "again", as_json=True))
+    assert len(document["saved_screens"]) == 2 and len(list((tmp_path / "again").iterdir())) == 2
+    shown = agent.evidence("e1", save=False).text()
+    assert "The screen the next input was made on, on emulator-5554" in shown
+    assert "the input aimed at [1,2][3,4], touched 2,3" in shown
+
+
 @pytest.mark.anyio
 async def test_mcp_returns_the_picture_with_the_outline(fake, agent, failed):
     async with Client(create_server(lambda _: agent), mode="legacy") as client:

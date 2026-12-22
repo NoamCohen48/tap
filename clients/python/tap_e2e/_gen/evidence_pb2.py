@@ -22,10 +22,11 @@ _runtime_version.ValidateProtobufRuntimeVersion(
 _sym_db = _symbol_database.Default()
 
 
+from . import command_pb2 as command__pb2
 from . import device_pb2 as device__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x65vidence.proto\x12\x06tap.v1\x1a\x0c\x64\x65vice.proto\"\xe6\x01\n\x0c\x45videncePart\x12&\n\x06status\x18\x01 \x01(\x0e\x32\x16.tap.v1.EvidenceStatus\x12-\n\x06reason\x18\x02 \x01(\x0e\x32\x1d.tap.v1.EvidenceMissingReason\x12\x0e\n\x06\x64\x65tail\x18\x03 \x01(\t\x12\x1d\n\x15\x63\x61ptured_monotonic_ns\x18\x04 \x01(\x03\x12\x1c\n\x14\x63\x61ptured_at_epoch_ms\x18\x05 \x01(\x03\x12\x1d\n\x10\x61\x66ter_command_ms\x18\x06 \x01(\x03H\x00\x88\x01\x01\x42\x13\n\x11_after_command_ms\"\x99\x03\n\x0eScreenEvidence\x12\x13\n\x0b\x65vidence_id\x18\x01 \x01(\t\x12\x1c\n\x14\x63lient_connection_id\x18\x02 \x01(\t\x12\x1a\n\x12\x61ttached_device_id\x18\x03 \x01(\t\x12\x0e\n\x06serial\x18\x04 \x01(\t\x12\x1a\n\x12session_generation\x18\x05 \x01(\x03\x12\x17\n\nrequest_id\x18\x06 \x01(\x03H\x00\x88\x01\x01\x12\x11\n\x04step\x18\x07 \x01(\tH\x01\x88\x01\x01\x12&\n\x06moment\x18\x08 \x01(\x0e\x32\x16.tap.v1.EvidenceMoment\x12\x10\n\x08\x63lock_id\x18\t \x01(\t\x12$\n\x06screen\x18\n \x01(\x0b\x32\x14.tap.v1.EvidencePart\x12#\n\x05image\x18\x0b \x01(\x0b\x32\x14.tap.v1.EvidencePart\x12\x13\n\x0bimage_width\x18\x0c \x01(\x05\x12\x14\n\x0cimage_height\x18\r \x01(\x05\x12\x18\n\x10\x63ommands_between\x18\x0e \x01(\x05\x42\r\n\x0b_request_idB\x07\n\x05_step\"\x89\x01\n\x0e\x45videnceScreen\x12!\n\x05nodes\x18\x01 \x03(\x0b\x32\x12.tap.v1.ScreenNode\x12\x10\n\x08rotation\x18\x02 \x01(\x05\x12\x15\n\rdisplay_width\x18\x03 \x01(\x05\x12\x16\n\x0e\x64isplay_height\x18\x04 \x01(\x05\x12\x13\n\x0b\x64\x65nsity_dpi\x18\x05 \x01(\x05\"p\n\x16\x43\x61ptureEvidenceRequest\x12\x1c\n\x14\x63lient_connection_id\x18\x01 \x01(\t\x12\x1a\n\x12\x61ttached_device_id\x18\x02 \x01(\t\x12\x12\n\x05image\x18\x03 \x01(\x08H\x00\x88\x01\x01\x42\x08\n\x06_image\".\n\x17\x43\x61ptureEvidenceResponse\x12\x13\n\x0b\x65vidence_id\x18\x01 \x01(\t\")\n\x12GetEvidenceRequest\x12\x13\n\x0b\x65vidence_id\x18\x01 \x01(\t\"u\n\x13GetEvidenceResponse\x12(\n\x08\x65vidence\x18\x01 \x01(\x0b\x32\x16.tap.v1.ScreenEvidence\x12&\n\x06screen\x18\x02 \x01(\x0b\x32\x16.tap.v1.EvidenceScreen\x12\x0c\n\x04jpeg\x18\x03 \x01(\x0c*t\n\x0e\x45videnceMoment\x12\x1f\n\x1b\x45VIDENCE_MOMENT_UNSPECIFIED\x10\x00\x12!\n\x1d\x45VIDENCE_MOMENT_AFTER_FAILURE\x10\x01\x12\x1e\n\x1a\x45VIDENCE_MOMENT_ON_REQUEST\x10\x02*\x85\x01\n\x0e\x45videnceStatus\x12\x1f\n\x1b\x45VIDENCE_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n\x18\x45VIDENCE_STATUS_CAPTURED\x10\x01\x12\x17\n\x13\x45VIDENCE_STATUS_OFF\x10\x02\x12\x1b\n\x17\x45VIDENCE_STATUS_MISSING\x10\x03*\x86\x03\n\x15\x45videnceMissingReason\x12\'\n#EVIDENCE_MISSING_REASON_UNSPECIFIED\x10\x00\x12)\n%EVIDENCE_MISSING_REASON_SECURE_WINDOW\x10\x01\x12%\n!EVIDENCE_MISSING_REASON_TIMED_OUT\x10\x02\x12\'\n#EVIDENCE_MISSING_REASON_DRIVER_BUSY\x10\x03\x12\'\n#EVIDENCE_MISSING_REASON_DRIVER_LOST\x10\x04\x12$\n EVIDENCE_MISSING_REASON_DETACHED\x10\x05\x12*\n&EVIDENCE_MISSING_REASON_CAPTURE_FAILED\x10\x06\x12%\n!EVIDENCE_MISSING_REASON_TOO_LARGE\x10\x07\x12\'\n#EVIDENCE_MISSING_REASON_UNSUPPORTED\x10\x08\x32\xad\x01\n\x0f\x45videnceService\x12R\n\x0f\x43\x61ptureEvidence\x12\x1e.tap.v1.CaptureEvidenceRequest\x1a\x1f.tap.v1.CaptureEvidenceResponse\x12\x46\n\x0bGetEvidence\x12\x1a.tap.v1.GetEvidenceRequest\x1a\x1b.tap.v1.GetEvidenceResponseB3\n io.github.noamcohen48.tap.api.v1B\rEvidenceProtoP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x65vidence.proto\x12\x06tap.v1\x1a\rcommand.proto\x1a\x0c\x64\x65vice.proto\"\xe6\x01\n\x0c\x45videncePart\x12&\n\x06status\x18\x01 \x01(\x0e\x32\x16.tap.v1.EvidenceStatus\x12-\n\x06reason\x18\x02 \x01(\x0e\x32\x1d.tap.v1.EvidenceMissingReason\x12\x0e\n\x06\x64\x65tail\x18\x03 \x01(\t\x12\x1d\n\x15\x63\x61ptured_monotonic_ns\x18\x04 \x01(\x03\x12\x1c\n\x14\x63\x61ptured_at_epoch_ms\x18\x05 \x01(\x03\x12\x1d\n\x10\x61\x66ter_command_ms\x18\x06 \x01(\x03H\x00\x88\x01\x01\x42\x13\n\x11_after_command_ms\"\xb0\x04\n\x0eScreenEvidence\x12\x13\n\x0b\x65vidence_id\x18\x01 \x01(\t\x12\x1c\n\x14\x63lient_connection_id\x18\x02 \x01(\t\x12\x1a\n\x12\x61ttached_device_id\x18\x03 \x01(\t\x12\x0e\n\x06serial\x18\x04 \x01(\t\x12\x1a\n\x12session_generation\x18\x05 \x01(\x03\x12\x17\n\nrequest_id\x18\x06 \x01(\x03H\x00\x88\x01\x01\x12\x11\n\x04step\x18\x07 \x01(\tH\x01\x88\x01\x01\x12&\n\x06moment\x18\x08 \x01(\x0e\x32\x16.tap.v1.EvidenceMoment\x12\x10\n\x08\x63lock_id\x18\t \x01(\t\x12$\n\x06screen\x18\n \x01(\x0b\x32\x14.tap.v1.EvidencePart\x12#\n\x05image\x18\x0b \x01(\x0b\x32\x14.tap.v1.EvidencePart\x12\x13\n\x0bimage_width\x18\x0c \x01(\x05\x12\x14\n\x0cimage_height\x18\r \x01(\x05\x12\x18\n\x10\x63ommands_between\x18\x0e \x01(\x05\x12\x15\n\x08\x63\x61ll_seq\x18\x0f \x01(\x03H\x02\x88\x01\x01\x12#\n\x06target\x18\x10 \x01(\x0b\x32\x13.tap.v1.InputTarget\x12\x14\n\x0cimage_sha256\x18\x11 \x01(\t\x12\x14\n\x0cpackage_name\x18\x12 \x01(\t\x12\x14\n\x07settled\x18\x13 \x01(\x08H\x03\x88\x01\x01\x42\r\n\x0b_request_idB\x07\n\x05_stepB\x0b\n\t_call_seqB\n\n\x08_settled\"\xc2\x01\n\x0e\x45videnceScreen\x12!\n\x05nodes\x18\x01 \x03(\x0b\x32\x12.tap.v1.ScreenNode\x12\x10\n\x08rotation\x18\x02 \x01(\x05\x12\x15\n\rdisplay_width\x18\x03 \x01(\x05\x12\x16\n\x0e\x64isplay_height\x18\x04 \x01(\x05\x12\x13\n\x0b\x64\x65nsity_dpi\x18\x05 \x01(\x05\x12\x12\n\nfont_scale\x18\x06 \x01(\x02\x12\x12\n\nnight_mode\x18\x07 \x01(\x08\x12\x0f\n\x07locales\x18\x08 \x01(\t\"|\n\x18SetEvidencePolicyRequest\x12\x1c\n\x14\x63lient_connection_id\x18\x01 \x01(\t\x12\x1a\n\x12\x61ttached_device_id\x18\x02 \x01(\t\x12&\n\x06policy\x18\x03 \x01(\x0b\x32\x16.tap.v1.EvidencePolicy\"C\n\x19SetEvidencePolicyResponse\x12&\n\x06policy\x18\x01 \x01(\x0b\x32\x16.tap.v1.EvidencePolicy\"p\n\x16\x43\x61ptureEvidenceRequest\x12\x1c\n\x14\x63lient_connection_id\x18\x01 \x01(\t\x12\x1a\n\x12\x61ttached_device_id\x18\x02 \x01(\t\x12\x12\n\x05image\x18\x03 \x01(\x08H\x00\x88\x01\x01\x42\x08\n\x06_image\".\n\x17\x43\x61ptureEvidenceResponse\x12\x13\n\x0b\x65vidence_id\x18\x01 \x01(\t\")\n\x12GetEvidenceRequest\x12\x13\n\x0b\x65vidence_id\x18\x01 \x01(\t\"u\n\x13GetEvidenceResponse\x12(\n\x08\x65vidence\x18\x01 \x01(\x0b\x32\x16.tap.v1.ScreenEvidence\x12&\n\x06screen\x18\x02 \x01(\x0b\x32\x16.tap.v1.EvidenceScreen\x12\x0c\n\x04jpeg\x18\x03 \x01(\x0c*\xf4\x01\n\x0e\x45videnceMoment\x12\x1f\n\x1b\x45VIDENCE_MOMENT_UNSPECIFIED\x10\x00\x12!\n\x1d\x45VIDENCE_MOMENT_AFTER_FAILURE\x10\x01\x12\x1e\n\x1a\x45VIDENCE_MOMENT_ON_REQUEST\x10\x02\x12 \n\x1c\x45VIDENCE_MOMENT_BEFORE_INPUT\x10\x03\x12\x1f\n\x1b\x45VIDENCE_MOMENT_AFTER_INPUT\x10\x04\x12\x1b\n\x17\x45VIDENCE_MOMENT_CLOSING\x10\x05\x12\x1e\n\x1a\x45VIDENCE_MOMENT_AFTER_WAIT\x10\x06*\x85\x01\n\x0e\x45videnceStatus\x12\x1f\n\x1b\x45VIDENCE_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n\x18\x45VIDENCE_STATUS_CAPTURED\x10\x01\x12\x17\n\x13\x45VIDENCE_STATUS_OFF\x10\x02\x12\x1b\n\x17\x45VIDENCE_STATUS_MISSING\x10\x03*\xfd\x03\n\x15\x45videnceMissingReason\x12\'\n#EVIDENCE_MISSING_REASON_UNSPECIFIED\x10\x00\x12)\n%EVIDENCE_MISSING_REASON_SECURE_WINDOW\x10\x01\x12%\n!EVIDENCE_MISSING_REASON_TIMED_OUT\x10\x02\x12\'\n#EVIDENCE_MISSING_REASON_DRIVER_BUSY\x10\x03\x12\'\n#EVIDENCE_MISSING_REASON_DRIVER_LOST\x10\x04\x12$\n EVIDENCE_MISSING_REASON_DETACHED\x10\x05\x12*\n&EVIDENCE_MISSING_REASON_CAPTURE_FAILED\x10\x06\x12%\n!EVIDENCE_MISSING_REASON_TOO_LARGE\x10\x07\x12\'\n#EVIDENCE_MISSING_REASON_UNSUPPORTED\x10\x08\x12%\n!EVIDENCE_MISSING_REASON_OTHER_APP\x10\t\x12)\n%EVIDENCE_MISSING_REASON_STORAGE_LIMIT\x10\n\x12#\n\x1f\x45VIDENCE_MISSING_REASON_EXPIRED\x10\x0b\x32\x87\x02\n\x0f\x45videnceService\x12R\n\x0f\x43\x61ptureEvidence\x12\x1e.tap.v1.CaptureEvidenceRequest\x1a\x1f.tap.v1.CaptureEvidenceResponse\x12\x46\n\x0bGetEvidence\x12\x1a.tap.v1.GetEvidenceRequest\x1a\x1b.tap.v1.GetEvidenceResponse\x12X\n\x11SetEvidencePolicy\x12 .tap.v1.SetEvidencePolicyRequest\x1a!.tap.v1.SetEvidencePolicyResponseB3\n io.github.noamcohen48.tap.api.v1B\rEvidenceProtoP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -33,26 +34,30 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'evidence_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'\n io.github.noamcohen48.tap.api.v1B\rEvidenceProtoP\001'
-  _globals['_EVIDENCEMOMENT']._serialized_start=1149
-  _globals['_EVIDENCEMOMENT']._serialized_end=1265
-  _globals['_EVIDENCESTATUS']._serialized_start=1268
-  _globals['_EVIDENCESTATUS']._serialized_end=1401
-  _globals['_EVIDENCEMISSINGREASON']._serialized_start=1404
-  _globals['_EVIDENCEMISSINGREASON']._serialized_end=1794
-  _globals['_EVIDENCEPART']._serialized_start=41
-  _globals['_EVIDENCEPART']._serialized_end=271
-  _globals['_SCREENEVIDENCE']._serialized_start=274
-  _globals['_SCREENEVIDENCE']._serialized_end=683
-  _globals['_EVIDENCESCREEN']._serialized_start=686
-  _globals['_EVIDENCESCREEN']._serialized_end=823
-  _globals['_CAPTUREEVIDENCEREQUEST']._serialized_start=825
-  _globals['_CAPTUREEVIDENCEREQUEST']._serialized_end=937
-  _globals['_CAPTUREEVIDENCERESPONSE']._serialized_start=939
-  _globals['_CAPTUREEVIDENCERESPONSE']._serialized_end=985
-  _globals['_GETEVIDENCEREQUEST']._serialized_start=987
-  _globals['_GETEVIDENCEREQUEST']._serialized_end=1028
-  _globals['_GETEVIDENCERESPONSE']._serialized_start=1030
-  _globals['_GETEVIDENCERESPONSE']._serialized_end=1147
-  _globals['_EVIDENCESERVICE']._serialized_start=1797
-  _globals['_EVIDENCESERVICE']._serialized_end=1970
+  _globals['_EVIDENCEMOMENT']._serialized_start=1568
+  _globals['_EVIDENCEMOMENT']._serialized_end=1812
+  _globals['_EVIDENCESTATUS']._serialized_start=1815
+  _globals['_EVIDENCESTATUS']._serialized_end=1948
+  _globals['_EVIDENCEMISSINGREASON']._serialized_start=1951
+  _globals['_EVIDENCEMISSINGREASON']._serialized_end=2460
+  _globals['_EVIDENCEPART']._serialized_start=56
+  _globals['_EVIDENCEPART']._serialized_end=286
+  _globals['_SCREENEVIDENCE']._serialized_start=289
+  _globals['_SCREENEVIDENCE']._serialized_end=849
+  _globals['_EVIDENCESCREEN']._serialized_start=852
+  _globals['_EVIDENCESCREEN']._serialized_end=1046
+  _globals['_SETEVIDENCEPOLICYREQUEST']._serialized_start=1048
+  _globals['_SETEVIDENCEPOLICYREQUEST']._serialized_end=1172
+  _globals['_SETEVIDENCEPOLICYRESPONSE']._serialized_start=1174
+  _globals['_SETEVIDENCEPOLICYRESPONSE']._serialized_end=1241
+  _globals['_CAPTUREEVIDENCEREQUEST']._serialized_start=1243
+  _globals['_CAPTUREEVIDENCEREQUEST']._serialized_end=1355
+  _globals['_CAPTUREEVIDENCERESPONSE']._serialized_start=1357
+  _globals['_CAPTUREEVIDENCERESPONSE']._serialized_end=1403
+  _globals['_GETEVIDENCEREQUEST']._serialized_start=1405
+  _globals['_GETEVIDENCEREQUEST']._serialized_end=1446
+  _globals['_GETEVIDENCERESPONSE']._serialized_start=1448
+  _globals['_GETEVIDENCERESPONSE']._serialized_end=1565
+  _globals['_EVIDENCESERVICE']._serialized_start=2463
+  _globals['_EVIDENCESERVICE']._serialized_end=2726
 # @@protoc_insertion_point(module_scope)

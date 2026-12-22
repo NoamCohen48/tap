@@ -224,7 +224,7 @@ private val REJECTED_UNSEEN =
  * Waits: a death of a watched app while one runs ends it at once (`CANCEL`), as `AUT_CRASHED` /
  * `AUT_ANR` with detail `CANCELLED`. Never a mutation: its outcome rules stay as they are.
  */
-private val WAIT_OPS =
+internal val WAIT_OPS =
     setOf(
         Command.OpCase.WAIT_VISIBLE,
         Command.OpCase.WAIT_GONE,
@@ -589,7 +589,7 @@ class DeviceService(
                         ?.capture(
                             attachedDevice,
                             EvidenceMoment.EVIDENCE_MOMENT_AFTER_FAILURE,
-                            rules.image,
+                            rules,
                             evidence.requestId.takeIf { it > 0 },
                             STEP.get(),
                         )?.let(evidence::setAfterEvidenceId)
@@ -601,6 +601,8 @@ class DeviceService(
                     { it.takeIf { it.hasError() }?.error },
                     evidence = evidence,
                     keepEvent = keepEvent,
+                    rules = rules,
+                    targetOf = { if (it.hasInputTarget()) it.inputTarget else null },
                 ) {
                     if (keepEvent) {
                         if (command.opCase in NOTIFICATION_OPS) attachedDevice.deviceSession.conditions.allowNotificationListener()

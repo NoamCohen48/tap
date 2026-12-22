@@ -1,4 +1,5 @@
 # ruff: noqa
+from . import command_pb2 as _command_pb2
 from . import device_pb2 as _device_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
@@ -14,6 +15,10 @@ class EvidenceMoment(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EVIDENCE_MOMENT_UNSPECIFIED: _ClassVar[EvidenceMoment]
     EVIDENCE_MOMENT_AFTER_FAILURE: _ClassVar[EvidenceMoment]
     EVIDENCE_MOMENT_ON_REQUEST: _ClassVar[EvidenceMoment]
+    EVIDENCE_MOMENT_BEFORE_INPUT: _ClassVar[EvidenceMoment]
+    EVIDENCE_MOMENT_AFTER_INPUT: _ClassVar[EvidenceMoment]
+    EVIDENCE_MOMENT_CLOSING: _ClassVar[EvidenceMoment]
+    EVIDENCE_MOMENT_AFTER_WAIT: _ClassVar[EvidenceMoment]
 
 class EvidenceStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -33,9 +38,16 @@ class EvidenceMissingReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EVIDENCE_MISSING_REASON_CAPTURE_FAILED: _ClassVar[EvidenceMissingReason]
     EVIDENCE_MISSING_REASON_TOO_LARGE: _ClassVar[EvidenceMissingReason]
     EVIDENCE_MISSING_REASON_UNSUPPORTED: _ClassVar[EvidenceMissingReason]
+    EVIDENCE_MISSING_REASON_OTHER_APP: _ClassVar[EvidenceMissingReason]
+    EVIDENCE_MISSING_REASON_STORAGE_LIMIT: _ClassVar[EvidenceMissingReason]
+    EVIDENCE_MISSING_REASON_EXPIRED: _ClassVar[EvidenceMissingReason]
 EVIDENCE_MOMENT_UNSPECIFIED: EvidenceMoment
 EVIDENCE_MOMENT_AFTER_FAILURE: EvidenceMoment
 EVIDENCE_MOMENT_ON_REQUEST: EvidenceMoment
+EVIDENCE_MOMENT_BEFORE_INPUT: EvidenceMoment
+EVIDENCE_MOMENT_AFTER_INPUT: EvidenceMoment
+EVIDENCE_MOMENT_CLOSING: EvidenceMoment
+EVIDENCE_MOMENT_AFTER_WAIT: EvidenceMoment
 EVIDENCE_STATUS_UNSPECIFIED: EvidenceStatus
 EVIDENCE_STATUS_CAPTURED: EvidenceStatus
 EVIDENCE_STATUS_OFF: EvidenceStatus
@@ -49,6 +61,9 @@ EVIDENCE_MISSING_REASON_DETACHED: EvidenceMissingReason
 EVIDENCE_MISSING_REASON_CAPTURE_FAILED: EvidenceMissingReason
 EVIDENCE_MISSING_REASON_TOO_LARGE: EvidenceMissingReason
 EVIDENCE_MISSING_REASON_UNSUPPORTED: EvidenceMissingReason
+EVIDENCE_MISSING_REASON_OTHER_APP: EvidenceMissingReason
+EVIDENCE_MISSING_REASON_STORAGE_LIMIT: EvidenceMissingReason
+EVIDENCE_MISSING_REASON_EXPIRED: EvidenceMissingReason
 
 class EvidencePart(_message.Message):
     __slots__ = ("status", "reason", "detail", "captured_monotonic_ns", "captured_at_epoch_ms", "after_command_ms")
@@ -67,7 +82,7 @@ class EvidencePart(_message.Message):
     def __init__(self, status: _Optional[_Union[EvidenceStatus, str]] = ..., reason: _Optional[_Union[EvidenceMissingReason, str]] = ..., detail: _Optional[str] = ..., captured_monotonic_ns: _Optional[int] = ..., captured_at_epoch_ms: _Optional[int] = ..., after_command_ms: _Optional[int] = ...) -> None: ...
 
 class ScreenEvidence(_message.Message):
-    __slots__ = ("evidence_id", "client_connection_id", "attached_device_id", "serial", "session_generation", "request_id", "step", "moment", "clock_id", "screen", "image", "image_width", "image_height", "commands_between")
+    __slots__ = ("evidence_id", "client_connection_id", "attached_device_id", "serial", "session_generation", "request_id", "step", "moment", "clock_id", "screen", "image", "image_width", "image_height", "commands_between", "call_seq", "target", "image_sha256", "package_name", "settled")
     EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
@@ -82,6 +97,11 @@ class ScreenEvidence(_message.Message):
     IMAGE_WIDTH_FIELD_NUMBER: _ClassVar[int]
     IMAGE_HEIGHT_FIELD_NUMBER: _ClassVar[int]
     COMMANDS_BETWEEN_FIELD_NUMBER: _ClassVar[int]
+    CALL_SEQ_FIELD_NUMBER: _ClassVar[int]
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    IMAGE_SHA256_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    SETTLED_FIELD_NUMBER: _ClassVar[int]
     evidence_id: str
     client_connection_id: str
     attached_device_id: str
@@ -96,21 +116,48 @@ class ScreenEvidence(_message.Message):
     image_width: int
     image_height: int
     commands_between: int
-    def __init__(self, evidence_id: _Optional[str] = ..., client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., session_generation: _Optional[int] = ..., request_id: _Optional[int] = ..., step: _Optional[str] = ..., moment: _Optional[_Union[EvidenceMoment, str]] = ..., clock_id: _Optional[str] = ..., screen: _Optional[_Union[EvidencePart, _Mapping]] = ..., image: _Optional[_Union[EvidencePart, _Mapping]] = ..., image_width: _Optional[int] = ..., image_height: _Optional[int] = ..., commands_between: _Optional[int] = ...) -> None: ...
+    call_seq: int
+    target: _command_pb2.InputTarget
+    image_sha256: str
+    package_name: str
+    settled: bool
+    def __init__(self, evidence_id: _Optional[str] = ..., client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., session_generation: _Optional[int] = ..., request_id: _Optional[int] = ..., step: _Optional[str] = ..., moment: _Optional[_Union[EvidenceMoment, str]] = ..., clock_id: _Optional[str] = ..., screen: _Optional[_Union[EvidencePart, _Mapping]] = ..., image: _Optional[_Union[EvidencePart, _Mapping]] = ..., image_width: _Optional[int] = ..., image_height: _Optional[int] = ..., commands_between: _Optional[int] = ..., call_seq: _Optional[int] = ..., target: _Optional[_Union[_command_pb2.InputTarget, _Mapping]] = ..., image_sha256: _Optional[str] = ..., package_name: _Optional[str] = ..., settled: _Optional[bool] = ...) -> None: ...
 
 class EvidenceScreen(_message.Message):
-    __slots__ = ("nodes", "rotation", "display_width", "display_height", "density_dpi")
+    __slots__ = ("nodes", "rotation", "display_width", "display_height", "density_dpi", "font_scale", "night_mode", "locales")
     NODES_FIELD_NUMBER: _ClassVar[int]
     ROTATION_FIELD_NUMBER: _ClassVar[int]
     DISPLAY_WIDTH_FIELD_NUMBER: _ClassVar[int]
     DISPLAY_HEIGHT_FIELD_NUMBER: _ClassVar[int]
     DENSITY_DPI_FIELD_NUMBER: _ClassVar[int]
+    FONT_SCALE_FIELD_NUMBER: _ClassVar[int]
+    NIGHT_MODE_FIELD_NUMBER: _ClassVar[int]
+    LOCALES_FIELD_NUMBER: _ClassVar[int]
     nodes: _containers.RepeatedCompositeFieldContainer[_device_pb2.ScreenNode]
     rotation: int
     display_width: int
     display_height: int
     density_dpi: int
-    def __init__(self, nodes: _Optional[_Iterable[_Union[_device_pb2.ScreenNode, _Mapping]]] = ..., rotation: _Optional[int] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., density_dpi: _Optional[int] = ...) -> None: ...
+    font_scale: float
+    night_mode: bool
+    locales: str
+    def __init__(self, nodes: _Optional[_Iterable[_Union[_device_pb2.ScreenNode, _Mapping]]] = ..., rotation: _Optional[int] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., density_dpi: _Optional[int] = ..., font_scale: _Optional[float] = ..., night_mode: _Optional[bool] = ..., locales: _Optional[str] = ...) -> None: ...
+
+class SetEvidencePolicyRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "policy")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    POLICY_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    policy: _command_pb2.EvidencePolicy
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., policy: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ...) -> None: ...
+
+class SetEvidencePolicyResponse(_message.Message):
+    __slots__ = ("policy",)
+    POLICY_FIELD_NUMBER: _ClassVar[int]
+    policy: _command_pb2.EvidencePolicy
+    def __init__(self, policy: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ...) -> None: ...
 
 class CaptureEvidenceRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "image")

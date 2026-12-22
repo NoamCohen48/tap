@@ -2,6 +2,7 @@
 from . import command_pb2 as _command_pb2
 from . import device_log_pb2 as _device_log_pb2
 from . import event_log_pb2 as _event_log_pb2
+from . import evidence_pb2 as _evidence_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
@@ -125,7 +126,7 @@ class HistoryDeath(_message.Message):
     def __init__(self, attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., death: _Optional[_Union[_command_pb2.AppDeath, _Mapping]] = ...) -> None: ...
 
 class HistoryEntry(_message.Message):
-    __slots__ = ("source_id", "sequence", "received_at_ms", "received_monotonic_ns", "line", "action", "marker", "call", "death", "gap")
+    __slots__ = ("source_id", "sequence", "received_at_ms", "received_monotonic_ns", "line", "action", "marker", "call", "death", "evidence", "gap")
     SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
     SEQUENCE_FIELD_NUMBER: _ClassVar[int]
     RECEIVED_AT_MS_FIELD_NUMBER: _ClassVar[int]
@@ -135,6 +136,7 @@ class HistoryEntry(_message.Message):
     MARKER_FIELD_NUMBER: _ClassVar[int]
     CALL_FIELD_NUMBER: _ClassVar[int]
     DEATH_FIELD_NUMBER: _ClassVar[int]
+    EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     GAP_FIELD_NUMBER: _ClassVar[int]
     source_id: str
     sequence: int
@@ -145,8 +147,9 @@ class HistoryEntry(_message.Message):
     marker: str
     call: _event_log_pb2.LoggedEvent
     death: HistoryDeath
+    evidence: _evidence_pb2.ScreenEvidence
     gap: str
-    def __init__(self, source_id: _Optional[str] = ..., sequence: _Optional[int] = ..., received_at_ms: _Optional[int] = ..., received_monotonic_ns: _Optional[int] = ..., line: _Optional[_Union[_device_log_pb2.LogLine, _Mapping]] = ..., action: _Optional[_Union[_device_log_pb2.LogAction, _Mapping]] = ..., marker: _Optional[str] = ..., call: _Optional[_Union[_event_log_pb2.LoggedEvent, _Mapping]] = ..., death: _Optional[_Union[HistoryDeath, _Mapping]] = ..., gap: _Optional[str] = ...) -> None: ...
+    def __init__(self, source_id: _Optional[str] = ..., sequence: _Optional[int] = ..., received_at_ms: _Optional[int] = ..., received_monotonic_ns: _Optional[int] = ..., line: _Optional[_Union[_device_log_pb2.LogLine, _Mapping]] = ..., action: _Optional[_Union[_device_log_pb2.LogAction, _Mapping]] = ..., marker: _Optional[str] = ..., call: _Optional[_Union[_event_log_pb2.LoggedEvent, _Mapping]] = ..., death: _Optional[_Union[HistoryDeath, _Mapping]] = ..., evidence: _Optional[_Union[_evidence_pb2.ScreenEvidence, _Mapping]] = ..., gap: _Optional[str] = ...) -> None: ...
 
 class HistoryIssue(_message.Message):
     __slots__ = ("source_id", "kind", "message", "missing_entries")

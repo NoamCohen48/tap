@@ -141,6 +141,13 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     ],
     "activity": [("tap-agent activity", "com.shop/com.shop.CheckoutActivity")],
     "screenshot": [("tap-agent screenshot -o checkout.png", "checkout.png")],
+    "record-screens": [
+        ("tap-agent record-screens on --package com.shop",
+         "recording the screen before every input on emulator-5554: `history` lists them, `evidence ID` shows one; "
+         "pictures are not redacted"),
+        ("tap-agent record-screens off",
+         "stopped recording screens on emulator-5554; the screen the last input led to is recorded too"),
+    ],
     "evidence": [
         ("tap-agent evidence 7f3a9c",
          "The screen after a failed command on emulator-5554 (request 41), read 60 ms after it ended\n"
@@ -383,8 +390,11 @@ NOTES: dict[str, list[str]] = {
                "anything happens."],
     "key": ["As for `tap`: `--long` holds for the device's long-press time, `--duration` for a time you give "
             "(and implies `--long`); `--count N` repeats with `--interval` between presses."],
+    "record-screens": ["Off by default: each input waits while its screen is read. The screens live in the server's "
+                       "history, under its retention and storage limits; `history keep` keeps them longer, "
+                       "`history --save-screens DIR` writes them to files."],
     "evidence": ["Every command that fails and every wait that gives up prints an id here, unless the device was "
-                 "attached with `--evidence off`. The server keeps the newest 16 of a session, until it ends. For the "
+                 "attached with `--evidence off`. The server keeps the newest 16 of a session, until it ends, and those of `record-screens` with its history. For the "
                  "screen now, use `snapshot` or `screenshot`."],
     "capture": ["`screenshot` saves only the image and `snapshot` saves nothing; `capture` is the bundle to "
                 "attach to a bug. `-o DIR` must be a new directory: nothing is overwritten."],

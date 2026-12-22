@@ -16,20 +16,20 @@ class EventLog(
     private var lastSeq = 0L
     private var dropped = 0L
 
-    /** Append a non-device event with built-in durable redaction. */
+    /** Append a non-device event with built-in durable redaction; its [LoggedEvent.getSeq]. */
     fun append(event: LoggedEvent.Builder) = appendUsing(event) { durableEvent(it, LogRedactor()) }
 
     /** The admitting attachment's rules remain available even after detach or reattachment. */
     internal fun appendRedacted(
         event: LoggedEvent.Builder,
         redactor: LogRedactor,
-    ) = appendUsing(event) { durableEvent(it, redactor) }
+    ): Long = appendUsing(event) { durableEvent(it, redactor) }
 
     @Synchronized
     private fun appendUsing(
         event: LoggedEvent.Builder,
         redact: (LoggedEvent) -> LoggedEvent,
-    ) {
+    ): Long {
         if (events.size == capacity) {
             events.removeFirst()
             dropped++
@@ -38,6 +38,7 @@ class EventLog(
         events.addLast(recorded)
         onAppend(recorded)
         onPersist(recorded, redact)
+        return recorded.seq
     }
 
     /** The kept events with `seq > afterSeq`, oldest first, and the evicted count. */

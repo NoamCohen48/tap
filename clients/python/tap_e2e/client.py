@@ -68,7 +68,7 @@ if TYPE_CHECKING:
 
     from .analysis import Analysis
     from .device import Device, Timeouts
-    from .evidence import EvidencePolicy, ScreenEvidence
+    from .evidence import EvidenceInfo, EvidencePolicy, ScreenEvidence
     from .history import History
 
 
@@ -427,12 +427,13 @@ class TapClient:
         from .history import History
         return History(self)
 
-    def evidence(self, source: str | BaseException, timeout: float = 20.0) -> ScreenEvidence:
-        """The screen captured around a command, by evidence id or by the error that carries one
-        (``CommandError``, ``WaitTimeoutError``, or an error one of them caused). Waits for a
-        capture that is still running. The server keeps a connection's newest 16 captures, at most
-        16 MiB, until the connection ends; after that ``ServerError`` with
-        ``FailureReason.UNKNOWN_EVIDENCE``."""
+    def evidence(self, source: str | EvidenceInfo | BaseException, timeout: float = 20.0) -> ScreenEvidence:
+        """The screen captured around a command, by evidence id, by the error that carries one
+        (``CommandError``, ``WaitTimeoutError``, or an error one of them caused) or by a history
+        entry's ``HistoryEntry.evidence``. Waits for a capture that is still running. The server
+        keeps a connection's newest 16 captures, at most 16 MiB, until the connection ends, and
+        those of an attachment that records its inputs (``EvidencePolicy.before_input``) as long
+        as its history; after that ``ServerError`` with ``FailureReason.UNKNOWN_EVIDENCE``."""
         from .evidence import ScreenEvidence, evidence_id_of  # circular import at module load
 
         request = pb.GetEvidenceRequest(evidence_id=evidence_id_of(source))
@@ -748,6 +749,7 @@ class TapConnection:
         generations and restore state between attachments. This is independent of installation.
         ``evidence`` says what the server captures around this device's commands; by default the
         structured screen and a picture of every command that fails (``Device.evidence``).
+        ``EvidencePolicy(before_input=True)`` also keeps the screen around every input in history.
         Raises ``TapError`` without an RPC once the connection is closed or broken.
 
         ``inspect_quarantined`` attaches a quarantined device to inspect and fix it before

@@ -23,6 +23,7 @@ import io.github.noamcohen48.tap.protocol.OperationRequirements
  */
 internal class AccessibilityActionCommands(
     private val objects: UiObjectAccess,
+    private val aim: InputAim,
 ) {
     fun perform(
         context: CommandContext,
@@ -30,9 +31,10 @@ internal class AccessibilityActionCommands(
         command: PerformAccessibilityAction,
     ) {
         context.checkpoint()
-        val element = objects.resolveTarget(target)
+        val element = objects.resolveTarget(target, aim)
         try {
             val node = element.accessibilityNodeInfo
+            aim.at(element, node)
             val (id, name) =
                 when (command.actionCase) {
                     PerformAccessibilityAction.ActionCase.STANDARD -> {
@@ -67,9 +69,10 @@ internal class AccessibilityActionCommands(
         value: Float,
     ) {
         context.checkpoint()
-        val element = objects.resolveTarget(target)
+        val element = objects.resolveTarget(target, aim)
         try {
             val node = element.accessibilityNodeInfo
+            aim.at(element, node)
             val setProgress = AccessibilityAction.ACTION_SET_PROGRESS
             if (node.actionList.none { it.id == setProgress.id }) throw notOffered("The node does not offer ACTION_SET_PROGRESS")
             val range = node.rangeInfo ?: throw notOffered("The node has no range")

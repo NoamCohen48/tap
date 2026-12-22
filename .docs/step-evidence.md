@@ -1,7 +1,8 @@
 # Evidence of a step
 
-Decision record. When a command fails, Tap keeps the screen as it was at that moment. Tap returns evidence; the caller owns reports,
-verdicts and what to do with it.
+Decision record. When a command fails, Tap keeps the screen as it was at that moment. On request it
+also keeps the screen around every input. Tap returns evidence; the caller owns reports, verdicts
+and what to do with it.
 
 ## What was missing
 
@@ -61,7 +62,7 @@ SDKs call `CaptureEvidence` when it gives up.
 | Command that fails | the failure is returned after one more frame is written to the driver, well under a millisecond |
 | The next command after a failure | waits for the capture: *estimated* 100–300 ms on an ordinary screen, at most 4.5 s when the app hangs |
 | Memory | newest 16 captures of a connection, at most 16 MiB, dropped with the connection |
-| Disk | none |
+| Disk | none, unless the attachment keeps its screens in history (below) |
 
 A failure nobody foresaw is the one that needs evidence, so opt-in would miss exactly those.
 Success costs nothing, and a test that failed usually sends no next command but teardown. Loops
@@ -71,12 +72,84 @@ reasoned from the picture and tree times seen in earlier work, not measured: see
 `EvidencePolicy` is set per attachment (`AttachRequest.evidence`) and overridden per command
 (`ExecuteRequest.evidence`), field by field.
 
+## The screen around every input
+
+Opt-in: `EvidencePolicy.before_input`, `after_input`, `after_wait`, `settle_ms`, `packages`, at
+attach or with `SetEvidencePolicy` on a live attachment.
+
+### What "after" means
+
+Tap waits for nothing the test did not ask for, so it cannot know when the app has finished
+reacting to an input. A picture taken at once shows a ripple or half a transition; a picture
+taken later needs a wait, which is a decision of the test.
+
+**So the screen after input N is the screen before input N+1.** `before_input` reads the screen just
+before each input is sent. By then the test's own waits have settled it, and it is exactly
+the screen the next input was made on: a command resolves its element once and does not poll, so
+nothing is between the read and the input but the read itself. No wait is added; the cost is the
+capture. The last input has no next one: a `CLOSING` capture is taken when the policy is switched
+off and at detach.
+
+`after_input` is for whoever wants the immediate screen. It says how long after the input it was
+read. `settle_ms` asks for a wait, at most that long, for the accessibility events to pause 100 ms;
+`settled` says whether they did. The caller chose that wait, for that attachment.
+
+`after_wait` reads the screen that ended each wait command that succeeded. `before_input` alone shows
+most of them, just before the next input, but not the last checks of a test, which no input
+follows, nor a screen that has already changed again. It is its own switch because a wait
+followed by an input then costs two reads. Waits a client runs by polling are many commands to
+the server, none of them a wait: they have no such screen.
+
+Rejected: settling by default (adds waiting to tests that did not ask); a continuous screencast
+(Tap has recordings).
+
+**What counts as an input**: commands that send input or change the device, and the app calls that
+replace the screen (launch, force-stop, clear-data, open link, …). Reads and waits do not. An
+input that failed has its failure evidence instead of an after-screen.
+
+### The link
+
+Each capture is a history entry of the connection: a `ScreenEvidence` without its content, with the
+`seq` of the call, its step, the side of the call it is on, and what the input aimed at. The driver
+notes the target while it resolves the element: the bounds and the touch point come from nodes it
+had already read, never from a second lookup. Entries of an attachment are written in capture
+order. App Explorer builds its map from them: `RetainedLogs.evidenceScreen(id)` is the redacted
+screen, `GetEvidence` the picture.
+
+### Storage
+
+- Content is stored by SHA-256 next to the connection's history segments: the structured screen
+  compressed, the picture as it is (at most 640 px, a thumbnail to recognise the screen by). An
+  unchanged screen costs one entry of a few hundred bytes.
+- It obeys the history's policy: age, bytes, the hard budget and the free-space reserve. Screens
+  may use at most half of the policy's bytes, so a long run cannot push out the logs; the least
+  recently used content goes first and its entries say `EXPIRED`.
+- A named recording protects the content of the entries inside it, from eviction and not from the
+  hard limits, like everything else in it. At a hard limit the entry is written and says
+  `STORAGE_LIMIT`.
+- Files are not synced to disk one by one. One cut short by a crash does not match its hash and reads
+  as missing, never as another screen.
+
+### Cost
+
+| | Cost |
+| --- | --- |
+| Off (the default) | nothing: one branch per command, no request, no thread, no file |
+| `before_input` | each input waits for its capture: *estimated* 100–300 ms, at most 4.5 s when the app hangs |
+| `after_input` | the same again for the next command, plus the settling it asked for |
+| `after_wait` | the same again for the command after each wait |
+| Disk | *estimated* 20–80 KB per different screen, nothing for an equal one |
+
 ## Privacy
 
 - The tree passes through the same redactor as the event log: text typed as sensitive and text a
   redaction pattern names is masked, in every text field and in the selectors. The text of a password field is
   removed.
-- **Pictures are not redacted.** `image: false` turns them off.
+- Kept screens are redacted before they are written, and rewritten when a rule is added later. If
+  that fails they are withheld.
+- **Pictures are not redacted**, in memory or in history, also not by a rule added later. `image:
+  false` turns them off.
+- `packages` keeps other apps' screens out of history: only the name of the app is recorded.
 - A `FLAG_SECURE` window is drawn black by Android, without saying so. When a window's area is
   black the driver reads the window flags, and reports `SECURE_WINDOW` instead of a black
   picture. A screen that is only dark is kept.
@@ -99,3 +172,5 @@ No device test has run for this yet; they are written
 - Detecting `FLAG_SECURE` (black pixels, then the flags in `dumpsys window windows`) is tested on
   hand-written samples of the API 29 and API 34 formats, not on real output.
 - That a hung app leaves the picture, and only the tree is `TIMED_OUT`.
+- The time an input waits for `before_input`, and the size of kept screens, are estimates too.
+- The input target (`InputAim` in the driver) has no unit test: it needs real UiAutomator nodes.

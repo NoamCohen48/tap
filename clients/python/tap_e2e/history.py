@@ -10,6 +10,9 @@ import builtins
 import datetime
 import enum
 import json
+import os
+import pathlib
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
@@ -20,8 +23,10 @@ from google.protobuf.descriptor import FieldDescriptor
 
 from ._proto import app_death, describe_selector, logged_event
 from .client import mapped_errors
+from .errors import ServerError
+from .evidence import EvidenceInfo, EvidenceMoment, EvidenceStatus
 from .logs import LogAction, LogLine, LogPriority, log_action, log_line
-from .models import AppDeath, AppDeathKind, Artifact, LoggedEvent
+from .models import AppDeath, AppDeathKind, Artifact, FailureReason, LoggedEvent
 
 if TYPE_CHECKING:
     from .client import TapClient, TapConnection
@@ -136,7 +141,7 @@ def _source(value: pb.HistorySource) -> HistorySource:
 @dataclass(frozen=True)
 class HistoryEntry:
     """One thing that happened: exactly one of ``line``, ``action``, ``marker`` (a device log),
-    ``call``, ``death`` (a connection) and ``gap`` (either) is set."""
+    ``call``, ``evidence``, ``death`` (a connection) and ``gap`` (either) is set."""
 
     source_id: str
     sequence: int
@@ -147,7 +152,7 @@ class HistoryEntry:
     monotonic_ns: int
     """The server's monotonic clock at receipt, comparable within one ``HistorySource.clock_id``."""
     serial: str | None
-    """The device: the source's, a call's or a death's; None for a gap of a connection."""
+    """The device: the source's, a call's, a screen's or a death's; None for a gap of a connection."""
     attached_device_id: str | None
     """The attachment it belongs to, when there is one."""
     line: LogLine | None = None
@@ -155,13 +160,16 @@ class HistoryEntry:
     marker: str | None = None
     call: LoggedEvent | None = None
     death: AppDeath | None = None
+    evidence: EvidenceInfo | None = None
+    """A screen kept around a call (``EvidencePolicy.before_input``): ``call_seq`` names the call and
+    ``moment`` its side of it. Read the screen with ``client.evidence(entry.evidence)``."""
     gap: str | None = None
     """Capture stopped here and entries may be missing until it resumed: why."""
 
     @property
     def kind(self) -> str:
-        """``line``, ``action``, ``marker``, ``call``, ``death`` or ``gap``."""
-        for name in ("line", "action", "marker", "call", "death", "gap"):
+        """``line``, ``action``, ``marker``, ``call``, ``evidence``, ``death`` or ``gap``."""
+        for name in ("line", "action", "marker", "call", "evidence", "death", "gap"):
             if getattr(self, name) is not None:
                 return name
         return "unknown"
@@ -202,6 +210,8 @@ class HistoryEntry:
             what = "ANR" if death.kind is AppDeathKind.ANR else "CRASH"
             context = ": ".join(part for part in (death.exception_class, death.message) if part)
             return f"{what} {death.package_name} (pid {death.pid})" + (f": {context}" if context else "")
+        if self.evidence is not None:
+            return _evidence_text(self.evidence)
         if self.gap is not None:
             return f"GAP: {self.gap}"
         return ""
@@ -257,9 +267,27 @@ class HistoryEntry:
                 "process_name": death.process_name, "pid": death.pid, "device_time": _iso(death.at) if death.at else None,
                 "exception_class": death.exception_class, "message": death.message, "stack_trace": death.stack_trace,
                 "watched": death.watched, "handled": death.handled}
+        elif self.evidence is not None:
+            result["evidence"] = self.evidence.to_dict()
         elif self.gap is not None:
             result["gap"] = self.gap
         return result
+
+
+def _evidence_text(evidence: EvidenceInfo) -> str:
+    """``screen before call 12: com.shop, picture`` with why a part is missing, and its id."""
+    where = {EvidenceMoment.BEFORE_INPUT: "before", EvidenceMoment.AFTER_INPUT: "after", EvidenceMoment.AFTER_WAIT: "after", EvidenceMoment.AFTER_FAILURE: "after failed"}.get(evidence.moment)
+    if where is not None and evidence.call_seq is not None:
+        text = f"screen {where} call {evidence.call_seq}"
+    else:
+        text = f"screen ({evidence.moment.value.replace('_', ' ')})"
+    parts = []
+    for name, part in ((evidence.package_name or "structure", evidence.screen_part), ("picture", evidence.image_part)):
+        if part.status is EvidenceStatus.CAPTURED:
+            parts.append(name)
+        elif part.status is EvidenceStatus.MISSING:
+            parts.append(f"no {'structure' if part is evidence.screen_part else name} ({part.reason.value if part.reason else 'unknown'})")
+    return f"{text}: {', '.join(parts)}  [{evidence.evidence_id}]"
 
 
 def _call_text(call: LoggedEvent) -> str:
@@ -309,19 +337,22 @@ def _entry(value: pb.HistoryEntry, sources: dict[str, HistorySource]) -> History
     kind = value.WhichOneof("kind")
     serial = source.serial if source is not None else None
     attached = source.attached_device_id if source is not None else None
-    call = death = None
+    call = death = evidence = None
     if kind == "call":
         call = logged_event(value.call)
         serial, attached = call.serial or None, call.attached_device_id or None
     elif kind == "death":
         death = app_death(value.death.death, value.death.serial)
         serial, attached = value.death.serial or None, value.death.attached_device_id or None
+    elif kind == "evidence":
+        evidence = EvidenceInfo(value.evidence)
+        serial, attached = evidence.serial or None, evidence.attached_device_id or None
     return HistoryEntry(value.source_id, value.sequence, value.received_at_ms / 1000, value.received_monotonic_ns,
         serial, attached,
         line=log_line(value.line) if kind == "line" else None,
         action=log_action(value.action) if kind == "action" else None,
         marker=value.marker if kind == "marker" else None,
-        call=call, death=death,
+        call=call, death=death, evidence=evidence,
         gap=value.gap if kind == "gap" else None)
 
 
@@ -405,6 +436,30 @@ class HistoryPage(Artifact):
         if self.next_cursor is None or self._history is None:
             return None
         return self._history.resume(self.next_cursor, limit=limit or self._limit, timeout=self._timeout)
+
+    def save_evidence(self, directory: str | os.PathLike[str]) -> list[pathlib.Path]:
+        """Writes the screens this page has entries for (``HistoryEntry.evidence``), as
+        ``ScreenEvidence.save_to`` does, and returns the paths. The names sort in the order it
+        happened. A screen retention removed since the page was read is left out. For a whole
+        step, time range or recording::
+
+            for page in client.history.pages(recording=recording):
+                page.save_evidence("artifacts/screens")
+        """
+        paths: list[pathlib.Path] = []
+        for entry in self.entries:
+            if entry.evidence is None or self._history is None:
+                continue
+            try:
+                evidence = self._history._client.evidence(entry.evidence)
+            except ServerError as error:
+                if error.reason is FailureReason.UNKNOWN_EVIDENCE:
+                    continue
+                raise
+            at = re.sub(r"[-:.]", "", _iso(entry.at))
+            serial = re.sub(r"[^\w.-]", "_", evidence.serial)
+            paths += evidence.save_to(directory, f"{at}-{entry.sequence:06}-{serial}-{evidence.moment.value}")
+        return paths
 
     @property
     def text(self) -> str:
@@ -499,7 +554,7 @@ class History:
         from its first action to its last; a name used again after another step adds a second
         such stretch. The bounds still apply.
 
-        Calls, deaths and gaps are always read; ``logs=True`` adds the device logs, which
+        Calls, screens, deaths and gaps are always read; ``logs=True`` adds the device logs, which
         ``packages``, ``min_priority``, ``tags``, ``grep`` (Java regex), ``actions`` and
         ``driver_lines`` filter (they never drop gaps, calls or deaths)."""
         if not 1 <= limit <= 5000:

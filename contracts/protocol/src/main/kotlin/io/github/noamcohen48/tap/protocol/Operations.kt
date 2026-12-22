@@ -522,11 +522,20 @@ object Requests {
         afterRequestId: Long,
         budgetMs: Long,
         image: Boolean,
+        maxImageEdge: Int = 0,
+        settleMs: Long = 0,
     ): Request =
         Request
             .newBuilder()
-            .setCaptureEvidence(CaptureEvidence.newBuilder().setAfterRequestId(afterRequestId).setBudgetMs(budgetMs).setImage(image))
-            .build()
+            .setCaptureEvidence(
+                CaptureEvidence
+                    .newBuilder()
+                    .setAfterRequestId(afterRequestId)
+                    .setBudgetMs(budgetMs)
+                    .setImage(image)
+                    .setMaxImageEdge(maxImageEdge)
+                    .setSettleMs(settleMs),
+            ).build()
 
     fun syncBootstrap(
         observedPid: Int,
