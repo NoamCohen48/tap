@@ -34,8 +34,9 @@ def test_types_and_clears_text(tap_device):
     assert field.text() == "hello tap"
 
     keyboard.type_text("abc")
+    # The keys are injected, not awaited: the app may still be handling the last ones.
+    app.wait(res("keyboard_input")).text_equals("abc")
     app.wait(text("Keyboard event received")).visible()
-    assert keyboard.text() == "abc"
 
     keyboard.clear_text()
     # Android reports an empty field's hint as its text; the snapshot says so.
