@@ -391,6 +391,10 @@ resolution. Start can add sound with `--audio auto|playback|output|mic`: `auto` 
 33+, apps can opt out) or `output` below it (API 30+, mutes speakers); `mic` captures the
 microphone, or the audio `mic` injects with the default `--preset mic`. `--no-video` records
 audio only.
+When the daemon host has FFmpeg with libass and libx264 plus `ffprobe`, video
+recordings include a short ring at each Tap contact on the default display. The
+ring is rendered into the saved video. Without the renderer, the original video
+is saved.
 
 To hear what an action causes: `listen start`, act, `listen stop [-o FILE]`; it saves the audio and
 prints its peak and average level (-100 dBFS is silence). `listen --for 5s` hears what already

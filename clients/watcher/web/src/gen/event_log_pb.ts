@@ -27,7 +27,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file event_log.proto.
  */
 export const file_event_log: GenFile = /*@__PURE__*/
-  fileDesc("Cg9ldmVudF9sb2cucHJvdG8SBnRhcC52MSKsBAoLTG9nZ2VkRXZlbnQSCwoDc2VxGAEgASgDEhMKC2F0X2Vwb2NoX21zGAIgASgDEhMKC2R1cmF0aW9uX21zGAMgASgDEg4KBnNlcmlhbBgEIAEoCRIiCgdjb21tYW5kGAYgASgLMg8udGFwLnYxLkNvbW1hbmRIABIeCgNhcHAYByABKAsyDy50YXAudjEuQXBwQ2FsbEgAEiQKBmRldmljZRgKIAEoCzISLnRhcC52MS5EZXZpY2VDYWxsSAASIQoFZXJyb3IYCCABKAsyDS50YXAudjEuRXJyb3JIAYgBARIlCgdmYWlsdXJlGAkgASgLMg8udGFwLnYxLkZhaWx1cmVIAogBARIhChRzdGFydGVkX21vbm90b25pY19ucxgLIAEoA0gDiAEBEiIKFWZpbmlzaGVkX21vbm90b25pY19ucxgMIAEoA0gEiAEBEhAKCGNsb2NrX2lkGA0gASgJEhEKBHN0ZXAYDiABKAlIBYgBARIVCg1pbmRldGVybWluYXRlGA8gASgIEhoKEmF0dGFjaGVkX2RldmljZV9pZBgQIAEoCRIpCghldmlkZW5jZRgRIAEoCzIXLnRhcC52MS5Db21tYW5kRXZpZGVuY2VCBgoEY2FsbEIICgZfZXJyb3JCCgoIX2ZhaWx1cmVCFwoVX3N0YXJ0ZWRfbW9ub3RvbmljX25zQhgKFl9maW5pc2hlZF9tb25vdG9uaWNfbnNCBwoFX3N0ZXAimAIKB0FwcENhbGwSEQoJb3BlcmF0aW9uGAEgASgJEhQKDHBhY2thZ2VfbmFtZRgCIAEoCRIVCghhY3Rpdml0eRgDIAEoCUgAiAEBEhcKCnBlcm1pc3Npb24YBCABKAlIAYgBARIXCgp0aW1lb3V0X21zGAUgASgDSAKIAQESEAoDdXJpGAYgASgJSAOIAQESFAoHYW55X2FwcBgHIAEoCEgEiAEBEiMKBmV4dHJhcxgIIAMoCzITLnRhcC52MS5JbnRlbnRFeHRyYRIPCgdsb2NhbGVzGAkgAygJQgsKCV9hY3Rpdml0eUINCgtfcGVybWlzc2lvbkINCgtfdGltZW91dF9tc0IGCgRfdXJpQgoKCF9hbnlfYXBwIsoFCgpEZXZpY2VDYWxsEhEKCW9wZXJhdGlvbhgBIAEoCRIUCgdlbmFibGVkGAIgASgISACIAQESFwoKZm9udF9zY2FsZRgDIAEoAkgBiAEBEhgKC2RlbnNpdHlfZHBpGAQgASgFSAKIAQESGgoNYWlycGxhbmVfbW9kZRgFIAEoCEgDiAEBEhEKBHdpZmkYBiABKAhIBIgBARIYCgttb2JpbGVfZGF0YRgHIAEoCEgFiAEBEg8KB2xvY2FsZXMYCCADKAkSFQoIbGF0aXR1ZGUYCSABKAFIBogBARIWCglsb25naXR1ZGUYCiABKAFIB4gBARIYCgtkZXZpY2VfcGF0aBgLIAEoCUgIiAEBEhcKCnNpemVfYnl0ZXMYDCABKANICYgBARIfChJoaWdoX2NvbnRyYXN0X3RleHQYDSABKAhICogBARIcCg9jb2xvcl9pbnZlcnNpb24YDiABKAhIC4gBARIWCglib2xkX3RleHQYDyABKAhIDIgBARIXCgphY2N1cmFjeV9tGBAgASgCSA2IAQESFwoKYWx0aXR1ZGVfbRgRIAEoAUgOiAEBEh4KEW1pY3JvcGhvbmVfcHJlc2V0GBIgASgJSA+IAQFCCgoIX2VuYWJsZWRCDQoLX2ZvbnRfc2NhbGVCDgoMX2RlbnNpdHlfZHBpQhAKDl9haXJwbGFuZV9tb2RlQgcKBV93aWZpQg4KDF9tb2JpbGVfZGF0YUILCglfbGF0aXR1ZGVCDAoKX2xvbmdpdHVkZUIOCgxfZGV2aWNlX3BhdGhCDQoLX3NpemVfYnl0ZXNCFQoTX2hpZ2hfY29udHJhc3RfdGV4dEISChBfY29sb3JfaW52ZXJzaW9uQgwKCl9ib2xkX3RleHRCDQoLX2FjY3VyYWN5X21CDQoLX2FsdGl0dWRlX21CFAoSX21pY3JvcGhvbmVfcHJlc2V0QjMKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQg1FdmVudExvZ1Byb3RvUAFiBnByb3RvMw", [file_app, file_command, file_failure]);
+  fileDesc("Cg9ldmVudF9sb2cucHJvdG8SBnRhcC52MSLSBAoLTG9nZ2VkRXZlbnQSCwoDc2VxGAEgASgDEhMKC2F0X2Vwb2NoX21zGAIgASgDEhMKC2R1cmF0aW9uX21zGAMgASgDEg4KBnNlcmlhbBgEIAEoCRIiCgdjb21tYW5kGAYgASgLMg8udGFwLnYxLkNvbW1hbmRIABIeCgNhcHAYByABKAsyDy50YXAudjEuQXBwQ2FsbEgAEiQKBmRldmljZRgKIAEoCzISLnRhcC52MS5EZXZpY2VDYWxsSAASIQoFZXJyb3IYCCABKAsyDS50YXAudjEuRXJyb3JIAYgBARIlCgdmYWlsdXJlGAkgASgLMg8udGFwLnYxLkZhaWx1cmVIAogBARIhChRzdGFydGVkX21vbm90b25pY19ucxgLIAEoA0gDiAEBEiIKFWZpbmlzaGVkX21vbm90b25pY19ucxgMIAEoA0gEiAEBEhAKCGNsb2NrX2lkGA0gASgJEhEKBHN0ZXAYDiABKAlIBYgBARIVCg1pbmRldGVybWluYXRlGA8gASgIEhoKEmF0dGFjaGVkX2RldmljZV9pZBgQIAEoCRIpCghldmlkZW5jZRgRIAEoCzIXLnRhcC52MS5Db21tYW5kRXZpZGVuY2USJAoKdmlkZW9fdGFwcxgSIAMoCzIQLnRhcC52MS5WaWRlb1RhcEIGCgRjYWxsQggKBl9lcnJvckIKCghfZmFpbHVyZUIXChVfc3RhcnRlZF9tb25vdG9uaWNfbnNCGAoWX2ZpbmlzaGVkX21vbm90b25pY19uc0IHCgVfc3RlcCJ3CghWaWRlb1RhcBISCgp4X2ZyYWN0aW9uGAEgASgCEhIKCnlfZnJhY3Rpb24YAiABKAISFQoNZGlzcGxheV93aWR0aBgDIAEoDRIWCg5kaXNwbGF5X2hlaWdodBgEIAEoDRIUCgxtb25vdG9uaWNfbnMYBSABKAMimAIKB0FwcENhbGwSEQoJb3BlcmF0aW9uGAEgASgJEhQKDHBhY2thZ2VfbmFtZRgCIAEoCRIVCghhY3Rpdml0eRgDIAEoCUgAiAEBEhcKCnBlcm1pc3Npb24YBCABKAlIAYgBARIXCgp0aW1lb3V0X21zGAUgASgDSAKIAQESEAoDdXJpGAYgASgJSAOIAQESFAoHYW55X2FwcBgHIAEoCEgEiAEBEiMKBmV4dHJhcxgIIAMoCzITLnRhcC52MS5JbnRlbnRFeHRyYRIPCgdsb2NhbGVzGAkgAygJQgsKCV9hY3Rpdml0eUINCgtfcGVybWlzc2lvbkINCgtfdGltZW91dF9tc0IGCgRfdXJpQgoKCF9hbnlfYXBwIsoFCgpEZXZpY2VDYWxsEhEKCW9wZXJhdGlvbhgBIAEoCRIUCgdlbmFibGVkGAIgASgISACIAQESFwoKZm9udF9zY2FsZRgDIAEoAkgBiAEBEhgKC2RlbnNpdHlfZHBpGAQgASgFSAKIAQESGgoNYWlycGxhbmVfbW9kZRgFIAEoCEgDiAEBEhEKBHdpZmkYBiABKAhIBIgBARIYCgttb2JpbGVfZGF0YRgHIAEoCEgFiAEBEg8KB2xvY2FsZXMYCCADKAkSFQoIbGF0aXR1ZGUYCSABKAFIBogBARIWCglsb25naXR1ZGUYCiABKAFIB4gBARIYCgtkZXZpY2VfcGF0aBgLIAEoCUgIiAEBEhcKCnNpemVfYnl0ZXMYDCABKANICYgBARIfChJoaWdoX2NvbnRyYXN0X3RleHQYDSABKAhICogBARIcCg9jb2xvcl9pbnZlcnNpb24YDiABKAhIC4gBARIWCglib2xkX3RleHQYDyABKAhIDIgBARIXCgphY2N1cmFjeV9tGBAgASgCSA2IAQESFwoKYWx0aXR1ZGVfbRgRIAEoAUgOiAEBEh4KEW1pY3JvcGhvbmVfcHJlc2V0GBIgASgJSA+IAQFCCgoIX2VuYWJsZWRCDQoLX2ZvbnRfc2NhbGVCDgoMX2RlbnNpdHlfZHBpQhAKDl9haXJwbGFuZV9tb2RlQgcKBV93aWZpQg4KDF9tb2JpbGVfZGF0YUILCglfbGF0aXR1ZGVCDAoKX2xvbmdpdHVkZUIOCgxfZGV2aWNlX3BhdGhCDQoLX3NpemVfYnl0ZXNCFQoTX2hpZ2hfY29udHJhc3RfdGV4dEISChBfY29sb3JfaW52ZXJzaW9uQgwKCl9ib2xkX3RleHRCDQoLX2FjY3VyYWN5X21CDQoLX2FsdGl0dWRlX21CFAoSX21pY3JvcGhvbmVfcHJlc2V0QjMKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQg1FdmVudExvZ1Byb3RvUAFiBnByb3RvMw", [file_app, file_command, file_failure]);
 
 /**
  * @generated from message tap.v1.LoggedEvent
@@ -140,6 +140,13 @@ export type LoggedEvent = Message<"tap.v1.LoggedEvent"> & {
    * @generated from field: tap.v1.CommandEvidence evidence = 17;
    */
   evidence?: CommandEvidence | undefined;
+
+  /**
+   * Injected touchscreen contacts, for video annotation.
+   *
+   * @generated from field: repeated tap.v1.VideoTap video_taps = 18;
+   */
+  videoTaps: VideoTap[];
 };
 
 /**
@@ -148,6 +155,45 @@ export type LoggedEvent = Message<"tap.v1.LoggedEvent"> & {
  */
 export const LoggedEventSchema: GenMessage<LoggedEvent> = /*@__PURE__*/
   messageDesc(file_event_log, 0);
+
+/**
+ * @generated from message tap.v1.VideoTap
+ */
+export type VideoTap = Message<"tap.v1.VideoTap"> & {
+  /**
+   * @generated from field: float x_fraction = 1;
+   */
+  xFraction: number;
+
+  /**
+   * @generated from field: float y_fraction = 2;
+   */
+  yFraction: number;
+
+  /**
+   * @generated from field: uint32 display_width = 3;
+   */
+  displayWidth: number;
+
+  /**
+   * @generated from field: uint32 display_height = 4;
+   */
+  displayHeight: number;
+
+  /**
+   * Estimated input time on the enclosing event's host clock.
+   *
+   * @generated from field: int64 monotonic_ns = 5;
+   */
+  monotonicNs: bigint;
+};
+
+/**
+ * Describes the message tap.v1.VideoTap.
+ * Use `create(VideoTapSchema)` to create a new message.
+ */
+export const VideoTapSchema: GenMessage<VideoTap> = /*@__PURE__*/
+  messageDesc(file_event_log, 1);
 
 /**
  * An AppService call. `operation` is the RPC in snake_case: install, uninstall, force_stop,
@@ -220,7 +266,7 @@ export type AppCall = Message<"tap.v1.AppCall"> & {
  * Use `create(AppCallSchema)` to create a new message.
  */
 export const AppCallSchema: GenMessage<AppCall> = /*@__PURE__*/
-  messageDesc(file_event_log, 1);
+  messageDesc(file_event_log, 2);
 
 /**
  * A DeviceService condition call. `operation` is the RPC in snake_case: set_animations,
@@ -349,5 +395,5 @@ export type DeviceCall = Message<"tap.v1.DeviceCall"> & {
  * Use `create(DeviceCallSchema)` to create a new message.
  */
 export const DeviceCallSchema: GenMessage<DeviceCall> = /*@__PURE__*/
-  messageDesc(file_event_log, 2);
+  messageDesc(file_event_log, 3);
 

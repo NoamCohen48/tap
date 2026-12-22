@@ -285,6 +285,7 @@ export class Player {
   constructor(
     private canvas: HTMLCanvasElement,
     private onError: (message: string) => void,
+    private onDraw?: (buffer: FrameBuffer, mediaUs: number, width: number, height: number) => void,
   ) {}
 
   /** Stops decoding and drops anything queued. The canvas keeps its last picture. */
@@ -330,6 +331,7 @@ export class Player {
       if (this.canvas.width !== frame.displayWidth) this.canvas.width = frame.displayWidth;
       if (this.canvas.height !== frame.displayHeight) this.canvas.height = frame.displayHeight;
       this.canvas.getContext("2d")?.drawImage(frame, 0, 0);
+      if (this.source) this.onDraw?.(this.source, frame.timestamp, frame.displayWidth, frame.displayHeight);
     } finally {
       frame.close();
     }
@@ -382,7 +384,7 @@ export class Player {
   }
 
   /** Plays from [index] in real time; [onEnd] when it reaches the newest frame. */
-  play(buffer: FrameBuffer, index: number, onTick: (mediaUs: number) => void, onEnd: () => void) {
+  play(buffer: FrameBuffer, index: number, onTick: (mediaUs: number) => void, onEnd: () => void, onTime?: (mediaUs: number) => void) {
     if (buffer.empty) return;
     this.open(buffer, buffer.keyBefore(index));
     this.target = undefined;
@@ -401,6 +403,7 @@ export class Player {
         this.playing.onTick(shown.timestamp);
         this.draw(shown);
       }
+      onTime?.(due);
       if (this.next < buffer.first) return this.onError("Playback fell behind the retained video");
       while (this.ready() && this.next < buffer.end && this.decoder!.decodeQueueSize < MAX_DECODE_QUEUE && this.waiting.length < MAX_DECODE_QUEUE) this.feed(buffer);
       if (this.next >= buffer.end && !this.waiting.length && this.decoder!.decodeQueueSize === 0) {

@@ -539,6 +539,14 @@ kbd {
   border-radius: 6px;
   background: #000;
 }
+.screen canvas.tap-rings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: transparent;
+}
 .screens.comparing .screen canvas {
   max-height: calc(100% - 28px);
 }

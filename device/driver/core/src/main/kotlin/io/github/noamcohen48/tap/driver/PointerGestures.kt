@@ -26,25 +26,25 @@ internal class PointerGestures(
     private val density: Float,
 ) {
     /** One tap at [point]. */
-    fun tap(point: Point) = stroke(listOf(point), holdMs = TAP_DURATION_MS)
+    fun tap(point: Point, onDown: (Long) -> Unit) = stroke(listOf(point), holdMs = TAP_DURATION_MS, onDown = onDown)
 
     /** A physical press with an explicitly selected duration. */
-    fun hold(point: Point, durationMs: Long) = stroke(listOf(point), holdMs = durationMs)
+    fun hold(point: Point, durationMs: Long, onDown: (Long) -> Unit) = stroke(listOf(point), holdMs = durationMs, onDown = onDown)
 
     /** One bounded sequence at an already validated point; never re-resolves or retries. */
-    fun multiTap(point: Point, count: Int, intervalMs: Long) {
+    fun multiTap(point: Point, count: Int, intervalMs: Long, onDown: (Long) -> Unit) {
         repeat(count) { index ->
             if (index > 0) SystemClock.sleep(intervalMs)
-            stroke(listOf(point), holdMs = TAP_DURATION_MS, partial = index > 0)
+            stroke(listOf(point), holdMs = TAP_DURATION_MS, partial = index > 0, onDown = onDown)
         }
     }
 
     /** A press at [point] held 1.5 × the system long-press timeout, as AndroidX `longClick`. */
-    fun longTap(point: Point) = stroke(listOf(point), holdMs = LONG_PRESS_MS)
+    fun longTap(point: Point, onDown: (Long) -> Unit) = hold(point, LONG_PRESS_MS, onDown)
 
     /** Two taps at [point], the second inside Android's double-tap window. */
-    fun doubleTap(point: Point) {
-        multiTap(point, count = 2, intervalMs = DOUBLE_TAP_GAP_MS)
+    fun doubleTap(point: Point, onDown: (Long) -> Unit) {
+        multiTap(point, count = 2, intervalMs = DOUBLE_TAP_GAP_MS, onDown = onDown)
     }
 
     /**
@@ -78,7 +78,9 @@ internal class PointerGestures(
         stepMs: Long = 0,
         endHoldMs: Long = 0,
         partial: Boolean = false,
+        onDown: ((Long) -> Unit)? = null,
     ) {
+        val contactNs = System.nanoTime()
         val downTime = SystemClock.uptimeMillis()
         if (!inject(downTime, MotionEvent.ACTION_DOWN, path.first())) {
             // Refused by the input system, so nothing is down; the cancel is only a safeguard.
@@ -91,6 +93,7 @@ internal class PointerGestures(
         }
         var last = path.first()
         try {
+            onDown?.invoke(contactNs)
             SystemClock.sleep(holdMs)
             for (point in path.drop(1)) {
                 check(inject(downTime, MotionEvent.ACTION_MOVE, point)) { "A move was not injected" }

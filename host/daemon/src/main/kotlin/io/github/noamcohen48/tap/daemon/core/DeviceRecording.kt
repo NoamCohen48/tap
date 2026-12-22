@@ -1,6 +1,10 @@
 package io.github.noamcohen48.tap.daemon.core
 
 import io.github.noamcohen48.tap.api.v1.AudioLevel
+import io.github.noamcohen48.tap.api.v1.VideoTap
+import io.github.noamcohen48.tap.host.annotateRecording
+import io.github.noamcohen48.tap.host.annotationByteLimit
+import io.github.noamcohen48.tap.host.cleanTapOverlay
 import io.github.noamcohen48.tap.api.v1.RecordingAnchor
 import io.github.noamcohen48.tap.api.v1.RecordingTimeline
 import io.github.noamcohen48.tap.api.v1.VideoFrame
@@ -151,6 +155,11 @@ class DeviceRecording internal constructor(
         }
     }
 
+    suspend fun noteTaps(taps: List<VideoTap>) {
+        val recording = mutex.withLock { host }
+        if (recording == null) recorder.noteTaps(taps) else recording.noteTaps(taps)
+    }
+
     /** Finalizes the recording, then keeps its file until [consume] returns. */
     suspend fun <T> finish(consume: suspend (Path, String) -> T): T =
         finishWithTimeline { file, format, _, _ -> consume(file, format) }
@@ -165,7 +174,8 @@ class DeviceRecording internal constructor(
             } ?: return recorder.finish { file, format -> consume(file, format, null, null) }
         try {
             val (file, timeline) = withContext(NonCancellable) { recording.finish() }
-            return consume(file, "mp4", timeline, recording.audioLevel())
+            val picture = withContext(Dispatchers.IO) { recording.annotate(timeline) } ?: file
+            return consume(picture, "mp4", timeline, recording.audioLevel())
         } finally {
             withContext(NonCancellable) { recording.discard() }
         }
@@ -228,6 +238,30 @@ internal class HostRecording(
 
     val file: Path = directory.resolve("recording.mp4")
     private val lock = Any()
+    private val taps = mutableListOf<VideoTap>()
+
+    fun noteTaps(contacts: List<VideoTap>) {
+        synchronized(lock) {
+            if (video != null && accepting) taps.addAll(contacts.filter { it.monotonicNs >= startNs })
+        }
+    }
+
+    fun annotate(timeline: RecordingTimeline): Path? {
+        val samples = synchronized(lock) { taps.toList() }
+        val points = timeline.videoAnchorsList
+        if (samples.isEmpty() || points.size < 2) return null
+        return annotateRecording(file, samples, timeline.startedMonotonicNs, timeline.finishedMonotonicNs, annotationByteLimit(file)) { ns ->
+            val after = points.indexOfFirst { it.hostMonotonicNs > ns }
+            if (after < 1) {
+                points.last().videoTimeUs
+            } else {
+                val left = points[after - 1]
+                val right = points[after]
+                val part = (ns - left.hostMonotonicNs).toDouble() / (right.hostMonotonicNs - left.hostMonotonicNs)
+                left.videoTimeUs + ((right.videoTimeUs - left.videoTimeUs) * part).toLong()
+            }
+        }
+    }
     private val writer = Mp4Writer(file, video = video != null, audio = audio != null)
     private val startNs = MediaClock.nowNs()
     private val limitUs = maxDurationMs.takeIf { it > 0 }?.let { it * 1_000L }
@@ -589,6 +623,7 @@ internal class HostRecording(
         stopStreams()
         withContext(Dispatchers.IO) {
             synchronized(lock) { runCatching { writer.close() } }
+            cleanTapOverlay(file)
             Files.deleteIfExists(file)
             Files.deleteIfExists(directory)
         }

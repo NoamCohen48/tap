@@ -1,5 +1,10 @@
 package io.github.noamcohen48.tap.host
 
+import io.github.noamcohen48.tap.api.v1.VideoTap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -39,7 +44,11 @@ class ScrcpyRecorder(
         val file: Path,
         val log: Path,
         val format: String,
-    )
+    ) {
+        val taps = mutableListOf<VideoTap>()
+        @Volatile var originNs: Long? = null
+        var clock: Job? = null
+    }
 
     /** Inspect the configured host executable without starting capture or a child process. */
     suspend fun executableAvailable(): Boolean? = withContext(Dispatchers.IO) {
@@ -47,8 +56,15 @@ class ScrcpyRecorder(
     }
 
     private val mutex = Mutex()
-    private var active: Active? = null
+    @Volatile private var active: Active? = null
     private var closed = false
+
+    fun noteTaps(taps: List<VideoTap>) {
+        val capture = active ?: return
+        if (capture.format != "opus" && capture.process.isAlive) {
+            synchronized(capture.taps) { capture.taps.addAll(taps) }
+        }
+    }
 
     /** A capture is running (started and not yet finished or closed). */
     val busy: Boolean get() = active != null
@@ -105,7 +121,21 @@ class ScrcpyRecorder(
         }
         try {
             val process = withContext(NonCancellable + Dispatchers.IO) {
-                launch(command, log).also { active = Active(it, directory, file, log, format) }
+                launch(command, log).also { child ->
+                    val capture = Active(child, directory, file, log, format)
+                    active = capture
+                    if (video) capture.clock = CoroutineScope(Dispatchers.IO).launch {
+                        while (child.isAlive) {
+                            // scrcpy opens the output when its muxer starts. Its INFO messages
+                            // can be buffered until exit when stdout is redirected to a file.
+                            if (Files.exists(file)) {
+                                capture.originNs = MediaClock.nowNs()
+                                break
+                            }
+                            delay(20)
+                        }
+                    }
+                }
             }
             delay(500)
             if (!process.isAlive && process.exitValue() != 0) {
@@ -113,7 +143,7 @@ class ScrcpyRecorder(
             }
         } catch (error: Throwable) {
             withContext(NonCancellable + Dispatchers.IO) {
-                try { active?.let { reap(it.process) } } finally { active = null; clean(directory, file) }
+                try { active?.let { it.clock?.cancelAndJoin(); reap(it.process) } } finally { active = null; clean(directory, file) }
             }
             if (error is CancellationException) throw error
             throw if (error is RecordingException) error else RecordingException("Cannot start scrcpy recording on $serial: ${error.message}", error)
@@ -131,12 +161,15 @@ class ScrcpyRecorder(
     /** Finalize the capture, then keep the file available until its consumer finishes. */
     suspend fun <T> finish(consume: suspend (Path, String) -> T): T {
         var finished: Active? = null
+        var stoppedNs = 0L
         try {
             val current = mutex.withLock {
                 val capture = active ?: throw RecordingException("No recording on $serial")
                 finished = capture
+                stoppedNs = MediaClock.nowNs()
                 active = null
                 withContext(NonCancellable + Dispatchers.IO) {
+                    capture.clock?.cancelAndJoin()
                     val exit = reap(capture.process)
                     if (exit != 0) throw RecordingException("scrcpy exited $exit on $serial: ${logTail(capture.log)}")
                     if (!Files.exists(capture.file)) throw RecordingException("scrcpy produced no recording on $serial: ${logTail(capture.log)}")
@@ -145,7 +178,12 @@ class ScrcpyRecorder(
                 }
                 capture
             }
-            return consume(current.file, current.format)
+            val file = withContext(Dispatchers.IO) {
+                val taps = synchronized(current.taps) { current.taps.toList() }
+                current.originNs?.let { annotateRecording(current.file, taps, it, stoppedNs, annotationByteLimit(current.file)) }
+                    ?: current.file
+            }
+            return consume(file, current.format)
         } finally {
             finished?.let { capture ->
                 withContext(NonCancellable + Dispatchers.IO) { clean(capture.directory, capture.file) }
@@ -159,7 +197,7 @@ class ScrcpyRecorder(
         val current = active
         active = null
         if (current != null) withContext(NonCancellable + Dispatchers.IO) {
-            try { reap(current.process) } finally { clean(current.directory, current.file) }
+            try { current.clock?.cancelAndJoin(); reap(current.process) } finally { clean(current.directory, current.file) }
         }
     }
 
@@ -174,6 +212,7 @@ class ScrcpyRecorder(
     }
 
     private fun clean(directory: Path, file: Path) {
+        cleanTapOverlay(file)
         Files.deleteIfExists(file)
         Files.deleteIfExists(directory.resolve("scrcpy.log"))
         Files.deleteIfExists(directory)

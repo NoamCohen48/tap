@@ -11,9 +11,15 @@ in whole GOPs, while a page watches the device or a recording runs (and 15 s aft
   or lose it. It carries on through rotations and through a server restart (it waits for the
   video to come back); stopping the watcher saves it.
 
-A video file holds one stream, and the watcher never re-encodes, so a clip or recording that
-spans a rotation is saved in **parts**: `video-1.mp4` (portrait), `video-2.mp4` (landscape)
+A video file holds one stream, so a clip or recording that spans a rotation is saved in
+**parts**: `video-1.mp4` (portrait), `video-2.mp4` (landscape)
 and so on, each at its own size. The Library plays them back to back.
+
+Watcher shows a brief ring over taps and presses sent by Tap on the default Android display.
+To burn the rings into saved clips and recordings, install FFmpeg with libass and libx264 on
+the machine running `tap-watcher` and put `ffmpeg` on its `PATH`. The watcher re-encodes the
+video parts that contain rings. If rendering is unavailable or fails, the watcher saves the
+original part and logs the reason. Ring timing is approximate.
 
 ## The Library
 
@@ -45,8 +51,7 @@ library is still writing.
 `steps.json` (`tap-watch-steps/2`) lists the parts (file, stream and clock identity, size,
 where each starts on the joint timeline, and every frame's timestamps) and each action that
 overlaps the video with its original event, its part, its offset in that part and on the
-whole recording, and whether it began or ended outside the video. MP4 files keep the
-variable frame timing without re-encoding.
+whole recording, and whether it began or ended outside the video. Parts without burned-in rings keep the original variable frame timing.
 
 `log.json` (`tap-watch-log/1`) holds the device log entries the server received between the
 first and last frame of each part, oldest first: each entry as the server returned it (a line,

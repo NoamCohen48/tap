@@ -179,11 +179,14 @@ internal class DriverCommandEngine(
     ): Response {
         var compiledOk = false
         aim.take()
+        val taps = mutableListOf<ObservedTap>()
         val response =
             try {
                 val compiled = compileSelectors(request).also { compiledOk = true }
                 context.checkpoint()
-                mappingStaleElements({ context.mutationStarted }) { request.dispatch(Handlers(context, compiled)) }
+                mappingStaleElements({ context.mutationStarted }) {
+                    request.dispatch(Handlers(context, compiled) { tap -> taps.add(tap) })
+                }
             } catch (failure: CommandFailure) {
                 Responses.failure(
                     failure.code,
@@ -200,7 +203,10 @@ internal class DriverCommandEngine(
         if (!request.hasCommand() || !request.command.isMutation) return stamped
         val result = stamped.result.toBuilder().setMutationStarted(context.mutationStarted)
         target?.let(result::setInputTarget)
-        return stamped.toBuilder().setResult(result).build()
+        val now = System.nanoTime()
+        return stamped.toBuilder().setResult(result).addAllTapContacts(taps.map { tap ->
+            tap.contact.toBuilder().setAgeNs(now - tap.timeNs).build()
+        }).build()
     }
 
     /**
@@ -266,6 +272,7 @@ internal class DriverCommandEngine(
     private inner class Handlers(
         private val context: CommandContext,
         private val selectors: CompiledSelectors,
+        private val observeTap: (ObservedTap) -> Unit,
     ) : CommandHandler {
         override fun health() = Unit
 
@@ -360,16 +367,16 @@ internal class DriverCommandEngine(
 
         override fun waitScreenStable(command: WaitScreenStable) = screenStability.waitScreenStable(context, command)
 
-        override fun tap(command: Tap) = gestures.tap(context, command, selectors[command.selector])
+        override fun tap(command: Tap) = gestures.tap(context, command, selectors[command.selector], observeTap)
 
-        override fun longTap(command: LongTap) = gestures.longTap(context, selectors[command.selector])
+        override fun longTap(command: LongTap) = gestures.longTap(context, selectors[command.selector], observeTap)
 
-        override fun multiTap(command: MultiTap) = gestures.multiTap(context, command, selectors[command.selector])
+        override fun multiTap(command: MultiTap) = gestures.multiTap(context, command, selectors[command.selector], observeTap)
 
-        override fun hold(command: TimedPress) = gestures.hold(context, command, selectors[command.selector])
+        override fun hold(command: TimedPress) = gestures.hold(context, command, selectors[command.selector], observeTap)
 
         override fun tapOutsidePanel(command: TapOutsidePanel): OutsideTouch =
-            gestures.tapOutsidePanel(context, command, selectors[command.selector])
+            gestures.tapOutsidePanel(context, command, selectors[command.selector], observeTap)
 
         override fun setText(command: SetText) = textInput.setText(context, command, selectors[command.selector])
 
@@ -385,7 +392,7 @@ internal class DriverCommandEngine(
 
         override fun scrollObserved(command: Scroll) = gestures.scroll(context, command, selectors[command.selector])
 
-        override fun doubleTap(command: DoubleTap) = gestures.doubleTap(context, selectors[command.selector])
+        override fun doubleTap(command: DoubleTap) = gestures.doubleTap(context, selectors[command.selector], observeTap)
 
         override fun drag(command: Drag) = gestures.drag(context, selectors[command.selector], selectors[command.target])
 

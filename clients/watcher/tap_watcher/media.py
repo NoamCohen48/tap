@@ -1,8 +1,7 @@
 """H.264 → MP4 muxing with the original packet timestamps, and the `steps.json` and `log.json`
 beside it.
 
-No decoder or encoder runs: packets are copied as they arrived, so a variable frame rate
-stays variable and nothing is re-encoded. One MP4 holds one stream, so a recording that spans
+The initial mux copies the variable-rate packets as they arrived. One MP4 holds one stream, so a recording that spans
 a rotation (or an encoder or daemon restart) is several parts, `video-1.mp4`, `video-2.mp4`…,
 played back to back.
 """
@@ -48,6 +47,7 @@ class Mp4Writer:
         self.header = header
         # The written frames without their data.
         self.frames: list[watch.VideoFrame] = []
+        self.annotated_duration_us = 0
         self.bytes = 0
         self._container = av.open(str(path), "w", format="mp4")
         self._stream = self._container.add_stream("h264", rate=30)
@@ -58,15 +58,18 @@ class Mp4Writer:
 
     @property
     def seconds(self) -> float:
-        return (
+        captured = (
             (self.frames[-1].pts_us - self.frames[0].pts_us) / 1e6
             if self.frames
             else 0.0
         )
+        return max(captured, (self.annotated_duration_us - _LAST_FRAME_US) / 1e6)
 
     @property
     def duration_us(self) -> int:
         """The file's length: up to the end of its last frame."""
+        if self.annotated_duration_us:
+            return self.annotated_duration_us
         return int(self.seconds * 1e6) + _LAST_FRAME_US if self.frames else 0
 
     def add(self, frame: watch.VideoFrame) -> None:

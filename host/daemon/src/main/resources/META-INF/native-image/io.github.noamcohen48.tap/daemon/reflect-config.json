@@ -1207,6 +1207,10 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.VideoTap",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.LongTap",
     "allDeclaredFields": true
   },
@@ -1716,6 +1720,10 @@
   },
   {
     "name": "io.github.noamcohen48.tap.wire.v1.Response",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.wire.v1.TapContact",
     "allDeclaredFields": true
   },
   {

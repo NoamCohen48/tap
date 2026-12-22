@@ -34,6 +34,9 @@ import io.github.noamcohen48.tap.protocol.ScrollEvidence
 import io.github.noamcohen48.tap.protocol.keyPressPlan
 import io.github.noamcohen48.tap.protocol.keyPressesDurationMs
 import io.github.noamcohen48.tap.protocol.multiTapDurationMs
+import io.github.noamcohen48.tap.wire.v1.TapContact
+
+internal data class ObservedTap(val timeNs: Long, val contact: TapContact)
 
 /**
  * Element gestures (`tap`, `long_tap`, `double_tap`, `drag`, `swipe`, `scroll`, `fling`,
@@ -66,13 +69,10 @@ internal class GestureCommands(
         context: CommandContext,
         command: Tap,
         target: CompiledSelector,
+        observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center) { element, point ->
         faults.beforeTapClick(command, context.requestId)
-        if (element.displayId == Display.DEFAULT_DISPLAY) {
-            pointer.tap(point)
-        } else {
-            element.click()
-        }
+        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.tap(point, onContact(point, observe)) else element.click()
         faults.afterTapClick(command, context.requestId)
     }
 
@@ -80,18 +80,15 @@ internal class GestureCommands(
     fun longTap(
         context: CommandContext,
         target: CompiledSelector,
+        observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center) { element, point ->
-        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.longTap(point) else element.longClick()
+        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.longTap(point, onContact(point, observe)) else element.longClick()
     }
 
-    fun multiTap(
-        context: CommandContext,
-        command: MultiTap,
-        target: CompiledSelector,
-    ) {
+    fun multiTap(context: CommandContext, command: MultiTap, target: CompiledSelector, observe: (ObservedTap) -> Unit) {
         val interval = if (command.hasIntervalMs()) command.intervalMs else DEFAULT_TAP_INTERVAL_MS
         gesture(context, target, ::center, multiTapDurationMs(command.count, interval), true) { _, point ->
-            pointer.multiTap(point, command.count, interval)
+            pointer.multiTap(point, command.count, interval, onContact(point, observe))
         }
     }
 
@@ -99,8 +96,9 @@ internal class GestureCommands(
         context: CommandContext,
         command: TimedPress,
         target: CompiledSelector,
+        observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center, command.durationMs, true) { _, point ->
-        pointer.hold(point, command.durationMs)
+        pointer.hold(point, command.durationMs, onContact(point, observe))
     }
 
     /**
@@ -111,6 +109,7 @@ internal class GestureCommands(
         context: CommandContext,
         command: TapOutsidePanel,
         target: CompiledSelector,
+        observe: (ObservedTap) -> Unit,
     ): OutsideTouch {
         context.checkpoint()
         val element = objects.resolveTarget(target, aim)
@@ -121,7 +120,7 @@ internal class GestureCommands(
             }
             val placement = outsidePanel.place(element.accessibilityNodeInfo, command.allowReachBelow)
             context.markMutationStarted()
-            pointer.tap(placement.point)
+            pointer.tap(placement.point, onContact(placement.point, observe))
             aim.touched(element, placement.point)
             return OutsideTouch
                 .newBuilder()
@@ -138,8 +137,25 @@ internal class GestureCommands(
     fun doubleTap(
         context: CommandContext,
         target: CompiledSelector,
+        observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center) { _, point ->
-        pointer.doubleTap(point)
+        pointer.doubleTap(point, onContact(point, observe))
+    }
+
+    private fun onContact(point: Point, observe: (ObservedTap) -> Unit): (Long) -> Unit {
+        val display = try {
+            visibleBounds.display(Display.DEFAULT_DISPLAY)
+        } catch (_: RuntimeException) {
+            return {}
+        }
+        if (!display.contains(point.x, point.y)) return {}
+        val contact = TapContact.newBuilder()
+            .setXFraction((point.x + 0.5f) / display.width())
+            .setYFraction((point.y + 0.5f) / display.height())
+            .setDisplayWidth(display.width())
+            .setDisplayHeight(display.height())
+            .build()
+        return { timeNs -> observe(ObservedTap(timeNs, contact)) }
     }
 
     /**

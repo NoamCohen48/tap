@@ -93,6 +93,9 @@ import io.github.noamcohen48.tap.api.v1.ListDevicesRequest
 import io.github.noamcohen48.tap.api.v1.ListDevicesResponse
 import io.github.noamcohen48.tap.api.v1.MatchMode
 import io.github.noamcohen48.tap.api.v1.Node
+import io.github.noamcohen48.tap.api.v1.UnquarantineRequest
+import io.github.noamcohen48.tap.api.v1.UnquarantineResponse
+import io.github.noamcohen48.tap.api.v1.VideoTap
 import io.github.noamcohen48.tap.api.v1.PullFileRequest
 import io.github.noamcohen48.tap.api.v1.PullFileResponse
 import io.github.noamcohen48.tap.api.v1.InjectMicrophoneRequest
@@ -151,8 +154,6 @@ import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
 import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
 import io.github.noamcohen48.tap.api.v1.StopRecordingStreamResponse
 import io.github.noamcohen48.tap.api.v1.TextProperty
-import io.github.noamcohen48.tap.api.v1.UnquarantineRequest
-import io.github.noamcohen48.tap.api.v1.UnquarantineResponse
 import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.AppDeaths
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
@@ -645,6 +646,11 @@ class DeviceService(
                         )?.let(evidence::setAfterEvidenceId)
                 }
             }
+            var taps = emptyList<VideoTap>()
+            suspend fun observe(contacts: List<VideoTap>) {
+                taps = contacts
+                attachedDevice.recording.noteTaps(contacts)
+            }
             val result =
                 attachedDevice.recorded(
                     { setCommand(command.forLog()) },
@@ -652,6 +658,7 @@ class DeviceService(
                     evidence = evidence,
                     keepEvent = keepEvent,
                     rules = rules,
+                    videoTaps = { taps },
                     targetOf = { if (it.hasInputTarget()) it.inputTarget else null },
                 ) {
                     if (keepEvent) {
@@ -672,11 +679,11 @@ class DeviceService(
                         // A death first: an app that crashed was installed.
                         explainMissingApp(
                             command,
-                            watchingDeaths(attachedDevice.appDeaths, pending, command, evidence, onFailure),
+                            watchingDeaths(attachedDevice.appDeaths, pending, command, evidence, onFailure, ::observe),
                             attachedDevice.deviceSession::isInstalled,
                         )
                     } else {
-                        resultOf(pending, command, evidence, onFailure)
+                        resultOf(pending, command, evidence, onFailure, ::observe)
                     }
                 }
             ExecuteResponse.newBuilder().setResult(result.toBuilder().setEvidence(evidence)).build()
@@ -693,17 +700,18 @@ class DeviceService(
         command: Command,
         evidence: CommandEvidence.Builder,
         onFailure: suspend (CommandResult) -> Unit,
+        observe: suspend (List<VideoTap>) -> Unit,
     ): CommandResult {
         if (command.isMutation) {
             val result =
                 try {
-                    resultOf(pending, command, evidence, onFailure)
+                    resultOf(pending, command, evidence, onFailure, observe)
                 } finally {
                     deaths.inputSent()
                 }
             return deaths.explain(result)
         }
-        if (command.opCase !in WAIT_OPS || !deaths.watching) return deaths.explain(resultOf(pending, command, evidence, onFailure))
+        if (command.opCase !in WAIT_OPS || !deaths.watching) return deaths.explain(resultOf(pending, command, evidence, onFailure, observe))
         val from = deaths.lastSequence
         val endedFor =
             java.util.concurrent.atomic
@@ -719,7 +727,7 @@ class DeviceService(
                         }
                     }
                 try {
-                    resultOf(pending, command, evidence, onFailure)
+                    resultOf(pending, command, evidence, onFailure, observe)
                 } finally {
                     watcher.cancel()
                 }
@@ -739,9 +747,19 @@ class DeviceService(
         command: Command,
         evidence: CommandEvidence.Builder,
         onFailure: suspend (CommandResult) -> Unit,
+        observe: suspend (List<VideoTap>) -> Unit,
     ): CommandResult =
         try {
-            pending.await().result.also { result ->
+            val response = pending.await()
+            if (response.tapContactsCount > 0) {
+                val received = MediaClock.nowNs()
+                observe(response.tapContactsList.map { contact ->
+                    VideoTap.newBuilder().setXFraction(contact.xFraction).setYFraction(contact.yFraction)
+                        .setDisplayWidth(contact.displayWidth).setDisplayHeight(contact.displayHeight)
+                        .setMonotonicNs(received - contact.ageNs).build()
+                })
+            }
+            response.result.also { result ->
                 evidence.inputOutcome = inputOutcome(command, result)
             }
         } catch (loss: CommandTransportException) {
