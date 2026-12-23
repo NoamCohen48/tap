@@ -165,6 +165,9 @@ name the components affected. Earlier releases used independent version lines. T
   from those of the attachment or session it finds, instead of ignoring them.
 - tap-agent and its MCP server find a restarted daemon by themselves: the step after the failed one
   connects to the new server.
+- **Kotlin SDK**: a microphone call ended by a timeout, a cancellation, `detach`, `abort()` or a
+  server failure reports that, and no longer sometimes `the microphone injection was stopped` or
+  `CANCELLED` instead.
 
 ## 0.3.0 — 2026-11-22
 
