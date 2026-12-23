@@ -85,6 +85,8 @@ summary-plus-file shape for agents. Nothing is copied.
     throw for a death but did when a command met one.
   - `expectDeath(kind?) { }` requires one (of that kind) and returns it, waiting up to a timeout
     after the block. It takes only that death: a second crash during recovery still fails the test.
+    A death counts for a block (`guard` too) only when it is this device's and later than the
+    block's start; a command that names another one fails as it would outside the block.
   - The test frameworks check at the end of every test (on by default, opt out per test or class,
     or for the run): a watched death that is not handled fails it; when the test failed anyway,
     the death becomes the failure with the original attached. The check covers the test's own

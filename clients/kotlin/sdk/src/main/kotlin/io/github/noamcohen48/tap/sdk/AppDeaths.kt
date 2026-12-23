@@ -242,6 +242,15 @@ private suspend fun <T, R> finishing(
         throw failure
     }
 
+/**
+ * The death this failure carries, if it is one on [device] after [mark]: another device's, or one
+ * from before the block, is not the block's.
+ */
+private fun Throwable?.deathOn(
+    device: Device,
+    mark: Long,
+): AppDeath? = (this as? CommandException)?.appDeath?.takeIf { it.serial == device.serial && it.sequence > mark }
+
 /** [Device.guard] / [App.guard]: [packageName] null = every watched app. */
 internal suspend fun <T> guarded(
     device: Device,
@@ -252,7 +261,7 @@ internal suspend fun <T> guarded(
     val mark = deathMark(device, operation)
     val outcome = outcomeOf(block)
     val failure = outcome.exceptionOrNull()
-    val carried = (failure as? CommandException)?.appDeath?.takeIf { packageName == null || it.packageName == packageName }
+    val carried = failure.deathOn(device, mark)?.takeIf { packageName == null || it.packageName == packageName }
     val later =
         finishing(outcome) {
             openDeaths(device, mark, packageName, operation, settle = carried == null)
@@ -296,7 +305,7 @@ internal suspend fun expectedDeath(
         throw cancelled
     } catch (failure: CommandException) {
         // The command that met the expected death (the server handled it); anything else the block throws is a failure.
-        return failure.appDeath?.takeIf { it.expected() } ?: throw failure
+        return failure.deathOn(device, mark)?.takeIf { it.expected() } ?: throw failure
     }
     val started = TimeSource.Monotonic.markNow()
     var settle = true

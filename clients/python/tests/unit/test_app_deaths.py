@@ -190,3 +190,23 @@ def test_await_app_deaths_waits_for_the_next_one_past_another_apps_and_changes_n
     assert device.await_app_deaths(2, 0.3) == []
     assert any(r.wait_ms > 0 for r in fake.devices.death_requests)
     assert 2 not in fake.devices.acknowledged
+
+
+def test_a_block_ignores_a_death_of_another_device_or_from_before_it(fake, device):
+    other = device.owner_connection.attach_device("emulator-5556")
+    crashes_with(fake, death(1, handled=True))
+    for block in (device.expect_death, device.guard):
+        with pytest.raises(CommandError) as failure:
+            with block():
+                other.screen.element(text("Pay")).tap()
+        assert failure.value.code is ErrorCode.AUT_CRASHED
+        fake.devices.deaths.clear()
+    # The death was there before the block: the block did not cause it.
+    earlier = death(1)
+    fake.devices.deaths.append(earlier)
+    fake.devices.responder = lambda command: None if command.HasField("device_info") else pb.CommandResult(
+        error=pb.Error(code=pb.ERR_AUT_CRASHED, detail="NOT_FOUND", message="crashed", app_death=earlier))
+    for block in (device.expect_death, device.guard):
+        with pytest.raises(CommandError):
+            with block():
+                device.screen.element(text("Pay")).tap()

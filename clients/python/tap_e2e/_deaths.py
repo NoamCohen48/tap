@@ -92,6 +92,13 @@ def open_deaths(device: Device, after: int, package_name: str | None = None, set
     return [d for d in deaths if d.watched and not d.handled]
 
 
+def _carried(device: Device, after: int, exc: BaseException | None) -> AppDeath | None:
+    """The death ``exc`` carries, if it is one on ``device`` after ``after``: another device's, or
+    one from before the block, is not the block's."""
+    death = exc.app_death if isinstance(exc, CommandError) else None
+    return death if death is not None and death.serial == device.serial and death.sequence > after else None
+
+
 class DeathGuard:
     """What ``Device.guard()`` / ``App.guard()`` return: a context manager raising
     ``AppDiedError`` for a watched death inside its block."""
@@ -113,7 +120,7 @@ class DeathGuard:
     ) -> bool:
         if exc is not None and not isinstance(exc, Exception):
             return False  # KeyboardInterrupt, SystemExit, …: never replaced
-        carried = exc.app_death if isinstance(exc, CommandError) else None
+        carried = _carried(self._device, self._mark, exc)
         if carried is not None and self._package is not None and carried.package_name != self._package:
             carried = None
         later = [
@@ -194,7 +201,7 @@ class ExpectedDeath:
         tb: TracebackType | None,
     ) -> bool:
         if exc is not None:
-            carried = exc.app_death if isinstance(exc, CommandError) else None
+            carried = _carried(self._device, self._mark, exc)
             if carried is None or not self._expected(carried):
                 return False  # the block failed in another way
             self._death = carried  # the server handled it when the error carried it
