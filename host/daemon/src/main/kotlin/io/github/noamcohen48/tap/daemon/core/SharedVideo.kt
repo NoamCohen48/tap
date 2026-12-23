@@ -93,39 +93,29 @@ internal class SharedVideo(
     ): Flow<VideoResponse> =
         flow {
             val reader = Reader()
-            val producer: Producer
-            val backlog: List<VideoResponse>
-            gate.pass(serial)
-            synchronized(lock) {
-                if (closed) throw VideoException("Video service is closing")
-                if (gate.isClosed(serial)) throw VideoException("An earlier capture on $serial is still being cleaned up; retry shortly")
-                val key = serial to settings
-                val existing = producers[key]
-                if (existing?.stopping == true) throw VideoException("Video producer is stopping; retry shortly")
-                if (existing != null && existing.readers.size >= VIDEO_MAX_READERS) throw VideoException("Video reader limit reached")
-                if (existing == null && producers.size >= VIDEO_MAX_PRODUCERS) throw VideoException("Video producer limit reached")
-                producer = existing ?: Producer(serial, factory(serial, settings)).also { created ->
-                    producers[key] = created
-                    created.job =
-                        scope.launch {
-                            try {
-                                created.source.run { publish(created, it) }
-                            } catch (error: Throwable) {
-                                synchronized(lock) {
-                                    if (error is VideoCleanupException) gate.close(serial, error)
-                                    created.readers.forEach { it.channel.close(error) }
-                                }
-                            } finally {
-                                synchronized(lock) {
-                                    created.readers.forEach { it.channel.close() }
-                                    if (producers[key] === created) producers.remove(key)
-                                }
-                            }
-                        }
-                }
-                backlog = listOfNotNull(producer.header) + producer.frames.toList()
-                producer.readers.add(reader)
+            val key = serial to settings
+            var joined: Producer? = null
+            var backlog = emptyList<VideoResponse>()
+            while (joined == null) {
+                gate.pass(serial)
+                val previous: Job? =
+                    synchronized(lock) {
+                        if (closed) throw VideoException("Video service is closing")
+                        if (gate.isClosed(serial)) throw VideoException("An earlier capture on $serial is still being cleaned up; retry shortly")
+                        val existing = producers[key]
+                        // The last reader just left: its capture is still ending on the device.
+                        if (existing?.stopping == true) return@synchronized existing.job
+                        if (existing != null && existing.readers.size >= VIDEO_MAX_READERS) throw VideoException("Video reader limit reached")
+                        if (existing == null && producers.size >= VIDEO_MAX_PRODUCERS) throw VideoException("Video producer limit reached")
+                        val producer = existing ?: start(serial, key, settings)
+                        backlog = listOfNotNull(producer.header) + producer.frames.toList()
+                        producer.readers.add(reader)
+                        joined = producer
+                        null
+                    }
+                previous?.join()
             }
+            val producer = checkNotNull(joined)
             try {
                 backlog.forEach { emit(it) }
                 for (update in reader.channel) {
@@ -143,6 +133,31 @@ internal class SharedVideo(
                     }
                 }
             }
+        }
+
+    private fun start(
+        serial: String,
+        key: Pair<String, VideoSettings>,
+        settings: VideoSettings,
+    ): Producer =
+        Producer(serial, factory(serial, settings)).also { created ->
+            producers[key] = created
+            created.job =
+                scope.launch {
+                    try {
+                        created.source.run { publish(created, it) }
+                    } catch (error: Throwable) {
+                        synchronized(lock) {
+                            if (error is VideoCleanupException) gate.close(serial, error)
+                            created.readers.forEach { it.channel.close(error) }
+                        }
+                    } finally {
+                        synchronized(lock) {
+                            created.readers.forEach { it.channel.close() }
+                            if (producers[key] === created) producers.remove(key)
+                        }
+                    }
+                }
         }
 
     private fun publish(

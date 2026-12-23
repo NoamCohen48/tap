@@ -121,6 +121,46 @@ class SharedVideoTest {
             hub.awaitStop(5000)
         }
 
+    @Test fun `a viewer that returns while the capture ends waits for a new one`() =
+        runBlocking {
+            val ending = CompletableDeferred<Unit>()
+            val ended = CompletableDeferred<Unit>()
+            val count = AtomicInteger()
+            val next = Source()
+            val hub =
+                SharedVideo { _, _ ->
+                    if (count.incrementAndGet() > 1) return@SharedVideo next
+                    object : VideoSource {
+                        override fun interrupt() {}
+
+                        override suspend fun run(receive: suspend (VideoSample) -> Unit) {
+                            receive(VideoSample(VideoPacket.Session(100, 200), 0, 1234, "clock"))
+                            receive(VideoSample(VideoPacket.Data(byteArrayOf(1), 0, false, true), 0, 1234, "clock"))
+                            try {
+                                kotlinx.coroutines.awaitCancellation()
+                            } finally {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                    ending.complete(Unit)
+                                    ended.await()
+                                }
+                            }
+                        }
+                    }
+                }
+            withTimeout(5000) { hub.watch("serial").first() }
+            withTimeout(5000) { ending.await() }
+            val back = async { hub.watch("serial").first() }
+            kotlinx.coroutines.delay(100)
+            assertTrue(back.isActive)
+            assertEquals(1, count.get(), "one capture at a time")
+            ended.complete(Unit)
+            next.send(VideoPacket.Session(100, 200))
+            next.send(VideoPacket.Data(byteArrayOf(1), 0, false, true))
+            assertTrue(withTimeout(5000) { back.await() }.hasHeader())
+            hub.stop()
+            hub.awaitStop(5000)
+        }
+
     @Test fun `cleanup failure gates restart instead of launching another encoder`() =
         runBlocking {
             val count = AtomicInteger()
