@@ -22,8 +22,8 @@ import java.util.concurrent.TimeoutException
 import kotlin.math.max
 
 /**
- * The screen as evidence of a command that ended (`.docs/step-evidence.md`): a picture, then the
- * hierarchy, each read once by [ScreenReads] within the request's own budget. It never fails: a
+ * The screen as evidence of a command that ended (`.docs/step-evidence.md`): a picture and the
+ * hierarchy, in the order the request asks for, each read once by [ScreenReads] within the request's own budget. It never fails: a
  * part that could not be read says why.
  */
 internal class EvidenceCommands(
@@ -47,11 +47,11 @@ internal class EvidenceCommands(
         val reads = reads ?: ScreenReads(context::nowMs).also { reads = it }
         val settled = if (command.settleMs > 0) settle(command.settleMs) else null
         val until = context.nowMs() + command.budgetMs
-        val (picture, hierarchy) = reads.start(if (command.image) ::shoot else null) { artifacts.dumpHierarchy() }
+        val (picture, hierarchy) = read(reads, command)
         val result = CapturedEvidence.newBuilder().setCommandsBetween(ends.since(command.afterRequestId))
         settled?.let(result::setSettled)
         conditions(result)
-        // The picture is compressed here while the hierarchy is still being read.
+        // Read first, the picture is compressed here while the hierarchy is still being read.
         val image = picture?.await(until)
         val encoded = (image as? Read.Done)?.value?.let { encode(it, sizes(command.maxImageEdge)) }
         val screen = hierarchy.await(until)
@@ -70,6 +70,17 @@ internal class EvidenceCommands(
                     else -> part(context, command, image)
                 },
             ).build()
+    }
+
+    private fun read(
+        reads: ScreenReads,
+        command: CaptureEvidence,
+    ): Pair<ScreenReads.Pending<Shot>?, ScreenReads.Pending<String>> {
+        if (command.image && command.imageLast) {
+            val (hierarchy, picture) = reads.start({ artifacts.dumpHierarchy() }, ::shoot)
+            return picture to requireNotNull(hierarchy)
+        }
+        return reads.start(if (command.image) ::shoot else null) { artifacts.dumpHierarchy() }
     }
 
     /** Whether the accessibility events paused for [SETTLE_PAUSE_MS] within [timeoutMs]. */

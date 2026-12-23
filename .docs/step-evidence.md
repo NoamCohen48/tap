@@ -40,9 +40,15 @@ back until the capture ended, 4.5 s at the very most.
 
 **Evidence never claims to be earlier than it is.** Each part has its own time, on the daemon's
 clock and as `after_command_ms`, measured on the device from the end of the command to the end of
-the read. `commands_between` counts commands other callers ran in between. The picture is read
-first, being the faster; the tree follows, so on a moving screen the two can differ by one tree
-read, and their times say so.
+the read. `commands_between` counts commands other callers ran in between.
+
+**Which part is read first depends on the moment.** On a moving screen the two parts can differ by
+one tree read, and their times say so. After a failure, after an input and on request the picture
+is first, being the faster: that screen is about to pass. Before an input, after a wait and at the
+end the tree is first (`CaptureEvidence.image_last`): that screen is the one the test has reached,
+an app's tree is new before its drawing is, and the picture must show the screen the tree names.
+Measured on the API 34 emulator with a test that does not wait between its steps: a tree read took
+0.2 to 1.0 s, and with the picture first most screens carried the picture of the screen before them.
 
 **The failure never changes.** A capture that fails, times out, is refused or loses the driver
 leaves the error as it was. Its evidence says `MISSING` with a typed reason. After

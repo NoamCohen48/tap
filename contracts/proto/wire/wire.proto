@@ -115,6 +115,9 @@ message CaptureEvidence {
   bool image = 3;
   int32 max_image_edge = 4; // pixels; 0 = 1280
   int64 settle_ms = 5; // first wait this long at most for the accessibility events to pause; 0 = no
+  // Read the picture after the hierarchy, which a screen that is changing shows first: the picture
+  // is then of the screen the hierarchy describes. false = the picture first, being the faster.
+  bool image_last = 6;
 }
 
 message CapturedPart {

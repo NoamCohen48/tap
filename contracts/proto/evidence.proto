@@ -119,8 +119,9 @@ message ScreenEvidence {
   optional string step = 7;
   EvidenceMoment moment = 8;
   string clock_id = 9;
-  // The two parts are read one after the other, the picture first: on a moving screen they can
-  // differ. Compare their times.
+  // The two parts are read one after the other: the picture first after a failure, an input or on
+  // request, the structure first before an input, after a wait and at the end. On a moving screen
+  // they can differ. Compare their times.
   EvidencePart screen = 10;
   EvidencePart image = 11;
   int32 image_width = 12;

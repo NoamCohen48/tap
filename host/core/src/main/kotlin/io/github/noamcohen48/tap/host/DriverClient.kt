@@ -531,8 +531,9 @@ class DriverClient private constructor(
         image: Boolean,
         maxImageEdge: Int = 0,
         settleMs: Long = 0,
+        imageLast: Boolean = false,
     ): EvidenceCapture {
-        val request = Requests.captureEvidence(afterRequestId, EVIDENCE_BUDGET_MS, image, maxImageEdge, settleMs)
+        val request = Requests.captureEvidence(afterRequestId, EVIDENCE_BUDGET_MS, image, maxImageEdge, settleMs, imageLast)
         // Like a command: its time is its own, not what an earlier capture still takes.
         capturing.get()?.join()
         val timeoutMs = EVIDENCE_TIMEOUT_MS + settleMs
