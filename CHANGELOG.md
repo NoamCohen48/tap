@@ -163,6 +163,8 @@ name the components affected. Earlier releases used independent version lines. T
   overwriting it.
 - **Tap Agent** `attach` refuses `--evidence`, `--no-evidence-image` or `--idle` when they differ
   from those of the attachment or session it finds, instead of ignoring them.
+- tap-agent and its MCP server find a restarted daemon by themselves: the step after the failed one
+  connects to the new server.
 
 ## 0.3.0 — 2026-11-22
 

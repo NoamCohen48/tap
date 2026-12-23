@@ -16,7 +16,7 @@ from tap_agent.targets import UsageError
 from tap_agent.core import CONDITIONS, EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE
 from tap_agent.mcp_server import create_server
 
-from .conftest import TOKEN
+from .conftest import TOKEN, fake_daemon
 
 
 def _screen(fake, *nodes: pb.ScreenNode, removed=()) -> None:
@@ -608,6 +608,49 @@ def test_no_daemon_is_exit_code_3(monkeypatch, tmp_path):
     with pytest.raises(AgentError) as info:
         Agent().devices()
     assert info.value.exit_code == EXIT_NO_DAEMON
+
+
+def _serve(monkeypatch, fake, token=TOKEN) -> None:
+    monkeypatch.setenv("TAP_SERVER", fake.address)
+    monkeypatch.setenv("TAP_TOKEN", token)
+
+
+@pytest.mark.parametrize("failing", ["devices", "history"])
+def test_a_long_lived_agent_finds_a_restarted_daemon(monkeypatch, fake, tmp_path, failing):
+    _serve(monkeypatch, fake)
+    agent = Agent(out_dir=tmp_path / "out")
+    restarted = fake_daemon.Fake()
+    try:
+        assert agent.devices().startswith("no devices")
+        fake.server.stop(grace=None).wait()
+        _serve(monkeypatch, restarted)
+        if failing == "devices":
+            with pytest.raises(AgentError) as info:
+                agent.devices()
+            assert info.value.exit_code == EXIT_NO_DAEMON
+        else:
+            agent.history()  # answers from the agent's own steps, without raising
+        assert agent.devices().startswith("no devices")
+    finally:
+        agent.close()
+        restarted.server.stop(grace=None)
+
+
+def test_a_refused_token_is_read_again_for_the_next_step(monkeypatch, fake, tmp_path):
+    _serve(monkeypatch, fake, "token-of-the-daemon-before")
+    agent = Agent(out_dir=tmp_path / "out")
+    with pytest.raises(AgentError):
+        agent.devices()
+    _serve(monkeypatch, fake)
+    assert agent.devices().startswith("no devices")
+    agent.close()
+
+
+def test_a_given_client_is_kept_after_a_failure(agent, client, fake):
+    fake.server.stop(grace=None).wait()
+    with pytest.raises(AgentError):
+        agent.devices()
+    assert agent.client is client
 
 
 def test_cli_prints_the_result_and_maps_failures_to_exit_codes(fake, monkeypatch, capsys):
