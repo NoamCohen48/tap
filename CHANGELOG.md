@@ -112,6 +112,8 @@ name the components affected. Earlier releases used independent version lines. T
   link.
 - **Tap Studio and Tap Watcher** tabs, actions and the timeline work from the keyboard.
 - **SDKs, Tap Agent and Tap Studio** report a device the server could not leave clean on release.
+- **Python SDK** stops the server it manages after a failed connect, and shares it between
+  `pytest-xdist` workers.
 
 ## 0.3.0 — 2026-11-22
 

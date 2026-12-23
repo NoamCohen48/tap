@@ -187,3 +187,35 @@ def test_ok(tap_client): pass
     result = pytester.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q", "-o", f"tap_artifacts={root}")
     result.assert_outcomes(passed=1)
     assert "Tap run records incomplete" in result.stderr.str()
+
+
+@pytest.mark.parametrize("workers", [[], ["-p", "xdist", "-n", "2", "--dist", "each"]], ids=["alone", "xdist"])
+@pytest.mark.parametrize("reachable", [True, False])
+def test_a_managed_daemon_starts_once_and_stops_after_every_worker(pytester, monkeypatch, workers, reachable):
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    calls = pytester.path / "calls"
+    tap = pytester.path / "tap"
+    tap.write_text(f'#!/bin/sh\necho "$1" >> "{calls}"\necho "started 127.0.0.1:1"\n')
+    tap.chmod(0o755)
+    for name, value in {"TAP_BIN": str(tap), "TAP_STATE_DIR": str(pytester.path / "state"), "TAP_MANAGE_DAEMON": "true"}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("TAP_SERVER", raising=False)
+    pytester.makeconftest(f'''
+from tap_e2e import TapClient, TapError
+class Client:
+    def close(self): pass
+def create(*args):
+    if not {reachable}: raise TapError("not reachable")
+    return Client()
+TapClient.create = staticmethod(create)
+''')
+    pytester.makepyfile(f'''
+import pathlib, time
+def test_it(tap_client):
+    time.sleep(0.2)
+    with pathlib.Path({str(calls)!r}).open("a") as log: log.write("test\\n")
+''')
+    result = pytester.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", *workers)
+    count = 2 if workers else 1
+    result.assert_outcomes(**({"passed": count} if reachable else {"errors": count}))
+    assert calls.read_text().split() == ["start", *(["test"] * count if reachable else []), "stop"]

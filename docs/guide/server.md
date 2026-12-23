@@ -315,7 +315,8 @@ Starting is explicit, and there are three ways to do it:
 - **From the test runner**: `TAP_MANAGE_DAEMON=true` (pytest ini `tap_manage_daemon`, JUnit
   `tap.manageDaemon`). The runner runs `tap start` before its first session and `tap stop` when
   the run ends, but only if that start created the server: one that was already running is left
-  running. `TAP_BIN` says which executable to use (default `tap` on `PATH`).
+  running. With `pytest-xdist` the controller does this once, around all its workers. `TAP_BIN`
+  says which executable to use (default `tap` on `PATH`).
 - **From code**: Python `tap_e2e.start_daemon()` / `stop_daemon()`, Kotlin
   `TapDaemonProcess.start()` / `stop()`. Both report whether the call started the server.
 
