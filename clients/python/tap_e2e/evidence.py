@@ -55,6 +55,7 @@ def evidence_policy(
     after_wait: bool | None = None,
     settle: float | None = None,
     packages: Iterable[str] | None = None,
+    history_image: bool | None = None,
 ) -> Iterator[None]:
     """Overrides the devices' ``EvidencePolicy`` for the commands sent inside the block, on this
     thread (or task). For a loop that expects failures::
@@ -67,7 +68,7 @@ def evidence_policy(
     To record a whole stretch use ``Device.set_evidence_policy``.
 
     A block inside a block overrides only the fields it names."""
-    chosen = EvidencePolicy(on_failure, image, before_input, after_input, after_wait, settle, _packages(packages))
+    chosen = EvidencePolicy(on_failure, image, before_input, after_input, after_wait, settle, _packages(packages), history_image)
     token = _POLICY.set(chosen._over(_POLICY.get()))
     try:
         yield

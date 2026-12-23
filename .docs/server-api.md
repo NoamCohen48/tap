@@ -626,9 +626,9 @@ Design, default and cost: [step-evidence.md](step-evidence.md).
 |---|---|
 | `GetEvidence(evidence_id)` → `{evidence, screen?, jpeg}` | Waits for a capture that is still running (4.5 s at most). `evidence` (`ScreenEvidence`) says for each part, structured screen and picture, `CAPTURED`, `OFF` or `MISSING` with a typed reason, and when it was read. `screen` has the nodes of `ScreenSnapshot` without refs, redacted when read; the JPEG (1280 px, 256 KiB at most) is not redacted. A connection keeps its newest 16, at most 16 MiB, in memory; they outlive the attachment and end with the connection. Evidence kept in history is found by its id too, after that and after a restart; content retention removed since is `MISSING` / `EXPIRED`. Neither: `NOT_FOUND` / `UNKNOWN_EVIDENCE`. Any token holder may read, as with history. |
 | `CaptureEvidence(client_connection_id, attached_device_id, image?)` → `{evidence_id}` | For a failure the server cannot see. Returns once the driver has the request (250 ms at most), so later commands run after the capture. |
-| `SetEvidencePolicy(client_connection_id, attached_device_id, policy)` → `{policy}` | Replaces the attachment's policy from the next command on; a field left out takes its default. Returns the policy in force, every field set. Switching `before_input` off first takes the `CLOSING` capture; switching it, `after_input` or `after_wait` off returns when history has every screen of ended calls. |
+| `SetEvidencePolicy(client_connection_id, attached_device_id, policy)` → `{policy}` | Replaces the attachment's policy from the next command on; a field left out takes its default. Returns the policy in force, every field set (`history_image` only when it was). Switching `before_input` off first takes the `CLOSING` capture; switching it, `after_input` or `after_wait` off returns when history has every screen of ended calls. |
 
-`EvidencePolicy{on_failure, image, before_input, after_input, after_wait, settle_ms, packages}` on `AttachRequest.evidence` (absent: `on_failure` and `image` on, the rest off) and, field by
+`EvidencePolicy{on_failure, image, before_input, after_input, after_wait, settle_ms, packages, history_image}` on `AttachRequest.evidence` (absent: `on_failure` and `image` on, the rest off) and, field by
 field on top, on `ExecuteRequest.evidence`. A failed `Execute` names its capture in
 `CommandEvidence.after_evidence_id`; a host wait that ran out names it in `Failure.evidence_id`.
 Not captured: `snapshot`, `device_info` and `dump_hierarchy`, and commands refused before the
@@ -650,7 +650,8 @@ kept as a `HistoryEntry.evidence` of the connection source: a `ScreenEvidence` w
 bounds and touch point), `package_name`, `image_sha256` and its parts' states. The entries of an
 attachment are in capture order, so what belongs to a call is there before the entry of the next
 input. `packages` (at most 64) keeps only those apps' screens; another app's is `MISSING` /
-`OTHER_APP` and still names the package. The content is read with `GetEvidence`.
+`OTHER_APP` and still names the package. `history_image` says whether the screens around inputs and
+after waits have a picture; absent, `image` decides for them too. The content is read with `GetEvidence`.
 
 ### DeviceLogService: the device log of an attachment (`device_log.proto`)
 

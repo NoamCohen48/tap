@@ -808,6 +808,9 @@ message EvidencePolicy {
   // input, it is there when no input follows. The next command waits for the capture. Waits a
   // client runs itself by polling are not commands: use CaptureEvidence.
   optional bool after_wait = 7;
+  // Take a picture with the screens kept around inputs and after waits. Absent: as `image`, which
+  // then decides for failures only when this is set.
+  optional bool history_image = 8;
 }
 
 // One protocol response: exactly one `outcome`, named like the protocol result `kind`.

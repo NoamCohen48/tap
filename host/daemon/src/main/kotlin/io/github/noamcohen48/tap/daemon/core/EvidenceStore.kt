@@ -45,6 +45,8 @@ data class EvidenceRules(
     val settleMs: Long = 0,
     /** Empty: every app. */
     val packages: Set<String> = emptySet(),
+    /** [image] for the screens around inputs and after waits; null: the same. */
+    val historyImage: Boolean? = null,
 ) {
     /** Whether captures are kept in the connection's history as well. */
     val inHistory: Boolean get() = beforeInput || afterInput || afterWait
@@ -64,6 +66,7 @@ data class EvidenceRules(
             afterWait = if (policy.hasAfterWait()) policy.afterWait else afterWait,
             settleMs = settle,
             packages = policy.packagesList.toSet().ifEmpty { packages },
+            historyImage = if (policy.hasHistoryImage()) policy.historyImage else historyImage,
         )
     }
 
@@ -77,6 +80,7 @@ data class EvidenceRules(
             .setAfterWait(afterWait)
             .setSettleMs(settleMs)
             .addAllPackages(packages)
+            .also { policy -> historyImage?.let(policy::setHistoryImage) }
             .build()
 
     private inline fun invalidUnless(
@@ -172,12 +176,12 @@ internal class EvidenceStore(
         val rules: EvidenceRules,
         val redactor: LogRedactor,
     ) {
-        val image: Boolean get() = rules.image
         val result = CompletableDeferred<Captured>()
         val link = CompletableDeferred<Link?>()
 
         /** Around an input or after a wait: kept for history only, not among the newest in memory. */
         val historyOnly = base.moment in HISTORY_ONLY
+        val image: Boolean get() = if (historyOnly) rules.historyImage ?: rules.image else rules.image
 
         /** Its way into history; null when it is not kept there. */
         var storing: Job? = null

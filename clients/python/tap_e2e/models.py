@@ -651,6 +651,9 @@ class EvidencePolicy:
     packages: tuple[str, ...] | None = None
     """Keep only screens of these apps in history; another app's screen is kept as missing, with
     the reason ``OTHER_APP``. None or empty: every app at attach, the device's list in a block."""
+    history_image: bool | None = None
+    """Take a picture with the screens ``before_input``, ``after_input`` and ``after_wait`` keep.
+    None: as ``image``, which decides for failures."""
 
     def __post_init__(self) -> None:
         if isinstance(self.packages, str):

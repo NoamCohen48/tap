@@ -122,6 +122,11 @@ def test_the_screens_around_inputs_are_a_policy_too(fake, connection):
     with evidence_policy(after_input=True, after_wait=True, settle=0, packages=["com.shop", "com.pay"]), evidence_policy(packages=[]):
         device.press_back()
     assert fake.devices.policies[-1] == pb.EvidencePolicy(after_input=True, after_wait=True, settle_ms=0, packages=["com.shop", "com.pay"])
+    pictures = EvidencePolicy(before_input=True, image=False, history_image=True)
+    assert device.set_evidence_policy(pictures) == EvidencePolicy(True, False, True, False, False, 0, None, True)
+    with evidence_policy(history_image=False):
+        device.press_back()
+    assert fake.devices.policies[-1] == pb.EvidencePolicy(history_image=False)
     with pytest.raises(ValueError, match="settle"):
         EvidencePolicy(settle=6)
     with pytest.raises(TypeError, match="packages"):

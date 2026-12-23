@@ -150,6 +150,9 @@ name the components affected. Earlier releases used independent version lines. T
   no longer loses its device.
 - **Driver** no longer reports `hide_keyboard` as rejected when its Back key was sent, and reports a
   plain key press that stayed down (`KEY_RELEASE_FAILED`).
+- **Tap Agent** `record-screens` no longer changes whether failures have a picture.
+  `EvidencePolicy.history_image` (Kotlin `historyImage`) chooses pictures for recorded screens apart
+  from those of failures.
 
 ## 0.3.0 — 2026-11-22
 
