@@ -129,6 +129,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Selectors** find an ancestor however far up the screen's tree it is.
 - **SDKs**: `expect_death` / `expectDeath` and `guard` count only a crash of their own device that
   happened in the block, not another device's or an earlier one.
+- **Daemon** records a crash whose exception message has several lines or is very long. It was
+  missed before, so neither the failing command nor the end-of-test check named it.
 
 ## 0.3.0 — 2026-11-22
 

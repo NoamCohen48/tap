@@ -44,7 +44,10 @@ summary-plus-file shape for agents. Nothing is copied.
   `AndroidRuntime` lines (grouped by the dying process's pid) and native `DEBUG` blocks (grouped by
   their `pid:` line) become the record's stack trace when the `am_crash` for that pid arrives. If
   the child exits it is started again from the last line's time (at most once a second); lines
-  seen twice are dropped. While it is not running, a question falls back to one `logcat -d` read of
+  seen twice are dropped. An exception message with line breaks reaches the reader as several
+  lines, the closing fields on the last one, and the event log cuts a very long entry short: the
+  first `am_crash` line alone makes the record, whose `message` ends where that line does (the
+  stack trace has the whole text). While it is not running, a question falls back to one `logcat -d` read of
   the same buffers, as the first cut does.
 - **Watched apps.** A package is watched from the moment an app call starts it (as now) or a
   command's selector names it with an exact `PROPERTY_PACKAGE_NAME` match at its top level (what
