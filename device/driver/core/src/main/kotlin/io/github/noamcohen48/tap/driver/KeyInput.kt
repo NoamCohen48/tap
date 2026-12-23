@@ -12,6 +12,10 @@ internal class PressedKeys {
 
     val isEmpty: Boolean get() = down.isEmpty()
 
+    /** Whether any key event reached the device, released since or not. */
+    var anyInjected = false
+        private set
+
     /**
      * The down time a key event with [action] for [keyCode] carries when injected at [now]: a
      * press starts a gesture at [now]; a release belongs to the press it ends.
@@ -30,6 +34,7 @@ internal class PressedKeys {
         injected: Boolean,
     ) {
         if (!injected) return
+        anyInjected = true
         when (action) {
             KeyEvent.ACTION_DOWN -> down[keyCode] = downTime
             KeyEvent.ACTION_UP -> down -= keyCode

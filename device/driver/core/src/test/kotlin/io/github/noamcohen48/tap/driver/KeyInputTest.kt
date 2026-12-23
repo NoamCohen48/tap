@@ -22,6 +22,17 @@ class KeyInputTest {
     }
 
     @Test
+    fun aRejectedFirstEventIsNoInput() {
+        val keys = PressedKeys()
+        keys.record(KeyEvent.ACTION_DOWN, 29, downTime = 100, injected = false)
+        assertFalse(keys.anyInjected)
+        keys.record(KeyEvent.ACTION_DOWN, 29, downTime = 100, injected = true)
+        keys.record(KeyEvent.ACTION_UP, 29, downTime = 100, injected = true)
+        assertTrue(keys.isEmpty)
+        assertTrue(keys.anyInjected)
+    }
+
+    @Test
     fun aReleaseCarriesTheDownTimeOfItsPress() {
         val keys = PressedKeys()
         assertEquals(100L, keys.downTimeFor(KeyEvent.ACTION_DOWN, 59, now = 100))
