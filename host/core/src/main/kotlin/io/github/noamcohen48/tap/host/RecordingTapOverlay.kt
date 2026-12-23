@@ -12,7 +12,12 @@ import kotlin.math.roundToInt
 private const val PULSE_MS = 300
 private val log = Logger.getLogger("io.github.noamcohen48.tap.host.RecordingTapOverlay")
 
-/** Burns tap rings into the video track and copies the audio track, if any. */
+/**
+ * Burns tap rings into the video track and copies the audio track, if any. Null keeps the
+ * original: no tap to draw, no FFmpeg, or a video whose frames change size (the device rotated),
+ * which one encoded track could only show squashed. Blocks while FFmpeg runs, for at most
+ * [renderLimitSeconds]; an interrupt ends it.
+ */
 fun annotateRecording(
     input: Path,
     taps: List<VideoTap>,
@@ -29,22 +34,27 @@ fun annotateRecording(
             it.xFraction in 0f..1f && it.yFraction in 0f..1f &&
             it.displayWidth > 0 && it.displayHeight > 0
     }
-    val first = markers.firstOrNull() ?: return null
+    if (markers.isEmpty()) return null
     return try {
+        // A stream changes size only at a key frame, so those are enough and quick to decode.
         mediaProcess(
-            directory, "ffprobe.log", 3,
-            "ffprobe", "-v", "error", "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1", input.fileName.toString(),
+            directory, "ffprobe.log", 30,
+            "ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey",
+            "-show_entries", "frame=width,height:format=duration", "-of", "default=noprint_wrappers=1", input.fileName.toString(),
         )
-        val duration = Files.readString(directory.resolve("ffprobe.log")).trim().toDouble()
+        val probed = Files.readAllLines(directory.resolve("ffprobe.log")).filter { '=' in it }.map { it.substringBefore('=') to it.substringAfter('=') }
+        val duration = probed.lastOrNull { it.first == "duration" }?.second?.toDouble() ?: 0.0
         if (!duration.isFinite() || duration <= 0) throw IOException("invalid media duration")
+        val width = probed.filter { it.first == "width" }.map { it.second.toInt() }.distinct().singleOrNull()
+        val height = probed.filter { it.first == "height" }.map { it.second.toInt() }.distinct().singleOrNull()
+        if (width == null || height == null) throw IOException("the frames change size, as when the device rotates")
         val lastTap = markers.maxOf { videoTimeUs(it.monotonicNs) } / 1e6
         val end = maxOf(duration, minOf(lastTap + PULSE_MS / 1000.0, videoTimeUs(captureEndNs) / 1e6))
-        Files.writeString(directory.resolve("taps.ass"), tapSubtitles(first.displayWidth, first.displayHeight, markers, videoTimeUs))
+        Files.writeString(directory.resolve("taps.ass"), tapSubtitles(width, height, markers, videoTimeUs))
         // Resample before drawing so static portions can still show and clear a pulse.
         val padding = String.format(Locale.ROOT, "%.6f", end - duration + 0.1)
         mediaProcess(
-            directory, "ffmpeg.log", 16,
+            directory, "ffmpeg.log", renderLimitSeconds(end),
             "ffmpeg", "-nostdin", "-v", "error", "-i", input.fileName.toString(),
             "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
             "-pix_fmt", "yuv420p", "-c:a", "copy",
@@ -62,6 +72,9 @@ fun annotateRecording(
         null
     }
 }
+
+/** Three times the video's length, which leaves room for a slow host: 90 seconds to 5 minutes. */
+internal fun renderLimitSeconds(videoSeconds: Double): Long = (videoSeconds * 3).toLong().coerceIn(90, 300)
 
 private fun mediaProcess(directory: Path, logFile: String, timeoutSeconds: Long, vararg command: String) {
     val process = ProcessBuilder(*command)

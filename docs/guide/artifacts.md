@@ -195,7 +195,9 @@ recordings apart, up to 4 at once per device.
 
 - **Tap indicators.** The host can burn in a short ring at each Tap contact on the default
   display. Install FFmpeg with libass and libx264 and put `ffmpeg` and `ffprobe` on the daemon's
-  `PATH`. When rendering is unavailable, Tap saves the original recording.
+  `PATH`. The video is encoded again for this when the recording stops, which may take up to three
+  times its length and never more than 5 minutes. Tap saves the original recording without rings when
+  FFmpeg is missing or takes longer, and when the device rotated during the recording.
 - **Tracks.** The default is silent video. `audio=` adds a track: `auto`, `playback`, `output` or
   `mic`; `video=False` records audio only. Every recording runs until stopped, for hours if need
   be, unless you give `seconds=`.
