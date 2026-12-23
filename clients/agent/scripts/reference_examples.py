@@ -60,7 +60,7 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     ],
     "server-info": [
         ("tap-agent server-info",
-         "daemon version     0.3.0\n"
+         "daemon version     0.4.0\n"
          "protocol version   5.3\n"
          "adb executable     adb\n"
          "state dir          /home/me/.tap\n"
