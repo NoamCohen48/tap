@@ -1488,6 +1488,24 @@ def create_server(
         kept="NAME", also after the session ended. Not media-record, which records video."""
         return await call(session, report=False, step=lambda a: a.history("keep", action, name=name or None, long=long, as_json=as_json))
 
+    @mcp.tool(name="app_map")
+    async def app_map(
+        action: Annotated[Literal["list", "show", "path", "where", "blocked", "save"], Field(description="list: the saved maps; show: a map's screens, or one of them; path: how to come to a screen; where: the device's screen; blocked: what a crawl did not open and why; save: this session's screens (record_screens).")] = "list",
+        value: Annotated[str, Field(description="show/path/blocked: a screen, by its name or words that only it has; save: the map (a new name makes one).")] = "",
+        map_name: Annotated[str, Field(description="The saved map; needed only when there are several.")] = "",
+        this_session: Annotated[bool, Field(description="The screens this session recorded, saved or not.")] = False,
+        from_screen: Annotated[str, Field(description="path: from this screen instead of the launch.")] = "",
+        here: Annotated[bool, Field(description="path: from the screen the device shows.")] = False,
+        package: Annotated[str, Field(description="save, this_session: the app; default the one the session launched.")] = "",
+        device: Device = "",
+        session: Session = "",
+    ) -> CallToolResult:
+        """What is known of an app's screens before you look for them: a map drawn from earlier
+        tests, sessions and crawls. path tells the actions that led to a screen; do them yourself
+        and look after each, since the app may have changed. Sends no input."""
+        return await call(session, report=False, step=lambda a: a.map(action, value or None, map_name=map_name or None, this_session=this_session,
+            from_screen=from_screen or None, here=here, package=package or None, device=device or None))
+
     return mcp
 
 

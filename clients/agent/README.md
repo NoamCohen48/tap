@@ -37,6 +37,9 @@ tap-agent release
   (`--package`, `--priority`, `--tag`, `--grep`) imply logs, never filter calls, crashes or gaps.
   `--step CURSOR|ID`, `--last-action` and marker bounds (`--since-marker`, `--until-marker`)
   select a range; the server resolves markers among this session's connections.
+- `map` asks the app maps the server keeps (`AppMapService`): `map path SCREEN [--here]` says how somebody
+  came to a screen, `map where` which one the device shows, `map blocked` what a crawl left alone, and
+  `map save NAME` adds this session's recorded screens. It sends no input, and each answer says how old the map is.
 - `history mark NAME` and `history redact REGEX` control this session's held attachments only
   (all by default, or repeated `--device`). Bookmarks do not protect data. Partial acknowledgement
   is explicit. No standalone `log` command/tool remains.

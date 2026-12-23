@@ -50,6 +50,9 @@
     "tap.v1.EvidenceService": {
       "GetEvidence": ["evidence"], "CaptureEvidence": ["scroll_until"], "SetEvidencePolicy": ["record_screens"]
     },
+    "tap.v1.AppMapService": {
+      "ListMaps": ["app_map"], "GetMap": ["app_map"], "FindWay": ["app_map"], "LocateScreen": ["app_map"], "AddToMap": ["app_map"]
+    },
     "tap.v1.HistoryService": {
       "ReadHistory": ["history"], "ListHistorySources": ["history"],
       "StartHistoryRecording": ["history_keep"], "StopHistoryRecording": ["history_keep", "release"], "ListHistoryRecordings": ["history_keep"], "DeleteHistoryRecording": ["history_keep"]
@@ -71,11 +74,7 @@
     "tap.v1.AppService.AwaitIdle": "Synchronization is work in progress and intentionally deferred; state/tree/pixel waits are independent.",
     "tap.v1.DeviceService.InjectMicrophone": "Fed by its caller while it runs; the agent hands the whole file to the server with PlayMicrophone.",
     "tap.v1.DeviceService.ListenAudio": "Live packets for code; the agent listens with a recording on the server, which reports how loud it was.",
-    "tap.v1.AppMapService.GetMap": "The map is drawn for people by tap-explorer; map answers for agents are a later step of .docs/app-explorer-redesign.md.",
-    "tap.v1.AppMapService.LocateScreen": "It tells the tap-explorer crawler which screen it is on; map answers for agents are a later step of .docs/app-explorer-redesign.md.",
     "tap.v1.AppMapService.CompareMaps": "Two versions are compared by people and CI with tap-explorer compare.",
-    "tap.v1.AppMapService.AddToMap": "Saved maps are kept and corrected by people in tap-explorer.",
-    "tap.v1.AppMapService.ListMaps": "Saved maps are kept and corrected by people in tap-explorer.",
     "tap.v1.AppMapService.EditMap": "Saved maps are kept and corrected by people in tap-explorer.",
     "tap.v1.AppMapService.DeleteMap": "Saved maps are kept and corrected by people in tap-explorer.",
     "tap.v1.AppMapService.GetMapPicture": "Saved maps are kept and corrected by people in tap-explorer.",

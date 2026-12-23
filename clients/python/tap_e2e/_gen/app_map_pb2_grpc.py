@@ -49,6 +49,11 @@ class AppMapServiceStub:
                 request_serializer=app__map__pb2.CompareMapsRequest.SerializeToString,
                 response_deserializer=app__map__pb2.CompareMapsResponse.FromString,
                 _registered_method=True)
+        self.FindWay = channel.unary_unary(
+                '/tap.v1.AppMapService/FindWay',
+                request_serializer=app__map__pb2.FindWayRequest.SerializeToString,
+                response_deserializer=app__map__pb2.FindWayResponse.FromString,
+                _registered_method=True)
         self.AddToMap = channel.unary_unary(
                 '/tap.v1.AppMapService/AddToMap',
                 request_serializer=app__map__pb2.AddToMapRequest.SerializeToString,
@@ -111,6 +116,14 @@ class AppMapServiceServicer:
         """What changed on the app's screens between two sets of paths: two versions in one saved map, or a
         saved map and the sessions of a test run. INVALID_ARGUMENT when the sides are of two apps, and
         FAILED_PRECONDITION when a side has no screen of the app or not of the version asked for.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def FindWay(self, request, context):
+        """How to come to a screen: the shortest way that was taken, with what was done on each screen first.
+        For whoever drives the app by hand or by an agent. A way of the past: the app may have changed.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -190,6 +203,11 @@ def add_AppMapServiceServicer_to_server(servicer, server):
                     servicer.CompareMaps,
                     request_deserializer=app__map__pb2.CompareMapsRequest.FromString,
                     response_serializer=app__map__pb2.CompareMapsResponse.SerializeToString,
+            ),
+            'FindWay': grpc.unary_unary_rpc_method_handler(
+                    servicer.FindWay,
+                    request_deserializer=app__map__pb2.FindWayRequest.FromString,
+                    response_serializer=app__map__pb2.FindWayResponse.SerializeToString,
             ),
             'AddToMap': grpc.unary_unary_rpc_method_handler(
                     servicer.AddToMap,
@@ -308,6 +326,33 @@ class AppMapService:
             '/tap.v1.AppMapService/CompareMaps',
             app__map__pb2.CompareMapsRequest.SerializeToString,
             app__map__pb2.CompareMapsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def FindWay(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/FindWay',
+            app__map__pb2.FindWayRequest.SerializeToString,
+            app__map__pb2.FindWayResponse.FromString,
             options,
             channel_credentials,
             insecure,

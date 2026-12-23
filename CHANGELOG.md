@@ -39,6 +39,8 @@ name the components affected. Earlier releases used independent version lines. T
   deleting, paying, sending or signing out, and lists what it did not open and why.
   `tap-explorer compare` and the page show what changed between two versions: new screens, controls
   that came or went, and screens not reached; as JSON and with an exit code for CI.
+  `tap-agent map` (MCP `app_map`) lets an agent ask a map how to reach a screen and where the device is,
+  see what a crawl left alone, and save its own session to it (`FindWay`).
 - **Daemon and SDKs**: a screen kept in history says which version of the app it shows
   (`evidence.app_version` / `appVersion`).
 

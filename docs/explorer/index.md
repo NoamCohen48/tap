@@ -312,8 +312,19 @@ history does not keep them; pictures can still show them.
 - **Not tried, others like it brought nothing new**: the rest of a long list, or of a list of choices.
   The items of a short menu are all tried.
 
+## Let your agent ask the map
+
+A coding agent on [Tap agent](../agent/index.md) can ask a saved map instead of looking for its way:
+`tap-agent map path "Your order"` (MCP: `app_map`) says how somebody came to that screen, and
+`tap-agent map where` which screen the device shows. An agent can also do what the crawler left alone:
+`tap-agent map blocked` lists it with the reasons, and tells the agent to ask you first about anything
+that may pay, send or delete. It saves its session to the map with `tap-agent map save`, and what it opened
+leaves the list. Every answer says how old the map is and which version of the app it shows. See
+[Use a map of the app](../agent/session.md#use-a-map-of-the-app).
+
 ### For your own tools
 
 The page is one client of the server. `AppMapService` has the same maps for any gRPC client:
 `GetMap`, `CompareMaps`, `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`, `ExportMap`,
-`ImportMap` and `LocateScreen`, which says which screen of a map a device shows now. See the [gRPC reference](../reference/grpc.md).
+`ImportMap`, `LocateScreen`, which says which screen of a map a device shows now, and `FindWay`, the
+shortest way to a screen that somebody took. See the [gRPC reference](../reference/grpc.md).

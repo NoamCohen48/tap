@@ -19,6 +19,7 @@ import io.github.noamcohen48.tap.api.v1.MapScreen
 import io.github.noamcohen48.tap.api.v1.MapVisit
 import io.github.noamcohen48.tap.api.v1.ScreenNode
 import io.github.noamcohen48.tap.api.v1.UnopenedControl
+import io.github.noamcohen48.tap.api.v1.UnopenedReason
 import io.github.noamcohen48.tap.daemon.core.historyIssue
 import io.github.noamcohen48.tap.daemon.storage.StoredCrawl
 import io.github.noamcohen48.tap.daemon.storage.StoredMapEdit
@@ -320,7 +321,7 @@ internal class AppMapBuilder(
         val drawn = lanes.map { lane -> lane.build { screens.getValue(it).id } }
         val names = names(all)
         val left = exits.groupBy({ screens.getValue(it.first) }, { it.second })
-        val unopened = unopened(screens, drawn)
+        val unopened = unopened(screens, drawn, arrows)
         return AppMap
             .newBuilder()
             .setPackageName(packageName)
@@ -371,17 +372,42 @@ internal class AppMapBuilder(
             .build()
     }
 
-    /** For each screen, what the newest crawl that came there says: an older one may be out of date. */
+    /**
+     * For each screen, what the newest crawl that came there says: an older one may be out of date.
+     * What somebody opened since is left out, and so is a value somebody gave since, by the name the
+     * control and the action share.
+     */
     private fun unopened(
         screens: Map<Place, Screen>,
         drawn: List<MapLane>,
+        arrows: Map<ArrowKey, List<MapPassage>>,
     ): Map<Screen, List<UnopenedControl>> {
+        val started = drawn.associate { it.id to it.startedAtMs }
+
+        fun doneSince(
+            crawl: StoredCrawl,
+            screen: Screen,
+            left: UnopenedControl,
+        ): Boolean {
+            val end = crawl.attachedDeviceIdsList.maxOfOrNull { started[it] ?: 0 } ?: return false
+
+            fun MapAction?.isOnIt() = this?.target.equals(left.control, ignoreCase = true)
+            val opened =
+                arrows.any { (arrow, passages) ->
+                    arrow.from === screen && arrow.action.isOnIt() && passages.any { (started[it.laneId] ?: 0) > end }
+                }
+            // A field leads nowhere itself.
+            return opened ||
+                left.reason == UnopenedReason.UNOPENED_REASON_NEEDS_INPUT &&
+                drawn.any { lane -> lane.startedAtMs > end && lane.visitsList.any { it.screenId == screen.id && it.action.isOnIt() } }
+        }
         val newest = HashMap<String, StoredCrawl>()
         for (crawl in crawls) {
             drawn.filter { it.id in crawl.attachedDeviceIdsList }.flatMap { it.visitsList }.forEach { newest[it.screenId] = crawl }
         }
         return screens.values.distinct().associateWith { screen ->
-            newest[screen.id]?.unopenedList.orEmpty().filter { control -> places[control.evidenceId]?.let(screens::get) === screen }
+            val crawl = newest[screen.id] ?: return@associateWith emptyList()
+            crawl.unopenedList.filter { places[it.evidenceId]?.let(screens::get) === screen && !doneSince(crawl, screen, it) }
         }
     }
 

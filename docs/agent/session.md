@@ -480,6 +480,31 @@ notifies: the death stays for the next step to report and take. The wait runs on
 does not count as use of the session, so a forgotten waiter never keeps the device held past
 the idle timeout. MCP has no background calls, so it is a CLI command only.
 
+## Use a map of the app
+
+When the server has a [map](../explorer/index.md) of the app, from a crawl, a test run or an
+earlier session, you need not look for a screen again:
+
+```console
+$ tap-agent map path "Product 2" --here
+Map shop · com.example.shop 2.3.0 · 7 screens · 1 path, newest 2026-12-20 (3 days ago)
+From “Home” to “Product 2”, 2 steps:
+1. on “Home”: Tap “Catalogue” → “Catalogue”
+2. on “Catalogue”: Tap “Product 2” → “Product 2”
+This is how it was done before, and the app may have changed: look at the screen after each step.
+```
+
+- `map` lists the saved maps, `map show` a map's screens and `map show SCREEN` one of them.
+- `map path SCREEN` starts at the app's launch, `--from SCREEN` at another screen and `--here` at the
+  one the device shows. `map where` only names that one.
+- `map blocked` lists what a crawl left alone or could not fill in, with the reason. Do one yourself,
+  with a value your user gave you, and save it: it leaves the list.
+- `map save NAME` adds this session to a map, or makes a new one. It needs `record-screens on` before
+  the actions. `--this-session` answers from this session without saving it.
+
+The verb only reads: you do the steps, and check the screen after each. Every answer starts with
+the date of the newest path and the app's version. Over MCP the tool is `app_map`.
+
 ## History, kept ranges and release
 
 Every action and explicit wait is recorded automatically, and the server keeps the session's

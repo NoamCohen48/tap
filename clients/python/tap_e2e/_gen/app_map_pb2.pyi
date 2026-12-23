@@ -269,6 +269,36 @@ class ScreenChange(_message.Message):
     after_evidence_id: str
     def __init__(self, screen_id: _Optional[str] = ..., kind: _Optional[_Union[ScreenChangeKind, str]] = ..., added: _Optional[_Iterable[_Union[MapControl, _Mapping]]] = ..., removed: _Optional[_Iterable[_Union[MapControl, _Mapping]]] = ..., before_evidence_id: _Optional[str] = ..., after_evidence_id: _Optional[str] = ...) -> None: ...
 
+class FindWayRequest(_message.Message):
+    __slots__ = ("selection", "package_name", "map_name", "from_screen_id", "to_screen_id")
+    SELECTION_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    MAP_NAME_FIELD_NUMBER: _ClassVar[int]
+    FROM_SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
+    TO_SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
+    selection: _history_pb2.HistorySelection
+    package_name: str
+    map_name: str
+    from_screen_id: str
+    to_screen_id: str
+    def __init__(self, selection: _Optional[_Union[_history_pb2.HistorySelection, _Mapping]] = ..., package_name: _Optional[str] = ..., map_name: _Optional[str] = ..., from_screen_id: _Optional[str] = ..., to_screen_id: _Optional[str] = ...) -> None: ...
+
+class FindWayResponse(_message.Message):
+    __slots__ = ("found", "steps")
+    FOUND_FIELD_NUMBER: _ClassVar[int]
+    STEPS_FIELD_NUMBER: _ClassVar[int]
+    found: bool
+    steps: _containers.RepeatedCompositeFieldContainer[MapWayStep]
+    def __init__(self, found: _Optional[bool] = ..., steps: _Optional[_Iterable[_Union[MapWayStep, _Mapping]]] = ...) -> None: ...
+
+class MapWayStep(_message.Message):
+    __slots__ = ("arrow", "before")
+    ARROW_FIELD_NUMBER: _ClassVar[int]
+    BEFORE_FIELD_NUMBER: _ClassVar[int]
+    arrow: MapArrow
+    before: _containers.RepeatedCompositeFieldContainer[MapAction]
+    def __init__(self, arrow: _Optional[_Union[MapArrow, _Mapping]] = ..., before: _Optional[_Iterable[_Union[MapAction, _Mapping]]] = ...) -> None: ...
+
 class MapControl(_message.Message):
     __slots__ = ("resource_name", "text")
     RESOURCE_NAME_FIELD_NUMBER: _ClassVar[int]

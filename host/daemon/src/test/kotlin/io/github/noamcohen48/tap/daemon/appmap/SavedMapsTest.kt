@@ -325,6 +325,41 @@ class SavedMapsTest : KeptSessions() {
         }
 
     @Test
+    fun `what somebody opened after the crawl is no longer listed as not opened`() =
+        runBlocking {
+            fun visit(
+                id: String,
+                atMs: Long,
+            ) = Session(id).apply {
+                call(app(1, "launch").toBuilder().setAtEpochMs(atMs).build())
+                step(tap(2), page("Home"))
+                step(tap(3), page("Cart"))
+                // The value is given, and the app stays.
+                step(null, page("Cart"))
+            }
+
+            val store = store()
+            visit("robot", 1000)
+            val (home, cart) = reader.map(of("robot"), "").lanesList.single().visitsList
+            val tapped = home.action.target.uppercase()
+            val report = CrawlReport.newBuilder()
+            for (control in listOf(tapped, "Pay now")) report.addUnopened(UnopenedControl.newBuilder().setEvidenceId(home.evidenceId).setControl(control))
+            for (reason in listOf(UnopenedReason.UNOPENED_REASON_NEEDS_INPUT, UnopenedReason.UNOPENED_REASON_FAILED)) {
+                report.addUnopened(UnopenedControl.newBuilder().setEvidenceId(cart.evidenceId).setControl(tapped).setReason(reason))
+            }
+            // The crawl itself, and whoever came before it, opened something else of that name.
+            visit("before", 500)
+            store.add("shop", of("before"), "")
+            store.add("shop", of("robot"), "", report.build())
+
+            suspend fun left() = store.map("shop").screensList.flatMap { it.unopenedList }.map { it.control }
+            assertEquals(listOf(tapped, "Pay now", tapped, tapped), left())
+            visit("person", 2000)
+            store.add("shop", of("person"), "")
+            assertEquals(listOf("Pay now", tapped), left())
+        }
+
+    @Test
     fun `a map that does not fit is not changed`() =
         runBlocking {
             shopping()

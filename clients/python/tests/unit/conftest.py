@@ -20,6 +20,8 @@ from tap_e2e._gen import (
     analysis_pb2_grpc,
     android_system_pb2_grpc,
     app_data_pb2_grpc,
+    app_map_pb2,
+    app_map_pb2_grpc,
     app_pb2_grpc,
     client_connection_pb2_grpc,
     device_log_pb2_grpc,
@@ -55,6 +57,7 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
         # What Info reports; empty (not major.minor.patch) skips the client's version check.
         self.daemon_version = ""
         self.api_compatibility = API_COMPATIBILITY
+        self.evidence: FakeEvidence | None = None
         self._drops: dict[str, threading.Event] = {}
         self._closing: dict[str, str] = {}
         # Live connections: id -> ConnectRequest (hold tells held from observed).
@@ -116,12 +119,15 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
             if connect.HasField("hold"):
                 entry.hold.CopyFrom(connect.hold)
             for attach in self.devices.attached.get(cid, []) if self.devices else []:
-                entry.attached_devices.add(
+                device = entry.attached_devices.add(
                     attached_device_id=f"attached-{attach.serial}",
                     serial=attach.serial,
                     generation=1,
                     evidence=attach.evidence if attach.HasField("evidence") else None,
                 )
+                for sent in self.evidence.policies if self.evidence else []:
+                    if (sent.client_connection_id, sent.attached_device_id) == (cid, device.attached_device_id):
+                        device.evidence.CopyFrom(sent.policy)
             entries.append(entry)
         return pb.ListConnectionsResponse(connections=entries)
 
@@ -1217,9 +1223,49 @@ class FakeEvidence(evidence_pb2_grpc.EvidenceServiceServicer):
         return response
 
 
+class FakeAppMaps(app_map_pb2_grpc.AppMapServiceServicer):
+    """``maps`` by name; the map under "" is that of any selection. ``located`` and ``way`` are the
+    answers of LocateScreen and FindWay, ``requests`` everything that was asked."""
+
+    def __init__(self) -> None:
+        self.maps: dict[str, app_map_pb2.AppMap] = {}
+        self.located = app_map_pb2.LocateScreenResponse()
+        self.way = app_map_pb2.FindWayResponse()
+        self.requests: list = []
+
+    def _map(self, name: str, context) -> app_map_pb2.AppMap:
+        if name not in self.maps:
+            fail(context, grpc.StatusCode.NOT_FOUND, pb.FAILURE_REASON_APP_MAP, f"no map is named {name!r}")
+        return self.maps[name]
+
+    def GetMap(self, request, context):
+        self.requests.append(request)
+        return app_map_pb2.GetMapResponse(map=self._map(request.map_name, context))
+
+    def LocateScreen(self, request, context):
+        self.requests.append(request)
+        return self.located
+
+    def FindWay(self, request, context):
+        self.requests.append(request)
+        return self.way
+
+    def ListMaps(self, request, context):
+        return app_map_pb2.ListMapsResponse(maps=[
+            app_map_pb2.SavedMap(name=name, package_name=one.package_name, updated_at_ms=1_700_000_000_000, lanes=len(one.lanes), visits=4)
+            for name, one in self.maps.items() if name
+        ])
+
+    def AddToMap(self, request, context):
+        self.requests.append(request)
+        saved = app_map_pb2.SavedMap(name=request.map_name, package_name=request.package_name or "com.shop", lanes=2, visits=6)
+        return app_map_pb2.AddToMapResponse(map=saved, added_visits=2)
+
+
 class Fake:
     def __init__(self) -> None:
         self.evidence = FakeEvidence()
+        self.app_maps = FakeAppMaps()
         self.connections = FakeConnections()
         self.devices = FakeDevices()
         self.apps = FakeApps()
@@ -1229,6 +1275,7 @@ class Fake:
         self.history = FakeHistory(self.connections, self.devices, self.device_log)
         self.analysis = FakeAnalysis()
         self.connections.devices = self.devices
+        self.connections.evidence = self.evidence
         self.devices.log = self.connections
         self.apps.log = self.connections
         self.auth = _TokenCheck(self.connections)
@@ -1246,6 +1293,7 @@ class Fake:
         history_pb2_grpc.add_HistoryServiceServicer_to_server(self.history, self.server)
         analysis_pb2_grpc.add_AnalysisServiceServicer_to_server(self.analysis, self.server)
         evidence_pb2_grpc.add_EvidenceServiceServicer_to_server(self.evidence, self.server)
+        app_map_pb2_grpc.add_AppMapServiceServicer_to_server(self.app_maps, self.server)
         self.port = self.server.add_insecure_port("127.0.0.1:0")
         self.address = f"127.0.0.1:{self.port}"
         self.server.start()
