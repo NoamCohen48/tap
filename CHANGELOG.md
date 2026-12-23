@@ -139,6 +139,8 @@ name the components affected. Earlier releases used independent version lines. T
   stored, and a history withheld after a failed redaction stays withheld.
 - **Daemon** starts and keeps recording history when an expired archive holds a file it did not
   write.
+- **Daemon** keeps its exclusive hold on a device when the devices are listed or a second attach is
+  refused; another process could take the device from a running session before.
 
 ## 0.3.0 — 2026-11-22
 
