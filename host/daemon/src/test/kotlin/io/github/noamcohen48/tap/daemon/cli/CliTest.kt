@@ -187,4 +187,20 @@ class CliTest {
         assertTrue(lines.single().startsWith("stale descriptor (daemon pid ${descriptor.pid} does not answer)"), lines.single())
         assertFalse(Files.exists(stateDir.resolve(DaemonDescriptor.FILE_NAME)))
     }
+
+    @Test
+    fun `stop keeps the descriptor of a daemon that runs but does not answer`() {
+        val stateDir = Files.createTempDirectory("tap-cli-stuck")
+        // Accepts connections (the kernel does) and never answers, as a stopped process.
+        ServerSocket(0).use { stuck ->
+            val descriptor = DaemonDescriptor(stuck.localPort, ProcessHandle.current().pid(), DaemonDescriptor.newToken(), "0.0.0", "adb")
+            descriptor.write(stateDir.resolve(DaemonDescriptor.FILE_NAME))
+            val lines = mutableListOf<String>()
+            checkNotNull(DaemonLock.tryAcquire(stateDir)).use { assertEquals(1, stop(stateDir, lines::add)) }
+            assertTrue(lines.single().startsWith("a daemon is still running in $stateDir"), lines.single())
+            assertTrue(Files.exists(stateDir.resolve(DaemonDescriptor.FILE_NAME)))
+            assertEquals(0, stop(stateDir, lines::add), "once it ended, its descriptor goes")
+            assertFalse(Files.exists(stateDir.resolve(DaemonDescriptor.FILE_NAME)))
+        }
+    }
 }
