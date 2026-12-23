@@ -7,7 +7,7 @@ import pathlib
 import runpy
 import subprocess
 
-api = runpy.run_path(str(pathlib.Path(__file__).with_name("prepare_release.py")))["api"]
+find_release = runpy.run_path(str(pathlib.Path(__file__).with_name("prepare_release.py")))["find_release"]
 from release_version import resolve
 
 
@@ -16,7 +16,7 @@ def main() -> None:
     values = resolve(tag)
     version = values["version"]
     repository = os.environ["GITHUB_REPOSITORY"]
-    existing = api(repository, f"releases/tags/{tag}", missing_ok=True)
+    existing = find_release(repository, tag)
     if existing and not existing["draft"]:
         raise ValueError(f"{tag} is already public; refusing to replace its assets")
     notes = pathlib.Path("build/release-notes.md")
