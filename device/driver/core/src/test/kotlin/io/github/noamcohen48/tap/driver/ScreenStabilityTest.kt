@@ -31,6 +31,13 @@ class ScreenStabilityTest {
     }
 
     @Test
+    fun screenshotsThatFailedAreNeverTheSameScreen() {
+        assertTrue(ScreenSample(1, null).changedFrom(ScreenSample(1, null)))
+        assertTrue(ScreenSample(1, null).changedFrom(ScreenSample(1, IntArray(gridSize))))
+        assertTrue(ScreenSample(1, IntArray(gridSize)).changedFrom(ScreenSample(1, null)))
+    }
+
+    @Test
     fun fingerprintDependsOnEveryPropertyAndItsOrder() {
         fun hash(vararg properties: Any?) = TreeFingerprint().apply { properties.forEach(::mix) }.value
 
