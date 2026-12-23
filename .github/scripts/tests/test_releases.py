@@ -106,7 +106,12 @@ class PlanTests(unittest.TestCase):
         raise AssertionError(args)
 
     def fake_api(self, repository, path, **kwargs):
-        return {"workflow_runs": self.runs} if path.startswith("actions/") else self.publication
+        if path.startswith("actions/"):
+            return {"workflow_runs": self.runs}
+        # As GitHub answers: a lookup by tag finds public releases only, the list has the drafts too.
+        if path.startswith("releases/tags/"):
+            return self.publication if self.publication and not self.publication["draft"] else None
+        return [self.publication] if self.publication else []
 
     def test_successful_main_creates_one_tag_then_publishes(self):
         self.assertEqual(plan.prepare("owner/tap", None, "head")["publish"], "true")
@@ -125,13 +130,15 @@ class PlanTests(unittest.TestCase):
 
     def test_already_published_version_is_never_replaced(self):
         self.tags = "v0.1.0"
-        self.publication = {"draft": False}
+        self.publication = {"draft": False, "tag_name": "v0.1.0"}
         self.assertEqual(plan.prepare("owner/tap", "v0.1.0", None)["publish"], "false")
         self.assertEqual(self.command.call_count, 1)  # ancestry check only
 
     def test_existing_draft_can_resume_from_its_exact_tag(self):
         self.tags = "v0.1.0"
-        self.publication = {"draft": True}
+        self.publication = {"draft": True, "tag_name": "v0.1.0"}
+        self.assertEqual(plan.find_release("owner/tap", "v0.1.0"), self.publication)
+        self.assertIsNone(plan.find_release("owner/tap", "v0.2.0"))
         self.assertEqual(plan.prepare("owner/tap", "v0.1.0", None)["publish"], "true")
 
     def test_new_commit_cannot_move_a_version_tag(self):
@@ -168,11 +175,29 @@ class ApiTests(unittest.TestCase):
     def test_public_release_assets_cannot_be_clobbered(self):
         with patch.dict(os.environ, {"TAG": "v0.1.0", "GITHUB_REPOSITORY": "owner/tap"}), \
                 patch.object(stage, "resolve", return_value={"version": "0.1.0"}), \
-                patch.object(stage, "api", return_value={"draft": False}), \
+                patch.object(stage, "find_release", return_value={"draft": False}), \
                 patch.object(stage.subprocess, "run") as command:
             with self.assertRaisesRegex(ValueError, "already public"):
                 stage.main()
             command.assert_not_called()
+
+    def test_a_draft_left_by_an_earlier_run_is_filled_not_created_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for path in ("build/release/asset.zip", "packaging/release-notes.md"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text("Tap @VERSION@")
+            self.addCleanup(os.chdir, os.getcwd())
+            os.chdir(root)
+            for draft, commands in (({"draft": True}, ["upload"]), (None, ["create", "upload"])):
+                with self.subTest(draft=draft), \
+                        patch.dict(os.environ, {"TAG": "v0.1.0", "GITHUB_REPOSITORY": "owner/tap"}), \
+                        patch.object(stage, "resolve", return_value={"version": "0.1.0"}), \
+                        patch.object(stage, "find_release", return_value=draft), \
+                        patch.object(stage.subprocess, "run") as command:
+                    stage.main()
+                    self.assertEqual([call.args[0][2] for call in command.call_args_list], commands)
+            os.chdir(ROOT)
 
 
 class BundleTests(unittest.TestCase):

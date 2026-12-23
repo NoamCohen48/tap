@@ -27,6 +27,18 @@ def api(repository: str, path: str, *, missing_ok: bool = False):
         raise ValueError("GitHub API returned invalid JSON") from error
 
 
+def find_release(repository: str, tag: str):
+    """The release of ``tag``, a draft included, or None.
+
+    GitHub's lookup by tag answers only for public releases; a draft is found in the list alone.
+    """
+    public = api(repository, f"releases/tags/{tag}", missing_ok=True)
+    if public:
+        return public
+    recent = api(repository, "releases?per_page=100")
+    return next((release for release in recent if release["draft"] and release["tag_name"] == tag), None)
+
+
 def prepare(repository: str, requested_tag: str | None, completed_sha: str | None) -> dict[str, str]:
     values = resolve(requested_tag)
     tag = values["tag"]
@@ -48,7 +60,7 @@ def prepare(repository: str, requested_tag: str | None, completed_sha: str | Non
             if completed_sha:
                 return {"publish": "false", "reason": f"{tag} already names another commit; bump tap.version for new code"}
             raise ValueError(f"{tag} does not name checked-out commit {sha}")
-    existing = api(repository, f"releases/tags/{tag}", missing_ok=True)
+    existing = find_release(repository, tag)
     if existing and not existing["draft"]:
         return {"publish": "false", "reason": f"{tag} is already published and will never be replaced"}
     if not refs:
