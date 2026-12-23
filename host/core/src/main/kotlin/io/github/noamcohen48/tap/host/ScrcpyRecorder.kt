@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -178,7 +179,7 @@ class ScrcpyRecorder(
                 }
                 capture
             }
-            val file = withContext(Dispatchers.IO) {
+            val file = runInterruptible(Dispatchers.IO) {
                 val taps = synchronized(current.taps) { current.taps.toList() }
                 current.originNs?.let { annotateRecording(current.file, taps, it, stoppedNs, annotationByteLimit(current.file)) }
                     ?: current.file

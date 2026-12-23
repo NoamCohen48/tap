@@ -34,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -174,7 +175,7 @@ class DeviceRecording internal constructor(
             } ?: return recorder.finish { file, format -> consume(file, format, null, null) }
         try {
             val (file, timeline) = withContext(NonCancellable) { recording.finish() }
-            val picture = withContext(Dispatchers.IO) { recording.annotate(timeline) } ?: file
+            val picture = runInterruptible(Dispatchers.IO) { recording.annotate(timeline) } ?: file
             return consume(picture, "mp4", timeline, recording.audioLevel())
         } finally {
             withContext(NonCancellable) { recording.discard() }
