@@ -673,7 +673,7 @@ its commands in the [reference](commands.md).
 | [System UI and display](commands.md#keys-system-panels-and-the-display) | `key back`, `volume-up`, `media-play-pause`, … (every Android key name; `key --list`); the notification shade and quick settings; `rotate`; screen on, off and unlock |
 | [Device conditions](commands.md#device-conditions-and-location) | animations, dark mode, font scale, density, airplane mode, Wi-Fi, mobile data, languages, accessibility display settings, a mock location |
 | [Notifications and toasts](commands.md#notifications-toasts-and-the-clipboard) | list, await, open (or press an action button) and dismiss notifications; await toasts; the clipboard |
-| [Files](commands.md#files-and-the-gallery) | `push` and `pull` files, add photos and videos to the gallery |
+| [Files](commands.md#files-the-gallery-and-audio) | `push` and `pull` files, add photos and videos to the gallery |
 
 Temporary rotation, conditions, location and files pushed through their corresponding commands
 are restored/removed on detach or release. App lifecycle changes and private app data are **not**
