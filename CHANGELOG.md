@@ -118,6 +118,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Daemon** starts when part of the kept history is damaged: the damaged part is set aside, not
   deleted.
 - **Daemon** releases a connection's devices even when its history is already gone.
+- **Daemon** keeps a connection that is used again just as its idle timer fires.
 
 ## 0.3.0 — 2026-11-22
 
