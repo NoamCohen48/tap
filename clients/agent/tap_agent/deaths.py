@@ -46,12 +46,13 @@ def frames(stack_trace: str) -> list[str]:
     return [line.strip() for line in stack_trace.splitlines() if _FRAME.match(line)]
 
 
-def trace_file(out_dir: pathlib.Path, serial: str, death: AppDeath) -> pathlib.Path | None:
+def trace_file(out_dir: pathlib.Path, serial: str, attached_device_id: str, death: AppDeath) -> pathlib.Path | None:
     """The death's full stack trace as a new owner-only file (the same file on a second call);
-    None when there is no trace."""
+    None when there is no trace. Named by the attachment too: sequences start again at 1 when a
+    serial is attached again."""
     if not death.stack_trace:
         return None
-    name = re.sub(r"[^A-Za-z0-9._-]", "_", f"{serial}-{death.sequence:04d}-{death.package_name}") + ".txt"
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", f"{serial}-{attached_device_id[:8]}-{death.sequence:04d}-{death.package_name}") + ".txt"
     path = out_dir / "deaths" / name
     if not path.exists():
         try:
@@ -61,7 +62,7 @@ def trace_file(out_dir: pathlib.Path, serial: str, death: AppDeath) -> pathlib.P
     return path
 
 
-def block(death: AppDeath, *, expected: bool, serial: str | None, trace: pathlib.Path | None, summary: bool = True) -> str:
+def block(death: AppDeath, *, expected: bool, serial: str | None, trace: pathlib.Path | None, summary: bool = True, unsaved: str | None = None) -> str:
     """The lines a step prints for one death: ``!`` unexpected, ``✓`` expected. Without
     ``summary`` (a failed step whose error already names the death) only the frames, the trace
     file and the hint."""
@@ -72,6 +73,8 @@ def block(death: AppDeath, *, expected: bool, serial: str | None, trace: pathlib
     if trace is not None:
         more = len(shown) - FRAMES
         lines.append(f"  {'… ' + str(more) + ' more frames; ' if more > 0 else ''}full trace: {trace}")
+    if unsaved is not None:
+        lines.append(f"  the full trace could not be saved ({unsaved}); `deaths --trace {death.sequence}` prints it")
     if not expected:
         if death.kind is AppDeathKind.ANR:
             lines.append(f"  it may still be stuck: `app stop {death.package_name}`, then launch it again")

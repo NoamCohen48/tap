@@ -129,6 +129,9 @@ class Capture:
 
 
 CURRENT: contextvars.ContextVar[Capture | None] = contextvars.ContextVar("tap_agent_step_capture", default=None)
+# The recorded steps that ended inside the running Agent.reporting_deaths, for the deaths noticed
+# after them. Per call, not per Agent: the MCP server runs one agent's steps on several threads.
+FINISHED: contextvars.ContextVar[list[tuple[str, int]] | None] = contextvars.ContextVar("tap_agent_finished", default=None)
 
 
 # Driver codes the protocol contract marks "may have mutated: no": nothing was sent, or the
@@ -308,7 +311,9 @@ def _wrap(method: Callable[..., str]) -> Callable[..., str]:
         try:
             agent.records.finish(recording["id"], sequence, status, max(0, round((time.monotonic() - started) * 1000)), error_code(failure) if failure is not None else None)
             # The app deaths noticed after this step are added to it (Agent.reporting_deaths).
-            agent._recorded = (recording["id"], sequence)
+            finished = FINISHED.get()
+            if finished is not None:
+                finished.append((recording["id"], sequence))
         except RecordError:
             warnings.append("the step's outcome could not be saved to the session history; input may already have executed; do not repeat it")
         finally:

@@ -132,6 +132,9 @@ name the components affected. Earlier releases used independent version lines. T
 - **Daemon** records a crash whose exception message has several lines or is very long. It was
   missed before, so neither the failing command nor the end-of-test check named it.
 - **Daemon** no longer skips a crash logged while a client was listing them.
+- **Tap Agent** reports each crash once and with the right step: `detach` and `release` no longer
+  drop one, `--expect-death` needs a crash from that step, a device attached again gets its own
+  trace file, and a crash check that failed is said instead of printing success.
 
 ## 0.3.0 — 2026-11-22
 

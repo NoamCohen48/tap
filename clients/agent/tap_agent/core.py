@@ -19,7 +19,7 @@ import re
 import time
 import uuid
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from tap_e2e import (  # pyright: ignore[reportMissingImports]
@@ -64,7 +64,7 @@ from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
 from .evidence import EvidenceExport
 from .screenshots import ScreenshotExport, overlay
-from .step_capture import CURRENT, command_evidence, instrument, sending
+from .step_capture import CURRENT, FINISHED, command_evidence, instrument, sending
 from .targets import (
     Target,
     UsageError,
@@ -403,8 +403,6 @@ class Agent:
         self._owns_client = client is None
         self.out_dir = pathlib.Path(out_dir or os.environ.get("TAP_AGENT_DIR") or ".tap/agent")
         self.records = RecordStore(self.out_dir / "records")
-        # The recorded step the running user step finished as, for the deaths noticed after it.
-        self._recorded: tuple[str, int] | None = None
 
     # --- plumbing -------------------------------------------------------------------------------
 
@@ -478,77 +476,119 @@ class Agent:
         within ``expect_timeout`` seconds after it (default the wait timeout): that death is
         printed with ``✓``, a command failing because of it does not fail the step, and no death
         fails it. The CLI and the MCP server wrap every step that uses a session in this."""
-        self._recorded = None
+        marks = self._run(self._death_marks) if expect else {}
+        finished: list[tuple[str, int]] = []
+        token = FINISHED.set(finished)
         failure: AgentError | None = None
         result = ""
         try:
             result = step()
         except AgentError as error:
             failure = error
+        finally:
+            FINISHED.reset(token)
         carried = _carried_death(failure)
         if expect and failure is not None and carried is None:
             raise failure
+        timeout = DEFAULT_WAIT if expect_timeout is None else expect_timeout
         try:
-            report, unexpected = self._death_report(expect, carried, failed=failure is not None and not expect,
-                                                    timeout=DEFAULT_WAIT if expect_timeout is None else expect_timeout)
-        except AgentError:
-            raise
-        except Exception:
-            report, unexpected = "", False  # the report never hides the step's own outcome
-        if failure is not None and not expect:
-            raise AgentError(f"{failure}\n{report}" if report else str(failure), failure.exit_code) from failure
-        output = f"{result}\n{report}" if report and result else report or result
-        if unexpected:
+            report = self._death_report(marks if expect else None, carried, named=failure is not None and not expect, timeout=timeout, finished=finished)
+        except AgentError as error:
+            if expect and failure is None:
+                raise
+            report = _DeathReport(problem=str(error))
+        except Exception as error:  # noqa: BLE001 - said in the output: a crash may have gone unseen
+            report = _DeathReport(problem=str(error) or type(error).__name__)
+        if failure is not None and (not expect or not report.expected):
+            output = _lines(str(failure), report.text)
+            # A step that ended the device's attachment reports its deaths itself (detach).
+            raise (AppDiedStep(output) if isinstance(failure, AppDiedStep) else AgentError(output, failure.exit_code)) from failure
+        if expect and not report.expected:
+            if report.problem:
+                raise AgentError(_lines(result, f"the step ran, but whether a watched app died could not be checked ({report.problem}); do not repeat its input to find out: `deaths` lists them", report.text))
+            raise AgentError(_lines(f"expected a watched app to crash or stop responding within {format_duration(timeout)}; none did", report.text))
+        warning = f"WARNING: app deaths could not be checked ({report.problem}); `deaths` lists them" if report.problem else ""
+        output = _lines(result, report.text, warning)
+        if report.unexpected:
             raise AppDiedStep(output)
         return output
 
-    def _death_report(self, expect: bool, carried: AppDeath | None, *, failed: bool, timeout: float) -> tuple[str, bool]:
-        """The death blocks after a step and whether any death was unexpected. ``failed``: the
-        step's error already names ``carried``, so its block leaves the summary out."""
+    def _session_devices(self) -> list[Device] | None:
+        """The held session's devices; None when there is no session."""
         entry = self._held()
-        if entry is None:
-            if expect:
+        return None if entry is None else TapConnection(self.client, entry.id, name=entry.name, hold=entry.hold).attached_devices()
+
+    def _death_marks(self) -> dict[str, int]:
+        """The latest death of each attachment, before a step that must cause a later one."""
+        return {device.attached_device_id: device.death_sequence() for device in self._session_devices() or []}
+
+    def _death_report(
+        self, marks: dict[str, int] | None, carried: AppDeath | None, *, named: bool, timeout: float,
+        finished: Sequence[tuple[str, int]] = (), devices: list[Device] | None = None,
+    ) -> _DeathReport:
+        """Takes the watched deaths of ``devices`` (default the session's) and describes them.
+        With ``marks`` one after its attachment's mark is expected, and waited for. ``named``: the
+        step's error already names ``carried``, so its block leaves the summary out. A death once
+        taken is always in the text: writing its trace or the cursor may fail, reporting it not."""
+        if devices is None:
+            devices = self._session_devices()
+        if devices is None:
+            if marks is not None:
                 raise AgentError(f"no session {self.session!r}; start one with `attach <serial>`")
-            return "", False
-        devices = TapConnection(self.client, entry.id, name=entry.name, hold=entry.hold).attached_devices()
+            return _DeathReport()
         cursors = deaths_output.Cursors(self.out_dir, self.session)
         seen = cursors.load()
         deadline = time.monotonic() + timeout
-        fresh: list[tuple[Device, AppDeath]] = []
+        fresh: dict[tuple[str, int], tuple[Device, AppDeath]] = {}
+        carried_key = None
         if carried is not None:
             owner = next((d for d in devices if d.serial == carried.serial), None)
-            if owner is not None and carried.sequence > seen.get(owner.attached_device_id, 0):
-                fresh.append((owner, carried))
+            if owner is not None:
+                carried_key = (owner.attached_device_id, carried.sequence)
+                if carried.sequence > seen.get(owner.attached_device_id, 0):
+                    fresh[carried_key] = (owner, carried)
+
+        def caused(key: tuple[str, int]) -> bool:
+            return marks is not None and key[1] > marks.get(key[0], 0)
+
+        expected = carried_key if carried_key is not None and caused(carried_key) else None
         while True:
+            problems = []
             for device in devices:
-                # Waits up to 300 ms after the step's input first: a crash it caused is logged shortly after.
-                taken = device.take_unhandled_deaths(seen.get(device.attached_device_id, 0))
-                known = {(d.serial, d.sequence) for _, d in fresh}
-                fresh += [(device, d) for d in taken if (d.serial, d.sequence) not in known]
-            if not expect or fresh or time.monotonic() >= deadline:
+                try:
+                    # Waits up to 300 ms after the step's input first: a crash it caused is logged shortly after.
+                    taken = device.take_unhandled_deaths(seen.get(device.attached_device_id, 0))
+                except Exception as error:  # noqa: BLE001 - another device's deaths are taken already
+                    problems.append(f"{device.serial}: {error}")
+                    continue
+                for death in taken:
+                    fresh.setdefault((device.attached_device_id, death.sequence), (device, death))
+            if expected is None:
+                expected = min((key for key in fresh if caused(key)), key=lambda key: key[1], default=None)
+            if marks is None or expected is not None or carried is not None or time.monotonic() >= deadline:
                 break
             time.sleep(0.2)
-        for device, death in fresh:
-            seen[device.attached_device_id] = max(seen.get(device.attached_device_id, 0), death.sequence)
-        cursors.save({key: value for key, value in seen.items() if key in {d.attached_device_id for d in devices}})
-        fresh.sort(key=lambda pair: pair[1].sequence)
-        expected = None
-        if expect:
-            expected = carried.sequence if carried is not None else (fresh[0][1].sequence if fresh else None)
-            if expected is None:
-                raise AgentError(f"expected a watched app to crash or stop responding within {format_duration(timeout)}; none did")
-        several = len(devices) > 1
+        for attachment, sequence in fresh:
+            seen[attachment] = max(seen.get(attachment, 0), sequence)
+        with contextlib.suppress(OSError):  # at worst a later step reports a carried death again
+            cursors.save({key: value for key, value in seen.items() if key in {d.attached_device_id for d in devices}})
         blocks = []
         entries = []
-        for device, death in fresh:
-            trace = deaths_output.trace_file(self.out_dir, device.serial, death)
-            named = failed and carried is not None and death.sequence == carried.sequence
-            blocks.append(deaths_output.block(death, expected=death.sequence == expected, serial=device.serial if several else None, trace=trace, summary=not named))
-            entries.append(deaths_output.record_entry(death, device.serial, death.sequence == expected))
-        if entries and self._recorded is not None:
+        for key, (device, death) in sorted(fresh.items(), key=lambda item: item[0][1]):
+            trace, unsaved = None, None
+            try:
+                trace = deaths_output.trace_file(self.out_dir, device.serial, device.attached_device_id, death)
+            except OSError as error:
+                unsaved = str(error)
+            blocks.append(deaths_output.block(
+                death, expected=key == expected, serial=device.serial if len(devices) > 1 else None, trace=trace,
+                summary=not (named and key == carried_key), unsaved=unsaved,
+            ))
+            entries.append(deaths_output.record_entry(death, device.serial, key == expected))
+        if entries and finished:
             with contextlib.suppress(RecordError):
-                self.records.deaths(*self._recorded, entries)
-        return "\n".join(blocks), any(death.sequence != expected for _, death in fresh)
+                self.records.deaths(*finished[-1], entries)
+        return _DeathReport("\n".join(blocks), any(key != expected for key in fresh), expected is not None, "; ".join(problems))
 
     def deaths(self, device: str | None = None, *, package: str | None = None, all_apps: bool = False, trace: int | None = None, as_json: bool = False) -> str:
         """The crashes and ANRs since the device was attached, oldest first: the session's
@@ -861,12 +901,21 @@ class Agent:
         """Detach only the selected device; retain the held session and its other devices."""
         def step() -> str:
             selected = self._device(device)
+            deaths = self._last_deaths([selected])
             quarantine = selected.detach()
             text = f"detached {selected.serial} from session {self.session!r}"
             if quarantine is not None:
                 text += f"\nWARNING: {selected.serial} was quarantined during cleanup ({quarantine})"
-            return text
+            return _ended(text, deaths)
         return self._run(step)
+
+    def _last_deaths(self, devices: list[Device] | None = None) -> _DeathReport:
+        """The deaths of ``devices`` (default the session's) no step reported yet, read before their attachments end: later nothing can.
+        A failed read is said, and never keeps a device attached."""
+        try:
+            return self._death_report(None, None, named=False, timeout=0, devices=devices)
+        except Exception as error:  # noqa: BLE001
+            return _DeathReport(problem=str(error) or type(error).__name__)
 
     def server_info(self, *, as_json: bool = False) -> str:
         """Daemon version, compatibility and configuration, one ``name  value`` line each
@@ -2880,6 +2929,30 @@ def _condition_change(name: str, value: str) -> Callable[[Device], None]:
     except ValueError:
         raise AgentError(f"density takes a dpi or reset, not {value!r}", EXIT_USAGE) from None
     return lambda d: d.set_density(dpi)
+
+
+@dataclass(frozen=True)
+class _DeathReport:
+    """The watched deaths a step reports: their blocks, whether one was unexpected, whether the
+    expected one is there, and why (some of) them could not be read."""
+
+    text: str = ""
+    unexpected: bool = False
+    expected: bool = False
+    problem: str = ""
+
+
+def _ended(text: str, deaths: _DeathReport) -> str:
+    """The output of a step that ended an attachment; raises ``AppDiedStep`` as any step that
+    reports a death does."""
+    output = _lines(text, deaths.text, f"WARNING: its app deaths could not be checked ({deaths.problem})" if deaths.problem else "")
+    if deaths.unexpected:
+        raise AppDiedStep(output)
+    return output
+
+
+def _lines(*parts: str) -> str:
+    return "\n".join(part for part in parts if part)
 
 
 def _carried_death(error: BaseException | None) -> AppDeath | None:

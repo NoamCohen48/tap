@@ -442,7 +442,7 @@ tapped text=Pay
     at android.view.View.performClick(View.java:7659)
     at android.view.View.performClickInternal(View.java:7636)
     at android.view.View.access$3600(View.java:829)
-  … 18 more frames; full trace: .tap/agent/deaths/emulator-5554-0001-com.example.shop.txt
+  … 18 more frames; full trace: .tap/agent/deaths/emulator-5554-3f2a9c1e-0001-com.example.shop.txt
   its screen is gone; `app launch com.example.shop` to continue
 ```
 
@@ -455,7 +455,10 @@ failure.
 
 To reproduce a crash on purpose, add `--expect-death` (MCP `expect_death: true`): the step then
 needs a watched app to die, during it or within 10 s after it, prints that death as
-`✓ … (expected)`, and does not fail for the command the death ended. `deaths` lists the
+`✓ … (expected)`, and does not fail for the command the death ended. A crash from before the step
+does not count: it is reported as usual. `detach` and `release` first report the crashes no step
+has reported yet, end the attachment all the same, and exit `4` when there are any. When Tap cannot
+check for crashes after a step, the output says so. `deaths` lists the
 record (`--package`, `--all` for apps the session did not watch, `--trace SEQ`, `--json`), and
 each step in an `export` has an `app_deaths` list of the deaths it reported.
 

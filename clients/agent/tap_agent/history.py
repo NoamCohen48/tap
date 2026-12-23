@@ -547,6 +547,8 @@ def _value(value: Any) -> str:
 
 def release(agent: Agent) -> str:
     """Release the held connection and stop keeping the session's kept range, if one is open."""
+    from .core import _ended
+
     def run() -> str:
         entry = agent._held()
         if entry is None:
@@ -554,6 +556,7 @@ def release(agent: Agent) -> str:
         active = agent.records.active(agent.session)
         connection = TapConnection(agent.client, entry.id, name=entry.name, hold=entry.hold)
         warning = ""
+        deaths = agent._last_deaths()
         try:
             connection.close()
         except TapError as error:
@@ -563,7 +566,7 @@ def release(agent: Agent) -> str:
         serials = ", ".join(device.serial for device in entry.attached_devices)
         text = f"released session {agent.session!r}" + (f" (detached {serials})" if serials else "") + warning
         if active is None or active["connection_id"] != entry.id:
-            return text
+            return _ended(text, deaths)
         try:
             status = json.loads(active.get("log_status") or "{}")
             recording_id = status.get("recording_id") if isinstance(status, dict) else None
@@ -572,5 +575,5 @@ def release(agent: Agent) -> str:
                 if recording_id else None)
         except (RecordError, TapError, OSError, ValueError):
             text += "\nWARNING: released, but the session's kept range could not be stopped; `history keep stop NAME` stops it"
-        return text
+        return _ended(text, deaths)
     return agent._run(run)
