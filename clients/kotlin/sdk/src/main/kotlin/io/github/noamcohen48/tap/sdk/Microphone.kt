@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -166,7 +168,9 @@ internal class MicrophoneAudio(
 }
 
 /** Audio playing in the background ([Microphone.play]). */
-class Playback internal constructor() {
+class Playback internal constructor(
+    private val scope: CoroutineScope,
+) {
     internal var first = -1L // stream positions in frames; -1 until known
     internal var last = -1L
     internal val end = CompletableDeferred<Unit>()
@@ -191,7 +195,14 @@ class Playback internal constructor() {
     val done: Boolean get() = end.isCompleted
 
     /** Suspends until every frame of it played; throws when the microphone stopped first. */
-    suspend fun await() = end.await()
+    suspend fun await() {
+        try {
+            end.await()
+        } catch (stopped: TapException) {
+            scope.ensureActive() // stopped by a cancellation or a failed call: that is what to report
+            throw stopped
+        }
+    }
 
     /**
      * Sends no more of it. What the device already has (up to half a second) still plays;
@@ -260,11 +271,15 @@ class Microphone internal constructor(
             scope.launch(Dispatchers.Default) {
                 try {
                     inject(requests).collect(::received)
-                    if (!finished) throw stopped()
-                } finally {
-                    ended()
+                    if (!finished) throw TapException(stoppedMessage)
+                } catch (failure: Throwable) {
+                    // A cancelled call may end with gRPC's CANCELLED status instead of the cancellation.
+                    currentCoroutineContext().ensureActive()
+                    throw failure
                 }
             }
+        // Once the call is complete, so that its failure has reached [scope] before anyone sees the end.
+        call.invokeOnCompletion { ended() }
         live.await()
     }
 
@@ -315,11 +330,17 @@ class Microphone internal constructor(
     private fun ended() =
         synchronized(lock) {
             progress.value = Progress(framesPlayed, true)
-            playbacks.forEach { it.end.completeExceptionally(stopped()) }
+            playbacks.forEach { it.end.completeExceptionally(TapException(stoppedMessage)) }
             playbacks.clear()
         }
 
-    private fun stopped() = TapException("the microphone injection on $serial was stopped")
+    private val stoppedMessage = "the microphone injection on $serial was stopped"
+
+    /** What a caller that met the end throws: the cancellation when that is why it ended (a failed call cancels [scope]). */
+    private fun stopped(): TapException {
+        scope.ensureActive()
+        return TapException(stoppedMessage)
+    }
 
     private fun checkOpen() {
         if (aborted) throw stopped()
@@ -369,7 +390,7 @@ class Microphone internal constructor(
 
     internal fun play(audio: MicrophoneAudio): Playback {
         checkOpen()
-        val playback = Playback()
+        val playback = Playback(scope)
         synchronized(lock) {
             if (progress.value.ended) throw stopped()
             playbacks += playback

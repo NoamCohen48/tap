@@ -3166,6 +3166,51 @@ class TapClientTest {
         }
 
     @Test
+    fun `a microphone stopped by cancellation, abort or the server never reports another failure`() {
+        // The call and the writers end at the same time on other threads: enough rounds to meet every order.
+        val audio = ByteArray(48_000 * 4)
+        onDevice { device ->
+            fakeDevices.microphoneGate = CompletableDeferred()
+            repeat(300) { round ->
+                val live = CompletableDeferred<Unit>()
+                val call =
+                    async(Dispatchers.Default) {
+                        device.microphone {
+                            val playback = play(audio)
+                            live.complete(Unit)
+                            if (round % 2 == 0) playback.await() else awaitPlayed()
+                        }
+                    }
+                live.await()
+                call.cancel()
+                val ended = runCatching { call.await() }.exceptionOrNull()
+                assertTrue(ended is kotlinx.coroutines.CancellationException, "round $round: $ended")
+
+                val aborted =
+                    device.microphone {
+                        play(audio)
+                        abort()
+                        "went on"
+                    }
+                assertEquals("went on", aborted)
+            }
+        }
+        onDevice { device ->
+            fakeDevices.microphoneGate = CompletableDeferred<Unit>().apply { completeExceptionally(Status.UNAVAILABLE.withDescription("helper died").asException()) }
+            repeat(300) { round ->
+                val failure =
+                    runCatching {
+                        device.microphone {
+                            val playback = play(audio)
+                            if (round % 2 == 0) playback.await() else awaitPlayed()
+                        }
+                    }.exceptionOrNull()
+                assertTrue(failure is ServerException && "helper died" in failure.message.orEmpty(), "round $round: $failure")
+            }
+        }
+    }
+
+    @Test
     fun `an open microphone is held back by a device that takes nothing, instead of buffering`() =
         onDevice { device ->
             fakeDevices.microphoneGate = CompletableDeferred()
