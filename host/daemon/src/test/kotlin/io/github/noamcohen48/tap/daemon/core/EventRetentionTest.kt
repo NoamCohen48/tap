@@ -40,7 +40,7 @@ class EventRetentionTest {
                             .setMessage("password=hidden-message")
                             .setStackTrace("at Cart.pay hidden-stack"),
                     ).build()
-            daemon.retainedLogs.appendDeath(archive, durableDeath(death, redactor))
+            daemon.retainedLogs.appendDeath(archive, death) { durableDeath(it, redactor) }
             daemon.retainedLogs.stop(protection.id)
             daemon.close()
             val recovered = RetainedLogs(root)

@@ -606,7 +606,7 @@ class TapDaemon internal constructor(
                 return
             }
         try {
-            retainedLogs.appendEvent(archive, redact(event))
+            retainedLogs.appendEvent(archive, event, redact)
         } catch (_: Exception) {
             // Capture bookkeeping must never replace an already executed device outcome.
             runCatching { retainedLogs.close(archive, "durable event capture failed; evidence is incomplete") }
@@ -1334,7 +1334,7 @@ class TapDaemon internal constructor(
                                             .setSerial(serial)
                                             .setDeath(death)
                                             .build()
-                                    retainedLogs.appendDeath(deathArchive, durableDeath(receipt, redactor))
+                                    retainedLogs.appendDeath(deathArchive, receipt) { durableDeath(it, redactor) }
                                 } catch (_: Exception) {
                                     runCatching {
                                         retainedLogs.close(
@@ -1346,19 +1346,23 @@ class TapDaemon internal constructor(
                             }
                             val previousRedaction = redactor.changed
                             redactor.changed = {
-                                previousRedaction()
-                                val connectionArchive = retainedLogs.archive(ownerConnectionId, ownerConnectionId)
-                                retainedLogs.redact(connectionArchive) { entry ->
-                                    if (entry.hasEvent() &&
-                                        entry.event.attachedDeviceId == attachedId
-                                    ) {
-                                        entry.toBuilder().setEvent(durableEvent(entry.event, redactor)).build()
-                                    } else if (entry.hasDeath() && entry.death.attachedDeviceId == attachedId) {
-                                        entry.toBuilder().setDeath(durableDeath(entry.death, redactor)).build()
-                                    } else if (entry.hasEvidence() && entry.evidence.evidence.attachedDeviceId == attachedId) {
-                                        entry.toBuilder().setEvidence(retainedLogs.redactEvidence(connectionArchive, entry.evidence, redactor::redact)).build()
-                                    } else {
-                                        entry
+                                try {
+                                    previousRedaction()
+                                } finally {
+                                    // One archive that failed must not leave the other with the secret.
+                                    val connectionArchive = retainedLogs.archive(ownerConnectionId, ownerConnectionId)
+                                    retainedLogs.redact(connectionArchive) { entry ->
+                                        if (entry.hasEvent() &&
+                                            entry.event.attachedDeviceId == attachedId
+                                        ) {
+                                            entry.toBuilder().setEvent(durableEvent(entry.event, redactor)).build()
+                                        } else if (entry.hasDeath() && entry.death.attachedDeviceId == attachedId) {
+                                            entry.toBuilder().setDeath(durableDeath(entry.death, redactor)).build()
+                                        } else if (entry.hasEvidence() && entry.evidence.evidence.attachedDeviceId == attachedId) {
+                                            entry.toBuilder().setEvidence(retainedLogs.redactEvidence(connectionArchive, entry.evidence, redactor::redact)).build()
+                                        } else {
+                                            entry
+                                        }
                                     }
                                 }
                             }

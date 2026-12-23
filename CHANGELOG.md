@@ -135,6 +135,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Tap Agent** reports each crash once and with the right step: `detach` and `release` no longer
   drop one, `--expect-death` needs a crash from that step, a device attached again gets its own
   trace file, and a crash check that failed is said instead of printing success.
+- **Daemon** keeps a secret out of history when its redaction rule arrives while the entry is being
+  stored, and a history withheld after a failed redaction stays withheld.
 
 ## 0.3.0 — 2026-11-22
 
