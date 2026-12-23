@@ -14,7 +14,6 @@ from tap_e2e.pytest_plugin import (
     _HELD,
     DeviceCriteria,
     TapConfig,
-    _assign,
     _attach_matching,
     _choose,
     _criteria,
@@ -28,17 +27,20 @@ from tap_e2e.pytest_plugin import (
     _reusable,
     _rotate,
     _scope_key,
+    _spread,
 )
 
 from .conftest import TOKEN
 
 
-def test_rotation_wraps_and_assigns_in_declaration_order():
+def test_rotation_wraps_and_never_puts_a_held_or_quarantined_device_before_a_free_one():
     serials = ["s1", "s2", "s3"]
     assert _rotate(serials, 1) == ["s2", "s3", "s1"]
     assert _rotate(serials, 3) == serials
     assert _rotate([], 5) == []
-    assert _assign(["a", "b"], serials, 2) == {"a": "s3", "b": "s1"}
+    groups = [["free1", "free2"], ["held"], ["retry1", "retry2"]]
+    assert _spread(groups, 1) == ["free2", "free1", "held", "retry2", "retry1"]
+    assert _spread(groups, 2) == ["free1", "free2", "held", "retry1", "retry2"]
 
 
 def test_capture_mode_parses_on_failure_and_off_only():
@@ -76,6 +78,29 @@ def test_single_role_moves_past_a_busy_device_and_waits_only_when_all_are(fake):
             ("serial-bbb", 7000),
         ]
         device.detach()
+    finally:
+        connection.close()
+        server.close()
+
+
+def test_single_role_moves_past_a_quarantined_device(fake):
+    config = TapConfig(
+        serials=[], artifacts=pathlib.Path("tap-artifacts"), server=fake.address, acquire_timeout=7, manage_daemon=False,
+    )
+    server = TapClient.create(fake.address, TOKEN)
+    connection = server.connect("test")
+    try:
+        fake.devices.quarantined.update({"serial-aaa": "stuck", "serial-ccc": "stuck too"})
+        device = _attach_single(connection, config, ["serial-aaa", "serial-bbb"])
+        assert device.serial == "serial-bbb"
+        device.detach()
+        # The one worth waiting for is the busy one.
+        fake.devices.busy.add("serial-bbb")
+        device = _attach_single(connection, config, ["serial-aaa", "serial-bbb", "serial-ccc"])
+        assert device.serial == "serial-bbb" and fake.devices.attaches[-1] == ("serial-bbb", 7000)
+        device.detach()
+        with pytest.raises(DeviceQuarantinedError, match="stuck"):
+            _attach_single(connection, config, ["serial-aaa", "serial-ccc"])
     finally:
         connection.close()
         server.close()

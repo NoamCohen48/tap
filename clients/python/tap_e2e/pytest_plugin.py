@@ -75,7 +75,7 @@ import pathlib
 import re
 import sys
 import traceback
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -737,9 +737,10 @@ def _rotate(serials: list[str], start: int) -> list[str]:
     return serials[offset:] + serials[:offset]
 
 
-def _assign(roles: list[str], available: list[str], start: int) -> dict[str, str]:
-    """Roles → serials in declaration order over ``available`` rotated by ``start``."""
-    return dict(zip(roles, _rotate(available, start), strict=False))
+def _spread(groups: Iterable[list[str]], start: int) -> list[str]:
+    """The serials of ``groups``, each group rotated by ``start`` but never ahead of the group
+    before it: a free device goes before a held or a quarantined one for every test."""
+    return [serial for group in groups for serial in _rotate(group, start)]
 
 
 def _attach_options(config: TapConfig) -> dict[str, EvidencePolicy]:
@@ -750,16 +751,26 @@ def _attach_options(config: TapConfig) -> dict[str, EvidencePolicy]:
 def _attach_single(
     connection: TapConnection, config: TapConfig, candidates: list[str]
 ) -> Device:
-    """Attaches the first of ``candidates`` that is free right now, trying the next on
-    ``DeviceBusyError``; when all are busy, waits for the first (up to ``tap_acquire_timeout``)."""
+    """Attaches the first of ``candidates`` that is free right now, trying the next when one is
+    busy or quarantined; when none is free, waits for the first busy one (up to
+    ``tap_acquire_timeout``). Fails with ``DeviceQuarantinedError`` when all are quarantined."""
+    busy = candidates[0]
     if len(candidates) > 1:
+        waiting: list[str] = []
+        quarantined: DeviceQuarantinedError | None = None
         for serial in candidates:
             try:
                 return connection.attach_device(serial, **_attach_options(config))
             except DeviceBusyError:
-                continue  # held by another session right now: try the next device
+                waiting.append(serial)  # held by another session right now: try the next device
+            except DeviceQuarantinedError as error:
+                quarantined = quarantined or error
+        if not waiting:
+            assert quarantined is not None
+            raise quarantined
+        busy = waiting[0]
     return connection.attach_device(
-        candidates[0], wait_for_device=config.acquire_timeout, **_attach_options(config)
+        busy, wait_for_device=config.acquire_timeout, **_attach_options(config)
     )
 
 
@@ -803,10 +814,12 @@ def tap_devices(
     roles, criteria = _declared(request.node)
     # Roles → serials is decided here (declaration order over a rotated device list); the
     # server only knows serials.
-    available = (
-        [_tap_matrix_serial] if _tap_matrix_serial is not None
-        else (tap_config.serials or tap_connection.available_serials())
+    groups = (
+        [[_tap_matrix_serial]] if _tap_matrix_serial is not None
+        else [tap_config.serials] if tap_config.serials
+        else tap_connection._serials_by_use()
     )
+    available = _spread(groups, 0)
     if len(roles) > len(available):
         where = (
             f"tap_serials lists {tap_config.serials}"
@@ -816,20 +829,15 @@ def tap_devices(
         pytest.skip(f"{request.node.name} needs {len(roles)} devices but {where}")
     key = _scope_key(request.node, tap_config.device_scope)
     reused = _reusable(request.config, key, roles, criteria, _tap_matrix_serial)
-    start = next(_ROTATION)
+    ordered = _spread(groups, next(_ROTATION))
     if reused is not None:
         devices = reused
     elif criteria:
-        devices = _attach_matching(request, tap_connection, tap_config, roles, criteria, _rotate(available, start))
+        devices = _attach_matching(request, tap_connection, tap_config, roles, criteria, ordered)
     elif len(roles) == 1:
-        device = _attach_single(
-            tap_connection, tap_config, _rotate(available, start)
-        )
-        devices = {roles[0]: device}
+        devices = {roles[0]: _attach_single(tap_connection, tap_config, ordered)}
     else:
-        devices = _attach_all(
-            tap_connection, tap_config, _assign(roles, available, start)
-        )
+        devices = _attach_all(tap_connection, tap_config, dict(zip(roles, ordered, strict=False)))
     if key is not None and reused is None:
         request.config.stash[_HELD] = _Held(tap_config.device_scope, key, roles, devices, criteria)
     state = TestDevices(devices, [device.serial for device in devices.values()], capture=tap_config.capture_on_failure)
