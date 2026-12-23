@@ -1432,3 +1432,14 @@ def test_a_quarantined_detach_never_replaces_the_failure_of_the_block(fake, devi
         with device:
             raise KeyError("body")
     assert "driver would not die" in str(body.value.tap_cleanup_errors[0])
+
+
+def test_fragment_stack_reads_the_package_and_marks_an_activity_without_fragments(device):
+    top, old = device.android.fragment_stack("com.test")
+
+    assert top.component.class_name == "com.test.Main"
+    assert [(f.class_name, f.added) for f in top.fragment_manager.fragments] == [
+        ("DetailsFragment", True), ("HomeFragment", False),
+    ]
+    assert [o.action for o in top.fragment_manager.back_stack[0].operations] == ["REMOVE", "ADD"]
+    assert not old.loaded and not old.HasField("fragment_manager")

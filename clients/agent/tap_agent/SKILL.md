@@ -662,8 +662,8 @@ Synchronization, observed test-client liveness and passive watcher streams are n
 
 ## Android system inspection
 
-Use `activity-stack`, `list-services PACKAGE`, `list-jobs PACKAGE`, `list-alarms PACKAGE`,
-and `list-exit-reasons PACKAGE` for JSON observations from the Android system server.
+Use `activity-stack`, `fragment-stack PACKAGE` (the app's fragments and what Back pops, top
+first), `list-services PACKAGE`, `list-jobs PACKAGE`, `list-alarms PACKAGE`, and `list-exit-reasons PACKAGE` for JSON observations from the Android system server.
 Use the underscore spellings in MCP. Check capabilities for Android version support.
 Exit history is separate from the session's crash and ANR reports.
 

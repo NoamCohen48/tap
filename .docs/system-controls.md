@@ -32,6 +32,7 @@ The API 29 observation floor reflects the parser baseline. OEM compatibility rem
 | Operation | Command and contract |
 | --- | --- |
 | Activity stack | `dumpsys activity -a activities`. ActivityTaskManager / ActivityStack on 29 and RootWindowContainer / Task / TaskFragment on 34+. Group history by display and task, following Android's top-to-bottom order. |
+| Fragment stack | `dumpsys activity PACKAGE/`. See [Fragment stack](#fragment-stack). |
 | Services | `dumpsys activity -a services PACKAGE`. ActiveServices groups live ServiceRecords by user. ServiceRecord emits the foreground line when foreground or when an ID was retained. |
 | Jobs | `dumpsys jobscheduler PACKAGE`. JobSchedulerService prints registered jobs, JobStatus prints scheduling identity and constraints, and the readiness line exposes pending/active flags. Android 14 adds namespaces. |
 | Alarms | `dumpsys alarm`. Read scheduled entries from the main alarm store (batches on 29, alarm store on 34+) and deferred lists. Source package identifies ownership. |
@@ -54,6 +55,33 @@ System-server protobuf dumps are internal schemas and differ across Android rele
 us both source ownership for alarms and the job scheduler's readiness decomposition. Parsers
 must recognize structural markers before returning an empty result. Fixtures derived from print
 statements are marked synthetic. Real OEM verification requires a separately authorized run.
+
+## Fragment stack
+
+Android prints the task and activity headers, and the app's main thread prints the rest through
+`FragmentActivity.dump`, so the layout follows the app's AndroidX fragment version. The printers
+were read in the published sources of fragment 1.0.0, 1.1.0, 1.2.5, 1.3.0, 1.3.6, 1.4.1, 1.5.7 and 1.8.9:
+
+- `mStopped=` ends without a line break, so the first manager line is glued to it. 1.2 and 1.3.0
+  also glue the first fragment to `Active Fragments:`. 1.0 and 1.1 number the active fragments.
+- A resumed fragment has state 4 before 1.3 and 7 since, and 4 means `ACTIVITY_CREATED` since 1.3.
+  The activity's `mResumed` and its manager's `mCurState` say which scale the app uses.
+- Labels carry the simple class name only. Arguments and saved state are printed in between: they
+  are app data that can hold line breaks, so only lines at their exact indent count, and none of it
+  is returned or put in an error.
+
+When no activity matches, `dumpsys activity NAME` runs NAME as an `am` command, so a package named
+`restart` would restart the framework. The query is `PACKAGE/`, which no command can match and
+which leaves out packages whose name merely extends this one. Android prints tasks bottom first;
+the activities inside a task come out top first on API 29 and bottom first from 30.
+
+A failed or timed-out app dump (busy main thread, frozen process) fails the call, because an empty
+list would read as "no fragments". Platform `android.app` fragments are left out: they are
+deprecated, and AndroidX adds its own invisible one to every activity on older releases.
+The parser tests use dumps written from those print statements. `AndroidSystemTest.fragmentStackFollowsNavigation`
+checks a real app (fragment 1.8.9); it passes on Android 15 (API 35). API 29, whose activity order differs, has not been run.
+
+A Compose or custom screen stack is not visible to Android; reading it needs code in the app.
 
 ## Controls and entry points
 

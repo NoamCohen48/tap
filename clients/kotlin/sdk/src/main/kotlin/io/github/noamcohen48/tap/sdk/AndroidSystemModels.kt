@@ -4,6 +4,9 @@ import io.github.noamcohen48.tap.api.v1.AndroidComponent as ComponentProto
 import io.github.noamcohen48.tap.api.v1.AndroidIntent as IntentProto
 import io.github.noamcohen48.tap.api.v1.AndroidIntentFlag as FlagProto
 import io.github.noamcohen48.tap.api.v1.AndroidTask as TaskProto
+import io.github.noamcohen48.tap.api.v1.AndroidActivityFragments as ActivityFragmentsProto
+import io.github.noamcohen48.tap.api.v1.AndroidFragment as FragmentProto
+import io.github.noamcohen48.tap.api.v1.AndroidFragmentManager as FragmentManagerProto
 import io.github.noamcohen48.tap.api.v1.AndroidService as ServiceProto
 import io.github.noamcohen48.tap.api.v1.AndroidJob as JobProto
 import io.github.noamcohen48.tap.api.v1.AndroidAlarm as AlarmProto
@@ -27,6 +30,53 @@ data class AndroidTask(val taskId: Int, val displayId: Int, val activities: List
 
 /** An Android activity with its reported lifecycle state and user. */
 data class AndroidActivity(val component: AndroidComponent, val userId: Int, val state: String)
+
+/**
+ * One activity and its AndroidX fragments. [loaded] is false when Android kept only the activity's
+ * record, to recreate it when it is opened again. [fragmentManager] is null then, and for an
+ * activity that is not a `FragmentActivity`.
+ */
+data class ActivityFragments(
+    val component: AndroidComponent,
+    val taskId: Int,
+    val userId: Int,
+    val loaded: Boolean,
+    val fragmentManager: AndroidFragmentManager?,
+)
+
+/**
+ * An activity's fragment manager, or a fragment's child manager. [fragments] has the added ones,
+ * the last added first, then those only the back stack keeps, the most recently left first.
+ * [backStack] is top to bottom: Back pops the first entry.
+ */
+data class AndroidFragmentManager(val fragments: List<AndroidFragment>, val backStack: List<FragmentBackStackEntry>)
+
+/**
+ * One fragment instance. [className] has no package, is shortened in a minified build, and is empty
+ * for an anonymous class or a fragment with its own `toString`. [added] is false when only the back
+ * stack keeps it. [resumed] means it and its activity are resumed; a [hidden] fragment can be.
+ * [children] is null when it has no fragments and no back stack of its own.
+ */
+data class AndroidFragment(
+    val id: String,
+    val className: String,
+    val tag: String?,
+    val added: Boolean,
+    val hidden: Boolean,
+    val detached: Boolean,
+    val resumed: Boolean,
+    val hasView: Boolean,
+    val children: AndroidFragmentManager?,
+)
+
+/** One `addToBackStack(name)` transaction, with its [operations] in the order they ran. */
+data class FragmentBackStackEntry(val name: String?, val operations: List<FragmentOperation>)
+
+/**
+ * One step of a transaction: [action] is `ADD`, `REMOVE`, `HIDE`, `SHOW` and so on; a replace is a
+ * `REMOVE` and an `ADD`. [fragmentId] is the [AndroidFragment.id], empty when it has no fragment.
+ */
+data class FragmentOperation(val action: String, val fragmentId: String, val className: String)
 
 /** One active Android service instance. */
 data class AndroidService(val component: AndroidComponent, val userId: Int, val foreground: Boolean)
@@ -168,6 +218,25 @@ data class StartedAndroidActivity(val activity: AndroidComponent?, val waitTimed
 internal fun TaskProto.toModel() = AndroidTask(taskId, displayId, activitiesList.map {
     AndroidActivity(it.component.toModel(), it.userId, it.state)
 })
+
+internal fun ActivityFragmentsProto.toModel() = ActivityFragments(
+    component.toModel(), taskId, userId, loaded, if (hasFragmentManager()) fragmentManager.toModel() else null,
+)
+
+private fun FragmentManagerProto.toModel(): AndroidFragmentManager = AndroidFragmentManager(
+    fragmentsList.map { it.toModel() },
+    backStackList.map { entry ->
+        FragmentBackStackEntry(
+            if (entry.hasName()) entry.name else null,
+            entry.operationsList.map { FragmentOperation(it.action, it.fragmentId, it.className) },
+        )
+    },
+)
+
+private fun FragmentProto.toModel(): AndroidFragment = AndroidFragment(
+    id, className, if (hasTag()) tag else null, added, hidden, detached, resumed, hasView,
+    if (hasChildren()) children.toModel() else null,
+)
 
 internal fun ServiceProto.toModel() = AndroidService(component.toModel(), userId, foreground)
 

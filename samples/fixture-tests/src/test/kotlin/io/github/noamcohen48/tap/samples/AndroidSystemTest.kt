@@ -104,6 +104,33 @@ class AndroidSystemTest {
     }
 
     @Test
+    fun fragmentStackFollowsNavigation(device: Device): Unit = tapTest {
+        val app = Fixture.launch(device, ".FragmentStackActivity")
+        app.element(text("Open list")).tap()
+        app.element(text("Open details")).tap()
+        app.await(text("Reviews")).visible()
+
+        val activity = device.android.fragmentStack(Fixture.PACKAGE).first()
+        assertEquals("${Fixture.PACKAGE}.FragmentStackActivity", activity.component.className)
+        val manager = checkNotNull(activity.fragmentManager)
+        assertEquals(
+            listOf("StackDetailsFragment" to true, "StackListFragment" to false, "StackHomeFragment" to false),
+            manager.fragments.map { it.className to it.added },
+        )
+        assertEquals(listOf(null, "list", "home"), manager.fragments.map { it.tag })
+        assertEquals(listOf(true, false, false), manager.fragments.map { it.resumed })
+        assertEquals(listOf(null, "list"), manager.backStack.map { it.name })
+        assertEquals(listOf("REMOVE" to "StackListFragment", "ADD" to "StackDetailsFragment"), manager.backStack.first().operations.map { it.action to it.className })
+        assertEquals("reviews", manager.fragments.first().children?.fragments?.single()?.tag)
+
+        device.pressBack()
+        app.await(text("Open details")).visible()
+        val after = checkNotNull(device.android.fragmentStack(Fixture.PACKAGE).first().fragmentManager)
+        assertEquals(listOf("StackListFragment", "StackHomeFragment"), after.fragments.map { it.className })
+        assertEquals(listOf("list"), after.backStack.map { it.name })
+    }
+
+    @Test
     fun trimAndContentIntentReachFixture(device: Device): Unit = tapTest {
         val app = Fixture.launch(device)
         val uri = "content://${Fixture.PACKAGE}.system/payload"

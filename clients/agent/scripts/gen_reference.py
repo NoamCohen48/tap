@@ -37,7 +37,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "Android system",
         "Read typed system-server observations or control Android conditions on the attached device. "
         "The daemon journals Doze, standby buckets, and battery changes for detach and crash recovery.",
-        ["activity-stack", "list-services", "list-jobs", "list-alarms", "list-exit-reasons", "list-wake-locks", "audio-usage", "list-location-requests", "list-sensor-listeners", "list-app-ops", "kill-background-app", "run-job", "set-doze", "set-standby-bucket", "unplug-battery", "set-battery-level", "send-trim-memory", "start-intent-activity", "send-broadcast", "start-intent-service", "stop-intent-service"],
+        ["activity-stack", "fragment-stack", "list-services", "list-jobs", "list-alarms", "list-exit-reasons", "list-wake-locks", "audio-usage", "list-location-requests", "list-sensor-listeners", "list-app-ops", "kill-background-app", "run-job", "set-doze", "set-standby-bucket", "unplug-battery", "set-battery-level", "send-trim-memory", "start-intent-activity", "send-broadcast", "start-intent-service", "stop-intent-service"],
     ),
     (
         "Reading the screen",
@@ -163,6 +163,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
 # CLI verb -> MCP tool, where the names differ. None: the verb has no MCP tool.
 MCP_NAMES: dict[str, str | None] = {
     "activity-stack": "activity_stack",
+    "fragment-stack": "fragment_stack",
     "list-services": "list_services",
     "list-jobs": "list_jobs",
     "list-alarms": "list_alarms",

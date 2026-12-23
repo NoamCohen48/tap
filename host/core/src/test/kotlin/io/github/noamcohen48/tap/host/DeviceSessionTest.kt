@@ -1099,6 +1099,24 @@ class DeviceSessionTest {
         }
     }
 
+    @Test
+    fun `fragment stack asks for a component prefix that Android cannot run as a command`() = runBlocking {
+        openWithState("fragment-stack", FakeDeviceState(emptyMap())) { session, adb ->
+            val base = adb.responder
+            adb.responder = { serial, command ->
+                // Without the slash Android would restart its framework: no activity matches this name.
+                if (command == "shell dumpsys activity restart/") {
+                    Adb.Result(0, "Bad activity command, or no activities match: restart/")
+                } else {
+                    base?.invoke(serial, command)
+                }
+            }
+            assertEquals(emptyList(), session.androidSystem.fragmentStack("restart"))
+            assertFailsWith<IllegalArgumentException> { session.androidSystem.fragmentStack("test.app; reboot") }
+            assertEquals(1, adb.calls.count { "dumpsys activity restart" in it })
+        }
+    }
+
     private suspend fun openWithDriver(
         name: String,
         state: FakeDeviceState,

@@ -130,6 +130,80 @@ class AndroidActivity(_message.Message):
     state: str
     def __init__(self, component: _Optional[_Union[AndroidComponent, _Mapping]] = ..., user_id: _Optional[int] = ..., state: _Optional[str] = ...) -> None: ...
 
+class FragmentStackRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class FragmentStackResponse(_message.Message):
+    __slots__ = ("activities",)
+    ACTIVITIES_FIELD_NUMBER: _ClassVar[int]
+    activities: _containers.RepeatedCompositeFieldContainer[AndroidActivityFragments]
+    def __init__(self, activities: _Optional[_Iterable[_Union[AndroidActivityFragments, _Mapping]]] = ...) -> None: ...
+
+class AndroidActivityFragments(_message.Message):
+    __slots__ = ("component", "task_id", "user_id", "loaded", "fragment_manager")
+    COMPONENT_FIELD_NUMBER: _ClassVar[int]
+    TASK_ID_FIELD_NUMBER: _ClassVar[int]
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    LOADED_FIELD_NUMBER: _ClassVar[int]
+    FRAGMENT_MANAGER_FIELD_NUMBER: _ClassVar[int]
+    component: AndroidComponent
+    task_id: int
+    user_id: int
+    loaded: bool
+    fragment_manager: AndroidFragmentManager
+    def __init__(self, component: _Optional[_Union[AndroidComponent, _Mapping]] = ..., task_id: _Optional[int] = ..., user_id: _Optional[int] = ..., loaded: _Optional[bool] = ..., fragment_manager: _Optional[_Union[AndroidFragmentManager, _Mapping]] = ...) -> None: ...
+
+class AndroidFragmentManager(_message.Message):
+    __slots__ = ("fragments", "back_stack")
+    FRAGMENTS_FIELD_NUMBER: _ClassVar[int]
+    BACK_STACK_FIELD_NUMBER: _ClassVar[int]
+    fragments: _containers.RepeatedCompositeFieldContainer[AndroidFragment]
+    back_stack: _containers.RepeatedCompositeFieldContainer[AndroidFragmentBackStackEntry]
+    def __init__(self, fragments: _Optional[_Iterable[_Union[AndroidFragment, _Mapping]]] = ..., back_stack: _Optional[_Iterable[_Union[AndroidFragmentBackStackEntry, _Mapping]]] = ...) -> None: ...
+
+class AndroidFragment(_message.Message):
+    __slots__ = ("id", "class_name", "tag", "added", "hidden", "detached", "resumed", "has_view", "children")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    CLASS_NAME_FIELD_NUMBER: _ClassVar[int]
+    TAG_FIELD_NUMBER: _ClassVar[int]
+    ADDED_FIELD_NUMBER: _ClassVar[int]
+    HIDDEN_FIELD_NUMBER: _ClassVar[int]
+    DETACHED_FIELD_NUMBER: _ClassVar[int]
+    RESUMED_FIELD_NUMBER: _ClassVar[int]
+    HAS_VIEW_FIELD_NUMBER: _ClassVar[int]
+    CHILDREN_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    class_name: str
+    tag: str
+    added: bool
+    hidden: bool
+    detached: bool
+    resumed: bool
+    has_view: bool
+    children: AndroidFragmentManager
+    def __init__(self, id: _Optional[str] = ..., class_name: _Optional[str] = ..., tag: _Optional[str] = ..., added: _Optional[bool] = ..., hidden: _Optional[bool] = ..., detached: _Optional[bool] = ..., resumed: _Optional[bool] = ..., has_view: _Optional[bool] = ..., children: _Optional[_Union[AndroidFragmentManager, _Mapping]] = ...) -> None: ...
+
+class AndroidFragmentBackStackEntry(_message.Message):
+    __slots__ = ("name", "operations")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    OPERATIONS_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    operations: _containers.RepeatedCompositeFieldContainer[AndroidFragmentOperation]
+    def __init__(self, name: _Optional[str] = ..., operations: _Optional[_Iterable[_Union[AndroidFragmentOperation, _Mapping]]] = ...) -> None: ...
+
+class AndroidFragmentOperation(_message.Message):
+    __slots__ = ("action", "fragment_id", "class_name")
+    ACTION_FIELD_NUMBER: _ClassVar[int]
+    FRAGMENT_ID_FIELD_NUMBER: _ClassVar[int]
+    CLASS_NAME_FIELD_NUMBER: _ClassVar[int]
+    action: str
+    fragment_id: str
+    class_name: str
+    def __init__(self, action: _Optional[str] = ..., fragment_id: _Optional[str] = ..., class_name: _Optional[str] = ...) -> None: ...
+
 class ListServicesRequest(_message.Message):
     __slots__ = ("app",)
     APP_FIELD_NUMBER: _ClassVar[int]

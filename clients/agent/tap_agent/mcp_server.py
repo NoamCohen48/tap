@@ -398,6 +398,11 @@ def create_server(
         """Read tasks and activity lifecycle states in Android display order."""
         return await call(session, lambda a: a._android_system("activity_stack", device or None))
 
+    @mcp.tool(name="fragment_stack", annotations=READ_ONLY)
+    async def fragment_stack(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read the AndroidX fragments and fragment back stacks of a package's activities, top activity first."""
+        return await call(session, lambda a: a._android_system("fragment_stack", device or None, package_name=package_name))
+
     @mcp.tool(name="list_services", annotations=READ_ONLY)
     async def list_services(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read live services and their foreground status for a package."""

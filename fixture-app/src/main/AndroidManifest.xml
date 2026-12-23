@@ -101,6 +101,9 @@
             android:name=".OutsidePanelActivity"
             android:exported="true" />
         <activity
+            android:name=".FragmentStackActivity"
+            android:exported="true" />
+        <activity
             android:name=".ComposeOutsidePanelActivity"
             android:exported="true" />
         <activity

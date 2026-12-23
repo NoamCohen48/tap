@@ -156,6 +156,7 @@ enum CapabilityId {
   CAPABILITY_LIST_LOCATION_REQUESTS = 151;
   CAPABILITY_LIST_SENSOR_LISTENERS = 152;
   CAPABILITY_LIST_APP_OPS = 153;
+  CAPABILITY_FRAGMENT_STACK = 154;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport

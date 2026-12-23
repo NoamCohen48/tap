@@ -175,6 +175,7 @@ object DeviceCapabilities {
 
     val androidSystemRpcs = mapOf(
         "ActivityStack" to CAPABILITY_ACTIVITY_STACK,
+        "FragmentStack" to CAPABILITY_FRAGMENT_STACK,
         "ListServices" to CAPABILITY_LIST_SERVICES,
         "ListJobs" to CAPABILITY_LIST_JOBS,
         "ListAlarms" to CAPABILITY_LIST_ALARMS,
@@ -224,7 +225,7 @@ object DeviceCapabilities {
             val minimum =
                 when (id) {
                     CAPABILITY_LIST_EXIT_REASONS -> EXIT_HISTORY_API
-                    CAPABILITY_ACTIVITY_STACK, CAPABILITY_LIST_SERVICES, CAPABILITY_LIST_JOBS, CAPABILITY_LIST_ALARMS,
+                    CAPABILITY_ACTIVITY_STACK, CAPABILITY_FRAGMENT_STACK, CAPABILITY_LIST_SERVICES, CAPABILITY_LIST_JOBS, CAPABILITY_LIST_ALARMS,
                     CAPABILITY_LIST_WAKE_LOCKS, CAPABILITY_AUDIO_USAGE, CAPABILITY_LIST_LOCATION_REQUESTS,
                     CAPABILITY_LIST_SENSOR_LISTENERS, CAPABILITY_LIST_APP_OPS,
                     -> SYSTEM_DUMP_API

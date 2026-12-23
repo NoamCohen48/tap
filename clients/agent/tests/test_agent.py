@@ -986,9 +986,21 @@ def test_app_usage_reads_print_json(fake, monkeypatch, capsys):
     assert usage["recorders"][0]["source"] == "MIC" and usage["players"] == []
 
 
+def test_fragment_stack_prints_json(fake, monkeypatch, capsys):
+    monkeypatch.setenv("TAP_SERVER", fake.address)
+    monkeypatch.setenv("TAP_TOKEN", TOKEN)
+    assert cli.main(["attach", "emulator-5554", "-s", "cli"]) == 0
+    capsys.readouterr()
+    assert cli.main(["fragment-stack", "com.shop", "-s", "cli"]) == 0
+    top, unloaded = json.loads(capsys.readouterr().out)
+    assert [f["class_name"] for f in top["fragment_manager"]["fragments"]] == ["DetailsFragment", "HomeFragment"]
+    assert top["fragment_manager"]["back_stack"][0]["name"] == "open"
+    assert "fragment_manager" not in unloaded
+
+
 EXPECTED_TOOLS = {
     "start_intent_activity", "send_broadcast", "start_intent_service", "stop_intent_service",
-    "activity_stack", "list_services", "list_jobs", "list_alarms", "list_exit_reasons", "list_wake_locks", "audio_usage", "list_location_requests", "list_sensor_listeners", "list_app_ops", "kill_background_app", "run_job", "set_doze", "set_standby_bucket", "unplug_battery", "set_battery_level", "send_trim_memory",
+    "activity_stack", "fragment_stack", "list_services", "list_jobs", "list_alarms", "list_exit_reasons", "list_wake_locks", "audio_usage", "list_location_requests", "list_sensor_listeners", "list_app_ops", "kill_background_app", "run_job", "set_doze", "set_standby_bucket", "unplug_battery", "set_battery_level", "send_trim_memory",
     "avds", "emulator_start", "emulator_wait", "emulator_stop", "emulator_network", "emulator_camera", "emulator_action",
 
     "devices", "attach", "sessions", "release", "snapshot", "do", "replay", "tap", "fill", "type_text", "clear",

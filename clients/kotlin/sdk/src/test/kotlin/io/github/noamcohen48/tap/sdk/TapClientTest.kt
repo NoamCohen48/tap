@@ -119,6 +119,25 @@ class TapClientTest {
                 .addService(fakeDevices)
                 .addService(fakeApps)
                 .addService(object : io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt.AndroidSystemServiceCoroutineImplBase() {
+                    override suspend fun fragmentStack(
+                        request: io.github.noamcohen48.tap.api.v1.FragmentStackRequest,
+                    ): io.github.noamcohen48.tap.api.v1.FragmentStackResponse {
+                        assertTrue(request.app.attachedDeviceId.isNotEmpty())
+                        val component = io.github.noamcohen48.tap.api.v1.AndroidComponent.newBuilder()
+                            .setPackageName(request.app.packageName).setClassName("test.app.Main")
+                        val fragment = io.github.noamcohen48.tap.api.v1.AndroidFragment.newBuilder()
+                            .setId("1").setClassName("HomeFragment").setAdded(true)
+                        val manager = io.github.noamcohen48.tap.api.v1.AndroidFragmentManager.newBuilder().addFragments(fragment)
+                            .addBackStack(io.github.noamcohen48.tap.api.v1.AndroidFragmentBackStackEntry.newBuilder().setName("home"))
+                        return io.github.noamcohen48.tap.api.v1.FragmentStackResponse.newBuilder()
+                            .addActivities(
+                                io.github.noamcohen48.tap.api.v1.AndroidActivityFragments.newBuilder()
+                                    .setComponent(component).setLoaded(true).setFragmentManager(manager),
+                            )
+                            .addActivities(io.github.noamcohen48.tap.api.v1.AndroidActivityFragments.newBuilder().setComponent(component))
+                            .build()
+                    }
+
                     override suspend fun startIntentActivity(
                         request: io.github.noamcohen48.tap.api.v1.StartIntentActivityRequest,
                     ): io.github.noamcohen48.tap.api.v1.StartIntentActivityResponse {
@@ -192,6 +211,18 @@ class TapClientTest {
                 listOf(AndroidLocationRequest("gps", 0, null, false, "test.app")),
                 device.android.listLocationRequests("test.app"),
             )
+        }
+    }
+
+    @Test
+    fun `fragment stack maps absent managers, tags and children to null`() = runBlocking {
+        withDevice { device ->
+            val (top, unloaded) = device.android.fragmentStack("test.app")
+            val fragment = checkNotNull(top.fragmentManager).fragments.single()
+            assertEquals("HomeFragment", fragment.className)
+            assertEquals(listOf<Any?>(null, null), listOf(fragment.tag, fragment.children))
+            assertEquals(listOf(FragmentBackStackEntry("home", emptyList())), top.fragmentManager?.backStack)
+            assertEquals(null, unloaded.fragmentManager)
         }
     }
 

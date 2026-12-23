@@ -36,6 +36,12 @@ class FakeDaemon(
         assert request.app.package_name == "test.app"
         return pb.ListAppOpsResponse(ops=[pb.AndroidAppOp(name="CAMERA", mode="allow")])
 
+    async def FragmentStack(self, request, context):
+        assert request.app.client_connection_id in self.connections
+        assert request.app.attached_device_id in self.attachments
+        component = pb.AndroidComponent(package_name=request.app.package_name)
+        return pb.FragmentStackResponse(activities=[pb.AndroidActivityFragments(component=component)])
+
     def __init__(self):
         self.connections = {}
         self.attachments = {}
@@ -620,6 +626,8 @@ def test_android_system_uses_async_attachment_identity():
                     assert [(task.task_id, task.display_id) for task in result] == [(42, 2)]
                     ops = await device.android.list_app_ops("test.app")
                     assert [op.name for op in ops] == ["CAMERA"]
+                    activity, = await device.android.fragment_stack("com.test")
+                    assert activity.component.package_name == "com.test"
 
     run(test)
 

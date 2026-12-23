@@ -157,6 +157,8 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p = verb("device-info", "the whole device state: display, screen and keyguard, keyboard, conditions, top activity", on_device)
     p.add_argument("--json", dest="as_json", action="store_true", help="structured JSON instead of text")
     verb("activity-stack", "Read tasks and activity lifecycle states in Android display order.", on_device)
+    p = verb("fragment-stack", "Read the AndroidX fragments and fragment back stacks of a package's activities, top activity first.", on_device)
+    p.add_argument("package_name")
     p = verb("list-services", "Read live services and their foreground status for a package.", on_device)
     p.add_argument("package_name")
     p = verb("list-jobs", "Read registered jobs, constraints and scheduler state for a package.", on_device)
@@ -764,7 +766,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.device_info(device, as_json=args.as_json)
     if v == "activity-stack":
         return agent._android_system("activity_stack", device)
-    if v in {"list-services", "list-jobs", "list-alarms", "list-exit-reasons", "list-wake-locks", "audio-usage",
+    if v in {"fragment-stack", "list-services", "list-jobs", "list-alarms", "list-exit-reasons", "list-wake-locks", "audio-usage",
              "list-location-requests", "list-sensor-listeners", "list-app-ops"}:
         return agent._android_system(v.replace("-", "_"), device, package_name=args.package_name)
     if v == "kill-background-app":

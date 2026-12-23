@@ -39,6 +39,11 @@ class AndroidSystemServiceStub:
                 request_serializer=android__system__pb2.ActivityStackRequest.SerializeToString,
                 response_deserializer=android__system__pb2.ActivityStackResponse.FromString,
                 _registered_method=True)
+        self.FragmentStack = channel.unary_unary(
+                '/tap.v1.AndroidSystemService/FragmentStack',
+                request_serializer=android__system__pb2.FragmentStackRequest.SerializeToString,
+                response_deserializer=android__system__pb2.FragmentStackResponse.FromString,
+                _registered_method=True)
         self.ListServices = channel.unary_unary(
                 '/tap.v1.AndroidSystemService/ListServices',
                 request_serializer=android__system__pb2.ListServicesRequest.SerializeToString,
@@ -146,6 +151,14 @@ class AndroidSystemServiceServicer:
 
     def ActivityStack(self, request, context):
         """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def FragmentStack(self, request, context):
+        """The AndroidX fragments of the package's activities. The app's main thread answers, so a busy
+        or frozen app fails the call.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -279,6 +292,11 @@ def add_AndroidSystemServiceServicer_to_server(servicer, server):
                     request_deserializer=android__system__pb2.ActivityStackRequest.FromString,
                     response_serializer=android__system__pb2.ActivityStackResponse.SerializeToString,
             ),
+            'FragmentStack': grpc.unary_unary_rpc_method_handler(
+                    servicer.FragmentStack,
+                    request_deserializer=android__system__pb2.FragmentStackRequest.FromString,
+                    response_serializer=android__system__pb2.FragmentStackResponse.SerializeToString,
+            ),
             'ListServices': grpc.unary_unary_rpc_method_handler(
                     servicer.ListServices,
                     request_deserializer=android__system__pb2.ListServicesRequest.FromString,
@@ -407,6 +425,33 @@ class AndroidSystemService:
             '/tap.v1.AndroidSystemService/ActivityStack',
             android__system__pb2.ActivityStackRequest.SerializeToString,
             android__system__pb2.ActivityStackResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def FragmentStack(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AndroidSystemService/FragmentStack',
+            android__system__pb2.FragmentStackRequest.SerializeToString,
+            android__system__pb2.FragmentStackResponse.FromString,
             options,
             channel_credentials,
             insecure,
