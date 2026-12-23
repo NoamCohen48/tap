@@ -41,6 +41,9 @@ service AppMapService {
   // saved map and the sessions of a test run. INVALID_ARGUMENT when the sides are of two apps, and
   // FAILED_PRECONDITION when a side has no screen of the app or not of the version asked for.
   rpc CompareMaps(CompareMapsRequest) returns (CompareMapsResponse);
+  // How to come to a screen: the shortest way that was taken, with what was done on each screen first.
+  // For whoever drives the app by hand or by an agent. A way of the past: the app may have changed.
+  rpc FindWay(FindWayRequest) returns (FindWayResponse);
   // Saves the steps of a selection under a map's name, and creates the map with the first one.
   // A step is saved once, so adding a session again, or a running one from time to time, adds only
   // what is new. FAILED_PRECONDITION when the selection kept no screen of the map's app, and
@@ -110,7 +113,7 @@ message MapScreen {
   repeated MapExit exits = 6;
   // A person hid it from the map.
   bool hidden = 7;
-  // Of a saved map: what the last crawl that came here did not open.
+  // Of a saved map: what the last crawl that came here did not open, and nobody has since.
   repeated UnopenedControl unopened = 8;
 }
 
@@ -254,6 +257,34 @@ message ScreenChange {
   // A step that shows the screen on that side; empty when the side has none.
   string before_evidence_id = 5;
   string after_evidence_id = 6;
+}
+
+message FindWayRequest {
+  // The map, as in GetMapRequest.
+  HistorySelection selection = 1;
+  string package_name = 2;
+  string map_name = 3;
+  // `MapScreen.id` in that map; NOT_FOUND when it has no such screen. Empty = from outside the app:
+  // its launch.
+  string from_screen_id = 4;
+  string to_screen_id = 5;
+}
+
+message FindWayResponse {
+  // False when nobody was seen to come from the one to the other.
+  bool found = 1;
+  // Empty when both are the same screen. Ways the server is not sure of, and ways through another app,
+  // are taken only when the others are much longer.
+  repeated MapWayStep steps = 2;
+}
+
+// From one screen to the next.
+message MapWayStep {
+  // An arrow of the map, with one of its passages: the one that needed the fewest actions first.
+  MapArrow arrow = 1;
+  // What was done on the screen before that, in order, for example the fields that were filled. At
+  // most the last 50 actions.
+  repeated MapAction before = 2;
 }
 
 enum ScreenChangeKind {

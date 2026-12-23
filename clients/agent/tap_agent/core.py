@@ -1236,6 +1236,19 @@ class Agent:
             since_marker=since_marker, until_marker=until_marker, step=step, last_action=last_action, kept=kept, after=after, name=name, long=long,
             save_screens=save_screens)
 
+    def map(self, action: str = "list", value: str | None = None, *, map_name: str | None = None, this_session: bool = False,
+            from_screen: str | None = None, here: bool = False, package: str | None = None, device: str | None = None) -> str:
+        """What the server's app maps know: the screens of an app and what led from one to the next,
+        as tests, people and agents went. ``list`` the saved maps; ``show`` a map's screens, or one
+        (``value``); ``path`` to the screen ``value``, from the launch, ``from_screen`` or ``here``;
+        ``where`` the device is on the map; what a crawl left out (``blocked``); ``save`` this
+        session's recorded screens under the name ``value``. ``map_name`` is needed only with
+        several saved maps; ``this_session`` reads this session's own screens instead. Screens go by
+        their names. Sends no input."""
+        from .maps import app_map
+        return self._run(lambda: app_map(self, action, value, map_name=map_name, this_session=this_session, from_screen=from_screen,
+                                         here=here, package=package, device=device))
+
     def _end_ended_histories(self) -> bool:
         """Stops each live step history whose held connection the server no longer has (an idle
         timeout, a daemon restart), so it is never shown or exported as live. False when the

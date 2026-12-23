@@ -1,7 +1,7 @@
 # App Explorer redesign: a map of every screen, drawn by any Tap session
 
 Date: 2026-12-22. Status: **approved by the owner on 2026-12-22**, all recommendations of
-section 6 included. Steps 1 to 5 of the plan are implemented; step 6 is not.
+section 6 included. All steps of the plan are implemented.
 Presentation of the proposal: [`app-explorer-deck/`](app-explorer-deck/README.md). It replaces
 `app-explorer.md` and PR #23, closed without merging and kept under the tag
 `archive/app-explorer-2026-10`.
@@ -559,6 +559,9 @@ It comes after step 3 because the crawler supplies the material.
 *Changes*: `tap-agent map show | path | blocked` and the same MCP tools; a short brief for blocked forms.
 *Tests*: fake daemon tests; one supervised session.
 *Risk*: agents taking a map for the truth. Each answer carries its age and version.
+*Built*: the daemon finds the way (`FindWay`), so other clients have it too; the verb also has `list`, `where`
+(`LocateScreen`), `path --here` and `save`. The brief is part of `blocked`: ask before anything left alone, record, do
+it, save. A control somebody opened after the crawl leaves the list.
 
 ### Out of scope
 

@@ -355,6 +355,22 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
                ("tap-agent listen --for 5s -o chime.mp4",
                 "heard 5s of playback audio, saved to chime.mp4; peak -6.0 dBFS, average -20.0 dBFS")],
     # Turning a session into a test
+    "map": [
+        ("tap-agent map",
+         "shop · com.example.shop · 14 paths, 212 steps · changed 2026-12-20 (3 days ago)"),
+        ('tap-agent map path "Your order" --here',
+         "Map shop · com.example.shop 2.3.0 · 12 screens · 14 paths, newest 2026-12-20 (3 days ago)\n"
+         "From “Home” to “Your order”, 2 steps:\n"
+         "1. on “Home”: Tap “Basket” → “Basket”\n"
+         "2. on “Basket”: Type in “Name”, then Tap “Continue” → “Your order”\n"
+         "What was typed is not kept: use values of your own.\n"
+         "This is how it was done before, and the app may have changed: look at the screen after each step."),
+        ("tap-agent map show Basket", ""),
+        ("tap-agent map where", ""),
+        ("tap-agent map blocked", ""),
+        ("tap-agent map save shop",
+         "saved 9 new steps of this session: shop · com.example.shop · 15 paths, 221 steps"),
+    ],
     "history": [
         ("tap-agent history --last 1m",
          '2026-11-21T19:56:42.242Z  emulator-5554  step 93: fill res("email") me@example.com → succeeded\n'
@@ -410,6 +426,12 @@ NOTES: dict[str, list[str]] = {
                  "screen now, use `snapshot` or `screenshot`."],
     "capture": ["`screenshot` saves only the image and `snapshot` saves nothing; `capture` is the bundle to "
                 "attach to a bug. `-o DIR` must be a new directory: nothing is overwritten."],
+    "map": [
+        "A map needs recorded screens: `record-screens on` before the actions (`tap-explorer run` and "
+        "tests with `TAP_SCREENS` record their own). `save` also reads the screen the last input led to.",
+        "With one saved map no `--map` is needed. A screen is named by its name in the map, or by words that only it has.",
+        "`blocked` lists what a crawl left alone or could not do. What you open and save leaves the list.",
+    ],
     "history": [
         "A window that ends now (`--last`, `--last-action`) shows the newest page and ends with "
         "`older: --after POSITION`; `--from`, `--since-marker` and `--step` read forward.",

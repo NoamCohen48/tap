@@ -34,6 +34,7 @@ from .core import (
     command_timeout,
 )
 from .events import KIND_NAMES as EVENT_KINDS
+from .maps import ACTIONS as MAP_ACTIONS
 from .output import json_text
 from .script import DEFAULT_RUN_TIMEOUT, RUN_VARIABLES, run_python
 from .targets import MODES, SELECTOR_KEYS, UsageError, parse_duration
@@ -640,6 +641,15 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=200, metavar="N", help="at most N server entries per page, 1 to 5000 (default 200); a step's calls print as its one line")
     p.add_argument("--json", dest="as_json", action="store_true", help="JSON (tap-history/2) instead of text, on stdout; keep list: the kept ranges")
 
+    p = verb("map", "ask the app maps the server keeps: which screens an app has, how to come to one, where the device is, what a crawl left out; or save this session's recorded screens as a map", on_device)
+    p.add_argument("action", nargs="?", default="list", choices=MAP_ACTIONS, help="list: the saved maps (default); show: the screens, or one; path: how to come to a screen; where: the device's screen; blocked: what a crawl did not open and why; save: this session's screens (`record-screens on`)")
+    p.add_argument("value", nargs="?", metavar="NAME", help="show/path/blocked: a screen, by its name or words that only it has; save: the map (a new name makes one)")
+    p.add_argument("--map", dest="map_name", metavar="MAP", help="the saved map; needed only when there are several")
+    p.add_argument("--this-session", action="store_true", help="the screens this session recorded, saved or not")
+    p.add_argument("--from", dest="from_screen", metavar="SCREEN", help="path: from this screen instead of the launch")
+    p.add_argument("--here", action="store_true", help="path: from the screen the device shows")
+    p.add_argument("--package", metavar="PKG", help="save, --this-session: the app (default: the one the session launched)")
+
     p = verb("run", "run a Python file, inline code, or stdin against a device", common)
     p.usage = "%(prog)s [options] (FILE.py | - | -c CODE) [ARGS ...]\n       %(prog)s variables"
     p.epilog = ("Use 'tap-agent run variables' to list the Python bindings. "
@@ -662,7 +672,7 @@ def parser() -> argparse.ArgumentParser:
 
 # Verbs after which no app deaths are reported: they need no device or session (record, export
 # and the inventory work without one), end the session, or list deaths themselves.
-UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
+UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "map", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
 
 
 def run(args: argparse.Namespace, agent: Agent) -> str:
@@ -898,6 +908,9 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.capture(args.action, args.target if args.action else args.name, device, args.out, last=args.last, start=args.start,
             long=args.long, older_than=args.older_than, all_captures=args.all_captures, as_json=args.as_json,
             newer_than=args.newer_than, since=args.since)
+    if v == "map":
+        return agent.map(args.action, args.value, map_name=args.map_name, this_session=args.this_session, from_screen=args.from_screen,
+            here=args.here, package=args.package, device=device)
     if v == "history":
         return agent.history(args.action, args.value, start=args.start, until=args.until, last=args.last, limit=args.limit,
             logs=args.logs, as_json=args.as_json, details=args.details, devices=args.history_devices, packages=args.packages,

@@ -680,7 +680,7 @@ its pictures are read with `GetMapPicture`.
 
 | RPC | Semantics |
 |---|---|
-| `AddToMap(map_name, selection, package_name?, crawl?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look of a screen and attachment. `crawl` says that a crawler took these paths (`MapLane.crawled`) and what it did not open, each control named by a step made on its screen; the newest crawl that came to a screen gives its `unopened`. |
+| `AddToMap(map_name, selection, package_name?, crawl?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look of a screen and attachment. `crawl` says that a crawler took these paths (`MapLane.crawled`) and what it did not open, each control named by a step made on its screen; the newest crawl that came to a screen gives its `unopened`, without the controls that a later path opened (an arrow from that screen whose target has the control's name) and without the values one gave. |
 | `ListMaps()` | Name, app, times, paths, visits, bytes. |
 | `EditMap(map_name, merge / separate / rename / hide / undo_edit_id)` → `{map}` | One correction, kept as a rule on step ids and applied each time the map is drawn, so it holds for steps added later. |
 | `DeleteMap`, `GetMapPicture(map_name, evidence_id)` | |
@@ -692,6 +692,13 @@ its pictures are read with `GetMapPicture`.
 daemon keeps the map it drew and adds only new steps, after the screens of finished inputs are written, so
 a crawler can ask after every input. The id is the one `GetMap` of the same selection gives; a screen seen for the first
 time gets the id it will have, with `known` false.
+
+`FindWay(selection + package_name | map_name, from_screen_id?, to_screen_id)` → `{found, steps}` gives the
+shortest way that was taken, over the arrows of the map; without `from_screen_id`, from the app's launch. An
+arrow whose every passage is uncertain, or that led through another app, costs four instead of one. A step has
+its arrow with one passage (a certain one, then the one that needed the fewest actions, then the newest) and
+`before`: what was done on that screen since the path came to it, at most 50 actions. No way is `found = false`; an
+unknown screen is `NOT_FOUND`.
 
 `CompareMaps(before, after)` → `{map, before_lane_ids, after_lane_ids, changes}`. A side is a selection
 (with `package_name`, or the app of the other side) or a `map_name`, and with `app_version` only the

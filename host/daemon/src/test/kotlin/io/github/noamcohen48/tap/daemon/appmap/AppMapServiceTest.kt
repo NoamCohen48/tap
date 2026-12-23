@@ -12,6 +12,7 @@ import io.github.noamcohen48.tap.api.v1.EvidenceStatus
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
 import io.github.noamcohen48.tap.api.v1.ExportMapRequest
 import io.github.noamcohen48.tap.api.v1.FailureReason
+import io.github.noamcohen48.tap.api.v1.FindWayRequest
 import io.github.noamcohen48.tap.api.v1.GetEvidenceRequest
 import io.github.noamcohen48.tap.api.v1.GetMapPictureRequest
 import io.github.noamcohen48.tap.api.v1.GetMapRequest
@@ -49,6 +50,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** `AppMapService` on the history of a daemon with one attached device. */
@@ -199,6 +201,15 @@ class AppMapServiceTest {
             compare(HistorySelection.newBuilder().addConnectionIds("nobody").build(), refusal = Status.Code.FAILED_PRECONDITION)
             compare(selection, version = "8.0", refusal = Status.Code.FAILED_PRECONDITION)
             compare(selection, app = "com.other", refusal = Status.Code.INVALID_ARGUMENT)
+
+            val paid = FindWayRequest.newBuilder().setMapName("shop").setToScreenId(map.screensList.last().id)
+            assertFalse(maps.findWay(paid.build()).found, "the session did not launch the app")
+            val way = maps.findWay(paid.setFromScreenId(map.screensList.first().id).build())
+            assertEquals(listOf("text=\"Open cart\"", "text=\"Terms\""), way.stepsList.map { it.arrow.action.target })
+            assertEquals(way, maps.findWay(paid.clearMapName().setSelection(selection).build()))
+            for ((wrong, code) in listOf("" to Status.Code.INVALID_ARGUMENT, "s99" to Status.Code.NOT_FOUND)) {
+                assertEquals(code, assertFailsWith<StatusException> { maps.findWay(paid.setToScreenId(wrong).build()) }.status.code)
+            }
 
             val name = ImportMapRequest.newBuilder().setMapName("copy").build()
             val file = maps.exportMap(ExportMapRequest.newBuilder().setMapName("shop").build()).toList()

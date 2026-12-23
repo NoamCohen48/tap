@@ -133,6 +133,15 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         ["history"],
     ),
     (
+        "What is known of the app",
+        "The server draws an app's screens, and the actions that led from one to the next, as a map: "
+        "from this session, from tests, or from a crawl. `map path SCREEN` says how somebody came to a "
+        "screen, so you need not look for the way again. Every answer starts with how old the map is "
+        "and with the app's version: the app may have changed since. The verb sends no input. See "
+        "[Tap explorer](../explorer/index.md) for how maps are made and corrected.",
+        ["map"],
+    ),
+    (
         "Device events",
         "Android reports toasts, window changes, clicks, scrolls, text edits and content changes as "
         "they happen. Supported verbs take `--events KINDS` to print events observed during the "
@@ -177,6 +186,7 @@ MCP_NAMES: dict[str, str | None] = {
     "server-info": "server_info",
     "device-info": "device_info",
     "record-screens": "record_screens",
+    "map": "app_map",
     "scroll-until": "scroll_until",
     "media-record": "media_record",
     "app-data": "app_data",

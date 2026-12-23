@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.daemon.grpc
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AddToMapRequest
 import io.github.noamcohen48.tap.api.v1.AddToMapResponse
+import io.github.noamcohen48.tap.api.v1.AppMap
 import io.github.noamcohen48.tap.api.v1.AppMapServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.CompareMapsRequest
 import io.github.noamcohen48.tap.api.v1.CompareMapsResponse
@@ -12,6 +13,8 @@ import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.EditMapResponse
 import io.github.noamcohen48.tap.api.v1.ExportMapRequest
 import io.github.noamcohen48.tap.api.v1.ExportMapResponse
+import io.github.noamcohen48.tap.api.v1.FindWayRequest
+import io.github.noamcohen48.tap.api.v1.FindWayResponse
 import io.github.noamcohen48.tap.api.v1.GetMapPictureRequest
 import io.github.noamcohen48.tap.api.v1.GetMapPictureResponse
 import io.github.noamcohen48.tap.api.v1.GetMapRequest
@@ -26,6 +29,7 @@ import io.github.noamcohen48.tap.api.v1.LocateScreenResponse
 import io.github.noamcohen48.tap.api.v1.MapSide
 import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
 import io.github.noamcohen48.tap.daemon.appmap.MapComparison
+import io.github.noamcohen48.tap.daemon.appmap.MapWays
 import io.github.noamcohen48.tap.daemon.appmap.SavedMapException
 import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
 import io.github.noamcohen48.tap.daemon.appmap.ScreenLook
@@ -56,15 +60,25 @@ class AppMapService(
 
     override suspend fun getMap(request: GetMapRequest): GetMapResponse =
         mapReply {
-            val map =
-                if (request.mapName.isEmpty()) {
-                    withContext(Dispatchers.IO) { reader.map(request.selection, request.packageName) }
-                } else {
-                    argument(!request.hasSelection() && request.packageName.isEmpty()) { "give a map_name or a selection, not both" }
-                    saved.map(request.mapName)
-                }
-            GetMapResponse.newBuilder().setMap(map).build()
+            GetMapResponse.newBuilder().setMap(draw(request.selection.takeIf { request.hasSelection() }, request.packageName, request.mapName)).build()
         }
+
+    override suspend fun findWay(request: FindWayRequest): FindWayResponse =
+        mapReply {
+            argument(request.toScreenId.isNotEmpty()) { "to_screen_id is required" }
+            val map = draw(request.selection.takeIf { request.hasSelection() }, request.packageName, request.mapName)
+            withContext(Dispatchers.Default) { MapWays(map).find(request.fromScreenId, request.toScreenId) }
+        }
+
+    private suspend fun draw(
+        selection: HistorySelection?,
+        packageName: String,
+        mapName: String,
+    ): AppMap {
+        if (mapName.isEmpty()) return withContext(Dispatchers.IO) { reader.map(selection ?: HistorySelection.getDefaultInstance(), packageName) }
+        argument(selection == null && packageName.isEmpty()) { "give a map_name or a selection, not both" }
+        return saved.map(mapName)
+    }
 
     /** The maps [locateScreen] was last asked about, each kept up to date as its sessions go on. */
     private val followed =
