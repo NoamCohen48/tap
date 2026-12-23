@@ -137,6 +137,8 @@ name the components affected. Earlier releases used independent version lines. T
   trace file, and a crash check that failed is said instead of printing success.
 - **Daemon** keeps a secret out of history when its redaction rule arrives while the entry is being
   stored, and a history withheld after a failed redaction stays withheld.
+- **Daemon** starts and keeps recording history when an expired archive holds a file it did not
+  write.
 
 ## 0.3.0 — 2026-11-22
 
