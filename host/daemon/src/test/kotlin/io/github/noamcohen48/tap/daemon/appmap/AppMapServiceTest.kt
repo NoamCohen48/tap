@@ -1,18 +1,28 @@
 package io.github.noamcohen48.tap.daemon.appmap
 
 import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.AddToMapRequest
 import io.github.noamcohen48.tap.api.v1.AppMap
 import io.github.noamcohen48.tap.api.v1.CommandResult
+import io.github.noamcohen48.tap.api.v1.DeleteMapRequest
 import io.github.noamcohen48.tap.api.v1.Done
+import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.EvidenceStatus
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
+import io.github.noamcohen48.tap.api.v1.ExportMapRequest
+import io.github.noamcohen48.tap.api.v1.FailureReason
 import io.github.noamcohen48.tap.api.v1.GetEvidenceRequest
+import io.github.noamcohen48.tap.api.v1.GetMapPictureRequest
 import io.github.noamcohen48.tap.api.v1.GetMapRequest
+import io.github.noamcohen48.tap.api.v1.HideScreen
 import io.github.noamcohen48.tap.api.v1.HistorySelection
+import io.github.noamcohen48.tap.api.v1.ImportMapRequest
 import io.github.noamcohen48.tap.api.v1.InputTarget
+import io.github.noamcohen48.tap.api.v1.ListMapsRequest
 import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.daemon.grpc.AttachedHarness
+import io.github.noamcohen48.tap.daemon.grpc.FAILURE_TRAILER
 import io.github.noamcohen48.tap.daemon.snapshot.Dumps
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.protocol.Commands
@@ -26,6 +36,8 @@ import io.grpc.StatusException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -52,7 +64,15 @@ class AppMapServiceTest {
     private fun mapTest(
         rules: EvidenceRules = EvidenceRules.OFF,
         block: suspend AttachedHarness.() -> Unit,
-    ): Unit = runBlocking { AttachedHarness.with(object : Adb("fake-adb") {}, evidence = rules) { block() } }
+    ): Unit = runBlocking { AttachedHarness.with(adb, evidence = rules) { block() } }
+
+    private val adb =
+        object : Adb("fake-adb") {
+            override suspend fun appVersion(
+                serial: String,
+                packageName: String,
+            ) = "7.1" to 71L
+        }
 
     private fun dump(
         screen: String,
@@ -132,6 +152,29 @@ class AppMapServiceTest {
             val picture = evidence.getEvidence(GetEvidenceRequest.newBuilder().setEvidenceId(visit.evidenceId).build())
             assertEquals("picture 0", picture.jpeg.toStringUtf8())
             assertEquals(map, map(), "the same history gives the same map")
+
+            assertEquals("7.1", map.lanesList.single().appVersion.name)
+            val selection = HistorySelection.newBuilder().addConnectionIds(connectionId).build()
+            val added = maps.addToMap(AddToMapRequest.newBuilder().setMapName("shop").setSelection(selection).build())
+            assertEquals(listOf(3, 3), listOf(added.addedVisits, added.map.visits))
+            val saved = maps.getMap(GetMapRequest.newBuilder().setMapName("shop").build()).map
+            assertEquals(map.toBuilder().setName("shop").build(), saved)
+            val kept = maps.getMapPicture(GetMapPictureRequest.newBuilder().setMapName("shop").setEvidenceId(visit.evidenceId).build())
+            assertEquals("picture 0", kept.jpeg.toStringUtf8())
+
+            val name = ImportMapRequest.newBuilder().setMapName("copy").build()
+            val file = maps.exportMap(ExportMapRequest.newBuilder().setMapName("shop").build()).toList()
+            val chunks = file.map { ImportMapRequest.newBuilder().setChunk(it.chunk).build() }
+            assertEquals(3, maps.importMap((listOf(name) + chunks).asFlow()).map.visits)
+            val taken = assertFailsWith<StatusException> { maps.importMap((listOf(name) + chunks).asFlow()) }
+            assertEquals(Status.Code.ALREADY_EXISTS, taken.status.code)
+            assertEquals(FailureReason.FAILURE_REASON_APP_MAP, taken.trailers?.get(FAILURE_TRAILER)?.reason)
+            val edit = EditMapRequest.newBuilder().setMapName("copy").setHide(HideScreen.newBuilder().setScreenId("s1"))
+            assertEquals("Hid “Home”", maps.editMap(edit.build()).map.editsList.single().summary)
+            maps.deleteMap(DeleteMapRequest.newBuilder().setMapName("shop").build())
+            assertEquals(listOf("copy"), maps.listMaps(ListMapsRequest.getDefaultInstance()).mapsList.map { it.name })
+            val gone = assertFailsWith<StatusException> { maps.getMap(GetMapRequest.newBuilder().setMapName("shop").build()) }
+            assertEquals(Status.Code.NOT_FOUND, gone.status.code)
         }
 
     @Test

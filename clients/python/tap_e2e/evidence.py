@@ -172,6 +172,14 @@ class EvidenceScreen:
 
 
 @dataclass(frozen=True)
+class AppVersion:
+    """The installed version of an app: ``versionName`` and ``versionCode`` of its manifest."""
+
+    name: str
+    code: int
+
+
+@dataclass(frozen=True)
 class InputTarget:
     """What an input aimed at, in pixels of the default display, as the command found it."""
 
@@ -222,6 +230,11 @@ class EvidenceInfo:
         """The app the active window belonged to; None when the structured screen was not read."""
         self.settled: bool | None = data.settled if data.HasField("settled") else None
         """With ``EvidencePolicy.settle``: whether the screen's events paused before the read."""
+        self.app_version: AppVersion | None = None
+        """In history: the installed version of ``package_name`` at the time. None when it is not
+        known."""
+        if data.HasField("app_version"):
+            self.app_version = AppVersion(data.app_version.name, data.app_version.code)
         self._info = json_format.MessageToDict(data, preserving_proto_field_name=True)
 
     def to_dict(self) -> dict:

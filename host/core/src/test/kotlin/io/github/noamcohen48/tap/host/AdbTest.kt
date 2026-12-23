@@ -771,6 +771,28 @@ class AdbTest {
         }
 
     @Test
+    fun `the version of an updated system app is the installed one`() =
+        runBlocking {
+            val commands = mutableListOf<List<String>>()
+            val dumpsys =
+                """
+                Packages:
+                  Package [com.example] (1a2b3c):
+                    versionCode=815410708 minSdk=32 targetSdk=37
+                    versionName=159.0.8154
+                Hidden system packages:
+                  Package [com.example] (4d5e6f):
+                    versionCode=567263637 minSdk=24 targetSdk=34
+                    versionName=113.0
+                """.trimIndent()
+            assertEquals("159.0.8154" to 815410708L, scriptedAdb(dumpsys, commands = commands).appVersion(serial, "com.example"))
+            assertEquals(listOf("fake-adb", "-s", serial, "shell", "dumpsys", "package", "com.example"), commands.single())
+            val nameless = "Packages:\n    versionCode=3 minSdk=26\n    versionName=null"
+            assertEquals("" to 3L, scriptedAdb(nameless).appVersion(serial, "com.example"))
+            assertEquals(null, scriptedAdb("Queries:\nUnable to find package: com.example").appVersion(serial, "com.example"))
+        }
+
+    @Test
     fun `a permission reads as granted only from its own granted line`() =
         runBlocking {
             val dumpsys =

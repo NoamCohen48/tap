@@ -24,6 +24,18 @@ class ExplorerService(Protocol):
     async def get_map(self, request: app__map__pb2.GetMapRequest, ctx: RequestContext) -> app__map__pb2.GetMapResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
+    async def list_maps(self, request: app__map__pb2.ListMapsRequest, ctx: RequestContext) -> app__map__pb2.ListMapsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
+    async def add_to_map(self, request: app__map__pb2.AddToMapRequest, ctx: RequestContext) -> app__map__pb2.AddToMapResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
+    async def edit_map(self, request: app__map__pb2.EditMapRequest, ctx: RequestContext) -> app__map__pb2.EditMapResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
+    async def delete_map(self, request: app__map__pb2.DeleteMapRequest, ctx: RequestContext) -> app__map__pb2.DeleteMapResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
 
 class ExplorerServiceASGIApplication(ConnectASGIApplication[ExplorerService]):
     def __init__(self, service: ExplorerService | AsyncGenerator[ExplorerService], *, interceptors: Iterable[Interceptor]=(), read_max_bytes: int | None = None, compressions: Iterable[Compression] | None = None) -> None:
@@ -49,6 +61,46 @@ class ExplorerServiceASGIApplication(ConnectASGIApplication[ExplorerService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_map,
+                ),
+                "/tap.explorer.v1.ExplorerService/ListMaps": Endpoint.unary(
+                    method=MethodInfo(
+                        name="ListMaps",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.ListMapsRequest,
+                        output=app__map__pb2.ListMapsResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.list_maps,
+                ),
+                "/tap.explorer.v1.ExplorerService/AddToMap": Endpoint.unary(
+                    method=MethodInfo(
+                        name="AddToMap",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.AddToMapRequest,
+                        output=app__map__pb2.AddToMapResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.add_to_map,
+                ),
+                "/tap.explorer.v1.ExplorerService/EditMap": Endpoint.unary(
+                    method=MethodInfo(
+                        name="EditMap",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.EditMapRequest,
+                        output=app__map__pb2.EditMapResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.edit_map,
+                ),
+                "/tap.explorer.v1.ExplorerService/DeleteMap": Endpoint.unary(
+                    method=MethodInfo(
+                        name="DeleteMap",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.DeleteMapRequest,
+                        output=app__map__pb2.DeleteMapResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.delete_map,
                 ),
             },
             interceptors=interceptors,
@@ -103,11 +155,99 @@ class ExplorerServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def list_maps(
+        self,
+        request: app__map__pb2.ListMapsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.ListMapsResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListMaps",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.ListMapsRequest,
+                output=app__map__pb2.ListMapsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def add_to_map(
+        self,
+        request: app__map__pb2.AddToMapRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.AddToMapResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="AddToMap",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.AddToMapRequest,
+                output=app__map__pb2.AddToMapResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def edit_map(
+        self,
+        request: app__map__pb2.EditMapRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.EditMapResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="EditMap",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.EditMapRequest,
+                output=app__map__pb2.EditMapResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def delete_map(
+        self,
+        request: app__map__pb2.DeleteMapRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.DeleteMapResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="DeleteMap",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.DeleteMapRequest,
+                output=app__map__pb2.DeleteMapResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
 
 class ExplorerServiceSync(Protocol):
     def list_sessions(self, request: explorer__pb2.ListSessionsRequest, ctx: RequestContext) -> explorer__pb2.ListSessionsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def get_map(self, request: app__map__pb2.GetMapRequest, ctx: RequestContext) -> app__map__pb2.GetMapResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def list_maps(self, request: app__map__pb2.ListMapsRequest, ctx: RequestContext) -> app__map__pb2.ListMapsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def add_to_map(self, request: app__map__pb2.AddToMapRequest, ctx: RequestContext) -> app__map__pb2.AddToMapResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def edit_map(self, request: app__map__pb2.EditMapRequest, ctx: RequestContext) -> app__map__pb2.EditMapResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def delete_map(self, request: app__map__pb2.DeleteMapRequest, ctx: RequestContext) -> app__map__pb2.DeleteMapResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
 
@@ -134,6 +274,46 @@ class ExplorerServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_map,
+                ),
+                "/tap.explorer.v1.ExplorerService/ListMaps": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="ListMaps",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.ListMapsRequest,
+                        output=app__map__pb2.ListMapsResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.list_maps,
+                ),
+                "/tap.explorer.v1.ExplorerService/AddToMap": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="AddToMap",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.AddToMapRequest,
+                        output=app__map__pb2.AddToMapResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.add_to_map,
+                ),
+                "/tap.explorer.v1.ExplorerService/EditMap": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="EditMap",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.EditMapRequest,
+                        output=app__map__pb2.EditMapResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.edit_map,
+                ),
+                "/tap.explorer.v1.ExplorerService/DeleteMap": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="DeleteMap",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.DeleteMapRequest,
+                        output=app__map__pb2.DeleteMapResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.delete_map,
                 ),
             },
             interceptors=interceptors,
@@ -182,6 +362,86 @@ class ExplorerServiceClientSync(ConnectClientSync):
                 service_name="tap.explorer.v1.ExplorerService",
                 input=app__map__pb2.GetMapRequest,
                 output=app__map__pb2.GetMapResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def list_maps(
+        self,
+        request: app__map__pb2.ListMapsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.ListMapsResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListMaps",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.ListMapsRequest,
+                output=app__map__pb2.ListMapsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def add_to_map(
+        self,
+        request: app__map__pb2.AddToMapRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.AddToMapResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="AddToMap",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.AddToMapRequest,
+                output=app__map__pb2.AddToMapResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def edit_map(
+        self,
+        request: app__map__pb2.EditMapRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.EditMapResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="EditMap",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.EditMapRequest,
+                output=app__map__pb2.EditMapResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def delete_map(
+        self,
+        request: app__map__pb2.DeleteMapRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.DeleteMapResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="DeleteMap",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.DeleteMapRequest,
+                output=app__map__pb2.DeleteMapResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

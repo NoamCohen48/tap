@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.daemon.core
 
 import io.github.noamcohen48.tap.api.v1.Activity
+import io.github.noamcohen48.tap.api.v1.AppVersion
 import io.github.noamcohen48.tap.api.v1.ConnectionClosed
 import io.github.noamcohen48.tap.api.v1.ConnectionOpened
 import io.github.noamcohen48.tap.api.v1.DeviceAttached
@@ -235,6 +236,9 @@ internal interface DaemonDeviceSession {
     /** Whether [packageName] is installed now; fakes without a device leave the default. */
     suspend fun isInstalled(packageName: String): Boolean = throw UnsupportedOperationException("no packages in this session")
 
+    /** The installed version's name and code, null when [packageName] is not installed; fakes know none. */
+    suspend fun appVersion(packageName: String): Pair<String, Long>? = null
+
     /** Device-wide conditions; fakes without a device leave the default. */
     val conditions: DeviceConditions get() = throw UnsupportedOperationException("no device conditions in this session")
 
@@ -307,6 +311,8 @@ private class CoreDeviceSessionAdapter(
 
     override suspend fun isInstalled(packageName: String): Boolean = delegate.app(packageName).isInstalled()
 
+    override suspend fun appVersion(packageName: String): Pair<String, Long>? = delegate.app(packageName).version()
+
     override val conditions: DeviceConditions get() = delegate.conditions
     override val wifi: DeviceWifi get() = delegate.wifi
     override val emulator: EmulatorControls get() = delegate.emulator
@@ -371,6 +377,29 @@ class AttachedDevice internal constructor(
 
     internal val hierarchyCapture = Mutex()
     internal var hierarchySample: WatchHierarchyResponse? = null
+
+    private val appVersions = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<AppVersion>>()
+
+    /** The installed version of [packageName], read once until [appChanged]; null when it cannot be read. */
+    internal suspend fun appVersion(packageName: String): AppVersion? {
+        appVersions[packageName]?.let { return it.orElse(null) }
+        val read =
+            try {
+                withTimeoutOrNull(APP_VERSION_MS) { deviceSession.appVersion(packageName) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        val version = read?.let { (name, code) -> AppVersion.newBuilder().setName(name).setCode(code).build() }
+        appVersions[packageName] = java.util.Optional.ofNullable(version)
+        return version
+    }
+
+    /** [packageName] was installed or uninstalled. */
+    internal fun appChanged(packageName: String) {
+        appVersions.remove(packageName)
+    }
 
     internal val eventRedactor = logs?.redactor ?: LogRedactor()
 
@@ -463,6 +492,9 @@ const val DAEMON_SHUTDOWN_TOTAL_MS = 30_000L
 
 /** Slack between the core close deadline and the daemon's wait for it. */
 private const val CLOSE_TIMEOUT_MARGIN_MS = 1_000L
+
+/** For one `dumpsys package`; what is kept without a version is still kept. */
+private const val APP_VERSION_MS = 5_000L
 
 /** How long a new connection may go without an Observe stream before it is reaped. */
 const val OBSERVE_GRACE_MS = 30_000L

@@ -23,10 +23,11 @@ _sym_db = _symbol_database.Default()
 
 
 from . import command_pb2 as command__pb2
+from . import evidence_pb2 as evidence__pb2
 from . import history_pb2 as history__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rapp_map.proto\x12\x06tap.v1\x1a\rcommand.proto\x1a\rhistory.proto\"R\n\rGetMapRequest\x12+\n\tselection\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistorySelection\x12\x14\n\x0cpackage_name\x18\x02 \x01(\t\"-\n\x0eGetMapResponse\x12\x1b\n\x03map\x18\x01 \x01(\x0b\x32\x0e.tap.v1.AppMap\"\xbd\x01\n\x06\x41ppMap\x12\x14\n\x0cpackage_name\x18\x01 \x01(\t\x12\x11\n\tlook_rule\x18\x02 \x01(\x05\x12\"\n\x07screens\x18\x03 \x03(\x0b\x32\x11.tap.v1.MapScreen\x12 \n\x06\x61rrows\x18\x04 \x03(\x0b\x32\x10.tap.v1.MapArrow\x12\x1e\n\x05lanes\x18\x05 \x03(\x0b\x32\x0f.tap.v1.MapLane\x12$\n\x06issues\x18\x06 \x03(\x0b\x32\x14.tap.v1.HistoryIssue\"\x93\x01\n\tMapScreen\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x16\n\x0eover_screen_id\x18\x03 \x01(\t\x12\x14\n\x0csmall_window\x18\x04 \x01(\x08\x12\x1e\n\x05looks\x18\x05 \x03(\x0b\x32\x0f.tap.v1.MapLook\x12\x1e\n\x05\x65xits\x18\x06 \x03(\x0b\x32\x0f.tap.v1.MapExit\"<\n\x07MapLook\x12\x0c\n\x04look\x18\x01 \x01(\t\x12\x0e\n\x06visits\x18\x02 \x01(\x05\x12\x13\n\x0b\x65vidence_id\x18\x03 \x01(\t\".\n\x07MapExit\x12\x14\n\x0cpackage_name\x18\x01 \x01(\t\x12\r\n\x05times\x18\x02 \x01(\x05\".\n\tMapAction\x12\x11\n\toperation\x18\x01 \x01(\t\x12\x0e\n\x06target\x18\x02 \x01(\t\"\x9a\x01\n\x08MapArrow\x12\x16\n\x0e\x66rom_screen_id\x18\x01 \x01(\t\x12\x14\n\x0cto_screen_id\x18\x02 \x01(\t\x12!\n\x06\x61\x63tion\x18\x03 \x01(\x0b\x32\x11.tap.v1.MapAction\x12\x17\n\x0fthrough_package\x18\x04 \x01(\t\x12$\n\x08passages\x18\x05 \x03(\x0b\x32\x12.tap.v1.MapPassage\"B\n\nMapPassage\x12\x0f\n\x07lane_id\x18\x01 \x01(\t\x12\x10\n\x08\x63\x61ll_seq\x18\x02 \x01(\x03\x12\x11\n\tuncertain\x18\x03 \x01(\x08\"u\n\x07MapLane\x12\n\n\x02id\x18\x01 \x01(\t\x12\x15\n\rconnection_id\x18\x02 \x01(\t\x12\x0e\n\x06serial\x18\x03 \x01(\t\x12\x15\n\rstarted_at_ms\x18\x04 \x01(\x03\x12 \n\x06visits\x18\x05 \x03(\x0b\x32\x10.tap.v1.MapVisit\"\x88\x02\n\x08MapVisit\x12\x11\n\tscreen_id\x18\x01 \x01(\t\x12\x0c\n\x04look\x18\x02 \x01(\t\x12\x10\n\x08\x63\x61ll_seq\x18\x03 \x01(\x03\x12\x13\n\x0b\x65vidence_id\x18\x04 \x01(\t\x12!\n\x06\x61\x63tion\x18\x05 \x01(\x0b\x32\x11.tap.v1.MapAction\x12\x1e\n\x06target\x18\x06 \x01(\x0b\x32\x0e.tap.v1.Bounds\x12\x14\n\x07touch_x\x18\x07 \x01(\x05H\x00\x88\x01\x01\x12\x14\n\x07touch_y\x18\x08 \x01(\x05H\x01\x88\x01\x01\x12\x15\n\rdisplay_width\x18\t \x01(\x05\x12\x16\n\x0e\x64isplay_height\x18\n \x01(\x05\x42\n\n\x08_touch_xB\n\n\x08_touch_y2H\n\rAppMapService\x12\x37\n\x06GetMap\x12\x15.tap.v1.GetMapRequest\x1a\x16.tap.v1.GetMapResponseB1\n io.github.noamcohen48.tap.api.v1B\x0b\x41ppMapProtoP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rapp_map.proto\x12\x06tap.v1\x1a\rcommand.proto\x1a\x0e\x65vidence.proto\x1a\rhistory.proto\"d\n\rGetMapRequest\x12+\n\tselection\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistorySelection\x12\x14\n\x0cpackage_name\x18\x02 \x01(\t\x12\x10\n\x08map_name\x18\x03 \x01(\t\"-\n\x0eGetMapResponse\x12\x1b\n\x03map\x18\x01 \x01(\x0b\x32\x0e.tap.v1.AppMap\"\xeb\x01\n\x06\x41ppMap\x12\x14\n\x0cpackage_name\x18\x01 \x01(\t\x12\x11\n\tlook_rule\x18\x02 \x01(\x05\x12\"\n\x07screens\x18\x03 \x03(\x0b\x32\x11.tap.v1.MapScreen\x12 \n\x06\x61rrows\x18\x04 \x03(\x0b\x32\x10.tap.v1.MapArrow\x12\x1e\n\x05lanes\x18\x05 \x03(\x0b\x32\x0f.tap.v1.MapLane\x12$\n\x06issues\x18\x06 \x03(\x0b\x32\x14.tap.v1.HistoryIssue\x12\x0c\n\x04name\x18\x07 \x01(\t\x12\x1e\n\x05\x65\x64its\x18\x08 \x03(\x0b\x32\x0f.tap.v1.MapEdit\"\xa3\x01\n\tMapScreen\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x16\n\x0eover_screen_id\x18\x03 \x01(\t\x12\x14\n\x0csmall_window\x18\x04 \x01(\x08\x12\x1e\n\x05looks\x18\x05 \x03(\x0b\x32\x0f.tap.v1.MapLook\x12\x1e\n\x05\x65xits\x18\x06 \x03(\x0b\x32\x0f.tap.v1.MapExit\x12\x0e\n\x06hidden\x18\x07 \x01(\x08\"<\n\x07MapLook\x12\x0c\n\x04look\x18\x01 \x01(\t\x12\x0e\n\x06visits\x18\x02 \x01(\x05\x12\x13\n\x0b\x65vidence_id\x18\x03 \x01(\t\".\n\x07MapExit\x12\x14\n\x0cpackage_name\x18\x01 \x01(\t\x12\r\n\x05times\x18\x02 \x01(\x05\".\n\tMapAction\x12\x11\n\toperation\x18\x01 \x01(\t\x12\x0e\n\x06target\x18\x02 \x01(\t\"\x9a\x01\n\x08MapArrow\x12\x16\n\x0e\x66rom_screen_id\x18\x01 \x01(\t\x12\x14\n\x0cto_screen_id\x18\x02 \x01(\t\x12!\n\x06\x61\x63tion\x18\x03 \x01(\x0b\x32\x11.tap.v1.MapAction\x12\x17\n\x0fthrough_package\x18\x04 \x01(\t\x12$\n\x08passages\x18\x05 \x03(\x0b\x32\x12.tap.v1.MapPassage\"B\n\nMapPassage\x12\x0f\n\x07lane_id\x18\x01 \x01(\t\x12\x10\n\x08\x63\x61ll_seq\x18\x02 \x01(\x03\x12\x11\n\tuncertain\x18\x03 \x01(\x08\"\x9e\x01\n\x07MapLane\x12\n\n\x02id\x18\x01 \x01(\t\x12\x15\n\rconnection_id\x18\x02 \x01(\t\x12\x0e\n\x06serial\x18\x03 \x01(\t\x12\x15\n\rstarted_at_ms\x18\x04 \x01(\x03\x12 \n\x06visits\x18\x05 \x03(\x0b\x32\x10.tap.v1.MapVisit\x12\'\n\x0b\x61pp_version\x18\x06 \x01(\x0b\x32\x12.tap.v1.AppVersion\"\xc1\x02\n\x08MapVisit\x12\x11\n\tscreen_id\x18\x01 \x01(\t\x12\x0c\n\x04look\x18\x02 \x01(\t\x12\x10\n\x08\x63\x61ll_seq\x18\x03 \x01(\x03\x12\x13\n\x0b\x65vidence_id\x18\x04 \x01(\t\x12!\n\x06\x61\x63tion\x18\x05 \x01(\x0b\x32\x11.tap.v1.MapAction\x12\x1e\n\x06target\x18\x06 \x01(\x0b\x32\x0e.tap.v1.Bounds\x12\x14\n\x07touch_x\x18\x07 \x01(\x05H\x00\x88\x01\x01\x12\x14\n\x07touch_y\x18\x08 \x01(\x05H\x01\x88\x01\x01\x12\x15\n\rdisplay_width\x18\t \x01(\x05\x12\x16\n\x0e\x64isplay_height\x18\n \x01(\x05\x12\x0f\n\x07locales\x18\x0b \x01(\t\x12\x12\n\nnight_mode\x18\x0c \x01(\x08\x12\x12\n\nfont_scale\x18\r \x01(\x02\x42\n\n\x08_touch_xB\n\n\x08_touch_y\"\x93\x01\n\x08SavedMap\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x14\n\x0cpackage_name\x18\x02 \x01(\t\x12\x15\n\rcreated_at_ms\x18\x03 \x01(\x03\x12\x15\n\rupdated_at_ms\x18\x04 \x01(\x03\x12\r\n\x05lanes\x18\x05 \x01(\x05\x12\x0e\n\x06visits\x18\x06 \x01(\x05\x12\x16\n\x0eretained_bytes\x18\x07 \x01(\x03\"f\n\x0f\x41\x64\x64ToMapRequest\x12\x10\n\x08map_name\x18\x01 \x01(\t\x12+\n\tselection\x18\x02 \x01(\x0b\x32\x18.tap.v1.HistorySelection\x12\x14\n\x0cpackage_name\x18\x03 \x01(\t\"G\n\x10\x41\x64\x64ToMapResponse\x12\x1d\n\x03map\x18\x01 \x01(\x0b\x32\x10.tap.v1.SavedMap\x12\x14\n\x0c\x61\x64\x64\x65\x64_visits\x18\x02 \x01(\x05\"\x11\n\x0fListMapsRequest\"2\n\x10ListMapsResponse\x12\x1e\n\x04maps\x18\x01 \x03(\x0b\x32\x10.tap.v1.SavedMap\"$\n\x10\x44\x65leteMapRequest\x12\x10\n\x08map_name\x18\x01 \x01(\t\"\x13\n\x11\x44\x65leteMapResponse\"\xe1\x01\n\x0e\x45\x64itMapRequest\x12\x10\n\x08map_name\x18\x01 \x01(\t\x12%\n\x05merge\x18\x02 \x01(\x0b\x32\x14.tap.v1.MergeScreensH\x00\x12(\n\x08separate\x18\x03 \x01(\x0b\x32\x14.tap.v1.SeparateLookH\x00\x12&\n\x06rename\x18\x04 \x01(\x0b\x32\x14.tap.v1.RenameScreenH\x00\x12\"\n\x04hide\x18\x05 \x01(\x0b\x32\x12.tap.v1.HideScreenH\x00\x12\x16\n\x0cundo_edit_id\x18\x06 \x01(\tH\x00\x42\x08\n\x06\x63hange\".\n\x0f\x45\x64itMapResponse\x12\x1b\n\x03map\x18\x01 \x01(\x0b\x32\x0e.tap.v1.AppMap\"\"\n\x0cMergeScreens\x12\x12\n\nscreen_ids\x18\x01 \x03(\t\"6\n\x0cSeparateLook\x12\x11\n\tscreen_id\x18\x01 \x01(\t\x12\x13\n\x0b\x65vidence_id\x18\x02 \x01(\t\"/\n\x0cRenameScreen\x12\x11\n\tscreen_id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\"\x1f\n\nHideScreen\x12\x11\n\tscreen_id\x18\x01 \x01(\t\"5\n\x07MapEdit\x12\n\n\x02id\x18\x01 \x01(\t\x12\r\n\x05\x61t_ms\x18\x02 \x01(\x03\x12\x0f\n\x07summary\x18\x03 \x01(\t\"=\n\x14GetMapPictureRequest\x12\x10\n\x08map_name\x18\x01 \x01(\t\x12\x13\n\x0b\x65vidence_id\x18\x02 \x01(\t\"%\n\x15GetMapPictureResponse\x12\x0c\n\x04jpeg\x18\x01 \x01(\x0c\"$\n\x10\x45xportMapRequest\x12\x10\n\x08map_name\x18\x01 \x01(\t\"\"\n\x11\x45xportMapResponse\x12\r\n\x05\x63hunk\x18\x01 \x01(\x0c\"?\n\x10ImportMapRequest\x12\x12\n\x08map_name\x18\x01 \x01(\tH\x00\x12\x0f\n\x05\x63hunk\x18\x02 \x01(\x0cH\x00\x42\x06\n\x04part\"2\n\x11ImportMapResponse\x12\x1d\n\x03map\x18\x01 \x01(\x0b\x32\x10.tap.v1.SavedMap2\x9a\x04\n\rAppMapService\x12\x37\n\x06GetMap\x12\x15.tap.v1.GetMapRequest\x1a\x16.tap.v1.GetMapResponse\x12=\n\x08\x41\x64\x64ToMap\x12\x17.tap.v1.AddToMapRequest\x1a\x18.tap.v1.AddToMapResponse\x12=\n\x08ListMaps\x12\x17.tap.v1.ListMapsRequest\x1a\x18.tap.v1.ListMapsResponse\x12:\n\x07\x45\x64itMap\x12\x16.tap.v1.EditMapRequest\x1a\x17.tap.v1.EditMapResponse\x12@\n\tDeleteMap\x12\x18.tap.v1.DeleteMapRequest\x1a\x19.tap.v1.DeleteMapResponse\x12L\n\rGetMapPicture\x12\x1c.tap.v1.GetMapPictureRequest\x1a\x1d.tap.v1.GetMapPictureResponse\x12\x42\n\tExportMap\x12\x18.tap.v1.ExportMapRequest\x1a\x19.tap.v1.ExportMapResponse0\x01\x12\x42\n\tImportMap\x12\x18.tap.v1.ImportMapRequest\x1a\x19.tap.v1.ImportMapResponse(\x01\x42\x31\n io.github.noamcohen48.tap.api.v1B\x0b\x41ppMapProtoP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,28 +35,68 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'app_map_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'\n io.github.noamcohen48.tap.api.v1B\013AppMapProtoP\001'
-  _globals['_GETMAPREQUEST']._serialized_start=55
-  _globals['_GETMAPREQUEST']._serialized_end=137
-  _globals['_GETMAPRESPONSE']._serialized_start=139
-  _globals['_GETMAPRESPONSE']._serialized_end=184
-  _globals['_APPMAP']._serialized_start=187
-  _globals['_APPMAP']._serialized_end=376
-  _globals['_MAPSCREEN']._serialized_start=379
-  _globals['_MAPSCREEN']._serialized_end=526
-  _globals['_MAPLOOK']._serialized_start=528
-  _globals['_MAPLOOK']._serialized_end=588
-  _globals['_MAPEXIT']._serialized_start=590
-  _globals['_MAPEXIT']._serialized_end=636
-  _globals['_MAPACTION']._serialized_start=638
-  _globals['_MAPACTION']._serialized_end=684
-  _globals['_MAPARROW']._serialized_start=687
-  _globals['_MAPARROW']._serialized_end=841
-  _globals['_MAPPASSAGE']._serialized_start=843
-  _globals['_MAPPASSAGE']._serialized_end=909
-  _globals['_MAPLANE']._serialized_start=911
-  _globals['_MAPLANE']._serialized_end=1028
-  _globals['_MAPVISIT']._serialized_start=1031
-  _globals['_MAPVISIT']._serialized_end=1295
-  _globals['_APPMAPSERVICE']._serialized_start=1297
-  _globals['_APPMAPSERVICE']._serialized_end=1369
+  _globals['_GETMAPREQUEST']._serialized_start=71
+  _globals['_GETMAPREQUEST']._serialized_end=171
+  _globals['_GETMAPRESPONSE']._serialized_start=173
+  _globals['_GETMAPRESPONSE']._serialized_end=218
+  _globals['_APPMAP']._serialized_start=221
+  _globals['_APPMAP']._serialized_end=456
+  _globals['_MAPSCREEN']._serialized_start=459
+  _globals['_MAPSCREEN']._serialized_end=622
+  _globals['_MAPLOOK']._serialized_start=624
+  _globals['_MAPLOOK']._serialized_end=684
+  _globals['_MAPEXIT']._serialized_start=686
+  _globals['_MAPEXIT']._serialized_end=732
+  _globals['_MAPACTION']._serialized_start=734
+  _globals['_MAPACTION']._serialized_end=780
+  _globals['_MAPARROW']._serialized_start=783
+  _globals['_MAPARROW']._serialized_end=937
+  _globals['_MAPPASSAGE']._serialized_start=939
+  _globals['_MAPPASSAGE']._serialized_end=1005
+  _globals['_MAPLANE']._serialized_start=1008
+  _globals['_MAPLANE']._serialized_end=1166
+  _globals['_MAPVISIT']._serialized_start=1169
+  _globals['_MAPVISIT']._serialized_end=1490
+  _globals['_SAVEDMAP']._serialized_start=1493
+  _globals['_SAVEDMAP']._serialized_end=1640
+  _globals['_ADDTOMAPREQUEST']._serialized_start=1642
+  _globals['_ADDTOMAPREQUEST']._serialized_end=1744
+  _globals['_ADDTOMAPRESPONSE']._serialized_start=1746
+  _globals['_ADDTOMAPRESPONSE']._serialized_end=1817
+  _globals['_LISTMAPSREQUEST']._serialized_start=1819
+  _globals['_LISTMAPSREQUEST']._serialized_end=1836
+  _globals['_LISTMAPSRESPONSE']._serialized_start=1838
+  _globals['_LISTMAPSRESPONSE']._serialized_end=1888
+  _globals['_DELETEMAPREQUEST']._serialized_start=1890
+  _globals['_DELETEMAPREQUEST']._serialized_end=1926
+  _globals['_DELETEMAPRESPONSE']._serialized_start=1928
+  _globals['_DELETEMAPRESPONSE']._serialized_end=1947
+  _globals['_EDITMAPREQUEST']._serialized_start=1950
+  _globals['_EDITMAPREQUEST']._serialized_end=2175
+  _globals['_EDITMAPRESPONSE']._serialized_start=2177
+  _globals['_EDITMAPRESPONSE']._serialized_end=2223
+  _globals['_MERGESCREENS']._serialized_start=2225
+  _globals['_MERGESCREENS']._serialized_end=2259
+  _globals['_SEPARATELOOK']._serialized_start=2261
+  _globals['_SEPARATELOOK']._serialized_end=2315
+  _globals['_RENAMESCREEN']._serialized_start=2317
+  _globals['_RENAMESCREEN']._serialized_end=2364
+  _globals['_HIDESCREEN']._serialized_start=2366
+  _globals['_HIDESCREEN']._serialized_end=2397
+  _globals['_MAPEDIT']._serialized_start=2399
+  _globals['_MAPEDIT']._serialized_end=2452
+  _globals['_GETMAPPICTUREREQUEST']._serialized_start=2454
+  _globals['_GETMAPPICTUREREQUEST']._serialized_end=2515
+  _globals['_GETMAPPICTURERESPONSE']._serialized_start=2517
+  _globals['_GETMAPPICTURERESPONSE']._serialized_end=2554
+  _globals['_EXPORTMAPREQUEST']._serialized_start=2556
+  _globals['_EXPORTMAPREQUEST']._serialized_end=2592
+  _globals['_EXPORTMAPRESPONSE']._serialized_start=2594
+  _globals['_EXPORTMAPRESPONSE']._serialized_end=2628
+  _globals['_IMPORTMAPREQUEST']._serialized_start=2630
+  _globals['_IMPORTMAPREQUEST']._serialized_end=2693
+  _globals['_IMPORTMAPRESPONSE']._serialized_start=2695
+  _globals['_IMPORTMAPRESPONSE']._serialized_end=2745
+  _globals['_APPMAPSERVICE']._serialized_start=2748
+  _globals['_APPMAPSERVICE']._serialized_end=3286
 # @@protoc_insertion_point(module_scope)

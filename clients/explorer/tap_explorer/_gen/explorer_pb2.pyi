@@ -13,14 +13,16 @@ class ListSessionsRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class ListSessionsResponse(_message.Message):
-    __slots__ = ("sessions", "open_connection_id", "open_package_name")
+    __slots__ = ("sessions", "open_connection_id", "open_package_name", "open_map_name")
     SESSIONS_FIELD_NUMBER: _ClassVar[int]
     OPEN_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     OPEN_PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    OPEN_MAP_NAME_FIELD_NUMBER: _ClassVar[int]
     sessions: _containers.RepeatedCompositeFieldContainer[Session]
     open_connection_id: str
     open_package_name: str
-    def __init__(self, sessions: _Optional[_Iterable[_Union[Session, _Mapping]]] = ..., open_connection_id: _Optional[str] = ..., open_package_name: _Optional[str] = ...) -> None: ...
+    open_map_name: str
+    def __init__(self, sessions: _Optional[_Iterable[_Union[Session, _Mapping]]] = ..., open_connection_id: _Optional[str] = ..., open_package_name: _Optional[str] = ..., open_map_name: _Optional[str] = ...) -> None: ...
 
 class Session(_message.Message):
     __slots__ = ("connection_id", "last_call_at_ms", "serials", "packages")

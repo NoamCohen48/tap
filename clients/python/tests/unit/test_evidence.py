@@ -8,7 +8,7 @@ import grpc
 import pytest
 
 from tap_e2e import (
-    AsyncTapClient, Bounds, CommandError, EvidenceMissingReason, EvidenceMoment, EvidencePolicy, EvidenceStatus,
+    AppVersion, AsyncTapClient, Bounds, CommandError, EvidenceMissingReason, EvidenceMoment, EvidencePolicy, EvidenceStatus,
     FailureReason, ServerError, TapClient, TapError, WaitTimeoutError, evidence_policy, text,
 )
 from tap_e2e import _gen as pb
@@ -136,7 +136,8 @@ def test_the_screens_around_inputs_are_a_policy_too(fake, connection):
 def test_history_has_the_screens_around_inputs_and_exports_them(fake, connection, tmp_path):
     part = pb.EvidencePart(status=pb.EVIDENCE_STATUS_CAPTURED)
     before = captured("b1", moment=pb.EVIDENCE_MOMENT_BEFORE_INPUT, call_seq=4, package_name="com.shop",
-        image_sha256="ab", target=pb.InputTarget(bounds=[pb.Bounds(left=1, top=2, right=3, bottom=4)], touch_x=0, touch_y=3))
+        image_sha256="ab", target=pb.InputTarget(bounds=[pb.Bounds(left=1, top=2, right=3, bottom=4)], touch_x=0, touch_y=3),
+        app_version=pb.AppVersion(name="1.2", code=12))
     gone = pb.ScreenEvidence(evidence_id="b2", serial="emulator-5554", moment=pb.EVIDENCE_MOMENT_CLOSING, screen=part,
         image=pb.EvidencePart(status=pb.EVIDENCE_STATUS_MISSING, reason=pb.EVIDENCE_MISSING_REASON_EXPIRED))
     fake.evidence.responses["b1"] = before
@@ -148,6 +149,7 @@ def test_history_has_the_screens_around_inputs_and_exports_them(fake, connection
     assert (first.kind, first.serial, first.evidence.call_seq) == ("evidence", "emulator-5554", 4)
     assert first.evidence.target.bounds == (Bounds(1, 2, 3, 4),) and first.evidence.target.touch == (0, 3)
     assert first.summary == "screen before call 4: com.shop, picture  [b1]"
+    assert first.evidence.app_version == AppVersion("1.2", 12) and second.evidence.app_version is None
     assert second.evidence.target is None and second.evidence.call_seq is None and second.evidence.package_name is None
     assert second.summary == "screen (closing): structure, no picture (expired)  [b2]"
     assert json.loads(page.to_json())["entries"][0]["evidence"]["evidence_id"] == "b1"

@@ -1,0 +1,75 @@
+// The daemon's private files of saved app maps under `<state dir>/app-maps/<name>/`, and what an
+// exported map holds. A disk format like retention.proto: field numbers are never reused, and the
+// tap.v1 messages it embeds must keep decoding what is already on disk.
+syntax = "proto3";
+
+package tap.daemon.storage.v1;
+
+import "evidence.proto";
+import "history.proto";
+
+option java_package = "io.github.noamcohen48.tap.daemon.storage";
+option java_multiple_files = true;
+option java_outer_classname = "MapStorageProto";
+
+// `map.pb`. Written last: a lane or picture file it does not name is a leftover.
+message StoredMap {
+  string name = 1;
+  string package_name = 2;
+  int64 created_at_ms = 3;
+  int64 updated_at_ms = 4;
+  repeated StoredMapLane lanes = 5;
+  repeated StoredMapEdit edits = 6;
+  // Of the reads that filled it.
+  repeated tap.v1.HistoryIssue issues = 7;
+  int32 edits_made = 8;
+}
+
+// The path of one attached device; its steps are in `lane-<number>.pb.gz`.
+message StoredMapLane {
+  int32 number = 1;
+  string attached_device_id = 2;
+  // The app's screens in it.
+  int32 visits = 3;
+}
+
+// Delimited, gzipped, in the order of their sequence. `entry` is trimmed to what a map is drawn
+// from: no typed text, link or intent extra.
+message StoredMapStep {
+  tap.v1.HistoryEntry entry = 1;
+  tap.v1.EvidenceScreen screen = 2;
+}
+
+// Edits name a screen by a step that showed it, never by a look or a screen id, so they survive a
+// new look rule and sessions that are added later.
+message StoredMapEdit {
+  string id = 1;
+  int64 at_ms = 2;
+  string summary = 3;
+  oneof change {
+    StoredMerge merge = 4;
+    string separate_evidence_id = 5;
+    StoredRename rename = 6;
+    string hide_evidence_id = 7;
+  }
+}
+message StoredMerge { repeated string evidence_ids = 1; }
+message StoredRename {
+  string evidence_id = 1;
+  string name = 2;
+}
+
+// An exported map: a gzipped sequence of delimited parts: the header, the pictures, then the steps
+// lane by lane.
+message ExportedMapPart {
+  oneof part {
+    ExportedMapHeader header = 1;
+    StoredMapStep step = 2;
+    bytes picture = 3;
+  }
+}
+message ExportedMapHeader {
+  // 1.
+  int32 format = 1;
+  StoredMap map = 2;
+}

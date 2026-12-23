@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.daemon.core
 
 import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.AppVersion
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.EvidenceMissingReason
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
@@ -179,6 +180,9 @@ internal class EvidenceStore(
         val result = CompletableDeferred<Captured>()
         val link = CompletableDeferred<Link?>()
 
+        /** Of the app on the screen, read right after it: the call may be an install. Only history says it. */
+        val appVersion = CompletableDeferred<AppVersion?>()
+
         /** Around an input or after a wait: kept for history only, not among the newest in memory. */
         val historyOnly = base.moment in HISTORY_ONLY
         val image: Boolean get() = if (historyOnly) rules.historyImage ?: rules.image else rules.image
@@ -244,7 +248,10 @@ internal class EvidenceStore(
         val submitted = CompletableDeferred<Unit>()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                finish(record, read(record, device) { submitted.complete(Unit) })
+                val captured = read(record, device) { submitted.complete(Unit) }
+                finish(record, captured)
+                val app = captured.evidence.packageName
+                if (record.storing != null && app.isNotEmpty() && captured.screen != null) record.appVersion.complete(device.appVersion(app))
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 finish(record, record.missing(EvidenceMissingReason.EVIDENCE_MISSING_REASON_CAPTURE_FAILED, error.toString()))
@@ -252,6 +259,7 @@ internal class EvidenceStore(
                 // The daemon is closing: nobody is left to read it, but nobody must hang either.
                 finish(record, record.missing(EvidenceMissingReason.EVIDENCE_MISSING_REASON_DRIVER_LOST, "The daemon stopped"))
                 submitted.complete(Unit)
+                record.appVersion.complete(null)
             }
         }
         // Not cancellable: the caller must get the id, to say which call it belongs to.
@@ -287,12 +295,14 @@ internal class EvidenceStore(
         val captured = record.result.await()
         val link = record.link.await() ?: return
         val kept = captured.only(record.rules.packages)
+        val version = record.appVersion.await()
         val evidence =
             kept.evidence
                 .toBuilder()
                 .apply {
                     link.callSeq?.let(::setCallSeq)
                     link.target?.let(::setTarget)
+                    if (kept.screen != null) version?.let(::setAppVersion)
                 }.build()
         withContext(Dispatchers.IO) {
             // A store that fails says so in the history itself; it never fails a call.

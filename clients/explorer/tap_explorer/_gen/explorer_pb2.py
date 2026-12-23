@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from tap_e2e.proto import app_map_pb2 as app__map__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x65xplorer.proto\x12\x0ftap.explorer.v1\x1a\rapp_map.proto\"\x15\n\x13ListSessionsRequest\"y\n\x14ListSessionsResponse\x12*\n\x08sessions\x18\x01 \x03(\x0b\x32\x18.tap.explorer.v1.Session\x12\x1a\n\x12open_connection_id\x18\x02 \x01(\t\x12\x19\n\x11open_package_name\x18\x03 \x01(\t\"\\\n\x07Session\x12\x15\n\rconnection_id\x18\x01 \x01(\t\x12\x17\n\x0flast_call_at_ms\x18\x02 \x01(\x03\x12\x0f\n\x07serials\x18\x03 \x03(\t\x12\x10\n\x08packages\x18\x04 \x03(\t2\xa7\x01\n\x0f\x45xplorerService\x12[\n\x0cListSessions\x12$.tap.explorer.v1.ListSessionsRequest\x1a%.tap.explorer.v1.ListSessionsResponse\x12\x37\n\x06GetMap\x12\x15.tap.v1.GetMapRequest\x1a\x16.tap.v1.GetMapResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x65xplorer.proto\x12\x0ftap.explorer.v1\x1a\rapp_map.proto\"\x15\n\x13ListSessionsRequest\"\x90\x01\n\x14ListSessionsResponse\x12*\n\x08sessions\x18\x01 \x03(\x0b\x32\x18.tap.explorer.v1.Session\x12\x1a\n\x12open_connection_id\x18\x02 \x01(\t\x12\x19\n\x11open_package_name\x18\x03 \x01(\t\x12\x15\n\ropen_map_name\x18\x04 \x01(\t\"\\\n\x07Session\x12\x15\n\rconnection_id\x18\x01 \x01(\t\x12\x17\n\x0flast_call_at_ms\x18\x02 \x01(\x03\x12\x0f\n\x07serials\x18\x03 \x03(\t\x12\x10\n\x08packages\x18\x04 \x03(\t2\xa3\x03\n\x0f\x45xplorerService\x12[\n\x0cListSessions\x12$.tap.explorer.v1.ListSessionsRequest\x1a%.tap.explorer.v1.ListSessionsResponse\x12\x37\n\x06GetMap\x12\x15.tap.v1.GetMapRequest\x1a\x16.tap.v1.GetMapResponse\x12=\n\x08ListMaps\x12\x17.tap.v1.ListMapsRequest\x1a\x18.tap.v1.ListMapsResponse\x12=\n\x08\x41\x64\x64ToMap\x12\x17.tap.v1.AddToMapRequest\x1a\x18.tap.v1.AddToMapResponse\x12:\n\x07\x45\x64itMap\x12\x16.tap.v1.EditMapRequest\x1a\x17.tap.v1.EditMapResponse\x12@\n\tDeleteMap\x12\x18.tap.v1.DeleteMapRequest\x1a\x19.tap.v1.DeleteMapResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,10 +34,10 @@ if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
   _globals['_LISTSESSIONSREQUEST']._serialized_start=50
   _globals['_LISTSESSIONSREQUEST']._serialized_end=71
-  _globals['_LISTSESSIONSRESPONSE']._serialized_start=73
-  _globals['_LISTSESSIONSRESPONSE']._serialized_end=194
-  _globals['_SESSION']._serialized_start=196
-  _globals['_SESSION']._serialized_end=288
-  _globals['_EXPLORERSERVICE']._serialized_start=291
-  _globals['_EXPLORERSERVICE']._serialized_end=458
+  _globals['_LISTSESSIONSRESPONSE']._serialized_start=74
+  _globals['_LISTSESSIONSRESPONSE']._serialized_end=218
+  _globals['_SESSION']._serialized_start=220
+  _globals['_SESSION']._serialized_end=312
+  _globals['_EXPLORERSERVICE']._serialized_start=315
+  _globals['_EXPLORERSERVICE']._serialized_end=734
 # @@protoc_insertion_point(module_scope)

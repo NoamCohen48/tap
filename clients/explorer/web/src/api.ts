@@ -15,4 +15,7 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "Request failed";
 }
 
-export const pictureUrl = (evidenceId: string) => `/pictures/${encodeURIComponent(evidenceId)}`;
+/** A step's picture: from the history, or from the saved map of that name. */
+export const pictureUrl = (mapName: string, evidenceId?: string) =>
+  evidenceId && `${mapName ? `/maps/${encodeURIComponent(mapName)}` : ""}/pictures/${encodeURIComponent(evidenceId)}`;
+export const fileUrl = (mapName: string) => `/maps/${encodeURIComponent(mapName)}/file`;

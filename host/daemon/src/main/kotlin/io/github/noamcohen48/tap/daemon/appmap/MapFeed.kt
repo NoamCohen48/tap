@@ -1,0 +1,130 @@
+package io.github.noamcohen48.tap.daemon.appmap
+
+import io.github.noamcohen48.tap.api.v1.EvidenceMoment
+import io.github.noamcohen48.tap.api.v1.EvidenceScreen
+import io.github.noamcohen48.tap.api.v1.EvidenceStatus
+import io.github.noamcohen48.tap.api.v1.HistoryEntry
+import io.github.noamcohen48.tap.api.v1.HistoryIssueKind
+import io.github.noamcohen48.tap.api.v1.LoggedEvent
+import io.github.noamcohen48.tap.api.v1.ScreenEvidence
+import io.github.noamcohen48.tap.daemon.core.historyIssue
+
+/**
+ * Turns history entries, from kept history or from a saved map, into the steps of an
+ * [AppMapBuilder]: one lane per attached device, in the order the devices are first met.
+ */
+internal class MapFeed(
+    private val builder: AppMapBuilder,
+    private val packageName: String,
+    private val maxVisits: Int = MAX_VISITS,
+) {
+    private val lanes = LinkedHashMap<String, Pairing>()
+    private var visits = 0
+
+    /** Adds [entry], reading its [content] only when it is a step's screen; false when the map is full. */
+    fun take(
+        entry: HistoryEntry,
+        content: () -> EvidenceScreen?,
+    ): Boolean {
+        val kept = kept(entry)
+        if (kept == null && !entry.hasCall()) return true
+        if (visits >= maxVisits) {
+            val message = "the map stops after $maxVisits steps; use fewer sessions"
+            builder.issue(historyIssue("", HistoryIssueKind.HISTORY_ISSUE_KIND_INCOMPLETE, message))
+            return false
+        }
+        val device = kept?.attachedDeviceId ?: entry.call.attachedDeviceId
+        val lane =
+            lanes.getOrPut(device) {
+                val serial = kept?.serial ?: entry.call.serial
+                val startedAtMs = if (entry.hasCall()) entry.call.atEpochMs else entry.receivedAtMs
+                Pairing(builder.lane(device, entry.sourceId, serial, startedAtMs))
+            }
+        if (kept == null) {
+            lane.call(entry.call)
+        } else {
+            if (kept.packageName == packageName && kept.hasAppVersion()) lane.steps.version(kept.appVersion)
+            lane.screen(kept.callSeq.takeIf { kept.hasCallSeq() }, screen(kept, content(), packageName))
+            visits++
+        }
+        return true
+    }
+
+    fun end() = lanes.values.forEach { it.flush() }
+
+    /**
+     * Joins calls with the screens read before them. A screen's entry is written once its capture and
+     * its call have both ended, so either can come first; both come before the next input's.
+     */
+    private class Pairing(
+        val steps: AppMapBuilder.Lane,
+    ) {
+        private var call: LoggedEvent? = null
+        private val early = LinkedHashMap<Long, StepScreen?>()
+
+        fun call(next: LoggedEvent) {
+            flush()
+            if (next.seq in early) steps.add(LaneStep(next, early.remove(next.seq))) else call = next
+        }
+
+        fun screen(
+            callSeq: Long?,
+            screen: StepScreen?,
+        ) {
+            val waiting = call
+            when {
+                callSeq == null -> {
+                    flush()
+                    steps.add(LaneStep(null, screen))
+                }
+
+                waiting?.seq == callSeq -> {
+                    call = null
+                    steps.add(LaneStep(waiting, screen))
+                }
+
+                else -> early[callSeq] = screen
+            }
+        }
+
+        fun flush() {
+            call?.let { steps.add(LaneStep(it, null)) }
+            call = null
+        }
+    }
+
+    companion object {
+        /** Keeps a map well under one gRPC message, and its reader's time bounded. */
+        const val MAX_VISITS = 10_000
+
+        /** The screen [entry] keeps, when it was read before an input or when capture ended; else null. */
+        fun kept(entry: HistoryEntry): ScreenEvidence? =
+            entry.evidence.takeIf {
+                entry.hasEvidence() &&
+                    (it.moment == EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT || it.moment == EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
+            }
+
+        fun screen(
+            kept: ScreenEvidence,
+            content: EvidenceScreen?,
+            packageName: String,
+        ): StepScreen? {
+            if (content == null) {
+                return kept.packageName.takeIf { it.isNotEmpty() && it != packageName }?.let { StepScreen.otherApp(kept.evidenceId, it) }
+            }
+            return StepScreen(
+                evidenceId = kept.evidenceId,
+                nodes = content.nodesList,
+                displayWidth = content.displayWidth,
+                displayHeight = content.displayHeight,
+                hasPicture = kept.image.status == EvidenceStatus.EVIDENCE_STATUS_CAPTURED,
+                target = kept.target.boundsList.singleOrNull(),
+                touchX = kept.target.touchX.takeIf { kept.target.hasTouchX() },
+                touchY = kept.target.touchY.takeIf { kept.target.hasTouchY() },
+                locales = content.locales,
+                nightMode = content.nightMode,
+                fontScale = content.fontScale,
+            )
+        }
+    }
+}

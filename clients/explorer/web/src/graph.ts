@@ -10,7 +10,8 @@ export type Card = {
   inside: MapScreen[];
   /** Times the screen itself was seen, without its windows. */
   visits: number;
-  lanes: Set<string>;
+  /** The colours (`Paths`) of the devices that saw it or one of its windows. */
+  paths: Set<string>;
   column: number;
   row: number;
 };
@@ -20,7 +21,7 @@ export type Edge = {
   from: string;
   to: string;
   arrows: MapArrow[];
-  lanes: Set<string>;
+  paths: Set<string>;
   /** Every passage is uncertain. */
   uncertain: boolean;
   /** Leads no further from the start: drawn only when one of its ends is selected. */
@@ -29,12 +30,26 @@ export type Edge = {
 
 export type Graph = { cards: Card[]; edges: Edge[]; columns: number; rows: number; cardOf: Map<string, string> };
 
-export function graph(map: AppMap): Graph {
+/** Places every screen of `map`, and counts and connects what `shown`, a part of it, holds: a
+ *  filter leaves each card where it was. */
+export function graph(map: AppMap, shown = map, pathOf: (laneId: string) => string = (id) => id): Graph {
+  const all = join(map, pathOf);
+  const placed = place(all.cards, all.edges);
+  if (shown === map) return { ...all, ...placed };
+  const places = new Map(all.cards.map((card) => [card.screen.id, card]));
+  const back = new Set(all.edges.filter((edge) => edge.back).map((edge) => `${edge.from}>${edge.to}`));
+  const part = join(shown, pathOf);
+  for (const card of part.cards) ({ column: card.column, row: card.row } = places.get(card.screen.id)!);
+  for (const edge of part.edges) edge.back = back.has(`${edge.from}>${edge.to}`);
+  return { ...part, ...placed };
+}
+
+function join(map: AppMap, pathOf: (laneId: string) => string): Pick<Graph, "cards" | "edges" | "cardOf"> {
   const known = new Set(map.screens.map((screen) => screen.id));
   const cardOf = new Map(map.screens.map((screen) => [screen.id, known.has(screen.overScreenId) ? screen.overScreenId : screen.id]));
   const cards = new Map<string, Card>();
   for (const screen of map.screens) {
-    if (cardOf.get(screen.id) === screen.id) cards.set(screen.id, { screen, inside: [], visits: 0, lanes: new Set(), column: 0, row: 0 });
+    if (cardOf.get(screen.id) === screen.id) cards.set(screen.id, { screen, inside: [], visits: 0, paths: new Set(), column: 0, row: 0 });
   }
   for (const screen of map.screens) {
     const host = cardOf.get(screen.id)!;
@@ -45,7 +60,7 @@ export function graph(map: AppMap): Graph {
       const card = cards.get(cardOf.get(visit.screenId) ?? "");
       if (!card) continue;
       if (card.screen.id === visit.screenId) card.visits++;
-      card.lanes.add(lane.id);
+      card.paths.add(pathOf(lane.id));
     }
   }
   const edges = new Map<string, Edge>();
@@ -54,16 +69,15 @@ export function graph(map: AppMap): Graph {
     const to = cardOf.get(arrow.toScreenId) ?? "";
     if (!to || from === to) continue;
     const key = `${from}>${to}`;
-    const edge = edges.get(key) ?? { from, to, arrows: [], lanes: new Set<string>(), uncertain: true, back: false };
+    const edge = edges.get(key) ?? { from, to, arrows: [], paths: new Set<string>(), uncertain: true, back: false };
     edge.arrows.push(arrow);
     for (const passage of arrow.passages) {
-      edge.lanes.add(passage.laneId);
+      edge.paths.add(pathOf(passage.laneId));
       if (!passage.uncertain) edge.uncertain = false;
     }
     edges.set(key, edge);
   }
-  const placed = place([...cards.values()], [...edges.values()]);
-  return { cards: [...cards.values()], edges: [...edges.values()], ...placed, cardOf };
+  return { cards: [...cards.values()], edges: [...edges.values()], cardOf };
 }
 
 /** From left to right by distance from the start; rows keep a card near those that lead to it. */

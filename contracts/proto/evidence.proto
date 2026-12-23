@@ -140,6 +140,15 @@ message ScreenEvidence {
   string package_name = 18;
   // With EvidencePolicy.settle_ms: whether the accessibility events paused before the read.
   optional bool settled = 19;
+  // In history: the installed version of the app `package_name` names, read once per attachment
+  // and again after an install. Absent when it could not be read.
+  AppVersion app_version = 20;
+}
+
+// What `versionName` and `versionCode` say in the app's manifest.
+message AppVersion {
+  string name = 1;
+  int64 code = 2;
 }
 
 // The structured screen, as ScreenSnapshot reads it but outside its refs: `ref`, `change` and

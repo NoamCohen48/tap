@@ -18,6 +18,8 @@ internal class StepScreen(
     val touchY: Int? = null,
     /** The device's languages then, as BCP 47 tags; empty when they were not read. */
     val locales: String = "",
+    val nightMode: Boolean = false,
+    val fontScale: Float = 0f,
     /** The app in front, for a screen that was not kept because it is not the app under test. */
     val otherPackage: String? = null,
 ) {
@@ -163,6 +165,9 @@ internal class ScreenLook(
         private fun sha256(text: String): String =
             MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
+        /** What such a node shows is what someone typed. */
+        fun editable(node: ScreenNode): Boolean = NodeFlag.FLAG_EDITABLE in node.flagsList || node.className.endsWith("EditText")
+
         fun textOf(node: ScreenNode): String? =
             (if (node.showingHint) "" else node.text).trim().ifEmpty { node.contentDescription.trim() }.ifEmpty { null }
     }
@@ -215,8 +220,6 @@ internal class ScreenLook(
         /** The node or one it is in takes a tap; the window's root does not count. */
         private fun control(index: Int): Boolean =
             generateSequence(index) { parents[it] }.takeWhile { it > 0 }.any { NodeFlag.FLAG_CLICKABLE in nodes[it].flagsList }
-
-        private fun editable(node: ScreenNode) = NodeFlag.FLAG_EDITABLE in node.flagsList || node.className.endsWith("EditText")
 
         private fun decor(node: ScreenNode) = node.resourceName in DECOR || SNACKBAR.any { node.resourceName.endsWith(it) }
 

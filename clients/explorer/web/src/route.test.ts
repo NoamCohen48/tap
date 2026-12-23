@@ -4,8 +4,8 @@ import { MapScreenSchema } from "./gen/app_map_pb";
 import type { Card, Edge } from "./graph";
 import { CARD, path, top } from "./route";
 
-const card = (id: string, column: number, row: number): Card => ({ screen: create(MapScreenSchema, { id }), inside: [], visits: 1, lanes: new Set(), column, row });
-const edge = (from: string, to: string, back = false): Edge => ({ from, to, arrows: [], lanes: new Set(), uncertain: false, back });
+const card = (id: string, column: number, row: number): Card => ({ screen: create(MapScreenSchema, { id }), inside: [], visits: 1, paths: new Set(), column, row });
+const edge = (from: string, to: string, back = false): Edge => ({ from, to, arrows: [], paths: new Set(), uncertain: false, back });
 
 it("passes between the cards of the columns it crosses", () => {
   const cards = [card("a", 0, 0), card("b", 1, 0), card("c", 2, 0)];

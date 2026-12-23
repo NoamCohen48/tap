@@ -251,6 +251,12 @@ data class EvidenceScreen(
     val locales: String = "",
 )
 
+/** The installed version of an app: `versionName` and `versionCode` of its manifest. */
+data class AppVersion(
+    val name: String,
+    val code: Long,
+)
+
 /** What an input aimed at, in pixels of the default display, as the command found it. */
 data class InputTarget(
     /** The visible bounds of the matched element; of the first matches when it was ambiguous. */
@@ -320,6 +326,9 @@ open class EvidenceInfo internal constructor(
 
     /** With [EvidencePolicy.settle]: whether the screen's events paused before the read. */
     val settled: Boolean? get() = evidence.run { if (hasSettled()) settled else null }
+
+    /** In history: the installed version of [packageName] at the time; null when it is not known. */
+    val appVersion: AppVersion? = if (evidence.hasAppVersion()) evidence.appVersion.run { AppVersion(name, code) } else null
 
     override fun toString(): String {
         fun state(part: EvidencePart) = part.status.name + (part.reason?.let { " ($it)" } ?: "")

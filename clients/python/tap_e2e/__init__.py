@@ -63,6 +63,7 @@ from .client import (
 )
 from .device import Device, Timeouts
 from .evidence import (
+    AppVersion,
     EvidenceInfo,
     EvidenceMissingReason,
     EvidenceMoment,
@@ -259,6 +260,7 @@ from .selectors import (
 from .steps import current_step, step
 
 __all__ = [
+    "AppVersion",
     "AsyncAudioListener",
     "AsyncMicrophone",
     "AsyncPlayback",

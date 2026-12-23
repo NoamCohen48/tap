@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.daemon.appmap
 
 import io.github.noamcohen48.tap.api.v1.AppMap
+import io.github.noamcohen48.tap.api.v1.AppVersion
 import io.github.noamcohen48.tap.api.v1.Bounds
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.HistoryIssue
@@ -9,6 +10,7 @@ import io.github.noamcohen48.tap.api.v1.InputOutcome
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.MapAction
 import io.github.noamcohen48.tap.api.v1.MapArrow
+import io.github.noamcohen48.tap.api.v1.MapEdit
 import io.github.noamcohen48.tap.api.v1.MapExit
 import io.github.noamcohen48.tap.api.v1.MapLane
 import io.github.noamcohen48.tap.api.v1.MapLook
@@ -17,6 +19,7 @@ import io.github.noamcohen48.tap.api.v1.MapScreen
 import io.github.noamcohen48.tap.api.v1.MapVisit
 import io.github.noamcohen48.tap.api.v1.ScreenNode
 import io.github.noamcohen48.tap.daemon.core.historyIssue
+import io.github.noamcohen48.tap.daemon.storage.StoredMapEdit
 import io.github.noamcohen48.tap.protocol.ActionLog
 import io.github.noamcohen48.tap.protocol.isMutation
 import io.github.noamcohen48.tap.protocol.op
@@ -33,19 +36,35 @@ internal class LaneStep(
 /**
  * Draws one app's map from the steps of one or more sessions, lane by lane. The screen before a
  * step is also what the step before it led to, so an arrow joins two consecutive kept screens.
+ *
+ * While steps are added, [ScreenCards] says which screen each one is. [build] then applies the
+ * corrections of a person ([edits]) to that, so an edit never changes how later steps are read.
  */
 internal class AppMapBuilder(
     private val packageName: String,
+    private val edits: List<StoredMapEdit> = emptyList(),
 ) {
     private val cards = ScreenCards()
     private val lanes = mutableListOf<Lane>()
     private val issues = mutableListOf<HistoryIssue>()
-    private val arrows = LinkedHashMap<ArrowKey, MutableList<MapPassage>>()
-    private val exits = HashMap<Int, LinkedHashMap<String, Int>>()
+    private val transitions = mutableListOf<Transition>()
+    private val exits = mutableListOf<Pair<Place, String>>()
+
+    /** Where each kept screen was placed, for the edits that name it. */
+    private val places = HashMap<String, Place>()
+
+    /** Two consecutive kept screens; [from] null = outside the app. */
+    private class Transition(
+        val from: Place?,
+        val to: Place,
+        val action: MapAction?,
+        val through: String,
+        val passage: MapPassage,
+    )
 
     private data class ArrowKey(
-        val from: Int?,
-        val to: Int,
+        val from: Screen?,
+        val to: Screen,
         val action: MapAction?,
         val through: String,
     )
@@ -80,7 +99,7 @@ internal class AppMapBuilder(
     inner class Lane(
         private val lane: MapLane.Builder,
     ) {
-        private var at: Card? = null
+        private var at: Place? = null
         private var pending: Move? = null
         private var through = ""
 
@@ -88,6 +107,11 @@ internal class AppMapBuilder(
         private var appLocales = ""
         private var kept = 0
         private var missing = 0
+        private val visits = mutableListOf<Pair<Place, MapVisit>>()
+
+        fun version(version: AppVersion) {
+            if (!lane.hasAppVersion()) lane.appVersion = version
+        }
 
         fun add(step: LaneStep) {
             val call = step.call
@@ -120,41 +144,44 @@ internal class AppMapBuilder(
                 val outside = ScreenLook.frontPackage(screen) ?: return
                 if (through.isEmpty()) {
                     through = outside
-                    if (from != null) exits.getOrPut(from.index, ::LinkedHashMap).merge(outside, 1, Int::plus)
+                    if (from != null) exits += from to outside
                 }
                 return
             }
             val move = pending
-            val opener = if (from != null && move != null && through.isEmpty()) Opener(from.index, move.action.operation, move.control) else null
-            val card = cards.place(look, opener, appLocales.ifEmpty { screen.locales }, screen)
-            if (card !== from && (from != null || move != null)) {
-                arrows.getOrPut(ArrowKey(from?.index, card.index, move?.action, through), ::mutableListOf) +=
+            val opener = if (from != null && move != null && through.isEmpty()) Opener(from.card, move.action.operation, move.control) else null
+            val place = Place(cards.place(look, opener, appLocales.ifEmpty { screen.locales }, screen).index, look.hash)
+            places[screen.evidenceId] = place
+            if (from != null || move != null) {
+                val passage =
                     MapPassage
                         .newBuilder()
                         .setLaneId(lane.id)
                         .setCallSeq(move?.callSeq ?: 0)
                         .setUncertain(move?.uncertain ?: false)
                         .build()
+                transitions += Transition(from, place, move?.action, through, passage)
             }
-            lane.addVisits(visit(card, look, screen, call))
-            at = card
+            visits += place to visit(look, screen, call)
+            at = place
             pending = null
             through = ""
         }
 
         private fun visit(
-            card: Card,
             look: ScreenLook,
             screen: StepScreen,
             call: LoggedEvent?,
         ): MapVisit =
             MapVisit
                 .newBuilder()
-                .setScreenId(id(card.index))
                 .setLook(look.hash)
                 .setEvidenceId(screen.evidenceId)
                 .setDisplayWidth(screen.width)
                 .setDisplayHeight(screen.height)
+                .setLocales(screen.locales)
+                .setNightMode(screen.nightMode)
+                .setFontScale(screen.fontScale)
                 .apply {
                     if (call != null) setCallSeq(call.seq).setAction(action(call, screen))
                     screen.target?.let(::setTarget)
@@ -222,7 +249,8 @@ internal class AppMapBuilder(
             call.indeterminate || call.evidence.inputOutcome == InputOutcome.INPUT_OUTCOME_UNKNOWN,
         )
 
-        fun build(): MapLane {
+        /** The finished lane, given the id of the screen at each place. */
+        fun build(screenId: (Place) -> String): MapLane {
             if (missing > 0) {
                 val message =
                     if (kept == 0) {
@@ -232,28 +260,57 @@ internal class AppMapBuilder(
                     }
                 issue(historyIssue(lane.connectionId, HistoryIssueKind.HISTORY_ISSUE_KIND_INCOMPLETE, message))
             }
-            return lane.build()
+            return lane
+                .clearVisits()
+                .addAllVisits(visits.map { (place, visit) -> visit.toBuilder().setScreenId(screenId(place)).build() })
+                .build()
         }
     }
 
+    /** A screen of the finished map. */
+    private class Screen(
+        val id: String,
+        val smallWindow: Boolean,
+        val looks: List<Card.LookSeen>,
+        val name: String?,
+        val hidden: Boolean,
+    ) {
+        val title: String?
+            get() =
+                looks
+                    .flatMap { look -> look.titles.entries.map { it.key to it.value } }
+                    .groupBy({ it.first }, { it.second })
+                    .maxByOrNull { it.value.sum() }
+                    ?.key
+    }
+
     fun build(): AppMap {
-        val drawn = lanes.map { it.build() }
-        val over = cards.cards.associate { it.index to host(it) }
-        val names = names()
+        val screens = screens()
+        val all = screens.values.distinct()
+        val arrows = LinkedHashMap<ArrowKey, MutableList<MapPassage>>()
+        for (step in transitions) {
+            val from = step.from?.let(screens::getValue)
+            val to = screens.getValue(step.to)
+            if (from !== to) arrows.getOrPut(ArrowKey(from, to, step.action, step.through), ::mutableListOf) += step.passage
+        }
+        val drawn = lanes.map { lane -> lane.build { screens.getValue(it).id } }
+        val names = names(all)
+        val left = exits.groupBy({ screens.getValue(it.first) }, { it.second })
         return AppMap
             .newBuilder()
             .setPackageName(packageName)
             .setLookRule(ScreenLook.RULE)
             .addAllScreens(
-                cards.cards.map { card ->
+                all.map { screen ->
                     MapScreen
                         .newBuilder()
-                        .setId(id(card.index))
-                        .setName(names.getValue(card.index))
-                        .setSmallWindow(card.smallWindow)
-                        .setOverScreenId(over[card.index]?.let(::id) ?: "")
+                        .setId(screen.id)
+                        .setName(names.getValue(screen))
+                        .setSmallWindow(screen.smallWindow)
+                        .setOverScreenId(host(screen, arrows)?.id ?: "")
+                        .setHidden(screen.hidden)
                         .addAllLooks(
-                            card.looks.values.sortedByDescending { it.visits }.map { look ->
+                            screen.looks.sortedByDescending { it.visits }.map { look ->
                                 MapLook
                                     .newBuilder()
                                     .setLook(look.hash)
@@ -262,7 +319,7 @@ internal class AppMapBuilder(
                                     .build()
                             },
                         ).addAllExits(
-                            exits[card.index].orEmpty().map { (name, times) ->
+                            left[screen].orEmpty().groupingBy { it }.eachCount().map { (name, times) ->
                                 MapExit
                                     .newBuilder()
                                     .setPackageName(name)
@@ -275,8 +332,8 @@ internal class AppMapBuilder(
                 arrows.map { (key, passages) ->
                     MapArrow
                         .newBuilder()
-                        .setFromScreenId(key.from?.let(::id) ?: "")
-                        .setToScreenId(id(key.to))
+                        .setFromScreenId(key.from?.id ?: "")
+                        .setToScreenId(key.to.id)
                         .setThroughPackage(key.through)
                         .addAllPassages(passages)
                         .apply { key.action?.let(::setAction) }
@@ -284,41 +341,111 @@ internal class AppMapBuilder(
                 },
             ).addAllLanes(drawn)
             .addAllIssues(issues)
+            .addAllEdits(edits.map { MapEdit.newBuilder().setId(it.id).setAtMs(it.atMs).setSummary(it.summary).build() })
             .build()
     }
 
+    /** The looks that are one screen so far, while [screens] applies the edits. */
+    private class Group(
+        val places: MutableSet<Place>,
+        var name: String? = null,
+        var hidden: Boolean = false,
+    )
+
+    /**
+     * The screens after the edits, by the place of each look, in the order they were first seen. An
+     * edit whose step the rule places elsewhere than when it was made applies where the step is now.
+     */
+    private fun screens(): Map<Place, Screen> {
+        val order = cards.cards.flatMap { card -> card.looks.keys.map { Place(card.index, it) } }.withIndex().associate { it.value to it.index }
+        val groups = HashMap<Place, Group>()
+        for ((_, places) in order.keys.groupBy { it.card }) {
+            val group = Group(places.toMutableSet())
+            places.forEach { groups[it] = group }
+        }
+
+        fun group(evidenceId: String): Group? = places[evidenceId]?.let(groups::get)
+        for (edit in edits) {
+            when (edit.changeCase) {
+                StoredMapEdit.ChangeCase.MERGE -> {
+                    val same = edit.merge.evidenceIdsList.mapNotNull(::group).distinct().sortedBy { group -> group.places.minOf(order::getValue) }
+                    val into = same.firstOrNull() ?: continue
+                    for (other in same.drop(1)) {
+                        into.places += other.places
+                        into.name = into.name ?: other.name
+                        into.hidden = into.hidden || other.hidden
+                        other.places.forEach { groups[it] = into }
+                    }
+                }
+
+                StoredMapEdit.ChangeCase.SEPARATE_EVIDENCE_ID -> {
+                    val place = places[edit.separateEvidenceId] ?: continue
+                    val from = groups.getValue(place)
+                    if (from.places.size > 1) {
+                        from.places -= place
+                        groups[place] = Group(mutableSetOf(place))
+                    }
+                }
+
+                StoredMapEdit.ChangeCase.RENAME -> {
+                    group(edit.rename.evidenceId)?.name = edit.rename.name
+                }
+
+                StoredMapEdit.ChangeCase.HIDE_EVIDENCE_ID -> {
+                    group(edit.hideEvidenceId)?.hidden = true
+                }
+
+                else -> {}
+            }
+        }
+        val ids = HashSet<String>()
+        val screens = LinkedHashMap<Group, Screen>()
+        for (place in order.keys) {
+            screens.getOrPut(groups.getValue(place)) {
+                val group = groups.getValue(place)
+                val card = cards.cards[place.card]
+                // The rest of a card that was split says which of its looks it begins with.
+                val id = "s${card.index + 1}".takeIf(ids::add) ?: "s${card.index + 1}.${card.looks.keys.indexOf(place.look) + 1}"
+                val looks = group.places.sortedBy(order::getValue).map { cards.cards[it.card].looks.getValue(it.look) }
+                Screen(id, card.smallWindow, looks, group.name, group.hidden)
+            }
+        }
+        return order.keys.associateWith { screens.getValue(groups.getValue(it)) }
+    }
+
     /** The whole screen a small window is opened from most often, through other small windows. */
-    private fun host(card: Card): Int? {
-        var current = card
-        val seen = hashSetOf(card.index)
+    private fun host(
+        screen: Screen,
+        arrows: Map<ArrowKey, List<MapPassage>>,
+    ): Screen? {
+        var current = screen
+        val seen = hashSetOf(screen)
         while (current.smallWindow) {
             current =
                 arrows.entries
-                    .filter { (key, _) -> key.to == current.index && key.from != null && key.from !in seen }
+                    .filter { (key, _) -> key.to === current && key.from != null && key.from !in seen }
                     .groupBy({ it.key.from!! }, { it.value.size })
                     .maxByOrNull { it.value.sum() }
-                    ?.let { cards.cards[it.key] } ?: return null
-            seen += current.index
+                    ?.key ?: return null
+            seen += current
         }
-        return current.index.takeIf { it != card.index }
+        return current.takeIf { it !== screen }
     }
 
-    private fun names(): Map<Int, String> {
-        val used = HashMap<String, Int>()
-        return cards.cards.associate { card ->
-            val name =
-                card.titles.entries
-                    .maxByOrNull { it.value }
-                    ?.key ?: "Screen ${card.index + 1}"
-            val count = used.merge(name, 1, Int::plus)!!
-            card.index to if (count == 1) name else "$name ($count)"
+    /** What a person called a screen is used as it is; a suggestion that is taken gets a number. */
+    private fun names(screens: List<Screen>): Map<Screen, String> {
+        val used = screens.mapNotNull { it.name }.toHashSet()
+        return screens.associateWith { screen ->
+            screen.name ?: run {
+                val name = screen.title ?: "Screen ${screens.indexOf(screen) + 1}"
+                val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name ($it)" }.first { it !in used }
+                free.also(used::add)
+            }
         }
     }
 
     companion object {
         private const val BACK = 4
-
-        private fun id(index: Int) = "s${index + 1}"
 
         /** Whether the device may have received the input: only a certain "not sent" says no. */
         private fun sent(call: LoggedEvent): Boolean = call.evidence.inputOutcome != InputOutcome.INPUT_OUTCOME_NOT_SENT
@@ -349,10 +476,11 @@ internal class AppMapBuilder(
             val node = screen?.let(::targetNode) ?: return ActionLog.target(command)
             val inside = screen.nodes.dropWhile { it !== node }.drop(1).takeWhile { it.windowIndex == node.windowIndex && it.depth > node.depth }
             // A field's own text is what someone typed.
-            val named = if (command.hasSetText() || command.hasTypeText() || command.hasClearText()) node.hint else ScreenLook.textOf(node)
+            val field = ScreenLook.editable(node) || command.hasSetText() || command.hasTypeText() || command.hasClearText()
+            val named = if (field) node.hint else ScreenLook.textOf(node)
             return (
                 named?.ifBlank { null }
-                    ?: inside.firstNotNullOfOrNull { ScreenLook.textOf(it) }
+                    ?: inside.filterNot(ScreenLook::editable).firstNotNullOfOrNull(ScreenLook::textOf)
                     ?: node.resourceName.ifEmpty { null }?.let { it.substringAfter(":id/") }
                     ?: ActionLog.target(command)
             ).take(ActionLog.MAX_TARGET_CHARS)

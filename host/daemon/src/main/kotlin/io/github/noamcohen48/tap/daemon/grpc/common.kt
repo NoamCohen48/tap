@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.daemon.grpc
 import io.github.noamcohen48.tap.api.v1.Failure
 import io.github.noamcohen48.tap.api.v1.FailureReason
 import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.daemon.appmap.SavedMapException
 import io.github.noamcohen48.tap.daemon.core.ActivityReaderOverflowException
 import io.github.noamcohen48.tap.daemon.core.DaemonPreconditionException
 import io.github.noamcohen48.tap.daemon.core.LogReadSelectionLimitException
@@ -164,6 +165,16 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
 
             is UnknownEvidenceException -> {
                 Status.NOT_FOUND.also { failure.reason = FailureReason.FAILURE_REASON_UNKNOWN_EVIDENCE }
+            }
+
+            is SavedMapException -> {
+                failure.reason = FailureReason.FAILURE_REASON_APP_MAP
+                when (problem) {
+                    SavedMapException.Problem.NOT_FOUND -> Status.NOT_FOUND
+                    SavedMapException.Problem.NAME_TAKEN -> Status.ALREADY_EXISTS
+                    SavedMapException.Problem.NOT_APPLICABLE -> Status.FAILED_PRECONDITION
+                    SavedMapException.Problem.STORAGE -> Status.RESOURCE_EXHAUSTED
+                }
             }
 
             is NotOwnerException -> {

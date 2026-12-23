@@ -29,6 +29,7 @@ import io.github.noamcohen48.tap.api.v1.GetEvidenceResponse
 import io.github.noamcohen48.tap.api.v1.Bounds as BoundsProto
 import io.github.noamcohen48.tap.api.v1.HistoryEntry as HistoryEntryProto
 import io.github.noamcohen48.tap.api.v1.HistoryServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.AppVersion as AppVersionProto
 import io.github.noamcohen48.tap.api.v1.InputTarget as InputTargetProto
 import io.github.noamcohen48.tap.api.v1.ReadHistoryRequest
 import io.github.noamcohen48.tap.api.v1.ReadHistoryResponse
@@ -268,6 +269,7 @@ class EvidenceTest {
             captured {
                 setMoment(MomentProto.EVIDENCE_MOMENT_BEFORE_INPUT).setCallSeq(4).setPackageName("com.shop").setImageSha256("ab")
                 setTarget(InputTargetProto.newBuilder().addBounds(BoundsProto.newBuilder().setLeft(1).setTop(2).setRight(3).setBottom(4)).setTouchX(0).setTouchY(3))
+                setAppVersion(AppVersionProto.newBuilder().setName("1.2").setCode(12))
             }
         val gone = EvidenceProto.newBuilder().setEvidenceId("gone").setSerial("phone").setMoment(MomentProto.EVIDENCE_MOMENT_CLOSING)
         stored["e1"] = before
@@ -292,6 +294,7 @@ class EvidenceTest {
                 assertEquals(EvidenceMoment.BEFORE_INPUT to 4L, first.moment to first.callSeq)
                 assertEquals(InputTarget(listOf(Bounds(1, 2, 3, 4)), InputTarget.Point(0, 3)), first.target)
                 assertEquals("com.shop" to "ab", first.packageName to first.imageSha256)
+                assertEquals(AppVersion("1.2", 12) to null, first.appVersion to last.appVersion)
                 assertEquals(EvidenceMoment.CLOSING to null, last.moment to last.callSeq)
                 // The second screen is no longer kept at all: left out, not an error.
                 assertEquals(

@@ -1,5 +1,5 @@
-// tap.explorer.v1 — the map page ↔ its loopback back end, which keeps the daemon's token. Read-only:
-// maps and pictures are the daemon's (`tap.v1.AppMapService`), and nothing here touches a device.
+// tap.explorer.v1 — the map page ↔ its loopback back end, which keeps the daemon's token. Maps,
+// pictures and corrections are the daemon's (`tap.v1.AppMapService`); nothing here touches a device.
 syntax = "proto3";
 
 package tap.explorer.v1;
@@ -9,8 +9,13 @@ import "app_map.proto";
 service ExplorerService {
   // The sessions with calls among the newest the daemon keeps, newest first.
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
-  // `tap.v1.AppMapService.GetMap`. Pictures are at `/pictures/<evidence id>`.
+  // These are `tap.v1.AppMapService`'s. Pictures are at `/pictures/<evidence id>` and, of a saved
+  // map, at `/maps/<name>/pictures/<evidence id>`; `/maps/<name>/file` is the exported map.
   rpc GetMap(tap.v1.GetMapRequest) returns (tap.v1.GetMapResponse);
+  rpc ListMaps(tap.v1.ListMapsRequest) returns (tap.v1.ListMapsResponse);
+  rpc AddToMap(tap.v1.AddToMapRequest) returns (tap.v1.AddToMapResponse);
+  rpc EditMap(tap.v1.EditMapRequest) returns (tap.v1.EditMapResponse);
+  rpc DeleteMap(tap.v1.DeleteMapRequest) returns (tap.v1.DeleteMapResponse);
 }
 
 message ListSessionsRequest {}
@@ -19,6 +24,8 @@ message ListSessionsResponse {
   // What `tap-explorer open` was started with; empty when it was not.
   string open_connection_id = 2;
   string open_package_name = 3;
+  // A saved map, instead of a connection.
+  string open_map_name = 4;
 }
 
 // One client connection.

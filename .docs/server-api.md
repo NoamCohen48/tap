@@ -647,7 +647,8 @@ succeeded, first waiting up to `settle_ms` (at most 5000) for the accessibility 
 `await_notification`), as `AFTER_WAIT`. While any of them is on, every capture of the attachment, those of failures and requests included, is
 kept as a `HistoryEntry.evidence` of the connection source: a `ScreenEvidence` with `call_seq`
 (`LoggedEvent.seq` of the call it belongs to), `target` (`CommandResult.input_target`: element
-bounds and touch point), `package_name`, `image_sha256` and its parts' states. The entries of an
+bounds and touch point), `package_name`, its installed `app_version` (`dumpsys package`, read once per
+attachment and again after an install, off the capture's path), `image_sha256` and its parts' states. The entries of an
 attachment are in capture order, so what belongs to a call is there before the entry of the next
 input. `packages` (at most 64) keeps only those apps' screens; another app's is `MISSING` /
 `OTHER_APP` and still names the package. `history_image` says whether the screens around inputs and
@@ -673,6 +674,22 @@ history kept. It is read-only and unsaved: the same history gives the same map a
   on it breaks the path, because it may have reached the screen that came next.
 
 An invalid selection is `INVALID_ARGUMENT`. Pictures are read with `EvidenceService.GetEvidence`.
+With `map_name` instead of a selection, `GetMap` draws a saved map; its `name` and `edits` are set and
+its pictures are read with `GetMapPicture`.
+
+| RPC | Semantics |
+|---|---|
+| `AddToMap(map_name, selection, package_name?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look and attachment. |
+| `ListMaps()` | Name, app, times, paths, visits, bytes. |
+| `EditMap(map_name, merge / separate / rename / hide / undo_edit_id)` → `{map}` | One correction, kept as a rule on step ids and applied each time the map is drawn, so it holds for steps added later. |
+| `DeleteMap`, `GetMapPicture(map_name, evidence_id)` | |
+| `ExportMap(map_name)` → chunks, `ImportMap(name, chunks…)` | One gzipped file of `ExportedMapPart`. Import trims and checks everything in it again; nothing in it names a path. |
+
+Storage: `<state-dir>/app-maps/<name>/` (0700, files 0600): `map.pb` (written last, atomically),
+`lane-<n>.pb.gz` per attachment and `pictures/<sha256>.jpg`. The maps are redrawn by the current rule,
+never stored drawn. Limits: 512 MiB together with 256 MiB left free on the disk, 5000 attachments and
+1000 edits per map, 10,000 visits drawn. What a stopped daemon left half-written is dropped on the
+first use. Redaction rules made after a step was added do not reach the saved map.
 
 ### DeviceLogService: the device log of an attachment (`device_log.proto`)
 
@@ -881,6 +898,7 @@ failure, a client-side deadline).
 | A recording did not start, produced nothing or was never started | `FAILED_PRECONDITION` | `RECORDING` |
 | Live audio without a scrcpy server on the daemon | `FAILED_PRECONDITION` | `CAPTURE_BACKEND_MISSING` |
 | Live audio capture did not start, or ended | `UNAVAILABLE` | `AUDIO_CAPTURE` |
+| Saved map: no such map, screen, edit or picture / name taken by an import / change that does not apply, selection without the app / storage limit or full disk | `NOT_FOUND` / `ALREADY_EXISTS` / `FAILED_PRECONDITION` / `RESOURCE_EXHAUSTED` | `APP_MAP` |
 | The device refused the microphone audio policy, the injection helper failed or stopped, or an injection already runs | `FAILED_PRECONDITION` | `MICROPHONE_INJECTION` |
 | Analysis input the tool rejects (file does not load, SQL error, not an Android hprof) / no runnable Trace Processor or simpleperf / result over 48 MiB / past `timeout_ms` | `INVALID_ARGUMENT` / `FAILED_PRECONDITION` / `RESOURCE_EXHAUSTED` / `DEADLINE_EXCEEDED` | `INVALID_ARGUMENT` / `DAEMON_PRECONDITION` / `DAEMON_PRECONDITION` / `HOST_WAIT_TIMEOUT` |
 | Session unusable (poisoned driver connection) | `ABORTED` | `SESSION_UNUSABLE` |

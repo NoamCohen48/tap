@@ -38,3 +38,5 @@ export function when(ms: number, now = Date.now()): string {
   if (new Date(now).toDateString() === date.toDateString()) return `today ${time}`;
   return `${date.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
 }
+
+export const amount = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

@@ -7,7 +7,13 @@ internal data class Opener(
     val control: String,
 )
 
-/** One screen of the map: the looks that were joined, the founder first. */
+/** One look on one card. What a person merges, separates and names is made of these. */
+internal data class Place(
+    val card: Int,
+    val look: String,
+)
+
+/** One screen as the rule sees it: the looks that were joined, the founder first. */
 internal class Card(
     val index: Int,
     val smallWindow: Boolean,
@@ -19,10 +25,10 @@ internal class Card(
         var visits = 0
         var evidenceId = ""
         var hasPicture = false
+        val titles = LinkedHashMap<String, Int>()
     }
 
     val looks = LinkedHashMap<String, LookSeen>()
-    val titles = LinkedHashMap<String, Int>()
     val elements: Set<String> get() = founder.elements
 
     /** The founder's words, and the words of the first join in each other language. */
@@ -38,8 +44,8 @@ internal class Card(
     ) {
         if (languages.add(language)) wordings += look.words
         opener?.let(openers::add)
-        look.title?.let { titles.merge(it, 1, Int::plus) }
         val seen = looks.getOrPut(look.hash) { LookSeen(look.hash) }
+        look.title?.let { seen.titles.merge(it, 1, Int::plus) }
         seen.visits++
         if (seen.evidenceId.isEmpty() || (screen.hasPicture && !seen.hasPicture)) {
             seen.evidenceId = screen.evidenceId

@@ -248,6 +248,9 @@ class FailureReason(enum.Enum):
     """Live audio needs the server's scrcpy server: ``tap start --scrcpy-server``."""
     AUDIO_CAPTURE = "AUDIO_CAPTURE"
     """The device's audio capture did not start, or ended."""
+    APP_MAP = "APP_MAP"
+    """A saved app map or a part of it is not there, its name is taken, the change does not apply to
+    it, or the maps are at their storage limit."""
 
 
 class MicrophonePreset(enum.Enum):

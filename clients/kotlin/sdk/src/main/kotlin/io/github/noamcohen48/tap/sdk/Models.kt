@@ -356,6 +356,9 @@ enum class FailureReason {
 
     /** The device's audio capture did not start, or ended. */
     AUDIO_CAPTURE,
+
+    /** A saved app map or a part of it is not there, its name is taken, the change does not apply to it, or the maps are at their storage limit. */
+    APP_MAP,
 }
 
 /** Why a device-side wait timed out ([WaitTimeoutException.reason]). */
