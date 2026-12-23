@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -110,6 +111,26 @@ class HeldConnectionTest {
             release.complete(Unit)
             running.await()
             awaitGone(daemon, held.id)
+        }
+
+    @Test
+    fun `a call that begins as the idle timer fires keeps the connection`() =
+        runBlocking {
+            val daemon = daemon()
+            val held = daemon.connectClient("agent", holdIdleMs = 60_000)
+            val timer = checkNotNull(held.idleReaper)
+            // The timer saw an expired connection; a call renewed it before the timer could remove it.
+            daemon.endIdle(held)
+            assertTrue(daemon.clientConnectionExists(held.id))
+
+            held.lastUsedNanos = System.nanoTime() - 61_000_000_000L
+            held.inFlight++
+            daemon.endIdle(held)
+            assertTrue(daemon.clientConnectionExists(held.id), "a running call keeps the connection")
+            held.inFlight--
+            daemon.endIdle(held)
+            assertFalse(daemon.clientConnectionExists(held.id))
+            withTimeout(5_000) { timer.join() }
         }
 
     @Test

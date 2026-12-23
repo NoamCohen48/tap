@@ -43,6 +43,7 @@ import io.github.noamcohen48.tap.host.ScrcpyVideoSource
 import io.github.noamcohen48.tap.host.SessionJournalStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -197,6 +198,9 @@ class ConnectedClient internal constructor(
 
     /** Calls naming it that have not finished; a held connection is never idle while any run. */
     internal var inFlight = 0
+
+    /** The timer that ends a held connection; cancelled with it, so an ended one is not retained. */
+    internal var idleReaper: Job? = null
 
     /** Invoked once with the reason when the connection closes, so an Observe stream can complete. */
     internal val onDisconnect = HashSet<(String) -> Unit>()
@@ -577,9 +581,14 @@ class TapDaemon internal constructor(
         // The reaper holds only the id, so a connection disconnected earlier is not retained.
         cleanupScope.launch {
             delay(observeGraceMs)
-            val unobserved =
-                synchronized(lifecycleLock) { clientConnectionsById[id]?.let { !it.closed && it.observeOwner == null } ?: false }
-            if (unobserved) disconnectClient(id, "no Observe stream within ${observeGraceMs}ms")
+            // Decided with the removal, so an Observe that arrives just now keeps the connection.
+            disconnectClientWithin(
+                id,
+                "no Observe stream within ${observeGraceMs}ms",
+                DEVICE_SESSION_CLOSE_TIMEOUT_MS,
+                totalTimeoutMs = null,
+                onlyIf = { it.observeOwner == null },
+            )
         }
         return connection
     }
@@ -751,29 +760,35 @@ class TapDaemon internal constructor(
         if (job == null) finished() else job.invokeOnCompletion { finished() }
     }
 
-    /** Ends held [connection] once it has had no call for its idle timeout. */
-    private fun launchIdleReaper(connection: ConnectedClient) {
+    /** How long held [connection] may still go without a call; 0 once it is idle for too long. Called with [lifecycleLock] held. */
+    private fun idleLeftMsLocked(connection: ConnectedClient): Long {
         val idleMs = checkNotNull(connection.holdIdleMs)
-        cleanupScope.launch {
-            while (true) {
-                val waitMs =
-                    synchronized(lifecycleLock) {
-                        if (connection.closed) return@launch
-                        val idleForMs = (System.nanoTime() - connection.lastUsedNanos) / 1_000_000L
-                        when {
-                            connection.inFlight > 0 -> idleMs
-                            idleForMs >= idleMs -> null
-                            else -> idleMs - idleForMs
-                        }
-                    }
-                if (waitMs == null) {
-                    disconnectClient(connection.id, "idle for ${idleMs}ms")
-                    return@launch
-                }
-                delay(waitMs)
-            }
-        }
+        if (connection.inFlight > 0) return idleMs
+        return (idleMs - (System.nanoTime() - connection.lastUsedNanos) / 1_000_000L).coerceAtLeast(0L)
     }
+
+    /** Ends held [connection] once it has had no call for its idle timeout; its removal cancels this. */
+    private fun launchIdleReaper(connection: ConnectedClient) {
+        val reaper =
+            cleanupScope.launch(start = CoroutineStart.LAZY) {
+                while (true) {
+                    val waitMs = synchronized(lifecycleLock) { if (connection.closed) return@launch else idleLeftMsLocked(connection) }
+                    if (waitMs == 0L) endIdle(connection) else delay(waitMs)
+                }
+            }
+        synchronized(lifecycleLock) { connection.idleReaper = reaper.takeUnless { connection.closed } }
+        reaper.start()
+    }
+
+    /** Ends held [connection] if it is idle for too long at the moment of its removal: a call that began just before keeps it. */
+    internal suspend fun endIdle(connection: ConnectedClient) =
+        disconnectClientWithin(
+            connection.id,
+            "idle for ${connection.holdIdleMs}ms",
+            DEVICE_SESSION_CLOSE_TIMEOUT_MS,
+            totalTimeoutMs = null,
+            onlyIf = { idleLeftMsLocked(it) == 0L },
+        )
 
     /**
      * Atomically claims the single Observe stream for [id]. Unknown or closed → throws
@@ -844,10 +859,11 @@ class TapDaemon internal constructor(
         expectedObserveOwner: Any? = null,
         completedObserveCloser: ((String) -> Unit)? = null,
         onCleanupIssue: (serial: String, detail: String) -> Unit = { _, _ -> },
+        onlyIf: (ConnectedClient) -> Boolean = { true },
     ): Int =
         withContext(NonCancellable) {
             val snapshot =
-                synchronized(lifecycleLock) { removeConnectionLocked(id, reason, expectedObserveOwner, completedObserveCloser) }
+                synchronized(lifecycleLock) { removeConnectionLocked(id, reason, expectedObserveOwner, completedObserveCloser, onlyIf) }
                     ?: return@withContext 0
             // End Observe promptly once disconnect owns the state transition. Device cleanup may take
             // its full bound and must not keep a dead liveness stream heartbeating meanwhile.
@@ -897,20 +913,23 @@ class TapDaemon internal constructor(
     /**
      * The one connection teardown transition, called with [lifecycleLock] held: removes the
      * connection and every device it owns from the registries and takes its Observe hooks. Null
-     * when the connection is gone, already closed, or (with [expectedObserveOwner]) observed by
-     * another stream. Slow device cleanup happens after the lock is released.
+     * when the connection is gone, already closed, (with [expectedObserveOwner]) observed by
+     * another stream, or no longer what a timer saw ([onlyIf]). Slow device cleanup happens after
+     * the lock is released.
      */
     private fun removeConnectionLocked(
         id: String,
         reason: String,
         expectedObserveOwner: Any? = null,
         completedObserveCloser: ((String) -> Unit)? = null,
+        onlyIf: (ConnectedClient) -> Boolean = { true },
     ): Snapshot? {
         val connection = clientConnectionsById[id] ?: return null
-        if (connection.closed) return null
+        if (connection.closed || !onlyIf(connection)) return null
         if (expectedObserveOwner != null && connection.observeOwner !== expectedObserveOwner) return null
         check(clientConnectionsById.remove(id, connection))
         connection.closed = true
+        connection.idleReaper?.cancel()
         // History is evidence; failing to finish it must not keep the connection's devices leased.
         val unfinished = if (connection.inFlight > 0) "connection ended with calls in flight; outcomes may be unknown" else ""
         runCatching { retainedLogs.close(retainedLogs.archive(id, id), unfinished) }
