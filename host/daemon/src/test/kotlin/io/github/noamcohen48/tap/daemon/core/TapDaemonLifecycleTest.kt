@@ -1165,6 +1165,18 @@ class TapDaemonLifecycleTest {
                             val status = assertFailsWith<io.grpc.StatusException> { stub.execute(execute(bad)) }
                             assertEquals(Status.Code.INVALID_ARGUMENT, status.status.code, bad.toString())
                         }
+                        // So is a policy this server does not know, not a server bug (INTERNAL).
+                        val policy =
+                            io.github.noamcohen48.tap.api.v1.AttachRequest
+                                .newBuilder()
+                                .setClientConnectionId(connection.id)
+                                .setSerial("other")
+                                .setDriverStartValue(99)
+                                .build()
+                        assertEquals(
+                            Status.Code.INVALID_ARGUMENT,
+                            assertFailsWith<io.grpc.StatusException> { stub.attach(policy) }.status.code,
+                        )
                         val idAfter = client.submit(Commands.deviceInfo())
                         assertEquals(frame.requestId + 1, idAfter.requestId, "rejected commands must not consume a request ID")
                         val next = withTimeout(2_000) { withContext(Dispatchers.IO) { server.nextFrame() } }
