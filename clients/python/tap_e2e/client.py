@@ -40,6 +40,7 @@ from ._gen import (
     history_pb2_grpc,
     watch_pb2_grpc,
 )
+from ._async_cleanup import _record_cleanup
 from ._gen.engine_version import API_COMPATIBILITY, ENGINE_VERSION
 from .errors import (
     AppLifecycleError,
@@ -791,8 +792,9 @@ class TapConnection:
 
     def close(self) -> None:
         """Disconnects (the server detaches this connection's devices), then drops the liveness
-        stream. For a held connection this ends it for every process. Idempotent: later calls
-        do nothing."""
+        stream. For a held connection this ends it for every process. Raises ``TapError`` when the
+        server could not leave a device clean; the connection is closed all the same. Idempotent:
+        later calls do nothing."""
         if self._closed:
             return
         self._closing = True
@@ -800,7 +802,7 @@ class TapConnection:
         # request rather than a dropped stream.
         try:
             with mapped_errors():
-                self.client.client_connections.Disconnect(
+                response = self.client.client_connections.Disconnect(
                     pb.DisconnectRequest(client_connection_id=self.id),
                     timeout=60,
                 )
@@ -809,6 +811,9 @@ class TapConnection:
             if self._stream is not None:
                 self._stream.cancel()
                 self._stream = None
+        if response.cleanup_issues:
+            issues = ", ".join(f"{serial}: {detail}" for serial, detail in sorted(response.cleanup_issues.items()))
+            raise TapError(f"connection {self.id} is closed, but its cleanup failed: {issues}")
 
     def event_log(self, after_seq: int = 0, *, timeout: float = 10) -> EventLog:
         """The device calls this connection made, as the server logged them: every command
@@ -836,6 +841,11 @@ class TapConnection:
     def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *exc) -> None:
-        # Never suppresses: a close failure propagates (chained to any in-flight exception).
-        self.close()
+    def __exit__(self, kind: object, error: BaseException | None, traceback: object) -> None:
+        # Never lost: a close failure is raised, or noted on the block's own failure, which wins.
+        try:
+            self.close()
+        except TapError as cleanup:
+            if error is None:
+                raise
+            _record_cleanup(error, cleanup)

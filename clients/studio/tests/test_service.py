@@ -64,6 +64,13 @@ async def test_attach_describes_the_device_and_release_detaches_it(studio, daemo
     assert len(daemon.connections.disconnects) == 1
 
 
+async def test_releasing_a_device_that_could_not_be_left_clean_says_so(attached, daemon):
+    daemon.devices.detach_quarantine = "settings not restored"
+    with pytest.raises(ConnectError, match="released, but quarantined: settings not restored"):
+        await attached.release(pb.ReleaseRequest(), None)
+    assert not (await attached.get_session(pb.GetSessionRequest(), None)).session.HasField("device")
+
+
 async def test_attaching_again_releases_the_device_before(attached, daemon):
     await attached.attach(attach_request("emulator-5556"), None)
     assert daemon.devices.detaches == ["attached-emulator-5554"]

@@ -10,6 +10,7 @@ import grpc
 import pytest  # type: ignore[import-not-found]
 
 from tap_e2e import (
+    DeviceQuarantinedError,
     AppNotInstalledError,
     CommandError,
     DisplayRotation,
@@ -1354,3 +1355,18 @@ def test_an_app_that_is_not_installed_is_its_own_error(fake, device, replaced):
             call()
         assert failure.value.code is ErrorCode.AUT_NOT_INSTALLED
         assert (failure.value.detail, failure.value.package_name) == (replaced, "com.shop")
+
+
+def test_leaving_the_block_reports_a_quarantined_detach(fake, device):
+    fake.devices.detach_quarantine = "driver would not die"
+    with pytest.raises(DeviceQuarantinedError, match="emulator-5554 quarantined on detach: driver would not die"):
+        with device:
+            pass
+
+
+def test_a_quarantined_detach_never_replaces_the_failure_of_the_block(fake, device):
+    fake.devices.detach_quarantine = "driver would not die"
+    with pytest.raises(KeyError) as body:
+        with device:
+            raise KeyError("body")
+    assert "driver would not die" in str(body.value.tap_cleanup_errors[0])

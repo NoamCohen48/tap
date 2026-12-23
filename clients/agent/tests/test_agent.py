@@ -585,6 +585,19 @@ def test_sessions_devices_and_release(fake, agent, client):
     assert agent.release() == "no session 'agent'"
 
 
+def test_an_unclean_detach_or_release_is_reported(fake, agent):
+    agent.attach("emulator-5554")
+    fake.devices.detach_quarantine = "settings not restored"
+    assert agent.detach() == (
+        "detached emulator-5554 from session 'agent'\n"
+        "WARNING: emulator-5554 was quarantined during cleanup (settings not restored)"
+    )
+    fake.connections.disconnect_issues = {"emulator-5556": "driver would not die"}
+    released = agent.release()
+    assert released.startswith("released session 'agent'\nWARNING: ") and "emulator-5556: driver would not die" in released
+    assert agent.release() == "no session 'agent'"
+
+
 def test_no_daemon_is_exit_code_3(monkeypatch, tmp_path):
     monkeypatch.delenv("TAP_SERVER", raising=False)
     monkeypatch.setenv("TAP_STATE_DIR", str(tmp_path))

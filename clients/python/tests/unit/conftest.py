@@ -51,6 +51,7 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
         self.extra_events = 0
         self.seen_tokens: list[str | bytes | None] = []
         self.disconnect_error: grpc.StatusCode | None = None
+        self.disconnect_issues: dict[str, str] = {}
         # What Info reports; empty (not major.minor.patch) skips the client's version check.
         self.daemon_version = ""
         self.api_compatibility = API_COMPATIBILITY
@@ -155,7 +156,7 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
         self.drop(request.client_connection_id)
         if self.disconnect_error is not None:
             context.abort(self.disconnect_error, "disconnect boom")
-        return pb.DisconnectResponse()
+        return pb.DisconnectResponse(cleanup_issues=self.disconnect_issues)
 
     def Info(self, request, context):
         return pb.InfoResponse(
@@ -186,6 +187,8 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.steps: list[str | None] = []
         self.detaches: list[str] = []
         self.detach_error: grpc.StatusCode | None = None
+        # What a detach could not put back; the device is detached all the same.
+        self.detach_quarantine: str | None = None
         # Serials whose no-wait attach fails as held by another session; (serial, lease ms) log.
         self.busy: set[str] = set()
         self.attaches: list[tuple[str, int]] = []
@@ -640,7 +643,7 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
             attached for attached in self.attached.get(request.client_connection_id, [])
             if attached.serial != serial
         ]
-        return pb.DetachResponse(clean=True)
+        return pb.DetachResponse(clean=self.detach_quarantine is None, detail=self.detach_quarantine)
 
     def ListDevices(self, request, context):
         return pb.ListDevicesResponse(devices=self.listed)

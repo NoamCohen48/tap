@@ -233,3 +233,20 @@ def test_exit_does_not_hide_the_body_exception(fake):
                 raise KeyError("body")
     finally:
         server.close()
+
+
+def test_an_unclean_disconnect_is_raised_although_the_connection_is_closed(fake):
+    server = TapClient.create(fake.address, TOKEN)
+    fake.connections.disconnect_issues = {"emulator-5554": "settings not restored"}
+    try:
+        connection = server.connect("test")
+        with pytest.raises(TapError, match="is closed, but its cleanup failed: emulator-5554: settings not restored"):
+            connection.close()
+        connection.close()  # closed: nothing more to do
+        assert len(fake.connections.disconnects) == 1
+        with pytest.raises(KeyError) as body:
+            with server.connect("test"):
+                raise KeyError("body")
+        assert "settings not restored" in str(body.value.tap_cleanup_errors[0])
+    finally:
+        server.close()

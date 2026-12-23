@@ -178,7 +178,9 @@ def replay(
                     measurement.finish(run.result)
                     _say_measured(run.result)
                 try:
-                    device.detach()
+                    quarantine = device.detach()
+                    if quarantine is not None:
+                        _complain(f"{serial} was quarantined on release: {quarantine}")
                 except TapError as error:
                     # The steps' result stands; the release is reported, not counted as a step.
                     _complain(f"could not release {serial}: {error}")

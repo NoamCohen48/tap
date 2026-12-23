@@ -1168,6 +1168,24 @@ class TapClientTest {
     }
 
     @Test
+    fun `close reports devices the server could not leave clean, after the block's own failure`() {
+        runBlocking {
+            fakeConnections.cleanupIssues = mapOf("emulator-5554" to "settings not restored")
+            try {
+                val connection = client().connect("test")
+                val failure = assertFailsWith<TapException> { connection.close() }
+                assertTrue(failure.message!!.contains("emulator-5554: settings not restored"))
+                assertTrue(connection.isClosed)
+                val body = assertFailsWith<IllegalStateException> { client().connect("test").use { error("body broke") } }
+                val suppressed = generateSequence<Throwable>(body) { it.cause }.flatMap { it.suppressed.asSequence() }.toList()
+                assertTrue(suppressed.any { it.message!!.contains("settings not restored") })
+            } finally {
+                fakeConnections.cleanupIssues = emptyMap()
+            }
+        }
+    }
+
+    @Test
     fun `capture keeps the parts it got and records why the others are missing`() {
         runBlocking {
             fakeDevices.executeResponder = { request ->
@@ -4032,6 +4050,8 @@ class TapClientTest {
                 }
             }
 
+        @Volatile var cleanupIssues: Map<String, String> = emptyMap()
+
         override suspend fun disconnect(request: DisconnectRequest): DisconnectResponse {
             closes.incrementAndGet()
             closeIds.add(request.clientConnectionId)
@@ -4039,7 +4059,7 @@ class TapClientTest {
             withTimeout(30_000) { closeRelease.await() }
             closeError?.let { throw it }
             order.add("disconnect")
-            return DisconnectResponse.getDefaultInstance()
+            return DisconnectResponse.newBuilder().putAllCleanupIssues(cleanupIssues).build()
         }
 
         override suspend fun info(request: InfoRequest): InfoResponse =
