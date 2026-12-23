@@ -19,7 +19,7 @@ import kotlin.math.roundToLong
  * `GestureController` injects them: without waiting for the app to handle each event, so a
  * stalled main thread cannot hold the command past its deadline. Each is one timed sequence: it
  * starts after the caller passed the mutation gate and always ends with the finger lifted (or
- * the stream cancelled) before returning, so a failed injection never leaves a pointer down.
+ * the stream cancelled) before returning; when even that is refused, the command says so.
  */
 internal class PointerGestures(
     private val uiAutomation: () -> UiAutomation,
@@ -106,8 +106,7 @@ internal class PointerGestures(
             }
             check(inject(downTime, MotionEvent.ACTION_UP, last)) { "The release was not injected" }
         } catch (failure: IllegalStateException) {
-            inject(downTime, MotionEvent.ACTION_CANCEL, last)
-            throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, ErrorDetail.PARTIAL_INPUT, "${failure.message}; the gesture was cancelled")
+            throw brokenStroke(failure.message) { inject(downTime, MotionEvent.ACTION_CANCEL, last) }
         }
     }
 
@@ -165,3 +164,21 @@ internal class PointerGestures(
         const val DROP_HOLD_MS = 300L
     }
 }
+
+/**
+ * Lifts the finger of a stroke that broke off for [reason] with [cancel] (true = injected), and
+ * returns what the command reports: a partial gesture, or `INDETERMINATE` when the finger may
+ * still be down, since the device then takes the next touch for part of this one.
+ */
+internal fun brokenStroke(
+    reason: String?,
+    cancel: () -> Boolean,
+): CommandFailure {
+    repeat(CANCEL_ATTEMPTS) {
+        if (cancel()) return CommandFailure(ErrorCode.ERR_ACTION_REJECTED, ErrorDetail.PARTIAL_INPUT, "$reason; the gesture was cancelled")
+    }
+    return CommandFailure(ErrorCode.ERR_INDETERMINATE, ErrorDetail.POINTER_RELEASE_FAILED, "$reason; the touch may still be down")
+}
+
+/** As often as a stuck key is released ([PressedKeys]). */
+private const val CANCEL_ATTEMPTS = 3
