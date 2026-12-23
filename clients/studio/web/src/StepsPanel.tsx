@@ -25,6 +25,7 @@ export function StepsPanel({
   recording,
   lastRun,
   selectedId,
+  insertAfterId,
   states,
   measured,
   measurable,
@@ -59,6 +60,8 @@ export function StepsPanel({
   lastRun: LastRun;
   /** The selected step: new steps are added after it. */
   selectedId: string | null;
+  /** The step new ones go after; the selected one unless steps were added while it was edited. */
+  insertAfterId: string | null;
   /** How each step went in the replay that runs or ran last. */
   states: Record<string, StepState>;
   /** How the app performed in the last replay, when it was measured. */
@@ -110,7 +113,7 @@ export function StepsPanel({
     else onOpen(document);
   };
 
-  const selectedIndex = steps.findIndex((s) => s.id === selectedId);
+  const insertIndex = steps.findIndex((s) => s.id === insertAfterId);
 
   return (
     <section className="panel steps-col" aria-label="Steps">
@@ -300,9 +303,9 @@ export function StepsPanel({
         )}
       </ol>
       <div className="hint-line">
-        {selectedIndex >= 0 ? (
+        {insertIndex >= 0 ? (
           <>
-            New steps go after step {selectedIndex + 1}.{" "}
+            New steps go after step {insertIndex + 1}.{" "}
             <button type="button" className="linkbtn" onClick={() => onSelect(null)}>
               Add at the end
             </button>

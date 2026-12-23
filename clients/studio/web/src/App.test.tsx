@@ -523,6 +523,67 @@ describe("selector-first checks", () => {
     expect(await screen.findByText(/res\("later"\)/, { selector: "code" })).toBeTruthy();
   });
 
+  describe("where new steps go", () => {
+    const codes = (fake: Awaited<ReturnType<typeof attached>>) =>
+      fake.state.steps.map((s) => (s.kind.case === "wait" ? describeSelector(s.kind.value.selector) : s.kind.case));
+    const add = async (fake: Awaited<ReturnType<typeof attached>>, name: string) => {
+      const count = fake.state.steps.length;
+      typeSelector(`res("${name}")`);
+      fireEvent.click(await within(composer()).findByRole("button", { name: "Visible" }));
+      await waitFor(() => expect(fake.state.steps).toHaveLength(count + 1));
+      await screen.findByText(new RegExp(`res\\("${name}"\\)`), { selector: ".step-main code" });
+    };
+    /** Two steps recorded, the first one open. */
+    const opened = async () => {
+      const fake = await attached();
+      fireEvent.click(tab("Wait"));
+      await add(fake, "a");
+      await add(fake, "z");
+      fireEvent.click(screen.getByRole("button", { name: /res\("a"\)/ }));
+      return { fake, editor: await screen.findByRole("form", { name: "Edit the step" }) };
+    };
+
+    it("adds without running in the order they were added", async () => {
+      const { fake } = await opened();
+      fireEvent.click(within(composer()).getByRole("checkbox", { name: "Add to the recording without running it now" }));
+      await add(fake, "b");
+      await add(fake, "c");
+      expect(codes(fake)).toEqual(['res("a")', 'res("b")', 'res("c")', 'res("z")']);
+    });
+
+    it.each([false, true])("keeps an open step's unsaved edits, and the order (without running: %s)", async (unrun) => {
+      const { fake, editor } = await opened();
+      if (unrun) fireEvent.click(within(composer()).getByRole("checkbox", { name: "Add to the recording without running it now" }));
+      fireEvent.change(within(editor).getByLabelText("Note"), { target: { value: "draft" } });
+      await add(fake, "b");
+      await add(fake, "c");
+      expect(codes(fake)).toEqual(['res("a")', 'res("b")', 'res("c")', 'res("z")']);
+      expect((within(editor).getByLabelText("Note") as HTMLInputElement).value).toBe("draft");
+      expect(editor.isConnected).toBe(true);
+      expect(screen.getByText(/New steps go after step 3/)).toBeTruthy();
+    });
+
+    it("shows a recorded step once when the new revision arrives before its own response", async () => {
+      const fake = await attached();
+      const { perform } = fake.client;
+      let release = () => undefined as void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      vi.spyOn(fake.client, "perform").mockImplementation(async (...args) => {
+        const response = await perform(...args);
+        fake.watch({ recordingRevision: 1n });
+        await gate;
+        return response;
+      });
+      fireEvent.click(tab("Wait"));
+      typeSelector('res("a")');
+      fireEvent.click(await within(composer()).findByRole("button", { name: "Visible" }));
+      const shown = () => screen.queryAllByText(/res\("a"\)/, { selector: ".step-main code" });
+      await waitFor(() => expect(shown()).toHaveLength(1));
+      await act(async () => release());
+      expect(shown()).toHaveLength(1);
+    });
+  });
+
   it("names the format the export really is", async () => {
     await attached();
     expect(screen.getByRole("button", { name: "Open" }).title).toBe("Open a Tap recording file");
@@ -681,6 +742,27 @@ describe("editing every value of a step", () => {
     await waitFor(() => expect(fake.state.undone).toBe(2));
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(fake.state.redone).toBe(2));
+  });
+
+  it("shows an undone edit's old value, and has nothing to save", async () => {
+    const { fake, editor } = await editing(action({ case: "pressKey", value: { keyCode: 4 } }));
+    fireEvent.change(within(editor).getByLabelText("Note"), { target: { value: "new" } });
+    await save(fake, editor);
+    expect((within(editor).getByLabelText("Note") as HTMLInputElement).value).toBe("new"); // the save keeps the editor
+    fake.state.steps[0]!.note = undefined;
+    fake.watch({ recordingRevision: 7n });
+    const now = () => screen.getByRole("form", { name: "Edit the step" });
+    await waitFor(() => expect((within(now()).getByLabelText("Note") as HTMLInputElement).value).toBe(""));
+    expect((within(now()).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps unsaved edits when the step changes elsewhere", async () => {
+    const { fake, editor } = await editing(action({ case: "pressKey", value: { keyCode: 4 } }));
+    fireEvent.change(within(editor).getByLabelText("Note"), { target: { value: "mine" } });
+    fake.state.steps[0]!.note = "theirs";
+    fake.watch({ recordingRevision: 7n });
+    await screen.findByText("theirs");
+    expect((within(editor).getByLabelText("Note") as HTMLInputElement).value).toBe("mine");
   });
 
   it("leaves Ctrl+Z to a text field", async () => {

@@ -239,6 +239,8 @@ function Workspace({
   const [chosen, setChosen] = useState<{ ref: string; index: number } | null>(null);
   const [recording, setRecording] = useState<RecordingState>({ steps: [], missingSecrets: [], parameters: [] });
   const [selectedStep, setSelectedStep] = useState<string | null>(null);
+  // Steps added while the open step has unsaved edits: it stays open, and the next one goes after these.
+  const [added, setAdded] = useState<{ open: string; last: string } | null>(null);
   const [dirty, setDirtyState] = useState(false);
   // Read by the guards: a click can run before the render that this state would give it.
   const dirtyNow = useRef(false);
@@ -325,45 +327,58 @@ function Workspace({
     [chosen],
   );
 
+  const has = (id: string) => steps.some((s) => s.id === id);
+  /** The step new ones go after: the selected one, or the last added while it was being edited. */
+  const insertAfter = selectedStep && added?.open === selectedStep && has(added.last) ? added.last : selectedStep;
+  const insertBefore = () => {
+    const index = insertAfter ? steps.findIndex((s) => s.id === insertAfter) : -1;
+    return index >= 0 ? (steps[index + 1]?.id ?? "") : "";
+  };
+  /** Moves the insertion point past a step just added after the selected one, without closing an
+   *  editor whose edits are not saved. */
+  const advance = (stepId: string) => {
+    if (!selectedStep) return;
+    if (dirtyNow.current) setAdded({ open: selectedStep, last: stepId });
+    else setSelectedStep(stepId);
+  };
+
   /** Runs a step and records it after the selected step (or at the end). Resolves whether it passed. */
-  const perform = useCallback(
-    async (request: PerformRequest, beforeStepId?: string): Promise<boolean> => {
-      if (running.current || replay.running) return false;
-      running.current = true;
-      setBusy(true);
-      replay.clearSummary();
-      const index = selectedStep ? steps.findIndex((s) => s.id === selectedStep) : -1;
-      const before = beforeStepId ?? (index >= 0 ? (steps[index + 1]?.id ?? "") : "");
-      const sent = clone(PerformRequestSchema, request);
-      sent.beforeStepId = before;
-      try {
-        const response = await client.perform(requestBudgets(sent, budgets));
-        const step = response.step!;
-        if (response.recorded) {
-          setRecording((r) => {
-            const at = before ? r.steps.findIndex((s) => s.id === before) : -1;
-            const next = at >= 0 ? [...r.steps.slice(0, at), step, ...r.steps.slice(at)] : [...r.steps, step];
-            return { ...r, steps: next };
-          });
-          if (selectedStep && beforeStepId === undefined) setSelectedStep(step.id);
-          setLastRun(null);
-        } else if (response.message) {
-          setLastRun({ tone: "fail", text: `Not recorded: ${describeStep(step)} failed. ${response.message}` });
-        } else if (!request.skipRecording) {
-          setLastRun({ tone: "info", text: `Ran ${describeStep(step)} (${step.outcome?.durationMs ?? 0} ms), not recorded.` });
-        }
-        return !response.message;
-      } catch (e) {
-        setLastRun({ tone: "fail", text: errorMessage(e) });
-        return false;
-      } finally {
-        running.current = false;
-        setBusy(false);
-        setRevision((n) => n + 1);
+  const perform = async (request: PerformRequest, beforeStepId?: string): Promise<boolean> => {
+    if (running.current || replay.running) return false;
+    running.current = true;
+    setBusy(true);
+    replay.clearSummary();
+    const before = beforeStepId ?? insertBefore();
+    const sent = clone(PerformRequestSchema, request);
+    sent.beforeStepId = before;
+    try {
+      const response = await client.perform(requestBudgets(sent, budgets));
+      const step = response.step!;
+      if (response.recorded) {
+        setRecording((r) => {
+          // The new revision may have brought it already, in its place.
+          if (r.steps.some((s) => s.id === step.id)) return r;
+          const at = before ? r.steps.findIndex((s) => s.id === before) : -1;
+          const next = at >= 0 ? [...r.steps.slice(0, at), step, ...r.steps.slice(at)] : [...r.steps, step];
+          return { ...r, steps: next };
+        });
+        if (beforeStepId === undefined) advance(step.id);
+        setLastRun(null);
+      } else if (response.message) {
+        setLastRun({ tone: "fail", text: `Not recorded: ${describeStep(step)} failed. ${response.message}` });
+      } else if (!request.skipRecording) {
+        setLastRun({ tone: "info", text: `Ran ${describeStep(step)} (${step.outcome?.durationMs ?? 0} ms), not recorded.` });
       }
-    },
-    [client, replay, selectedStep, steps, budgets],
-  );
+      return !response.message;
+    } catch (e) {
+      setLastRun({ tone: "fail", text: errorMessage(e) });
+      return false;
+    } finally {
+      running.current = false;
+      setBusy(false);
+      setRevision((n) => n + 1);
+    }
+  };
 
   const change = async (call: () => Promise<{ session?: Session }>) => {
     try {
@@ -527,6 +542,7 @@ function Workspace({
   const selectStep = (stepId: string | null) =>
     unlessDiscarding(() => {
       setSelectedStep(stepId);
+      setAdded(null);
       const step = steps.find((s) => s.id === stepId);
       const node = step && nodeFor(nodes, stepSelector(step));
       if (node) setSelected(node);
@@ -608,10 +624,14 @@ function Workspace({
             onChoose={(node, index) => setChosen({ ref: node.ref, index })}
             onPerform={(request) => void perform(request)}
             onAdd={(request) => {
-              const index = selectedStep ? steps.findIndex((s) => s.id === selectedStep) : -1;
-              const beforeStepId = index >= 0 ? (steps[index + 1]?.id ?? "") : "";
               const { step, secretValue } = requestBudgets(request, budgets);
-              void edit(() => client.addStep({ step, secretValue, beforeStepId }));
+              const before = new Set(steps.map((s) => s.id));
+              void edit(async () => {
+                const response = await client.addStep({ step, secretValue, beforeStepId: insertBefore() });
+                const made = response.recording?.steps.find((s) => !before.has(s.id));
+                if (made) advance(made.id);
+                return response;
+              });
             }}
             distance={distance}
             onDistance={setDistance}
@@ -645,6 +665,7 @@ function Workspace({
                 : (summary ?? lastRun)
           }
           selectedId={selectedStep}
+          insertAfterId={insertAfter}
           states={replay.states}
           measured={replay.measured}
           measurable={measurable}

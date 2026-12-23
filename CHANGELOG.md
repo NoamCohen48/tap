@@ -105,6 +105,7 @@ name the components affected. Earlier releases used independent version lines. T
   installed, it fails with `AUT_NOT_INSTALLED` as `AppNotInstalledError` (Kotlin
   `AppNotInstalledException`) instead of `NOT_FOUND` or a wait timeout.
 - **Tap Studio** replays and exports every recorded key press and wait as it was recorded.
+- **Tap Studio** keeps the step order, unsaved edits and undo right while a recording is edited.
 
 ## 0.3.0 — 2026-11-22
 
