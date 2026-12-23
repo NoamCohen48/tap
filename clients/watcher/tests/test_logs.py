@@ -108,7 +108,7 @@ def test_attachments_older_than_the_watcher_are_followed_from_the_snapshot(tmp_p
             await quiet.aclose()
             # Told again about an attachment it already follows: still one stream.
             daemon.push(attached("a1", "serial"))
-            await until(lambda: len(watcher.activity._history) == 1)
+            await until(lambda: len(watcher.activity._history) == 4)
             await asyncio.sleep(0.05)
             assert [call for call in daemon.log_calls if call[0] == "a1"] == [("a1", 0)]
         finally:
@@ -164,6 +164,26 @@ def test_watch_log_is_the_only_log_call_the_watcher_makes(tmp_path):
                 "WatchPerformance",
             }
             assert isinstance(daemon.activities[0], watch.Activity)
+        finally:
+            await watcher.close()
+            await server.stop(0)
+
+    asyncio.run(scenario())
+
+
+def test_entries_the_daemon_dropped_first_are_a_gap_in_the_log(tmp_path):
+    async def scenario():
+        daemon = FakeDaemon()
+        daemon.logs["a1"] = [line(19, 190), line(20, 200)]
+        daemon.log_dropped["a1"] = 18
+        daemon.push(attached("a1", "serial"))
+        server, watcher = await running(tmp_path, daemon)
+        try:
+            await until(lambda: watcher.logs._devices.get("serial") is not None)
+            await until(lambda: watcher.logs._devices["serial"].seq == 3)
+            gap, *entries = watcher.logs.records("serial", "clock", 0, 1000)
+            assert "dropped 18 entries" in gap.entry.gap
+            assert messages(entries) == [(2, "line 19"), (3, "line 20")]
         finally:
             await watcher.close()
             await server.stop(0)

@@ -28,7 +28,7 @@ export class ActivityStore {
   version = 0;
   /** The last back-end seq received; the stream resumes after it. */
   lastSeq = 0n;
-  /** Activities the back end evicted before this page saw them. */
+  /** Activities this page never got: holes in the seqs, evicted by the back end or the daemon. */
   dropped = 0n;
   readonly connections = new Map<string, ConnectionEntry>();
   /** Every connection name seen, so closed connections keep theirs. */
@@ -68,10 +68,10 @@ export class ActivityStore {
         this.connections.set(entry.clientConnectionId, entry);
         this.names.set(entry.clientConnectionId, entry.name);
       }
-      this.dropped = response.dropped;
     }
     for (const activity of response.activities) {
       if (activity.seq <= this.lastSeq) continue;
+      this.dropped += activity.seq - this.lastSeq - 1n;
       this.lastSeq = activity.seq;
       this.apply(activity);
     }

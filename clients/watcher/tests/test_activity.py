@@ -129,3 +129,73 @@ def test_a_slow_page_is_dropped_and_resumes_by_seq():
     resumed = hub.subscribe(1)
     assert [a.seq for a in resumed.backlog] == [2, 3]
     assert resumed.dropped == 1
+
+
+async def reconnects_after_the_daemon_dropped_the_reattachment():
+    daemon = FakeDaemon()
+    daemon.push(opened("c1", "pytest"))
+    daemon.push(attached("c1", "serial"))
+    daemon.snapshot = [
+        connection.ConnectionEntry(
+            client_connection_id="c1",
+            name="pytest",
+            attached_devices=[
+                connection.AttachedDeviceEntry(
+                    attached_device_id="c1-serial", serial="serial"
+                )
+            ],
+        )
+    ]
+    server, endpoint = await serve(daemon)
+    link = Daemon(endpoint)
+    hub = ActivityHub(link)
+    following = asyncio.create_task(hub.run(retry_s=0.05))
+    try:
+        await until(lambda: hub.connected)
+        page = hub.subscribe(0)
+        assert [a.seq for a in page.backlog] == [1, 2]
+        # Away from the daemon: the device is detached and attached again, a second connection
+        # opens, and the daemon evicts all of it but the last call.
+        for index in range(4):
+            daemon.activities.append(event(index, "serial", 1, 2))
+            daemon.activities[-1].seq = len(daemon.activities)
+        daemon.dropped = 5
+        daemon.snapshot = [
+            connection.ConnectionEntry(
+                client_connection_id="c1",
+                name="pytest",
+                attached_devices=[
+                    connection.AttachedDeviceEntry(
+                        attached_device_id="again", serial="serial"
+                    )
+                ],
+            ),
+            connection.ConnectionEntry(client_connection_id="c2", name="junit"),
+        ]
+        daemon.live.put_nowait(None)
+        batch = await next_batch(hub, page)
+        while len(batch) < 4:
+            batch += await next_batch(hub, page)
+        # Three lost activities leave a hole in the seqs; an open page folds to the snapshot.
+        assert [a.seq for a in batch] == [6, 7, 8, 9]
+        assert [a.WhichOneof("kind") for a in batch] == [
+            "device_detached",
+            "device_attached",
+            "connection_opened",
+            "event",
+        ]
+        seen = {c.client_connection_id: c for c in page.connections}
+        for activity in batch:
+            apply(seen, activity)
+        assert [d.attached_device_id for d in seen["c1"].attached_devices] == ["again"]
+        assert "c2" in seen
+        assert hub.subscribe(0).dropped == 3
+    finally:
+        following.cancel()
+        hub.close()
+        await link.close()
+        await server.stop(0)
+
+
+def test_an_open_page_learns_what_a_reconnect_missed():
+    asyncio.run(reconnects_after_the_daemon_dropped_the_reattachment())

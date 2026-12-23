@@ -167,6 +167,9 @@ class FakeDaemon(
         self.pid = 100
         self.snapshot: list[connection.ConnectionEntry] = []
         self.activities: list[watch.Activity] = []
+        # The first activities the daemon has evicted, and the first entries of each log.
+        self.dropped = 0
+        self.log_dropped: dict[str, int] = {}
         self.live: asyncio.Queue[watch.Activity | None] = asyncio.Queue()
         self.video: Stream | list[Stream] | None = None
         self.video_open = asyncio.Event()
@@ -213,7 +216,12 @@ class FakeDaemon(
             self.live.get_nowait()
         yield watch.WatchResponse(
             connections=self.snapshot,
-            activities=[a for a in self.activities if a.seq > request.after_seq],
+            activities=[
+                a
+                for a in self.activities[self.dropped :]
+                if a.seq > request.after_seq
+            ],
+            dropped=self.dropped,
         )
         while (activity := await self.live.get()) is not None:
             yield watch.WatchResponse(activities=[activity])
@@ -259,6 +267,7 @@ class FakeDaemon(
             live.get_nowait()
         yield watch.WatchLogResponse(
             entries=[e for e in self.logs[identifier] if e.cursor > request.after_cursor],
+            dropped=self.log_dropped.get(identifier, 0),
             clock_id="clock",
         )
         while (entry := await live.get()) is not None:
