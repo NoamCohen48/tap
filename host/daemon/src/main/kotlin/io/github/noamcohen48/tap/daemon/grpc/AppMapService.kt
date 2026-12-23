@@ -4,6 +4,8 @@ import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AddToMapRequest
 import io.github.noamcohen48.tap.api.v1.AddToMapResponse
 import io.github.noamcohen48.tap.api.v1.AppMapServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.CompareMapsRequest
+import io.github.noamcohen48.tap.api.v1.CompareMapsResponse
 import io.github.noamcohen48.tap.api.v1.DeleteMapRequest
 import io.github.noamcohen48.tap.api.v1.DeleteMapResponse
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
@@ -21,7 +23,9 @@ import io.github.noamcohen48.tap.api.v1.ListMapsRequest
 import io.github.noamcohen48.tap.api.v1.ListMapsResponse
 import io.github.noamcohen48.tap.api.v1.LocateScreenRequest
 import io.github.noamcohen48.tap.api.v1.LocateScreenResponse
+import io.github.noamcohen48.tap.api.v1.MapSide
 import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
+import io.github.noamcohen48.tap.daemon.appmap.MapComparison
 import io.github.noamcohen48.tap.daemon.appmap.SavedMapException
 import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
 import io.github.noamcohen48.tap.daemon.appmap.ScreenLook
@@ -95,6 +99,42 @@ class AppMapService(
             if (located == null) reply.otherPackage = ScreenLook.frontPackage(screen).orEmpty() else reply.look = located.look
             reply.build()
         }
+
+    override suspend fun compareMaps(request: CompareMapsRequest): CompareMapsResponse =
+        mapReply {
+            val sides = listOf(request.before, request.after)
+            val names = sides.map { packageOf(it) }.filter { it.isNotEmpty() }.distinct()
+            argument(names.size <= 1) { "the sides are of two apps: ${names.joinToString(", ")}" }
+            withContext(Dispatchers.IO) {
+                val app =
+                    names.firstOrNull() ?: sides.firstNotNullOfOrNull { reader.mainPackage(it.selection) }
+                        ?: throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "The selected history kept no screen of any app")
+                val comparison = MapComparison(app)
+                replay(request.before, app, comparison.before)
+                replay(request.after, app, comparison.after)
+                comparison.result()
+            }
+        }
+
+    /** The app a side names; empty when it names none. */
+    private suspend fun packageOf(side: MapSide): String {
+        if (side.mapName.isEmpty()) {
+            argument(side.selection != HistorySelection.getDefaultInstance()) { "each side needs a map_name or a selection" }
+            return side.packageName
+        }
+        argument(!side.hasSelection() && side.packageName.isEmpty()) { "give a side a map_name or a selection, not both" }
+        return saved.packageName(side.mapName)
+    }
+
+    private suspend fun replay(
+        side: MapSide,
+        app: String,
+        into: MapComparison.Side,
+    ) = if (side.mapName.isEmpty()) {
+        reader.replay(side.selection, app, side.appVersion, into)
+    } else {
+        saved.replay(side.mapName, side.appVersion, into)
+    }
 
     override suspend fun addToMap(request: AddToMapRequest): AddToMapResponse =
         mapReply {

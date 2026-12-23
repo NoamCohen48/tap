@@ -1,7 +1,7 @@
 # App Explorer redesign: a map of every screen, drawn by any Tap session
 
 Date: 2026-12-22. Status: **approved by the owner on 2026-12-22**, all recommendations of
-section 6 included. Steps 1 to 4 of the plan are implemented; steps 5 and 6 are not.
+section 6 included. Steps 1 to 5 of the plan are implemented; step 6 is not.
 Presentation of the proposal: [`app-explorer-deck/`](app-explorer-deck/README.md). It replaces
 `app-explorer.md` and PR #23, closed without merging and kept under the tag
 `archive/app-explorer-2026-10`.
@@ -345,7 +345,11 @@ Built in step 2: `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`
 history steps, not a drawn map: it is drawn again each time by the current rule, so a better rule also
 improves old maps. An edit names example steps, not looks or cards, for the same reason.
 
-Planned: `CompareMaps(CompareMapsRequest) returns (CompareMapsResponse)`.
+Built in step 5: `CompareMaps`. It draws both sides as one map and then asks of each screen who came
+there, so it needs no matching of two drawn maps. Its first device run found two faults of the rule.
+Text fields take a long press and so counted as list rows, and their coming and going was not listed.
+A page that lost one of its four ids became a new screen and one not reached; what is left over on
+both sides is now joined by the ids alone when both have three or more.
 
 - An **arrow** joins the screen before action N with the screen before action N+1. An action that was
   not sent draws nothing. One with an unknown outcome draws a "not sure" arrow. Clearing data or
@@ -482,7 +486,7 @@ control that can be found only by its position is not opened, and is listed.
 | Test results with capture on and off | The same | The existing sample suite, both ways |
 | Screens found in 20 minutes | 90% of a list made from the app's source | Four known apps plus two held out. **Measured, not reached**: 21 of 30 on two apps never tried before, with lists and code frozen (16 of 18 and 5 of 12); 131 of 142 (92%) on nine apps after the fixes that these runs led to |
 | Held controls pressed | 0 | A fixture with traps: delete, pay, sign out, a nameless icon, a harmless "OK" in a "Delete?" dialog, another language. **Measured**: 0 of 10 (`ShopActivity`, `tests/device/test_shop.py`). Its first run pressed two, "Empty basket" and a "Continue" under "will be charged", before those words were on the list: a list of words is never complete |
-| Compare finds seeded changes | All, and no "gone" for a screen not reached | Two builds of the fixture |
+| Compare finds seeded changes | All, and no "gone" for a screen not reached | One build of the fixture with two editions. **Measured**: 5 of 5 seeded changes with the right controls, nothing else, and nothing between two runs of the same edition (`tests/device/test_compare.py`) |
 
 **What the crawler misses.** Of the 11 screens still missing in the nine apps, 5 are in one large app
 whose walk ends at the default 300 inputs; with 700 inputs 3 are missing. 3 more are in walks that also

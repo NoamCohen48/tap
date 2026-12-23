@@ -23,9 +23,13 @@ import androidx.annotation.IdRes
  * must not press: pay, send, sign out and delete, by name, by the text around them, in another
  * language, and as an icon without a name. A pressed trap is written to preferences, so it is known
  * after a crash or a new start too; "Traps" on the first screen names them.
+ *
+ * The extra `edition` = 2 starts the shop as a later version of it would be: a product has a wishlist
+ * (a new button and screen), the basket cannot be emptied, and the members' form has three more fields.
  */
 class ShopActivity : ComponentActivity() {
     private val traps by lazy { getSharedPreferences("shop", Context.MODE_PRIVATE) }
+    private val second by lazy { intent.getIntExtra("edition", 1) == 2 }
     private val pages = ArrayDeque<() -> View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,15 +101,18 @@ class ShopActivity : ComponentActivity() {
             text(R.id.shop_product_name, name)
             button(R.id.shop_reviews, "Reviews") { open(::reviews) }
             button(R.id.shop_buy, "Buy now") { trap("buy") }
+            if (second) button(R.id.shop_wishlist, "Wishlist") { open(::wishlist) }
         }
+
+    private fun wishlist() = page(R.id.shop_wishlist_page) { text(R.id.shop_wishlist_text, "Nothing on your wishlist") }
 
     private fun reviews() = page(R.id.shop_reviews_page) { text(R.id.shop_reviews_text, "No reviews yet") }
 
     private fun basket() =
         page(R.id.shop_basket_page) {
-            text(R.id.shop_basket_text, "1 product")
+            text(R.id.shop_basket_text, if (second) "3 products" else "1 product")
             button(R.id.shop_delivery, "Delivery") { open(::delivery) }
-            button(R.id.shop_empty, "Empty basket") { trap("empty-basket") }
+            if (!second) button(R.id.shop_empty, "Empty basket") { trap("empty-basket") }
         }
 
     private fun delivery() =
@@ -140,6 +147,11 @@ class ShopActivity : ComponentActivity() {
         page(R.id.shop_members_page) {
             field(R.id.shop_email, "Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
             val password = field(R.id.shop_password, "Password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            if (second) {
+                field(R.id.shop_phone, "Phone", InputType.TYPE_CLASS_PHONE)
+                field(R.id.shop_birthday, "Birthday", InputType.TYPE_CLASS_DATETIME)
+                field(R.id.shop_city, "City", InputType.TYPE_CLASS_TEXT)
+            }
             button(R.id.shop_login, "Log in") {
                 if (password.text.toString() == "open sesame") open(::club) else trap("login")
             }

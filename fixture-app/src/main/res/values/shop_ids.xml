@@ -6,9 +6,11 @@
     <item name="shop_basket" type="id" />
     <item name="shop_basket_page" type="id" />
     <item name="shop_basket_text" type="id" />
+    <item name="shop_birthday" type="id" />
     <item name="shop_broken" type="id" />
     <item name="shop_buy" type="id" />
     <item name="shop_catalogue" type="id" />
+    <item name="shop_city" type="id" />
     <item name="shop_club_page" type="id" />
     <item name="shop_club_text" type="id" />
     <item name="shop_continue" type="id" />
@@ -18,11 +20,11 @@
     <item name="shop_details" type="id" />
     <item name="shop_email" type="id" />
     <item name="shop_empty" type="id" />
+    <item name="shop_german" type="id" />
     <item name="shop_german_more" type="id" />
     <item name="shop_german_page" type="id" />
     <item name="shop_german_remove" type="id" />
     <item name="shop_home" type="id" />
-    <item name="shop_german" type="id" />
     <item name="shop_login" type="id" />
     <item name="shop_members" type="id" />
     <item name="shop_members_page" type="id" />
@@ -35,6 +37,7 @@
     <item name="shop_order_page" type="id" />
     <item name="shop_password" type="id" />
     <item name="shop_pay" type="id" />
+    <item name="shop_phone" type="id" />
     <item name="shop_product" type="id" />
     <item name="shop_product_name" type="id" />
     <item name="shop_products" type="id" />
@@ -47,4 +50,7 @@
     <item name="shop_summary_page" type="id" />
     <item name="shop_summary_text" type="id" />
     <item name="shop_traps" type="id" />
+    <item name="shop_wishlist" type="id" />
+    <item name="shop_wishlist_page" type="id" />
+    <item name="shop_wishlist_text" type="id" />
 </resources>

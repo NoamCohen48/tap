@@ -693,6 +693,16 @@ daemon keeps the map it drew and adds only new steps, after the screens of finis
 a crawler can ask after every input. The id is the one `GetMap` of the same selection gives; a screen seen for the first
 time gets the id it will have, with `known` false.
 
+`CompareMaps(before, after)` → `{map, before_lane_ids, after_lane_ids, changes}`. A side is a selection
+(with `package_name`, or the app of the other side) or a `map_name`, and with `app_version` only the
+paths of that version name or code. Both sides are drawn as one map with the edits of both, so a screen
+of both has one id; a screen only one side has and a like one only the other has are joined when they
+share enough elements, more of them when their titles differ. `changes` lists the screens that differ:
+`NEW`, `NOT_REACHED` (never "gone") and `CHANGED`, whose `added` and `removed` are controls on every visit
+of one side and on no visit of the other. Rows of lists are not compared, and without a language both
+sides have only controls with a resource name are. Two apps are `INVALID_ARGUMENT`; a side without a
+screen, or without the version, is `FAILED_PRECONDITION`.
+
 Storage: `<state-dir>/app-maps/<name>/` (0700, files 0600): `map.pb` (written last, atomically),
 `lane-<n>.pb.gz` per attachment and `pictures/<sha256>.jpg`. The maps are redrawn by the current rule,
 never stored drawn. Limits: 512 MiB together with 256 MiB left free on the disk, 5000 attachments and

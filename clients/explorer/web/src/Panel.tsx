@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { pictureUrl } from "./api";
 import type { Change } from "./App";
+import { Difference } from "./CompareBar";
 import { action, amount, times, whyNot } from "./describe";
-import type { AppMap, MapArrow, MapLook, MapScreen } from "./gen/app_map_pb";
+import type { AppMap, MapArrow, MapLook, MapScreen, ScreenChange } from "./gen/app_map_pb";
 import { wayTo } from "./graph";
 import { Picture } from "./MapView";
 import { touches } from "./touches";
 
+type Pictures = (evidenceId?: string) => string | undefined;
+
 /** Everything the map knows about one screen or one window opened from it. `onEdit` = the map is a
- *  saved one, which can be corrected. */
-export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean; onSelect: (screenId: string) => void; onEdit?: (change: Change) => Promise<boolean> }) {
-  const { map, screen, onSelect, onEdit } = props;
+ *  saved one, which can be corrected; `change` = what a comparison found on it. */
+export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean; picture: Pictures; change?: ScreenChange; onSelect: (screenId: string) => void; onEdit?: (change: Change) => Promise<boolean> }) {
+  const { map, screen, picture, onSelect, onEdit } = props;
   const [chosen, setChosen] = useState("");
   const shown = screen.looks.find((look) => look.look === chosen) ?? screen.looks[0];
   const byId = new Map(map.screens.map((other) => [other.id, other]));
@@ -31,7 +33,8 @@ export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean;
         {over && <> · opened from <button type="button" className="link" onClick={() => onSelect(over.id)}>{over.name}</button></>}
       </p>
 
-      {shown && <Look map={map} look={shown} />}
+      {props.change && <Difference change={props.change} picture={picture} />}
+      {shown && <Look map={map} look={shown} picture={picture} />}
       {screen.looks.length > 1 && (
         <>
           <h3>{screen.looks.length} looks</h3>
@@ -39,7 +42,7 @@ export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean;
             {screen.looks.map((look) => (
               <li key={look.look}>
                 <button type="button" aria-pressed={look === shown} onClick={() => setChosen(look.look)}>
-                  <Picture src={pictureUrl(map.name, look.evidenceId)} />
+                  <Picture src={picture(look.evidenceId)} />
                   <span>{times(look.visits)}</span>
                 </button>
               </li>
@@ -56,7 +59,7 @@ export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean;
             {inside.map((other) => (
               <li key={other.id}>
                 <button type="button" onClick={() => onSelect(other.id)}>
-                  <Picture src={pictureUrl(map.name, other.looks[0]?.evidenceId)} />
+                  <Picture src={picture(other.looks[0]?.evidenceId)} />
                   <span title={other.name}>{other.name}</span>
                 </button>
               </li>
@@ -131,13 +134,13 @@ function passages(arrow: MapArrow): string {
 }
 
 /** One look, large, with a dot on every place it was touched. */
-function Look({ map, look }: { map: AppMap; look: MapLook }) {
+function Look({ map, look, picture }: { map: AppMap; look: MapLook; picture: Pictures }) {
   const touched = touches(map, look.look);
   const most = touched.places[0]?.times ?? 1;
   return (
     <figure className="look">
       <div>
-        <Picture src={pictureUrl(map.name, look.evidenceId)} />
+        <Picture src={picture(look.evidenceId)} />
         {touched.total > 0 && (
           <svg viewBox={`0 0 ${touched.width} ${touched.height}`} preserveAspectRatio="none" aria-hidden="true">
             {touched.places.map((place, index) => (

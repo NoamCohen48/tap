@@ -2,30 +2,13 @@
 
 from __future__ import annotations
 
-import os
-import pathlib
-
-import pytest
+from fixture import APK, EMULATORS, PACKAGE, needs_emulator
 from tap_e2e import TapClient, res
 from tap_e2e.proto import app_map_pb2, app_map_pb2_grpc
 from tap_explorer.crawler.rules import Rules
 from tap_explorer.crawler.run import Job, crawl
 
-PACKAGE = "io.github.noamcohen48.tap.fixture"
-APK = pathlib.Path(
-    os.environ.get("TAP_FIXTURE_APK")
-    or pathlib.Path(__file__).parents[4]
-    / "fixture-app/build/outputs/apk/debug/fixture-app-debug.apk"
-)
-EMULATORS = [
-    serial
-    for serial in os.environ.get("TAP_SERIALS", "").split(",")
-    if serial.startswith("emulator-")
-]
-
-pytestmark = pytest.mark.skipif(
-    not EMULATORS, reason="device test: name an emulator in TAP_SERIALS to run it"
-)
+pytestmark = needs_emulator
 
 
 def test_finds_the_shops_screens_and_presses_no_trap() -> None:

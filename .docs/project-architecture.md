@@ -230,9 +230,10 @@ tap/
 |   |   |   |   +-- AppMapReader.kt      history selections, page by page; Following: a map kept up to date with a running session
 |   |   |   |   +-- MapFeed.kt           history entries → lanes and steps, each call joined with the screen kept for it
 |   |   |   |   +-- AppMapBuilder.kt     steps and corrections → screens, arrows, lanes, issues
+|   |   |   |   +-- MapComparison.kt     two sides drawn as one map: new, changed and not-reached screens
 |   |   |   |   +-- SavedMaps.kt         the maps people keep on disk: add, edit, export, import; MapFiles.kt their files and what is trimmed
 |   |   |   +-- daemon/grpc/
-|   |   |       +-- AppMapService.kt            GetMap, LocateScreen and the saved-map RPCs over appmap/
+|   |   |       +-- AppMapService.kt            GetMap, LocateScreen, CompareMaps and the saved-map RPCs over appmap/
 |   |   |       +-- ClientConnectionService.kt  Connect/Disconnect/Info/ListConnections/Events + exactly-one Observe (observing/heartbeat/closing)
 |   |   |       +-- DeviceService.kt            inventory, owner-checked Attach/Detach/Execute/Screenshot/DriverLog/ScreenSnapshot/ResolveRef/StartRecording/StopRecording/ListenAudio/InjectMicrophone/PlayMicrophone/WatchDeviceEvents, device conditions, streamed PushFile/AddMedia (spooled to <state-dir>/uploads) and PullFile
 |   |   |       +-- AppService.kt               AppLifecycle adapter, streamed Install spooled to <state-dir>/uploads
@@ -762,7 +763,8 @@ Python/Connect loopback back end and React/Bun page like the watcher, talking `t
 ```
 tap_explorer/service.py   relayed calls, sessions found in the newest history
 tap_explorer/server.py    login cookie, Guard, pictures, exported maps, the built page
-tap_explorer/cli.py       open, run, and save / maps / export / import / delete for saved maps
+tap_explorer/cli.py       open, run, compare, and save / maps / export / import / delete for saved maps
+tap_explorer/compare.py   a comparison as text and as JSON
 tap_explorer/crawler/     run.py one crawl; loop.py its choices over the Phone protocol; phone.py the emulator;
                           controls.py what is on the screen; words.py, rules.py what is held
 web/src/graph.ts          map → cards (dialogs folded), columns, edges; route.ts arrow paths

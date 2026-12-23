@@ -11,6 +11,13 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class ScreenChangeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    SCREEN_CHANGE_KIND_UNSPECIFIED: _ClassVar[ScreenChangeKind]
+    SCREEN_CHANGE_KIND_NEW: _ClassVar[ScreenChangeKind]
+    SCREEN_CHANGE_KIND_NOT_REACHED: _ClassVar[ScreenChangeKind]
+    SCREEN_CHANGE_KIND_CHANGED: _ClassVar[ScreenChangeKind]
+
 class UnopenedReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     UNOPENED_REASON_UNSPECIFIED: _ClassVar[UnopenedReason]
@@ -20,6 +27,10 @@ class UnopenedReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     UNOPENED_REASON_FAILED: _ClassVar[UnopenedReason]
     UNOPENED_REASON_NOT_REACHED: _ClassVar[UnopenedReason]
     UNOPENED_REASON_ALIKE: _ClassVar[UnopenedReason]
+SCREEN_CHANGE_KIND_UNSPECIFIED: ScreenChangeKind
+SCREEN_CHANGE_KIND_NEW: ScreenChangeKind
+SCREEN_CHANGE_KIND_NOT_REACHED: ScreenChangeKind
+SCREEN_CHANGE_KIND_CHANGED: ScreenChangeKind
 UNOPENED_REASON_UNSPECIFIED: UnopenedReason
 UNOPENED_REASON_HELD: UnopenedReason
 UNOPENED_REASON_NEEDS_INPUT: UnopenedReason
@@ -209,6 +220,62 @@ class LocateScreenResponse(_message.Message):
     look: str
     other_package: str
     def __init__(self, screen_id: _Optional[str] = ..., known: _Optional[bool] = ..., look: _Optional[str] = ..., other_package: _Optional[str] = ...) -> None: ...
+
+class CompareMapsRequest(_message.Message):
+    __slots__ = ("before", "after")
+    BEFORE_FIELD_NUMBER: _ClassVar[int]
+    AFTER_FIELD_NUMBER: _ClassVar[int]
+    before: MapSide
+    after: MapSide
+    def __init__(self, before: _Optional[_Union[MapSide, _Mapping]] = ..., after: _Optional[_Union[MapSide, _Mapping]] = ...) -> None: ...
+
+class MapSide(_message.Message):
+    __slots__ = ("selection", "package_name", "map_name", "app_version")
+    SELECTION_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    MAP_NAME_FIELD_NUMBER: _ClassVar[int]
+    APP_VERSION_FIELD_NUMBER: _ClassVar[int]
+    selection: _history_pb2.HistorySelection
+    package_name: str
+    map_name: str
+    app_version: str
+    def __init__(self, selection: _Optional[_Union[_history_pb2.HistorySelection, _Mapping]] = ..., package_name: _Optional[str] = ..., map_name: _Optional[str] = ..., app_version: _Optional[str] = ...) -> None: ...
+
+class CompareMapsResponse(_message.Message):
+    __slots__ = ("map", "before_lane_ids", "after_lane_ids", "changes")
+    MAP_FIELD_NUMBER: _ClassVar[int]
+    BEFORE_LANE_IDS_FIELD_NUMBER: _ClassVar[int]
+    AFTER_LANE_IDS_FIELD_NUMBER: _ClassVar[int]
+    CHANGES_FIELD_NUMBER: _ClassVar[int]
+    map: AppMap
+    before_lane_ids: _containers.RepeatedScalarFieldContainer[str]
+    after_lane_ids: _containers.RepeatedScalarFieldContainer[str]
+    changes: _containers.RepeatedCompositeFieldContainer[ScreenChange]
+    def __init__(self, map: _Optional[_Union[AppMap, _Mapping]] = ..., before_lane_ids: _Optional[_Iterable[str]] = ..., after_lane_ids: _Optional[_Iterable[str]] = ..., changes: _Optional[_Iterable[_Union[ScreenChange, _Mapping]]] = ...) -> None: ...
+
+class ScreenChange(_message.Message):
+    __slots__ = ("screen_id", "kind", "added", "removed", "before_evidence_id", "after_evidence_id")
+    SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    ADDED_FIELD_NUMBER: _ClassVar[int]
+    REMOVED_FIELD_NUMBER: _ClassVar[int]
+    BEFORE_EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
+    AFTER_EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
+    screen_id: str
+    kind: ScreenChangeKind
+    added: _containers.RepeatedCompositeFieldContainer[MapControl]
+    removed: _containers.RepeatedCompositeFieldContainer[MapControl]
+    before_evidence_id: str
+    after_evidence_id: str
+    def __init__(self, screen_id: _Optional[str] = ..., kind: _Optional[_Union[ScreenChangeKind, str]] = ..., added: _Optional[_Iterable[_Union[MapControl, _Mapping]]] = ..., removed: _Optional[_Iterable[_Union[MapControl, _Mapping]]] = ..., before_evidence_id: _Optional[str] = ..., after_evidence_id: _Optional[str] = ...) -> None: ...
+
+class MapControl(_message.Message):
+    __slots__ = ("resource_name", "text")
+    RESOURCE_NAME_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    resource_name: str
+    text: str
+    def __init__(self, resource_name: _Optional[str] = ..., text: _Optional[str] = ...) -> None: ...
 
 class SavedMap(_message.Message):
     __slots__ = ("name", "package_name", "created_at_ms", "updated_at_ms", "lanes", "visits", "retained_bytes")

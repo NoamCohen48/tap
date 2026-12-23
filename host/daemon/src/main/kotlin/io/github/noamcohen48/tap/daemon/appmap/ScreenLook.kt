@@ -45,6 +45,15 @@ internal class StepScreen(
 private fun area(bounds: Bounds): Long =
     (bounds.right - bounds.left).coerceAtLeast(0).toLong() * (bounds.bottom - bounds.top).coerceAtLeast(0)
 
+/** Something on a screen that takes an input, by its resource name and what it says. */
+internal data class ScreenControl(
+    val resourceName: String,
+    val text: String,
+) {
+    /** What it is known by on another visit. */
+    val key: String get() = resourceName.ifEmpty { text }
+}
+
 /**
  * What identifies a screen of one app.
  *
@@ -100,12 +109,7 @@ internal class ScreenLook(
             screen: StepScreen,
             packageName: String,
         ): ScreenLook? {
-            // Largest first: a popup is always smaller than the screen it is over, while the order
-            // of windows in a dump depends on which one has focus.
-            val windows =
-                appWindows(screen)
-                    .filter { it.first().windowPackage == packageName }
-                    .sortedByDescending { screen.share(it.first().bounds) }
+            val windows = windowsOf(screen, packageName)
             if (windows.isEmpty()) return null
             val parts = sortedSetOf<String>()
             windows.forEachIndexed { index, nodes ->
@@ -135,12 +139,30 @@ internal class ScreenLook(
             screen: StepScreen,
             packageName: String,
         ): Boolean {
-            val nodes = appWindows(screen).filter { it.first().windowPackage == packageName }.flatten()
+            val nodes = windowsOf(screen, packageName).flatten()
             return nodes.any { it.resourceName == CONTENT } &&
                 nodes.zipWithNext().none { (node, next) ->
                     node.resourceName == CONTENT && next.windowIndex == node.windowIndex && next.depth > node.depth
                 } && nodes.all { textOf(it).isNullOrBlank() }
         }
+
+        /** What takes an input in the front window of [packageName], without the items of lists. */
+        fun controls(
+            screen: StepScreen,
+            packageName: String,
+        ): Set<ScreenControl> = windowsOf(screen, packageName).lastOrNull()?.let { WindowTree(it).controls() }.orEmpty()
+
+        /**
+         * Largest first: a popup is always smaller than the screen it is over, while the order of
+         * windows in a dump depends on which one has focus.
+         */
+        private fun windowsOf(
+            screen: StepScreen,
+            packageName: String,
+        ): List<List<ScreenNode>> =
+            appWindows(screen)
+                .filter { it.first().windowPackage == packageName }
+                .sortedByDescending { screen.share(it.first().bounds) }
 
         /** The package of the largest application or system window that is not a bar, or null. */
         fun frontPackage(screen: StepScreen): String? =
@@ -228,12 +250,12 @@ internal class ScreenLook(
             nodes.filterIndexed { index, node -> !passing[index] && !editable(node) }.mapNotNullTo(LinkedHashSet(), ::textOf)
 
         /**
-         * The texts of the screen itself. Compose and Flutter report no list class, so there an item is
-         * known by its form: it takes a long press, or it stands next to another one built the same way
-         * that also says at least two things. That drops the other tabs of a tab bar as well, and
-         * keeps the open one, which takes no tap.
+         * The nodes that are list items or in one. Compose and Flutter report no list class, so there an
+         * item is known by its form: it takes a long press, or it stands next to another one built the
+         * same way that also says at least two things. That covers the closed tabs of a tab bar as well,
+         * and not the open one, which takes no tap.
          */
-        fun frame(): Set<String> {
+        private val items: BooleanArray by lazy {
             val shapes = IntArray(nodes.size)
             val children = List(nodes.size) { mutableListOf<Int>() }
             for (index in nodes.indices.reversed()) {
@@ -256,10 +278,31 @@ internal class ScreenLook(
                 if (index > 0 && held && part(index) < ITEM_SHARE) items[index] = true
                 if (parents[index] >= 0 && items[parents[index]]) items[index] = true
             }
-            return nodes
-                .filterIndexed { index, node -> !passing[index] && !items[index] && !editable(node) }
-                .mapNotNullTo(LinkedHashSet()) { node -> textOf(node)?.replace(SPACES, " ")?.replace(NUMBER, "#") }
+            items
         }
+
+        /** The texts of the screen itself. */
+        fun frame(): Set<String> =
+            nodes
+                .filterIndexed { index, node -> !passing[index] && !items[index] && !editable(node) }
+                .mapNotNullTo(LinkedHashSet()) { textOf(it)?.let(::plain) }
+
+        fun controls(): Set<ScreenControl> =
+            nodes.indices
+                .filter { parents[it] >= 0 && !passing[it] && !items[it] && accepts(nodes[it]).any { flag -> flag != 's' } }
+                .mapNotNullTo(LinkedHashSet()) { index ->
+                    val node = nodes[index]
+                    val text =
+                        if (editable(node)) {
+                            node.hint.ifBlank { null }
+                        } else {
+                            (index until end(index)).firstNotNullOfOrNull { inside -> nodes[inside].takeIf { !editable(it) }?.let(::textOf) }
+                        }
+                    ScreenControl(shortName(node.resourceName), text?.let(::plain).orEmpty()).takeIf { it.key.isNotEmpty() }
+                }
+
+        /** Its text in one line, with every number as the same one: a counter is not another text. */
+        private fun plain(text: String) = text.trim().replace(SPACES, " ").replace(NUMBER, "#")
 
         /** How many nodes in and under this one show a text. */
         private fun says(index: Int): Int = (index until end(index)).count { textOf(nodes[it]) != null }

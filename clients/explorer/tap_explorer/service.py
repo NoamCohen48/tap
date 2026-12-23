@@ -64,6 +64,11 @@ class Explorer:
     ) -> app_map.GetMapResponse:
         return await self._call(lambda channel: _maps(channel).GetMap, request)
 
+    async def compare_maps(
+        self, request: app_map.CompareMapsRequest, ctx: RequestContext | None = None
+    ) -> app_map.CompareMapsResponse:
+        return await self._call(lambda channel: _maps(channel).CompareMaps, request)
+
     async def list_maps(
         self, request: app_map.ListMapsRequest, ctx: RequestContext | None = None
     ) -> app_map.ListMapsResponse:

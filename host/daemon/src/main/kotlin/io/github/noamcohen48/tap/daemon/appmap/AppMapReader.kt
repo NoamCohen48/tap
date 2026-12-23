@@ -29,6 +29,20 @@ internal class AppMapReader(
         return builder.build()
     }
 
+    /** Gives the steps of [selection] to [side], only those of [version] unless it is empty. */
+    suspend fun replay(
+        selection: HistorySelection,
+        packageName: String,
+        version: String,
+        side: MapComparison.Side,
+    ) {
+        val devices = if (version.isEmpty()) null else map(selection, packageName).ofVersion(version)
+        read(selection) { entry ->
+            if (devices != null && MapSteps.device(entry) !in devices) return@read true
+            side.take(entry) { MapFeed.kept(entry)?.let { content(it.evidenceId) } }
+        }.forEach(side::issue)
+    }
+
     /**
      * The map of a selection that is still growing. Each [update] reads only what was added since, so
      * a client can ask after every step.
@@ -100,4 +114,16 @@ internal class AppMapReader(
     private companion object {
         const val PAGE = 1000
     }
+}
+
+/** The paths that show [version] of the app, given by its name or its code. */
+internal fun AppMap.ofVersion(version: String): Set<String> {
+    val shown = lanesList.filter { it.visitsCount > 0 }
+    val lanes = shown.filter { it.hasAppVersion() && (it.appVersion.name == version || it.appVersion.code.toString() == version) }
+    if (lanes.isEmpty()) {
+        val known = shown.filter { it.hasAppVersion() }.map { "${it.appVersion.name} (${it.appVersion.code})" }.distinct()
+        val others = if (known.isEmpty()) "it was not recorded" else "there are ${known.joinToString(", ")}"
+        throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "No path is of version $version of $packageName: $others")
+    }
+    return lanes.mapTo(HashSet()) { it.id }
 }

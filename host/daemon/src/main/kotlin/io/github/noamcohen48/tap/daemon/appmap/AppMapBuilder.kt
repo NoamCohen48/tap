@@ -41,11 +41,13 @@ internal class LaneStep(
  *
  * While steps are added, [ScreenCards] says which screen each one is. [build] then applies the
  * corrections of a person ([edits]) to that, so an edit never changes how later steps are read.
+ * [seen] is told of every screen of the app.
  */
 internal class AppMapBuilder(
     private val packageName: String,
     private val edits: List<StoredMapEdit> = emptyList(),
     private val crawls: List<StoredCrawl> = emptyList(),
+    private val seen: (StepScreen, ScreenLook) -> Unit = { _, _ -> },
 ) {
     private val cards = ScreenCards()
     private val lanes = mutableListOf<Lane>()
@@ -173,6 +175,7 @@ internal class AppMapBuilder(
             val opener = if (from != null && move != null && through.isEmpty()) Opener(from.card, move.action.operation, move.control) else null
             val place = Place(cards.place(look, opener, appLocales.ifEmpty { screen.locales }, screen).index, look.hash)
             places[screen.evidenceId] = place
+            seen(screen, look)
             if (from != null || move != null) {
                 val passage =
                     MapPassage

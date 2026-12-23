@@ -87,6 +87,27 @@ internal class SavedMaps(
         screen: StepScreen,
     ): AppMapBuilder.Located? = locked { draw(load(name)).builder.locate(screen) }
 
+    suspend fun packageName(name: String): String = locked { load(name).packageName }
+
+    /** Gives the steps and corrections of the map to [side], only the steps of [version] unless it is empty. */
+    suspend fun replay(
+        name: String,
+        version: String,
+        side: MapComparison.Side,
+    ) = locked {
+        val stored = load(name)
+        val devices = if (version.isEmpty()) null else draw(stored).map.ofVersion(version)
+        side.correct(stored)
+        var room = true
+        for (lane in stored.lanesList) {
+            if (!room || (devices != null && lane.attachedDeviceId !in devices)) continue
+            MessageReader.steps(lane(name, lane)) { step ->
+                room = side.take(step.entry) { step.screen.takeIf { step.hasScreen() } }
+                room
+            }
+        }
+    }
+
     suspend fun picture(
         name: String,
         evidenceId: String,

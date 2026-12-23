@@ -1,26 +1,36 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, errorText, fileUrl } from "./api";
+import { api, errorText } from "./api";
+import { CompareBar, SIDE_COLORS } from "./CompareBar";
+import { mapValue, marks, pictures, side, sideOf, type Sides, suggested } from "./compare";
 import { amount, when } from "./describe";
 import { ALL, choices, type Filter, only, onlyCrawled, pathOf, paths, withoutHidden } from "./filter";
-import type { AppMap, EditMapRequestSchema, SavedMap } from "./gen/app_map_pb";
+import type { AppMap, CompareMapsResponse, EditMapRequestSchema, SavedMap } from "./gen/app_map_pb";
 import type { Session } from "./gen/explorer_pb";
 import { graph } from "./graph";
 import { MapView } from "./MapView";
 import { Panel } from "./Panel";
+import { fileUrl, pictureUrl } from "./urls";
 
 /** What the page draws: a session, with the app to map, or the saved map called `name`. */
 type Source = { connection: string; app: string; name: string };
 /** One correction, as `EditMap` takes it. */
 export type Change = NonNullable<MessageInitShape<typeof EditMapRequestSchema>["change"]>;
 
+type Listed = Pick<Session, "connectionId" | "serials" | "packages" | "lastCallAtMs">;
+
 const NOTHING: Source = { connection: "", app: "", name: "" };
+/** The source as the value of a select. */
+const valueOf = (source: Source) => (source.name ? mapValue(source.name) : source.connection);
 
 export function App() {
   const [sessions, setSessions] = useState<Session[]>();
   const [saved, setSaved] = useState<SavedMap[]>([]);
   const [source, setSource] = useState<Source>(NOTHING);
   const [map, setMap] = useState<AppMap>();
+  /** While two sides are compared, `map` is the one both are drawn in. */
+  const [sides, setSides] = useState<Sides>();
+  const [comparison, setComparison] = useState<{ result: CompareMapsResponse; sides: Sides }>();
   const [filter, setFilter] = useState(ALL);
   const [showHidden, setShowHidden] = useState(false);
   const [selected, setSelected] = useState("");
@@ -28,13 +38,15 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const request = useRef(0);
 
-  const show = useCallback(async (from: Source) => {
+  const show = useCallback(async (from: Source, compared?: Sides, app = "") => {
     const mine = ++request.current;
     setLoading(true);
     try {
-      const { map: found } = await api.getMap(from.name ? { mapName: from.name } : { selection: { connectionIds: [from.connection] }, packageName: from.app });
+      const result = compared && (await api.compareMaps({ before: side(compared.before, app), after: side(compared.after, app) }));
+      const { map: found } = result ?? await api.getMap(from.name ? { mapName: from.name } : { selection: { connectionIds: [from.connection] }, packageName: from.app });
       if (mine !== request.current) return;
       setMap(found);
+      setComparison(result && compared && { result, sides: compared });
       setError("");
     } catch (failure) {
       if (mine === request.current) setError(errorText(failure));
@@ -46,6 +58,8 @@ export function App() {
   const open = useCallback((from: Source) => {
     setSource(from);
     setMap(undefined);
+    setSides(undefined);
+    setComparison(undefined);
     setFilter(ALL);
     setSelected("");
     void show(from);
@@ -86,8 +100,14 @@ export function App() {
   };
   const refresh = () => change(async () => {
     await list();
-    if (source.connection || source.name) await show(source);
+    if (source.connection || source.name) await show(source, sides, map?.packageName);
   });
+  const compare = (chosen: Sides) => {
+    setSides(chosen);
+    setSelected("");
+    setFilter(ALL);
+    void show(source, chosen, map?.packageName);
+  };
   const save = (name: string) => change(async () => {
     await api.addToMap({ mapName: name, selection: { connectionIds: [source.connection] }, packageName: map?.packageName });
     await list();
@@ -110,18 +130,21 @@ export function App() {
   });
 
   const whole = useMemo(() => map && (showHidden ? map : withoutHidden(map)), [map, showHidden]);
+  const versions = useVersions(source.name, sides ? undefined : map);
   const colors = useMemo(() => (map ? paths(map) : []), [map]);
   const options = useMemo(() => map && choices(map), [map]);
   const part = useMemo(() => whole && only(whole, filter), [whole, filter]);
   const crawled = useMemo(() => new Set(whole && onlyCrawled(whole)), [whole]);
-  const drawn = useMemo(() => whole && part && graph(whole, part, pathOf(whole)), [whole, part]);
+  const drawn = useMemo(() => whole && part && graph(whole, part, comparison ? sideOf(comparison.result) : pathOf(whole)), [whole, part, comparison]);
+  const picture = useMemo(() => (comparison ? pictures(comparison.result, comparison.sides) : (id?: string) => pictureUrl(map?.name ?? "", id)), [comparison, map]);
   const screen = part?.screens.find((one) => one.id === selected);
   const hidden = map?.screens.filter((one) => one.hidden).length ?? 0;
   const session = sessions?.find((one) => one.connectionId === source.connection);
   // A connection asked for by name can be older than the sessions listed.
-  const listed = session || !source.connection ? sessions ?? [] : [...(sessions ?? []), { connectionId: source.connection, serials: [], packages: [], lastCallAtMs: 0n }];
+  const listed: Listed[] = session || !source.connection ? sessions ?? [] : [...(sessions ?? []), { connectionId: source.connection, serials: [], packages: [], lastCallAtMs: 0n }];
   const apps = source.name ? [] : [...new Set([...(session?.packages ?? []), ...(map?.packageName ? [map.packageName] : [])])];
   const drawable = map && map.screens.length > 0;
+  const suggestion = drawable && !sides && suggested(valueOf(source), map, saved, sessions ?? []);
 
   return (
     <div className="page" onKeyDown={(event) => event.key === "Escape" && setSelected("")}>
@@ -131,40 +154,40 @@ export function App() {
           <label>
             <span className="sr-only">Map or session</span>
             <select
-              value={source.name ? `map:${source.name}` : source.connection}
+              value={valueOf(source)}
               onChange={(event) => {
                 const value = event.target.value;
                 open(value.startsWith("map:") ? { ...NOTHING, name: value.slice(4) } : { connection: value, app: "", name: "" });
               }}
             >
-              {source.name && !saved.some((one) => one.name === source.name) && <option value={`map:${source.name}`}>{source.name}</option>}
-              {saved.length > 0 && (
-                <optgroup label="Saved maps">
-                  {saved.map((one) => <option key={one.name} value={`map:${one.name}`}>{one.name} · {one.packageName}</option>)}
-                </optgroup>
-              )}
-              <optgroup label="Sessions">
-                {listed.map((one) => (
-                  <option key={one.connectionId} value={one.connectionId}>
-                    {[one.lastCallAtMs ? when(Number(one.lastCallAtMs)) : "", one.packages.join(", "), one.serials.join(", ") || one.connectionId].filter(Boolean).join(" · ")}
-                  </option>
-                ))}
-              </optgroup>
+              <Sources source={source} saved={saved} sessions={listed} />
             </select>
           </label>
         )}
         {apps.length > 1 && (
           <Choice label="App" value={source.app || map?.packageName || ""} options={apps} onChange={(app) => open({ connection: source.connection, app, name: "" })} />
         )}
-        {drawable && !source.name && <Save saved={saved.filter((one) => one.packageName === map.packageName)} suggested={map.packageName.split(".").at(-1)!} onSave={save} />}
+        {drawable && !source.name && !sides && <Save saved={saved.filter((one) => one.packageName === map.packageName)} suggested={map.packageName.split(".").at(-1)!} onSave={save} />}
         {source.name && map && <SavedMenu key={source.name} name={source.name} onDelete={remove} />}
+        {suggestion && <button type="button" onClick={() => compare(suggestion)}>Compare…</button>}
         <span className="spacer" />
         {drawn && whole && drawable && (
           <span className="count">{amount(drawn.cards.length, "screen")}, {amount(whole.screens.length - drawn.cards.length, "dialog or menu", "dialogs and menus")}</span>
         )}
         <button type="button" onClick={() => void refresh()} disabled={loading || !sessions}>{loading ? "Loading…" : "Refresh"}</button>
       </header>
-      {drawable && (
+      {sides && (
+        <CompareBar
+          sides={sides}
+          options={<Sources source={source} saved={saved} sessions={listed} versions={source.name ? versions : []} />}
+          result={comparison?.result}
+          selected={selected}
+          onSides={compare}
+          onSelect={setSelected}
+          onClose={() => open(source)}
+        />
+      )}
+      {drawable && !sides && (
         <Filters
           paths={colors}
           options={options!}
@@ -201,7 +224,9 @@ export function App() {
           <MapView
             map={part}
             graph={drawn}
-            colors={new Map(colors.map((one) => [one.id, one.color]))}
+            colors={comparison ? SIDE_COLORS : new Map(colors.map((one) => [one.id, one.color]))}
+            marks={comparison && marks(comparison.result.changes, drawn.cardOf)}
+            picture={picture}
             filtered={part !== whole}
             crawled={crawled}
             selected={drawn.cardOf.get(selected) ?? ""}
@@ -210,9 +235,44 @@ export function App() {
         ) : (
           <div className="empty" aria-live="polite">{!loading && !error && <Empty map={map} />}</div>
         )}
-        {part && screen && <Panel key={screen.id} map={part} screen={screen} crawled={crawled.has(screen.id)} onSelect={setSelected} onEdit={source.name ? edit : undefined} />}
+        {part && screen && <Panel key={screen.id} map={part} screen={screen} crawled={crawled.has(screen.id)} picture={picture} change={comparison?.result.changes.find((one) => one.screenId === screen.id)} onSelect={setSelected} onEdit={source.name && !sides ? edit : undefined} />}
       </main>
     </div>
+  );
+}
+
+/** The versions in the saved map `name`, as last drawn on its own: a comparison replaces the map. */
+function useVersions(name: string, map?: AppMap): string[] {
+  const [known, setKnown] = useState<{ name: string; versions: string[] }>({ name: "", versions: [] });
+  useEffect(() => {
+    if (map?.name) setKnown({ name: map.name, versions: choices(map).versions });
+  }, [map]);
+  return known.name === name ? known.versions : [];
+}
+
+/** The options of a select that names a saved map, one of `versions` of the open map, or a session. */
+function Sources({ source, saved, sessions, versions = [] }: { source: Source; saved: SavedMap[]; sessions: Listed[]; versions?: string[] }) {
+  return (
+    <>
+      {source.name && !saved.some((one) => one.name === source.name) && <option value={mapValue(source.name)}>{source.name}</option>}
+      {versions.length > 0 && (
+        <optgroup label={`Versions in ${source.name}`}>
+          {versions.map((one) => <option key={one} value={mapValue(source.name, one)}>{source.name} · {one}</option>)}
+        </optgroup>
+      )}
+      {saved.length > 0 && (
+        <optgroup label="Saved maps">
+          {saved.map((one) => <option key={one.name} value={mapValue(one.name)}>{one.name} · {one.packageName}</option>)}
+        </optgroup>
+      )}
+      <optgroup label="Sessions">
+        {sessions.map((one) => (
+          <option key={one.connectionId} value={one.connectionId}>
+            {[one.lastCallAtMs ? when(Number(one.lastCallAtMs)) : "", one.packages.join(", "), one.serials.join(", ") || one.connectionId].filter(Boolean).join(" · ")}
+          </option>
+        ))}
+      </optgroup>
+    </>
   );
 }
 

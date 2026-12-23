@@ -37,6 +37,10 @@ service AppMapService {
   // walks through the app, such as the crawler. The map is as in GetMap, with every step finished
   // so far. FAILED_PRECONDITION when `snapshot_id` is not the device's latest snapshot.
   rpc LocateScreen(LocateScreenRequest) returns (LocateScreenResponse);
+  // What changed on the app's screens between two sets of paths: two versions in one saved map, or a
+  // saved map and the sessions of a test run. INVALID_ARGUMENT when the sides are of two apps, and
+  // FAILED_PRECONDITION when a side has no screen of the app or not of the version asked for.
+  rpc CompareMaps(CompareMapsRequest) returns (CompareMapsResponse);
   // Saves the steps of a selection under a map's name, and creates the map with the first one.
   // A step is saved once, so adding a session again, or a running one from time to time, adds only
   // what is new. FAILED_PRECONDITION when the selection kept no screen of the map's app, and
@@ -210,6 +214,63 @@ message LocateScreenResponse {
   string look = 3;
   // The app in front when it is not the map's; empty when that is not known.
   string other_package = 4;
+}
+
+message CompareMapsRequest {
+  MapSide before = 1;
+  MapSide after = 2;
+}
+
+// The paths of one side.
+message MapSide {
+  // Either sessions and, when the other side does not name it, their app; or a saved map.
+  HistorySelection selection = 1;
+  string package_name = 2;
+  string map_name = 3;
+  // Only the paths of this version of the app, by its name or its code (`MapLane.app_version`).
+  // Empty = every path.
+  string app_version = 4;
+}
+
+message CompareMapsResponse {
+  // Both sides drawn as one map with the corrections of both, so a screen of both is one screen. It
+  // has no name and lists no edits.
+  AppMap map = 1;
+  // `MapLane.id`. A path that is on both sides is in both lists.
+  repeated string before_lane_ids = 2;
+  repeated string after_lane_ids = 3;
+  // Only the screens that differ, in the order of the map. Hidden screens are left out.
+  repeated ScreenChange changes = 4;
+}
+
+message ScreenChange {
+  // In `CompareMapsResponse.map`.
+  string screen_id = 1;
+  ScreenChangeKind kind = 2;
+  // For CHANGED: controls that every visit of one side had and no visit of the other. List rows are
+  // not compared. Both lists empty = the screen's elements changed, but none that takes an input.
+  repeated MapControl added = 3;
+  repeated MapControl removed = 4;
+  // A step that shows the screen on that side; empty when the side has none.
+  string before_evidence_id = 5;
+  string after_evidence_id = 6;
+}
+
+enum ScreenChangeKind {
+  SCREEN_CHANGE_KIND_UNSPECIFIED = 0;
+  // Only the after side came there.
+  SCREEN_CHANGE_KIND_NEW = 1;
+  // Only the before side came there. It does not say that the app has the screen no more.
+  SCREEN_CHANGE_KIND_NOT_REACHED = 2;
+  SCREEN_CHANGE_KIND_CHANGED = 3;
+}
+
+// Something on a screen that takes an input.
+message MapControl {
+  // Without the package of the app; empty when it has none.
+  string resource_name = 1;
+  // Its text or description, or the text in it, with every number as `#`; a field's hint.
+  string text = 2;
 }
 
 message SavedMap {

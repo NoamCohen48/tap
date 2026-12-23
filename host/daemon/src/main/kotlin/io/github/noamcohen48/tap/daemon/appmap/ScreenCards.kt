@@ -154,7 +154,7 @@ internal class ScreenCards {
 }
 
 /** The part of all members that both sets have. */
-private fun shared(
+internal fun shared(
     a: Set<String>,
     b: Set<String>,
 ): Double {

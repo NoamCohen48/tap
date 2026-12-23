@@ -1,0 +1,217 @@
+package io.github.noamcohen48.tap.daemon.appmap
+
+import io.github.noamcohen48.tap.api.v1.AppMap
+import io.github.noamcohen48.tap.api.v1.CompareMapsResponse
+import io.github.noamcohen48.tap.api.v1.EvidenceScreen
+import io.github.noamcohen48.tap.api.v1.HistoryEntry
+import io.github.noamcohen48.tap.api.v1.HistoryIssue
+import io.github.noamcohen48.tap.api.v1.MapControl
+import io.github.noamcohen48.tap.api.v1.MapScreen
+import io.github.noamcohen48.tap.api.v1.MapVisit
+import io.github.noamcohen48.tap.api.v1.ScreenChange
+import io.github.noamcohen48.tap.api.v1.ScreenChangeKind
+import io.github.noamcohen48.tap.daemon.storage.StoredCrawl
+import io.github.noamcohen48.tap.daemon.storage.StoredMap
+import io.github.noamcohen48.tap.daemon.storage.StoredMapEdit
+import io.github.noamcohen48.tap.daemon.storage.StoredMerge
+
+/**
+ * What differs between two sets of paths of [packageName]. Both are drawn as one map, so the rule and
+ * a person's corrections say which screens are the same. Feed [before] whole, then [after], then ask
+ * for the [result].
+ *
+ * A screen that a new version changed so much that the rule keeps it apart would be one new screen and
+ * one that was not reached; two such screens are joined when they still look mostly alike.
+ */
+internal class MapComparison(
+    private val packageName: String,
+    maxVisits: Int = MapFeed.MAX_VISITS,
+) {
+    /** A step's screen as far as a comparison needs it. */
+    private class Seen(
+        val title: String?,
+        val elements: Set<String>,
+        val parts: Set<String>,
+        val controls: Set<ScreenControl>,
+        val hasPicture: Boolean,
+    )
+
+    private val seen = HashMap<String, Seen>()
+    private val edits = mutableListOf<StoredMapEdit>()
+    private val crawls = mutableListOf<StoredCrawl>()
+    private val sets = HashMap<Set<*>, Set<*>>()
+    private val builder =
+        AppMapBuilder(packageName, edits, crawls) { screen, look ->
+            val controls = ScreenLook.controls(screen, packageName)
+            seen[screen.evidenceId] = Seen(look.title, shared(look.elements), shared(look.elements + look.frame), shared(controls), screen.hasPicture)
+        }
+    private val feed = MapFeed(builder, packageName, maxVisits)
+
+    /** Most visits of a screen show the same: one set for all of them. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> shared(set: Set<T>): Set<T> = sets.getOrPut(set) { set } as Set<T>
+
+    inner class Side(
+        private val other: () -> Side?,
+    ) {
+        /** The attached devices whose paths are on this side. */
+        val devices = LinkedHashSet<String>()
+
+        /** The corrections of a saved map on this side. */
+        fun correct(map: StoredMap) {
+            map.editsList.filterNot(edits::contains).forEach(edits::add)
+            map.crawlsList.filterNot(crawls::contains).forEach(crawls::add)
+            map.issuesList.forEach(builder::issue)
+        }
+
+        fun issue(issue: HistoryIssue) = builder.issue(issue)
+
+        /** False when the map is full. */
+        fun take(
+            entry: HistoryEntry,
+            content: () -> EvidenceScreen?,
+        ): Boolean {
+            if (!MapSteps.matters(entry)) return true
+            val device = MapSteps.device(entry)
+            devices += device
+            // A path of both sides is drawn once.
+            return other()?.devices?.contains(device) == true || feed.take(entry, content)
+        }
+    }
+
+    val before: Side = Side { null }
+    val after: Side = Side { before }
+
+    /** The visits of one screen on each side. */
+    private class Visits(
+        val before: List<MapVisit>,
+        val after: List<MapVisit>,
+    )
+
+    fun result(): CompareMapsResponse {
+        feed.end()
+        var map = builder.build()
+        require(map, before, "before")
+        require(map, after, "after")
+        val joined = join(map)
+        if (joined.isNotEmpty()) {
+            edits += joined.map { ids -> StoredMapEdit.newBuilder().setMerge(StoredMerge.newBuilder().addAllEvidenceIds(ids)).build() }
+            map = builder.build()
+        }
+        val visits = visits(map)
+        val drawn = map.lanesList.filter { it.visitsCount > 0 }.map { it.id }
+        return CompareMapsResponse
+            .newBuilder()
+            .setMap(map.toBuilder().clearEdits())
+            .addAllBeforeLaneIds(drawn.filter { it in before.devices })
+            .addAllAfterLaneIds(drawn.filter { it in after.devices })
+            .addAllChanges(
+                map.screensList.filterNot { it.hidden }.mapNotNull { screen ->
+                    val both = visits.getValue(screen.id)
+                    change(both, both.before.any { visit -> joined.any { visit.evidenceId in it } })?.setScreenId(screen.id)?.build()
+                },
+            ).build()
+    }
+
+    private fun require(
+        map: AppMap,
+        side: Side,
+        name: String,
+    ) {
+        if (map.lanesList.none { it.id in side.devices && it.visitsCount > 0 }) {
+            throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "The $name side has no screen of $packageName")
+        }
+    }
+
+    private fun visits(map: AppMap): Map<String, Visits> {
+        fun of(side: Side) = map.lanesList.filter { it.id in side.devices }.flatMap { it.visitsList }.groupBy { it.screenId }
+        val before = of(before)
+        val after = of(after)
+        return map.screensList.associate { it.id to Visits(before[it.id].orEmpty(), after[it.id].orEmpty()) }
+    }
+
+    /** The steps of a screen only the before side has with those of the one only the after side has, best pairs first. */
+    private fun join(map: AppMap): List<List<String>> {
+        val visits = visits(map)
+        val shown = map.screensList.filterNot { it.hidden }
+        val left = shown.filter { visits.getValue(it.id).after.isEmpty() }.toMutableSet()
+        val right = shown.filter { visits.getValue(it.id).before.isEmpty() }.toMutableSet()
+        val pairs =
+            left.flatMap { a -> right.filter { it.smallWindow == a.smallWindow }.map { b -> Triple(a, b, alike(a, b)) } }
+                .filter { it.third > 0 }
+                .sortedByDescending { it.third }
+        return pairs.mapNotNull { (a, b, _) ->
+            if (a !in left || b !in right) return@mapNotNull null
+            left -= a
+            right -= b
+            listOf(a.getLooks(0).evidenceId, b.getLooks(0).evidenceId)
+        }
+    }
+
+    /** How alike two screens the rule kept apart are, or 0 when it is too little to be one that changed. */
+    private fun alike(
+        a: MapScreen,
+        b: MapScreen,
+    ): Double =
+        a.looksList.maxOf { one ->
+            b.looksList.maxOf { other ->
+                val left = seen.getValue(one.evidenceId)
+                val right = seen.getValue(other.evidenceId)
+                // Names alone say more than names and texts, when there are enough of them.
+                val named = if (minOf(left.elements.size, right.elements.size) >= FEW_NAMES) shared(left.elements, right.elements) else 0.0
+                val shared = maxOf(named, shared(left.parts, right.parts))
+                val enough = if (left.title != null && left.title == right.title) SAME_TITLE else OTHER_TITLE
+                if (shared >= enough) shared else 0.0
+            }
+        }
+
+    private fun change(
+        visits: Visits,
+        joined: Boolean,
+    ): ScreenChange.Builder? {
+        val change = ScreenChange.newBuilder().setBeforeEvidenceId(example(visits.before)).setAfterEvidenceId(example(visits.after))
+        if (visits.before.isEmpty()) return change.setKind(ScreenChangeKind.SCREEN_CHANGE_KIND_NEW)
+        if (visits.after.isEmpty()) return change.setKind(ScreenChangeKind.SCREEN_CHANGE_KIND_NOT_REACHED)
+        // Texts of two languages do not compare; names do.
+        val languages = visits.before.map { it.locales }.toSet() intersect visits.after.map { it.locales }.toSet()
+
+        fun controls(side: List<MapVisit>): List<Set<ScreenControl>> =
+            side
+                .filter { languages.isEmpty() || it.locales in languages }
+                .map { visit -> seen.getValue(visit.evidenceId).controls.filterTo(LinkedHashSet()) { languages.isNotEmpty() || it.resourceName.isNotEmpty() } }
+
+        val before = controls(visits.before)
+        val after = controls(visits.after)
+        change.addAllAdded(only(after, before)).addAllRemoved(only(before, after))
+        if (change.addedCount == 0 && change.removedCount == 0 && !joined) return null
+        return change.setKind(ScreenChangeKind.SCREEN_CHANGE_KIND_CHANGED)
+    }
+
+    /** What every visit of [side] had and none of [other]: a control that comes and goes proves nothing. */
+    private fun only(
+        side: List<Set<ScreenControl>>,
+        other: List<Set<ScreenControl>>,
+    ): List<MapControl> {
+        val elsewhere = other.flatMapTo(HashSet()) { controls -> controls.map { it.key } }
+        return side
+            .first()
+            .distinctBy { it.key }
+            .filter { control -> control.key !in elsewhere && side.all { controls -> controls.any { it.key == control.key } } }
+            .map {
+                MapControl
+                    .newBuilder()
+                    .setResourceName(it.resourceName)
+                    .setText(it.text)
+                    .build()
+            }
+    }
+
+    private fun example(visits: List<MapVisit>): String =
+        (visits.firstOrNull { seen.getValue(it.evidenceId).hasPicture } ?: visits.firstOrNull())?.evidenceId.orEmpty()
+
+    private companion object {
+        const val SAME_TITLE = 0.5
+        const val OTHER_TITLE = 0.7
+        const val FEW_NAMES = 3
+    }
+}

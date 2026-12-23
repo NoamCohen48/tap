@@ -73,6 +73,7 @@
     "tap.v1.DeviceService.ListenAudio": "Live packets for code; the agent listens with a recording on the server, which reports how loud it was.",
     "tap.v1.AppMapService.GetMap": "The map is drawn for people by tap-explorer; map answers for agents are a later step of .docs/app-explorer-redesign.md.",
     "tap.v1.AppMapService.LocateScreen": "It tells the tap-explorer crawler which screen it is on; map answers for agents are a later step of .docs/app-explorer-redesign.md.",
+    "tap.v1.AppMapService.CompareMaps": "Two versions are compared by people and CI with tap-explorer compare.",
     "tap.v1.AppMapService.AddToMap": "Saved maps are kept and corrected by people in tap-explorer.",
     "tap.v1.AppMapService.ListMaps": "Saved maps are kept and corrected by people in tap-explorer.",
     "tap.v1.AppMapService.EditMap": "Saved maps are kept and corrected by people in tap-explorer.",

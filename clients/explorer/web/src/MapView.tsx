@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { pictureUrl } from "./api";
+import type { Mark } from "./compare";
 import { action, times } from "./describe";
-import type { AppMap } from "./gen/app_map_pb";
+import { type AppMap, ScreenChangeKind } from "./gen/app_map_pb";
 import type { Edge, Graph } from "./graph";
 import { CARD, left, path, size, top } from "./route";
 
@@ -15,10 +15,13 @@ export function MapView(props: {
   filtered: boolean;
   /** The screens only the crawler came to. */
   crawled: Set<string>;
+  /** In a comparison: the cards that differ. The others are dimmed. */
+  marks?: Map<string, Mark>;
+  picture: (evidenceId?: string) => string | undefined;
   selected: string;
   onSelect: (screenId: string) => void;
 }) {
-  const { graph, map, selected, filtered } = props;
+  const { graph, map, selected, filtered, marks } = props;
   const full = size(graph.columns, graph.rows);
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -29,7 +32,7 @@ export function MapView(props: {
     setZoom(Math.max(ZOOMS[0], wanted));
   };
   // A new app starts fitted; choosing a screen or refreshing keeps the reader's place.
-  useLayoutEffect(fit, [map.packageName, map.name]);
+  useLayoutEffect(fit, [map.packageName, map.name, !marks]);
   // Chosen in the side panel, a screen can be out of sight.
   useEffect(() => {
     box.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -76,26 +79,31 @@ export function MapView(props: {
                 </span>
               );
             })}
-            {graph.cards.map((card) => (
-              <button
-                key={card.screen.id}
-                type="button"
-                className={`card${filtered && !card.paths.size ? " card-dim" : ""}${card.screen.hidden ? " card-hidden" : ""}`}
-                style={{ left: left(card), top: top(card), width: CARD.width, height: CARD.height }}
-                aria-pressed={card.screen.id === selected}
-                onClick={() => props.onSelect(card.screen.id === selected ? "" : card.screen.id)}
-              >
-                <Picture src={pictureUrl(map.name, card.screen.looks[0]?.evidenceId)} />
-                <span className="card-name" title={card.screen.name}>{card.screen.name}</span>
-                <span className="card-meta">
-                  <span className="dots" aria-hidden="true">
-                    {[...card.paths].map((id) => <i key={id} style={{ background: props.colors.get(id) }} />)}
+            {graph.cards.map((card) => {
+              const mark = marks?.get(card.screen.id);
+              const dim = marks ? !mark : filtered && !card.paths.size;
+              return (
+                <button
+                  key={card.screen.id}
+                  type="button"
+                  className={`card${dim ? " card-dim" : ""}${card.screen.hidden ? " card-hidden" : ""}`}
+                  style={{ left: left(card), top: top(card), width: CARD.width, height: CARD.height }}
+                  aria-pressed={card.screen.id === selected}
+                  onClick={() => props.onSelect(card.screen.id === selected ? "" : card.screen.id)}
+                >
+                  <Picture src={props.picture(mark?.evidenceId || card.screen.looks[0]?.evidenceId)} />
+                  {mark && <span className={`mark mark-${MARKS[mark.kind]}`}>{mark.text}</span>}
+                  <span className="card-name" title={card.screen.name}>{card.screen.name}</span>
+                  <span className="card-meta">
+                    <span className="dots" aria-hidden="true">
+                      {[...card.paths].map((id) => <i key={id} style={{ background: props.colors.get(id) }} />)}
+                    </span>
+                    <span className="card-seen">{!card.visits ? "not seen" : props.crawled.has(card.screen.id) ? "only crawled" : `seen ${times(card.visits)}`}</span>
+                    {card.inside.length > 0 && <span className="card-inside" title="Dialogs, menus and sheets opened from this screen">+{card.inside.length}</span>}
                   </span>
-                  <span className="card-seen">{!card.visits ? "not seen" : props.crawled.has(card.screen.id) ? "only crawled" : `seen ${times(card.visits)}`}</span>
-                  {card.inside.length > 0 && <span className="card-inside" title="Dialogs, menus and sheets opened from this screen">+{card.inside.length}</span>}
-                </span>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -111,6 +119,13 @@ export function MapView(props: {
     </div>
   );
 }
+
+const MARKS: Record<ScreenChangeKind, string> = {
+  [ScreenChangeKind.UNSPECIFIED]: "",
+  [ScreenChangeKind.NEW]: "new",
+  [ScreenChangeKind.CHANGED]: "changed",
+  [ScreenChangeKind.NOT_REACHED]: "missing",
+};
 
 /** A kept picture, or a plain phone when the screen has none (secure window, pictures off). */
 export function Picture({ src, className = "" }: { src?: string; className?: string }) {

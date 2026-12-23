@@ -100,6 +100,9 @@ def test_a_session_is_saved_corrected_and_deleted_as_a_map(page, tap):
     assert added["addedVisits"] == 30 and added["map"]["name"] == "shop"
     assert ask("ListMaps", {}).json()["maps"] == [{"name": "shop"}]
     assert ask("GetMap", {"mapName": "shop"}).status_code == 200
+    sides = {"before": {"mapName": "shop"}, "after": {"selection": selection}}
+    assert ask("CompareMaps", sides).status_code == 200
+    assert fake.requests[-1].before.map_name == "shop"
     rename = {"screenId": "s1", "name": "Basket"}
     assert ask("EditMap", {"mapName": "shop", "rename": rename}).status_code == 200
     assert fake.requests[-1].rename.name == "Basket"

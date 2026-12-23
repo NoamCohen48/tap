@@ -7,7 +7,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { AddToMapRequestSchema, AddToMapResponseSchema, DeleteMapRequestSchema, DeleteMapResponseSchema, EditMapRequestSchema, EditMapResponseSchema, GetMapRequestSchema, GetMapResponseSchema, ListMapsRequestSchema, ListMapsResponseSchema } from "./app_map_pb";
+import type { AddToMapRequestSchema, AddToMapResponseSchema, CompareMapsRequestSchema, CompareMapsResponseSchema, DeleteMapRequestSchema, DeleteMapResponseSchema, EditMapRequestSchema, EditMapResponseSchema, GetMapRequestSchema, GetMapResponseSchema, ListMapsRequestSchema, ListMapsResponseSchema } from "./app_map_pb";
 import { file_app_map } from "./app_map_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file explorer.proto.
  */
 export const file_explorer: GenFile = /*@__PURE__*/
-  fileDesc("Cg5leHBsb3Jlci5wcm90bxIPdGFwLmV4cGxvcmVyLnYxIhUKE0xpc3RTZXNzaW9uc1JlcXVlc3QikAEKFExpc3RTZXNzaW9uc1Jlc3BvbnNlEioKCHNlc3Npb25zGAEgAygLMhgudGFwLmV4cGxvcmVyLnYxLlNlc3Npb24SGgoSb3Blbl9jb25uZWN0aW9uX2lkGAIgASgJEhkKEW9wZW5fcGFja2FnZV9uYW1lGAMgASgJEhUKDW9wZW5fbWFwX25hbWUYBCABKAkiXAoHU2Vzc2lvbhIVCg1jb25uZWN0aW9uX2lkGAEgASgJEhcKD2xhc3RfY2FsbF9hdF9tcxgCIAEoAxIPCgdzZXJpYWxzGAMgAygJEhAKCHBhY2thZ2VzGAQgAygJMqMDCg9FeHBsb3JlclNlcnZpY2USWwoMTGlzdFNlc3Npb25zEiQudGFwLmV4cGxvcmVyLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaJS50YXAuZXhwbG9yZXIudjEuTGlzdFNlc3Npb25zUmVzcG9uc2USNwoGR2V0TWFwEhUudGFwLnYxLkdldE1hcFJlcXVlc3QaFi50YXAudjEuR2V0TWFwUmVzcG9uc2USPQoITGlzdE1hcHMSFy50YXAudjEuTGlzdE1hcHNSZXF1ZXN0GhgudGFwLnYxLkxpc3RNYXBzUmVzcG9uc2USPQoIQWRkVG9NYXASFy50YXAudjEuQWRkVG9NYXBSZXF1ZXN0GhgudGFwLnYxLkFkZFRvTWFwUmVzcG9uc2USOgoHRWRpdE1hcBIWLnRhcC52MS5FZGl0TWFwUmVxdWVzdBoXLnRhcC52MS5FZGl0TWFwUmVzcG9uc2USQAoJRGVsZXRlTWFwEhgudGFwLnYxLkRlbGV0ZU1hcFJlcXVlc3QaGS50YXAudjEuRGVsZXRlTWFwUmVzcG9uc2ViBnByb3RvMw", [file_app_map]);
+  fileDesc("Cg5leHBsb3Jlci5wcm90bxIPdGFwLmV4cGxvcmVyLnYxIhUKE0xpc3RTZXNzaW9uc1JlcXVlc3QikAEKFExpc3RTZXNzaW9uc1Jlc3BvbnNlEioKCHNlc3Npb25zGAEgAygLMhgudGFwLmV4cGxvcmVyLnYxLlNlc3Npb24SGgoSb3Blbl9jb25uZWN0aW9uX2lkGAIgASgJEhkKEW9wZW5fcGFja2FnZV9uYW1lGAMgASgJEhUKDW9wZW5fbWFwX25hbWUYBCABKAkiXAoHU2Vzc2lvbhIVCg1jb25uZWN0aW9uX2lkGAEgASgJEhcKD2xhc3RfY2FsbF9hdF9tcxgCIAEoAxIPCgdzZXJpYWxzGAMgAygJEhAKCHBhY2thZ2VzGAQgAygJMusDCg9FeHBsb3JlclNlcnZpY2USWwoMTGlzdFNlc3Npb25zEiQudGFwLmV4cGxvcmVyLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaJS50YXAuZXhwbG9yZXIudjEuTGlzdFNlc3Npb25zUmVzcG9uc2USNwoGR2V0TWFwEhUudGFwLnYxLkdldE1hcFJlcXVlc3QaFi50YXAudjEuR2V0TWFwUmVzcG9uc2USRgoLQ29tcGFyZU1hcHMSGi50YXAudjEuQ29tcGFyZU1hcHNSZXF1ZXN0GhsudGFwLnYxLkNvbXBhcmVNYXBzUmVzcG9uc2USPQoITGlzdE1hcHMSFy50YXAudjEuTGlzdE1hcHNSZXF1ZXN0GhgudGFwLnYxLkxpc3RNYXBzUmVzcG9uc2USPQoIQWRkVG9NYXASFy50YXAudjEuQWRkVG9NYXBSZXF1ZXN0GhgudGFwLnYxLkFkZFRvTWFwUmVzcG9uc2USOgoHRWRpdE1hcBIWLnRhcC52MS5FZGl0TWFwUmVxdWVzdBoXLnRhcC52MS5FZGl0TWFwUmVzcG9uc2USQAoJRGVsZXRlTWFwEhgudGFwLnYxLkRlbGV0ZU1hcFJlcXVlc3QaGS50YXAudjEuRGVsZXRlTWFwUmVzcG9uc2ViBnByb3RvMw", [file_app_map]);
 
 /**
  * @generated from message tap.explorer.v1.ListSessionsRequest
@@ -128,6 +128,14 @@ export const ExplorerService: GenService<{
     methodKind: "unary";
     input: typeof GetMapRequestSchema;
     output: typeof GetMapResponseSchema;
+  },
+  /**
+   * @generated from rpc tap.explorer.v1.ExplorerService.CompareMaps
+   */
+  compareMaps: {
+    methodKind: "unary";
+    input: typeof CompareMapsRequestSchema;
+    output: typeof CompareMapsResponseSchema;
   },
   /**
    * @generated from rpc tap.explorer.v1.ExplorerService.ListMaps
