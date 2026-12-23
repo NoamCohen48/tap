@@ -117,6 +117,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Daemon** gives the device back when an attach is cancelled while its log starts.
 - **Daemon** starts when part of the kept history is damaged: the damaged part is set aside, not
   deleted.
+- **Daemon** releases a connection's devices even when its history is already gone.
 
 ## 0.3.0 — 2026-11-22
 

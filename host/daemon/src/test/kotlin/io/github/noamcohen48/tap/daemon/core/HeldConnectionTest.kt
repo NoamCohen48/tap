@@ -113,6 +113,23 @@ class HeldConnectionTest {
         }
 
     @Test
+    fun `a connection whose history is gone still gives its devices back`() =
+        runBlocking {
+            val daemon = daemon()
+            val held = daemon.connectClient("agent", holdIdleMs = 60_000)
+            call { daemon.attachDevice(held.id, "serial-a", options) }
+            // Capture failed early on, and retention has since removed the closed archive.
+            daemon.retainedLogs.close(daemon.retainedLogs.archive(held.id, held.id), "capture failed")
+            LoggingPolicy.write(daemon.config.stateDir, LoggingPolicy(maxAgeMs = 1, minFreeBytes = 0))
+            delay(20)
+            daemon.retainedLogs.maintain()
+            assertFailsWith<UnknownAttachedDeviceException> { daemon.retainedLogs.archive(held.id, held.id) }
+
+            assertEquals(1, daemon.disconnectClient(held.id, "done"))
+            assertEquals(1, opened.single().closes.get())
+        }
+
+    @Test
     fun `held names are unique among held connections and free again once it ends`() =
         runBlocking {
             val daemon = daemon()
