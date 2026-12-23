@@ -145,6 +145,7 @@ name the components affected. Earlier releases used independent version lines. T
   other devices.
 - **`tap stop`** no longer forgets a server that is running but does not answer: it says so and
   exits 1.
+- **Tap Watcher** shows a device's video again when its page is reloaded, instead of an error.
 
 ## 0.3.0 — 2026-11-22
 
