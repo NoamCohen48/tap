@@ -13,6 +13,7 @@ but are no longer the release model.
 | **Tap agent** (experimental) | `tap_agent-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **Tap Studio** (experimental) | `tap_studio-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **Tap watcher** (experimental) | `tap_watcher-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
+| **Tap explorer** (experimental) | `tap_explorer-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **App synchronization SDK** (experimental) | `tap-sync-sdk` AAR in `tap-X.Y.Z-maven.zip` | GitHub Packages (Maven) |
 | **In-app bounds SDK** (experimental) | `tap-bounds-sdk` AAR in `tap-X.Y.Z-maven.zip` | GitHub Packages (Maven) |
 
@@ -76,6 +77,7 @@ python -c "import tap_e2e; print(tap_e2e.__version__)"
 python -c "import tap_agent; print(tap_agent.__version__)"
 tap-studio --version
 tap-watcher --version
+tap-explorer --version
 ```
 
 `TapClient.create().info()` returns the server version, device protocol version and whether

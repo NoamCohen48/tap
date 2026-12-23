@@ -22,6 +22,7 @@ class TapConfigTest {
         assertEquals(false, defaults.manageDaemon)
         assertEquals(CaptureMode.ON_FAILURE, defaults.capture)
         assertEquals(true, defaults.report)
+        assertEquals(emptyList(), defaults.screens)
         assertEquals(AppDeathMode.FAIL, defaults.appDeaths)
 
         val set =
@@ -31,6 +32,7 @@ class TapConfigTest {
                 "tap.manageDaemon" to "true",
                 "tap.capture" to "off",
                 "tap.report" to "off",
+                "tap.screens" to "com.shop, com.shop.debug",
                 "tap.appDeaths" to "OFF",
             )
         val config = TapConfig.load(property = set::get, allProperties = { mapOf("tap.device.sender" to "b") })
@@ -40,6 +42,7 @@ class TapConfigTest {
         assertEquals(mapOf("sender" to "b"), config.pinnedRoles)
         assertEquals(CaptureMode.OFF, config.capture)
         assertEquals(false, config.report)
+        assertEquals(listOf("com.shop", "com.shop.debug"), config.screens)
         assertEquals(AppDeathMode.OFF, config.appDeaths)
         assertFailsWith<IllegalArgumentException> { TapConfig.load(property = mapOf("tap.appDeaths" to "warn")::get, allProperties = { emptyMap() }) }
         assertFailsWith<IllegalArgumentException> {

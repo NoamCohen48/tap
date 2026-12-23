@@ -16,6 +16,9 @@ Configuration (ini option, or environment variable):
     tap_capture   / TAP_CAPTURE    onFailure (default) = Device.capture() every device of a
                                    failed test into that directory, with the evidence of the
                                    failed step; off = capture nothing, on the server either
+    tap_screens   / TAP_SCREENS    comma-separated app packages: the server keeps the screen of
+                                   these apps before every input (EvidencePolicy.before_input),
+                                   for tap-explorer's map; unset (default) = keep none
     tap_device_scope / TAP_DEVICE_SCOPE
                                    function (default) = attach before each test, detach after it;
                                    class / module / session = keep the devices for the next test of
@@ -113,6 +116,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addini(
         "tap_capture", "onFailure or off: capture failed tests' devices", default="onFailure"
     )
+    parser.addini("tap_screens", "comma-separated app packages whose screens are kept before every input")
     parser.addini(
         "tap_device_scope",
         "function, class, module or session: how long attached devices are kept",
@@ -167,6 +171,8 @@ class TapConfig:
             started it (``tap_manage_daemon`` / ``TAP_MANAGE_DAEMON``).
         capture_on_failure: Save screenshot, hierarchy, device info and driver log when a test
             fails (``tap_capture`` / ``TAP_CAPTURE``: ``onFailure`` or ``off``).
+        screens: Packages of the apps whose screen the server keeps before every input
+            (``tap_screens`` / ``TAP_SCREENS``); empty, the default, keeps none.
         report: Write run metadata, lifecycle JSONL and an artifact manifest (``tap_report`` /
             ``TAP_REPORT``: ``on`` or ``off``, default ``on``).
         device_scope: How long attached devices are kept: ``function`` (default), ``class``,
@@ -190,6 +196,8 @@ class TapConfig:
     app_deaths: bool = True
     """Run the end-of-test app death check (tap_app_deaths / TAP_APP_DEATHS)."""
     visual_report: bool = False
+    screens: tuple[str, ...] = ()
+    """Apps whose screen is kept before every input (tap_screens / TAP_SCREENS)."""
 
     @classmethod
     def from_pytest(cls, config: pytest.Config) -> TapConfig:
@@ -234,6 +242,7 @@ class TapConfig:
             ).lower()
             in ("1", "true", "yes"),
             capture_on_failure=_capture_mode(option("tap_capture", "TAP_CAPTURE", "onFailure")),
+            screens=tuple(p.strip() for p in option("tap_screens", "TAP_SCREENS").split(",") if p.strip()),
             device_scope=_device_scope(option("tap_device_scope", "TAP_DEVICE_SCOPE", "function")),
             app_deaths=_app_deaths_mode(option("tap_app_deaths", "TAP_APP_DEATHS", "fail")),
         )
@@ -744,8 +753,16 @@ def _spread(groups: Iterable[list[str]], start: int) -> list[str]:
 
 
 def _attach_options(config: TapConfig) -> dict[str, EvidencePolicy]:
-    """``tap_capture=off`` means the devices capture nothing either."""
-    return {} if config.capture_on_failure else {"evidence": EvidencePolicy(on_failure=False)}
+    """``tap_capture=off`` means the devices capture no failure either; ``tap_screens`` keeps the inputs' screens."""
+    if config.capture_on_failure and not config.screens:
+        return {}
+    return {
+        "evidence": EvidencePolicy(
+            on_failure=None if config.capture_on_failure else False,
+            before_input=True if config.screens else None,
+            packages=config.screens or None,
+        )
+    }
 
 
 def _attach_single(

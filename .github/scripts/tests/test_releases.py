@@ -219,7 +219,7 @@ class BundleTests(unittest.TestCase):
         for package in bundles.PACKAGES:
             with zipfile.ZipFile(self.assets / f"{package}-0.1.0-py3-none-any.whl", "w") as zipped:
                 zipped.writestr(f"{package}-0.1.0.dist-info/METADATA", "Metadata-Version: 2.1\nVersion: 0.1.0\n")
-                if package in ("tap_studio", "tap_watcher"):
+                if package in ("tap_studio", "tap_watcher", "tap_explorer"):
                     zipped.writestr(f"{package}/static/index.html", "<html>Tap</html>")
             (self.assets / f"{package}-0.1.0.tar.gz").write_bytes(b"sdist")
         for artifact in bundles.MAVEN:

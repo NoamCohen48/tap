@@ -7,8 +7,8 @@ You need:
 - the Android SDK with API 36 and build tools 36.0.0;
 - a JDK 17. Gradle finds one in `~/.gradle/jdks`, an OS install or setup-java in CI, whatever
   `JAVA_HOME` points at;
-- Python 3.10+ for the Python client, `tap-agent`, `tap-studio` and `tap-watcher`;
-- [Bun](https://bun.sh) 1.3 for the `tap-studio` and `tap-watcher` pages;
+- Python 3.10+ for the Python client, `tap-agent`, `tap-studio`, `tap-watcher` and `tap-explorer`;
+- [Bun](https://bun.sh) 1.3 for the `tap-studio`, `tap-watcher` and `tap-explorer` pages;
 - optionally, GraalVM 21 (`GRAALVM_HOME`) for the native `tap` binary;
 - for device tests, one or more devices or emulators with API 26+ visible to `adb`.
 
@@ -19,9 +19,10 @@ setup in the `build-logic/` convention plugins.
 git clone https://github.com/NoamCohen48/tap.git && cd tap
 python -m venv .venv
 .venv/bin/pip install -e "clients/python[dev]" -e clients/agent -e "clients/studio[dev]" \
-  -e "clients/watcher[dev]"
+  -e "clients/watcher[dev]" -e "clients/explorer[dev]"
 (cd clients/studio/web && bun install && bun run build)    # the tap-studio page
 (cd clients/watcher/web && bun install && bun run build)   # the tap-watcher page
+(cd clients/explorer/web && bun install && bun run build)  # the tap-explorer page
 ```
 
 ## Building
@@ -46,11 +47,13 @@ No device needed. Run them before every pull request:
 .venv/bin/pytest clients/python/tests/unit clients/agent/tests
 .venv/bin/pytest clients/studio/tests
 .venv/bin/pytest clients/watcher/tests
+.venv/bin/pytest clients/explorer/tests
 (cd clients/studio/web && bun run test)
 (cd clients/watcher/web && bun run test)
+(cd clients/explorer/web && bun run test)
 ```
 
-Run Studio and watcher in separate pytest invocations: their test packages share the name
+Run Studio, watcher and explorer in separate pytest invocations: their test packages share the name
 `tests` and conflict when collected together in the default import mode.
 
 ## Client suites
@@ -129,8 +132,8 @@ guide alone.
 ## Continuous integration and releases
 
 CI (`.github/workflows/ci.yml`) uses the same validation jobs on PRs and main: proto checks,
-JVM and Python unit tests, native compilation and CLI/RPC smokes, the `tap-studio` and
-`tap-watcher` pages and back ends, and both client suites plus the `tap-agent` and `tap-studio`
+JVM and Python unit tests, native compilation and CLI/RPC smokes, the `tap-studio`,
+`tap-watcher` and `tap-explorer` pages and back ends, and both client suites plus the `tap-agent` and `tap-studio`
 smokes on an API 34 emulator. A workflow regression test guards this coverage parity.
 Runner timing and cache hits may still differ: concurrent tests must synchronize explicitly,
 including before advancing a fake clock. Publishing and Pages deployment remain separately

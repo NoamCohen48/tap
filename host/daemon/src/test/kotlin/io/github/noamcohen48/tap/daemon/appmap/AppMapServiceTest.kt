@@ -1,0 +1,153 @@
+package io.github.noamcohen48.tap.daemon.appmap
+
+import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.AppMap
+import io.github.noamcohen48.tap.api.v1.CommandResult
+import io.github.noamcohen48.tap.api.v1.Done
+import io.github.noamcohen48.tap.api.v1.EvidenceStatus
+import io.github.noamcohen48.tap.api.v1.ExecuteRequest
+import io.github.noamcohen48.tap.api.v1.GetEvidenceRequest
+import io.github.noamcohen48.tap.api.v1.GetMapRequest
+import io.github.noamcohen48.tap.api.v1.HistorySelection
+import io.github.noamcohen48.tap.api.v1.InputTarget
+import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
+import io.github.noamcohen48.tap.daemon.core.EvidenceRules
+import io.github.noamcohen48.tap.daemon.grpc.AttachedHarness
+import io.github.noamcohen48.tap.daemon.snapshot.Dumps
+import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.protocol.Commands
+import io.github.noamcohen48.tap.protocol.Responses
+import io.github.noamcohen48.tap.protocol.Selectors
+import io.github.noamcohen48.tap.protocol.stamped
+import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
+import io.github.noamcohen48.tap.wire.v1.CapturedPart
+import io.grpc.Status
+import io.grpc.StatusException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/** `AppMapService` on the history of a daemon with one attached device. */
+class AppMapServiceTest {
+    private suspend fun AttachedHarness.map(
+        connectionId: String = this.connectionId,
+        packageName: String = "",
+    ): AppMap =
+        maps
+            .getMap(
+                GetMapRequest
+                    .newBuilder()
+                    .setSelection(HistorySelection.newBuilder().addConnectionIds(connectionId))
+                    .setPackageName(packageName)
+                    .build(),
+            ).map
+
+    private fun mapTest(
+        rules: EvidenceRules = EvidenceRules.OFF,
+        block: suspend AttachedHarness.() -> Unit,
+    ): Unit = runBlocking { AttachedHarness.with(object : Adb("fake-adb") {}, evidence = rules) { block() } }
+
+    private fun dump(
+        screen: String,
+        app: String = APP,
+    ): String =
+        Dumps.wrap(
+            Dumps.node("android.widget.TextView", text = screen, resourceId = "$app:id/${screen.lowercase()}_title").replace(Dumps.AUT, app),
+        )
+
+    /** A driver on which every tap shows the next of [screens]. */
+    private fun AttachedHarness.serve(screens: List<String>) {
+        var at = 0
+        while (at >= 0) {
+            val (frame, request) = runCatching { driver.nextRequest(300) }.getOrNull() ?: if (at == screens.lastIndex) return else continue
+            if (!request.hasCaptureEvidence()) {
+                val target = InputTarget.newBuilder().addBounds(bounds(1, 2, 3, 4)).setTouchX(2).setTouchY(3)
+                at++
+                respond(frame.requestId, CommandResult.newBuilder().setDone(Done.getDefaultInstance()).setInputTarget(target))
+                continue
+            }
+            val part = CapturedPart.newBuilder().setStatus(EvidenceStatus.EVIDENCE_STATUS_CAPTURED)
+            val evidence =
+                CapturedEvidence
+                    .newBuilder()
+                    .setScreen(part)
+                    .setHierarchyXml(screens[at])
+                    .setImage(part)
+                    .setJpeg(ByteString.copyFromUtf8("picture $at"))
+                    .setImageWidth(4)
+                    .setImageHeight(8)
+            val done = Responses.done().stamped(durationMs = 1, requestId = frame.requestId, generation = 3)
+            driver.respond(frame.requestId, done.toBuilder().setEvidence(evidence).build())
+        }
+    }
+
+    private suspend fun AttachedHarness.tap(text: String) =
+        devices.execute(
+            ExecuteRequest
+                .newBuilder()
+                .setClientConnectionId(connectionId)
+                .setAttachedDeviceId(attached.id)
+                .setCommand(Commands.tap(Selectors.text(text)))
+                .build(),
+        )
+
+    @Test
+    fun `a session that kept its screens is drawn as a map`() =
+        mapTest(EvidenceRules.DEFAULT.copy(beforeInput = true, packages = setOf(APP))) {
+            val screens = listOf(dump("Home"), dump("Cart"), dump("Tabs", app = "com.android.chrome"), dump("Paid"))
+            coroutineScope {
+                launch(Dispatchers.IO) { serve(screens) }
+                listOf("Open cart", "Terms", "Close").forEach { tap(it) }
+                // Capture ends: the screen the last tap led to is kept too.
+                evidence.setEvidencePolicy(
+                    SetEvidencePolicyRequest
+                        .newBuilder()
+                        .setClientConnectionId(connectionId)
+                        .setAttachedDeviceId(attached.id)
+                        .build(),
+                )
+                withTimeout(5_000) { while (map(packageName = APP).screensCount < 3) delay(10) }
+            }
+            val map = map()
+            assertEquals(APP, map.packageName)
+            assertEquals(listOf("Home", "Cart", "Paid"), map.screensList.map { it.name })
+            val names = map.screensList.associate { it.id to it.name }
+            assertEquals(
+                listOf("Home -text=\"Open cart\"-> Cart", "Cart -text=\"Terms\"-> Paid"),
+                map.arrowsList.map { "${names[it.fromScreenId]} -${it.action.target}-> ${names[it.toScreenId]}" },
+            )
+            assertEquals("com.android.chrome", map.arrowsList.last().throughPackage)
+            assertEquals(listOf("com.android.chrome"), map.screensList[1].exitsList.map { it.packageName })
+            val visit = map.lanesList.single().visitsList.first()
+            assertEquals(bounds(1, 2, 3, 4), visit.target)
+            assertEquals(listOf(2, 3), listOf(visit.touchX, visit.touchY))
+            assertTrue(map.issuesList.isEmpty(), map.toString())
+            val picture = evidence.getEvidence(GetEvidenceRequest.newBuilder().setEvidenceId(visit.evidenceId).build())
+            assertEquals("picture 0", picture.jpeg.toStringUtf8())
+            assertEquals(map, map(), "the same history gives the same map")
+        }
+
+    @Test
+    fun `a session run without keeping screens says so instead of drawing an empty app`() =
+        mapTest {
+            execute(Commands.tap(Selectors.text("Pay")), CommandResult.newBuilder().setDone(Done.getDefaultInstance()))
+            val map = map(packageName = APP)
+            assertEquals(0, map.screensCount)
+            assertTrue(map.issuesList.any { "without keeping screens" in it.message }, map.toString())
+            assertTrue(map("nobody").packageName.isEmpty())
+        }
+
+    @Test
+    fun `a selection history refuses is INVALID_ARGUMENT`() =
+        mapTest {
+            val failure = assertFailsWith<StatusException> { map("") }
+            assertEquals(Status.Code.INVALID_ARGUMENT, failure.status.code)
+        }
+}

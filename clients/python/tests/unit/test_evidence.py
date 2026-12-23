@@ -234,6 +234,19 @@ def test_assertion(tap_device): assert False
     assert len(list((pytester.path / "artifacts").rglob("*evidence*jpg"))) == 2
 
 
+def test_the_plugin_keeps_the_screens_of_the_named_apps(fake, pytester, monkeypatch):
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("TAP_SERVER", fake.address)
+    monkeypatch.setenv("TAP_TOKEN", TOKEN)
+    monkeypatch.setenv("TAP_SERIALS", "emulator-5554")
+    monkeypatch.setenv("TAP_SCREENS", "com.shop, com.shop.debug")
+    pytester.makepyfile("def test_attached(tap_device): pass")
+    pytester.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q").assert_outcomes(passed=1)
+    policy = fake.devices.attach_requests[-1].evidence
+    assert policy.before_input and list(policy.packages) == ["com.shop", "com.shop.debug"]
+    assert not policy.HasField("on_failure"), "failures keep the server's default"
+
+
 def test_capture_off_turns_evidence_off(fake, pytester, monkeypatch):
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("TAP_SERVER", fake.address)

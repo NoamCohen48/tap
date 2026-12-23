@@ -243,6 +243,7 @@ Each option is an ini value (`pytest.ini`, `pyproject.toml` `[tool.pytest.ini_op
 | `tap_report` | `TAP_REPORT` | `on` = structured run records; `off` = legacy failure-artifact layout only | `on` |
 | `tap_device_scope` | `TAP_DEVICE_SCOPE` | `function` = attach before each test, detach after it; `class` / `module` / `session` = keep the devices for the next test of the same class / module / run ([Reusing devices](#reusing-devices)) | `function` |
 | `tap_capture` | `TAP_CAPTURE` | `onFailure` = `device.capture()` every device of a failed test into that directory, with the [screen of the failed step](../guide/artifacts.md#the-screen-when-a-step-failed); `off` = capture nothing, and attach with that evidence off | `onFailure` |
+| `tap_screens` | `TAP_SCREENS` | comma-separated app packages: the server keeps the [screen every input was made on](../guide/artifacts.md#the-screen-around-every-input) in these apps, from which [Tap explorer](../explorer/index.md) draws a map; each input then waits while its screen is read | none |
 | `tap_app_deaths` | `TAP_APP_DEATHS` | `fail` = a test whose watched app crashed or stopped responding (in the test or its fixtures), and no client took the death, fails with `AppDiedError`; `off` = no end-of-test check ([Crashes and ANRs](../guide/app-deaths.md#the-end-of-test-check); `@pytest.mark.tap_allow_app_death` per test) | `fail` |
 | `tap_server` | `TAP_SERVER` | `host:port` of a running server | the one in `daemon.json` |
 | — | `TAP_TOKEN` | bearer token for an explicit `TAP_SERVER` | the one in `daemon.json` |

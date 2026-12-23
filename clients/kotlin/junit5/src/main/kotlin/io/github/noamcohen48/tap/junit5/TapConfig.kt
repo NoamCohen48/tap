@@ -20,6 +20,8 @@ data class TapConfig(
     val manageDaemon: Boolean = false,
     /** `tap.capture`: `onFailure` (default) captures every device of a failed test into [artifactsDir]; `off` captures nothing. */
     val capture: CaptureMode = CaptureMode.ON_FAILURE,
+    /** `tap.screens`: apps whose screen the server keeps before every input (`EvidencePolicy.beforeInput`); empty (default) keeps none. */
+    val screens: List<String> = emptyList(),
     /** Write structured run metadata, lifecycle JSONL and artifact manifests (`tap.report`, default true). */
     val report: Boolean = true,
     /** `tap.appDeaths`: `fail` (default) fails a test whose watched app died unhandled; `off` checks nothing. */
@@ -44,12 +46,13 @@ data class TapConfig(
                 } + System.getProperties().entries.associate { it.key.toString() to it.value.toString() }
             },
         ): TapConfig {
-            val serials =
-                property("tap.serials")
+            fun list(key: String) =
+                property(key)
                     .orEmpty()
                     .split(',')
                     .map(String::trim)
                     .filter(String::isNotEmpty)
+            val serials = list("tap.serials")
             require(serials.distinct().size == serials.size) { "tap.serials contains duplicates: $serials" }
             val pinned =
                 allProperties()
@@ -68,6 +71,7 @@ data class TapConfig(
                 pinnedRoles = pinned,
                 manageDaemon = property("tap.manageDaemon")?.toBoolean() ?: false,
                 capture = property("tap.capture")?.let(CaptureMode::parse) ?: CaptureMode.ON_FAILURE,
+                screens = list("tap.screens"),
                 report = property("tap.report")?.let { value ->
                     require(value.trim().lowercase() in setOf("on", "off")) { "tap.report must be on or off" }
                     value.trim().equals("on", ignoreCase = true)

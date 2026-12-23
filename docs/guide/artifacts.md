@@ -172,6 +172,8 @@ was made on. It is off by default, because each input then waits while its scree
   returns the screen. It outlives the connection and a server restart.
 - **It obeys the history's limits.** Equal screens are stored once. Screens use at most half of the
   history's size; an older one then says `EXPIRED`. A recording keeps those inside it.
+- `TAP_SCREENS=com.shop` switches it on for a whole pytest or JUnit run, for the apps it names.
+- [Tap explorer](../explorer/index.md) draws these screens as a map of the app.
 - `packages=["com.shop"]` keeps only that app's screens; for another app only its name is recorded.
 - Pictures (at most 640 pixels) are not redacted. `image=False` keeps the structured screens alone;
   `history_image` chooses for these screens apart from the ones of failures.

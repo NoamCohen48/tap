@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 class SdkDependencyTests(unittest.TestCase):
     def test_tools_require_sdk_with_logs_deaths_and_condition_waits(self):
-        for project in ("agent", "studio", "watcher"):
+        for project in ("agent", "studio", "watcher", "explorer"):
             with self.subTest(project=project):
                 metadata = tomllib.loads((ROOT / "clients" / project / "pyproject.toml").read_text())
                 requirements = metadata["project"]["dependencies"]
