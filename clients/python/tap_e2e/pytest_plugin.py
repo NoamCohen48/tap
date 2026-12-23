@@ -77,6 +77,7 @@ import sys
 import traceback
 from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
+from typing import Any
 
 import pytest  # type: ignore[import-not-found]
 
@@ -446,6 +447,8 @@ _OUTCOMES = pytest.StashKey[list[str]]()
 _ATTEMPT_FINISHED = pytest.StashKey[bool]()
 _ERROR_TYPE = pytest.StashKey[str | None]()
 _VISUAL = pytest.StashKey[VisualReport]()
+# pytest-xdist controller: whether its `tap start` created the daemon its workers share.
+_MANAGED = pytest.StashKey[bool]()
 
 
 def _report_mode(value: str, setting: str = "tap_report") -> bool:
@@ -531,11 +534,15 @@ def _finish_attempt(item: pytest.Item, incomplete: bool = False) -> None:
         item.stash[_ATTEMPT_FINISHED] = True
 
 
+@pytest.hookimpl(trylast=True)  # after pytest-xdist has ended its workers
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     records = session.config.stash.get(_RUN, None)
     if records is not None:
         status = "passed" if exitstatus == 0 else "interrupted" if exitstatus == 2 else "failed"
         _record(session.config, lambda: records.finish(status))
+    if session.config.stash.get(_MANAGED, False):
+        session.config.stash[_MANAGED] = False
+        stop_daemon()
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus: int, config: pytest.Config) -> None:
@@ -551,20 +558,37 @@ def tap_config(pytestconfig: pytest.Config) -> TapConfig:
 
 
 @pytest.fixture(scope="session")
-def tap_client(tap_config: TapConfig) -> Generator[TapClient, None, None]:
+def tap_client(tap_config: TapConfig, pytestconfig: pytest.Config) -> Generator[TapClient, None, None]:
     """The server channel. With ``tap_manage_daemon`` the daemon is started here and, if
-    that start created it, stopped after the session; one already running is left alone."""
+    that start created it, stopped after the session; one already running is left alone. Under
+    pytest-xdist the controller does this once, around all workers."""
     started = False
-    if tap_config.server:
-        client = TapClient.create(tap_config.server)
-    else:
-        if tap_config.manage_daemon:
+    client = TapClient.create(tap_config.server) if tap_config.server else None
+    if client is None:
+        # Under pytest-xdist the workers share the daemon, so their controller manages it.
+        if tap_config.manage_daemon and not hasattr(pytestconfig, "workerinput"):
             started = start_daemon().started
-        client = TapClient.create()
-    yield client
-    client.close()
-    if started:
-        stop_daemon()
+    try:
+        if client is None:
+            client = TapClient.create()
+        try:
+            yield client
+        finally:
+            client.close()
+    finally:
+        if started:
+            stop_daemon()
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    """pytest-xdist, on the controller before each worker starts."""
+    config = node.config
+    if _MANAGED in config.stash:
+        return
+    tap_config = TapConfig.from_pytest(config)
+    if tap_config.manage_daemon and not tap_config.server:
+        config.stash[_MANAGED] = start_daemon().started
 
 
 @pytest.fixture(scope="session")
