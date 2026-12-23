@@ -105,6 +105,9 @@ internal class AppDeaths(
     private val tombstones = LinkedHashMap<Int, Pair<Int?, StringBuilder>>()
     private var lastLineEpochMs: Long? = null
 
+    /** The prefix (time, thread, tag) of an event whose text goes on in the lines after it. */
+    private var unfinished: String? = null
+
     /** The latest sequence; waiters ([awaitDeathAfter]) collect it. */
     private val latest = MutableStateFlow(0L)
 
@@ -353,7 +356,10 @@ internal class AppDeaths(
                 }
 
                 CRASH_TAG, ANR_TAG -> {
+                    val prefix = line.dropLast(text.length)
+                    if (prefix == unfinished) return
                     val death = parseEvent(tag, text) ?: return
+                    unfinished = prefix.takeUnless { death.whole }
                     val trace =
                         if (death.kind == AppDeath.Kind.KIND_CRASH) {
                             val java = stacks.remove(death.pid)?.toString()
@@ -404,32 +410,34 @@ internal class AppDeaths(
         val process: String,
         val exceptionClass: String,
         val message: String,
+        val whole: Boolean = true,
     )
 
     /**
      * `am_crash: [pid,user,process,flags,exception,message,file,line(,recoverable)]` (the last
      * field since Android 14; a message may hold commas) and `am_anr: [user,pid,process,flags,reason]`:
      * the pid comes first in a crash, second in an ANR (as an API 34 emulator logs them).
+     *
+     * logcat prints an entry whose text holds line breaks as several lines, each with the prefix,
+     * and the event log cuts a very long entry short. So the closing fields may be missing: the
+     * first line alone makes the death, with the message as far as that line goes (the stack trace
+     * has all of it), and the lines that follow are not events.
      */
     private fun parseEvent(
         tag: String,
         text: String,
     ): Event? {
-        val body = text.trim().removePrefix("[").removeSuffix("]")
-        val fields = body.split(',')
+        val event = text.trim()
+        if (!event.startsWith("[")) return null
+        val fields = event.removePrefix("[").removeSuffix("]").split(',')
         if (fields.size < 5) return null
         val pid = fields[if (tag == ANR_TAG) 1 else 0].trim().toIntOrNull() ?: return null
         val process = fields[2].trim().takeIf { it.isNotEmpty() } ?: return null
         if (tag == ANR_TAG) return Event(AppDeath.Kind.KIND_ANR, pid, process, "", fields.drop(4).joinToString(",").trim())
         val tail = if (fields.size >= 9 && fields.takeLast(2).all { it.trim().toIntOrNull() != null }) 3 else 2
-        if (fields.size < 5 + tail) return null
-        return Event(
-            AppDeath.Kind.KIND_CRASH,
-            pid,
-            process,
-            fields[4].trim(),
-            fields.subList(5, fields.size - tail).joinToString(",").trim(),
-        )
+        val whole = event.endsWith("]") && fields.size >= 5 + tail && fields.last().trim().toIntOrNull() != null
+        val message = if (whole) fields.subList(5, fields.size - tail).joinToString(",") else event.split(",", limit = 6).getOrElse(5) { "" }
+        return Event(AppDeath.Kind.KIND_CRASH, pid, process, fields[4].trim(), message.trim(), whole)
     }
 
     private fun <K, V> bounded(

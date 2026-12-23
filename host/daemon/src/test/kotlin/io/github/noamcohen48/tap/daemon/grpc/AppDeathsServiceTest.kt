@@ -241,6 +241,34 @@ class AppDeathsServiceTest {
         }
 
     @Test
+    fun `a crash whose message has several lines or was cut short is recorded`(): Unit =
+        runBlocking {
+            // logcat prints each line of an entry with the prefix; the closing fields end the last one.
+            val prefix = "  1790000014.107   574  5281 I am_crash: "
+            val multiline =
+                listOf(
+                    "[23554,0,$pkg,547,java.lang.IllegalStateException,Expected one node, found [2]",
+                    "[1,2,3,4,5,6,7]",
+                    "",
+                    "Node 2: password,Main.kt,20,0]",
+                ).map { prefix + it }
+            val cut = "  1790000015.200   574  5281 I am_crash: [23600,0,$pkg,547,java.lang.RuntimeException,very long, 1, 2, 3 and"
+            val bare = "  1790000016.300   574  5281 I am_crash: [23700,0,$pkg,547,java.lang.StackOverflowError"
+            val adb = Events()
+            AttachedHarness.with(adb) {
+                started()
+                adb.lines = adb.lines + stack + multiline.first()
+                assertEquals(ErrorCode.ERR_AUT_CRASHED, execute(tap, notFound).error.code)
+                adb.lines = adb.lines + multiline.drop(1) + cut + bare
+                val listed = deaths().deathsList
+                assertEquals(listOf(23554, 23600, 23700), listed.map { it.pid })
+                assertEquals(listOf("Expected one node, found [2]", "very long, 1, 2, 3 and", ""), listed.map { it.message })
+                assertEquals("java.lang.StackOverflowError", listed.last().exceptionClass)
+                assertTrue("Main.kt:20" in listed.first().stackTrace)
+            }
+        }
+
+    @Test
     fun `a death a client acknowledged explains no later failure`(): Unit =
         runBlocking {
             val adb = Events()
