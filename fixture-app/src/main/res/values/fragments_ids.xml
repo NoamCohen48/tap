@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="fragments_status" type="id" />
+    <item name="fragments_page" type="id" />
+    <item name="fragments_bar" type="id" />
+    <item name="open_replace" type="id" />
+    <item name="open_add" type="id" />
+    <item name="open_add_clickable" type="id" />
+    <item name="open_pager" type="id" />
+    <item name="home_title" type="id" />
+    <item name="home_button" type="id" />
+    <item name="details_title" type="id" />
+    <item name="pager" type="id" />
+    <item name="pager_title" type="id" />
+</resources>

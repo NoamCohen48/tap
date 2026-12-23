@@ -360,14 +360,20 @@ enum class FailureReason {
 
 /** Why a device-side wait timed out ([WaitTimeoutException.reason]). */
 enum class WaitReason {
-    /** `visible` / `one` / a state wait: nothing matched. */
+    /** `visible` / `one` / `reachable` / a state wait: nothing matched. */
     NO_MATCH,
 
-    /** `one`: several nodes matched ([WaitTimeoutException.matchCount] says how many). */
+    /** `one` / `reachable`: several nodes matched ([WaitTimeoutException.matchCount] says how many). */
     AMBIGUOUS,
 
     /** `gone`: the selector still matched. */
     STILL_PRESENT,
+
+    /**
+     * `reachable`: the node was there, but something else would have taken the touch
+     * ([WaitTimeoutException.lastObservation] names it).
+     */
+    OBSCURED,
 
     /**
      * A state wait (`enabled`, `checked`, `textEquals`, ...): the node was there but never in that

@@ -113,6 +113,7 @@ object ActionLog {
             OpCase.WAIT_GONE,
             OpCase.WAIT_COUNT,
             OpCase.WAIT_STATE,
+            OpCase.WAIT_REACHABLE,
             OpCase.WAIT_STABLE,
             OpCase.WAIT_APP_VISIBLE,
             OpCase.WAIT_SCREEN_STABLE,

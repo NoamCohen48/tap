@@ -8,10 +8,12 @@ import io.github.noamcohen48.tap.api.v1.Bounds
 import io.github.noamcohen48.tap.api.v1.DeviceInfo
 import io.github.noamcohen48.tap.api.v1.ElementSnapshot
 import io.github.noamcohen48.tap.api.v1.ElementSnapshotList
+import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.MAX_SNAPSHOT_MATCHES
 import io.github.noamcohen48.tap.driver.engine.CommandContext
 
-/** Read-only element and device queries (`exists`, `count`, `snapshot`, `snapshots`, `device_info`). */
+/** Read-only element and device queries (`exists`, `count`, `reachable`, `snapshot`, `snapshots`, `device_info`). */
 internal class QueryCommands(
     private val device: UiDevice,
     private val objects: UiObjectAccess,
@@ -31,6 +33,17 @@ internal class QueryCommands(
         context: CommandContext,
         target: CompiledSelector,
     ): Int = retryWhileStale(context) { objects.count(target) }
+
+    /** Whether a tap would land on [probe]'s node now; false when it is covered or absent. */
+    fun reachable(
+        context: CommandContext,
+        probe: ReachabilityProbe<UiObject2>,
+    ): Boolean =
+        when (retryWhileStale(context, probe::read)) {
+            Reach.Reachable -> true
+            is Reach.Covered, Reach.Missing -> false
+            Reach.Ambiguous -> throw CommandFailure(ErrorCode.ERR_AMBIGUOUS)
+        }
 
     /**
      * Reads one element's state at this instant; the object is recycled before returning.

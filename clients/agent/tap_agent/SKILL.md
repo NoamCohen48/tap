@@ -140,7 +140,8 @@ pick index or first. Bounded at 64 KiB / 32 levels / 256 nodes; no XPath.
 
 `inspect TARGET` reads one node's state: its snapshot line, then package, bounds, state words,
 the actions it offers and its range (`--json`: the full SDK element state; may include
-sensitive text). `exists` (`yes` / `no`) and `count` read immediate matches. `wait TARGET --state enabled|disabled|checked|unchecked|focused`
+sensitive text). `exists` (`yes` / `no`) and `count` read immediate matches. A screen behind a dialog or sheet still
+`exists`: `exists --reachable` and `wait TARGET --state reachable` also require that nothing covers the node. `wait TARGET --state enabled|disabled|checked|unchecked|focused`
 waits on state, `--state text|text-contains --value TEXT` on text, `--state count --value N` on count,
 and `--until enabled=true,text=Pay` (target grammar, no ref/index/pkg) until the node satisfies all parts at once.
 All command/wait budgets are 1ms..120s; MCP settle now also accepts

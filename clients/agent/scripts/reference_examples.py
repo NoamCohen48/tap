@@ -117,7 +117,8 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
          "state     enabled clickable long-clickable focusable\n"
          "actions   show-on-screen, select, clear-selection, focus"),
     ],
-    "exists": [("tap-agent exists text~=Pay", "yes"), ("tap-agent exists text=Receipt", "no")],
+    "exists": [("tap-agent exists text~=Pay", "yes"), ("tap-agent exists text=Receipt", "no"),
+               ("tap-agent exists text=Cart --reachable", "no")],
     "count": [("tap-agent count class=EditText", "2")],
     "elements": [
         ("tap-agent elements class=EditText",

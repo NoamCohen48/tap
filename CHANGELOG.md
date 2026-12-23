@@ -4,6 +4,15 @@ From 0.1.0, every Tap component shares one version (`docs/reference/releases.md`
 name the components affected. Earlier releases used independent version lines. Tap is alpha:
 0.x minor releases may change the API, and experimental parts may change in any release.
 
+## Unreleased
+
+- **Daemon, driver, SDKs and tap-agent**: `wait(sel).reachable()` (Kotlin `await(sel).reachable()`) and
+  `element.is_reachable()` (`isReachable()`) tell whether a tap would land on a node: one match, with
+  nothing covering its centre. A screen behind a dialog or sheet stays `visible()` but is not
+  reachable, so a page object can check that its screen is on top. A timeout says what covers the
+  node (`OBSCURED`). In tap-agent: `exists --reachable` and `wait --state reachable`. Needs a server
+  and driver from this release; an older one rejects the operation.
+
 ## 0.4.0 — 2026-12-23
 
 All components use 0.4.0. Install the server and clients from this release together: the

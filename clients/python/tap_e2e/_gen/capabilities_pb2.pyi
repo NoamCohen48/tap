@@ -147,6 +147,8 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_START_INTENT_SERVICE: _ClassVar[CapabilityId]
     CAPABILITY_STOP_INTENT_SERVICE: _ClassVar[CapabilityId]
     CAPABILITY_START_INTENT_FOREGROUND_SERVICE: _ClassVar[CapabilityId]
+    CAPABILITY_REACHABLE: _ClassVar[CapabilityId]
+    CAPABILITY_WAIT_REACHABLE: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -322,6 +324,8 @@ CAPABILITY_SEND_BROADCAST: CapabilityId
 CAPABILITY_START_INTENT_SERVICE: CapabilityId
 CAPABILITY_STOP_INTENT_SERVICE: CapabilityId
 CAPABILITY_START_INTENT_FOREGROUND_SERVICE: CapabilityId
+CAPABILITY_REACHABLE: CapabilityId
+CAPABILITY_WAIT_REACHABLE: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus

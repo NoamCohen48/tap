@@ -55,5 +55,13 @@ touch point is under another control drawn on top of the node in the same window
 button, a row of a bottom sheet over its scrim): the touch would press that control. A label or
 badge on top that takes no touches is no reason to fail; the touch goes through it.
 
+A cover that handles touches without telling accessibility it can be clicked (a custom scrim, a
+sheet whose own background only swallows touches) is not seen, so the node under it still counts as
+uncovered.
+
+To ask without a gesture whether a node is covered, use `element.is_reachable()` or
+`app.wait(sel).reachable()`: it is how a test tells the screen on top from
+[the one behind it](waits.md#which-screen-is-on-top).
+
 Close the covering window or drawer (often `device.press_back()` or `device.hide_keyboard()`) or
 scroll the node clear first.

@@ -59,7 +59,7 @@ summary-plus-file shape for agents. Nothing is copied.
   it) is the record that replaced the code. Each record replaces at most one failure, and none once a client took it: both make it
   `handled` (`AcknowledgeAppDeaths`).
 - **Waits end early, mutations never.** While a wait (`wait_visible`, `wait_gone`,
-  `wait_app_visible`, `wait_screen_stable`, `wait_state`, `wait_permission_prompt`, `await_toast`,
+  `wait_app_visible`, `wait_screen_stable`, `wait_state`, `wait_reachable`, `wait_permission_prompt`, `await_toast`,
   `await_notification`) runs and a watched death arrives, the daemon cancels it (`CANCEL`) and
   answers `AUT_CRASHED` / `AUT_ANR` with detail `CANCELLED`. A mutation is never cancelled for a
   death: its outcome rules (`INDETERMINATE`, never replayed) stay as they are.

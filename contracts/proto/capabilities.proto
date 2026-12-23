@@ -149,6 +149,8 @@ enum CapabilityId {
   CAPABILITY_START_INTENT_SERVICE = 144;
   CAPABILITY_STOP_INTENT_SERVICE = 145;
   CAPABILITY_START_INTENT_FOREGROUND_SERVICE = 146;
+  CAPABILITY_REACHABLE = 147;
+  CAPABILITY_WAIT_REACHABLE = 148;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport

@@ -98,6 +98,9 @@
             android:name=".InWindowCoverActivity"
             android:exported="true" />
         <activity
+            android:name=".FragmentsActivity"
+            android:exported="true" />
+        <activity
             android:name=".ComposeInWindowCoverActivity"
             android:exported="true" />
         <activity

@@ -108,6 +108,7 @@ function command(value: Command): Pick<Described, "verb" | "target" | "input"> {
     case "tapOutsidePanel":
     case "clearText":
     case "exists":
+    case "reachable":
     case "count":
     case "snapshot":
     case "snapshots":
@@ -115,6 +116,8 @@ function command(value: Command): Pick<Described, "verb" | "target" | "input"> {
       return { verb, target: selector(op.value.selector), input: "" };
     case "waitVisible":
       return { verb: "Wait for", target: selector(op.value.selector), input: "" };
+    case "waitReachable":
+      return { verb: "Wait for reachable", target: selector(op.value.selector), input: "" };
     case "waitState":
       return { verb: "Wait for", target: selector(op.value.selector), input: node(op.value.condition) };
     case "setText":

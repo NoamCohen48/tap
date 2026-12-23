@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.protocol
 
 import io.github.noamcohen48.tap.api.v1.AwaitNotification
 import io.github.noamcohen48.tap.api.v1.AwaitToast
+import io.github.noamcohen48.tap.api.v1.Reachable
 import io.github.noamcohen48.tap.api.v1.ReadToastHistory
 import io.github.noamcohen48.tap.api.v1.ToastHistory
 import io.github.noamcohen48.tap.api.v1.ChoosePermission
@@ -74,6 +75,7 @@ import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitGone
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
+import io.github.noamcohen48.tap.api.v1.WaitReachable
 import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
@@ -146,8 +148,8 @@ val Command.isMutation: Boolean
             OpCase.OPEN_NOTIFICATION, OpCase.DISMISS_NOTIFICATION,
             -> true
 
-            OpCase.DEVICE_INFO, OpCase.DUMP_HIERARCHY, OpCase.EXISTS, OpCase.COUNT, OpCase.SNAPSHOT, OpCase.SNAPSHOTS,
-            OpCase.WAIT_VISIBLE, OpCase.WAIT_GONE, OpCase.WAIT_COUNT, OpCase.WAIT_STATE, OpCase.WAIT_STABLE, OpCase.WAIT_APP_VISIBLE, OpCase.WAIT_SCREEN_STABLE,
+            OpCase.DEVICE_INFO, OpCase.DUMP_HIERARCHY, OpCase.EXISTS, OpCase.COUNT, OpCase.SNAPSHOT, OpCase.SNAPSHOTS, OpCase.REACHABLE,
+            OpCase.WAIT_REACHABLE, OpCase.WAIT_VISIBLE, OpCase.WAIT_GONE, OpCase.WAIT_COUNT, OpCase.WAIT_STATE, OpCase.WAIT_STABLE, OpCase.WAIT_APP_VISIBLE, OpCase.WAIT_SCREEN_STABLE,
             OpCase.WAIT_PERMISSION_PROMPT, OpCase.GET_CLIPBOARD, OpCase.AWAIT_TOAST, OpCase.READ_TOAST_HISTORY,
             OpCase.AWAIT_NOTIFICATION, OpCase.LIST_NOTIFICATIONS, OpCase.OP_NOT_SET, null,
             -> false
@@ -168,6 +170,10 @@ val Command.targetSelector: Selector?
 
             OpCase.SNAPSHOTS -> snapshots.selector
 
+            OpCase.REACHABLE -> reachable.selector
+
+            OpCase.WAIT_REACHABLE -> waitReachable.selector
+
             OpCase.WAIT_VISIBLE -> waitVisible.selector
 
             OpCase.WAIT_GONE -> waitGone.selector
@@ -181,6 +187,7 @@ val Command.targetSelector: Selector?
                 WaitStable.PredicateCase.GONE -> waitStable.gone.selector
                 WaitStable.PredicateCase.COUNT -> waitStable.count.selector
                 WaitStable.PredicateCase.STATE -> waitStable.state.selector
+                WaitStable.PredicateCase.REACHABLE -> waitStable.reachable.selector
                 WaitStable.PredicateCase.PREDICATE_NOT_SET, null -> null
             }
 
@@ -333,6 +340,13 @@ object Commands {
 
     /** All current matches in accessibility order; no first/at pick, waiting or scrolling. */
     fun snapshots(selector: Selector): Command = Command.newBuilder().setSnapshots(Snapshots.newBuilder().setSelector(selector)).build()
+
+    /** [Reachable]: whether a tap on the one node [selector] resolves to would land on it now. */
+    fun reachable(selector: Selector): Command = Command.newBuilder().setReachable(Reachable.newBuilder().setSelector(selector)).build()
+
+    /** [WaitReachable]: wait until [reachable] holds. */
+    fun waitReachable(selector: Selector): Command =
+        Command.newBuilder().setWaitReachable(WaitReachable.newBuilder().setSelector(selector)).build()
 
     fun waitVisible(selector: Selector): Command =
         Command.newBuilder().setWaitVisible(WaitVisible.newBuilder().setSelector(selector)).build()
@@ -688,6 +702,10 @@ interface CommandHandler {
 
     fun snapshots(command: Snapshots): ElementSnapshotList
 
+    fun reachable(command: Reachable): Boolean
+
+    fun waitReachable(command: WaitReachable)
+
     fun waitVisible(command: WaitVisible)
 
     fun waitGone(command: WaitGone)
@@ -831,6 +849,8 @@ private fun Command.dispatch(handler: CommandHandler): CommandResult.Builder {
         OpCase.COUNT -> result.setCount(handler.count(count))
         OpCase.SNAPSHOT -> result.setSnapshot(handler.snapshot(snapshot))
         OpCase.SNAPSHOTS -> result.setSnapshots(handler.snapshots(snapshots))
+        OpCase.REACHABLE -> result.setBool(handler.reachable(reachable))
+        OpCase.WAIT_REACHABLE -> result.setDone(done).also { handler.waitReachable(waitReachable) }
         OpCase.WAIT_VISIBLE -> result.setDone(done).also { handler.waitVisible(waitVisible) }
         OpCase.WAIT_GONE -> result.setDone(done).also { handler.waitGone(waitGone) }
         OpCase.WAIT_COUNT -> result.setDone(done).also { handler.waitCount(waitCount) }

@@ -70,6 +70,14 @@ class Element:
         """Matches in the selector's scope right now, ignoring its match limit."""
         return self._run(timeout, count=pb.Count(selector=self._target)).count
 
+    def is_reachable(self, timeout: float | None = None) -> bool:
+        """Whether a tap would land on the one matching node right now: it is on screen and
+        nothing covers its centre (a dialog, a sheet, a drawer, the keyboard, another control
+        drawn over it). The check ``tap()`` makes before input (``OBSCURED``), without the tap.
+        False when the node is covered or absent; several matches are ``AMBIGUOUS``. Enabled or
+        not makes no difference. ``wait().reachable()`` waits for it."""
+        return self._run(timeout, reachable=pb.Reachable(selector=self._target)).bool
+
     def snapshot(self, timeout: float | None = None) -> ElementSnapshot:
         """State of the one matching node at this instant (AMBIGUOUS/NOT_FOUND otherwise)."""
         return _proto.element_snapshot(
@@ -457,6 +465,19 @@ class ElementWait:
         self._device_wait(
             f"{self.selector.render()} to match exactly one node",
             wait_visible=pb.WaitVisible(selector=self.selector._proto, exactly_one=True),
+        )
+        return Element(self.device, self.selector)
+
+    def reachable(self) -> Element:
+        """Wait until a tap would land on the one matching node: exactly one match, with nothing
+        covering its centre (``Element.is_reachable``); polled on the device in one RPC.
+        ``visible()`` also passes for a node behind a sheet or a popup, so this is the wait that
+        says which screen the user is on. Name a node of the screen's own, such as its title: a
+        container's centre may be inside the very overlay it contains. A timeout's ``reason`` is
+        ``OBSCURED`` (``last_observation`` names what covers it), ``NO_MATCH`` or ``AMBIGUOUS``."""
+        self._device_wait(
+            f"{self.selector.render()} to be reachable",
+            wait_reachable=pb.WaitReachable(selector=self.selector._proto),
         )
         return Element(self.device, self.selector)
 

@@ -89,7 +89,7 @@ DEATH_WAIT_CHUNK = 600.0
 MAX_COMMAND_TIMEOUT = 120.0
 MAX_LISTEN_SECONDS = 3600.0
 """One waiting ``listen`` call's bound; ``listen start`` has none."""
-WAIT_STATES = ("visible", "gone", "one", "enabled", "disabled", "checked", "unchecked", "focused", "text", "text-contains", "count")
+WAIT_STATES = ("visible", "gone", "one", "reachable", "enabled", "disabled", "checked", "unchecked", "focused", "text", "text-contains", "count")
 AUDIO_SOURCES = ("auto", "playback", "output", "mic")
 LISTENING = "tap-agent-listen"
 """The name of the recording between ``listen start`` and ``listen stop``."""
@@ -755,9 +755,13 @@ class Agent:
         remains an error."""
         return self._query(target, device, "snapshot", timeout, as_json, render.element_text)
 
-    def exists(self, target: str, device: str | None = None, timeout: float | None = None, *, as_json: bool = False) -> str:
-        """Whether at least one node matches now (``yes`` / ``no``); a read, not a wait."""
-        return self._query(target, device, "exists", timeout, as_json, lambda found: "yes" if found else "no")
+    def exists(
+        self, target: str, device: str | None = None, timeout: float | None = None, *, reachable: bool = False,
+        as_json: bool = False,
+    ) -> str:
+        """Whether at least one node matches now (``yes`` / ``no``); a read, not a wait. With
+        ``reachable``: whether a tap would land on the one matching node, nothing covering it."""
+        return self._query(target, device, "is_reachable" if reachable else "exists", timeout, as_json, lambda found: "yes" if found else "no")
 
     def count(self, target: str, device: str | None = None, timeout: float | None = None, *, as_json: bool = False) -> str:
         """The number of matches now, using the SDK's count semantics."""

@@ -13,7 +13,8 @@ import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.ErrorDetail
 
 /**
- * The check before a touch gesture: the finger must go down in the target's own window.
+ * The check before a touch gesture: the finger must go down in the target's own window. The same
+ * check answers `reachable` and `wait_reachable`, which send no input.
  *
  * The accessibility tree reports every window on screen, including those partly under another
  * one (the keyboard, a popup, another app's bubble or overlay). Android marks a node not visible
@@ -49,29 +50,34 @@ import io.github.noamcohen48.tap.protocol.ErrorDetail
 internal class TouchReachability(
     private val uiAutomation: () -> UiAutomation,
 ) {
-    /**
-     * Throws `NOT_INTERACTABLE` / `OBSCURED` when [point] is in a window above [element]'s, or
-     * when [element] is under an open `DrawerLayout` drawer.
-     */
+    /** Throws `NOT_INTERACTABLE` / `OBSCURED` when [coverOf] finds a cover. */
     fun requireReachable(
         element: UiObject2,
         point: Point,
     ) {
-        requireNotUnderOpenDrawer(element.accessibilityNodeInfo)
+        val cover = coverOf(element, point) ?: return
+        throw CommandFailure(ErrorCode.ERR_NOT_INTERACTABLE, detail = ErrorDetail.OBSCURED, message = cover)
+    }
+
+    /**
+     * What would take a touch at [point] instead of [element], in a sentence: a window above
+     * [element]'s, an open `DrawerLayout` drawer it is under, or another control of its window.
+     * Null when nothing the check sees would. Also the answer of `reachable` / `wait_reachable`.
+     */
+    fun coverOf(
+        element: UiObject2,
+        point: Point,
+    ): String? {
+        openDrawerOver(element.accessibilityNodeInfo)?.let { return it }
         // Only the default display's windows are listed; other displays are not checked.
-        if (element.displayId != Display.DEFAULT_DISPLAY) return
+        if (element.displayId != Display.DEFAULT_DISPLAY) return null
         val windowId = element.accessibilityNodeInfo.windowId
         val topmost = uiAutomation().windows.filter { touchableRegion(it).contains(point.x, point.y) }.maxByOrNull { it.layer }
         // No window at the point, or the list is momentarily out of date: nothing to refuse on.
         if (topmost == null || topmost.id == windowId) {
-            requireNotCoveredInWindow(element.accessibilityNodeInfo, point)
-            return
+            return coverInWindow(element.accessibilityNodeInfo, point)
         }
-        throw CommandFailure(
-            ErrorCode.ERR_NOT_INTERACTABLE,
-            detail = ErrorDetail.OBSCURED,
-            message = "The touch point (${point.x}, ${point.y}) is covered by ${topmost.describe()}",
-        )
+        return "The touch point (${point.x}, ${point.y}) is covered by ${topmost.describe()}"
     }
 
     /**
@@ -81,36 +87,29 @@ internal class TouchReachability(
      * branch holding [node]: the drawer. Both are needed, because apps also mark views not
      * important themselves, and many wrap their whole content in a `DrawerLayout`.
      */
-    private fun requireNotUnderOpenDrawer(node: AccessibilityNodeInfo) {
-        if (node.isImportantForAccessibility) return
+    private fun openDrawerOver(node: AccessibilityNodeInfo): String? {
+        if (node.isImportantForAccessibility) return null
         var branch = node
         var parent = node.parent
         while (parent != null) {
             if (parent.className?.endsWith(DRAWER_LAYOUT) == true && parent.hasOtherVisibleChild(branch)) {
-                throw CommandFailure(
-                    ErrorCode.ERR_NOT_INTERACTABLE,
-                    detail = ErrorDetail.OBSCURED,
-                    message = "The target is under an open drawer of ${parent.className}: a touch on it would close the drawer",
-                )
+                return "The target is under an open drawer of ${parent.className}: a touch on it would close the drawer"
             }
             branch = parent
             parent = parent.parent
         }
+        return null
     }
 
-    /** Refuses when the node a touch at [point] would reach inside [target]'s window is another control. */
-    private fun requireNotCoveredInWindow(
+    /** The cover when the node a touch at [point] would reach inside [target]'s window is another control. */
+    private fun coverInWindow(
         target: AccessibilityNodeInfo,
         point: Point,
-    ) {
-        val hit = touchedControl(windowRoot(target), point) ?: return
-        if (hit == target || hit.isAncestorOf(target) || target.isAncestorOf(hit)) return
+    ): String? {
+        val hit = touchedControl(windowRoot(target), point) ?: return null
+        if (hit == target || hit.isAncestorOf(target) || target.isAncestorOf(hit)) return null
         val bounds = Rect().also(hit::getBoundsInScreen)
-        throw CommandFailure(
-            ErrorCode.ERR_NOT_INTERACTABLE,
-            detail = ErrorDetail.OBSCURED,
-            message = "The touch point (${point.x}, ${point.y}) is covered by ${hit.label()} [${bounds.left},${bounds.top}][${bounds.right},${bounds.bottom}], drawn over the target in its window",
-        )
+        return "The touch point (${point.x}, ${point.y}) is covered by ${hit.label()} [${bounds.left},${bounds.top}][${bounds.right},${bounds.bottom}], drawn over the target in its window"
     }
 
     private fun AccessibilityNodeInfo.hasOtherVisibleChild(branch: AccessibilityNodeInfo): Boolean =

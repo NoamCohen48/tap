@@ -309,6 +309,12 @@ class Snapshot(_message.Message):
     selector: _selector_pb2.Selector
     def __init__(self, selector: _Optional[_Union[_selector_pb2.Selector, _Mapping]] = ...) -> None: ...
 
+class Reachable(_message.Message):
+    __slots__ = ("selector",)
+    SELECTOR_FIELD_NUMBER: _ClassVar[int]
+    selector: _selector_pb2.Selector
+    def __init__(self, selector: _Optional[_Union[_selector_pb2.Selector, _Mapping]] = ...) -> None: ...
+
 class WaitVisible(_message.Message):
     __slots__ = ("selector", "exactly_one")
     SELECTOR_FIELD_NUMBER: _ClassVar[int]
@@ -339,19 +345,27 @@ class WaitState(_message.Message):
     condition: _selector_pb2.Node
     def __init__(self, selector: _Optional[_Union[_selector_pb2.Selector, _Mapping]] = ..., condition: _Optional[_Union[_selector_pb2.Node, _Mapping]] = ...) -> None: ...
 
+class WaitReachable(_message.Message):
+    __slots__ = ("selector",)
+    SELECTOR_FIELD_NUMBER: _ClassVar[int]
+    selector: _selector_pb2.Selector
+    def __init__(self, selector: _Optional[_Union[_selector_pb2.Selector, _Mapping]] = ...) -> None: ...
+
 class WaitStable(_message.Message):
-    __slots__ = ("stable_for_ms", "visible", "gone", "count", "state")
+    __slots__ = ("stable_for_ms", "visible", "gone", "count", "state", "reachable")
     STABLE_FOR_MS_FIELD_NUMBER: _ClassVar[int]
     VISIBLE_FIELD_NUMBER: _ClassVar[int]
     GONE_FIELD_NUMBER: _ClassVar[int]
     COUNT_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
+    REACHABLE_FIELD_NUMBER: _ClassVar[int]
     stable_for_ms: int
     visible: WaitVisible
     gone: WaitGone
     count: WaitCount
     state: WaitState
-    def __init__(self, stable_for_ms: _Optional[int] = ..., visible: _Optional[_Union[WaitVisible, _Mapping]] = ..., gone: _Optional[_Union[WaitGone, _Mapping]] = ..., count: _Optional[_Union[WaitCount, _Mapping]] = ..., state: _Optional[_Union[WaitState, _Mapping]] = ...) -> None: ...
+    reachable: WaitReachable
+    def __init__(self, stable_for_ms: _Optional[int] = ..., visible: _Optional[_Union[WaitVisible, _Mapping]] = ..., gone: _Optional[_Union[WaitGone, _Mapping]] = ..., count: _Optional[_Union[WaitCount, _Mapping]] = ..., state: _Optional[_Union[WaitState, _Mapping]] = ..., reachable: _Optional[_Union[WaitReachable, _Mapping]] = ...) -> None: ...
 
 class WaitAppVisible(_message.Message):
     __slots__ = ("package_name",)
@@ -614,7 +628,7 @@ class DismissNotification(_message.Message):
     def __init__(self, match: _Optional[_Union[NotificationMatch, _Mapping]] = ...) -> None: ...
 
 class Command(_message.Message):
-    __slots__ = ("timeout_ms", "device_info", "press_key", "dump_hierarchy", "exists", "count", "snapshot", "wait_visible", "wait_gone", "wait_app_visible", "wait_screen_stable", "tap", "long_tap", "set_text", "type_text", "clear_text", "swipe", "scroll", "open_system_panel", "set_orientation", "set_display_rotation", "unfreeze_rotation", "dismiss_keyguard", "double_tap", "drag", "pinch", "fling", "wait_permission_prompt", "choose_permission", "hide_keyboard", "perform_ime_action", "set_clipboard", "get_clipboard", "await_toast", "perform_accessibility_action", "set_progress", "set_location", "await_notification", "list_notifications", "open_notification", "dismiss_notification", "multi_tap", "hold", "wait_state", "tap_outside_panel", "snapshots", "read_toast_history", "wait_count", "wait_stable")
+    __slots__ = ("timeout_ms", "device_info", "press_key", "dump_hierarchy", "exists", "count", "snapshot", "wait_visible", "wait_gone", "wait_app_visible", "wait_screen_stable", "tap", "long_tap", "set_text", "type_text", "clear_text", "swipe", "scroll", "open_system_panel", "set_orientation", "set_display_rotation", "unfreeze_rotation", "dismiss_keyguard", "double_tap", "drag", "pinch", "fling", "wait_permission_prompt", "choose_permission", "hide_keyboard", "perform_ime_action", "set_clipboard", "get_clipboard", "await_toast", "perform_accessibility_action", "set_progress", "set_location", "await_notification", "list_notifications", "open_notification", "dismiss_notification", "multi_tap", "hold", "wait_state", "tap_outside_panel", "snapshots", "read_toast_history", "wait_count", "wait_stable", "reachable", "wait_reachable")
     TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
     DEVICE_INFO_FIELD_NUMBER: _ClassVar[int]
     PRESS_KEY_FIELD_NUMBER: _ClassVar[int]
@@ -664,6 +678,8 @@ class Command(_message.Message):
     READ_TOAST_HISTORY_FIELD_NUMBER: _ClassVar[int]
     WAIT_COUNT_FIELD_NUMBER: _ClassVar[int]
     WAIT_STABLE_FIELD_NUMBER: _ClassVar[int]
+    REACHABLE_FIELD_NUMBER: _ClassVar[int]
+    WAIT_REACHABLE_FIELD_NUMBER: _ClassVar[int]
     timeout_ms: int
     device_info: DeviceInfoQuery
     press_key: PressKey
@@ -713,7 +729,9 @@ class Command(_message.Message):
     read_toast_history: ReadToastHistory
     wait_count: WaitCount
     wait_stable: WaitStable
-    def __init__(self, timeout_ms: _Optional[int] = ..., device_info: _Optional[_Union[DeviceInfoQuery, _Mapping]] = ..., press_key: _Optional[_Union[PressKey, _Mapping]] = ..., dump_hierarchy: _Optional[_Union[DumpHierarchy, _Mapping]] = ..., exists: _Optional[_Union[Exists, _Mapping]] = ..., count: _Optional[_Union[Count, _Mapping]] = ..., snapshot: _Optional[_Union[Snapshot, _Mapping]] = ..., wait_visible: _Optional[_Union[WaitVisible, _Mapping]] = ..., wait_gone: _Optional[_Union[WaitGone, _Mapping]] = ..., wait_app_visible: _Optional[_Union[WaitAppVisible, _Mapping]] = ..., wait_screen_stable: _Optional[_Union[WaitScreenStable, _Mapping]] = ..., tap: _Optional[_Union[Tap, _Mapping]] = ..., long_tap: _Optional[_Union[LongTap, _Mapping]] = ..., set_text: _Optional[_Union[SetText, _Mapping]] = ..., type_text: _Optional[_Union[TypeText, _Mapping]] = ..., clear_text: _Optional[_Union[ClearText, _Mapping]] = ..., swipe: _Optional[_Union[Swipe, _Mapping]] = ..., scroll: _Optional[_Union[Scroll, _Mapping]] = ..., open_system_panel: _Optional[_Union[OpenSystemPanel, _Mapping]] = ..., set_orientation: _Optional[_Union[SetOrientation, _Mapping]] = ..., set_display_rotation: _Optional[_Union[SetDisplayRotation, _Mapping]] = ..., unfreeze_rotation: _Optional[_Union[UnfreezeRotation, _Mapping]] = ..., dismiss_keyguard: _Optional[_Union[DismissKeyguard, _Mapping]] = ..., double_tap: _Optional[_Union[DoubleTap, _Mapping]] = ..., drag: _Optional[_Union[Drag, _Mapping]] = ..., pinch: _Optional[_Union[Pinch, _Mapping]] = ..., fling: _Optional[_Union[Fling, _Mapping]] = ..., wait_permission_prompt: _Optional[_Union[WaitPermissionPrompt, _Mapping]] = ..., choose_permission: _Optional[_Union[ChoosePermission, _Mapping]] = ..., hide_keyboard: _Optional[_Union[HideKeyboard, _Mapping]] = ..., perform_ime_action: _Optional[_Union[PerformImeAction, _Mapping]] = ..., set_clipboard: _Optional[_Union[SetClipboard, _Mapping]] = ..., get_clipboard: _Optional[_Union[GetClipboard, _Mapping]] = ..., await_toast: _Optional[_Union[AwaitToast, _Mapping]] = ..., perform_accessibility_action: _Optional[_Union[PerformAccessibilityAction, _Mapping]] = ..., set_progress: _Optional[_Union[SetProgress, _Mapping]] = ..., set_location: _Optional[_Union[SetLocation, _Mapping]] = ..., await_notification: _Optional[_Union[AwaitNotification, _Mapping]] = ..., list_notifications: _Optional[_Union[ListNotifications, _Mapping]] = ..., open_notification: _Optional[_Union[OpenNotification, _Mapping]] = ..., dismiss_notification: _Optional[_Union[DismissNotification, _Mapping]] = ..., multi_tap: _Optional[_Union[MultiTap, _Mapping]] = ..., hold: _Optional[_Union[TimedPress, _Mapping]] = ..., wait_state: _Optional[_Union[WaitState, _Mapping]] = ..., tap_outside_panel: _Optional[_Union[TapOutsidePanel, _Mapping]] = ..., snapshots: _Optional[_Union[Snapshots, _Mapping]] = ..., read_toast_history: _Optional[_Union[ReadToastHistory, _Mapping]] = ..., wait_count: _Optional[_Union[WaitCount, _Mapping]] = ..., wait_stable: _Optional[_Union[WaitStable, _Mapping]] = ...) -> None: ...
+    reachable: Reachable
+    wait_reachable: WaitReachable
+    def __init__(self, timeout_ms: _Optional[int] = ..., device_info: _Optional[_Union[DeviceInfoQuery, _Mapping]] = ..., press_key: _Optional[_Union[PressKey, _Mapping]] = ..., dump_hierarchy: _Optional[_Union[DumpHierarchy, _Mapping]] = ..., exists: _Optional[_Union[Exists, _Mapping]] = ..., count: _Optional[_Union[Count, _Mapping]] = ..., snapshot: _Optional[_Union[Snapshot, _Mapping]] = ..., wait_visible: _Optional[_Union[WaitVisible, _Mapping]] = ..., wait_gone: _Optional[_Union[WaitGone, _Mapping]] = ..., wait_app_visible: _Optional[_Union[WaitAppVisible, _Mapping]] = ..., wait_screen_stable: _Optional[_Union[WaitScreenStable, _Mapping]] = ..., tap: _Optional[_Union[Tap, _Mapping]] = ..., long_tap: _Optional[_Union[LongTap, _Mapping]] = ..., set_text: _Optional[_Union[SetText, _Mapping]] = ..., type_text: _Optional[_Union[TypeText, _Mapping]] = ..., clear_text: _Optional[_Union[ClearText, _Mapping]] = ..., swipe: _Optional[_Union[Swipe, _Mapping]] = ..., scroll: _Optional[_Union[Scroll, _Mapping]] = ..., open_system_panel: _Optional[_Union[OpenSystemPanel, _Mapping]] = ..., set_orientation: _Optional[_Union[SetOrientation, _Mapping]] = ..., set_display_rotation: _Optional[_Union[SetDisplayRotation, _Mapping]] = ..., unfreeze_rotation: _Optional[_Union[UnfreezeRotation, _Mapping]] = ..., dismiss_keyguard: _Optional[_Union[DismissKeyguard, _Mapping]] = ..., double_tap: _Optional[_Union[DoubleTap, _Mapping]] = ..., drag: _Optional[_Union[Drag, _Mapping]] = ..., pinch: _Optional[_Union[Pinch, _Mapping]] = ..., fling: _Optional[_Union[Fling, _Mapping]] = ..., wait_permission_prompt: _Optional[_Union[WaitPermissionPrompt, _Mapping]] = ..., choose_permission: _Optional[_Union[ChoosePermission, _Mapping]] = ..., hide_keyboard: _Optional[_Union[HideKeyboard, _Mapping]] = ..., perform_ime_action: _Optional[_Union[PerformImeAction, _Mapping]] = ..., set_clipboard: _Optional[_Union[SetClipboard, _Mapping]] = ..., get_clipboard: _Optional[_Union[GetClipboard, _Mapping]] = ..., await_toast: _Optional[_Union[AwaitToast, _Mapping]] = ..., perform_accessibility_action: _Optional[_Union[PerformAccessibilityAction, _Mapping]] = ..., set_progress: _Optional[_Union[SetProgress, _Mapping]] = ..., set_location: _Optional[_Union[SetLocation, _Mapping]] = ..., await_notification: _Optional[_Union[AwaitNotification, _Mapping]] = ..., list_notifications: _Optional[_Union[ListNotifications, _Mapping]] = ..., open_notification: _Optional[_Union[OpenNotification, _Mapping]] = ..., dismiss_notification: _Optional[_Union[DismissNotification, _Mapping]] = ..., multi_tap: _Optional[_Union[MultiTap, _Mapping]] = ..., hold: _Optional[_Union[TimedPress, _Mapping]] = ..., wait_state: _Optional[_Union[WaitState, _Mapping]] = ..., tap_outside_panel: _Optional[_Union[TapOutsidePanel, _Mapping]] = ..., snapshots: _Optional[_Union[Snapshots, _Mapping]] = ..., read_toast_history: _Optional[_Union[ReadToastHistory, _Mapping]] = ..., wait_count: _Optional[_Union[WaitCount, _Mapping]] = ..., wait_stable: _Optional[_Union[WaitStable, _Mapping]] = ..., reachable: _Optional[_Union[Reachable, _Mapping]] = ..., wait_reachable: _Optional[_Union[WaitReachable, _Mapping]] = ...) -> None: ...
 
 class Snapshots(_message.Message):
     __slots__ = ("selector",)

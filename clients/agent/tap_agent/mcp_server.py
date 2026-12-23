@@ -681,13 +681,14 @@ def create_server(
     @mcp.tool(name="exists", annotations=READ_ONLY)
     async def exists(
         target: Target,
+        reachable: Annotated[bool, Field(description="Instead: whether a tap would land on the one matching node (on screen, nothing covering it).")] = False,
         timeout_seconds: Budget = None,
         as_json: AsJson = False,
         session: Session = "",
         device: Device = "",
     ) -> CallToolResult:
         """Whether any node matches now (yes / no), without waiting or input."""
-        return await call(session, lambda a: a.exists(target, device or None, timeout_seconds, as_json=as_json))
+        return await call(session, lambda a: a.exists(target, device or None, timeout_seconds, reachable=reachable, as_json=as_json))
 
     @mcp.tool(name="count", annotations=READ_ONLY)
     async def count(
@@ -1187,8 +1188,8 @@ def create_server(
     async def wait_for(
         target: Target,
         state: Annotated[
-            Literal["visible", "gone", "one", "enabled", "disabled", "checked", "unchecked", "focused", "text", "text-contains", "count"],
-            Field(description="A visibility/state condition; text, text-contains and count require value."),
+            Literal["visible", "gone", "one", "reachable", "enabled", "disabled", "checked", "unchecked", "focused", "text", "text-contains", "count"],
+            Field(description="A visibility/state condition; reachable: one match with nothing covering it, so a tap would land on it; text, text-contains and count require value."),
         ] = "visible",
         timeout_seconds: Annotated[float, Field(ge=0.001, le=120)] = 10,
         value: Annotated[str | StrictInt | None, Field(description="Expected text or integer count for those states.")] = None,

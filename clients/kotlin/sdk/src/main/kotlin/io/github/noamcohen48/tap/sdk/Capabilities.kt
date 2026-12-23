@@ -49,6 +49,8 @@ enum class Capability {
     MULTI_TAP,
     TIMED_PRESS,
     WAIT_STATE,
+    REACHABLE,
+    WAIT_REACHABLE,
     WAIT_STABLE,
     WAIT_COUNT,
     ACCESSIBILITY_PAGE_UP,

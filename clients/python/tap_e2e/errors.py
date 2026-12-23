@@ -223,7 +223,7 @@ class WaitTimeoutError(TapError):
         """With ``STATE_NOT_REACHED``: each part of the condition on that same node, and whether it
         held. Empty otherwise."""
         self.narrowing = narrowing
-        """With ``reason`` ``NO_MATCH`` from ``visible`` / ``one`` / a state wait: which part of
+        """With ``reason`` ``NO_MATCH`` from ``visible`` / ``one`` / ``reachable`` / a state wait: which part of
         the selector ruled the nodes out, read after the deadline. None otherwise."""
         why = ""
         if reason is not None:
@@ -257,6 +257,8 @@ class WaitTimeoutError(TapError):
             last = (
                 f"text={state.text!r} enabled={state.enabled} checked={state.checked} focused={state.focused}"
             )
+        if last is None and error.detail == "OBSCURED":
+            last = error.message or None
         return cls(
             description,
             serial,

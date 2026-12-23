@@ -67,6 +67,37 @@ Date: 2026-10-01. Status: accepted (user, 2026-09-30); implemented in protocol 5
   field (buf `WIRE_JSON` break) and needed `:id/` parsing in six places; rejected for
   `package_name` plus the `QUALIFIED_RESOURCE_NAME` check.
 
+## Asking which screen is on top: `reachable`
+
+A screen behind a dialog, sheet or popup often stays in the tree, so a page object that identifies
+its screen by a node (`visible()`) holds for both the overlay and the screen behind. `reachable` /
+`wait_reachable` (2026-12-24) expose the occlusion check below as a query and a wait: the selector's
+one node, with nothing covering its visible centre. Every page object checks only its own node, and
+none has to know which overlay may be open.
+
+- **Not an "on top" selector.** "Topmost" is a property of a window or of drawing order, and
+  in-window overlays (Compose sheets, drawers) share the window with what they cover. As a
+  predicate it would also need the window list and a hit test per candidate node on the selector
+  hot path. Whether the touch would land there is the same question for both kinds of overlay, and
+  Tap already answers it for a tap.
+- **Not a fragment or navigation stack.** Android exposes none to accessibility, Compose has no
+  fragments, and reading it would tie the driver to the app.
+- **One check, one set of limits.** It is `TouchReachability`, unchanged, so `reachable` says yes
+  exactly when a tap would not be refused `OBSCURED`, including where that check is blind (Limits
+  below). Notably a sheet that is not itself clickable, drawn over a clickable scrim, is not seen
+  as covering what is under it. Closing that gap would change gestures too and is left open.
+- `wait_reachable` keeps polling on `AMBIGUOUS`, unlike `wait_state`: two screens overlap
+  while one replaces the other.
+- Not extended: Studio's wait conditions and the Python asyncio waits.
+
+Device evidence, 2026-12-24, API 34 and API 29 emulators: `OcclusionTest` (popup window, keyboard)
+and `InWindowCoverTest` (Views and Compose) assert `reachable` next to each refused or accepted tap;
+`FragmentsTest` covers a page swapped with `replace()`, one under an `add()`ed page (reachable, and
+a tap lands on it, unless the page on top has a clickable root) and a `ViewPager2` neighbour;
+`DrawerScrimTest` and `InsetWindowTest` still pass. Not run on a phone. The answer is for one moment:
+the keyboard covered its target 0.5 to 1.7 s after `mInputShown` (up to 8.7 s for the first one
+after a cold boot), and until then the target was reachable.
+
 ## Limits
 
 - The occlusion check reads the window list, plus one cover inside the target's own window: an

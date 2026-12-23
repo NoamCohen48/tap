@@ -136,7 +136,7 @@ class WaitTimeoutException(
     /** With [WaitReason.STATE_NOT_REACHED]: each part of the condition on that same node, and whether it held. */
     val conditionParts: List<ConditionPart> = emptyList(),
     /**
-     * With [reason] [WaitReason.NO_MATCH] from `visible` / `one` / a state wait: which part of the
+     * With [reason] [WaitReason.NO_MATCH] from `visible` / `one` / `reachable` / a state wait: which part of the
      * selector ruled the nodes out, read after the deadline. Null otherwise.
      */
     val narrowing: SelectorNarrowing? = null,
@@ -174,7 +174,10 @@ class WaitTimeoutException(
                 description,
                 serial,
                 result.durationMs,
-                lastObservation = lastObservation ?: state?.let { "text=${it.text} enabled=${it.enabled} checked=${it.checked} focused=${it.focused}" },
+                lastObservation =
+                    lastObservation
+                        ?: state?.let { "text=${it.text} enabled=${it.enabled} checked=${it.checked} focused=${it.focused}" }
+                        ?: result.error.message.takeIf { result.error.detail == WaitReason.OBSCURED.name && it.isNotEmpty() },
                 reason = if (result.error.hasDetail()) WaitReason.of(result.error.detail) else null,
                 matchCount = if (result.error.hasMatchCount()) result.error.matchCount else null,
                 lastState = state,

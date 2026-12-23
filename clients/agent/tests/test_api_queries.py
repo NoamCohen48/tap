@@ -101,6 +101,16 @@ def test_queries_and_property_waits_use_sdk_operations(fake, agent):
     assert [c.match.mode for c in conditions[3:]] == [pb.MATCH_EXACT, pb.MATCH_CONTAINS]
 
 
+def test_reachable_is_a_query_and_a_wait_state(fake, agent):
+    agent.attach("emulator-5554")
+    fake.devices.responder = lambda command: pb.CommandResult(bool=False) if command.HasField("reachable") else None
+    parser = cli.parser()
+    assert cli.run(parser.parse_args(["exists", "text=Cart", "--reachable"]), agent) == "no"
+    assert fake.devices.commands[-1].WhichOneof("op") == "reachable"
+    assert "reachable" in cli.run(parser.parse_args(["wait", "text=Cart", "--state", "reachable"]), agent)
+    assert fake.devices.commands[-1].WhichOneof("op") == "wait_reachable"
+
+
 def test_wait_until_sends_one_device_wait_with_the_whole_condition(fake, agent):
     agent.attach("emulator-5554")
     assert agent.wait("id=pay", until="enabled=true,text=Pay") == "id=pay satisfies enabled=true,text=Pay"

@@ -194,6 +194,12 @@ message DumpHierarchy {}
 message Exists { Selector selector = 1; }
 message Count { Selector selector = 1; }
 message Snapshot { Selector selector = 1; }
+// Whether a tap on the selected node would land on it now: `bool` is true when the selector
+// resolves to one node (exactly one match, or its `first` / `at` pick) and the check every
+// gesture makes before input (NOT_INTERACTABLE / OBSCURED) passes at its visible centre. False
+// when the node is covered or absent; several matches without a pick are AMBIGUOUS. Sends no
+// input. Enabled state is not part of it. An older implementation rejects this operation.
+message Reachable { Selector selector = 1; }
 
 message WaitVisible {
   Selector selector = 1;
@@ -219,6 +225,11 @@ message WaitState {
   Selector selector = 1;
   Node condition = 2; // required; a predicate on the chosen node (it has no pick of its own)
 }
+// Waits until `reachable` holds for the selector. No match, several matches, a covered node and a
+// tree changing under the read all keep polling. A timeout is WAIT_TIMEOUT with the last poll's
+// reason: OBSCURED (`Error.message` names what covers the node), NO_MATCH, or AMBIGUOUS with
+// `match_count`. An older implementation rejects this operation.
+message WaitReachable { Selector selector = 1; }
 // Require consecutive successful polls spanning stable_for_ms. A stale or
 // nonmatching poll resets the interval. Stability applies to the predicate.
 message WaitStable {
@@ -228,6 +239,7 @@ message WaitStable {
     WaitGone gone = 3;
     WaitCount count = 4;
     WaitState state = 5;
+    WaitReachable reachable = 6;
   }
 }
 message WaitAppVisible { string package_name = 1; }
@@ -472,6 +484,8 @@ message Command {
     ReadToastHistory read_toast_history = 52;
     WaitCount wait_count = 53;
     WaitStable wait_stable = 54;
+    Reachable reachable = 55;
+    WaitReachable wait_reachable = 56;
   }
 }
 
@@ -639,7 +653,8 @@ message Error {
   ErrorCode code = 1;
   optional string detail = 2; // stable sub-reason; see the errors guide
   optional string message = 3; // human-readable context; never branch on it
-  // Matches at the last usable poll for wait_visible, wait_gone or wait_count.
+  // Matches at the last usable poll for wait_visible, wait_gone or wait_count, and for an
+  // AMBIGUOUS wait_reachable.
   optional int32 match_count = 4;
   // WAIT_TIMEOUT / STATE_NOT_REACHED of wait_state: the waited-on node after the deadline.
   optional ElementSnapshot last_state = 5;
@@ -647,7 +662,8 @@ message Error {
   // whether each operand of the condition's top-level all_of (or any_of) holds, in order; one
   // entry when the condition is neither.
   repeated bool condition_holds = 6;
-  // NOT_FOUND of a targeted command, and WAIT_TIMEOUT / NO_MATCH of wait_visible / wait_state:
+  // NOT_FOUND of a targeted command, and WAIT_TIMEOUT / NO_MATCH of wait_visible / wait_state /
+  // wait_reachable:
   // which part of the selector ruled the nodes out, read once after the failure.
   optional SelectorNarrowing narrowing = 7;
   // AUT_CRASHED / AUT_ANR: the death that replaced the code. Set by the host server only; the

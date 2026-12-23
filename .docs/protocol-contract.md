@@ -245,6 +245,8 @@ result type.
 | `open_notification` | `OpenNotification` (mutation, no selector) | `match` (as `await_notification`, exactly one active notification), `action?` (a button title, 1..1 024 chars) | `done` after sending the notification's content intent as a tap in the shade does (an auto-cancel notification is then cancelled, as SystemUI does), or, with `action`, the PendingIntent of the button with exactly that title (the notification stays). API 34+ sends it with background activity starts allowed. `NOT_FOUND` / `AMBIGUOUS` with `match_count`, and no content intent or no such button `ACTION_REJECTED` / `ACTION_NOT_OFFERED`, all before anything is sent; a cancelled intent is `ACTION_REJECTED`. What the app does is for the test to observe |
 | `dismiss_notification` | `DismissNotification` (mutation, no selector) | `match` (exactly one active notification) | `done` after `cancelNotification`, as a swipe does. `NOT_FOUND` / `AMBIGUOUS` with `match_count`, and an ongoing (not clearable) notification `ACTION_REJECTED` / `NOT_CLEARABLE`, before anything changes |
 | `exists` | `Exists` | `selector` | `bool` = at least one match now |
+| `reachable` | `Reachable` | `selector` | `bool` = the selector resolves to one node and the occlusion check of a gesture passes at its visible centre; false when it is covered (`OBSCURED` for a tap) or absent. Several matches without a pick are `AMBIGUOUS`. A query: sends no input, not logged |
+| `wait_reachable` | `WaitReachable` | `selector` | `done` once `reachable` holds. No match, several matches, a covered node and a stale read keep polling; `WAIT_TIMEOUT` carries the last poll's reason: `OBSCURED` with `message` naming the cover, `NO_MATCH`, or `AMBIGUOUS` with `match_count`. Also a `wait_stable` condition |
 | `count` | `Count` | `selector` | `count` = matches on the screen, capped at 1 000 (ignores the match limit) |
 | `snapshot` | `Snapshot` | `selector` (exactly one match) | `snapshot` = class, package, resource name, text (as Android reports it: an empty field's hint), `showing_hint`, description, hint, visible bounds, state flags, child count, the `StandardAction`s and custom action labels the node offers, and a range node's `range` {type, min, max, current} |
 | `snapshots` | `Snapshots` | `selector` (no `first` / `at`; otherwise `INVALID_REQUEST`) | `snapshots` = `ElementSnapshotList.elements`, all exposed matches from one lookup in accessibility order, empty list on no match. At most 1000 matches and 1048576 serialized list bytes; overflow is `PAYLOAD_TOO_LARGE`, never truncation. No implicit wait or scroll. A stale lookup/read fails the whole command (`STALE_BEFORE_INPUT`), with no partial result or internal retry. Values are read sequentially, not an atomic UI transaction; no node survives the call |
@@ -299,7 +301,7 @@ accessibility text with `isShowingHintText` set. `SNAPSHOT.text` carries that ra
 predicate agree).
 
 `Error.narrowing` (`SelectorNarrowing`) explains a `NOT_FOUND` of a targeted command other than
-`snapshot` and a `WAIT_TIMEOUT` / `NO_MATCH` of `wait_visible` / `wait_state`, unless input had
+`snapshot` and a `WAIT_TIMEOUT` / `NO_MATCH` of `wait_visible` / `wait_state` / `wait_reachable`, unless input had
 started. (`snapshot` is left out because host loops poll a node into existence with it.) After
 the failure the driver takes the first of the command's selectors (`selector_index`: 0, or 1 for
 drag's `target`) that has fewer matches than its pick needs. It reports `matches`, the count with
@@ -312,7 +314,7 @@ it runs after the failure, often past the deadline: near misses are read only in
 and once it is spent the parts are left out and only `matches` is sent. A stale tree or any other
 error leaves the field out. It is diagnostic only and never affects the outcome.
 
-Waits (`wait_visible`, `wait_gone`, `wait_state`, `wait_app_visible`) poll on the driver at 50 ms until the
+Waits (`wait_visible`, `wait_gone`, `wait_state`, `wait_reachable`, `wait_app_visible`) poll on the driver at 50 ms until the
 condition holds or the request deadline passes, and honour cancellation between polls. A
 timeout is a `WAIT_TIMEOUT` error response, never an exception path.
 
@@ -505,7 +507,7 @@ background thread; `PING` is serialized so a stale `PONG` can never satisfy a la
 
 The driver writes two lines to the device log (`android.util.Log.i`, tag `Tap`) around every
 command that acts on the device or waits for it: every mutation, and `wait_visible`,
-`wait_gone`, `wait_state`, `wait_app_visible`, `wait_screen_stable`, `wait_permission_prompt`,
+`wait_gone`, `wait_state`, `wait_reachable`, `wait_app_visible`, `wait_screen_stable`, `wait_permission_prompt`,
 `await_toast`, `await_notification`. Queries (`exists`, `count`, `snapshot`, `device_info`, …)
 write nothing: a host polling a condition would bury the app's lines.
 
@@ -602,7 +604,7 @@ policy; Tap itself never retries.
 | `STALE_BEFORE_INPUT` | no | yes | The resolved node went stale (UiAutomator could not refresh it: its view was detached or replaced) before the mutation gate, or while a query (`snapshot`, `get_text`, …) read it; nothing was sent. A fresh lookup may succeed. |
 | `STALE_DURING_COMMAND` | yes | no | Target changed after the mutation began. `TARGET_GONE`, `TARGET_AMBIGUOUS`; also `TARGET_GONE` when a node went stale after the gate: `swipe`, `scroll`, `fling` and `pinch`, a `tap`/`long_tap` on another display, and `choose_permission`'s clicks all let `UiObject2` refresh it once more (for `choose_permission` the accuracy radio may already have been clicked). |
 | `ACTION_REJECTED` | yes | no | Android refused issued input (`ACTION_SET_TEXT` returned false, a key event was not injected) or refused a rotation. `PARTIAL_INPUT` (deadline mid-typing, or a key refused after others were typed; the second tap of a double tap or a drag stroke not injected), `KEYGUARD_SECURE` (`dismiss_keyguard` on a PIN/pattern/password keyguard, before input), `ACTION_NOT_OFFERED` (`perform_accessibility_action` / `set_progress` on a node that does not list the action, before input), `OUT_OF_RANGE` (`set_progress` outside the node's range, before input), `ACTION_NOT_OFFERED` also for `open_notification` (no content intent, or no button with that title) and `NOT_CLEARABLE` (`dismiss_notification` of an ongoing notification), both before anything is sent. `perform_ime_action` on a node that does not offer the action is refused before input, without a detail. Effects are never read back: text, rotation and gestures are for the test to observe. |
-| `WAIT_TIMEOUT` | no | yes | The waited condition stayed false until the timeout. `NO_MATCH`, `AMBIGUOUS` (`wait_visible`), `STILL_PRESENT` (`wait_gone`), all with `match_count`; `STATE_NOT_REACHED` with `last_state` and `condition_holds`, or `NO_MATCH` (`wait_state`); `APP_NOT_VISIBLE` (`wait_app_visible`); `NO_PERMISSION_PROMPT` (`wait_permission_prompt`); `NO_TOAST` (`await_toast`); `NO_NOTIFICATION` (`await_notification`); `SCREEN_CHANGING`, `APP_NOT_VISIBLE` for `WAIT_SCREEN_STABLE`. |
+| `WAIT_TIMEOUT` | no | yes | The waited condition stayed false until the timeout. `NO_MATCH`, `AMBIGUOUS` (`wait_visible`), `STILL_PRESENT` (`wait_gone`), all with `match_count`; `STATE_NOT_REACHED` with `last_state` and `condition_holds`, or `NO_MATCH` (`wait_state`); `OBSCURED`, `NO_MATCH` or `AMBIGUOUS` (`wait_reachable`); `APP_NOT_VISIBLE` (`wait_app_visible`); `NO_PERMISSION_PROMPT` (`wait_permission_prompt`); `NO_TOAST` (`await_toast`); `NO_NOTIFICATION` (`await_notification`); `SCREEN_CHANGING`, `APP_NOT_VISIBLE` for `WAIT_SCREEN_STABLE`. |
 | `CANCELLED` | no | yes | Stopped before mutation. `CANCELLED_IN_QUEUE`, `TRANSPORT_CLOSED`. |
 | `DEADLINE_EXCEEDED` | no | yes | Deadline passed outside a normal wait result. `EXPIRED_IN_QUEUE`. |
 | `AUT_NOT_INSTALLED` | no | no | Never sent by the driver, which cannot see most packages on Android 11+. The server replaces `NOT_FOUND`, or a `WAIT_TIMEOUT` that saw nothing (`NO_MATCH`, `APP_NOT_VISIBLE`, `NO_TOAST`, `NO_NOTIFICATION`, or a match count of 0), with it when a package the command names is not installed (`pm path`, asked only after that failure, at most 2 s; an unanswered question leaves the original). The detail is the replaced code; `Error.package_name` the package. |

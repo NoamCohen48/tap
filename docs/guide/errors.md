@@ -152,12 +152,13 @@ Timed out after 5003ms waiting for resId(com.shop:id/pay) to satisfy enabled() o
 
 `description`, `serial`, `elapsed_ms`, `reason`, `match_count`, `last_state`,
 `condition_parts`, `polls` and `last_observation` are fields on the exception. `reason` is a `WaitReason` for the waits the
-device runs (`visible()`, `one()`, `gone()`, `until` and its shortcuts, `app.await_visible`,
+device runs (`visible()`, `one()`, `reachable()`, `gone()`, `until` and its shortcuts, `app.await_visible`,
 `app.await_screen_stable`) and `None` for the ones the client polls (`count()`,
 `device.await_until`). A state wait that found its node but not the state carries that node's
 `ElementSnapshot` as `last_state`, and `condition_parts` says for each part of its condition
-whether it held, read from that same node. A `NO_MATCH` from `visible()`, `one()` or a state
-wait also carries `narrowing`, as `NOT_FOUND` does.
+whether it held, read from that same node. An `OBSCURED` from
+`reachable()` names what covers the node in `last_observation`. A `NO_MATCH` from `visible()`,
+`one()`, `reachable()` or a state wait also carries `narrowing`, as `NOT_FOUND` does.
 
 The screen as it was when the time ran out is one call away: `device.evidence(error)`, see
 [The screen when a step failed](artifacts.md#the-screen-when-a-step-failed).

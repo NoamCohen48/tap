@@ -332,7 +332,9 @@ text=Dark theme is visible
 actions it offers and its range; `--json` returns the complete SDK state. No match or ambiguity
 remains an error. This explicitly reads accessibility text,
 which may contain sensitive data: do not copy it to shared logs. `exists` and `count` are
-immediate read-only queries (`exists` prints `yes` or `no`). To wait for a node's state use:
+immediate read-only queries (`exists` prints `yes` or `no`). `exists --reachable` (MCP `reachable`)
+asks whether a tap would land on the node: one match, with nothing such as a dialog or sheet covering
+its centre; `wait --state reachable` waits for that. To wait for a node's state use:
 
 ```sh
 tap-agent wait id=save --state enabled

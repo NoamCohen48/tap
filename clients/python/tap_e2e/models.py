@@ -318,11 +318,14 @@ class WaitReason(enum.Enum):
     """Why a device-side wait timed out (``WaitTimeoutError.reason``)."""
 
     NO_MATCH = "NO_MATCH"
-    """``visible`` / ``one`` / a state wait: nothing matched."""
+    """``visible`` / ``one`` / ``reachable`` / a state wait: nothing matched."""
     AMBIGUOUS = "AMBIGUOUS"
-    """``one``: several nodes matched (``WaitTimeoutError.match_count`` says how many)."""
+    """``one`` / ``reachable``: several nodes matched (``WaitTimeoutError.match_count`` says how many)."""
     STILL_PRESENT = "STILL_PRESENT"
     """``gone``: the selector still matched."""
+    OBSCURED = "OBSCURED"
+    """``reachable``: the node was there, but something else would have taken the touch
+    (``WaitTimeoutError.last_observation`` names it)."""
     STATE_NOT_REACHED = "STATE_NOT_REACHED"
     """A state wait (``enabled``, ``checked``, ``text_equals``, ...): the node was there but never
     in that state (``WaitTimeoutError.last_state`` is how it was at the end)."""

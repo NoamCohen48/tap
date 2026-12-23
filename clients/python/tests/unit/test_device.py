@@ -51,11 +51,11 @@ def device(fake):
     server.close()
 
 
-def _fail_with(fake, code: int) -> None:
+def _fail_with(fake, code: int, **details) -> None:
     def respond(command: pb.Command) -> pb.CommandResult | None:
         if command.HasField("device_info"):
             return None
-        return pb.CommandResult(error=pb.Error(code=code), duration_ms=5)
+        return pb.CommandResult(error=pb.Error(code=code, **details), duration_ms=5)
 
     fake.devices.responder = respond
 
@@ -67,6 +67,7 @@ WAITS = {
     "wait_one": lambda d: d.app("com.test").wait(text("x")).one(),
     "wait_gone": lambda d: d.screen.wait(text("x")).gone(),
     "wait_state": lambda d: d.screen.wait(text("x")).enabled(),
+    "wait_reachable": lambda d: d.screen.wait(text("x")).reachable(),
 }
 
 
@@ -364,6 +365,34 @@ def test_a_state_wait_is_one_device_command_on_the_picked_selector(fake, device,
     assert element.selector == picked
     (command,) = sent
     assert command.wait_state == pb.WaitState(selector=picked._proto, condition=condition)
+
+
+def test_reachable_is_a_device_check_and_wait_on_the_picked_selector(fake, device):
+    from tap_e2e import WaitReason
+
+    sent: list[pb.Command] = []
+
+    def respond(command: pb.Command) -> pb.CommandResult | None:
+        if command.WhichOneof("op") not in ("reachable", "wait_reachable", "wait_stable"):
+            return None
+        sent.append(command)
+        return pb.CommandResult(bool=False) if command.HasField("reachable") else None
+
+    fake.devices.responder = respond
+    title = text("Cart").first()
+    assert device.screen.element(title).is_reachable() is False
+    assert device.screen.wait(title).reachable().selector == title
+    device.screen.wait(title).stable_for(0.3).reachable()
+    assert sent[0].reachable.selector == title._proto
+    assert sent[1].wait_reachable.selector == title._proto
+    assert sent[2].wait_stable.stable_for_ms == 300 and sent[2].wait_stable.reachable.selector == title._proto
+
+    cover = "The touch point is covered by a window of com.shop"
+    _fail_with(fake, pb.ERR_WAIT_TIMEOUT, detail="OBSCURED", message=cover)
+    with pytest.raises(WaitTimeoutError) as info:
+        device.screen.wait(title).reachable()
+    assert info.value.reason is WaitReason.OBSCURED and info.value.last_observation == cover
+    assert cover in str(info.value)
 
 
 def test_a_condition_with_a_pick_is_rejected_before_sending(fake, device):

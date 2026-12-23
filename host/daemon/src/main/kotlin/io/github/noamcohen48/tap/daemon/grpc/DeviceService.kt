@@ -272,6 +272,7 @@ internal val WAIT_OPS =
         Command.OpCase.WAIT_APP_VISIBLE,
         Command.OpCase.WAIT_SCREEN_STABLE,
         Command.OpCase.WAIT_STATE,
+        Command.OpCase.WAIT_REACHABLE,
         Command.OpCase.WAIT_STABLE,
         Command.OpCase.WAIT_COUNT,
         Command.OpCase.WAIT_PERMISSION_PROMPT,
