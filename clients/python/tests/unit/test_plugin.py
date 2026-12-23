@@ -326,6 +326,9 @@ def crashes_on_teardown(tap_device):
 
 def test_setup_crash(crashes_on_setup): pass
 def test_teardown_crash(crashes_on_teardown): pass
+def test_skip(crashes_on_teardown): pytest.skip("not here")
+@pytest.mark.xfail
+def test_xfail(crashes_on_teardown): assert False
 '''
 
 
@@ -351,5 +354,6 @@ def test_the_check_covers_the_setup_and_teardown_of_the_tests_other_fixtures(pyt
     pytester.makepyfile(_FIXTURE_DEATH_TESTS)
     result = pytester.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q", "-o", "tap_report=off", "-o", "tap_capture=off")
     # A crash in a fixture's setup is the test's; one in its teardown fails the passing test's teardown.
-    result.assert_outcomes(passed=1, failed=1, errors=1)
+    # A skipped or expectedly failing test is not turned into an error.
+    result.assert_outcomes(passed=1, failed=1, errors=1, skipped=1, xfailed=1)
     assert fake.devices.acknowledged == [1, 2]

@@ -155,6 +155,8 @@ name the components affected. Earlier releases used independent version lines. T
   from those of failures.
 - **pytest plugin and JUnit extension** report a device that could not be left clean when a test
   with other roles replaces the devices kept by `tap_device_scope` / `PER_CLASS`.
+- **pytest plugin** no longer turns a skipped or xfailed test into an error when its app dies during
+  teardown.
 
 ## 0.3.0 — 2026-11-22
 
