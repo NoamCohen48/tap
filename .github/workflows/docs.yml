@@ -15,6 +15,7 @@ on:
       - scripts/build-docs.sh
       - clients/**
       - contracts/api/**
+      - contracts/proto/**
       - CHANGELOG.md
       - build-logic/**
       - build.gradle.kts
@@ -31,6 +32,7 @@ on:
       - scripts/build-docs.sh
       - clients/**
       - contracts/api/**
+      - contracts/proto/**
       - CHANGELOG.md
       - build-logic/**
       - build.gradle.kts
