@@ -22,6 +22,7 @@ import io.github.noamcohen48.tap.api.v1.InfoResponse
 import io.github.noamcohen48.tap.api.v1.ObserveRequest
 import io.github.noamcohen48.tap.api.v1.ObserveResponse
 import io.github.noamcohen48.tap.api.v1.Observing
+import io.github.noamcohen48.tap.sdk.DeviceQuarantinedException
 import io.github.noamcohen48.tap.sdk.Device
 import io.github.noamcohen48.tap.sdk.Keys
 import io.github.noamcohen48.tap.sdk.TapClient
@@ -471,7 +472,7 @@ class TapTestBridgeTest {
             assertFailsWith<IllegalArgumentException> {
                 extension.assignSerials(
                     listOf("left", "right"),
-                    listOf("serial-aaa", "serial-bbb"),
+                    listOf(listOf("serial-aaa", "serial-bbb")),
                     mapOf("left" to "serial-aaa", "right" to "serial-aaa"),
                 )
             }
@@ -675,7 +676,7 @@ class TapTestBridgeTest {
         val assignment =
             extension.assignSerials(
                 listOf("sender", "receiver"),
-                listOf("emulator-5554", "85e49002"),
+                listOf(listOf("emulator-5554", "85e49002")),
                 mapOf("receiver" to "85e49002"),
             )
         assertEquals("emulator-5554", assignment.getValue("sender"))
@@ -689,11 +690,13 @@ class TapTestBridgeTest {
         assertEquals(listOf("s2", "s3", "s1"), extension.rotate(serials, 1))
         assertEquals(listOf("s1", "s2", "s3"), extension.rotate(serials, 3))
         assertEquals(listOf("s3", "s1", "s2"), extension.rotate(serials, -1))
-        assertEquals("s3", extension.assignSerials(listOf("a"), serials, emptyMap(), start = 2).getValue("a"))
+        assertEquals("s3", extension.assignSerials(listOf("a"), listOf(serials), emptyMap(), start = 2).getValue("a"))
         // Pinned serials are taken out before rotating: "b" rotates over s1/s3 only.
-        val pinned = extension.assignSerials(listOf("a", "b"), serials, mapOf("a" to "s2"), start = 1)
+        val pinned = extension.assignSerials(listOf("a", "b"), listOf(serials), mapOf("a" to "s2"), start = 1)
         assertEquals("s2", pinned.getValue("a"))
         assertEquals("s3", pinned.getValue("b"))
+        // A free device goes before a held one, whatever the start.
+        assertEquals(listOf("s3", "s2", "held"), extension.spread(listOf(listOf("s2", "s3"), listOf("held")), 1))
     }
 
     @Test
@@ -725,6 +728,16 @@ class TapTestBridgeTest {
                 assertEquals(listOf("serial-bbb", "serial-aaa", "serial-bbb"), fakeDevices.opens.toList())
                 assertEquals(listOf(0L, 0L, 7_000L), fakeDevices.waits.toList())
                 tapScope { waited.getValue("device").detach() }
+
+                // A quarantined device is moved past too; the one worth waiting for is the busy one.
+                fakeDevices.busySerials.remove("serial-aaa")
+                fakeDevices.quarantinedSerials.add("serial-aaa")
+                val past = tapScope { extension.openSingle(connection, "device", listOf("serial-aaa", "serial-bbb"), config) }
+                assertEquals("serial-bbb" to 7_000L, past.getValue("device").serial to fakeDevices.waits.last())
+                tapScope { past.getValue("device").detach() }
+                assertFailsWith<DeviceQuarantinedException> {
+                    tapScope { extension.openSingle(connection, "device", listOf("serial-aaa", "serial-aaa"), config) }
+                }
             } finally {
                 connection.close()
             }
@@ -862,21 +875,28 @@ class TapTestBridgeTest {
 
         /** Serials that fail an attach with no wait as held by another session. */
         val busySerials = CopyOnWriteArrayList<String>()
+        val quarantinedSerials = CopyOnWriteArrayList<String>()
         val waits = CopyOnWriteArrayList<Long>()
 
         override suspend fun attach(request: AttachRequest): AttachResponse {
             opens.add(request.serial)
             waits.add(request.leaseTimeoutMs)
-            if (request.serial in busySerials && !request.hasLeaseTimeoutMs()) {
+            val reason =
+                when {
+                    request.serial in quarantinedSerials -> io.github.noamcohen48.tap.api.v1.FailureReason.FAILURE_REASON_DEVICE_QUARANTINED
+                    request.serial in busySerials && !request.hasLeaseTimeoutMs() -> io.github.noamcohen48.tap.api.v1.FailureReason.FAILURE_REASON_DEVICE_BUSY
+                    else -> null
+                }
+            if (reason != null) {
                 val failure =
                     io.github.noamcohen48.tap.api.v1.Failure
                         .newBuilder()
-                        .setReason(io.github.noamcohen48.tap.api.v1.FailureReason.FAILURE_REASON_DEVICE_BUSY)
+                        .setReason(reason)
                         .setSerial(request.serial)
                         .build()
                 val trailers = io.grpc.Metadata().apply { put(FAILURE_TRAILER, failure) }
                 throw io.grpc.Status.FAILED_PRECONDITION
-                    .withDescription("device ${request.serial} is held by another session")
+                    .withDescription("device ${request.serial} cannot be attached: $reason")
                     .asException(trailers)
             }
             return AttachResponse

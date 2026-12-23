@@ -5,7 +5,10 @@ import io.github.noamcohen48.tap.sdk.AppDiedException
 import io.github.noamcohen48.tap.sdk.CommandException
 import io.github.noamcohen48.tap.sdk.Device
 import io.github.noamcohen48.tap.sdk.DeviceBusyException
+import io.github.noamcohen48.tap.sdk.DeviceEntry
 import io.github.noamcohen48.tap.sdk.DeviceOptions
+import io.github.noamcohen48.tap.sdk.DeviceQuarantinedException
+import io.github.noamcohen48.tap.sdk.DeviceState
 import io.github.noamcohen48.tap.sdk.EvidencePolicy
 import io.github.noamcohen48.tap.sdk.TapContext
 import io.github.noamcohen48.tap.sdk.TapException
@@ -78,10 +81,9 @@ class TapExtension :
                         visualReport(context) { it.start(held.values) }
                         return@runBlocking TestState(rootJob, held, held.mapValues { it.value.serial }, method)
                     }
-                    val available =
-                        config.serials.ifEmpty {
-                            SharedConnection.connection().availableSerials()
-                        }
+                    val groups =
+                        if (config.serials.isEmpty()) serialsByUse(SharedConnection.connection().client.devices()) else listOf(config.serials)
+                    val available = groups.flatten()
                     // Fewer devices than roles is an environment precondition, not a test failure.
                     assumeTrue(roles.size <= available.size) {
                         "${context.requiredTestMethod.name} needs ${roles.size} devices but " +
@@ -92,9 +94,9 @@ class TapExtension :
                     val single = roles.singleOrNull()?.takeIf { it !in config.pinnedRoles }
                     val devices =
                         when {
-                            criteria.isNotEmpty() -> openMatching(connection, roles, criteria, rotate(available, start), config, method)
-                            single != null -> openSingle(connection, single, rotate(available, start), config)
-                            else -> openAll(connection, assignSerials(roles, available, config.pinnedRoles, start), config)
+                            criteria.isNotEmpty() -> openMatching(connection, roles, criteria, spread(groups, start), config, method)
+                            single != null -> openSingle(connection, single, spread(groups, start), config)
+                            else -> openAll(connection, assignSerials(roles, groups, config.pinnedRoles, start), config)
                         }
                     if (perClass(context)) context.classStore.put(HELD, HeldDevices(roles, criteria, devices))
                     markLogs(devices, "test ${testName(context)}")
@@ -457,16 +459,16 @@ class TapExtension :
 
     /**
      * Roles → serials, decided by the client: pinned explicitly (`tap.device.<role>`), then the
-     * unpinned [available] serials in declaration order, starting at index [start] (wrapping).
-     * [available] is `tap.serials` or, when none are configured, what the server's device list
-     * reports. [beforeEach] advances [start] for every test, so concurrent single-device tests
+     * unpinned serials of [groups] ([spread] by [start]) in declaration order. [groups] is
+     * `tap.serials` or, when none are configured, what the server's device list reports
+     * ([serialsByUse]). [beforeEach] advances [start] for every test, so concurrent single-device tests
      * spread over the devices instead of queueing on the first one. Duplicate serials (two
      * roles pinned to the same device) fail here, before any session opens: two sessions on one
      * device would serialize on its lock instead of testing concurrently.
      */
     internal fun assignSerials(
         roles: List<String>,
-        available: List<String>,
+        groups: List<List<String>>,
         pinned: Map<String, String>,
         start: Int = 0,
     ): Map<String, String> {
@@ -480,13 +482,32 @@ class TapExtension :
             "duplicate tap.device pins for serials ${duplicatedPins.keys}: ${relevantPins.filterValues { it in duplicatedPins }}; " +
                 "each role needs its own device"
         }
-        val free = rotate(available.filter { it !in relevantPins.values }, start).toMutableList()
+        val free = spread(groups.map { group -> group.filter { it !in relevantPins.values } }, start).toMutableList()
         val assignment = roles.associateWith { role -> relevantPins[role] ?: free.removeFirst() }
         require(assignment.values.toSet().size == assignment.size) {
             "duplicate serial assignment $assignment; each role needs its own device"
         }
         return assignment
     }
+
+    /**
+     * The serials of `TapConnection.availableSerials` in its three groups: free, held by another
+     * session, and quarantined ones that attaching retries.
+     */
+    internal fun serialsByUse(devices: List<DeviceEntry>): List<List<String>> {
+        val (usable, rest) = devices.partition { it.state == DeviceState.FREE || it.state == DeviceState.LEASED }
+        val (free, held) = usable.partition { it.state == DeviceState.FREE }
+        return listOf(free, held, rest.filter { it.retryOnAttach }).map { group -> group.map { it.serial } }
+    }
+
+    /**
+     * The serials of [groups], each group rotated by [start] but never ahead of the group before
+     * it: a free device goes before a held or a quarantined one for every test.
+     */
+    internal fun spread(
+        groups: List<List<String>>,
+        start: Int,
+    ): List<String> = groups.flatMap { rotate(it, start) }
 
     /** [serials] starting at index [start] (modulo the size), wrapping around. */
     internal fun rotate(
@@ -500,8 +521,9 @@ class TapExtension :
 
     /**
      * Opens one unpinned [role] on the first of [candidates] that is free right now (no wait),
-     * trying the next on [DeviceBusyException]. When every candidate is busy it waits for the
-     * first one, bounded by `tap.acquireTimeoutSeconds`, as a multi-role test does.
+     * trying the next when one is busy or quarantined. When none is free it waits for the first
+     * busy one, bounded by `tap.acquireTimeoutSeconds`, as a multi-role test does; when all are
+     * quarantined it fails with the first's [DeviceQuarantinedException].
      */
     internal suspend fun openSingle(
         connection: io.github.noamcohen48.tap.sdk.TapConnection,
@@ -509,17 +531,23 @@ class TapExtension :
         candidates: List<String>,
         config: TapConfig,
     ): Map<String, Device> {
+        val busy = mutableListOf<String>()
+        var quarantined: DeviceQuarantinedException? = null
         if (candidates.size > 1) {
             for (serial in candidates) {
                 try {
                     return mapOf(role to connection.attachDevice(serial, options = DeviceOptions(evidence = evidencePolicy(config))))
                 } catch (_: DeviceBusyException) {
                     // Held by another session right now: try the next device.
+                    busy += serial
+                } catch (failure: DeviceQuarantinedException) {
+                    quarantined = quarantined ?: failure
                 }
             }
+            if (busy.isEmpty()) quarantined?.let { throw it }
         }
         val options = DeviceOptions(waitForDevice = config.acquireTimeout, evidence = evidencePolicy(config))
-        return mapOf(role to connection.attachDevice(candidates.first(), options = options))
+        return mapOf(role to connection.attachDevice(busy.firstOrNull() ?: candidates.first(), options = options))
     }
 
     /**

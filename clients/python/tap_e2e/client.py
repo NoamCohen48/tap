@@ -722,14 +722,15 @@ class TapConnection:
         ``wait_for_device`` is set), then quarantined ones that attaching retries
         (``DeviceEntry.retry_on_attach``). Exclusive use is enforced by the session itself, so
         there is nothing to acquire beforehand."""
-        order = {DeviceState.FREE: 0, DeviceState.LEASED: 1}
-        devices = [
-            d
-            for d in self.client.devices()
-            if d.state in order or d.retry_on_attach
-        ]
-        devices.sort(key=lambda d: order.get(d.state, 2))
-        return [d.serial for d in devices]
+        return [serial for group in self._serials_by_use() for serial in group]
+
+    def _serials_by_use(self) -> tuple[list[str], list[str], list[str]]:
+        """``available_serials`` in its three groups: free, held by another session, and
+        quarantined ones that attaching retries."""
+        devices = self.client.devices()
+        free, held = ([d.serial for d in devices if d.state is state] for state in (DeviceState.FREE, DeviceState.LEASED))
+        usable = {*free, *held}
+        return free, held, [d.serial for d in devices if d.retry_on_attach and d.serial not in usable]
 
     def attach_device(
         self,

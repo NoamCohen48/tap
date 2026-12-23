@@ -157,6 +157,8 @@ name the components affected. Earlier releases used independent version lines. T
   with other roles replaces the devices kept by `tap_device_scope` / `PER_CLASS`.
 - **pytest plugin** no longer turns a skipped or xfailed test into an error when its app dies during
   teardown.
+- **pytest plugin and JUnit extension** pick a free device before a held or quarantined one for
+  every test, and a single-role test moves past a quarantined device.
 
 ## 0.3.0 — 2026-11-22
 

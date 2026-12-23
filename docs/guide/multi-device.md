@@ -45,12 +45,14 @@ Decided by the client, in this order:
 - `TAP_SERIALS=a,b` (JUnit: `tap.serials`) limits the process to those devices; roles take
   them in declaration order.
 - With nothing configured, the client asks the server for its device list and takes devices
-  that are online and not quarantined: free ones first, then ones another session holds.
+  that are online and not quarantined: free ones first, then ones another session holds, then
+  quarantined ones that attaching retries.
 
 The unpinned devices are a rotating list: each test starts one device further on (wrapping), so
-tests spread over the devices instead of all queueing on the first. A single-role test also
-moves on to the next device when one is held by another session right now, and waits only when
-every candidate is busy. Multi-role tests rotate the same way but open their assignment in
+tests spread over the devices instead of all queueing on the first. The server's list rotates
+within each kind, so a free device always goes first. A single-role test also moves on to the
+next device when one is held by another session right now or quarantined, and waits only when no
+candidate is free. Multi-role tests rotate the same way but open their assignment in
 sorted serial order, waiting for each device, so they cannot deadlock.
 
 ## Distribution versus a device matrix
