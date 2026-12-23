@@ -10,6 +10,11 @@ The calls return observations for your test to interpret.
 | List jobs | Registered jobs, required and satisfied constraints, and scheduler state. Android 14+ can identify a job by namespace. |
 | List alarms | Scheduled and deferred alarms attributed to the package. |
 | List exit reasons | Android's retained process exit history, including OS reason codes, process ID and status. |
+| List wake locks | Level, tag, how long each has been held, and whether Android ignores it (as in Doze). |
+| Audio usage | Players with their state and usage, recorders with their source and whether Android silences them, and audio focus. |
+| List location requests | Provider, interval, the package that asks and, on API 31 and above, whether the request is active. |
+| List sensor listeners | Each sensor and the class that listens to it. |
+| List app ops | Android's `appops`: mode, whether it is in use now (API 30 and above), last use, last refusal and last duration. |
 
 Kotlin uses `device.android.activityStack()` and `device.android.listJobs(packageName)`.
 Python uses `device.android.activity_stack()` and `device.android.list_jobs(package_name)`.
@@ -18,9 +23,35 @@ In tap-agent, run `tap-agent activity-stack` or `tap-agent list-jobs PACKAGE` fo
 MCP exposes the underscore spellings.
 
 Reads depend on Android's dump format. Check capability discovery on mixed devices. The
-activity, service, job and alarm readers cover API 29 and above, and exit reasons require
-API 30. Exit history can include entries from before the current attachment. For crashes
+readers cover API 29 and above, except exit reasons, which require API 30. Exit history can
+include entries from before the current attachment. For crashes
 and ANRs observed during this attachment, use [app deaths](app-deaths.md).
+
+## Check that an app lets go
+
+These reads answer questions the screen cannot: did the app stop using GPS when it left the
+map, is the microphone still open, does a wake lock keep the device awake?
+
+```kotlin
+assertTrue(device.android.listLocationRequests("com.example.maps").isEmpty())
+assertTrue(device.android.audioUsage("com.example.maps").recorders.none { it.active })
+```
+
+```python
+assert not device.android.list_location_requests("com.example.maps")
+assert not any(r.active for r in device.android.audio_usage("com.example.maps").recorders)
+```
+
+In tap-agent, run `tap-agent list-location-requests PACKAGE` or `tap-agent audio-usage PACKAGE`.
+
+- Android releases some resources late. The audio server can hold a wake lock for a few
+  seconds after playback, so wait for the release instead of checking once.
+- `onBehalf` / `on_behalf` marks what another process holds for the app: playback wake locks,
+  and location requests Google Play services makes for its fused location client. Play services
+  may combine requests, so an empty list does not prove that no fused request exists. Requests
+  the app makes to Android itself are always listed.
+- Apps that share a uid are not told apart. Direct sensor channels are not covered.
+- A layout Tap does not recognise fails the call, so an empty list means the app has none.
 
 ## Control Android state
 

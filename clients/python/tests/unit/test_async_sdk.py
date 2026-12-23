@@ -31,6 +31,11 @@ class FakeDaemon(
         assert request.attached_device_id in self.attachments
         return pb.ActivityStackResponse(tasks=[pb.AndroidTask(task_id=42, display_id=2)])
 
+    async def ListAppOps(self, request, context):
+        assert request.app.attached_device_id in self.attachments
+        assert request.app.package_name == "test.app"
+        return pb.ListAppOpsResponse(ops=[pb.AndroidAppOp(name="CAMERA", mode="allow")])
+
     def __init__(self):
         self.connections = {}
         self.attachments = {}
@@ -613,6 +618,8 @@ def test_android_system_uses_async_attachment_identity():
                 async with connection.attach_device("left") as device:
                     result = await device.android.activity_stack()
                     assert [(task.task_id, task.display_id) for task in result] == [(42, 2)]
+                    ops = await device.android.list_app_ops("test.app")
+                    assert [op.name for op in ops] == ["CAMERA"]
 
     run(test)
 

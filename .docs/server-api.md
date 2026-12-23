@@ -964,6 +964,9 @@ task IDs with activity components, lifecycle states and user IDs. `ListServices`
 onward. `ListExitReasons` takes an `AppTarget` and requires API 30. Android's retained exit
 history is independent of attachment crash and ANR tracking. See the
 [Android system controls decision](system-controls.md) for coverage and source tags.
+`ListWakeLocks`, `AudioUsage` (players, recorders and focus), `ListLocationRequests`,
+`ListSensorListeners` and `ListAppOps` take an `AppTarget` too (API 29+) and report what the app
+uses now. An entry that cannot be read fails the call, so an empty list means the app has none.
 Unrecognized layouts fail with `FAILED_PRECONDITION`. Calls record their operation name in
 the attachment event log.
 

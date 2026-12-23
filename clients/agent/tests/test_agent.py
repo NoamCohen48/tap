@@ -941,9 +941,22 @@ def test_listen_stops_its_recording_when_interrupted(fake, agent, monkeypatch):
 
 # --- MCP ---------------------------------------------------------------------------------------
 
+def test_app_usage_reads_print_json(fake, monkeypatch, capsys):
+    monkeypatch.setenv("TAP_SERVER", fake.address)
+    monkeypatch.setenv("TAP_TOKEN", TOKEN)
+    assert cli.main(["attach", "emulator-5554", "-s", "cli"]) == 0
+    capsys.readouterr()
+    assert cli.main(["list-wake-locks", "com.shop", "-s", "cli"]) == 0
+    lock, = json.loads(capsys.readouterr().out)
+    assert lock["tag"] == "AudioMix" and "held_ms" not in lock
+    assert cli.main(["audio-usage", "com.shop", "-s", "cli"]) == 0
+    usage = json.loads(capsys.readouterr().out)
+    assert usage["recorders"][0]["source"] == "MIC" and usage["players"] == []
+
+
 EXPECTED_TOOLS = {
     "start_intent_activity", "send_broadcast", "start_intent_service", "stop_intent_service",
-    "activity_stack", "list_services", "list_jobs", "list_alarms", "list_exit_reasons", "kill_background_app", "run_job", "set_doze", "set_standby_bucket", "unplug_battery", "set_battery_level", "send_trim_memory",
+    "activity_stack", "list_services", "list_jobs", "list_alarms", "list_exit_reasons", "list_wake_locks", "audio_usage", "list_location_requests", "list_sensor_listeners", "list_app_ops", "kill_background_app", "run_job", "set_doze", "set_standby_bucket", "unplug_battery", "set_battery_level", "send_trim_memory",
     "avds", "emulator_start", "emulator_wait", "emulator_stop", "emulator_network", "emulator_camera", "emulator_action",
 
     "devices", "attach", "sessions", "release", "snapshot", "tap", "fill", "type_text", "clear",

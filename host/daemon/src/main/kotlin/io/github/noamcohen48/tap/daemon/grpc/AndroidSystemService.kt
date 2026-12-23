@@ -5,6 +5,16 @@ import io.github.noamcohen48.tap.api.v1.ActivityStackResponse
 import io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppTarget
 import io.github.noamcohen48.tap.api.v1.DeviceCall
+import io.github.noamcohen48.tap.api.v1.ListWakeLocksRequest
+import io.github.noamcohen48.tap.api.v1.ListWakeLocksResponse
+import io.github.noamcohen48.tap.api.v1.AudioUsageRequest
+import io.github.noamcohen48.tap.api.v1.AudioUsageResponse
+import io.github.noamcohen48.tap.api.v1.ListLocationRequestsRequest
+import io.github.noamcohen48.tap.api.v1.ListLocationRequestsResponse
+import io.github.noamcohen48.tap.api.v1.ListSensorListenersRequest
+import io.github.noamcohen48.tap.api.v1.ListSensorListenersResponse
+import io.github.noamcohen48.tap.api.v1.ListAppOpsRequest
+import io.github.noamcohen48.tap.api.v1.ListAppOpsResponse
 import io.github.noamcohen48.tap.api.v1.ListAlarmsRequest
 import io.github.noamcohen48.tap.api.v1.ListAlarmsResponse
 import io.github.noamcohen48.tap.api.v1.ListExitReasonsRequest
@@ -85,6 +95,32 @@ class AndroidSystemService(private val daemon: TapDaemon) : AndroidSystemService
     override suspend fun listExitReasons(request: ListExitReasonsRequest): ListExitReasonsResponse =
         onApp(request.app, "list_exit_reasons") { system, pkg ->
             ListExitReasonsResponse.newBuilder().addAllExits(system.exitReasons(pkg)).build()
+        }
+
+    override suspend fun listWakeLocks(request: ListWakeLocksRequest): ListWakeLocksResponse =
+        onApp(request.app, "list_wake_locks") { system, pkg ->
+            ListWakeLocksResponse.newBuilder().addAllWakeLocks(system.listWakeLocks(pkg)).build()
+        }
+
+    override suspend fun audioUsage(request: AudioUsageRequest): AudioUsageResponse =
+        onApp(request.app, "audio_usage") { system, pkg ->
+            val audio = system.audioUsage(pkg)
+            AudioUsageResponse.newBuilder().addAllPlayers(audio.players).addAllRecorders(audio.recorders).addAllFocus(audio.focus).build()
+        }
+
+    override suspend fun listLocationRequests(request: ListLocationRequestsRequest): ListLocationRequestsResponse =
+        onApp(request.app, "list_location_requests") { system, pkg ->
+            ListLocationRequestsResponse.newBuilder().addAllRequests(system.listLocationRequests(pkg)).build()
+        }
+
+    override suspend fun listSensorListeners(request: ListSensorListenersRequest): ListSensorListenersResponse =
+        onApp(request.app, "list_sensor_listeners") { system, pkg ->
+            ListSensorListenersResponse.newBuilder().addAllListeners(system.listSensorListeners(pkg)).build()
+        }
+
+    override suspend fun listAppOps(request: ListAppOpsRequest): ListAppOpsResponse =
+        onApp(request.app, "list_app_ops") { system, pkg ->
+            ListAppOpsResponse.newBuilder().addAllOps(system.listAppOps(pkg)).build()
         }
 
     override suspend fun killBackgroundApp(request: KillBackgroundAppRequest): KillBackgroundAppResponse =

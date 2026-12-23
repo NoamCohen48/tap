@@ -29,6 +29,14 @@ StopIntentServiceResponse = pb.StopIntentServiceResponse
 KillBackgroundAppResponse = pb.KillBackgroundAppResponse
 StandbyBucket = pb.StandbyBucket
 TrimMemoryLevel = pb.TrimMemoryLevel
+AudioUsageResponse = pb.AudioUsageResponse
+AndroidWakeLock = pb.AndroidWakeLock
+AndroidAudioPlayer = pb.AndroidAudioPlayer
+AndroidAudioRecorder = pb.AndroidAudioRecorder
+AndroidAudioFocus = pb.AndroidAudioFocus
+AndroidLocationRequest = pb.AndroidLocationRequest
+AndroidSensorListener = pb.AndroidSensorListener
+AndroidAppOp = pb.AndroidAppOp
 
 
 class AndroidSystem:
@@ -70,7 +78,42 @@ class AndroidSystem:
         request = pb.ListExitReasonsRequest(app=AppTarget(package_name=package_name, **self._identity()))
         return list(self._call("ListExitReasons", request).exits)
 
+    def list_wake_locks(self, package_name: str) -> list[AndroidWakeLock]:
+        """Read the wake locks a package holds, including those a system process holds for it.
 
+        Apps that share a uid are not told apart.
+        """
+        request = pb.ListWakeLocksRequest(app=AppTarget(package_name=package_name, **self._identity()))
+        return list(self._call("ListWakeLocks", request).wake_locks)
+
+    def audio_usage(self, package_name: str) -> AudioUsageResponse:
+        """Read a package's audio players, recorders and place in the audio focus stack.
+
+        Apps that share a uid are not told apart.
+        """
+        request = pb.AudioUsageRequest(app=AppTarget(package_name=package_name, **self._identity()))
+        return self._call("AudioUsage", request)
+
+    def list_location_requests(self, package_name: str) -> list[AndroidLocationRequest]:
+        """Read the location requests a package has registered, or another app has made for it.
+
+        Apps that share a uid are not told apart.
+        """
+        request = pb.ListLocationRequestsRequest(app=AppTarget(package_name=package_name, **self._identity()))
+        return list(self._call("ListLocationRequests", request).requests)
+
+    def list_sensor_listeners(self, package_name: str) -> list[AndroidSensorListener]:
+        """Read the sensors a package listens to, except through direct channels.
+
+        Apps that share a uid are not told apart.
+        """
+        request = pb.ListSensorListenersRequest(app=AppTarget(package_name=package_name, **self._identity()))
+        return list(self._call("ListSensorListeners", request).listeners)
+
+    def list_app_ops(self, package_name: str) -> list[AndroidAppOp]:
+        """Read a package's app operations (``appops``): modes, current use and last use."""
+        request = pb.ListAppOpsRequest(app=AppTarget(package_name=package_name, **self._identity()))
+        return list(self._call("ListAppOps", request).ops)
 
     def kill_background_app(self, package_name: str) -> KillBackgroundAppResponse:
         """Ask Android to kill background processes and report which observed identities survived."""
@@ -167,6 +210,47 @@ class AsyncAndroidSystem:
         request = pb.ListExitReasonsRequest(app=AppTarget(package_name=package_name, **self._device._identity()))
         response = await self._call("ListExitReasons", request)
         return list(response.exits)
+
+    async def list_wake_locks(self, package_name: str) -> list[AndroidWakeLock]:
+        """Read the wake locks a package holds, including those a system process holds for it.
+
+        Apps that share a uid are not told apart.
+        """
+        request = pb.ListWakeLocksRequest(app=AppTarget(package_name=package_name, **self._device._identity()))
+        response = await self._call("ListWakeLocks", request)
+        return list(response.wake_locks)
+
+    async def audio_usage(self, package_name: str) -> AudioUsageResponse:
+        """Read a package's audio players, recorders and place in the audio focus stack.
+
+        Apps that share a uid are not told apart.
+        """
+        request = pb.AudioUsageRequest(app=AppTarget(package_name=package_name, **self._device._identity()))
+        return await self._call("AudioUsage", request)
+
+    async def list_location_requests(self, package_name: str) -> list[AndroidLocationRequest]:
+        """Read the location requests a package has registered, or another app has made for it.
+
+        Apps that share a uid are not told apart.
+        """
+        request = pb.ListLocationRequestsRequest(app=AppTarget(package_name=package_name, **self._device._identity()))
+        response = await self._call("ListLocationRequests", request)
+        return list(response.requests)
+
+    async def list_sensor_listeners(self, package_name: str) -> list[AndroidSensorListener]:
+        """Read the sensors a package listens to, except through direct channels.
+
+        Apps that share a uid are not told apart.
+        """
+        request = pb.ListSensorListenersRequest(app=AppTarget(package_name=package_name, **self._device._identity()))
+        response = await self._call("ListSensorListeners", request)
+        return list(response.listeners)
+
+    async def list_app_ops(self, package_name: str) -> list[AndroidAppOp]:
+        """Read a package's app operations (``appops``): modes, current use and last use."""
+        request = pb.ListAppOpsRequest(app=AppTarget(package_name=package_name, **self._device._identity()))
+        response = await self._call("ListAppOps", request)
+        return list(response.ops)
 
     async def kill_background_app(self, package_name: str) -> KillBackgroundAppResponse:
         """Ask Android to kill background processes and report which observed identities survived."""

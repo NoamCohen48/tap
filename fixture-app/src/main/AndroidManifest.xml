@@ -16,6 +16,10 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- UsageActivity holds a wake lock and records, for the app usage reads. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
@@ -39,6 +43,7 @@
                 <data android:scheme="tap-system" android:host="fixture" android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity android:name=".UsageActivity" android:exported="true" />
         <provider android:name=".SystemFixtureProvider" android:authorities="${applicationId}.system"
             android:exported="true" android:grantUriPermissions="true" />
         <service android:name=".SystemFixtureJob" android:permission="android.permission.BIND_JOB_SERVICE"

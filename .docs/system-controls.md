@@ -36,6 +36,19 @@ The API 29 observation floor reflects the parser baseline. OEM compatibility rem
 | Jobs | `dumpsys jobscheduler PACKAGE`. JobSchedulerService prints registered jobs, JobStatus prints scheduling identity and constraints, and the readiness line exposes pending/active flags. Android 14 adds namespaces. |
 | Alarms | `dumpsys alarm`. Read scheduled entries from the main alarm store (batches on 29, alarm store on 34+) and deferred lists. Source package identifies ownership. |
 | Exit reasons | `dumpsys activity exit-info PACKAGE`. ApplicationExitInfo and AppExitInfoTracker print multi-line records on 30 and compact field groups on 34. The timestamp is Android's display string. |
+| Wake locks | `dumpsys power`, the `Wake Locks: size=N` section (PowerManagerService.WakeLock), checked against N. |
+| Audio usage | `dumpsys audio`: MediaFocusControl's stack, PlaybackActivityMonitor's players (dash-separated on 29) and RecordActivityMonitor's recorders. |
+| Location requests | `dumpsys location`: UpdateRecords by provider on 29 and 30, LocationProviderManager registrations from 31. |
+| Sensor listeners | `dumpsys sensorservice`, the active connections, checked against their count. The printed package is the listener class, so the uid decides. |
+| App ops | `cmd appops get --user USER PACKAGE`. Uid modes come first and win; the package's lines carry the history. |
+
+Each thing an app uses is its own call, like services, jobs and alarms. One bundled call with a
+kind filter was rejected: its lists were also empty when a kind was not asked for, and the dumps
+are read one after another anyway. Audio is one call because one dump answers all of it. Any
+unreadable entry fails the call: an empty list must mean "none". Android names the working party
+in a WorkSource, so a lock or request that another process holds for the app is returned with
+`on_behalf` instead of being dropped. Only the first node of a work chain counts, as that is
+whom Android blames.
 
 System-server protobuf dumps are internal schemas and differ across Android releases. Text gives
 us both source ownership for alarms and the job scheduler's readiness decomposition. Parsers
@@ -89,6 +102,20 @@ leaves browser selection and chooser interaction to the caller of the general in
 
 A raw shell RPC is excluded. The design could be revisited as an opt-in server-start feature,
 disabled by default. Changing the device clock, firing alarms and root-only controls are excluded.
+
+## App usage evidence
+
+The parsers were written from AOSP 10, 11, 12, 14 and 15. `AndroidSystemTest`'s usage test passed
+on API 34 and API 29 emulators: the fixture's `UsageActivity` takes a wake lock, plays, records and
+requests location and sensor updates, then releases it all. Dumps captured in that state are the
+"captured" unit-test samples. The first API 29 run found two errors the synthetic samples had hidden:
+
+- The recorder list ends at `Audio event log:` there (AOSP 10 to 12), not at `Events log:`.
+- API 29 prints a running app operation with a growing duration instead of `(running)`, so
+  `running` is absent on it.
+
+API 30 to 33 and OEM builds have not been run; the API 30 location records, focus loss, silenced
+recorders and work chains rest on synthetic samples.
 
 ## Emulator verification
 

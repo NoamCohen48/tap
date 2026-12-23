@@ -131,6 +131,22 @@ class TapClientTest {
                                 .setPackageName("test.app").setClassName("test.app.Entry"),
                         ).build()
                     }
+
+                    override suspend fun audioUsage(
+                        request: io.github.noamcohen48.tap.api.v1.AudioUsageRequest,
+                    ): io.github.noamcohen48.tap.api.v1.AudioUsageResponse {
+                        assertEquals("test.app", request.app.packageName)
+                        return io.github.noamcohen48.tap.api.v1.AudioUsageResponse.newBuilder()
+                            .addFocus(io.github.noamcohen48.tap.api.v1.AndroidAudioFocus.newBuilder().setGain("GAIN")).build()
+                    }
+
+                    override suspend fun listLocationRequests(
+                        request: io.github.noamcohen48.tap.api.v1.ListLocationRequestsRequest,
+                    ): io.github.noamcohen48.tap.api.v1.ListLocationRequestsResponse =
+                        io.github.noamcohen48.tap.api.v1.ListLocationRequestsResponse.newBuilder().addRequests(
+                            io.github.noamcohen48.tap.api.v1.AndroidLocationRequest.newBuilder().setProvider("gps")
+                                .setIntervalMs(0).setRequesterPackage(request.app.packageName),
+                        ).build()
                 })
                 .addService(fakeAppData)
                 .addService(fakeLogs)
@@ -162,6 +178,20 @@ class TapClientTest {
                 AndroidIntent(dataUri = "content://fixture/item", extras = mapOf("text" to "payload")),
             )
             assertEquals(AndroidComponent("test.app", "test.app.Entry"), result.activity)
+        }
+    }
+
+    @Test
+    fun `app usage reads keep what Android left out apart from zero`() = runBlocking {
+        withDevice { device ->
+            assertEquals(
+                AndroidAudioUsage(emptyList(), emptyList(), listOf(AndroidAudioFocus("GAIN", null))),
+                device.android.audioUsage("test.app"),
+            )
+            assertEquals(
+                listOf(AndroidLocationRequest("gps", 0, null, false, "test.app")),
+                device.android.listLocationRequests("test.app"),
+            )
         }
     }
 
