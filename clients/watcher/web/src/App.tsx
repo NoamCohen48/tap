@@ -11,17 +11,14 @@ import * as Icon from "./icons";
 import { Library } from "./Library";
 import { rowAt, type LogRow } from "./log";
 import { LogPanel } from "./LogPanel";
+import { parseHash, type View } from "./route";
 import { Stage, type Moment, type SeekRequest } from "./Stage";
 import { Timeline } from "./Timeline";
 
-type View = "live" | "library";
 type Side = "actions" | "log";
 type Toast = { id: number; message: string; failed: boolean; recording?: Recording };
 
-function fromHash(): { view: View; serial: string } {
-  const [view, serial] = window.location.hash.replace(/^#\/?/, "").split("/");
-  return { view: view === "library" ? "library" : "live", serial: decodeURIComponent(serial ?? "") };
-}
+const fromHash = () => parseHash(window.location.hash);
 
 export function App() {
   const [view, setView] = useState<View>(() => fromHash().view);

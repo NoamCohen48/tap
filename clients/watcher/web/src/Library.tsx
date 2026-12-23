@@ -41,7 +41,11 @@ export function Library({ library, error, selected, onSelect, onChanged, notify 
         (!needle || [entry.serial, ...entry.connectionNames.map(connectionLabel)].some((text) => text.toLowerCase().includes(needle))),
     );
   }, [recordings, query, kind]);
-  const recording = recordings.find((entry) => entry.id === selected) ?? shown[0];
+  // What is open stays open when a newer entry arrives or a filter hides it.
+  const [open, setOpen] = useState("");
+  const recording = recordings.find((entry) => entry.id === selected) ?? recordings.find((entry) => entry.id === open) ?? shown[0];
+  const openId = recording?.id ?? "";
+  useEffect(() => setOpen(openId), [openId]);
 
   // Forget checks on entries that are gone (deleted here, elsewhere, or expired).
   useEffect(() => {
