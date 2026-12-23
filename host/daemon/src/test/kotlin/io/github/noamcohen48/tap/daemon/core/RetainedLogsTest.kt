@@ -6,6 +6,7 @@ import io.github.noamcohen48.tap.host.LogcatLine
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -220,6 +221,42 @@ class RetainedLogsTest {
         recovered.maintain()
         assertFalse(Files.exists(a.directory))
         assertTrue(store().archives("").isEmpty())
+    }
+
+    @Test fun `history that cannot be read is set aside and the rest still loads`() {
+        policy(age = 1_000_000)
+        val store = store()
+        val healthy = store.open(UUID.randomUUID().toString(), "owner", "healthy")
+        append(store, healthy, 1)
+        val noMetadata = store.open(UUID.randomUUID().toString(), "owner", "no metadata")
+        append(store, noMetadata, 1)
+        val emptyMetadata = store.open(UUID.randomUUID().toString(), "owner", "empty metadata")
+        val open = store.open(UUID.randomUUID().toString(), "owner", "open to others")
+        store.start("kept", "owner", listOf(healthy.id))
+        store.stop(store.named("kept"))
+        listOf(healthy, noMetadata, emptyMetadata, open).forEach { store.close(it) }
+        Files.delete(noMetadata.directory.resolve("archive.properties"))
+        Files.write(emptyMetadata.directory.resolve("archive.properties"), byteArrayOf())
+        Files.setPosixFilePermissions(open.directory, PosixFilePermissions.fromString("rwxr-xr-x"))
+        val recording = root.resolve("history-logs/recordings/${UUID.randomUUID()}.pb")
+        atomicPrivateFile(recording) { it.write(byteArrayOf(1, 2, 3)) }
+
+        val warnings = mutableListOf<String>()
+        val recovered = RetainedLogs(root, { now }, { Long.MAX_VALUE }, warnings::add)
+        assertEquals(listOf(healthy.id), recovered.archives("").map { it.id })
+        assertEquals(listOf(1L), recovered.entries(recovered.archive(healthy.id, "owner")).map { it.cursor })
+        assertEquals(listOf("kept"), recovered.list().map { it.name })
+        assertEquals(4, warnings.size, warnings.toString())
+        listOf(noMetadata.directory, emptyMetadata.directory, open.directory, recording).forEach { damaged ->
+            assertFalse(Files.exists(damaged))
+            val aside = damaged.resolveSibling("damaged-${damaged.fileName}-$now")
+            assertTrue(Files.exists(aside), "$aside")
+            assertTrue(warnings.any { "kept as $aside" in it }, warnings.toString())
+        }
+        // Set aside once: the next start has nothing to report.
+        warnings.clear()
+        RetainedLogs(root, { now }, { Long.MAX_VALUE }, warnings::add)
+        assertEquals(emptyList(), warnings)
     }
 
     @Test fun `corruption of a later segment downgrades an already stopped range`() {

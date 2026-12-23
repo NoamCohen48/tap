@@ -197,7 +197,9 @@ maintenance every minute, without restarting logcat.
 Rolling limits are global across ordinary log history, not multiplied per device. Named
 recordings protect their range until explicit deletion, even after ordinary age/size eviction.
 They still obey the hard storage budget and free-space safeguard; missing capture is reported,
-never silently replaced by success. The private files live under `history-logs/` in this state
+never silently replaced by success. History that a starting server cannot read is renamed to
+`damaged-…` in place and named in the server's log; it no longer counts toward the limits, so
+delete it once you have looked at it. The private files live under `history-logs/` in this state
 directory; policy settings are in `logging-policy.properties`. Keep the directory private and
 inspect redacted evidence before sharing. Media and exported copies are separate artifacts.
 
