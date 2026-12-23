@@ -6,7 +6,6 @@ import io.github.noamcohen48.tap.api.v1.Selector
 import io.github.noamcohen48.tap.api.v1.TextProperty
 import io.github.noamcohen48.tap.protocol.CommandValidation
 import io.github.noamcohen48.tap.protocol.InvalidCommandException
-import io.github.noamcohen48.tap.protocol.MAX_SELECTOR_DEPTH
 import io.github.noamcohen48.tap.protocol.MAX_SELECTOR_STRING_CHARS
 import io.github.noamcohen48.tap.protocol.Nodes
 import io.github.noamcohen48.tap.protocol.SelectorPlanKind
@@ -207,8 +206,7 @@ internal class SelectorSynthesis(
         }
 
     /**
-     * The nearest ancestor, at most [MAX_SELECTOR_DEPTH] levels up (the driver's traversal walk
-     * stops there), whose selector is not an index pick; its predicate, without the package
+     * The nearest ancestor whose selector is not an index pick; its predicate, without the package
      * predicate (the node's own one already says whose window it is), becomes the relation.
      */
     private fun addressableAncestor(
@@ -216,14 +214,12 @@ internal class SelectorSynthesis(
         done: Array<Synthesised?>,
     ): Node? {
         var parent = node.parent
-        var distance = 1
-        while (parent >= 0 && distance <= MAX_SELECTOR_DEPTH) {
+        while (parent >= 0) {
             val synthesised = done[parent]
             if (synthesised != null && !synthesised.byIndex) {
                 return Nodes.allOf(synthesised.selector.node.conjunction.filterNot { it.isPackagePredicate() })
             }
             parent = nodes[parent].parent
-            distance++
         }
         return null
     }

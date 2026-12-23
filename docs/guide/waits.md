@@ -112,9 +112,8 @@ keeps polling. If the selector matches several nodes and has no pick, the wait f
 
 A condition is checked the way the device checks a selector predicate on one node, with two
 details worth knowing. A property the node does not have never matches, so `text("")` holds only
-for a node whose text is empty, not for one with no text. An ancestor relation looks up at most 32
-levels. A `has_descendant` condition walks the node's subtree on every poll, so keep it on small
-containers.
+for a node whose text is empty, not for one with no text. A `has_descendant` condition walks the
+node's subtree on every poll, so keep it on small containers.
 
 A `|` in the *selector* describes one node that can look different ways (`text("Allow") |
 text("While using the app")`). It is not a way to wait for "either of two things". To wait

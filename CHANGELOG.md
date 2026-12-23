@@ -126,6 +126,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Driver** does not call a screen stable when its screenshots failed.
 - **Driver** says when typing was refused after part of the text was entered.
 - **Driver** no longer calls a single match ambiguous when a wait times out.
+- **Selectors** find an ancestor however far up the screen's tree it is.
 
 ## 0.3.0 — 2026-11-22
 

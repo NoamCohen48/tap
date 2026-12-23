@@ -9,7 +9,6 @@ import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.Relation
 import io.github.noamcohen48.tap.api.v1.ResourceId
 import io.github.noamcohen48.tap.api.v1.TextProperty
-import io.github.noamcohen48.tap.protocol.MAX_SELECTOR_DEPTH
 import io.github.noamcohen48.tap.protocol.TextMatcher
 import io.github.noamcohen48.tap.protocol.matchesId
 
@@ -151,19 +150,8 @@ internal class NodePredicate(
             }
         }
 
-        fun UiObject2.ancestorMatches(predicate: NodePredicate): Boolean {
-            var current = parent
-            var depth = 0
-            while (current != null && depth++ < MAX_SELECTOR_DEPTH) {
-                val matched = predicate.matches(current)
-                val next = if (matched) null else current.parent
-                current.recycle()
-                if (matched) return true
-                current = next
-            }
-            current?.recycle()
-            return false
-        }
+        fun UiObject2.ancestorMatches(predicate: NodePredicate): Boolean =
+            anyAncestor(parent, UiObject2::getParent, predicate::matches, UiObject2::recycle)
 
         fun UiObject2.childMatches(predicate: NodePredicate): Boolean {
             val children = children
@@ -191,4 +179,29 @@ internal class NodePredicate(
             return matched
         }
     }
+}
+
+/**
+ * Whether [parent] or a node above it, up to the root, [matches]; every node visited is
+ * [recycle]d. No depth limit, as in the native plan's `hasAncestor`: both plans must find the
+ * same nodes.
+ */
+internal fun <T : Any> anyAncestor(
+    parent: T?,
+    parentOf: (T) -> T?,
+    matches: (T) -> Boolean,
+    recycle: (T) -> Unit,
+): Boolean {
+    var current = parent
+    while (current != null) {
+        val node = current
+        current =
+            try {
+                if (matches(node)) return true
+                parentOf(node)
+            } finally {
+                recycle(node)
+            }
+    }
+    return false
 }

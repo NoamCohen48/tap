@@ -270,8 +270,8 @@ Status: 1–7 done. Released as **experimental** in 0.0.1 (2026-09-28): `tap-age
     a target matches on the whole screen. A tap whose point another window covers is
     `NOT_INTERACTABLE` / `OBSCURED` (a node covered completely is not found at all), and the
     agent hints to close the covering window.
-  - The ancestor round also tries the class alone with the ancestor ("a Button under X"); the
-    ancestor must be at most 32 levels up (the driver's traversal walk bound).
+  - The ancestor round also tries the class alone with the ancestor ("a Button under X"),
+    however far up it is, as both of the driver's plans search to the root.
   - The dump is parsed by a small hand parser (DTDs rejected, only predefined entities and
     character references), so the native image needs no extra metadata for it.
 
