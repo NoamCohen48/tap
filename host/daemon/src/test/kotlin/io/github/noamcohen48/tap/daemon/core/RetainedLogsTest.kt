@@ -303,6 +303,26 @@ class RetainedLogsTest {
         assertEquals(emptyList(), warnings)
     }
 
+    @Test fun `a file Tap did not write does not stop expiry, capture or the next start`() {
+        policy()
+        val warnings = mutableListOf<String>()
+        val store = RetainedLogs(root, { now }, { Long.MAX_VALUE }, warnings::add)
+        val old = store.open(UUID.randomUUID().toString(), "owner", "old")
+        append(store, old, 1)
+        store.close(old)
+        Files.writeString(old.directory.resolve("notes.txt"), "mine")
+        now += 2_000
+        val current = store.open(UUID.randomUUID().toString(), "owner", "current")
+        append(store, current, 1)
+        assertEquals("", current.error)
+        assertEquals(listOf(current.id), store.archives("owner").map { it.id })
+        val aside = old.directory.resolveSibling("damaged-${old.id}-$now")
+        assertEquals("mine", Files.readString(aside.resolve("notes.txt")))
+        assertTrue(warnings.single().contains(aside.toString()))
+        store.close(current)
+        assertEquals(1, store().entries(store().archive(current.id, "owner")).size)
+    }
+
     @Test fun `corruption of a later segment downgrades an already stopped range`() {
         policy(age = 1_000_000)
         val store = store()

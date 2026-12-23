@@ -123,11 +123,15 @@ internal class RetainedLogs(
         try {
             recover()
         } catch (error: Exception) {
-            val aside = path.resolveSibling("damaged-${path.fileName}-${now()}")
-            val kept = runCatching { Files.move(path, aside) }.fold({ "kept as $aside" }, { "left at $path" })
-            warning("history that cannot be read was skipped (${error.message ?: error}); $kept")
+            warning("history that cannot be read was skipped (${error.message ?: error}); ${setAside(path)}")
             null
         }
+
+    /** Renames [path] out of the way of this and later daemons; says where it is. */
+    private fun setAside(path: Path): String {
+        val aside = path.resolveSibling("damaged-${path.fileName}-${now()}")
+        return runCatching { Files.move(path, aside) }.fold({ "kept as $aside" }, { "left at $path" })
+    }
 
     /** Reads one archive back into [archives]; null for an empty directory, which is deleted. */
     private fun recoverArchive(directory: Path): Archive? {
@@ -1102,10 +1106,16 @@ internal class RetainedLogs(
                     recordings.values.none { recording -> recording.spansList.any { it.sourceId == archive.id } }
             }
         expired.forEach { archive ->
-            archive.evidence.deleteAll()
-            Files.deleteIfExists(archive.directory.resolve("archive.properties"))
-            Files.deleteIfExists(archive.directory)
             archives.remove(archive.id)
+            dirty.remove(archive)
+            try {
+                archive.evidence.deleteAll()
+                Files.deleteIfExists(archive.directory.resolve("archive.properties"))
+                Files.deleteIfExists(archive.directory)
+            } catch (error: Exception) {
+                // A file Tap did not write, for example: not Tap's to delete, nor a reason to stop capturing.
+                warning("expired history of ${archive.serial} could not be deleted (${error.message ?: error}); ${setAside(archive.directory)}")
+            }
         }
     }
 
