@@ -17,7 +17,8 @@ attached emulator-5554 to session 'agent', idle timeout 15m
 
 A **session** is a held connection on the server. It outlives each CLI call, is shared by the
 CLI and the MCP server, and holds the device exclusively, as a test does, until `release` or
-15 idle minutes. `--session NAME` (or `TAP_AGENT_SESSION`) keeps several apart.
+15 idle minutes (a `listen --for` counts as use for as long as it runs). `--session NAME` (or
+`TAP_AGENT_SESSION`) keeps several apart.
 
 ### Force a fresh driver
 

@@ -70,6 +70,18 @@ class DeviceRecordingsTest {
             Unit
         }
 
+    @Test fun `only a running recording with a duration has a limit`() =
+        runBlocking {
+            val recordings = recordings()
+            recordings.start(video = false, audioSource = "mic")
+            assertTrue(recordings.limits.isEmpty())
+            recordings.start(video = false, audioSource = "mic", maxDurationMs = 60_000, name = "a")
+            assertTrue(recordings.limits.getValue("a") - System.nanoTime() in 50_000_000_000L..60_000_000_000L)
+            recordings.finish("a") { _, _, _, _ -> }
+            assertTrue(recordings.limits.isEmpty())
+            recordings.close()
+        }
+
     @Test fun `a start that fails frees its name`() =
         runBlocking {
             val recordings = recordings()

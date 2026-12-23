@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 
 /** Recordings of one attachment at once. Each may cost the device an encoder. */
 const val MAX_RECORDINGS = 4
@@ -36,6 +37,9 @@ class DeviceRecordings internal constructor(
     private val idle = ArrayDeque(all)
     private val active = HashMap<String, Active>()
     private var closed = false
+
+    /** When each running recording that was given a duration reaches it ([System.nanoTime]), by name. */
+    internal val limits = ConcurrentHashMap<String, Long>()
 
     /** Whether a scrcpy server is configured and present (live listening needs one). */
     suspend fun serverAvailable(): Boolean = all.first().serverAvailable()
@@ -68,6 +72,9 @@ class DeviceRecordings internal constructor(
             withContext(NonCancellable) {
                 mutex.withLock {
                     slot.started = done
+                    if (done && maxDurationMs > 0) {
+                        limits[name] = System.nanoTime() + maxDurationMs * 1_000_000L
+                    }
                     if (!done) {
                         active.remove(name)
                         idle += slot.recording
@@ -96,6 +103,7 @@ class DeviceRecordings internal constructor(
                 }
                 if (!found.started) throw RecordingException("${label(name)} is still starting on $serial")
                 active.remove(name)
+                limits.remove(name)
                 found
             }
         try {

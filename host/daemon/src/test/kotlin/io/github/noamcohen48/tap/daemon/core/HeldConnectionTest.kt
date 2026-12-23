@@ -114,6 +114,19 @@ class HeldConnectionTest {
         }
 
     @Test
+    fun `a recording with a duration keeps its held connection until it ends`() =
+        runBlocking {
+            val daemon = daemon()
+            val held = daemon.connectClient("agent", holdIdleMs = 200)
+            val device = call { daemon.attachDevice(held.id, "serial-a", options) }
+            device.recording.limits["listen"] = System.nanoTime() + 700_000_000L
+            delay(500)
+            assertTrue(daemon.clientConnectionExists(held.id), "the recording still runs")
+            assertEquals(0L, daemon.connections().single().idleMs)
+            awaitGone(daemon, held.id)
+        }
+
+    @Test
     fun `a call that begins as the idle timer fires keeps the connection`() =
         runBlocking {
             val daemon = daemon()

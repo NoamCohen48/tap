@@ -38,7 +38,8 @@ export type ConnectRequest = Message<"tap.v1.ConnectRequest"> & {
   /**
    * Present: a held connection. It needs no Observe stream (opening one is FAILED_PRECONDITION)
    * and ends on Disconnect, daemon shutdown, or `idle_timeout_ms` after the last call that named
-   * it. Its `name` must be non-blank and unique among held connections (FAILED_PRECONDITION).
+   * it (a recording started with a `max_duration_ms` counts as a call until that has passed). Its
+   * `name` must be non-blank and unique among held connections (FAILED_PRECONDITION).
    *
    * @generated from field: optional tap.v1.Hold hold = 2;
    */
