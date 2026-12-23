@@ -298,6 +298,7 @@ def history(agent: Agent, action: str = "read", value: str | None = None, *, sta
         except Exception as error:
             if not _unreachable(error):
                 raise
+            agent._forget_client()
             recorded = None
             page = _offline(error, upper)
         return _render(agent, page, backward=backward, devices=devices, low=since,

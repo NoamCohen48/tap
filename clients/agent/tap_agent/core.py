@@ -408,23 +408,34 @@ class Agent:
 
     @property
     def client(self) -> TapClient:
-        if self._client is None:
+        client = self._client  # another thread may forget it between a check and a return
+        if client is None:
             try:
-                self._client = TapClient.create()
+                client = self._client = TapClient.create()
             except TapError as error:
                 raise AgentError(f"{error}", EXIT_NO_DAEMON) from error
-        return self._client
+        return client
+
+    def _forget_client(self) -> None:
+        """Makes the next step look the server up again. A server that was restarted has another
+        port and token, which a long-lived agent (the MCP server) must not miss. The old client is
+        not closed: a step of another thread may still be using it."""
+        if self._owns_client:
+            self._client = None
 
     def close(self) -> None:
-        if self._client is not None and self._owns_client:
-            self._client.close()
+        client = self._client
+        if client is not None and self._owns_client:
+            client.close()
             self._client = None
 
     @contextlib.contextmanager
     def _errors(self) -> Iterator[None]:
         try:
             yield
-        except AgentError:
+        except AgentError as error:
+            if error.exit_code == EXIT_NO_DAEMON:
+                self._forget_client()
             raise
         except UsageError as error:
             raise AgentError(str(error), EXIT_USAGE) from error
@@ -432,10 +443,13 @@ class Agent:
             raise AgentError(str(error)) from error
         except ServerError as error:
             if error.code in ("UNAVAILABLE", "DEADLINE_EXCEEDED") and error.reason is FailureReason.UNSPECIFIED:
+                self._forget_client()
                 raise AgentError(
                     f"tap daemon unreachable ({error.code}); is it running? `tap start`",
                     EXIT_NO_DAEMON,
                 ) from error
+            if error.reason is FailureReason.UNAUTHENTICATED:
+                self._forget_client()
             raise AgentError(_hint(error)) from error
         except TapError as error:
             evidence_id = getattr(error, "evidence_id", None)
