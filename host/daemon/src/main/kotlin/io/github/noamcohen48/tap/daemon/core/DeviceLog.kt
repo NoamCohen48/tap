@@ -316,7 +316,7 @@ internal class DeviceLog(
                 .build()
         // Persist only the currently redacted representation, never the raw log line.
         val previousError = archive?.error.orEmpty()
-        archive?.let { retained?.append(it, redacted(recorded)) }
+        archive?.let { retained?.append(it) { redacted(recorded) } }
         entries.addLast(recorded)
         bytes += size(recorded)
         while (bytes > maxBytes && entries.size > 1) {

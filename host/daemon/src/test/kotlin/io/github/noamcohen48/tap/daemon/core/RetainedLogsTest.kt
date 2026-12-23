@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.daemon.core
 
 import io.github.noamcohen48.tap.api.v1.LogEntry
 import io.github.noamcohen48.tap.api.v1.LogLine
+import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.host.LogcatLine
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -85,6 +86,49 @@ class RetainedLogsTest {
         Files.walk(root).use { files ->
             files.filter(Files::isRegularFile).forEach { assertFalse(String(Files.readAllBytes(it)).contains("confidential-value")) }
         }
+    }
+
+    @Test fun `a rule added while an entry is being redacted reaches that entry`() {
+        policy()
+        val store = store()
+        val a = store.open(UUID.randomUUID().toString(), "owner", "device")
+        val redactor = LogRedactor()
+        val event = LoggedEvent.newBuilder().setSerial("device").build()
+        redactor.changed = { store.redact(a) { it.toBuilder().setEvent(it.event.toBuilder().setAttachedDeviceId(redactor.redact(it.event.attachedDeviceId))).build() } }
+        lateinit var rule: Thread
+        store.appendEvent(a, event) {
+            // The rule arrives after this entry was redacted without it and before it is kept.
+            val old = it.toBuilder().setAttachedDeviceId(redactor.redact("late-secret")).build()
+            rule = kotlin.concurrent.thread { redactor.literal("late-secret") }
+            while (rule.state != Thread.State.BLOCKED) Thread.sleep(1)
+            old
+        }
+        rule.join()
+        assertEquals(listOf("<redacted>"), store.entries(a).map { it.event.attachedDeviceId })
+    }
+
+    @Test fun `entries withheld for a failed redaction stay withheld after a later failure and a restart`() {
+        policy()
+        val store = store()
+        val a = store.open(UUID.randomUUID().toString(), "owner", "device")
+        append(store, a, 1, "secret-value")
+        assertFailsWith<DaemonPreconditionException> { store.redact(a) { error("disk full") } }
+        store.close(a, "device disconnected")
+        assertFailsWith<RedactionFailedException> { store.entries(a) }
+        assertEquals(RetainedLogs.REDACTION_FAILED, a.error)
+        val next = store()
+        assertFailsWith<RedactionFailedException> { next.entries(next.archive(a.id, "owner")) }
+    }
+
+    @Test fun `an interrupted write does not make withheld entries readable`() {
+        policy()
+        val store = store()
+        val a = store.open(UUID.randomUUID().toString(), "owner", "device")
+        append(store, a, 1, "secret-value")
+        assertFailsWith<DaemonPreconditionException> { store.redact(a) { error("disk full") } }
+        Files.write(a.segments.single().path, byteArrayOf(0, 0), java.nio.file.StandardOpenOption.APPEND)
+        val next = store()
+        assertFailsWith<RedactionFailedException> { next.entries(next.archive(a.id, "owner")) }
     }
 
     @Test fun `rolling age eviction does not evict a protected recording`() {

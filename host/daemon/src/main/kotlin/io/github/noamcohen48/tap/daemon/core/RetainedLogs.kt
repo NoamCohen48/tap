@@ -67,6 +67,9 @@ internal class RetainedLogs(
         /** The screens its evidence entries name. */
         val evidence = EvidenceFiles(directory)
 
+        /** A redaction failed here once: nothing kept is readable again, whatever else fails later. */
+        val withheld: Boolean get() = error == REDACTION_FAILED
+
         /** Segments written since the last [sync]. */
         val unsynced = mutableSetOf<Path>()
     }
@@ -164,7 +167,7 @@ internal class RetainedLogs(
                 try {
                     val entries =
                         readSegment(path) { next ->
-                            archive.error = "incomplete log segment after interrupted write"
+                            if (!archive.withheld) archive.error = "incomplete log segment after interrupted write"
                             archive.errorAt = next
                         }
                     if (entries.isNotEmpty()) {
@@ -303,11 +306,15 @@ internal class RetainedLogs(
         return archive
     }
 
-    /** Event receipts and interruption boundaries share one atomic cursor allocator. */
+    /**
+     * Event receipts and interruption boundaries share one atomic cursor allocator. [redact] runs
+     * under the lock that also applies new rules to what is kept ([redact]), so no entry misses one.
+     */
     @Synchronized
     fun appendDeath(
         archive: Archive,
         death: io.github.noamcohen48.tap.api.v1.HistoryDeath,
+        redact: (io.github.noamcohen48.tap.api.v1.HistoryDeath) -> io.github.noamcohen48.tap.api.v1.HistoryDeath,
     ) {
         append(
             archive,
@@ -318,15 +325,17 @@ internal class RetainedLogs(
                 .setHostMonotonicNs(
                     io.github.noamcohen48.tap.host.MediaClock
                         .nowNs(),
-                ).setDeath(death)
+                ).setDeath(redact(death))
                 .build(),
         )
     }
 
+    /** As [appendDeath], for an event. */
     @Synchronized
     fun appendEvent(
         archive: Archive,
         event: io.github.noamcohen48.tap.api.v1.LoggedEvent,
+        redact: (io.github.noamcohen48.tap.api.v1.LoggedEvent) -> io.github.noamcohen48.tap.api.v1.LoggedEvent,
     ) {
         append(
             archive,
@@ -337,7 +346,7 @@ internal class RetainedLogs(
                 .setHostMonotonicNs(
                     io.github.noamcohen48.tap.host.MediaClock
                         .nowNs(),
-                ).setEvent(event)
+                ).setEvent(redact(event))
                 .build(),
         )
     }
@@ -435,7 +444,7 @@ internal class RetainedLogs(
         refreshPolicy()
         evict()
         val archive = archives.values.firstOrNull { id in it.evidence.uses } ?: return null
-        if (archive.error == REDACTION_FAILED) throw RedactionFailedException()
+        if (archive.withheld) throw RedactionFailedException()
         val use = archive.evidence.uses.getValue(id)
         if (use.at < now() - policy.maxAgeMs && !protected(archive, use)) return null
         val segment = archive.segments.firstOrNull { use.cursor in it.first..it.last } ?: return null
@@ -522,6 +531,13 @@ internal class RetainedLogs(
         archive: Archive,
         entry: io.github.noamcohen48.tap.api.v1.LogEntry,
     ) = append(archive, LogEntry.parseFrom(entry.toByteArray()))
+
+    /** Appends what [redacted] makes, called under the lock like the redaction of [appendDeath]. */
+    @Synchronized
+    fun append(
+        archive: Archive,
+        redacted: () -> io.github.noamcohen48.tap.api.v1.LogEntry,
+    ) = append(archive, redacted())
 
     @Synchronized
     fun append(
@@ -800,7 +816,7 @@ internal class RetainedLogs(
         untilTimeMs: Long? = null,
         throughSequence: Long? = null,
     ): Snapshot {
-        if (archive.error == REDACTION_FAILED) throw RedactionFailedException()
+        if (archive.withheld) throw RedactionFailedException()
         refreshPolicy()
         evict()
         val range =
@@ -1111,7 +1127,7 @@ internal class RetainedLogs(
         archive: Archive,
         reason: String,
     ) {
-        archive.error = reason
+        if (!archive.withheld) archive.error = reason
         archive.errorAt = minOf(archive.errorAt, archive.cursor)
         warning("${archive.serial}: $reason")
         runCatching { save(archive) }
