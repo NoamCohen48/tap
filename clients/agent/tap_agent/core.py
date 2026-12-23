@@ -1093,6 +1093,7 @@ class Agent:
             raise AgentError("choose either crop-on or overlay-refs", EXIT_USAGE)
         if out and not save:
             raise AgentError("a screenshot path requires saving the PNG", EXIT_USAGE)
+        _new_output(out)
 
         def step() -> ScreenshotExport:
             d = self._device(device)
@@ -1106,7 +1107,7 @@ class Agent:
             result = overlay(shot) if overlay_refs else ScreenshotExport(shot, shot)
             if save:
                 path = pathlib.Path(out) if out else self.out_dir / f"{d.serial}-{_stamp()}.png"
-                result = replace(result, path=result.image.save(path))
+                result = replace(result, path=save_private(path, result.image.bytes))
             return result
 
         return self._run(step)
@@ -1119,11 +1120,16 @@ class Agent:
         device since; its nodes have no refs, for the same reason. ``out`` names the picture's
         file; ``save=False`` writes none. The server keeps the newest 16
         failures of a session, and recorded screens as long as its history."""
+        _new_output(out)
+
         def step() -> EvidenceExport:
             captured = self.client.evidence(evidence_id)
             path = None
             if save and captured.image is not None:
-                path = captured.image.save(pathlib.Path(out) if out else self.out_dir / f"evidence-{captured.evidence_id}.jpg")
+                path = pathlib.Path(out) if out else self.out_dir / f"evidence-{captured.evidence_id}.jpg"
+                # Evidence never changes: shown again, its picture is already there.
+                if out or not path.is_file() or path.read_bytes() != captured.image.bytes:
+                    path = save_private(path, captured.image.bytes)
             return EvidenceExport(captured, path, level)
 
         return self._run(step)
@@ -3035,6 +3041,12 @@ _OPPOSITE = {Direction.UP: Direction.DOWN, Direction.DOWN: Direction.UP, Directi
 def _content(direction: Direction) -> str:
     """A content direction and the finger movement that produces it: ``down (finger up)``."""
     return f"{direction.name.lower()} (finger {_OPPOSITE[direction].name.lower()})"
+
+
+def _new_output(out: str | os.PathLike[str] | None) -> None:
+    """Refuses an output path that is taken, before the device is asked for anything."""
+    if out and os.path.lexists(out):
+        raise AgentError("local output already exists; choose a new path", EXIT_USAGE)
 
 
 def _stamp() -> str:

@@ -111,6 +111,15 @@ def test_crop_rejection_creates_no_file(fake, agent, tmp_path, error):
     assert not destination.exists()
 
 
+def test_a_screenshot_never_replaces_a_file(fake, agent, tmp_path):
+    agent.attach("emulator-5554")
+    taken = tmp_path / "notes.png"
+    taken.write_text("mine")
+    with pytest.raises(AgentError, match="already exists"):
+        agent.screenshot(out=taken)
+    assert taken.read_text() == "mine" and not fake.devices.screenshot_requests
+
+
 def test_invalid_pair_and_conflicting_modes_are_refused(fake, agent):
     agent.attach("emulator-5554")
     with pytest.raises(AgentError, match="choose either"):

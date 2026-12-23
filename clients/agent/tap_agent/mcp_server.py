@@ -1248,7 +1248,8 @@ def create_server(
 
     @mcp.tool(name="screenshot", annotations=WRITES_FILES)
     async def screenshot(
-        session: Session = "", device: Device = "", path: str = "",
+        session: Session = "", device: Device = "",
+        path: Annotated[str, Field(description="New file for the PNG, never overwritten; default under .tap/agent.")] = "",
         crop_on: Annotated[str, Field(description="Crop to one target, a selector or @ref.")] = "",
         overlay_refs: Annotated[bool, Field(description="Draw the paired snapshot's interactive refs and rectangles.")] = False,
         save: Annotated[bool, Field(description="Save the PNG to disk as well as returning it.")] = True,
@@ -1272,7 +1273,7 @@ def create_server(
     async def evidence(
         evidence_id: Annotated[str, Field(description="The id a failed step or history printed.")],
         session: Session = "",
-        path: Annotated[str, Field(description="The picture's file; default under .tap/agent.")] = "",
+        path: Annotated[str, Field(description="The picture's new file, never overwritten; default under .tap/agent.")] = "",
         view: Annotated[Literal["interactive", "default", "all"], Field(description="How much of the outline to show, as in `snapshot`.")] = "default",
         save: Annotated[bool, Field(description="Save the picture to disk as well as returning it.")] = True,
     ) -> CallToolResult:

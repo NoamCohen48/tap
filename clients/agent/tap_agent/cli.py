@@ -540,7 +540,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--timeout", type=_command_duration, default=10.0, help="at most 120s; default 10s")
 
     p = verb("screenshot", "save a PNG and print its path", on_device)
-    p.add_argument("-o", "--out", help="file (default .tap/agent/<serial>-<time>.png)")
+    p.add_argument("-o", "--out", help="new file, never overwritten (default .tap/agent/<serial>-<time>.png)")
     screenshot_mode = p.add_mutually_exclusive_group()
     screenshot_mode.add_argument("--crop-on", metavar="TARGET", help="crop to one target (selector or @ref)")
     screenshot_mode.add_argument("--overlay-refs", action="store_true", help="label interactive nodes from the paired snapshot")
@@ -548,7 +548,7 @@ def parser() -> argparse.ArgumentParser:
 
     p = verb("evidence", "show the screen as it was when a command failed, by the id its error printed (or a recorded screen, by the id `history` prints), and save its picture", common)
     p.add_argument("evidence_id", metavar="ID")
-    p.add_argument("-o", "--out", help="the picture's file (default .tap/agent/evidence-<ID>.jpg)")
+    p.add_argument("-o", "--out", help="the picture's new file, never overwritten (default .tap/agent/evidence-<ID>.jpg)")
     evidence_mode = p.add_mutually_exclusive_group()
     evidence_mode.add_argument("-i", "--interactive", dest="level", action="store_const", const=render.INTERACTIVE, help="interactive controls only, as in `snapshot`")
     evidence_mode.add_argument("--all", dest="level", action="store_const", const=render.ALL, help="every node, layout containers too")
