@@ -19,6 +19,9 @@ import io.github.noamcohen48.tap.api.v1.HistorySelection
 import io.github.noamcohen48.tap.api.v1.ImportMapRequest
 import io.github.noamcohen48.tap.api.v1.InputTarget
 import io.github.noamcohen48.tap.api.v1.ListMapsRequest
+import io.github.noamcohen48.tap.api.v1.LocateScreenRequest
+import io.github.noamcohen48.tap.api.v1.LocateScreenResponse
+import io.github.noamcohen48.tap.api.v1.ScreenSnapshotRequest
 import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.daemon.grpc.AttachedHarness
@@ -87,6 +90,10 @@ class AppMapServiceTest {
         var at = 0
         while (at >= 0) {
             val (frame, request) = runCatching { driver.nextRequest(300) }.getOrNull() ?: if (at == screens.lastIndex) return else continue
+            if (request.hasCommand() && request.command.hasDumpHierarchy()) {
+                respond(frame.requestId, CommandResult.newBuilder().setText(screens[at]))
+                continue
+            }
             if (!request.hasCaptureEvidence()) {
                 val target = InputTarget.newBuilder().addBounds(bounds(1, 2, 3, 4)).setTouchX(2).setTouchY(3)
                 at++
@@ -175,6 +182,40 @@ class AppMapServiceTest {
             assertEquals(listOf("copy"), maps.listMaps(ListMapsRequest.getDefaultInstance()).mapsList.map { it.name })
             val gone = assertFailsWith<StatusException> { maps.getMap(GetMapRequest.newBuilder().setMapName("shop").build()) }
             assertEquals(Status.Code.NOT_FOUND, gone.status.code)
+        }
+
+    @Test
+    fun `the device's latest snapshot is found on the map of the session that is running`() =
+        mapTest(EvidenceRules.DEFAULT.copy(beforeInput = true, packages = setOf(APP))) {
+            val screens = listOf(dump("Home"), dump("Cart"), dump("Home"), dump("Tabs", app = "com.android.chrome"))
+            val sessions = HistorySelection.newBuilder().addConnectionIds(connectionId).build()
+
+            fun locate(snapshotId: Long): LocateScreenRequest.Builder =
+                LocateScreenRequest
+                    .newBuilder()
+                    .setClientConnectionId(connectionId)
+                    .setAttachedDeviceId(attached.id)
+                    .setSnapshotId(snapshotId)
+
+            suspend fun located(): LocateScreenResponse {
+                val snapshot = ScreenSnapshotRequest.newBuilder().setClientConnectionId(connectionId).setAttachedDeviceId(attached.id)
+                return maps.locateScreen(locate(devices.screenSnapshot(snapshot.build()).snapshotId).setSelection(sessions).setPackageName(APP).build())
+            }
+
+            suspend fun step(text: String): Pair<String, Boolean> = located().let { it.screenId to it.known }.also { tap(text) }
+            coroutineScope {
+                launch(Dispatchers.IO) { serve(screens) }
+                assertEquals("s1" to false, step("Open cart"))
+                assertEquals("s2" to false, step("Back"))
+                assertEquals("s1" to true, step("Terms"))
+                val outside = located()
+                assertEquals(listOf("", "com.android.chrome"), listOf(outside.screenId, outside.otherPackage))
+            }
+            val request = maps.addToMap(AddToMapRequest.newBuilder().setMapName("shop").setSelection(sessions).build())
+            assertEquals(3, request.addedVisits)
+            assertEquals("", maps.locateScreen(locate(4).setMapName("shop").build()).screenId)
+            val old = assertFailsWith<StatusException> { maps.locateScreen(locate(3).setMapName("shop").build()) }
+            assertEquals(Status.Code.FAILED_PRECONDITION, old.status.code)
         }
 
     @Test

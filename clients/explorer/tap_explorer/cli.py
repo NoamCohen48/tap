@@ -14,11 +14,15 @@ from collections.abc import AsyncIterator
 
 import uvicorn
 from connectrpc.errors import ConnectError
+from tap_e2e import TapClient, TapError
 from tap_e2e.proto import app_map_pb2 as app_map
 from tap_e2e.proto import history_pb2 as history
 
 from . import __version__
 from ._gen import explorer_pb2 as pb
+from .crawler.rules import Rules
+from .crawler.rules import load as load_rules
+from .crawler.run import Job, crawl
 from .server import create_app
 from .service import SUFFIX, Explorer
 
@@ -81,7 +85,40 @@ def main(argv: list[str] | None = None) -> None:
     load.add_argument("name", nargs="?", help="default: the file's name")
     delete = commands.add_parser("delete", help="delete a saved map and its pictures")
     delete.add_argument("name")
+    walk = commands.add_parser(
+        "run",
+        help="walk through an app on an emulator and put its screens on a map",
+        description="Walk through an app on an emulator and put its screens on a map. It presses "
+        "what it finds, except what looks like deleting, paying, sending or signing out. That "
+        "is judged by words and can miss: use a test build and test data.",
+    )
+    walk.add_argument("package", help="the app's package name")
+    walk.add_argument(
+        "--map", metavar="NAME", help="the map to add to (default: the package name)"
+    )
+    walk.add_argument("--serial", help="default: the only emulator")
+    walk.add_argument("--activity", help="start here instead of the launcher's activity")
+    walk.add_argument(
+        "--rules",
+        type=pathlib.Path,
+        metavar="FILE",
+        help="what it may and may not press, and values for fields (TOML)",
+    )
+    walk.add_argument(
+        "--clear-data", action="store_true", help="clear the app's data first"
+    )
+    walk.add_argument(
+        "--inputs", type=int, default=300, help="stop after this many (default: 300)"
+    )
+    walk.add_argument(
+        "--minutes", type=float, default=20, help="stop after this long (default: 20)"
+    )
+    walk.add_argument("--json", action="store_true", help="print the result as JSON")
     args = parser.parse_args(argv)
+    if args.command == "run":
+        if args.inputs < 1 or not 0 < args.minutes <= 24 * 60:
+            parser.error("--inputs and --minutes must be more than 0")
+        sys.exit(run_crawl(args))
     if args.command == "open":
         if not 0 <= args.port <= 65535:
             parser.error("--port must be 0..65535")
@@ -95,6 +132,28 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"tap-explorer: {error.message}")
     except OSError as error:
         sys.exit(f"tap-explorer: {error}")
+
+
+def run_crawl(args: argparse.Namespace) -> int:
+    """Crawls and prints what came of it; 1 when it could not go on."""
+    try:
+        job = Job(
+            args.package,
+            args.map or args.package,
+            args.serial,
+            args.activity,
+            load_rules(args.rules) if args.rules else Rules(),
+            args.clear_data,
+            args.inputs,
+            args.minutes * 60,
+        )
+        with TapClient.create() as client:
+            report = crawl(client, job, lambda text: print(text, file=sys.stderr))
+    except (TapError, ValueError, OSError) as error:
+        print(f"tap-explorer: {error}", file=sys.stderr)
+        return 1
+    print(report.json() if args.json else report.text())
+    return int(report.result.failed)
 
 
 async def run(args: argparse.Namespace, explorer: Explorer) -> str:

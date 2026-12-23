@@ -29,6 +29,34 @@ internal class AppMapReader(
         return builder.build()
     }
 
+    /**
+     * The map of a selection that is still growing. Each [update] reads only what was added since, so
+     * a client can ask after every step.
+     */
+    inner class Following(
+        private val selection: HistorySelection,
+        packageName: String,
+    ) {
+        private val builder = AppMapBuilder(packageName)
+        private val feed = MapFeed(builder, packageName, maxVisits)
+        private var newestMs = 0L
+
+        /** The entries received at [newestMs], which the next read returns again. */
+        private val newest = HashSet<Pair<String, Long>>()
+
+        suspend fun update(): AppMapBuilder {
+            read(selection, newestMs) { entry ->
+                val key = entry.sourceId to entry.sequence
+                if (entry.receivedAtMs > newestMs) {
+                    newestMs = entry.receivedAtMs
+                    newest.clear()
+                }
+                if (newest.add(key)) feed.take(entry) { MapFeed.kept(entry)?.let { content(it.evidenceId) } } else true
+            }
+            return builder
+        }
+    }
+
     /** The app the selection launched most often, else the one seen most often, else null. */
     suspend fun mainPackage(selection: HistorySelection): String? {
         val launched = HashMap<String, Int>()
@@ -44,6 +72,7 @@ internal class AppMapReader(
     /** Every entry in time order until [take] returns false; returns what is missing. */
     suspend fun read(
         selection: HistorySelection,
+        fromTimeMs: Long = 0,
         take: suspend (HistoryEntry) -> Boolean,
     ): List<HistoryIssue> {
         val issues = LinkedHashSet<HistoryIssue>()
@@ -51,6 +80,7 @@ internal class AppMapReader(
             ReadHistoryRequest
                 .newBuilder()
                 .setSelection(selection)
+                .apply { if (fromTimeMs > 0) setFromTimeMs(fromTimeMs) }
                 .setLimit(PAGE)
                 .build()
         while (true) {

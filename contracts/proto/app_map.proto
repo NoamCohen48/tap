@@ -31,6 +31,10 @@ service AppMapService {
   // with the same ids. Like history, it is readable by whoever holds the server's token.
   // Give a selection or the name of a saved map. NOT_FOUND (APP_MAP) when no map has the name.
   rpc GetMap(GetMapRequest) returns (GetMapResponse);
+  // Which screen of a map a device shows now, judged by its latest ScreenSnapshot: for a client that
+  // walks through the app, such as the crawler. The map is as in GetMap, with every step finished
+  // so far. FAILED_PRECONDITION when `snapshot_id` is not the device's latest snapshot.
+  rpc LocateScreen(LocateScreenRequest) returns (LocateScreenResponse);
   // Saves the steps of a selection under a map's name, and creates the map with the first one.
   // A step is saved once, so adding a session again, or a running one from time to time, adds only
   // what is new. FAILED_PRECONDITION when the selection kept no screen of the map's app, and
@@ -100,6 +104,8 @@ message MapScreen {
   repeated MapExit exits = 6;
   // A person hid it from the map.
   bool hidden = 7;
+  // Of a saved map: what the last crawl that came here did not open.
+  repeated UnopenedControl unopened = 8;
 }
 
 // One appearance of a screen, by structure.
@@ -157,6 +163,8 @@ message MapLane {
   repeated MapVisit visits = 5;
   // The app's version on its first kept screen; absent when it is not known.
   AppVersion app_version = 6;
+  // A crawler took this path, not a test or a person (`AddToMapRequest.crawl`).
+  bool crawled = 7;
 }
 
 // The app's screen just before one step, in order.
@@ -181,6 +189,27 @@ message MapVisit {
   float font_scale = 13;
 }
 
+message LocateScreenRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  // `ScreenSnapshotResponse.snapshot_id`.
+  int64 snapshot_id = 3;
+  // Either the sessions of the map and its app, or the name of a saved map.
+  HistorySelection selection = 4;
+  string package_name = 5;
+  string map_name = 6;
+}
+message LocateScreenResponse {
+  // Empty when the map's app does not show, and for a new screen of a saved map. A new screen of a
+  // selection has the id it gets when the next input is made on it.
+  string screen_id = 1;
+  // The screen is on the map.
+  bool known = 2;
+  string look = 3;
+  // The app in front when it is not the map's; empty when that is not known.
+  string other_package = 4;
+}
+
 message SavedMap {
   string name = 1;
   string package_name = 2;
@@ -198,7 +227,39 @@ message AddToMapRequest {
   HistorySelection selection = 2;
   // The app of a new map; empty = as in GetMapRequest. For a map that exists, empty or its app.
   string package_name = 3;
+  // These sessions are a crawl, and this is its result. Sent again, it replaces the earlier one.
+  CrawlReport crawl = 4;
 }
+
+// What a crawler left alone. At most 2000 controls.
+message CrawlReport { repeated UnopenedControl unopened = 1; }
+
+message UnopenedControl {
+  // A step of the crawl that was made on the control's screen (`MapVisit.evidence_id`).
+  string evidence_id = 1;
+  // What a person would call it, at most 80 characters.
+  string control = 2;
+  UnopenedReason reason = 3;
+  // For people, at most 200 characters: the word that held it, or the error.
+  string detail = 4;
+}
+
+enum UnopenedReason {
+  UNOPENED_REASON_UNSPECIFIED = 0;
+  // It could change or send something that matters, or the app's owner forbids it.
+  UNOPENED_REASON_HELD = 1;
+  // A value only the app's owner has is missing, for example a password.
+  UNOPENED_REASON_NEEDS_INPUT = 2;
+  // It cannot be told from others by anything but its position.
+  UNOPENED_REASON_NO_SELECTOR = 3;
+  // It could not be opened.
+  UNOPENED_REASON_FAILED = 4;
+  // The crawl ended first.
+  UNOPENED_REASON_NOT_REACHED = 5;
+  // Rows built like it brought nothing new, so the rest of them was left. `detail` counts them.
+  UNOPENED_REASON_ALIKE = 6;
+}
+
 message AddToMapResponse {
   SavedMap map = 1;
   // Visits that were not in the map before.

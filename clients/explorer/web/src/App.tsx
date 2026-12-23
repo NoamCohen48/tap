@@ -2,7 +2,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, fileUrl } from "./api";
 import { amount, when } from "./describe";
-import { ALL, choices, type Filter, only, pathOf, paths, withoutHidden } from "./filter";
+import { ALL, choices, type Filter, only, onlyCrawled, pathOf, paths, withoutHidden } from "./filter";
 import type { AppMap, EditMapRequestSchema, SavedMap } from "./gen/app_map_pb";
 import type { Session } from "./gen/explorer_pb";
 import { graph } from "./graph";
@@ -113,6 +113,7 @@ export function App() {
   const colors = useMemo(() => (map ? paths(map) : []), [map]);
   const options = useMemo(() => map && choices(map), [map]);
   const part = useMemo(() => whole && only(whole, filter), [whole, filter]);
+  const crawled = useMemo(() => new Set(whole && onlyCrawled(whole)), [whole]);
   const drawn = useMemo(() => whole && part && graph(whole, part, pathOf(whole)), [whole, part]);
   const screen = part?.screens.find((one) => one.id === selected);
   const hidden = map?.screens.filter((one) => one.hidden).length ?? 0;
@@ -202,13 +203,14 @@ export function App() {
             graph={drawn}
             colors={new Map(colors.map((one) => [one.id, one.color]))}
             filtered={part !== whole}
+            crawled={crawled}
             selected={drawn.cardOf.get(selected) ?? ""}
             onSelect={setSelected}
           />
         ) : (
           <div className="empty" aria-live="polite">{!loading && !error && <Empty map={map} />}</div>
         )}
-        {part && screen && <Panel key={screen.id} map={part} screen={screen} onSelect={setSelected} onEdit={source.name ? edit : undefined} />}
+        {part && screen && <Panel key={screen.id} map={part} screen={screen} crawled={crawled.has(screen.id)} onSelect={setSelected} onEdit={source.name ? edit : undefined} />}
       </main>
     </div>
   );
@@ -251,6 +253,7 @@ function Filters(props: {
       {options.versions.length > 0 && <Choice label="Version" value={filter.version} options={options.versions} all="All" onChange={(version) => set({ version })} />}
       {options.languages.length > 0 && <Choice label="Language" value={filter.language} options={options.languages} all="All" onChange={(language) => set({ language })} />}
       {options.themes.length > 0 && <Choice label="Theme" value={filter.theme} options={options.themes} all="All" onChange={(theme) => set({ theme })} />}
+      {options.walkers.length > 0 && <Choice label="Walked by" value={filter.walker} options={options.walkers} all="All" onChange={(walker) => set({ walker })} />}
       {props.hidden > 0 && (
         <label className="check">
           <input type="checkbox" checked={props.showHidden} onChange={(event) => props.onShowHidden(event.target.checked)} />

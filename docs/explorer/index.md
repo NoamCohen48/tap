@@ -10,7 +10,8 @@ ran, whoever ran it: a Kotlin or Python test, `tap-agent`, or a person in
 [Tap Studio](../studio/index.md). Use it to see what a test really covered, to find how a screen is
 reached, and to learn an app you do not know.
 
-It reads what the `tap` server kept and **never touches a device**. The server draws the map itself,
+It reads what the `tap` server kept and does not touch a device, except when you let it
+[walk through your app on an emulator](#let-it-walk-through-your-app). The server draws the map itself,
 from the structure of the screens. No model is called and nothing leaves your machine. A map can be
 [saved](#keep-a-map) to collect many sessions, and corrected.
 
@@ -108,6 +109,8 @@ steps.
   has one colour per device instead of one per path.
 - **Version**, **Language** and **Theme** appear when the map holds more than one. A filter dims what
   was not seen under it and leaves every card in its place.
+- **Walked by** appears when a map holds both the crawler's paths and others. A card that says *only
+  crawled* was reached by no test and no person.
 - The large picture of a selected card has a **dot where the screen was touched**, bigger where it was
   touched more often. Point at a dot to see the action.
 - A **dotted** arrow means the server could not tell whether the input reached the device.
@@ -171,8 +174,96 @@ tap-explorer import shop.tapmap           # on another machine, or under another
 
 The file has the steps, pictures and corrections of the map, so treat it like the screens in it.
 
+## Let it walk through your app
+
+A session shows only what it went through. The **crawler** walks through the app by itself on an
+emulator and puts what it finds on a map:
+
+```bash
+tap-explorer run com.example.shop
+tap-explorer run com.example.shop --map shop --rules shop.toml --minutes 10
+```
+
+!!! danger "It presses buttons"
+    The crawler leaves alone what looks like deleting, paying, sending, locking or signing out. It judges by
+    words, in about 20 languages, and can miss one. Use a test build, a test account and test data. It runs on
+    **emulators only** and refuses a real phone.
+
+It fills empty fields with plausible values, tries each control once per screen ("Next" as long as it
+turns a page), opens menus and drawers, scrolls, and leaves rows that bring nothing new. After the taps
+it long-presses what takes a long press, and confirms a dialog again with another choice. An item of a
+menu that led to the same screen from two others is not tried again. It ends when nothing is left to try,
+or at a limit, and prints what it found:
+
+```text
+com.example.shop on emulator-5554: 14 screens, 51 inputs, 1.6 minutes.
+Ended: nothing is left to try.
+Map: com.example.shop (tap-explorer open --map com.example.shop)
+Not opened:
+  Basket
+    Empty basket — held: it deletes something: “empty”
+  Log in
+    Password — needs a value from you
+```
+
+The same list is on the page, in the panel of each screen, under **The crawler did not open**.
+
+It **allows the permissions your app asks for**, because the screens behind them are missing otherwise.
+What it was asked and what it answered is printed too:
+
+```text
+The app asked, and the crawler answered:
+  Allow Shop to access this device’s location? — allowed
+```
+
+To see your app without them, put `permissions = "deny"` in the [rules file](#tell-it-about-your-app).
+
+It does not find everything. On two open-source apps it had never seen, it found 21 of the 30 screens we
+had listed from their source. It misses what needs steps in a certain order, a permission you deny, or data
+that builds up over time. Add a session of a test, an agent or yourself to the same map for those. A large
+app can also hit the limit first; "Ended:" says so, and `--inputs 700 --minutes 45` gives it more room.
+
+| Argument | Effect |
+|---|---|
+| `--map NAME` | The map to add to. Default: the package name. |
+| `--serial SERIAL` | The emulator. Needed only when there are several. |
+| `--activity NAME` | Start here instead of the launcher's activity. |
+| `--rules FILE` | What it may and may not press, and values for fields. |
+| `--clear-data` | Clear the app's data first. Without it the app keeps its state. |
+| `--inputs N`, `--minutes N` | The limits. Default: 300 inputs, 20 minutes. |
+| `--json` | Print the result as JSON. |
+
+It ends with code 1 when Tap or the device stopped it; what it saw until then is still on the map. A
+crash of the app is reported and the walk goes on.
+
+### Tell it about your app
+
+```toml title="shop.toml"
+never = ["Import backup", "btn_sync"]   # part of a name or an id
+allow = ["Submit"]                      # a whole name or a whole id that it would hold
+permissions = "allow"                   # the default; or "deny"
+
+[fields]                                # part of a field's id, hint or name
+email = "test@example.com"
+password = { env = "SHOP_PASSWORD" }    # from the environment
+```
+
+Without a password it leaves the sign-in alone and says so. Your values are typed as sensitive, so the
+history does not keep them; pictures can still show them.
+
+### What it leaves alone
+
+- **Held**: its name, its id or the text of its dialog has a harmful word; it is an icon without a
+  name in a dialog or a row; it is on a web page; or your rules forbid it.
+- **Needs a value from you**: a password field, or the sign-in button after it.
+- **Only its position tells it from others**: Tap never presses something it cannot name.
+- **Did not open**: the server refused the tap, or the app crashed.
+- **Not reached**: the walk ended first.
+- **Not tried, others like it brought nothing new**: the rest of a long list, or of a list of choices.
+  The items of a short menu are all tried.
+
 ### For your own tools
 
 The page is one client of the server. `AppMapService` has the same maps for any gRPC client:
-`GetMap`, `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`, `ExportMap` and
-`ImportMap`. See the [gRPC reference](../reference/grpc.md).
+`GetMap`, `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`, `ExportMap`,
+`ImportMap` and `LocateScreen`, which says which screen of a map a device shows now. See the [gRPC reference](../reference/grpc.md).

@@ -39,6 +39,11 @@ class AppMapServiceStub:
                 request_serializer=app__map__pb2.GetMapRequest.SerializeToString,
                 response_deserializer=app__map__pb2.GetMapResponse.FromString,
                 _registered_method=True)
+        self.LocateScreen = channel.unary_unary(
+                '/tap.v1.AppMapService/LocateScreen',
+                request_serializer=app__map__pb2.LocateScreenRequest.SerializeToString,
+                response_deserializer=app__map__pb2.LocateScreenResponse.FromString,
+                _registered_method=True)
         self.AddToMap = channel.unary_unary(
                 '/tap.v1.AppMapService/AddToMap',
                 request_serializer=app__map__pb2.AddToMapRequest.SerializeToString,
@@ -83,6 +88,15 @@ class AppMapServiceServicer:
         """The map of one app from kept history. Nothing is saved: the same history gives the same map,
         with the same ids. Like history, it is readable by whoever holds the server's token.
         Give a selection or the name of a saved map. NOT_FOUND (APP_MAP) when no map has the name.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def LocateScreen(self, request, context):
+        """Which screen of a map a device shows now, judged by its latest ScreenSnapshot: for a client that
+        walks through the app, such as the crawler. The map is as in GetMap, with every step finished
+        so far. FAILED_PRECONDITION when `snapshot_id` is not the device's latest snapshot.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -153,6 +167,11 @@ def add_AppMapServiceServicer_to_server(servicer, server):
                     request_deserializer=app__map__pb2.GetMapRequest.FromString,
                     response_serializer=app__map__pb2.GetMapResponse.SerializeToString,
             ),
+            'LocateScreen': grpc.unary_unary_rpc_method_handler(
+                    servicer.LocateScreen,
+                    request_deserializer=app__map__pb2.LocateScreenRequest.FromString,
+                    response_serializer=app__map__pb2.LocateScreenResponse.SerializeToString,
+            ),
             'AddToMap': grpc.unary_unary_rpc_method_handler(
                     servicer.AddToMap,
                     request_deserializer=app__map__pb2.AddToMapRequest.FromString,
@@ -216,6 +235,33 @@ class AppMapService:
             '/tap.v1.AppMapService/GetMap',
             app__map__pb2.GetMapRequest.SerializeToString,
             app__map__pb2.GetMapResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def LocateScreen(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/LocateScreen',
+            app__map__pb2.LocateScreenRequest.SerializeToString,
+            app__map__pb2.LocateScreenResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -19,8 +19,8 @@
 // @generated from file app_map.proto (package tap.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Bounds } from "./command_pb";
 import { file_command } from "./command_pb";
 import type { AppVersion } from "./evidence_pb";
@@ -33,7 +33,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app_map.proto.
  */
 export const file_app_map: GenFile = /*@__PURE__*/
-  fileDesc("Cg1hcHBfbWFwLnByb3RvEgZ0YXAudjEiZAoNR2V0TWFwUmVxdWVzdBIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAiABKAkSEAoIbWFwX25hbWUYAyABKAkiLQoOR2V0TWFwUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcCLrAQoGQXBwTWFwEhQKDHBhY2thZ2VfbmFtZRgBIAEoCRIRCglsb29rX3J1bGUYAiABKAUSIgoHc2NyZWVucxgDIAMoCzIRLnRhcC52MS5NYXBTY3JlZW4SIAoGYXJyb3dzGAQgAygLMhAudGFwLnYxLk1hcEFycm93Eh4KBWxhbmVzGAUgAygLMg8udGFwLnYxLk1hcExhbmUSJAoGaXNzdWVzGAYgAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZRIMCgRuYW1lGAcgASgJEh4KBWVkaXRzGAggAygLMg8udGFwLnYxLk1hcEVkaXQiowEKCU1hcFNjcmVlbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhYKDm92ZXJfc2NyZWVuX2lkGAMgASgJEhQKDHNtYWxsX3dpbmRvdxgEIAEoCBIeCgVsb29rcxgFIAMoCzIPLnRhcC52MS5NYXBMb29rEh4KBWV4aXRzGAYgAygLMg8udGFwLnYxLk1hcEV4aXQSDgoGaGlkZGVuGAcgASgIIjwKB01hcExvb2sSDAoEbG9vaxgBIAEoCRIOCgZ2aXNpdHMYAiABKAUSEwoLZXZpZGVuY2VfaWQYAyABKAkiLgoHTWFwRXhpdBIUCgxwYWNrYWdlX25hbWUYASABKAkSDQoFdGltZXMYAiABKAUiLgoJTWFwQWN0aW9uEhEKCW9wZXJhdGlvbhgBIAEoCRIOCgZ0YXJnZXQYAiABKAkimgEKCE1hcEFycm93EhYKDmZyb21fc2NyZWVuX2lkGAEgASgJEhQKDHRvX3NjcmVlbl9pZBgCIAEoCRIhCgZhY3Rpb24YAyABKAsyES50YXAudjEuTWFwQWN0aW9uEhcKD3Rocm91Z2hfcGFja2FnZRgEIAEoCRIkCghwYXNzYWdlcxgFIAMoCzISLnRhcC52MS5NYXBQYXNzYWdlIkIKCk1hcFBhc3NhZ2USDwoHbGFuZV9pZBgBIAEoCRIQCghjYWxsX3NlcRgCIAEoAxIRCgl1bmNlcnRhaW4YAyABKAgingEKB01hcExhbmUSCgoCaWQYASABKAkSFQoNY29ubmVjdGlvbl9pZBgCIAEoCRIOCgZzZXJpYWwYAyABKAkSFQoNc3RhcnRlZF9hdF9tcxgEIAEoAxIgCgZ2aXNpdHMYBSADKAsyEC50YXAudjEuTWFwVmlzaXQSJwoLYXBwX3ZlcnNpb24YBiABKAsyEi50YXAudjEuQXBwVmVyc2lvbiLBAgoITWFwVmlzaXQSEQoJc2NyZWVuX2lkGAEgASgJEgwKBGxvb2sYAiABKAkSEAoIY2FsbF9zZXEYAyABKAMSEwoLZXZpZGVuY2VfaWQYBCABKAkSIQoGYWN0aW9uGAUgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIeCgZ0YXJnZXQYBiABKAsyDi50YXAudjEuQm91bmRzEhQKB3RvdWNoX3gYByABKAVIAIgBARIUCgd0b3VjaF95GAggASgFSAGIAQESFQoNZGlzcGxheV93aWR0aBgJIAEoBRIWCg5kaXNwbGF5X2hlaWdodBgKIAEoBRIPCgdsb2NhbGVzGAsgASgJEhIKCm5pZ2h0X21vZGUYDCABKAgSEgoKZm9udF9zY2FsZRgNIAEoAkIKCghfdG91Y2hfeEIKCghfdG91Y2hfeSKTAQoIU2F2ZWRNYXASDAoEbmFtZRgBIAEoCRIUCgxwYWNrYWdlX25hbWUYAiABKAkSFQoNY3JlYXRlZF9hdF9tcxgDIAEoAxIVCg11cGRhdGVkX2F0X21zGAQgASgDEg0KBWxhbmVzGAUgASgFEg4KBnZpc2l0cxgGIAEoBRIWCg5yZXRhaW5lZF9ieXRlcxgHIAEoAyJmCg9BZGRUb01hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkSKwoJc2VsZWN0aW9uGAIgASgLMhgudGFwLnYxLkhpc3RvcnlTZWxlY3Rpb24SFAoMcGFja2FnZV9uYW1lGAMgASgJIkcKEEFkZFRvTWFwUmVzcG9uc2USHQoDbWFwGAEgASgLMhAudGFwLnYxLlNhdmVkTWFwEhQKDGFkZGVkX3Zpc2l0cxgCIAEoBSIRCg9MaXN0TWFwc1JlcXVlc3QiMgoQTGlzdE1hcHNSZXNwb25zZRIeCgRtYXBzGAEgAygLMhAudGFwLnYxLlNhdmVkTWFwIiQKEERlbGV0ZU1hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkiEwoRRGVsZXRlTWFwUmVzcG9uc2Ui4QEKDkVkaXRNYXBSZXF1ZXN0EhAKCG1hcF9uYW1lGAEgASgJEiUKBW1lcmdlGAIgASgLMhQudGFwLnYxLk1lcmdlU2NyZWVuc0gAEigKCHNlcGFyYXRlGAMgASgLMhQudGFwLnYxLlNlcGFyYXRlTG9va0gAEiYKBnJlbmFtZRgEIAEoCzIULnRhcC52MS5SZW5hbWVTY3JlZW5IABIiCgRoaWRlGAUgASgLMhIudGFwLnYxLkhpZGVTY3JlZW5IABIWCgx1bmRvX2VkaXRfaWQYBiABKAlIAEIICgZjaGFuZ2UiLgoPRWRpdE1hcFJlc3BvbnNlEhsKA21hcBgBIAEoCzIOLnRhcC52MS5BcHBNYXAiIgoMTWVyZ2VTY3JlZW5zEhIKCnNjcmVlbl9pZHMYASADKAkiNgoMU2VwYXJhdGVMb29rEhEKCXNjcmVlbl9pZBgBIAEoCRITCgtldmlkZW5jZV9pZBgCIAEoCSIvCgxSZW5hbWVTY3JlZW4SEQoJc2NyZWVuX2lkGAEgASgJEgwKBG5hbWUYAiABKAkiHwoKSGlkZVNjcmVlbhIRCglzY3JlZW5faWQYASABKAkiNQoHTWFwRWRpdBIKCgJpZBgBIAEoCRINCgVhdF9tcxgCIAEoAxIPCgdzdW1tYXJ5GAMgASgJIj0KFEdldE1hcFBpY3R1cmVSZXF1ZXN0EhAKCG1hcF9uYW1lGAEgASgJEhMKC2V2aWRlbmNlX2lkGAIgASgJIiUKFUdldE1hcFBpY3R1cmVSZXNwb25zZRIMCgRqcGVnGAEgASgMIiQKEEV4cG9ydE1hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkiIgoRRXhwb3J0TWFwUmVzcG9uc2USDQoFY2h1bmsYASABKAwiPwoQSW1wb3J0TWFwUmVxdWVzdBISCghtYXBfbmFtZRgBIAEoCUgAEg8KBWNodW5rGAIgASgMSABCBgoEcGFydCIyChFJbXBvcnRNYXBSZXNwb25zZRIdCgNtYXAYASABKAsyEC50YXAudjEuU2F2ZWRNYXAymgQKDUFwcE1hcFNlcnZpY2USNwoGR2V0TWFwEhUudGFwLnYxLkdldE1hcFJlcXVlc3QaFi50YXAudjEuR2V0TWFwUmVzcG9uc2USPQoIQWRkVG9NYXASFy50YXAudjEuQWRkVG9NYXBSZXF1ZXN0GhgudGFwLnYxLkFkZFRvTWFwUmVzcG9uc2USPQoITGlzdE1hcHMSFy50YXAudjEuTGlzdE1hcHNSZXF1ZXN0GhgudGFwLnYxLkxpc3RNYXBzUmVzcG9uc2USOgoHRWRpdE1hcBIWLnRhcC52MS5FZGl0TWFwUmVxdWVzdBoXLnRhcC52MS5FZGl0TWFwUmVzcG9uc2USQAoJRGVsZXRlTWFwEhgudGFwLnYxLkRlbGV0ZU1hcFJlcXVlc3QaGS50YXAudjEuRGVsZXRlTWFwUmVzcG9uc2USTAoNR2V0TWFwUGljdHVyZRIcLnRhcC52MS5HZXRNYXBQaWN0dXJlUmVxdWVzdBodLnRhcC52MS5HZXRNYXBQaWN0dXJlUmVzcG9uc2USQgoJRXhwb3J0TWFwEhgudGFwLnYxLkV4cG9ydE1hcFJlcXVlc3QaGS50YXAudjEuRXhwb3J0TWFwUmVzcG9uc2UwARJCCglJbXBvcnRNYXASGC50YXAudjEuSW1wb3J0TWFwUmVxdWVzdBoZLnRhcC52MS5JbXBvcnRNYXBSZXNwb25zZSgBQjEKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQgtBcHBNYXBQcm90b1ABYgZwcm90bzM", [file_command, file_evidence, file_history]);
+  fileDesc("Cg1hcHBfbWFwLnByb3RvEgZ0YXAudjEiZAoNR2V0TWFwUmVxdWVzdBIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAiABKAkSEAoIbWFwX25hbWUYAyABKAkiLQoOR2V0TWFwUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcCLrAQoGQXBwTWFwEhQKDHBhY2thZ2VfbmFtZRgBIAEoCRIRCglsb29rX3J1bGUYAiABKAUSIgoHc2NyZWVucxgDIAMoCzIRLnRhcC52MS5NYXBTY3JlZW4SIAoGYXJyb3dzGAQgAygLMhAudGFwLnYxLk1hcEFycm93Eh4KBWxhbmVzGAUgAygLMg8udGFwLnYxLk1hcExhbmUSJAoGaXNzdWVzGAYgAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZRIMCgRuYW1lGAcgASgJEh4KBWVkaXRzGAggAygLMg8udGFwLnYxLk1hcEVkaXQizgEKCU1hcFNjcmVlbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhYKDm92ZXJfc2NyZWVuX2lkGAMgASgJEhQKDHNtYWxsX3dpbmRvdxgEIAEoCBIeCgVsb29rcxgFIAMoCzIPLnRhcC52MS5NYXBMb29rEh4KBWV4aXRzGAYgAygLMg8udGFwLnYxLk1hcEV4aXQSDgoGaGlkZGVuGAcgASgIEikKCHVub3BlbmVkGAggAygLMhcudGFwLnYxLlVub3BlbmVkQ29udHJvbCI8CgdNYXBMb29rEgwKBGxvb2sYASABKAkSDgoGdmlzaXRzGAIgASgFEhMKC2V2aWRlbmNlX2lkGAMgASgJIi4KB01hcEV4aXQSFAoMcGFja2FnZV9uYW1lGAEgASgJEg0KBXRpbWVzGAIgASgFIi4KCU1hcEFjdGlvbhIRCglvcGVyYXRpb24YASABKAkSDgoGdGFyZ2V0GAIgASgJIpoBCghNYXBBcnJvdxIWCg5mcm9tX3NjcmVlbl9pZBgBIAEoCRIUCgx0b19zY3JlZW5faWQYAiABKAkSIQoGYWN0aW9uGAMgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIXCg90aHJvdWdoX3BhY2thZ2UYBCABKAkSJAoIcGFzc2FnZXMYBSADKAsyEi50YXAudjEuTWFwUGFzc2FnZSJCCgpNYXBQYXNzYWdlEg8KB2xhbmVfaWQYASABKAkSEAoIY2FsbF9zZXEYAiABKAMSEQoJdW5jZXJ0YWluGAMgASgIIq8BCgdNYXBMYW5lEgoKAmlkGAEgASgJEhUKDWNvbm5lY3Rpb25faWQYAiABKAkSDgoGc2VyaWFsGAMgASgJEhUKDXN0YXJ0ZWRfYXRfbXMYBCABKAMSIAoGdmlzaXRzGAUgAygLMhAudGFwLnYxLk1hcFZpc2l0EicKC2FwcF92ZXJzaW9uGAYgASgLMhIudGFwLnYxLkFwcFZlcnNpb24SDwoHY3Jhd2xlZBgHIAEoCCLBAgoITWFwVmlzaXQSEQoJc2NyZWVuX2lkGAEgASgJEgwKBGxvb2sYAiABKAkSEAoIY2FsbF9zZXEYAyABKAMSEwoLZXZpZGVuY2VfaWQYBCABKAkSIQoGYWN0aW9uGAUgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIeCgZ0YXJnZXQYBiABKAsyDi50YXAudjEuQm91bmRzEhQKB3RvdWNoX3gYByABKAVIAIgBARIUCgd0b3VjaF95GAggASgFSAGIAQESFQoNZGlzcGxheV93aWR0aBgJIAEoBRIWCg5kaXNwbGF5X2hlaWdodBgKIAEoBRIPCgdsb2NhbGVzGAsgASgJEhIKCm5pZ2h0X21vZGUYDCABKAgSEgoKZm9udF9zY2FsZRgNIAEoAkIKCghfdG91Y2hfeEIKCghfdG91Y2hfeSK5AQoTTG9jYXRlU2NyZWVuUmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSEwoLc25hcHNob3RfaWQYAyABKAMSKwoJc2VsZWN0aW9uGAQgASgLMhgudGFwLnYxLkhpc3RvcnlTZWxlY3Rpb24SFAoMcGFja2FnZV9uYW1lGAUgASgJEhAKCG1hcF9uYW1lGAYgASgJIl0KFExvY2F0ZVNjcmVlblJlc3BvbnNlEhEKCXNjcmVlbl9pZBgBIAEoCRINCgVrbm93bhgCIAEoCBIMCgRsb29rGAMgASgJEhUKDW90aGVyX3BhY2thZ2UYBCABKAkikwEKCFNhdmVkTWFwEgwKBG5hbWUYASABKAkSFAoMcGFja2FnZV9uYW1lGAIgASgJEhUKDWNyZWF0ZWRfYXRfbXMYAyABKAMSFQoNdXBkYXRlZF9hdF9tcxgEIAEoAxINCgVsYW5lcxgFIAEoBRIOCgZ2aXNpdHMYBiABKAUSFgoOcmV0YWluZWRfYnl0ZXMYByABKAMiigEKD0FkZFRvTWFwUmVxdWVzdBIQCghtYXBfbmFtZRgBIAEoCRIrCglzZWxlY3Rpb24YAiABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAyABKAkSIgoFY3Jhd2wYBCABKAsyEy50YXAudjEuQ3Jhd2xSZXBvcnQiOAoLQ3Jhd2xSZXBvcnQSKQoIdW5vcGVuZWQYASADKAsyFy50YXAudjEuVW5vcGVuZWRDb250cm9sIm8KD1Vub3BlbmVkQ29udHJvbBITCgtldmlkZW5jZV9pZBgBIAEoCRIPCgdjb250cm9sGAIgASgJEiYKBnJlYXNvbhgDIAEoDjIWLnRhcC52MS5Vbm9wZW5lZFJlYXNvbhIOCgZkZXRhaWwYBCABKAkiRwoQQWRkVG9NYXBSZXNwb25zZRIdCgNtYXAYASABKAsyEC50YXAudjEuU2F2ZWRNYXASFAoMYWRkZWRfdmlzaXRzGAIgASgFIhEKD0xpc3RNYXBzUmVxdWVzdCIyChBMaXN0TWFwc1Jlc3BvbnNlEh4KBG1hcHMYASADKAsyEC50YXAudjEuU2F2ZWRNYXAiJAoQRGVsZXRlTWFwUmVxdWVzdBIQCghtYXBfbmFtZRgBIAEoCSITChFEZWxldGVNYXBSZXNwb25zZSLhAQoORWRpdE1hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkSJQoFbWVyZ2UYAiABKAsyFC50YXAudjEuTWVyZ2VTY3JlZW5zSAASKAoIc2VwYXJhdGUYAyABKAsyFC50YXAudjEuU2VwYXJhdGVMb29rSAASJgoGcmVuYW1lGAQgASgLMhQudGFwLnYxLlJlbmFtZVNjcmVlbkgAEiIKBGhpZGUYBSABKAsyEi50YXAudjEuSGlkZVNjcmVlbkgAEhYKDHVuZG9fZWRpdF9pZBgGIAEoCUgAQggKBmNoYW5nZSIuCg9FZGl0TWFwUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcCIiCgxNZXJnZVNjcmVlbnMSEgoKc2NyZWVuX2lkcxgBIAMoCSI2CgxTZXBhcmF0ZUxvb2sSEQoJc2NyZWVuX2lkGAEgASgJEhMKC2V2aWRlbmNlX2lkGAIgASgJIi8KDFJlbmFtZVNjcmVlbhIRCglzY3JlZW5faWQYASABKAkSDAoEbmFtZRgCIAEoCSIfCgpIaWRlU2NyZWVuEhEKCXNjcmVlbl9pZBgBIAEoCSI1CgdNYXBFZGl0EgoKAmlkGAEgASgJEg0KBWF0X21zGAIgASgDEg8KB3N1bW1hcnkYAyABKAkiPQoUR2V0TWFwUGljdHVyZVJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkSEwoLZXZpZGVuY2VfaWQYAiABKAkiJQoVR2V0TWFwUGljdHVyZVJlc3BvbnNlEgwKBGpwZWcYASABKAwiJAoQRXhwb3J0TWFwUmVxdWVzdBIQCghtYXBfbmFtZRgBIAEoCSIiChFFeHBvcnRNYXBSZXNwb25zZRINCgVjaHVuaxgBIAEoDCI/ChBJbXBvcnRNYXBSZXF1ZXN0EhIKCG1hcF9uYW1lGAEgASgJSAASDwoFY2h1bmsYAiABKAxIAEIGCgRwYXJ0IjIKEUltcG9ydE1hcFJlc3BvbnNlEh0KA21hcBgBIAEoCzIQLnRhcC52MS5TYXZlZE1hcCrlAQoOVW5vcGVuZWRSZWFzb24SHwobVU5PUEVORURfUkVBU09OX1VOU1BFQ0lGSUVEEAASGAoUVU5PUEVORURfUkVBU09OX0hFTEQQARIfChtVTk9QRU5FRF9SRUFTT05fTkVFRFNfSU5QVVQQAhIfChtVTk9QRU5FRF9SRUFTT05fTk9fU0VMRUNUT1IQAxIaChZVTk9QRU5FRF9SRUFTT05fRkFJTEVEEAQSHwobVU5PUEVORURfUkVBU09OX05PVF9SRUFDSEVEEAUSGQoVVU5PUEVORURfUkVBU09OX0FMSUtFEAYy5QQKDUFwcE1hcFNlcnZpY2USNwoGR2V0TWFwEhUudGFwLnYxLkdldE1hcFJlcXVlc3QaFi50YXAudjEuR2V0TWFwUmVzcG9uc2USSQoMTG9jYXRlU2NyZWVuEhsudGFwLnYxLkxvY2F0ZVNjcmVlblJlcXVlc3QaHC50YXAudjEuTG9jYXRlU2NyZWVuUmVzcG9uc2USPQoIQWRkVG9NYXASFy50YXAudjEuQWRkVG9NYXBSZXF1ZXN0GhgudGFwLnYxLkFkZFRvTWFwUmVzcG9uc2USPQoITGlzdE1hcHMSFy50YXAudjEuTGlzdE1hcHNSZXF1ZXN0GhgudGFwLnYxLkxpc3RNYXBzUmVzcG9uc2USOgoHRWRpdE1hcBIWLnRhcC52MS5FZGl0TWFwUmVxdWVzdBoXLnRhcC52MS5FZGl0TWFwUmVzcG9uc2USQAoJRGVsZXRlTWFwEhgudGFwLnYxLkRlbGV0ZU1hcFJlcXVlc3QaGS50YXAudjEuRGVsZXRlTWFwUmVzcG9uc2USTAoNR2V0TWFwUGljdHVyZRIcLnRhcC52MS5HZXRNYXBQaWN0dXJlUmVxdWVzdBodLnRhcC52MS5HZXRNYXBQaWN0dXJlUmVzcG9uc2USQgoJRXhwb3J0TWFwEhgudGFwLnYxLkV4cG9ydE1hcFJlcXVlc3QaGS50YXAudjEuRXhwb3J0TWFwUmVzcG9uc2UwARJCCglJbXBvcnRNYXASGC50YXAudjEuSW1wb3J0TWFwUmVxdWVzdBoZLnRhcC52MS5JbXBvcnRNYXBSZXNwb25zZSgBQjEKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQgtBcHBNYXBQcm90b1ABYgZwcm90bzM", [file_command, file_evidence, file_history]);
 
 /**
  * @generated from message tap.v1.GetMapRequest
@@ -201,6 +201,13 @@ export type MapScreen = Message<"tap.v1.MapScreen"> & {
    * @generated from field: bool hidden = 7;
    */
   hidden: boolean;
+
+  /**
+   * Of a saved map: what the last crawl that came here did not open.
+   *
+   * @generated from field: repeated tap.v1.UnopenedControl unopened = 8;
+   */
+  unopened: UnopenedControl[];
 };
 
 /**
@@ -413,6 +420,13 @@ export type MapLane = Message<"tap.v1.MapLane"> & {
    * @generated from field: tap.v1.AppVersion app_version = 6;
    */
   appVersion?: AppVersion | undefined;
+
+  /**
+   * A crawler took this path, not a test or a person (`AddToMapRequest.crawl`).
+   *
+   * @generated from field: bool crawled = 7;
+   */
+  crawled: boolean;
 };
 
 /**
@@ -511,6 +525,91 @@ export const MapVisitSchema: GenMessage<MapVisit> = /*@__PURE__*/
   messageDesc(file_app_map, 10);
 
 /**
+ * @generated from message tap.v1.LocateScreenRequest
+ */
+export type LocateScreenRequest = Message<"tap.v1.LocateScreenRequest"> & {
+  /**
+   * @generated from field: string client_connection_id = 1;
+   */
+  clientConnectionId: string;
+
+  /**
+   * @generated from field: string attached_device_id = 2;
+   */
+  attachedDeviceId: string;
+
+  /**
+   * `ScreenSnapshotResponse.snapshot_id`.
+   *
+   * @generated from field: int64 snapshot_id = 3;
+   */
+  snapshotId: bigint;
+
+  /**
+   * Either the sessions of the map and its app, or the name of a saved map.
+   *
+   * @generated from field: tap.v1.HistorySelection selection = 4;
+   */
+  selection?: HistorySelection | undefined;
+
+  /**
+   * @generated from field: string package_name = 5;
+   */
+  packageName: string;
+
+  /**
+   * @generated from field: string map_name = 6;
+   */
+  mapName: string;
+};
+
+/**
+ * Describes the message tap.v1.LocateScreenRequest.
+ * Use `create(LocateScreenRequestSchema)` to create a new message.
+ */
+export const LocateScreenRequestSchema: GenMessage<LocateScreenRequest> = /*@__PURE__*/
+  messageDesc(file_app_map, 11);
+
+/**
+ * @generated from message tap.v1.LocateScreenResponse
+ */
+export type LocateScreenResponse = Message<"tap.v1.LocateScreenResponse"> & {
+  /**
+   * Empty when the map's app does not show, and for a new screen of a saved map. A new screen of a
+   * selection has the id it gets when the next input is made on it.
+   *
+   * @generated from field: string screen_id = 1;
+   */
+  screenId: string;
+
+  /**
+   * The screen is on the map.
+   *
+   * @generated from field: bool known = 2;
+   */
+  known: boolean;
+
+  /**
+   * @generated from field: string look = 3;
+   */
+  look: string;
+
+  /**
+   * The app in front when it is not the map's; empty when that is not known.
+   *
+   * @generated from field: string other_package = 4;
+   */
+  otherPackage: string;
+};
+
+/**
+ * Describes the message tap.v1.LocateScreenResponse.
+ * Use `create(LocateScreenResponseSchema)` to create a new message.
+ */
+export const LocateScreenResponseSchema: GenMessage<LocateScreenResponse> = /*@__PURE__*/
+  messageDesc(file_app_map, 12);
+
+/**
  * @generated from message tap.v1.SavedMap
  */
 export type SavedMap = Message<"tap.v1.SavedMap"> & {
@@ -557,7 +656,7 @@ export type SavedMap = Message<"tap.v1.SavedMap"> & {
  * Use `create(SavedMapSchema)` to create a new message.
  */
 export const SavedMapSchema: GenMessage<SavedMap> = /*@__PURE__*/
-  messageDesc(file_app_map, 11);
+  messageDesc(file_app_map, 13);
 
 /**
  * @generated from message tap.v1.AddToMapRequest
@@ -581,6 +680,13 @@ export type AddToMapRequest = Message<"tap.v1.AddToMapRequest"> & {
    * @generated from field: string package_name = 3;
    */
   packageName: string;
+
+  /**
+   * These sessions are a crawl, and this is its result. Sent again, it replaces the earlier one.
+   *
+   * @generated from field: tap.v1.CrawlReport crawl = 4;
+   */
+  crawl?: CrawlReport | undefined;
 };
 
 /**
@@ -588,7 +694,64 @@ export type AddToMapRequest = Message<"tap.v1.AddToMapRequest"> & {
  * Use `create(AddToMapRequestSchema)` to create a new message.
  */
 export const AddToMapRequestSchema: GenMessage<AddToMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 12);
+  messageDesc(file_app_map, 14);
+
+/**
+ * What a crawler left alone. At most 2000 controls.
+ *
+ * @generated from message tap.v1.CrawlReport
+ */
+export type CrawlReport = Message<"tap.v1.CrawlReport"> & {
+  /**
+   * @generated from field: repeated tap.v1.UnopenedControl unopened = 1;
+   */
+  unopened: UnopenedControl[];
+};
+
+/**
+ * Describes the message tap.v1.CrawlReport.
+ * Use `create(CrawlReportSchema)` to create a new message.
+ */
+export const CrawlReportSchema: GenMessage<CrawlReport> = /*@__PURE__*/
+  messageDesc(file_app_map, 15);
+
+/**
+ * @generated from message tap.v1.UnopenedControl
+ */
+export type UnopenedControl = Message<"tap.v1.UnopenedControl"> & {
+  /**
+   * A step of the crawl that was made on the control's screen (`MapVisit.evidence_id`).
+   *
+   * @generated from field: string evidence_id = 1;
+   */
+  evidenceId: string;
+
+  /**
+   * What a person would call it, at most 80 characters.
+   *
+   * @generated from field: string control = 2;
+   */
+  control: string;
+
+  /**
+   * @generated from field: tap.v1.UnopenedReason reason = 3;
+   */
+  reason: UnopenedReason;
+
+  /**
+   * For people, at most 200 characters: the word that held it, or the error.
+   *
+   * @generated from field: string detail = 4;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message tap.v1.UnopenedControl.
+ * Use `create(UnopenedControlSchema)` to create a new message.
+ */
+export const UnopenedControlSchema: GenMessage<UnopenedControl> = /*@__PURE__*/
+  messageDesc(file_app_map, 16);
 
 /**
  * @generated from message tap.v1.AddToMapResponse
@@ -612,7 +775,7 @@ export type AddToMapResponse = Message<"tap.v1.AddToMapResponse"> & {
  * Use `create(AddToMapResponseSchema)` to create a new message.
  */
 export const AddToMapResponseSchema: GenMessage<AddToMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 13);
+  messageDesc(file_app_map, 17);
 
 /**
  * @generated from message tap.v1.ListMapsRequest
@@ -625,7 +788,7 @@ export type ListMapsRequest = Message<"tap.v1.ListMapsRequest"> & {
  * Use `create(ListMapsRequestSchema)` to create a new message.
  */
 export const ListMapsRequestSchema: GenMessage<ListMapsRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 14);
+  messageDesc(file_app_map, 18);
 
 /**
  * @generated from message tap.v1.ListMapsResponse
@@ -642,7 +805,7 @@ export type ListMapsResponse = Message<"tap.v1.ListMapsResponse"> & {
  * Use `create(ListMapsResponseSchema)` to create a new message.
  */
 export const ListMapsResponseSchema: GenMessage<ListMapsResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 15);
+  messageDesc(file_app_map, 19);
 
 /**
  * @generated from message tap.v1.DeleteMapRequest
@@ -659,7 +822,7 @@ export type DeleteMapRequest = Message<"tap.v1.DeleteMapRequest"> & {
  * Use `create(DeleteMapRequestSchema)` to create a new message.
  */
 export const DeleteMapRequestSchema: GenMessage<DeleteMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 16);
+  messageDesc(file_app_map, 20);
 
 /**
  * @generated from message tap.v1.DeleteMapResponse
@@ -672,7 +835,7 @@ export type DeleteMapResponse = Message<"tap.v1.DeleteMapResponse"> & {
  * Use `create(DeleteMapResponseSchema)` to create a new message.
  */
 export const DeleteMapResponseSchema: GenMessage<DeleteMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 17);
+  messageDesc(file_app_map, 21);
 
 /**
  * @generated from message tap.v1.EditMapRequest
@@ -728,7 +891,7 @@ export type EditMapRequest = Message<"tap.v1.EditMapRequest"> & {
  * Use `create(EditMapRequestSchema)` to create a new message.
  */
 export const EditMapRequestSchema: GenMessage<EditMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 18);
+  messageDesc(file_app_map, 22);
 
 /**
  * @generated from message tap.v1.EditMapResponse
@@ -745,7 +908,7 @@ export type EditMapResponse = Message<"tap.v1.EditMapResponse"> & {
  * Use `create(EditMapResponseSchema)` to create a new message.
  */
 export const EditMapResponseSchema: GenMessage<EditMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 19);
+  messageDesc(file_app_map, 23);
 
 /**
  * These screens are the same one.
@@ -764,7 +927,7 @@ export type MergeScreens = Message<"tap.v1.MergeScreens"> & {
  * Use `create(MergeScreensSchema)` to create a new message.
  */
 export const MergeScreensSchema: GenMessage<MergeScreens> = /*@__PURE__*/
-  messageDesc(file_app_map, 20);
+  messageDesc(file_app_map, 24);
 
 /**
  * This look of a screen is a screen of its own. FAILED_PRECONDITION when it is the screen's only one.
@@ -790,7 +953,7 @@ export type SeparateLook = Message<"tap.v1.SeparateLook"> & {
  * Use `create(SeparateLookSchema)` to create a new message.
  */
 export const SeparateLookSchema: GenMessage<SeparateLook> = /*@__PURE__*/
-  messageDesc(file_app_map, 21);
+  messageDesc(file_app_map, 25);
 
 /**
  * @generated from message tap.v1.RenameScreen
@@ -814,7 +977,7 @@ export type RenameScreen = Message<"tap.v1.RenameScreen"> & {
  * Use `create(RenameScreenSchema)` to create a new message.
  */
 export const RenameScreenSchema: GenMessage<RenameScreen> = /*@__PURE__*/
-  messageDesc(file_app_map, 22);
+  messageDesc(file_app_map, 26);
 
 /**
  * Leaves the screen out of the picture; its visits still count.
@@ -833,7 +996,7 @@ export type HideScreen = Message<"tap.v1.HideScreen"> & {
  * Use `create(HideScreenSchema)` to create a new message.
  */
 export const HideScreenSchema: GenMessage<HideScreen> = /*@__PURE__*/
-  messageDesc(file_app_map, 23);
+  messageDesc(file_app_map, 27);
 
 /**
  * A correction that was made.
@@ -866,7 +1029,7 @@ export type MapEdit = Message<"tap.v1.MapEdit"> & {
  * Use `create(MapEditSchema)` to create a new message.
  */
 export const MapEditSchema: GenMessage<MapEdit> = /*@__PURE__*/
-  messageDesc(file_app_map, 24);
+  messageDesc(file_app_map, 28);
 
 /**
  * @generated from message tap.v1.GetMapPictureRequest
@@ -888,7 +1051,7 @@ export type GetMapPictureRequest = Message<"tap.v1.GetMapPictureRequest"> & {
  * Use `create(GetMapPictureRequestSchema)` to create a new message.
  */
 export const GetMapPictureRequestSchema: GenMessage<GetMapPictureRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 25);
+  messageDesc(file_app_map, 29);
 
 /**
  * @generated from message tap.v1.GetMapPictureResponse
@@ -905,7 +1068,7 @@ export type GetMapPictureResponse = Message<"tap.v1.GetMapPictureResponse"> & {
  * Use `create(GetMapPictureResponseSchema)` to create a new message.
  */
 export const GetMapPictureResponseSchema: GenMessage<GetMapPictureResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 26);
+  messageDesc(file_app_map, 30);
 
 /**
  * @generated from message tap.v1.ExportMapRequest
@@ -922,7 +1085,7 @@ export type ExportMapRequest = Message<"tap.v1.ExportMapRequest"> & {
  * Use `create(ExportMapRequestSchema)` to create a new message.
  */
 export const ExportMapRequestSchema: GenMessage<ExportMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 27);
+  messageDesc(file_app_map, 31);
 
 /**
  * @generated from message tap.v1.ExportMapResponse
@@ -939,7 +1102,7 @@ export type ExportMapResponse = Message<"tap.v1.ExportMapResponse"> & {
  * Use `create(ExportMapResponseSchema)` to create a new message.
  */
 export const ExportMapResponseSchema: GenMessage<ExportMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 28);
+  messageDesc(file_app_map, 32);
 
 /**
  * @generated from message tap.v1.ImportMapRequest
@@ -970,7 +1133,7 @@ export type ImportMapRequest = Message<"tap.v1.ImportMapRequest"> & {
  * Use `create(ImportMapRequestSchema)` to create a new message.
  */
 export const ImportMapRequestSchema: GenMessage<ImportMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 29);
+  messageDesc(file_app_map, 33);
 
 /**
  * @generated from message tap.v1.ImportMapResponse
@@ -987,7 +1150,65 @@ export type ImportMapResponse = Message<"tap.v1.ImportMapResponse"> & {
  * Use `create(ImportMapResponseSchema)` to create a new message.
  */
 export const ImportMapResponseSchema: GenMessage<ImportMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 30);
+  messageDesc(file_app_map, 34);
+
+/**
+ * @generated from enum tap.v1.UnopenedReason
+ */
+export enum UnopenedReason {
+  /**
+   * @generated from enum value: UNOPENED_REASON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * It could change or send something that matters, or the app's owner forbids it.
+   *
+   * @generated from enum value: UNOPENED_REASON_HELD = 1;
+   */
+  HELD = 1,
+
+  /**
+   * A value only the app's owner has is missing, for example a password.
+   *
+   * @generated from enum value: UNOPENED_REASON_NEEDS_INPUT = 2;
+   */
+  NEEDS_INPUT = 2,
+
+  /**
+   * It cannot be told from others by anything but its position.
+   *
+   * @generated from enum value: UNOPENED_REASON_NO_SELECTOR = 3;
+   */
+  NO_SELECTOR = 3,
+
+  /**
+   * It could not be opened.
+   *
+   * @generated from enum value: UNOPENED_REASON_FAILED = 4;
+   */
+  FAILED = 4,
+
+  /**
+   * The crawl ended first.
+   *
+   * @generated from enum value: UNOPENED_REASON_NOT_REACHED = 5;
+   */
+  NOT_REACHED = 5,
+
+  /**
+   * Rows built like it brought nothing new, so the rest of them was left. `detail` counts them.
+   *
+   * @generated from enum value: UNOPENED_REASON_ALIKE = 6;
+   */
+  ALIKE = 6,
+}
+
+/**
+ * Describes the enum tap.v1.UnopenedReason.
+ */
+export const UnopenedReasonSchema: GenEnum<UnopenedReason> = /*@__PURE__*/
+  enumDesc(file_app_map, 0);
 
 /**
  * @generated from service tap.v1.AppMapService
@@ -1004,6 +1225,18 @@ export const AppMapService: GenService<{
     methodKind: "unary";
     input: typeof GetMapRequestSchema;
     output: typeof GetMapResponseSchema;
+  },
+  /**
+   * Which screen of a map a device shows now, judged by its latest ScreenSnapshot: for a client that
+   * walks through the app, such as the crawler. The map is as in GetMap, with every step finished
+   * so far. FAILED_PRECONDITION when `snapshot_id` is not the device's latest snapshot.
+   *
+   * @generated from rpc tap.v1.AppMapService.LocateScreen
+   */
+  locateScreen: {
+    methodKind: "unary";
+    input: typeof LocateScreenRequestSchema;
+    output: typeof LocateScreenResponseSchema;
   },
   /**
    * Saves the steps of a selection under a map's name, and creates the map with the first one.

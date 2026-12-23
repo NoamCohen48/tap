@@ -1,4 +1,4 @@
-// Which part of a map to look at: one device, version, language or theme.
+// Which part of a map to look at: one device, version, language or theme, or what the crawler did.
 
 import { create } from "@bufbuild/protobuf";
 import { AppMapSchema, type AppMap, type MapLane, type MapVisit } from "./gen/app_map_pb";
@@ -7,8 +7,8 @@ import type { AppVersion } from "./gen/evidence_pb";
 const COLORS = 6;
 
 /** Empty = all. */
-export type Filter = { path: string; version: string; language: string; theme: string };
-export const ALL: Filter = { path: "", version: "", language: "", theme: "" };
+export type Filter = { path: string; version: string; language: string; theme: string; walker: string };
+export const ALL: Filter = { path: "", version: "", language: "", theme: "", walker: "" };
 
 /** Devices that share one colour: each device path, or each device when a map has many paths. */
 export type Path = { id: string; label: string; startedAtMs?: number; color: string };
@@ -36,15 +36,23 @@ export function pathOf(map: AppMap): (laneId: string) => string {
 export const versionText = (version?: AppVersion) => (version ? version.name || String(version.code) : "");
 const language = (visit: MapVisit) => visit.locales.split(",")[0];
 const theme = (visit: MapVisit) => (visit.nightMode ? "Dark" : "Light");
+const walker = (lane: MapLane) => (lane.crawled ? "Crawler" : "Tests and people");
 
 /** What can be chosen: only what tells parts of this map apart. */
-export function choices(map: AppMap): { versions: string[]; languages: string[]; themes: string[] } {
+export function choices(map: AppMap): { versions: string[]; languages: string[]; themes: string[]; walkers: string[] } {
   const several = (values: Iterable<string>) => {
     const found = [...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     return found.length > 1 ? found : [];
   };
   const visits = map.lanes.flatMap((lane) => lane.visits);
-  return { versions: several(map.lanes.map((lane) => versionText(lane.appVersion))), languages: several(visits.map(language)), themes: several(visits.map(theme)) };
+  return { versions: several(map.lanes.map((lane) => versionText(lane.appVersion))), languages: several(visits.map(language)), themes: several(visits.map(theme)), walkers: several(map.lanes.map(walker)) };
+}
+
+/** The screens no test and no person came to, in a map that has both. */
+export function onlyCrawled(map: AppMap): Set<string> {
+  const seen = (crawled: boolean) => map.lanes.filter((lane) => lane.crawled === crawled).flatMap((lane) => lane.visits.map((visit) => visit.screenId));
+  const others = new Set(seen(false));
+  return new Set(others.size ? seen(true).filter((id) => !others.has(id)) : []);
 }
 
 /** The map without the hidden screens and the windows opened from them. */
@@ -63,7 +71,7 @@ export function withoutHidden(map: AppMap): AppMap {
 export function only(map: AppMap, filter: Filter): AppMap {
   if (Object.values(filter).every((value) => !value)) return map;
   const path = pathOf(map);
-  const inLane = (lane: MapLane) => (!filter.path || path(lane.id) === filter.path) && (!filter.version || versionText(lane.appVersion) === filter.version);
+  const inLane = (lane: MapLane) => (!filter.path || path(lane.id) === filter.path) && (!filter.version || versionText(lane.appVersion) === filter.version) && (!filter.walker || walker(lane) === filter.walker);
   const inVisit = (visit: MapVisit) => (!filter.language || language(visit) === filter.language) && (!filter.theme || theme(visit) === filter.theme);
   const lanes = map.lanes.filter(inLane).map((lane) => ({ ...lane, visits: lane.visits.filter(inVisit) }));
   const kept = new Set(lanes.filter((lane) => lane.visits.length).map((lane) => lane.id));

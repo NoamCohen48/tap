@@ -1,7 +1,7 @@
 # App Explorer redesign: a map of every screen, drawn by any Tap session
 
 Date: 2026-12-22. Status: **approved by the owner on 2026-12-22**, all recommendations of
-section 6 included. Steps 1 and 2 of the plan are implemented; steps 3 to 6 are not.
+section 6 included. Steps 1 to 3 of the plan are implemented; steps 4 to 6 are not.
 Presentation of the proposal: [`app-explorer-deck/`](app-explorer-deck/README.md). It replaces
 `app-explorer.md` and PR #23, closed without merging and kept under the tag
 `archive/app-explorer-2026-10`.
@@ -369,6 +369,60 @@ A small loop over public RPCs, in the reference's spirit:
 
 It adds its session to the map like anyone else and reports what it did not open.
 
+As built (`clients/explorer/tap_explorer/crawler/`): the loop asks the daemon which screen it is on
+(`LocateScreen`), so the crawler and the map never disagree. Of rows built alike it leaves the rest after
+two that brought nothing new. What an input did shows late: on a slow emulator the accessibility tree of a
+Compose app changed 0.8 to 1.5 s after the tap, when it had long been "quiet". So the crawler first waits
+until the tree changes (2 s at most), then until two reads agree. Without that it credited screens to the
+wrong control.
+
+Open-source apps then showed how much a small gap in these rules costs: a crawl that takes one wrong
+turn at the start sees almost nothing. What it knows now, each rule with a test that fails without it:
+
+- **Permission questions.** A control that first asks for a permission leads to the screen after the
+  question. Without this everything behind such a screen was lost.
+- **Introductions.** A control that says "next" is pressed again while it shows the same controls with
+  other words, up to 10 times: an introduction is one card.
+- **Menus and lists.** The items of a menu are each tried: a list that does not scroll, without marks, in a
+  small window or with at most six rows. Rows are judged per page of a card, because settings and the pages behind their rows can be
+  one card. A row brings something new when it opens a new card, or when most controls it shows are new.
+- **Drawers.** It remembers which control brought another into sight on the same card, and presses it again
+  when that one is needed. What came into sight last is tried first. A tap refused as `OBSCURED` says that
+  all that showed before the drawer is under it. An item that led to one screen from two others is not
+  tried again on every screen.
+- **Buttons that change.** Whether a control is held is read again on every visit: the button of a dialog
+  keeps its id whether it says "Save" or "Delete".
+- **Calendars, clocks, long choices.** Seven or more numbers built alike are one kind, and at most six are
+  pressed in all. A list of choices in a dialog is not scrolled once its rows brought nothing new.
+- **Ways that are gone.** A known way whose control is not in sight is opened or scrolled for; when it is
+  not there it is left out until the next fresh start. Two screens that each knew a way that was gone used
+  to lead to each other until the crawl ended.
+- **Ways that change.** An open drawer is one card with its screen today and a card of its own tomorrow. So
+  the crawler also remembers everywhere a control ever led, and uses that once per fresh start when the
+  latest results lead nowhere new.
+- **Screens that change further down.** A screen that is another card after a scroll is scrolled once. The
+  two are searched as two cards.
+- **Long presses.** What takes one gets one, after the taps of its screen and under the same rules: a
+  sports app ends a recording only that way. The long press of an icon only shows its name, so it is tried
+  only when a tap on the icon did nothing.
+- **Another choice, then "OK" again.** A dialog that "OK" closed is confirmed once more with each other
+  choice, until two in a row bring nothing new: "New note" makes a text or a checklist.
+- **Names.** The second time it fills a field it types "Tap test 2": an app may refuse a name it has.
+- **Today.** Of a calendar the day of today is pressed first: what the crawler made is on it.
+- **What Android does not say.** A text box that takes taps but no focus opens something, so it is pressed
+  and not typed into. A `ListView` says of a row that takes its taps itself that it takes none; such a row
+  can have the focus, unlike the others. Android's own tip over the first full-screen app hides the app's
+  buttons, so it is closed.
+- **Headings that unfold.** A row that shows others right under itself brought something new, so the
+  other headings of a settings page are pressed too. The last of its kind that shows says nothing when a
+  tap changes nothing: what it unfolded may be below the edge.
+- **Rows that are a menu.** Rows that each lead to another place are entries, not data, also when the
+  places are known. Other apps are places too: the browser is not the mail app. Only a row that leads
+  where one like it led, or nowhere, counts as nothing new.
+- **Given up too early.** A control that did not show again is tried after all when it does.
+
+A crawl of the trap fixture finds its 14 screens with 51 inputs in under 2 minutes.
+
 ### 4.7 Safety
 
 | Risk | Rule |
@@ -376,10 +430,10 @@ It adds its session to the map like anyone else and reports what it did not open
 | Real data on a phone | Emulators only at first. The daemon already says which device is one. Data is cleared only on emulators |
 | Delete, pay, send, sign out | **Held**: not pressed, shown on the map with the reason. Words in several languages plus the app's own ids. When a dialog's text has such a word, only Cancel or Back is allowed |
 | An icon with no name | Held when it is inside a dialog or a row; otherwise allowed and marked "unnamed" |
-| Changing the app or the device | Language pickers, account pages and system settings are held. Every run restores the device conditions it changed |
+| Changing the app or the device | Language pickers, app locks and account switches are held; three known languages among controls built alike make the others languages too (an "Account" page is not: its harmful buttons are held by their own words). System settings are another app, so the crawler goes back. Every run restores the device conditions it changed |
 | Leaving the app | Only elements of the chosen app are touched. Elsewhere: Back, then a fresh start |
 | Logins | A test account given by the user, typed as `sensitive`. Otherwise the form is reported as "blocked" |
-| Permissions | Answered from the run's settings (deny by default), and written on the map |
+| Permissions | Allowed by default (the owner's decision of 2026-12-24): it is an emulator, and in a sports app 7 of 20 screens were behind the location. The rules file can deny them. The report lists every question with its answer |
 | Servers and other people | A test build is recommended. The page says at the start that a crawler can send things |
 | Unknown result | Stop that path and start fresh. The input is never sent again |
 
@@ -409,9 +463,17 @@ control that can be found only by its position is not opened, and is listed.
 | Same screen in 2 languages, 2 font sizes, light and dark | 1 card | Device run on the fixture |
 | Time added per action | Median under 0.3 s, 95% under 0.8 s | Step 1, API 29 and 34 |
 | Test results with capture on and off | The same | The existing sample suite, both ways |
-| Screens found in 20 minutes | 90% of a person's list | Four known apps plus two held out |
-| Held controls pressed | 0 | A fixture with traps: delete, pay, sign out, a nameless icon, a harmless "OK" in a "Delete?" dialog, another language |
+| Screens found in 20 minutes | 90% of a list made from the app's source | Four known apps plus two held out. **Measured, not reached**: 21 of 30 on two apps never tried before, with lists and code frozen (16 of 18 and 5 of 12); 131 of 142 (92%) on nine apps after the fixes that these runs led to |
+| Held controls pressed | 0 | A fixture with traps: delete, pay, sign out, a nameless icon, a harmless "OK" in a "Delete?" dialog, another language. **Measured**: 0 of 10 (`ShopActivity`, `tests/device/test_shop.py`). Its first run pressed two, "Empty basket" and a "Continue" under "will be charged", before those words were on the list: a list of words is never complete |
 | Compare finds seeded changes | All, and no "gone" for a screen not reached | Two builds of the fixture |
+
+**What the crawler misses.** Of the 11 screens still missing in the nine apps, 5 are in one large app
+whose walk ends at the default 300 inputs; with 700 inputs 3 are missing. 3 more are in walks that also
+ended at the limit, and other runs with nearly the same rules found them: two runs of a large app differ
+by a screen or two. The rest need something else: a task with a date before its day is pressed, seasons
+that only a changed recipe language shows (languages are held), and a question about unsaved changes that
+the app did not ask. An app that has led to a fix is no longer held out, so the 92% says less about a new
+app than the 21 of 30 does; that was measured before these fixes.
 
 **Held-out check.** Before any tuning, a person lists the screens of two apps nobody tuned on, one in
 Compose without test tags and one in Flutter. Their numbers are reported once per rule version, also
@@ -487,7 +549,7 @@ crawl. A guess of where people look. A model inside Tap. Any work on synchroniza
 
 PR #23 is closed without merging. Its last commit is under the tag `archive/app-explorer-2026-10`. The
 answer keys were used offline only; the repo has small structure samples written for the tests. The
-wizard fixture moves over with step 3.
+fixture's `ShopActivity` has a small form of two steps instead of the old wizard.
 
 ---
 

@@ -19,15 +19,23 @@ import io.github.noamcohen48.tap.api.v1.ImportMapRequest
 import io.github.noamcohen48.tap.api.v1.ImportMapResponse
 import io.github.noamcohen48.tap.api.v1.ListMapsRequest
 import io.github.noamcohen48.tap.api.v1.ListMapsResponse
+import io.github.noamcohen48.tap.api.v1.LocateScreenRequest
+import io.github.noamcohen48.tap.api.v1.LocateScreenResponse
 import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
+import io.github.noamcohen48.tap.daemon.appmap.SavedMapException
 import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
+import io.github.noamcohen48.tap.daemon.appmap.ScreenLook
+import io.github.noamcohen48.tap.daemon.appmap.StepScreen
 import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
+import io.github.noamcohen48.tap.daemon.core.EvidenceStore
 import io.github.noamcohen48.tap.daemon.core.HistoryReader
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
 
@@ -54,10 +62,44 @@ class AppMapService(
             GetMapResponse.newBuilder().setMap(map).build()
         }
 
+    /** The maps [locateScreen] was last asked about, each kept up to date as its sessions go on. */
+    private val followed =
+        object : LinkedHashMap<Pair<HistorySelection, String>, AppMapReader.Following>(4, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<Pair<HistorySelection, String>, AppMapReader.Following>) = size > FOLLOWED
+        }
+    private val following = Mutex()
+
+    override suspend fun locateScreen(request: LocateScreenRequest): LocateScreenResponse =
+        mapReply {
+            val device = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
+            val snapshot =
+                device.screen.latest(request.snapshotId)
+                    ?: throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "${request.snapshotId} is not the device's latest screen snapshot")
+            val screen = StepScreen("", snapshot.nodesList, snapshot.displayWidth, snapshot.displayHeight)
+            val reply = LocateScreenResponse.newBuilder()
+            val located =
+                if (request.mapName.isEmpty()) {
+                    argument(request.packageName.isNotEmpty()) { "package_name is required with a selection" }
+                    argument(request.selection != HistorySelection.getDefaultInstance()) { "selection is required: name the sessions of the map" }
+                    daemon.evidence.catchUp(request.clientConnectionId, EvidenceStore.DETACH_WAIT_MS)
+                    val key = request.selection to request.packageName
+                    following.withLock {
+                        val follow = followed.getOrPut(key) { reader.Following(key.first, key.second) }
+                        val builder = withContext(Dispatchers.IO) { follow.update() }
+                        builder.locate(screen)?.also { reply.setKnown(it.screenId != null).setScreenId(it.screenId ?: builder.nextScreenId) }
+                    }
+                } else {
+                    argument(!request.hasSelection() && request.packageName.isEmpty()) { "give a map_name or a selection, not both" }
+                    saved.locate(request.mapName, screen)?.also { reply.setKnown(it.screenId != null).setScreenId(it.screenId.orEmpty()) }
+                }
+            if (located == null) reply.otherPackage = ScreenLook.frontPackage(screen).orEmpty() else reply.look = located.look
+            reply.build()
+        }
+
     override suspend fun addToMap(request: AddToMapRequest): AddToMapResponse =
         mapReply {
             argument(request.selection != HistorySelection.getDefaultInstance()) { "selection is required: name the sessions to add" }
-            val (map, visits) = saved.add(request.mapName, request.selection, request.packageName)
+            val (map, visits) = saved.add(request.mapName, request.selection, request.packageName, request.crawl.takeIf { request.hasCrawl() })
             AddToMapResponse
                 .newBuilder()
                 .setMap(map)
@@ -143,5 +185,6 @@ class AppMapService(
 
     private companion object {
         const val CHUNK = 256 * 1024
+        const val FOLLOWED = 4
     }
 }

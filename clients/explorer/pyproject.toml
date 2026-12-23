@@ -9,7 +9,7 @@ description = "A map of an app's screens, drawn from Tap sessions"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
-dependencies = ["tap-e2e>=0.4.0", "protobuf>=7.35.1", "connect-python>=0.9,<0.10", "starlette>=0.40", "uvicorn>=0.30"]
+dependencies = ["tap-e2e>=0.4.0", "protobuf>=7.35.1", "connect-python>=0.9,<0.10", "starlette>=0.40", "uvicorn>=0.30", "tomli>=2; python_version < '3.11'"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "grpcio-tools==1.84.0", "protoc-gen-connect-python==0.9.0"]

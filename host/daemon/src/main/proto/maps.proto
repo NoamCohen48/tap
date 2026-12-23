@@ -5,6 +5,7 @@ syntax = "proto3";
 
 package tap.daemon.storage.v1;
 
+import "app_map.proto";
 import "evidence.proto";
 import "history.proto";
 
@@ -23,6 +24,13 @@ message StoredMap {
   // Of the reads that filled it.
   repeated tap.v1.HistoryIssue issues = 7;
   int32 edits_made = 8;
+  // Oldest first; a device's path is in at most one.
+  repeated StoredCrawl crawls = 9;
+}
+
+message StoredCrawl {
+  repeated string attached_device_ids = 1;
+  repeated tap.v1.UnopenedControl unopened = 2;
 }
 
 // The path of one attached device; its steps are in `lane-<number>.pb.gz`.
