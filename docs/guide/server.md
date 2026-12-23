@@ -110,7 +110,8 @@ and runtime reuse; explicit flags override them. It uses the installed executabl
 bundled driver when no override was configured. Restart requires a live daemon that reports
 its startup settings; older builds need explicit `stop` / `start`. The active-session check
 is a preflight, not a lock against other clients connecting: coordinate restarts with tests.
-`tap stop` retains its existing unconditional shutdown behavior.
+`tap stop` retains its existing unconditional shutdown behavior. When the server runs but does not
+answer, it changes nothing, says so and exits `1`.
 
 ### Watch and structured output
 
@@ -292,7 +293,7 @@ own, so nothing needs doing before a test run. `tap doctor` shows it without wai
 ```
 $ tap doctor
 server: not responding: daemon pid 2283187 at 127.0.0.1:35097 does not answer
-  `tap stop` removes the stale daemon.json; `tap start` starts a new server
+  `tap stop` removes the daemon.json of a server that ended; `tap start` starts a new one
 emulator-5554:
   - a session (generation 314) ended without closing
   - port forward tcp:46397 -> tcp:27183 has no session

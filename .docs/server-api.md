@@ -273,8 +273,9 @@ JUnit (Kotlin)   --gRPC (loopback, bearer token)-->  (same server, same devices)
   - If the child lost the lock race to another `start`, it waits for the winner and reports it.
 - `tap status` prints `running 127.0.0.1:PORT pid= version= adb=` and never the token, or exits 1.
 - `tap stop` signals the pid only after an `Info` authenticated with the descriptor's token
-  answered. A stale descriptor is removed and nothing is signalled, so a recycled pid is never
-  killed.
+  answered. Otherwise nothing is signalled, so a recycled pid is never killed; the descriptor is
+  removed only when `daemon.lock` is free. While a daemon holds the lock (stopped, stuck, slow) it
+  stays, and `tap stop` exits 1.
 - `tap version` / `--version`; root and per-command help are side-effect-free stdout/0.
 - `tap devices [show SERIAL]`, `tap sessions [show ID]`: direct authenticated, passive RPC
   inspection. No dependency on or forwarding to `tap-agent`. `sessions close ID --force`

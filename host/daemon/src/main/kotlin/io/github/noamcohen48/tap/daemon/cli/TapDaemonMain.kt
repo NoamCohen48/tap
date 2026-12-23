@@ -318,8 +318,20 @@ internal fun stop(
             } else {
                 "daemon pid ${descriptor.pid} does not answer"
             }
-        out("stale descriptor ($why); removing it, signalling nothing")
-        DaemonDescriptor.deleteIfOwned(stateDir, descriptor.token)
+        // `serve` holds the lock for its whole life: a server that is only stopped, stuck or slow keeps
+        // its descriptor, without which nobody could find it again.
+        val lock = DaemonLock.tryAcquire(stateDir)
+        if (lock == null) {
+            out(
+                "a daemon is still running in $stateDir, but $why; it was not stopped. " +
+                    "Try again, look at `tap logs`, or end the `tap serve` process yourself",
+            )
+            return 1
+        }
+        lock.use {
+            out("stale descriptor ($why); removing it, signalling nothing")
+            DaemonDescriptor.deleteIfOwned(stateDir, descriptor.token)
+        }
         return 0
     }
     handle.destroy()

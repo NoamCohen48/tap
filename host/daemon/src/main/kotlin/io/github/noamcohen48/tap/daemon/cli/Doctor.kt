@@ -25,7 +25,7 @@ internal suspend fun doctor(
     val serverState = server(stateDir)
     out("server: $serverState")
     if (serverState.startsWith("stale") || serverState.startsWith("not responding")) {
-        out("  `tap stop` removes the stale daemon.json; `tap start` starts a new server")
+        out("  `tap stop` removes the daemon.json of a server that ended; `tap start` starts a new one")
     }
     val listed = adb.deviceStates()
     val devices = if (serial == null) listed else listed.filter { it.serial == serial }
