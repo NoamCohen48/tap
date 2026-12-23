@@ -51,6 +51,11 @@ state directory does not start a daemon.
 - `RetainedLogs` stores redacted length-prefixed protobuf entries in private per-attachment
   directories under `<state-dir>/history-logs` (0700 directories, 0600 files). Manifests and
   recording boundaries are atomically replaced; entry writes are synced before acknowledgment.
+- A daemon reads the directory back at its start. An archive or recording it cannot read
+  (missing or damaged metadata, a segment that is not a log, permissions open to others) is
+  renamed to `damaged-…` and reported with its path; the daemon starts with the rest. Such a
+  directory is outside retention until somebody deletes it. The root directories themselves must
+  be private, or the daemon refuses to start.
 - Ordinary entries expire by host ingestion time. Disk segments rotate at roughly 256 KiB or
   one minute, whichever comes first (a single bounded entry can make a segment larger).
   Shared protected segments can retain extra bytes, but reads hide expired entries outside

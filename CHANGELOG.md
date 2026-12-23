@@ -115,6 +115,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Python SDK** stops the server it manages after a failed connect, and shares it between
   `pytest-xdist` workers.
 - **Daemon** gives the device back when an attach is cancelled while its log starts.
+- **Daemon** starts when part of the kept history is damaged: the damaged part is set aside, not
+  deleted.
 
 ## 0.3.0 — 2026-11-22
 

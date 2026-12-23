@@ -95,98 +95,125 @@ internal class RetainedLogs(
         privateDirectory(recordingsDir)
         purgePending(recordingsDir)
         Files.list(root).use { paths ->
-            paths.filter { it.fileName.toString().matches(Regex("[0-9a-f-]{36}")) }.sorted().forEach { directory ->
-                privateDirectory(directory)
-                purgePending(directory)
-                if (!Files.exists(directory.resolve("archive.properties"), NOFOLLOW_LINKS)) {
-                    Files.list(directory).use { require(!it.findAny().isPresent) { "retained archive has no metadata" } }
-                    Files.delete(directory)
-                    return@forEach
-                }
-                val p = load(directory.resolve("archive.properties"))
-                val archive =
-                    Archive(
-                        directory.fileName.toString(),
-                        p.getProperty("owner"),
-                        p.getProperty("serial"),
-                        directory,
-                        p.getProperty("cursor").toLong(),
-                        p.getProperty("closed").toBooleanStrict(),
-                        p.getProperty("error", ""),
-                        p.getProperty("error_at", Long.MAX_VALUE.toString()).toLong(),
-                        p.getProperty("clock_id", ""),
-                        p.getProperty("last_at", "0").toLong(),
-                        events = p.getProperty("events", "false").toBooleanStrict(),
-                        removedAt = p.getProperty("removed_at", "0").toLong(),
-                    )
-                if (!archive.closed) {
-                    archive.closed = true
-                    if (archive.error.isEmpty()) {
-                        archive.error = "daemon ended before capture was finalized"
-                        archive.errorAt = archive.cursor + 1
-                    }
-                }
-                Files.list(directory).use { files ->
-                    files.filter { it.fileName.toString().endsWith(".pb") }.sorted().forEach { path ->
-                        privateFile(path)
-                        try {
-                            val entries =
-                                readSegment(path) { next ->
-                                    archive.error = "incomplete log segment after interrupted write"
-                                    archive.errorAt = next
-                                }
-                            if (entries.isNotEmpty()) {
-                                archive.segments +=
-                                    Segment(
-                                        path,
-                                        entries.first().cursor,
-                                        entries.last().cursor,
-                                        entries.maxOf { it.hostTimeMs },
-                                        Files.size(path),
-                                        entries.minOf { it.hostTimeMs },
-                                    )
-                                archive.cursor = maxOf(archive.cursor, entries.last().cursor)
-                                entries.filter(LogEntry::hasEvidence).forEach(archive.evidence::add)
-                            } else {
-                                Files.delete(path) // A torn first frame leaves no committed entries to retain.
-                            }
-                        } catch (error: Exception) {
-                            throw IllegalStateException("cannot recover retained log segment ${path.fileName}", error)
-                        }
-                    }
-                }
-                archive.evidence.recover()
-                archives[archive.id] = archive
-                save(archive)
-            }
-        }
+            paths.filter { it.fileName.toString().matches(Regex("[0-9a-f-]{36}")) }.sorted().toList()
+        }.forEach { directory -> orSetAside(directory) { recoverArchive(directory) }?.let(::save) }
         Files.list(recordingsDir).use { files ->
-            files.filter { it.fileName.toString().endsWith(".pb") }.forEach { path ->
-                privateFile(path)
-                val decoded = Files.newInputStream(path).use(LogRecording::parseFrom)
-                validName(decoded.name)
-                val recording =
-                    if (decoded.id.isNotEmpty()) {
-                        decoded
-                    } else {
-                        decoded
-                            .toBuilder()
-                            .setId(
-                                java.util.UUID
-                                    .nameUUIDFromBytes((decoded.connectionId + "\u0000" + decoded.name).toByteArray())
-                                    .toString(),
-                            ).build()
-                    }
-                require(
-                    path.fileName.toString() in setOf("${recording.name}.pb", "${recording.id}.pb"),
-                ) { "history recording file identity mismatch" }
-                val recovered = if (!recording.hasStoppedAtMs()) finalize(recording, "the daemon restarted while recording") else recording
-                recordings[recording.id] = recovered
+            files.filter { it.fileName.toString().endsWith(".pb") }.sorted().toList()
+        }.forEach { path ->
+            orSetAside(path) { recoverRecording(path) }?.let { recovered ->
                 save(recovered)
-                if (path.fileName.toString() != "${recording.id}.pb") Files.delete(path)
+                if (path.fileName.toString() != "${recovered.id}.pb") Files.delete(path)
             }
         }
         evict()
+    }
+
+    /**
+     * Runs [recover] on one archive or recording of an earlier daemon. One that cannot be read is
+     * renamed out of the way and reported: it must not keep the daemon, and every other device's
+     * history, from starting.
+     */
+    private fun <T> orSetAside(
+        path: Path,
+        recover: () -> T?,
+    ): T? =
+        try {
+            recover()
+        } catch (error: Exception) {
+            val aside = path.resolveSibling("damaged-${path.fileName}-${now()}")
+            val kept = runCatching { Files.move(path, aside) }.fold({ "kept as $aside" }, { "left at $path" })
+            warning("history that cannot be read was skipped (${error.message ?: error}); $kept")
+            null
+        }
+
+    /** Reads one archive back into [archives]; null for an empty directory, which is deleted. */
+    private fun recoverArchive(directory: Path): Archive? {
+        privateDirectory(directory)
+        purgePending(directory)
+        if (!Files.exists(directory.resolve("archive.properties"), NOFOLLOW_LINKS)) {
+            Files.list(directory).use { require(!it.findAny().isPresent) { "retained archive has no metadata" } }
+            Files.delete(directory)
+            return null
+        }
+        val p = load(directory.resolve("archive.properties"))
+        val archive =
+            Archive(
+                directory.fileName.toString(),
+                p.getProperty("owner"),
+                p.getProperty("serial"),
+                directory,
+                p.getProperty("cursor").toLong(),
+                p.getProperty("closed").toBooleanStrict(),
+                p.getProperty("error", ""),
+                p.getProperty("error_at", Long.MAX_VALUE.toString()).toLong(),
+                p.getProperty("clock_id", ""),
+                p.getProperty("last_at", "0").toLong(),
+                events = p.getProperty("events", "false").toBooleanStrict(),
+                removedAt = p.getProperty("removed_at", "0").toLong(),
+            )
+        if (!archive.closed) {
+            archive.closed = true
+            if (archive.error.isEmpty()) {
+                archive.error = "daemon ended before capture was finalized"
+                archive.errorAt = archive.cursor + 1
+            }
+        }
+        Files.list(directory).use { files ->
+            files.filter { it.fileName.toString().endsWith(".pb") }.sorted().forEach { path ->
+                privateFile(path)
+                try {
+                    val entries =
+                        readSegment(path) { next ->
+                            archive.error = "incomplete log segment after interrupted write"
+                            archive.errorAt = next
+                        }
+                    if (entries.isNotEmpty()) {
+                        archive.segments +=
+                            Segment(
+                                path,
+                                entries.first().cursor,
+                                entries.last().cursor,
+                                entries.maxOf { it.hostTimeMs },
+                                Files.size(path),
+                                entries.minOf { it.hostTimeMs },
+                            )
+                        archive.cursor = maxOf(archive.cursor, entries.last().cursor)
+                        entries.filter(LogEntry::hasEvidence).forEach(archive.evidence::add)
+                    } else {
+                        Files.delete(path) // A torn first frame leaves no committed entries to retain.
+                    }
+                } catch (error: Exception) {
+                    throw IllegalStateException("cannot recover retained log segment ${path.fileName}", error)
+                }
+            }
+        }
+        archive.evidence.recover()
+        archives[archive.id] = archive
+        return archive
+    }
+
+    private fun recoverRecording(path: Path): LogRecording {
+        privateFile(path)
+        val decoded = Files.newInputStream(path).use(LogRecording::parseFrom)
+        validName(decoded.name)
+        val recording =
+            if (decoded.id.isNotEmpty()) {
+                decoded
+            } else {
+                decoded
+                    .toBuilder()
+                    .setId(
+                        java.util.UUID
+                            .nameUUIDFromBytes((decoded.connectionId + "\u0000" + decoded.name).toByteArray())
+                            .toString(),
+                    ).build()
+            }
+        require(
+            path.fileName.toString() in setOf("${recording.name}.pb", "${recording.id}.pb"),
+        ) { "history recording file identity mismatch" }
+        val recovered = if (!recording.hasStoppedAtMs()) finalize(recording, "the daemon restarted while recording") else recording
+        recordings[recording.id] = recovered
+        return recovered
     }
 
     @Synchronized
