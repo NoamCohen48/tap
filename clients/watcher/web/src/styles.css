@@ -852,9 +852,13 @@ kbd {
 }
 .side > .timeline,
 .side > .log,
-.side > .rows {
+.side > .rows-panel {
   flex: 1;
   min-height: 0;
+}
+.rows-panel {
+  display: flex;
+  flex-direction: column;
 }
 
 /* device log */

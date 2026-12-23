@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ScreenNode } from "./gen/device_pb";
 import { NodeFlag } from "./gen/selector_pb";
 import { label, shortClass } from "./geometry";
+import { onTabListKey } from "./tabs";
 
 type Tab = "properties" | "tree";
 
@@ -32,19 +33,36 @@ export function Inspector({
   onSelect: (node: ScreenNode) => void;
 }) {
   const [tab, setTab] = useState<Tab>("properties");
+  const panel = useId();
   return (
     <section className="panel inspector" aria-label="Inspector">
       <div className="panel-h">
-        <div className="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === "properties"} onClick={() => setTab("properties")}>
+        <div className="tabs" role="tablist" aria-label="Inspector" onKeyDown={onTabListKey}>
+          <button
+            type="button"
+            role="tab"
+            id={`${panel}-properties`}
+            aria-selected={tab === "properties"}
+            aria-controls={panel}
+            tabIndex={tab === "properties" ? 0 : -1}
+            onClick={() => setTab("properties")}
+          >
             Properties
           </button>
-          <button type="button" role="tab" aria-selected={tab === "tree"} onClick={() => setTab("tree")}>
+          <button
+            type="button"
+            role="tab"
+            id={`${panel}-tree`}
+            aria-selected={tab === "tree"}
+            aria-controls={panel}
+            tabIndex={tab === "tree" ? 0 : -1}
+            onClick={() => setTab("tree")}
+          >
             Screen tree
           </button>
         </div>
       </div>
-      <div className="panel-b" role="tabpanel">
+      <div className="panel-b" role="tabpanel" id={panel} aria-labelledby={`${panel}-${tab}`}>
         {tab === "tree" ? (
           <Tree nodes={nodes} selectedRef={node?.ref ?? null} onSelect={onSelect} />
         ) : node ? (

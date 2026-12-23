@@ -650,7 +650,12 @@ function Track({ buffer, version, live, position, actions, selected, clip, log, 
       className={`track${zoom.zoomed ? " zoomed" : ""}`}
       style={lanes.length && !empty ? { height: TRACK_PX + lanes.length * LANE_PX } : undefined}
       role="slider"
-      tabIndex={-1}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (empty || (event.key !== "Home" && event.key !== "End")) return;
+        event.preventDefault();
+        onSeek(event.key === "Home" ? buffer.first : buffer.end - 1);
+      }}
       aria-label="Position in the retained video"
       aria-valuemin={0}
       aria-valuemax={Math.round(span / 1e9)}

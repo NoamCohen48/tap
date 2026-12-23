@@ -9,6 +9,7 @@ import { bytes, dateTime, duration, plural } from "./format";
 import { LoggedEventSchema } from "./gen/event_log_pb";
 import { RecordingKind, type ListRecordingsResponse, type Recording } from "./gen/watcher_pb";
 import * as Icon from "./icons";
+import { onTabListKey } from "./tabs";
 import { savedRows, tickLabel, ticks, type LogRow } from "./log";
 import { LogPanel } from "./LogPanel";
 import { savedPerformance, type PerfStore } from "./perf";
@@ -508,11 +509,11 @@ function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelet
           </div>
         </div>
         <div className="side viewer-side">
-        <div className="side-tabs" role="tablist" aria-label="Beside the video">
-          <button role="tab" aria-selected={side === "actions"} onClick={() => setSide("actions")}>
+        <div className="side-tabs" role="tablist" aria-label="Beside the video" onKeyDown={onTabListKey}>
+          <button role="tab" id="tab-actions" aria-controls="panel-actions" aria-selected={side === "actions"} tabIndex={side === "actions" ? 0 : -1} onClick={() => setSide("actions")}>
             Actions <span className="count">{steps?.length ?? 0}</span>
           </button>
-          <button role="tab" aria-selected={side === "log"} onClick={() => setSide("log")}>
+          <button role="tab" id="tab-log" aria-controls="panel-log" aria-selected={side === "log"} tabIndex={side === "log" ? 0 : -1} onClick={() => setSide("log")}>
             Log <span className="count">{logRows.length}</span>
           </button>
         </div>
@@ -534,7 +535,8 @@ function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelet
                 : `The device logged nothing during this ${kindName(recording).toLowerCase()}, or its log capture was off.`
           }
         />
-        <ol ref={list} className="rows viewer-steps" aria-label="Actions in this recording" hidden={side !== "actions"}>
+        <div className="rows-panel" role="tabpanel" id="panel-actions" aria-labelledby="tab-actions" hidden={side !== "actions"}>
+        <ol ref={list} className="rows viewer-steps" aria-label="Actions in this recording">
           {!loaded && !stepsError && <li className="empty">Loading…</li>}
           {stepsError && <li className="empty bad">{stepsError}</li>}
           {steps?.length === 0 && <li className="empty">No actions ran during this {kindName(recording).toLowerCase()}.</li>}
@@ -555,6 +557,7 @@ function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelet
             </li>
           ))}
         </ol>
+        </div>
         </div>
       </div>
     </section>
@@ -597,7 +600,12 @@ function RecordingTrack({ total, position, parts, steps, current, log, perf, onS
       className={`track${zoom.zoomed ? " zoomed" : ""}`}
       style={lanes.length ? { height: TRACK_PX + lanes.length * LANE_PX } : undefined}
       role="slider"
-      tabIndex={-1}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key !== "Home" && event.key !== "End") return;
+        event.preventDefault();
+        onSeek(event.key === "Home" ? 0 : total);
+      }}
       aria-label="Position in the recording"
       aria-valuemin={0}
       aria-valuemax={Math.round(total)}

@@ -13,6 +13,7 @@ import { rowAt, type LogRow } from "./log";
 import { LogPanel } from "./LogPanel";
 import { parseHash, type View } from "./route";
 import { Stage, type Moment, type SeekRequest } from "./Stage";
+import { onTabListKey } from "./tabs";
 import { Timeline } from "./Timeline";
 
 type Side = "actions" | "log";
@@ -186,11 +187,11 @@ export function App() {
             onLogTick={onLogTick}
           />
           <div className="side">
-            <div className="side-tabs" role="tablist" aria-label="Beside the screen">
-              <button role="tab" aria-selected={side === "actions"} onClick={() => setSide("actions")}>
+            <div className="side-tabs" role="tablist" aria-label="Beside the screen" onKeyDown={onTabListKey}>
+              <button role="tab" id="tab-actions" aria-controls="panel-actions" aria-selected={side === "actions"} tabIndex={side === "actions" ? 0 : -1} onClick={() => setSide("actions")}>
                 Actions <span className="count">{deviceActivity.actions.length}</span>
               </button>
-              <button role="tab" aria-selected={side === "log"} onClick={() => setSide("log")}>
+              <button role="tab" id="tab-log" aria-controls="panel-log" aria-selected={side === "log"} tabIndex={side === "log" ? 0 : -1} onClick={() => setSide("log")}>
                 Log <span className={`count${failedLog ? " bad" : ""}`}>{logRows.length}</span>
               </button>
             </div>
