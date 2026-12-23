@@ -17,7 +17,7 @@ from ._gen import app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc, evi
 from ._gen.engine_version import API_COMPATIBILITY
 from .client import FIRST_EVENT_TIMEOUT, Endpoint, _map_rpc_error, _read_descriptor, server_incompatibility, state_dir
 from .device import Timeouts, _attach_request
-from .errors import DeviceBusyError, DeviceQuarantinedError, ServerError, TapError
+from .errors import DeviceBusyError, DeviceQuarantinedError, ServerError, TapError, WaitTimeoutError
 from .evidence import GET_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, evidence_id_of
 from .models import DeviceEntry, FailureReason, ServerInfo
 from .steps import current_step
@@ -27,12 +27,11 @@ _LOCAL_CLOSE_TIMEOUT = 5.0
 
 
 def _definitive_attach_rejection(error: BaseException) -> bool:
-    if isinstance(error, (DeviceBusyError, DeviceQuarantinedError)):
+    """Whether the server answered that the attach failed, so it holds no device for it. Without
+    an answer (cancelled, deadline, transport lost) it may have attached."""
+    if isinstance(error, (DeviceBusyError, DeviceQuarantinedError, WaitTimeoutError)):
         return True
-    return isinstance(error, ServerError) and error.reason in {
-        FailureReason.INVALID_ARGUMENT, FailureReason.UNAUTHENTICATED,
-        FailureReason.UNKNOWN_CLIENT_CONNECTION,
-    }
+    return isinstance(error, ServerError) and error.reason is not FailureReason.UNSPECIFIED
 
 
 class AsyncTapClient:

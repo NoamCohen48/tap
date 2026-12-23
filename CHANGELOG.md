@@ -141,6 +141,8 @@ name the components affected. Earlier releases used independent version lines. T
   write.
 - **Daemon** keeps its exclusive hold on a device when the devices are listed or a second attach is
   refused; another process could take the device from a running session before.
+- **Python client**: a failed attach in the async client no longer closes the connection and its
+  other devices.
 
 ## 0.3.0 — 2026-11-22
 

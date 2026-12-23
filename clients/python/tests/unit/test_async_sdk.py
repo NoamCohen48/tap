@@ -40,6 +40,7 @@ class FakeDaemon(
         self.delay_observe = False
         self.keep_observe_open = False
         self.delay_attach = None
+        self.attach_failure = None
         self.attach_registered = asyncio.Event()
         self.attach_cancelled = asyncio.Event()
         self.disconnect_gate = None
@@ -112,6 +113,10 @@ class FakeDaemon(
 
     async def Attach(self, request, context):
         serial = request.serial
+        if self.attach_failure is not None:
+            status, reason = self.attach_failure
+            trailer = () if reason is None else (("tap-failure-bin", pb.Failure(reason=reason).SerializeToString()),)
+            await context.abort(status, "failed", trailing_metadata=trailer)
         if serial in self.attachments:
             await context.abort(
                 grpc.StatusCode.FAILED_PRECONDITION, "leased",
@@ -288,6 +293,31 @@ def test_cancelled_command_was_sent_once_and_requires_reattach():
                     assert fake.calls == [("tap", "phone")]
                 async with connection.attach_device("phone") as device:
                     assert await device.screen.element(text("Save")).exists()
+    run(test)
+
+
+def test_an_attach_the_server_answered_as_failed_keeps_the_connection():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address) as client, client.connect("owner") as owner:
+            async with owner.attach_device("left"):
+                for status, reason in (
+                    (grpc.StatusCode.UNAVAILABLE, pb.FAILURE_REASON_ADB_FAILED),
+                    (grpc.StatusCode.UNAVAILABLE, pb.FAILURE_REASON_DRIVER_START_FAILED),
+                    (grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_DRIVER_BUILD_MISMATCH),
+                    (grpc.StatusCode.DEADLINE_EXCEEDED, pb.FAILURE_REASON_HOST_WAIT_TIMEOUT),
+                    (grpc.StatusCode.INTERNAL, pb.FAILURE_REASON_INTERNAL),
+                ):
+                    fake.attach_failure = (status, reason)
+                    with pytest.raises(TapError):
+                        async with owner.attach_device("right"):
+                            pytest.fail("attached")
+                    assert owner.usable
+                # A status with no reason did not come from the server: it may have attached.
+                fake.attach_failure = (grpc.StatusCode.UNAVAILABLE, None)
+                with pytest.raises(ServerError):
+                    async with owner.attach_device("right"):
+                        pytest.fail("attached")
+                assert not owner.usable
     run(test)
 
 
