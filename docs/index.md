@@ -121,19 +121,21 @@ and emulators. Your app stays as it is: Tap drives it from the outside.
 
     [Tap watcher](watcher/index.md){ .md-button }
 
-## New in 0.3.0
+## New in 0.4.0
 
-- **Look back at what happened.** The server keeps every call, crash, gap and device log after
-  release and restart; [history](guide/logs.md#history-after-the-script) reads it as one timeline,
-  and a named [kept range](agent/export.md#kept-ranges) survives rolling eviction.
-- **Press keys as a user does.** [Keys](guide/device-control.md#keys) can be counted, long or
-  held for a duration, with every Android key by name in both SDKs.
-- **Know what each window is.** Snapshot nodes say whether they are in the app, the keyboard,
-  the status bar or the navigation bar; select editable text with
-  [`editable()`](guide/selectors.md#entry-points), whatever its class.
-- **A steadier agent surface.** Tap agent reads by default and waits with `--wait`, takes
-  `--json` on every read, settles after app launches, and prints the keyboard and system bars
-  as one line each. Upgrading from 0.2.0? Read the
+- **See why a step failed.** The server keeps the
+  [screen a failed command or wait left](guide/artifacts.md#the-screen-when-a-step-failed), as
+  structure and as a picture, and can
+  [record the screen around every input](guide/artifacts.md#the-screen-around-every-input).
+- **Measure the app under test.** [Performance](guide/performance.md) covers frame times, memory,
+  CPU and launch timing, with system traces, CPU profiles and heap dumps, and the server can
+  analyse them.
+- **Test sound.** Play audio into the [microphone](guide/microphone.md),
+  [listen](guide/listening.md) to what the device plays, and record video with sound for as long
+  as you need.
+- **More of Python and the emulator.** The Python SDK has an
+  [asyncio client](sdk/python.md#asyncio-sdk), and Tap starts and controls the
+  [Android Emulator](guide/emulator.md). Upgrading from 0.3.0? Read the
   [breaking changes](https://github.com/NoamCohen48/tap/blob/main/CHANGELOG.md#breaking).
 
 ## How it works

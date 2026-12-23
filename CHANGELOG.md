@@ -4,7 +4,37 @@ From 0.1.0, every Tap component shares one version (`docs/reference/releases.md`
 name the components affected. Earlier releases used independent version lines. Tap is alpha:
 0.x minor releases may change the API, and experimental parts may change in any release.
 
-## Unreleased
+## 0.4.0 — 2026-12-23
+
+All components use 0.4.0. Install the server and clients from this release together: the
+`tap.v1` API compatibility epoch is now 3, so 0.4.0 clients refuse a 0.3.0 server and 0.3.0
+clients refuse a 0.4.0 one, with an error that says so. Tap agent, Studio and watcher require
+`tap-e2e>=0.4.0`. The internal device protocol is unchanged (5.3, also negotiating 5.2 and 5.1).
+Downloads are published only after main CI and the release pipeline succeed.
+
+### Breaking
+
+Compared with 0.3.0:
+
+- **API epoch 3.** Upgrade the server and every client together.
+- **Daemon and SDKs** drop visual checkpoints (`capture_visual_checkpoints` /
+  `captureVisualCheckpoints`, `Command.visual_checkpoint`, `checkpoint_status`): the screens kept
+  around inputs and after waits replace them and need no callback. The runners' visual report is built from those
+  screens: every input and wait is in it, not only taps, and it holds the newest 100 steps instead of the
+  first 40. Its timeline is a new format, `tap-visual/2`. Update clients and server together.
+- **Device audio:** `start_recording(audio_source=, max_seconds=)` is now `audio=`,
+  `seconds=` (Kotlin `audio: AudioSource?`, `maxDuration`), `stop_recording_with_info` is
+  `stop_recording(to=path)`, and tap-agent `media-record --audio-source` is `--audio`. Refusals
+  have their own reasons (`UNSUPPORTED_API`, `RECORDING_ACTIVE`, `RECORDING`). On the wire
+  `StartRecording` takes the `AudioSource` enum and `max_duration_ms`, and `InjectMicrophone` streams
+  its responses.
+- **tap-agent `toast` and `notification` take every match mode**, regex included: `--mode
+  exact|contains|starts_with|ends_with|regex` and `--ignore-case` (MCP `mode`, `ignore_case`).
+  `toast --mode exact` replaces `toast --exact`, and `notification --mode contains` replaces
+  `notification --contains`. `toast TEXT` alone still matches part of the text in any case.
+- **Kotlin SDK**: `App.launch` and `App.foreground` return `LaunchTiming` instead of `Unit`.
+
+### Added, changed and fixed
 
 - **Daemon, SDKs and Tap Agent** keep the screen as it was when a command or wait failed: the
   structured screen and a picture, read before anything else can run on the device
@@ -16,11 +46,6 @@ name the components affected. Earlier releases used independent version lines. T
   `record-screens on`. `after_input` and `after_wait` add the screen after each input and each wait.
   Each screen names its call and what the input aimed at; equal screens are
   stored once, within the history's limits. `page.save_evidence(dir)` writes them to files.
-- **Breaking: daemon and SDKs** drop visual checkpoints (`capture_visual_checkpoints` /
-  `captureVisualCheckpoints`, `Command.visual_checkpoint`, `checkpoint_status`): the screens kept
-  around inputs and after waits replace them and need no callback. The runners' visual report is built from those
-  screens: every input and wait is in it, not only taps, and it holds the newest 100 steps instead of the
-  first 40. Its timeline is a new format, `tap-visual/2`. Update clients and server together.
 - **Device audio** no longer has arbitrary limits. Audio into the microphone and audio-only
   recordings run until you stop them, together if you like, and a test can listen live:
     - `device.microphone(preset)` returns once apps hear it; `mic.play(audio)` plays in the
@@ -39,12 +64,6 @@ name the components affected. Earlier releases used independent version lines. T
   the sound used to lag by that delay.
 - **Daemon** captures (recordings, listening, the watcher's video) recover when a slow device
   needed longer to end one; the device used to refuse every later capture until a restart.
-- **Breaking, device audio:** `start_recording(audio_source=, max_seconds=)` is now `audio=`,
-  `seconds=` (Kotlin `audio: AudioSource?`, `maxDuration`), `stop_recording_with_info` is
-  `stop_recording(to=path)`, and tap-agent `media-record --audio-source` is `--audio`. Refusals
-  have their own reasons (`UNSUPPORTED_API`, `RECORDING_ACTIVE`, `RECORDING`). On the wire
-  `StartRecording` takes the `AudioSource` enum and `max_duration_ms`, and `InjectMicrophone` streams
-  its responses.
 - **Python SDK** adds `AsyncTapClient` for concurrent workflows across Android devices,
   with async device leases, UI commands, screenshots, and event streams.
 - **Daemon, SDKs, and Tap Agent** add Android Emulator lifecycle, network settings,
@@ -92,10 +111,6 @@ name the components affected. Earlier releases used independent version lines. T
 - **SDKs, Studio and Tap Agent** match text, content descriptions, hints, toasts and
   notifications in any case on request: `ignore_case=True` (Kotlin `ignoreCase = true`,
   tap-agent `text:ignore_case=Sign in`). Matching stays case-sensitive by default.
-- **tap-agent `toast` and `notification` take every match mode**, regex included: `--mode
-  exact|contains|starts_with|ends_with|regex` and `--ignore-case` (MCP `mode`, `ignore_case`).
-  `toast --mode exact` replaces `toast --exact`, and `notification --mode contains` replaces
-  `notification --contains`. `toast TEXT` alone still matches part of the text in any case.
 - **`scroll` and `fling` say whether the content can move further**: `ScrollResult.can_scroll_more`
   (Kotlin `canScrollMore`) is true, false, or unknown when the app does not report it.
   tap-agent prints `more to scroll`, `at the end` or `end unknown`. `fling` now returns once the
