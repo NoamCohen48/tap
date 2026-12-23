@@ -148,6 +148,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Tap Watcher** shows a device's video again when its page is reloaded, instead of an error.
 - **Daemon** keeps an idle session while a recording with a duration runs, so a long `listen --for`
   no longer loses its device.
+- **Driver** no longer reports `hide_keyboard` as rejected when its Back key was sent, and reports a
+  plain key press that stayed down (`KEY_RELEASE_FAILED`).
 
 ## 0.3.0 — 2026-11-22
 

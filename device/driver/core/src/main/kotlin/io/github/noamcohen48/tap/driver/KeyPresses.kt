@@ -10,6 +10,18 @@ import io.github.noamcohen48.tap.protocol.ErrorDetail
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.KeyStep
 
+/** Injects one key event; false when the platform refused it. */
+internal fun interface KeyInjector {
+    fun inject(
+        down: Boolean,
+        keyCode: Int,
+        pressedAt: Long,
+        now: Long,
+        repeat: Int,
+        longPress: Boolean,
+    ): Boolean
+}
+
 /**
  * Injects a [KeyStep] plan as a virtual keyboard would, sleeping until each step is due. A
  * repeat keeps its press's down time and carries `FLAG_LONG_PRESS` when marked, as Android's own
@@ -17,36 +29,46 @@ import io.github.noamcohen48.tap.protocol.KeyStep
  * down releases the key still down; a release that fails is `INDETERMINATE` (the key may be stuck).
  */
 internal class KeyPresses(
-    private val uiAutomation: () -> UiAutomation,
+    private val now: () -> Long = SystemClock::uptimeMillis,
+    private val sleep: (Long) -> Unit = SystemClock::sleep,
+    private val injector: KeyInjector,
 ) {
+    constructor(uiAutomation: () -> UiAutomation) : this(
+        injector = { down, keyCode, pressedAt, now, repeat, longPress ->
+            val event =
+                KeyEvent(
+                    pressedAt,
+                    now,
+                    if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
+                    keyCode,
+                    repeat,
+                    0,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD,
+                    0,
+                    if (longPress) KeyEvent.FLAG_LONG_PRESS else 0,
+                    InputDevice.SOURCE_KEYBOARD,
+                )
+            uiAutomation().injectInputEvent(event, true)
+        },
+    )
+
+    /** One plain press. */
+    fun press(keyCode: Int) = press(keyCode, listOf(KeyStep(0, down = true), KeyStep(0, down = false)))
+
     fun press(
         keyCode: Int,
         plan: List<KeyStep>,
     ) {
-        val start = SystemClock.uptimeMillis()
+        val start = now()
         var downTime: Long? = null
         var sent = false
         try {
             for (step in plan) {
-                val due = start + step.atMs
-                val wait = due - SystemClock.uptimeMillis()
-                if (wait > 0) SystemClock.sleep(wait)
-                val now = SystemClock.uptimeMillis()
-                val pressedAt = if (step.down && step.repeat == 0) now else downTime ?: now
-                val event =
-                    KeyEvent(
-                        pressedAt,
-                        now,
-                        if (step.down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
-                        keyCode,
-                        step.repeat,
-                        0,
-                        KeyCharacterMap.VIRTUAL_KEYBOARD,
-                        0,
-                        if (step.longPress) KeyEvent.FLAG_LONG_PRESS else 0,
-                        InputDevice.SOURCE_KEYBOARD,
-                    )
-                if (!uiAutomation().injectInputEvent(event, true)) {
+                val wait = start + step.atMs - now()
+                if (wait > 0) sleep(wait)
+                val at = now()
+                val pressedAt = if (step.down && step.repeat == 0) at else downTime ?: at
+                if (!injector.inject(step.down, keyCode, pressedAt, at, step.repeat, step.longPress)) {
                     throw CommandFailure(
                         ErrorCode.ERR_ACTION_REJECTED,
                         if (sent) ErrorDetail.PARTIAL_INPUT else null,
@@ -58,13 +80,9 @@ internal class KeyPresses(
             }
         } finally {
             val held = downTime
-            if (held != null) {
-                val release = KeyEvent(held, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyCode, 0, 0,
-                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
-                if (!uiAutomation().injectInputEvent(release, true)) {
-                    @Suppress("ThrowFromFinallyBlock")
-                    throw CommandFailure(ErrorCode.ERR_INDETERMINATE, detail = ErrorDetail.KEY_RELEASE_FAILED)
-                }
+            if (held != null && !injector.inject(false, keyCode, held, now(), 0, false)) {
+                @Suppress("ThrowFromFinallyBlock")
+                throw CommandFailure(ErrorCode.ERR_INDETERMINATE, detail = ErrorDetail.KEY_RELEASE_FAILED)
             }
         }
     }
