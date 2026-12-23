@@ -120,6 +120,7 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
                     attached_device_id=f"attached-{attach.serial}",
                     serial=attach.serial,
                     generation=1,
+                    evidence=attach.evidence if attach.HasField("evidence") else None,
                 )
             entries.append(entry)
         return pb.ListConnectionsResponse(connections=entries)

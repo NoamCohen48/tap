@@ -87,6 +87,16 @@ def test_the_policy_is_chosen_at_attach(fake, agent):
     assert fake.devices.attach_requests[-1].evidence == pb.EvidencePolicy(on_failure=False, image=False)
 
 
+def test_an_attached_device_keeps_its_policy_and_says_so(fake, agent):
+    agent.attach("emulator-5554", evidence="off", evidence_image=False)
+    assert "already attached" in agent.attach("emulator-5554")
+    assert "already attached" in agent.attach("emulator-5554", evidence="off", evidence_image=False)
+    for other in ({"evidence": "on-failure"}, {"evidence_image": True}):
+        with pytest.raises(AgentError, match="already attached with evidence off, without pictures; detach it first"):
+            agent.attach("emulator-5554", **other)
+    assert len(fake.devices.attach_requests) == 1
+
+
 def test_recording_screens_is_switched_on_a_live_device_and_keeps_the_failure_policy(fake, agent):
     agent.attach("emulator-5554", evidence="off")
     said = agent.record_screens("on", after=True, waits=True, settle=1, packages=["com.shop"])

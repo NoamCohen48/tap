@@ -161,6 +161,8 @@ name the components affected. Earlier releases used independent version lines. T
   every test, and a single-role test moves past a quarantined device.
 - **Tap Agent** `screenshot` and `evidence` refuse an output path that already exists instead of
   overwriting it.
+- **Tap Agent** `attach` refuses `--evidence`, `--no-evidence-image` or `--idle` when they differ
+  from those of the attachment or session it finds, instead of ignoring them.
 
 ## 0.3.0 — 2026-11-22
 
