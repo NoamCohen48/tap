@@ -122,6 +122,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Recordings** of a device that was rotated are no longer distorted (they carry no tap rings),
   and long recordings get their rings.
 - **Driver** reports a gesture whose finger could not be lifted (`POINTER_RELEASE_FAILED`).
+- **Driver** never sends an old mock location after a new one.
 
 ## 0.3.0 — 2026-11-22
 

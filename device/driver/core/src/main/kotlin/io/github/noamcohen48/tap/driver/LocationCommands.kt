@@ -32,6 +32,9 @@ internal class LocationCommands(
     private val providers = mutableSetOf<String>()
     private var resending: ScheduledFuture<*>? = null
 
+    /** The fix being sent again; a resend that waited for the lock while it changed must not send the old one. */
+    private var current: SetLocation? = null
+
     @Synchronized
     fun set(
         context: CommandContext,
@@ -59,9 +62,10 @@ internal class LocationCommands(
             throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, message = "Android refused the mock location: ${refused.message}")
         }
         resending?.cancel(false)
+        current = command
         resending =
             resender.scheduleWithFixedDelay(
-                { runCatching { synchronized(this) { emit(manager, command) } } },
+                { runCatching { synchronized(this) { if (current === command) emit(manager, command) } } },
                 RESEND_MS,
                 RESEND_MS,
                 TimeUnit.MILLISECONDS,
@@ -73,6 +77,7 @@ internal class LocationCommands(
         synchronized(this) {
             resending?.cancel(false)
             resending = null
+            current = null
             providers.clear()
         }
         resender.shutdownNow()
