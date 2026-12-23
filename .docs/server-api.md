@@ -664,7 +664,8 @@ history kept. It is read-only and unsaved: the same history gives the same map a
 
 - `screens`: joined `looks` (a text-free structure hash, `look/1:<hash>`), a suggested unique name,
   `over_screen_id` for a dialog or menu, and `exits` to other apps. When joining is uncertain the
-  looks stay separate screens.
+  looks stay separate screens. Two dialogs, or two screens that name almost no element, can have the same
+  look and be told apart by their texts.
 - `arrows`: from the screen before one call to the screen before the next. A call that was `NOT_SENT`
   draws none; one whose dispatch is unknown gives an `uncertain` passage. An empty `from_screen_id`
   is a launch or link; `through_package` names another app the way led through.
@@ -679,7 +680,7 @@ its pictures are read with `GetMapPicture`.
 
 | RPC | Semantics |
 |---|---|
-| `AddToMap(map_name, selection, package_name?, crawl?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look and attachment. `crawl` says that a crawler took these paths (`MapLane.crawled`) and what it did not open, each control named by a step made on its screen; the newest crawl that came to a screen gives its `unopened`. |
+| `AddToMap(map_name, selection, package_name?, crawl?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look of a screen and attachment. `crawl` says that a crawler took these paths (`MapLane.crawled`) and what it did not open, each control named by a step made on its screen; the newest crawl that came to a screen gives its `unopened`. |
 | `ListMaps()` | Name, app, times, paths, visits, bytes. |
 | `EditMap(map_name, merge / separate / rename / hide / undo_edit_id)` → `{map}` | One correction, kept as a rule on step ids and applied each time the map is drawn, so it holds for steps added later. |
 | `DeleteMap`, `GetMapPicture(map_name, evidence_id)` | |

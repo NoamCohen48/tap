@@ -12,8 +12,10 @@
 // issue, never drawn as if the app had no screens.
 //
 // Which screen is this? A `look` is a hash of the structure of the app's own windows, without any
-// text. Looks that share most of their named elements are joined into one screen. When that is not
-// certain they stay apart, so one real screen can appear twice.
+// text. Looks that share most of their named elements are joined into one screen. Dialogs, and
+// screens that name almost no element (Compose without test tags, Flutter), are told apart by their
+// texts as well, list rows left out. When it is not certain that two are the same they stay apart, so one real
+// screen can appear twice.
 syntax = "proto3";
 
 package tap.v1;
@@ -49,7 +51,7 @@ service AppMapService {
   // Deletes a saved map with its pictures. NOT_FOUND when there is none.
   rpc DeleteMap(DeleteMapRequest) returns (DeleteMapResponse);
   // The picture of a step in a saved map, by `evidence_id`, also after the history let it go. A map
-  // keeps one picture per look and session; for another step this is NOT_FOUND.
+  // keeps one picture per look of a screen and session; for another step this is NOT_FOUND.
   rpc GetMapPicture(GetMapPictureRequest) returns (GetMapPictureResponse);
   // The saved map as one file, for a repository or another machine: its steps with the texts on
   // the screens, its pictures and its edits. Chunks to append.

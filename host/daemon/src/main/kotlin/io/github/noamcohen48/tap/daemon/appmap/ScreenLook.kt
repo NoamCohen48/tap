@@ -31,8 +31,7 @@ internal class StepScreen(
     fun share(bounds: Bounds): Double {
         val display = width.toLong() * height
         if (display <= 0) return 1.0
-        val area = (bounds.right - bounds.left).coerceAtLeast(0).toLong() * (bounds.bottom - bounds.top).coerceAtLeast(0)
-        return area.toDouble() / display
+        return area(bounds).toDouble() / display
     }
 
     companion object {
@@ -43,21 +42,27 @@ internal class StepScreen(
     }
 }
 
+private fun area(bounds: Bounds): Long =
+    (bounds.right - bounds.left).coerceAtLeast(0).toLong() * (bounds.bottom - bounds.top).coerceAtLeast(0)
+
 /**
  * What identifies a screen of one app.
  *
  * [hash] depends only on structure: per node of the app's own windows, the window, the resource name
  * and class or, for a node without a resource name, its depth and the input it accepts. Texts, list
- * rows, the keyboard, system bars, snackbars, text handles and windows under [MIN_WINDOW_SHARE] of the
- * display (tooltips, toasts) are left out, so language, font size, theme and data do not change it.
+ * rows, the keyboard, system bars, snackbars, text handles and, next to another window, those under
+ * [MIN_WINDOW_SHARE] of the display (tooltips, toasts) are left out, so language, font size, theme and data do not change it.
  *
- * [elements], [words] and [title] describe the front window and are used to join looks and name screens.
+ * [elements], [words], [frame] and [title] describe the front window and are used to join looks and name
+ * screens. [frame] is the part of [words] that belongs to the screen rather than to its data: without
+ * list rows and with every number as `#`. It tells apart the screens of an app that names no elements.
  */
 internal class ScreenLook(
     val hash: String,
     val smallWindow: Boolean,
     val elements: Set<String>,
     val words: Set<String>,
+    val frame: Set<String>,
     val title: String?,
 ) {
     companion object {
@@ -69,9 +74,16 @@ internal class ScreenLook(
         /** A front window covering less of the display is a dialog, a menu or a sheet. */
         const val FULL_WINDOW_SHARE = 0.9
 
+        /** Something that takes a long press and covers less of its window is an item, not the screen. */
+        private const val ITEM_SHARE = 0.5
+
+        /** One text is a button or a line; an item says more. */
+        private const val ITEM_TEXTS = 2
+
         private const val TITLE_CHARS = 50
         private const val CONTENT = "android:id/content"
         private val SPACES = Regex("\\s+")
+        private val NUMBER = Regex("\\p{Nd}+")
         private val LISTS = listOf("RecyclerView", "ListView", "GridView")
         private val SNACKBAR = listOf(":id/snackbar_text", ":id/snackbar_action")
         private val DECOR =
@@ -113,6 +125,7 @@ internal class ScreenLook(
                 smallWindow = screen.share(windows.last().first().bounds) < FULL_WINDOW_SHARE,
                 elements = front.structure().mapNotNullTo(LinkedHashSet()) { node -> node.resourceName.ifEmpty { null }?.let(::shortName) },
                 words = front.words(),
+                frame = front.frame(),
                 title = front.title(),
             )
         }
@@ -131,23 +144,31 @@ internal class ScreenLook(
 
         /** The package of the largest application or system window that is not a bar, or null. */
         fun frontPackage(screen: StepScreen): String? =
-            screen.otherPackage ?: (appWindows(screen).ifEmpty { windows(screen).filter { it.first().windowKind == WindowKind.WINDOW_KIND_SYSTEM } })
+            screen.otherPackage ?: appWindows(screen)
+                .ifEmpty {
+                    windows(screen).filter {
+                        it.first().windowKind == WindowKind.WINDOW_KIND_SYSTEM && screen.share(it.first().bounds) >= MIN_WINDOW_SHARE
+                    }
+                }
                 .maxByOrNull { screen.share(it.first().bounds) }
                 ?.first()
                 ?.windowPackage
                 ?.ifEmpty { null }
 
-        private fun windows(screen: StepScreen): List<List<ScreenNode>> =
-            screen.nodes
-                .groupBy { it.windowIndex }
-                .values
-                .filter { screen.share(it.first().bounds) >= MIN_WINDOW_SHARE }
+        private fun windows(screen: StepScreen): List<List<ScreenNode>> = screen.nodes.groupBy { it.windowIndex }.values.toList()
 
-        // UNSPECIFIED: a driver that does not report window kinds.
-        private fun appWindows(screen: StepScreen): List<List<ScreenNode>> =
-            windows(screen).filter {
-                it.first().windowKind == WindowKind.WINDOW_KIND_APPLICATION || it.first().windowKind == WindowKind.WINDOW_KIND_UNSPECIFIED
-            }
+        /**
+         * The windows of apps, without tooltips and toasts. A dump can hold an open menu and not the
+         * screen under it (Compose), so a small window that is the only one counts.
+         */
+        private fun appWindows(screen: StepScreen): List<List<ScreenNode>> {
+            // UNSPECIFIED: a driver that does not report window kinds.
+            val windows =
+                windows(screen).filter {
+                    it.first().windowKind == WindowKind.WINDOW_KIND_APPLICATION || it.first().windowKind == WindowKind.WINDOW_KIND_UNSPECIFIED
+                }
+            return windows.filter { screen.share(it.first().bounds) >= MIN_WINDOW_SHARE }.ifEmpty { windows.takeIf { it.size == 1 }.orEmpty() }
+        }
 
         /** `android:id/button1` stays whole; the app's own names lose their package, which a build variant changes. */
         fun shortName(resource: String): String =
@@ -205,6 +226,46 @@ internal class ScreenLook(
         /** Every text shown, rows included: a dialog's choices are often a list. Never what a field holds. */
         fun words(): Set<String> =
             nodes.filterIndexed { index, node -> !passing[index] && !editable(node) }.mapNotNullTo(LinkedHashSet(), ::textOf)
+
+        /**
+         * The texts of the screen itself. Compose and Flutter report no list class, so there an item is
+         * known by its form: it takes a long press, or it stands next to another one built the same way
+         * that also says at least two things. That drops the other tabs of a tab bar as well, and
+         * keeps the open one, which takes no tap.
+         */
+        fun frame(): Set<String> {
+            val shapes = IntArray(nodes.size)
+            val children = List(nodes.size) { mutableListOf<Int>() }
+            for (index in nodes.indices.reversed()) {
+                val node = nodes[index]
+                val inside = children[index].asReversed().map { shapes[it] }
+                shapes[index] = listOf(node.className, accepts(node), node.resourceName, inside).hashCode()
+                if (parents[index] >= 0) children[parents[index]] += index
+            }
+            val items = rows.copyOf()
+            for (index in nodes.indices) {
+                val repeated =
+                    children[index]
+                        .filter { says(it) >= ITEM_TEXTS }
+                        .groupBy { shapes[it] }
+                        .values
+                        .filter { it.size > 1 }
+                repeated.flatten().forEach { items[it] = true }
+                // A text field takes a long press too, to select in it.
+                val held = NodeFlag.FLAG_LONG_CLICKABLE in nodes[index].flagsList && !editable(nodes[index])
+                if (index > 0 && held && part(index) < ITEM_SHARE) items[index] = true
+                if (parents[index] >= 0 && items[parents[index]]) items[index] = true
+            }
+            return nodes
+                .filterIndexed { index, node -> !passing[index] && !items[index] && !editable(node) }
+                .mapNotNullTo(LinkedHashSet()) { node -> textOf(node)?.replace(SPACES, " ")?.replace(NUMBER, "#") }
+        }
+
+        /** How many nodes in and under this one show a text. */
+        private fun says(index: Int): Int = (index until end(index)).count { textOf(nodes[it]) != null }
+
+        /** How much of the window the node covers. */
+        private fun part(index: Int): Double = area(nodes[index].bounds).toDouble() / area(nodes[0].bounds).coerceAtLeast(1)
 
         /** The first text that is neither a control, a field nor a list row; for a menu, its first entries. */
         fun title(): String? {

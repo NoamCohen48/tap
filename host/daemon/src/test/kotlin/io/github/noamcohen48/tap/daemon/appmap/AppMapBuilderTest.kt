@@ -213,6 +213,8 @@ class AppMapBuilderTest {
         assertNotEquals(plain.hash, popup.hash)
         assertTrue(popup.smallWindow && !plain.smallWindow)
         assertNull(ScreenLook.of(screen { window(packageName = "other") }, APP))
+        // Compose: an open menu can be the only window of the dump.
+        assertTrue(ScreenLook.of(screen { window(bounds(100, 100, 200, 200)) { node("TextView", text = "Sort") } }, APP)!!.smallWindow)
     }
 
     @Test fun `the pages of a pager are screens and not rows of its list`() {
@@ -235,5 +237,43 @@ class AppMapBuilderTest {
     @Test fun `screens that name nothing join only when they say the same`() {
         fun bare(text: String) = screen { window { repeat(3) { node("View", text = "$text $it", click = true) } } }
         assertEquals(2, map(listOf(step(tap(1), bare("Receive")), step(tap(2), bare("Settings")), step(null, bare("Receive")))).screensCount)
+    }
+
+    @Test fun `a screen that names nothing is the same one whatever its list holds`() {
+        fun library(
+            tab: String,
+            header: String,
+            vararg songs: String,
+        ) = screen {
+            window {
+                node("View", text = header)
+                node("View", text = "$header options", click = true)
+                node("View") { songs.forEach { song -> node("View", click = true) { listOf(song, "By $song").forEach { node("TextView", text = it) } } } }
+                node("View") {
+                    listOf("Songs", "Albums", "Queue").forEach { name ->
+                        node("View", click = name != tab) { repeat(2) { node("TextView", text = name) } }
+                    }
+                }
+            }
+        }
+
+        fun screens(vararg screens: StepScreen) = map(screens.mapIndexed { index, screen -> step(tap(index + 1L), screen) }).screensCount
+        val two = library("Songs", "All songs 2", "Ada", "Bea")
+        assertEquals(1, screens(two, library("Songs", "All songs 3", "Cleo", "Dora", "Emil"), two))
+        assertEquals(2, screens(two, library("Albums", "All albums 2", "Ada", "Bea"), two))
+    }
+
+    @Test fun `a list scrolled to other rows is the same screen when its parts have names`() {
+        fun products(
+            first: Int,
+            list: String = "products",
+        ) = screen {
+            window { node("RecyclerView", list) { (first..first + 5).forEach { node("TextView", "row", text = "Product $it") } } }
+        }
+
+        fun screens(vararg screens: StepScreen) = map(screens.mapIndexed { index, screen -> step(tap(index + 1L), screen) }).screensCount
+        assertEquals(1, screens(products(1), products(12), products(23)))
+        assertEquals(2, screens(products(1), products(1, "members")))
+        assertEquals(2, screens(products(1, ""), products(12, "")))
     }
 }

@@ -76,7 +76,7 @@ internal class ScreenBuilder {
                 .setInteractive(click)
                 .apply {
                     if (click) addFlags(NodeFlag.FLAG_CLICKABLE)
-                    if (type == "EditText") addFlags(NodeFlag.FLAG_EDITABLE)
+                    if (type == "EditText") addFlags(NodeFlag.FLAG_EDITABLE).addFlags(NodeFlag.FLAG_LONG_CLICKABLE)
                 }.build()
         depth++
         content()

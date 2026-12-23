@@ -119,15 +119,19 @@ steps.
 ### Which screen is this?
 
 The server compares the structure of your app's windows: which elements there are, by resource
-name, class and place, never their texts. So a screen stays one card in another language, with
-another font size, in dark mode and with other data. Two appearances that share at least 80% of their named elements
+name, class and place. So a screen stays one card in another language, with another font size, in
+dark mode and with other data. Two appearances that share at least 80% of their named elements
 are joined. When the server is not sure, it keeps them apart: one screen can then have two cards,
 such as `Add card` and `Add card (2)`.
 
+A screen that names almost none of its elements, as in Compose without test tags or in Flutter, is told apart
+by its texts instead: titles, labels and the open tab, without the rows of its lists and with every
+number read as the same one.
+
 !!! note "Apps without resource names"
-    Compose screens without test tags, Flutter and other apps that expose few resource names get more cards
-    than they have screens. Setting `testTagsAsResourceId` in a Compose app helps, for the map and
-    for your selectors.
+    Expect a few more cards than screens there: an empty list and a full one, or a form that grows with
+    a choice, can be two. Such a screen in two languages is one card only when the same control opened
+    it. Setting `testTagsAsResourceId` in a Compose app helps, for the map and for your selectors.
 
 ## Keep a map
 
@@ -144,7 +148,7 @@ tap-explorer delete shop
 ```
 
 Adding a session twice changes nothing, so a session that still runs can be added again later. The
-server copies the structure of the app's screens and one picture per look and device path. It does
+server copies the structure of the app's screens and one picture for each appearance of a screen and device path. It does
 not copy typed text, links, or the screens of other apps. Saved maps are private files of the server
 and share a limit of 512 MiB. A map draws at most 10,000 steps.
 

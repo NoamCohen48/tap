@@ -29,8 +29,9 @@ name the components affected. Earlier releases used independent version lines. T
 - **Tap explorer** (`tap-explorer`, experimental, new) draws the screens of an app as a map in the
   browser, from any session that kept its step screens: a card per screen, an arrow per action,
   dialogs folded into the screen they open from, and how to reach each one. The **daemon** draws it
-  (`AppMapService.GetMap`) from structure alone, so language, font size and data do not split a
-  screen, and calls no model. `TAP_SCREENS=com.example.shop` (`tap_screens`, `tap.screens`) keeps
+  (`AppMapService.GetMap`) from structure, so language, font size and data do not split a screen, and
+  calls no model. Screens without resource names (Compose, Flutter) are told apart by the texts around
+  their lists, which is less sure. `TAP_SCREENS=com.example.shop` (`tap_screens`, `tap.screens`) keeps
   the screens of a whole pytest or JUnit run. A map can be saved to collect many sessions, devices
   and app versions (`tap-explorer save`), filtered, and corrected: merge, separate, rename or hide a
   screen, with undo; corrections also hold for sessions added later. `export` and `import` move it.

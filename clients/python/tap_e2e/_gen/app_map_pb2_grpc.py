@@ -137,7 +137,7 @@ class AppMapServiceServicer:
 
     def GetMapPicture(self, request, context):
         """The picture of a step in a saved map, by `evidence_id`, also after the history let it go. A map
-        keeps one picture per look and session; for another step this is NOT_FOUND.
+        keeps one picture per look of a screen and session; for another step this is NOT_FOUND.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
