@@ -210,3 +210,31 @@ def test_sweep_keeps_a_save_in_progress_in_another_watcher(tmp_path):
     discarded = writer.begin()
     writer.discard(discarded)
     assert not discarded.exists() and not writer._locks
+
+
+def test_a_page_that_leaves_while_stopping_does_not_cancel_the_save(tmp_path, monkeypatch):
+    async def scenario():
+        daemon = FakeDaemon()
+        daemon.video = encoded([index * 100_000 for index in range(4)])
+        server, endpoint = await serve(daemon)
+        watcher = Watcher(Library(tmp_path), endpoint)
+        monkeypatch.setattr("tap_watcher.recorder.LAG_S", 0.2)
+        monkeypatch.setattr(watcher.performance, "capturing", lambda serial: True)
+        await watcher.start()
+        try:
+            await until(lambda: watcher.activity.connected)
+            recorder = watcher.recorders.start("serial")
+            await until(lambda: not recorder._parts.empty)
+            stopping = asyncio.create_task(watcher.recorders.stop("serial"))
+            await until(lambda: recorder.done is not None)
+            stopping.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await stopping
+            assert not recorder.done.cancelled()
+        finally:
+            await watcher.close()  # waits for a save no page waits for any more
+            await server.stop(0)
+        assert recorder.done.result().ended == "stopped"
+        assert len(watcher.recorders.library.list()) == 1
+
+    asyncio.run(scenario())

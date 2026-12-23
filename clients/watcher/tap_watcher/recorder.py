@@ -215,6 +215,8 @@ class Recorders:
         self._logs = logs
         self._performance = performance
         self.active: dict[str, Recorder] = {}
+        # Every recorder whose video is not saved yet; one leaves [active] when it ends.
+        self._unsaved: set[Recorder] = set()
         activity.listen(self._on_activity)
         logs.listen(self._on_log)
         performance.listen(self._on_performance)
@@ -252,6 +254,8 @@ class Recorders:
         except LibraryFull as error:
             raise ConnectError(Code.RESOURCE_EXHAUSTED, str(error)) from error
         self.active[serial] = recorder
+        self._unsaved = {r for r in self._unsaved if r.done is None or not r.done.done()}
+        self._unsaved.add(recorder)
         feed.attach(recorder)
         return recorder
 
@@ -262,7 +266,8 @@ class Recorders:
         recorder.end("stopped")
         try:
             assert recorder.done is not None
-            return await recorder.done
+            # A page that leaves cancels its request, not the save.
+            return await asyncio.shield(recorder.done)
         finally:
             if self.active.get(serial) is recorder:
                 del self.active[serial]
@@ -344,13 +349,14 @@ class Recorders:
 
     async def close(self) -> None:
         """Saves every running recording (the watcher is stopping)."""
-        for serial, recorder in list(self.active.items()):
+        for recorder in list(self._unsaved):
             recorder.end("watcher stopped")
             assert recorder.done is not None
             try:
                 await recorder.done
             except Exception as error:  # noqa: BLE001 - reported, the others still save
-                _log.warning("recording of %s was not saved: %s", serial, error)
+                _log.warning("recording of %s was not saved: %s", recorder.serial, error)
+        self._unsaved.clear()
         self.active.clear()
 
 
