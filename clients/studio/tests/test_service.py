@@ -423,6 +423,18 @@ async def test_replay_runs_the_steps_in_order_and_keeps_their_outcomes(attached,
     assert [e.step_id for e in only] == ["s2", "s2"]
 
 
+async def test_a_replay_that_studio_closes_on_is_not_a_finished_one(attached, daemon):
+    await attached.perform(tap_search(), None)
+    await attached.perform(back(), None)
+    stream = attached.replay(pb.ReplayRequest(), None)
+    first = [await anext(stream), await anext(stream)]
+    assert [e.step_id for e in first] == ["s1", "s1"]
+    attached._closing = True
+    with pytest.raises(ConnectError) as failure:
+        await anext(stream)
+    assert failure.value.code == Code.UNAVAILABLE
+
+
 async def test_replay_stops_at_the_first_failure(attached, daemon):
     await attached.perform(tap_search(), None)
     await attached.perform(back(), None)

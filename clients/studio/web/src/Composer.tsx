@@ -608,7 +608,9 @@ function ValueChecks({
   const [contains, setContains] = useState(false);
   const [countText, setCountText] = useState<string | null>(null);
   const shown = countText ?? (live !== null ? String(live) : "");
-  const count = /^\d+$/.test(shown) ? Number(shown) : null;
+  const whole = /^\d+$/.test(shown) ? Number(shown) : null;
+  const tooMany = tone === "wait" && whole !== null && whole > steps.MAX_WAIT_COUNT;
+  const count = tooMany ? null : whole;
   return (
     <>
       <form
@@ -663,7 +665,12 @@ function ValueChecks({
             onChange={(e) => setCountText(e.target.value)}
           />
           <span className="unit">matching elements</span>
-          <button type="submit" className={`btn ${tone}`} disabled={!usable || count === null}>
+          <button
+            type="submit"
+            className={`btn ${tone}`}
+            disabled={!usable || count === null}
+            title={tooMany ? `A wait counts up to ${steps.MAX_WAIT_COUNT}` : undefined}
+          >
             {verb}
           </button>
         </div>

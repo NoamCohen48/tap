@@ -443,7 +443,14 @@ function command(c: Command | undefined, secret: string | undefined): string {
     case "pressKey": {
       const code = c.op.value.keyCode;
       const name = keyName(code);
-      return KEYS[code] ?? `pressKey(${code}${name ? ` /* ${name} */` : ""})`;
+      const { hold, count, intervalMs } = c.op.value;
+      const rest = [
+        ...(hold.case === "durationMs" ? [`duration = ${hold.value}.milliseconds`] : []),
+        ...(count !== undefined ? [`count = ${count}`] : []),
+        ...(intervalMs !== undefined ? [`interval = ${intervalMs}.milliseconds`] : []),
+      ];
+      if (!hold.case && !rest.length && KEYS[code]) return KEYS[code];
+      return `${hold.case ? "longPressKey" : "pressKey"}(${[`${code}${name ? ` /* ${name} */` : ""}`, ...rest].join(", ")})`;
     }
     case "openSystemPanel":
       return PANELS[c.op.value.panel] ?? `openSystemPanel(${c.op.value.panel})`;

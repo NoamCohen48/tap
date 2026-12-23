@@ -9,6 +9,7 @@ import { AppCallSchema, DeviceCallSchema } from "./gen/event_log_pb";
 import { CommandSchema, type Command } from "./gen/command_pb";
 import { Check, Condition, DeviceAssertionStepSchema, type Step, type WaitStep } from "./gen/studio_pb";
 import { parseCondition, parseSelector } from "./parse";
+import { MAX_WAIT_COUNT } from "./steps";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Values = Record<string, any>;
@@ -337,7 +338,7 @@ const DEVICE_FIELDS: Record<string, readonly string[]> = {
 const COMMAND_SKIP: Record<string, readonly string[]> = {
   scroll: ["selector", "direction", "distance_percent"],
   swipe: ["selector", "direction", "distance_percent"],
-  setText: ["selector", "text"],
+  setText: ["selector", "text", "sensitive"], // sensitive text is a named secret
   multiTap: ["selector", "count", "interval_ms"],
   hold: ["selector", "duration_ms"],
   waitScreenStable: ["package_name", "stable_for_ms", "signal"],
@@ -436,6 +437,7 @@ function Expectation({ step, parameters, onChange }: { step: Step; parameters: r
           <input
             type="number"
             min={0}
+            max={wait ? MAX_WAIT_COUNT : undefined}
             step={1}
             value={value.value.case === "count" ? value.value.value : 0}
             onChange={(e) => {

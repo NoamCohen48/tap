@@ -38,7 +38,7 @@ from tap_e2e import proto as tap
 
 from ._gen import studio_pb2 as studio
 from .recording import RecordingError, parameter_name, picks, secret_name, validate
-from .steps import DEFAULT_GESTURE_PERCENT, DEFAULT_MAX_SCROLLS, DEFAULT_STABLE_FOR_MS
+from .steps import DEFAULT_GESTURE_PERCENT, DEFAULT_MAX_SCROLLS, DEFAULT_STABLE_FOR_MS, key_press
 from .timing import seconds_from_ms
 
 
@@ -245,7 +245,8 @@ def _device_action(writer: _Writer, command: tap.Command) -> str | None:
         return None
     message = getattr(command, op)
     if op == "press_key":
-        return f"device.press_key({message.key_code})"
+        method, arguments = key_press(message)
+        return f"device.{method}({', '.join([str(message.key_code), *(f'{name}={value!r}' for name, value in arguments.items())])})"
     if op == "open_system_panel":
         return "device.open_quick_settings()" if message.panel == tap.SYSTEM_PANEL_QUICK_SETTINGS else "device.open_notifications()"
     if op == "set_orientation":

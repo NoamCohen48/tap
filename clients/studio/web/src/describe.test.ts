@@ -86,6 +86,15 @@ describe("describeStep", () => {
     expect(describeStep(recorded(steps.pressKey(4)))).toBe("pressBack()");
     expect(describeStep(recorded(steps.pressKey(66)))).toBe("pressKey(66 /* Enter */)");
     expect(describeStep(recorded(steps.pressKey(300)))).toBe("pressKey(300)");
+    const key = (value: object) => {
+      const request = steps.pressKey(300);
+      const kind = request.step!.kind;
+      const op = kind.case === "action" ? kind.value.command?.op : undefined;
+      if (op?.case === "pressKey") Object.assign(op.value, value);
+      return describeStep(recorded(request));
+    };
+    expect(key({ hold: { case: "longPress", value: true } })).toBe("longPressKey(300)");
+    expect(key({ hold: { case: "durationMs", value: 700 }, count: 2, intervalMs: 50 })).toBe("longPressKey(300, duration = 700.milliseconds, count = 2, interval = 50.milliseconds)");
     expect(describeStep(recorded(steps.openSystemPanel(SystemPanel.NOTIFICATIONS)))).toBe("openNotifications()");
     expect(describeStep(recorded(steps.openSystemPanel(SystemPanel.QUICK_SETTINGS)))).toBe("openQuickSettings()");
     expect(describeStep(recorded(steps.app("cold_launch", "com.example")))).toBe('app("com.example").coldLaunch()');

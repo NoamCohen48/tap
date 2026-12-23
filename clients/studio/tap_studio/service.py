@@ -931,11 +931,11 @@ class Studio:
             run_id = run.result.id
             for step_id in chosen:
                 if self._closing:
-                    return
+                    raise ConnectError(Code.UNAVAILABLE, "Tap Studio closed before every step ran")
                 step = self.recording.steps[self._index(step_id)]
                 yield studio.ReplayResponse(step_id=step_id, run_id=run_id)
                 if self._closing:
-                    return
+                    raise ConnectError(Code.UNAVAILABLE, "Tap Studio closed before every step ran")
                 name = secret_name(step)
                 value = self._secrets[name] if name is not None else None
 
