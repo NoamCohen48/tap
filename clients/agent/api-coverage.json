@@ -71,6 +71,7 @@
     "tap.v1.AppService.AwaitIdle": "Synchronization is work in progress and intentionally deferred; state/tree/pixel waits are independent.",
     "tap.v1.DeviceService.InjectMicrophone": "Fed by its caller while it runs; the agent hands the whole file to the server with PlayMicrophone.",
     "tap.v1.DeviceService.ListenAudio": "Live packets for code; the agent listens with a recording on the server, which reports how loud it was.",
+    "tap.v1.AppMapService.GetMap": "The map is drawn for people by tap-explorer; map answers for agents are a later step of .docs/app-explorer-redesign.md.",
     "tap.v1.WatchService.Watch": "Passive shared observation belongs to tap-watcher, not an agent-owned recording.",
     "tap.v1.WatchService.WatchVideo": "Passive shared observation belongs to tap-watcher, not an agent-owned recording.",
     "tap.v1.WatchService.WatchHierarchy": "Passive shared hierarchy observation belongs to tap-watcher.",

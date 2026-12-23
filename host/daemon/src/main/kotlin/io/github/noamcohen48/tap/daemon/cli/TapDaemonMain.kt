@@ -7,6 +7,7 @@ import io.github.noamcohen48.tap.daemon.core.DaemonConfig
 import io.github.noamcohen48.tap.daemon.core.DriverApks
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.daemon.grpc.AppDataService
+import io.github.noamcohen48.tap.daemon.grpc.AppMapService
 import io.github.noamcohen48.tap.daemon.grpc.AndroidSystemService
 import io.github.noamcohen48.tap.daemon.grpc.AppService
 import io.github.noamcohen48.tap.daemon.grpc.ClientConnectionService
@@ -133,6 +134,7 @@ internal fun serve(
             .addService(DeviceLogService(daemon))
             .addService(HistoryService(daemon))
             .addService(EvidenceService(daemon))
+            .addService(AppMapService(daemon))
             .addService(WatchService(daemon))
             .addService(AnalysisService(daemon))
             .intercept(StepInterceptor())

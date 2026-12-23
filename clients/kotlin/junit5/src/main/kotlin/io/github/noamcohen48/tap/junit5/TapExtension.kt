@@ -721,9 +721,13 @@ class TapExtension :
         val devices: Map<String, Device>,
     )
 
-    /** `tap.capture=off` means the devices capture nothing either. */
+    /** `tap.capture=off` means the devices capture no failure either; `tap.screens` keeps the inputs' screens. */
     private fun evidencePolicy(config: TapConfig) =
-        if (config.capture == CaptureMode.ON_FAILURE) EvidencePolicy() else EvidencePolicy(onFailure = false)
+        EvidencePolicy(
+            onFailure = if (config.capture == CaptureMode.ON_FAILURE) null else false,
+            beforeInput = if (config.screens.isEmpty()) null else true,
+            packages = config.screens,
+        )
 
     private companion object {
         const val MAX_CAUSES = 32

@@ -1,0 +1,137 @@
+// tap.v1 — app maps: the screens of one app and the actions that led from one to the next, drawn
+// from the steps any client took (a test, an agent, a person in Tap Studio). The server only reads
+// what it kept: it chooses no action and calls no model.
+//
+// A map needs the screens kept with each step. Sessions that ran without them are listed with an
+// issue, never drawn as if the app had no screens.
+//
+// Which screen is this? A `look` is a hash of the structure of the app's own windows, without any
+// text. Looks that share most of their named elements are joined into one screen. When that is not
+// certain they stay apart, so one real screen can appear twice.
+syntax = "proto3";
+
+package tap.v1;
+
+import "command.proto";
+import "history.proto";
+
+option java_package = "io.github.noamcohen48.tap.api.v1";
+option java_multiple_files = true;
+option java_outer_classname = "AppMapProto";
+
+service AppMapService {
+  // The map of one app from kept history. Nothing is saved: the same history gives the same map,
+  // with the same ids. Like history, it is readable by whoever holds the server's token.
+  rpc GetMap(GetMapRequest) returns (GetMapResponse);
+}
+
+message GetMapRequest {
+  HistorySelection selection = 1;
+  // Empty = the app the selected sessions launched most often or, when they launched none, the app
+  // seen most often.
+  string package_name = 2;
+}
+
+message GetMapResponse { AppMap map = 1; }
+
+message AppMap {
+  // Empty when the selection has no screen of any app.
+  string package_name = 1;
+  // The version of the rule behind `MapLook.look`. Looks of different versions do not compare.
+  int32 look_rule = 2;
+  // In the order they were first seen.
+  repeated MapScreen screens = 3;
+  repeated MapArrow arrows = 4;
+  repeated MapLane lanes = 5;
+  // What is missing from the map and why.
+  repeated HistoryIssue issues = 6;
+}
+
+message MapScreen {
+  // Unique in this map.
+  string id = 1;
+  // A suggestion: the title the screen showed most often, else the name of an element, else
+  // "Screen 3". Unique in this map.
+  string name = 2;
+  // Set for a dialog, a menu or another window smaller than the display: the screen it was opened
+  // from most often. Empty for a whole screen, and when that is not known.
+  string over_screen_id = 3;
+  // Smaller than the display, whether or not `over_screen_id` is known.
+  bool small_window = 4;
+  // Most often seen first.
+  repeated MapLook looks = 5;
+  // Other apps and system screens opened from here: a browser, a permission dialog, the launcher.
+  repeated MapExit exits = 6;
+}
+
+// One appearance of a screen, by structure.
+message MapLook {
+  // `look/<rule>:<hash>`.
+  string look = 1;
+  int32 visits = 2;
+  // One step screen that shows it (`MapVisit.evidence_id`), with a picture when any had one.
+  string evidence_id = 3;
+}
+
+message MapExit {
+  string package_name = 1;
+  // How many times.
+  int32 times = 2;
+}
+
+// What moved the app: a command, or an app call such as `launch`.
+message MapAction {
+  // In snake_case, as in the device log: `tap`, `press_key`, `launch`.
+  string operation = 1;
+  // What it acted on, for people: the element's text, description or resource name, the key, the
+  // package. Never typed text. Empty when there is none.
+  string target = 2;
+}
+
+// One way from a screen to another. An action that left the app on the same screen has none.
+message MapArrow {
+  // Empty = from outside the app: the launcher, a cold start, a link.
+  string from_screen_id = 1;
+  string to_screen_id = 2;
+  // Absent when the screen changed without an input of this session, for example after a splash.
+  MapAction action = 3;
+  // The first other app the way led through, for example the browser of a sign-in.
+  string through_package = 4;
+  repeated MapPassage passages = 5;
+}
+
+// One time an arrow was taken.
+message MapPassage {
+  string lane_id = 1;
+  // The call (`LoggedEvent.seq` of the lane's connection); 0 when the arrow has no action.
+  int64 call_seq = 2;
+  // The server does not know whether the input reached the device, so the arrow may be wrong.
+  bool uncertain = 3;
+}
+
+// The path of one attached device.
+message MapLane {
+  // The attached device's id.
+  string id = 1;
+  string connection_id = 2;
+  string serial = 3;
+  int64 started_at_ms = 4;
+  repeated MapVisit visits = 5;
+}
+
+// The app's screen just before one step, in order.
+message MapVisit {
+  string screen_id = 1;
+  string look = 2;
+  // The step it was kept for; 0 for a screen kept at the end or before an app call.
+  int64 call_seq = 3;
+  // Names the kept picture and structure.
+  string evidence_id = 4;
+  MapAction action = 5;
+  // Where the action aimed, when it did, in pixels of the kept display size.
+  Bounds target = 6;
+  optional int32 touch_x = 7;
+  optional int32 touch_y = 8;
+  int32 display_width = 9;
+  int32 display_height = 10;
+}

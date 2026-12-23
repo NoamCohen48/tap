@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[3]
 class SiteLabelTests(unittest.TestCase):
     def test_product_names_in_navigation_and_page_titles(self):
         nav = (ROOT / "mkdocs.yml").read_text()
-        for name, directory in (("Tap agent", "agent"), ("Tap watcher", "watcher")):
+        for name, directory in (("Tap agent", "agent"), ("Tap watcher", "watcher"), ("Tap explorer", "explorer")):
             with self.subTest(name=name):
                 self.assertIn(f"  - {name}:\n", nav)
                 self.assertTrue((ROOT / f"docs/{directory}/index.md").read_text().startswith(f"# {name}\n"))

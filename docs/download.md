@@ -1,8 +1,8 @@
 # Download
 
 Everything Tap ships, in one zip for your system: the `tap` server, the Kotlin client and JUnit
-5 extension, the Python client and pytest plugin, Tap agent, Tap Studio, Tap watcher, this
-documentation and an install script.
+5 extension, the Python client and pytest plugin, Tap agent, Tap Studio, Tap watcher, Tap explorer,
+this documentation and an install script.
 
 **Tap 0.4.0** (alpha):
 
@@ -34,9 +34,9 @@ The script:
 1. checks every file in the bundle against its `SHA256SUMS`;
 2. puts `tap` in `~/.local/bin` (with the jvm bundle, it unpacks the server to
    `~/.local/share/tap/server` and links it there; it needs Java 17+);
-3. installs `tap-e2e`, `tap-agent`, `tap-studio` and `tap-watcher` into their own virtual
+3. installs `tap-e2e`, `tap-agent`, `tap-studio`, `tap-watcher` and `tap-explorer` into their own virtual
    environment (`~/.local/share/tap/venv`) and links `tap-agent`, `tap-studio`,
-   `tap-watcher`, and `tap-record-bounds` into `~/.local/bin`
+   `tap-watcher`, `tap-explorer` and `tap-record-bounds` into `~/.local/bin`
    (it needs Python 3.10+; the packages' dependencies come from PyPI);
 4. copies the Kotlin artifacts (a local Maven repository), the wheels and the docs to
    `~/.local/share/tap`;
@@ -94,7 +94,7 @@ tap-0.4.0-<platform>/
 ├── SHA256SUMS        a checksum for every file
 ├── server/           tap (native) or tap-0.4.0-jvm.zip
 ├── maven/            tap-junit5, tap-client, tap-api, tap-schema, tap-sync-sdk, tap-bounds-sdk
-├── python/           tap_e2e, tap_agent, tap_studio, tap_watcher wheels
+├── python/           tap_e2e, tap_agent, tap_studio, tap_watcher, tap_explorer wheels
 ├── docs/             this documentation as Markdown, with the API references
 └── LICENSE
 ```

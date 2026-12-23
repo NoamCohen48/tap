@@ -4,7 +4,7 @@
 
 Approved by the owner on 2026-11-07: replace independent component versions and release sets
 with **one version, initially 0.1.0**, for the daemon, bundled driver, contracts, Kotlin SDK,
-JUnit extension, Python SDK, Tap agent, Tap Studio, Tap watcher and experimental sync SDK.
+JUnit extension, Python SDK, Tap agent, Tap Studio, Tap watcher, Tap explorer and experimental sync SDK.
 This deliberately supersedes this record's earlier per-family design. The original plan is
 not the release source of truth.
 
@@ -50,7 +50,7 @@ The optional sync SDK sharing the release number does not force consumers to upg
 |---|---|
 | `tap-<v>-linux-x86_64`, `tap-<v>-macos-aarch64` | Native server with bundled driver APKs |
 | `tap-<v>-server-jvm.zip` | Standalone JVM server, Java 17+ |
-| `tap_e2e`, `tap_agent`, `tap_studio`, `tap_watcher` wheel + sdist | All Python components; Studio/watcher carry their built pages |
+| `tap_e2e`, `tap_agent`, `tap_studio`, `tap_watcher`, `tap_explorer` wheel + sdist | All Python components; Studio/watcher/explorer carry their built pages |
 | `tap-<v>-maven.zip` | `tap-schema`, `tap-api`, `tap-client`, `tap-junit5`, `tap-sync-sdk` at the same version, in Maven layout |
 | `tap-<v>-linux-x86_64.zip`, `tap-<v>-macos-aarch64.zip`, `tap-<v>-jvm.zip` | Complete platform bundles |
 | `SHA256SUMS` | Checksums for every downloadable asset |
@@ -89,7 +89,7 @@ Jobs after the resolver:
   each platform. APKs are product-flavor resources inside the server.
 - **JVM/Maven:** contract/core/daemon/Kotlin tests; JVM zip; all five Maven publications
   staged to a fresh local repository with `-Dmaven.repo.local`. No registry writes yet.
-- **Python matrix:** SDK, agent, Studio, watcher tests; generated-stub checks; browser tests
+- **Python matrix:** SDK, agent, Studio, watcher, explorer tests; generated-stub checks; browser tests
   and builds where applicable; build wheel *from the sdist*, then check the installed version
   and CLI. Both wheel and sdist are staged.
 - **Docs:** Markdown guide and generated references from the exact release SHA.
@@ -153,7 +153,7 @@ No local device matrix is required for this release-tooling change unless reques
 - API contract: buf lint/breaking and generated Python stub checks.
 - JVM: unit tests, driver/fixture APKs, daemon/validation distributions, local Maven POMs.
 - Python 3.10/3.13: SDK and agent tests and wheels.
-- Studio/watcher 3.10/3.13: generated code, browser tests/builds, backend tests and wheels.
+- Studio/watcher/explorer 3.10/3.13: generated code, browser tests/builds, backend tests and wheels.
 - API 34 emulator: Kotlin/Python suites, agent/Studio smokes (not the local fault-injection
   validation matrix). This lane must stay enabled.
 - Native image on both PRs and main: build and no-device CLI/RPC smokes to catch compiler and

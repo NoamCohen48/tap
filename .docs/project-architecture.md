@@ -24,6 +24,7 @@ Test process (any language)
 +-- clients/agent    tap-agent: CLI + MCP server for coding agents, over tap-e2e (.docs/agent-surface.md)
 +-- clients/studio   tap-studio (experimental): browser inspector + action recorder, over tap-e2e (.docs/recorder.md)
 +-- clients/watcher  tap-watcher (experimental): read-only activity/video viewer, look-back, clips and recordings
++-- clients/explorer tap-explorer (experimental): read-only map of an app's screens (.docs/app-explorer-redesign.md)
         |
         | gRPC over loopback  (contracts/proto/*.proto, package tap.v1)
         v
@@ -223,7 +224,13 @@ tap/
 |   |   |   |   +-- ScreenSnapshots.kt   dump XML → ScreenNodes (flags, interactive, selector)
 |   |   |   |   +-- RefAlignment.kt      node signatures (no bounds) and LCS alignment with a greedy fallback above a size budget
 |   |   |   |   +-- ScreenSnapshotState.kt per-device latest snapshot, ref counter (`eN`, never reused), ResolveRef; UnknownRef/RefNotAddressable exceptions
+|   |   |   +-- daemon/appmap/         app maps from kept history (`.docs/app-explorer-redesign.md`)
+|   |   |   |   +-- ScreenLook.kt        one kept screen: the app's windows, text-free look hash, ids, words, title
+|   |   |   |   +-- ScreenCards.kt       which looks are one screen
+|   |   |   |   +-- AppMapReader.kt      history entries → steps, each call joined with the screen kept for it
+|   |   |   |   +-- AppMapBuilder.kt     steps → screens, arrows, lanes, issues
 |   |   |   +-- daemon/grpc/
+|   |   |       +-- AppMapService.kt            GetMap over appmap/
 |   |   |       +-- ClientConnectionService.kt  Connect/Disconnect/Info/ListConnections/Events + exactly-one Observe (observing/heartbeat/closing)
 |   |   |       +-- DeviceService.kt            inventory, owner-checked Attach/Detach/Execute/Screenshot/DriverLog/ScreenSnapshot/ResolveRef/StartRecording/StopRecording/ListenAudio/InjectMicrophone/PlayMicrophone/WatchDeviceEvents, device conditions, streamed PushFile/AddMedia (spooled to <state-dir>/uploads) and PullFile
 |   |   |       +-- AppService.kt               AppLifecycle adapter, streamed Install spooled to <state-dir>/uploads
@@ -744,6 +751,18 @@ web/src/
 `host/daemon/core/SharedVideo` owns per-serial bounded producers/readers and preroll;
 `host/daemon/core/ActivityLog` the daemon-wide activity log behind `Watch`.
 Public usage/limits: `docs/watcher/`; design/evidence: `.docs/shared-video.md`.
+
+### Explorer (`clients/explorer/`)
+
+Python/Connect loopback back end and React/Bun page like the watcher, talking `tap.explorer.v1`
+(`clients/explorer/proto/explorer.proto`). It calls `ReadHistory`, `GetMap` and `GetEvidence` only.
+
+```
+tap_explorer/service.py   relayed calls, sessions found in the newest history
+tap_explorer/server.py    login cookie, Guard, pictures, the built page
+web/src/graph.ts          map → cards (dialogs folded), columns, edges; route.ts arrow paths
+web/src/MapView.tsx, Panel.tsx, App.tsx, describe.ts, api.ts
+```
 
 ### Python binding (`clients/python/`)
 

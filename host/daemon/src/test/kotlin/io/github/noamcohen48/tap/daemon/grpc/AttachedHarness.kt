@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
+import io.github.noamcohen48.tap.api.v1.AppMapServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
@@ -54,6 +55,7 @@ internal class AttachedHarness private constructor(
     val logs = DeviceLogServiceGrpcKt.DeviceLogServiceCoroutineStub(channel)
     val history = HistoryServiceGrpcKt.HistoryServiceCoroutineStub(channel)
     val evidence = EvidenceServiceGrpcKt.EvidenceServiceCoroutineStub(channel)
+    val maps = AppMapServiceGrpcKt.AppMapServiceCoroutineStub(channel)
     val watch = WatchServiceGrpcKt.WatchServiceCoroutineStub(channel)
 
     /** Sends [command], with the `tap-step` header when [step] is given, and answers it, as the driver would, with [result]. */
@@ -203,6 +205,7 @@ internal class AttachedHarness private constructor(
                         .addService(DeviceLogService(daemon))
                         .addService(HistoryService(daemon))
                         .addService(EvidenceService(daemon))
+                        .addService(AppMapService(daemon))
                         .addService(WatchService(daemon))
                         .intercept(StepInterceptor())
                         .build()

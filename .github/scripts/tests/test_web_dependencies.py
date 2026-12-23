@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 class WebDependencyTests(unittest.TestCase):
     def test_manifest_and_lock_require_patched_vite(self):
-        for project in ("studio", "watcher"):
+        for project in ("studio", "watcher", "explorer"):
             with self.subTest(project=project):
                 web = ROOT / "clients" / project / "web"
                 manifest = json.loads((web / "package.json").read_text())

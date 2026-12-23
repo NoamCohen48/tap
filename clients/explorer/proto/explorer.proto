@@ -1,0 +1,32 @@
+// tap.explorer.v1 — the map page ↔ its loopback back end, which keeps the daemon's token. Read-only:
+// maps and pictures are the daemon's (`tap.v1.AppMapService`), and nothing here touches a device.
+syntax = "proto3";
+
+package tap.explorer.v1;
+
+import "app_map.proto";
+
+service ExplorerService {
+  // The sessions with calls among the newest the daemon keeps, newest first.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  // `tap.v1.AppMapService.GetMap`. Pictures are at `/pictures/<evidence id>`.
+  rpc GetMap(tap.v1.GetMapRequest) returns (tap.v1.GetMapResponse);
+}
+
+message ListSessionsRequest {}
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+  // What `tap-explorer open` was started with; empty when it was not.
+  string open_connection_id = 2;
+  string open_package_name = 3;
+}
+
+// One client connection.
+message Session {
+  string connection_id = 1;
+  // When its newest call ended.
+  int64 last_call_at_ms = 2;
+  repeated string serials = 3;
+  // The apps it launched.
+  repeated string packages = 4;
+}

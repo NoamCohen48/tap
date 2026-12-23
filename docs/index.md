@@ -121,6 +121,14 @@ and emulators. Your app stays as it is: Tap drives it from the outside.
 
     [Tap watcher](watcher/index.md){ .md-button }
 
+=== "Map an app"
+
+    Tap explorer draws the screens a session went through as a map: a card for each screen and an
+    arrow for each action that led to the next. See what a test really covered and how each
+    screen is reached, whether a test, an agent or a person ran the session.
+
+    [Tap explorer](explorer/index.md){ .md-button }
+
 ## New in 0.4.0
 
 - **See why a step failed.** The server keeps the
@@ -143,7 +151,7 @@ and emulators. Your app stays as it is: Tap drives it from the outside.
 <div class="tap-flow" role="list" aria-label="How a Tap command reaches the device">
   <div class="tap-flow__box" role="listitem">
     <strong>Your tests and tools</strong>
-    <span>JUnit 5, pytest, Tap agent, Tap Studio, Tap watcher</span>
+    <span>JUnit 5, pytest, Tap agent, Tap Studio, Tap watcher, Tap explorer</span>
   </div>
   <div class="tap-flow__arrow" aria-hidden="true">gRPC</div>
   <div class="tap-flow__box tap-flow__box--accent" role="listitem">

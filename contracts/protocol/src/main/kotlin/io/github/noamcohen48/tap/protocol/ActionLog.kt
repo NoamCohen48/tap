@@ -43,17 +43,20 @@ object ActionLog {
 
     fun logs(command: Command): Boolean = command.isMutation || command.opCase in WAITS
 
+    /** What [command] acts on: the rendered selector, or the key of a key press; empty when it has neither. */
+    fun target(command: Command): String =
+        if (command.opCase == OpCase.PRESS_KEY) {
+            keyTarget(command.pressKey)
+        } else {
+            command.selectors.joinToString(" -> ") { it.render() }.let(::printable)
+        }
+
     /** The line before [command] starts. */
     fun started(
         requestId: Long,
         command: Command,
     ): String {
-        val target =
-            if (command.opCase == OpCase.PRESS_KEY) {
-                keyTarget(command.pressKey)
-            } else {
-                command.selectors.joinToString(" -> ") { it.render() }.let(::printable)
-            }
+        val target = target(command)
         return "> #$requestId ${command.op}" + if (target.isEmpty()) "" else " $target"
     }
 

@@ -6,7 +6,7 @@ Kotlin host-driven Android E2E framework:
 - `host/` — `:host:core` (session infrastructure), `:host:daemon` (`tap serve`, loopback gRPC,
   native image), `:host:validation` (fault-injection device tests, never a product dependency).
 - `clients/` — Kotlin SDK + JUnit 5, Python + pytest, `agent` (`tap-agent` CLI + MCP), `studio`,
-  `watcher`. All are gRPC clients of the daemon.
+  `watcher`, `explorer`. All are gRPC clients of the daemon.
 - `contracts/proto` — the one protobuf schema: `tap.v1` (server API), `tap.wire.v1` (device).
 
 Read when you need them:
@@ -69,6 +69,8 @@ Read when you need them:
   to the last `origin/main` commit before the break.
 - **`clients/studio/proto`:** run `.venv/bin/python clients/studio/scripts/gen_protos.py` (needs
   `bun install` in `clients/studio/web`).
+- **`clients/explorer/proto`:** run `.venv/bin/python clients/explorer/scripts/gen_protos.py` (needs
+  `bun install` in `clients/explorer/web`). Also after a change of `contracts/proto`.
 - **Anything users see:** the guide in `docs/`, KDoc/docstrings (the references are generated from
   them) and `## Unreleased` in `CHANGELOG.md`.
 - **A gap or review item:** its row in `.docs/framework-gaps.md` or `.docs/code-review-status.md`.

@@ -61,6 +61,8 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
   left. `studio-demo.html` is the first mock.
 - `test-watcher.md` — `tap-watcher`. Its main job is investigating one device; the view of many
   devices is secondary, and the current step must stay readable.
+- `app-explorer-redesign.md` — `tap-explorer`: the daemon draws a map of an app's screens from any
+  session; design, plan and measurements. Slides in `app-explorer-deck/` (own lockfile, no CI).
 - `test-watcher-review.md`, `test-watcher-test-markers.md`, `test-watcher-demo.html` — review status,
   deferred markers, mock.
 

@@ -59,8 +59,8 @@ You need an Android phone or emulator connected through `adb`.
 
 **Everything in one download:** the [Download page](https://noamcohen48.github.io/tap/download/)
 has one zip per platform (Linux x86-64, macOS Apple silicon, any OS with Java 17) holding the
-server, the Kotlin and Python clients, `tap-agent`, Tap Studio, `tap-watcher`, the docs and an
-`install.sh`.
+server, the Kotlin and Python clients, `tap-agent`, Tap Studio, `tap-watcher`, `tap-explorer`, the
+docs and an `install.sh`.
 With it, Gradle reads Tap from a local Maven repository and needs no GitHub token. To install
 the parts one by one instead:
 
@@ -167,6 +167,16 @@ tap-watcher                               # prints the link to open
 
 See [Tap watcher](https://noamcohen48.github.io/tap/watcher/) for video setup and saved runs.
 
+### Tap explorer
+
+`tap-explorer` (experimental) draws the screens of your app as a map in your browser: a card for
+each screen and an arrow for each action that led to the next. The map comes from any session run
+with step screens on, whether a test, an agent or a person ran it, and shows what was covered and
+how each screen is reached. It only reads what the server kept.
+
+See [Tap explorer](https://noamcohen48.github.io/tap/explorer/) for turning step screens on and
+reading the map.
+
 ## Documentation
 
 | | |
@@ -182,6 +192,7 @@ See [Tap watcher](https://noamcohen48.github.io/tap/watcher/) for video setup an
 | [Tap agent](https://noamcohen48.github.io/tap/agent/) | using `tap-agent` |
 | [Tap Studio](https://noamcohen48.github.io/tap/studio/) | inspecting a screen and recording steps in the browser |
 | [Tap watcher](https://noamcohen48.github.io/tap/watcher/) | watching tests' actions and the device's screen in the browser |
+| [Tap explorer](https://noamcohen48.github.io/tap/explorer/) | a map of your app's screens from any session |
 | [Coming from Maestro or Appium](https://noamcohen48.github.io/tap/guide/coming-from/) | how the concepts map |
 | [API reference](https://noamcohen48.github.io/tap/reference/) | every Kotlin, Python and server API |
 | [Development](https://noamcohen48.github.io/tap/development/) | how Tap is built, and how to work on it |

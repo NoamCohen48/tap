@@ -1,0 +1,140 @@
+package io.github.noamcohen48.tap.daemon.appmap
+
+import io.github.noamcohen48.tap.api.v1.AppCall
+import io.github.noamcohen48.tap.api.v1.Bounds
+import io.github.noamcohen48.tap.api.v1.CommandEvidence
+import io.github.noamcohen48.tap.api.v1.InputOutcome
+import io.github.noamcohen48.tap.api.v1.LoggedEvent
+import io.github.noamcohen48.tap.api.v1.NodeFlag
+import io.github.noamcohen48.tap.api.v1.ScreenNode
+import io.github.noamcohen48.tap.api.v1.WindowKind
+import io.github.noamcohen48.tap.protocol.Commands
+import io.github.noamcohen48.tap.protocol.Selectors
+
+internal const val APP = "com.example.shop"
+
+internal fun bounds(
+    left: Int,
+    top: Int,
+    right: Int,
+    bottom: Int,
+): Bounds =
+    Bounds
+        .newBuilder()
+        .setLeft(left)
+        .setTop(top)
+        .setRight(right)
+        .setBottom(bottom)
+        .build()
+
+internal val FULL = bounds(0, 0, 1000, 2000)
+internal val DIALOG = bounds(100, 700, 900, 1300)
+
+/** Builds the nodes of one screen; children are added inside [node]'s block. */
+internal class ScreenBuilder {
+    val nodes = mutableListOf<ScreenNode>()
+    private var window = 0
+    private var depth = 0
+
+    fun window(
+        bounds: Bounds = FULL,
+        packageName: String = APP,
+        kind: WindowKind = WindowKind.WINDOW_KIND_APPLICATION,
+        content: ScreenBuilder.() -> Unit = {},
+    ) {
+        window++
+        depth = 0
+        this.kind = kind
+        this.packageName = packageName
+        node("FrameLayout", bounds = bounds, content = content)
+    }
+
+    private var kind = WindowKind.WINDOW_KIND_APPLICATION
+    private var packageName = APP
+
+    fun node(
+        type: String,
+        id: String = "",
+        text: String = "",
+        description: String = "",
+        bounds: Bounds = bounds(0, 0, 10, 10 * nodes.size + 10),
+        click: Boolean = false,
+        content: ScreenBuilder.() -> Unit = {},
+    ) {
+        nodes +=
+            ScreenNode
+                .newBuilder()
+                .setWindowIndex(window)
+                .setWindowKind(kind)
+                .setWindowPackage(packageName)
+                .setDepth(depth)
+                .setClassName("android.widget.$type")
+                .setResourceName(if (id.isEmpty() || ':' in id) id else "$packageName:id/$id")
+                .setText(text)
+                .setContentDescription(description)
+                .setBounds(bounds)
+                .setInteractive(click)
+                .apply {
+                    if (click) addFlags(NodeFlag.FLAG_CLICKABLE)
+                    if (type == "EditText") addFlags(NodeFlag.FLAG_EDITABLE)
+                }.build()
+        depth++
+        content()
+        depth--
+    }
+}
+
+private var screens = 0
+
+internal fun screen(
+    target: Bounds? = null,
+    content: ScreenBuilder.() -> Unit,
+): StepScreen = StepScreen("e${++screens}", ScreenBuilder().apply(content).nodes, 1000, 2000, hasPicture = true, target = target)
+
+/** A whole screen with [title] and nine named elements that no other title has. */
+internal fun page(
+    title: String,
+    target: Bounds? = null,
+    extra: ScreenBuilder.() -> Unit = {},
+): StepScreen =
+    screen(target) {
+        window {
+            node("TextView", "title", text = title)
+            repeat(9) { node("View", "${title.lowercase()}_$it") }
+            extra()
+        }
+    }
+
+internal fun dialog(
+    message: String,
+    vararg buttons: String,
+): StepScreen =
+    screen {
+        window(DIALOG) {
+            node("TextView", "message", text = message)
+            buttons.forEachIndexed { index, label -> node("Button", "button$index", text = label, click = true) }
+        }
+    }
+
+internal fun tap(
+    seq: Long,
+    outcome: InputOutcome = InputOutcome.INPUT_OUTCOME_COMPLETED,
+): LoggedEvent =
+    LoggedEvent
+        .newBuilder()
+        .setSeq(seq)
+        .setCommand(Commands.tap(Selectors.resource("$APP:id/any")))
+        .setEvidence(CommandEvidence.newBuilder().setInputOutcome(outcome))
+        .build()
+
+internal fun app(
+    seq: Long,
+    operation: String,
+    packageName: String = APP,
+    vararg locales: String,
+): LoggedEvent =
+    LoggedEvent
+        .newBuilder()
+        .setSeq(seq)
+        .setApp(AppCall.newBuilder().setOperation(operation).setPackageName(packageName).addAllLocales(locales.toList()))
+        .build()

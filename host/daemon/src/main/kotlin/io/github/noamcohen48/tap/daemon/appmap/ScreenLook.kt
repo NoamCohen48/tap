@@ -1,0 +1,237 @@
+package io.github.noamcohen48.tap.daemon.appmap
+
+import io.github.noamcohen48.tap.api.v1.Bounds
+import io.github.noamcohen48.tap.api.v1.NodeFlag
+import io.github.noamcohen48.tap.api.v1.ScreenNode
+import io.github.noamcohen48.tap.api.v1.WindowKind
+import java.security.MessageDigest
+
+/** One kept screen of a step: its structure, and where the step aimed on it. */
+internal class StepScreen(
+    val evidenceId: String,
+    val nodes: List<ScreenNode>,
+    val displayWidth: Int,
+    val displayHeight: Int,
+    val hasPicture: Boolean = false,
+    val target: Bounds? = null,
+    val touchX: Int? = null,
+    val touchY: Int? = null,
+    /** The device's languages then, as BCP 47 tags; empty when they were not read. */
+    val locales: String = "",
+    /** The app in front, for a screen that was not kept because it is not the app under test. */
+    val otherPackage: String? = null,
+) {
+    // A dump without the display size: no window reaches past the display, so the largest edges are close.
+    val width: Int = displayWidth.takeIf { it > 0 } ?: nodes.maxOfOrNull { it.bounds.right } ?: 0
+    val height: Int = displayHeight.takeIf { it > 0 } ?: nodes.maxOfOrNull { it.bounds.bottom } ?: 0
+
+    /** How much of the display [bounds] covers, 0 to 1. */
+    fun share(bounds: Bounds): Double {
+        val display = width.toLong() * height
+        if (display <= 0) return 1.0
+        val area = (bounds.right - bounds.left).coerceAtLeast(0).toLong() * (bounds.bottom - bounds.top).coerceAtLeast(0)
+        return area.toDouble() / display
+    }
+
+    companion object {
+        fun otherApp(
+            evidenceId: String,
+            packageName: String,
+        ) = StepScreen(evidenceId, emptyList(), 0, 0, otherPackage = packageName)
+    }
+}
+
+/**
+ * What identifies a screen of one app.
+ *
+ * [hash] depends only on structure: per node of the app's own windows, the window, the resource name
+ * and class or, for a node without a resource name, its depth and the input it accepts. Texts, list
+ * rows, the keyboard, system bars, snackbars, text handles and windows under [MIN_WINDOW_SHARE] of the
+ * display (tooltips, toasts) are left out, so language, font size, theme and data do not change it.
+ *
+ * [elements], [words] and [title] describe the front window and are used to join looks and name screens.
+ */
+internal class ScreenLook(
+    val hash: String,
+    val smallWindow: Boolean,
+    val elements: Set<String>,
+    val words: Set<String>,
+    val title: String?,
+) {
+    companion object {
+        /** Raise with any change to what goes into [hash]: looks of different rules never compare. */
+        const val RULE = 1
+
+        const val MIN_WINDOW_SHARE = 0.04
+
+        /** A front window covering less of the display is a dialog, a menu or a sheet. */
+        const val FULL_WINDOW_SHARE = 0.9
+
+        private const val TITLE_CHARS = 50
+        private const val CONTENT = "android:id/content"
+        private val SPACES = Regex("\\s+")
+        private val LISTS = listOf("RecyclerView", "ListView", "GridView")
+        private val SNACKBAR = listOf(":id/snackbar_text", ":id/snackbar_action")
+        private val DECOR =
+            setOf(
+                "android:id/insertion_handle",
+                "android:id/selection_start_handle",
+                "android:id/selection_end_handle",
+                "android:id/navigationBarBackground",
+                "android:id/statusBarBackground",
+            )
+
+        /** The look of [packageName] on [screen], or null when none of its windows shows. */
+        fun of(
+            screen: StepScreen,
+            packageName: String,
+        ): ScreenLook? {
+            // Largest first: a popup is always smaller than the screen it is over, while the order
+            // of windows in a dump depends on which one has focus.
+            val windows =
+                appWindows(screen)
+                    .filter { it.first().windowPackage == packageName }
+                    .sortedByDescending { screen.share(it.first().bounds) }
+            if (windows.isEmpty()) return null
+            val parts = sortedSetOf<String>()
+            windows.forEachIndexed { index, nodes ->
+                parts += "$index|window"
+                WindowTree(nodes).structure().forEach { node ->
+                    parts +=
+                        if (node.resourceName.isEmpty()) {
+                            "$index|${node.depth}|${accepts(node)}"
+                        } else {
+                            "$index|${shortName(node.resourceName)}|${node.className}"
+                        }
+                }
+            }
+            val front = WindowTree(windows.last())
+            return ScreenLook(
+                hash = "look/$RULE:" + sha256(parts.joinToString("\n")).take(16),
+                smallWindow = screen.share(windows.last().first().bounds) < FULL_WINDOW_SHARE,
+                elements = front.structure().mapNotNullTo(LinkedHashSet()) { node -> node.resourceName.ifEmpty { null }?.let(::shortName) },
+                words = front.words(),
+                title = front.title(),
+            )
+        }
+
+        /** The app is in front and has drawn nothing yet: `android:id/content` is empty, and no title shows. */
+        fun isBlank(
+            screen: StepScreen,
+            packageName: String,
+        ): Boolean {
+            val nodes = appWindows(screen).filter { it.first().windowPackage == packageName }.flatten()
+            return nodes.any { it.resourceName == CONTENT } &&
+                nodes.zipWithNext().none { (node, next) ->
+                    node.resourceName == CONTENT && next.windowIndex == node.windowIndex && next.depth > node.depth
+                } && nodes.all { textOf(it).isNullOrBlank() }
+        }
+
+        /** The package of the largest application or system window that is not a bar, or null. */
+        fun frontPackage(screen: StepScreen): String? =
+            screen.otherPackage ?: (appWindows(screen).ifEmpty { windows(screen).filter { it.first().windowKind == WindowKind.WINDOW_KIND_SYSTEM } })
+                .maxByOrNull { screen.share(it.first().bounds) }
+                ?.first()
+                ?.windowPackage
+                ?.ifEmpty { null }
+
+        private fun windows(screen: StepScreen): List<List<ScreenNode>> =
+            screen.nodes
+                .groupBy { it.windowIndex }
+                .values
+                .filter { screen.share(it.first().bounds) >= MIN_WINDOW_SHARE }
+
+        // UNSPECIFIED: a driver that does not report window kinds.
+        private fun appWindows(screen: StepScreen): List<List<ScreenNode>> =
+            windows(screen).filter {
+                it.first().windowKind == WindowKind.WINDOW_KIND_APPLICATION || it.first().windowKind == WindowKind.WINDOW_KIND_UNSPECIFIED
+            }
+
+        /** `android:id/button1` stays whole; the app's own names lose their package, which a build variant changes. */
+        fun shortName(resource: String): String =
+            if (resource.startsWith("android:")) resource else resource.substringAfter(":id/", resource)
+
+        private fun accepts(node: ScreenNode): String =
+            buildString {
+                if (NodeFlag.FLAG_CLICKABLE in node.flagsList) append('c')
+                if (NodeFlag.FLAG_LONG_CLICKABLE in node.flagsList) append('l')
+                if (NodeFlag.FLAG_CHECKABLE in node.flagsList) append('k')
+                if (NodeFlag.FLAG_SCROLLABLE in node.flagsList) append('s')
+                if (NodeFlag.FLAG_EDITABLE in node.flagsList) append('e')
+            }
+
+        private fun sha256(text: String): String =
+            MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+        fun textOf(node: ScreenNode): String? =
+            (if (node.showingHint) "" else node.text).trim().ifEmpty { node.contentDescription.trim() }.ifEmpty { null }
+    }
+
+    /** One window's nodes, in pre-order, with the parts that are not the screen's own marked. */
+    private class WindowTree(
+        private val nodes: List<ScreenNode>,
+    ) {
+        private val parents = IntArray(nodes.size) { -1 }
+        private val passing = BooleanArray(nodes.size)
+        private val rows = BooleanArray(nodes.size)
+
+        init {
+            val open = ArrayDeque<Int>()
+            nodes.forEachIndexed { index, node ->
+                while (open.isNotEmpty() && nodes[open.last()].depth >= node.depth) open.removeLast()
+                parents[index] = open.lastOrNull() ?: -1
+                open.addLast(index)
+            }
+            nodes.indices.filter { decor(nodes[it]) }.forEach(::dropWithWrappers)
+            nodes.indices.forEach { index ->
+                val parent = parents[index]
+                rows[index] = parent >= 0 && (rows[parent] || (isList(parent) && !isPager(parents[parent])))
+            }
+        }
+
+        private fun isList(index: Int) = LISTS.any { nodes[index].className.endsWith(it) }
+
+        /** A ViewPager2 holds a RecyclerView, whose children are whole pages. */
+        private fun isPager(index: Int) = index >= 0 && nodes[index].className.endsWith("ViewPager")
+
+        /** The nodes that say which screen this is; the root says nothing. */
+        fun structure(): List<ScreenNode> = nodes.filterIndexed { index, _ -> parents[index] >= 0 && !passing[index] && !rows[index] }
+
+        /** Every text shown, rows included: a dialog's choices are often a list. Never what a field holds. */
+        fun words(): Set<String> =
+            nodes.filterIndexed { index, node -> !passing[index] && !editable(node) }.mapNotNullTo(LinkedHashSet(), ::textOf)
+
+        /** The first text that is neither a control, a field nor a list row; for a menu, its first entries. */
+        fun title(): String? {
+            val title =
+                nodes.indices.firstOrNull { index ->
+                    val node = nodes[index]
+                    node.text.isNotBlank() && !node.showingHint && !passing[index] && !rows[index] && !editable(node) && !control(index)
+                }
+            val text = (title?.let { nodes[it].text } ?: words().take(2).joinToString(", ")).trim().replace(SPACES, " ")
+            return (if (text.length <= TITLE_CHARS) text else text.take(TITLE_CHARS - 1).trimEnd() + "…").ifEmpty { null }
+        }
+
+        /** The node or one it is in takes a tap; the window's root does not count. */
+        private fun control(index: Int): Boolean =
+            generateSequence(index) { parents[it] }.takeWhile { it > 0 }.any { NodeFlag.FLAG_CLICKABLE in nodes[it].flagsList }
+
+        private fun editable(node: ScreenNode) = NodeFlag.FLAG_EDITABLE in node.flagsList || node.className.endsWith("EditText")
+
+        private fun decor(node: ScreenNode) = node.resourceName in DECOR || SNACKBAR.any { node.resourceName.endsWith(it) }
+
+        private fun end(index: Int): Int =
+            (index + 1 until nodes.size).firstOrNull { nodes[it].depth <= nodes[index].depth } ?: nodes.size
+
+        /** Drops a decor view with the anonymous containers that exist only to hold it. */
+        private fun dropWithWrappers(index: Int) {
+            var top = index
+            while (parents[top] >= 0 && (parents[top] until end(parents[top])).none { other -> !decor(nodes[other]) && says(nodes[other]) }) {
+                top = parents[top]
+            }
+            (top until end(top)).forEach { passing[it] = true }
+        }
+
+        private fun says(node: ScreenNode) = node.resourceName.isNotEmpty() || textOf(node) != null
+    }
+}

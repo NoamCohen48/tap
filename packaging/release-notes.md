@@ -1,6 +1,6 @@
 # Tap @VERSION@
 
-Tap @VERSION@ uses one version for the server, bundled Android driver, Kotlin and Python clients, Tap agent, Tap Studio, Tap watcher and the experimental sync SDK.
+Tap @VERSION@ uses one version for the server, bundled Android driver, Kotlin and Python clients, Tap agent, Tap Studio, Tap watcher, Tap explorer and the experimental sync SDK.
 
 ## Download
 

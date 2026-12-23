@@ -1,6 +1,6 @@
 # The tap server
 
-Every client, whether a test in Kotlin or Python, `tap-agent`, Tap Studio or `tap-watcher`, talks to one
+Every client, whether a test in Kotlin or Python, `tap-agent`, Tap Studio, `tap-watcher` or `tap-explorer`, talks to one
 server per machine: `tap`. It owns ADB, installs Tap's driver on each device, and keeps a device
 held by one client at a time. You start it; clients never do.
 

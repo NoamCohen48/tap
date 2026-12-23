@@ -14,6 +14,8 @@ clients that need shared RPC capabilities without creating a ``TapConnection``.
 
 from ._gen import *  # noqa: F401,F403
 from ._gen import (  # noqa: F401
+    app_map_pb2,
+    app_map_pb2_grpc,
     app_pb2,
     app_pb2_grpc,
     client_connection_pb2,
@@ -27,6 +29,8 @@ from ._gen import (  # noqa: F401
     evidence_pb2,
     evidence_pb2_grpc,
     failure_pb2,
+    history_pb2,
+    history_pb2_grpc,
     selector_pb2,
     watch_pb2,
     watch_pb2_grpc,

@@ -26,6 +26,12 @@ name the components affected. Earlier releases used independent version lines. T
 - **App usage reads** (daemon, Kotlin and Python SDKs, tap-agent): what an app uses now, on
   `device.android`: `list_wake_locks`, `audio_usage` (players, recorders and focus),
   `list_location_requests`, `list_sensor_listeners` and `list_app_ops` (camelCase in Kotlin). API 29+.
+- **Tap explorer** (`tap-explorer`, experimental, new) draws the screens of an app as a map in the
+  browser, from any session that kept its step screens: a card per screen, an arrow per action,
+  dialogs folded into the screen they open from, and how to reach each one. The **daemon** draws it
+  (`AppMapService.GetMap`) from structure alone, so language, font size and data do not split a
+  screen, and calls no model. `TAP_SCREENS=com.example.shop` (`tap_screens`, `tap.screens`) keeps
+  the screens of a whole pytest or JUnit run.
 
 ## 0.4.0 — 2026-12-23
 

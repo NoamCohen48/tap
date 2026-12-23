@@ -653,6 +653,27 @@ input. `packages` (at most 64) keeps only those apps' screens; another app's is 
 `OTHER_APP` and still names the package. `history_image` says whether the screens around inputs and
 after waits have a picture; absent, `image` decides for them too. The content is read with `GetEvidence`.
 
+### AppMapService: an app's screens as a map (`app_map.proto`)
+
+Design: [app-explorer-redesign.md](app-explorer-redesign.md).
+
+`GetMap(selection, package_name?)` → `AppMap` draws one app from the calls and before-input screens
+history kept. It is read-only and unsaved: the same history gives the same map and ids. Without
+`package_name` it takes the app launched most often, else the one seen most often.
+
+- `screens`: joined `looks` (a text-free structure hash, `look/1:<hash>`), a suggested unique name,
+  `over_screen_id` for a dialog or menu, and `exits` to other apps. When joining is uncertain the
+  looks stay separate screens.
+- `arrows`: from the screen before one call to the screen before the next. A call that was `NOT_SENT`
+  draws none; one whose dispatch is unknown gives an `uncertain` passage. An empty `from_screen_id`
+  is a launch or link; `through_package` names another app the way led through.
+- `lanes`: one per attached device, with each visit, its action, target box and touch point.
+- `issues`: history's own issues, and the steps without a screen, where the path is broken. An activity that
+  has drawn nothing yet (`android:id/content` is empty) is not a screen: it has no visit, and an input made
+  on it breaks the path, because it may have reached the screen that came next.
+
+An invalid selection is `INVALID_ARGUMENT`. Pictures are read with `EvidenceService.GetEvidence`.
+
 ### DeviceLogService: the device log of an attachment (`device_log.proto`)
 
 While a device is attached the daemon runs one `adb -s <serial> logcat -v threadtime -v epoch

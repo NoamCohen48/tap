@@ -193,7 +193,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [python, agent, studio, watcher]
+        project: [python, agent, studio, watcher, explorer]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -202,7 +202,7 @@ jobs:
         with:
           python-version: "3.12"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        if: matrix.project == 'studio' || matrix.project == 'watcher'
+        if: contains(fromJSON('["studio", "watcher", "explorer"]'), matrix.project)
         with:
           bun-version: "1.3.11"
           no-cache: true
@@ -223,7 +223,7 @@ jobs:
             agent)
               python -m pytest -q clients/agent/tests
               package=tap_agent ;;
-            studio|watcher)
+            studio|watcher|explorer)
               (cd "clients/$PROJECT/web" && bun install --frozen-lockfile)
               python "clients/$PROJECT/scripts/gen_protos.py" --check
               (cd "clients/$PROJECT/web" && bun run test && bun run build)
@@ -238,7 +238,7 @@ jobs:
             assert m.version('$package') == '$VERSION'"
           case "$PROJECT" in
             agent) tap-agent --help > /dev/null ;;
-            studio|watcher) "tap-$PROJECT" --version ;;
+            studio|watcher|explorer) "tap-$PROJECT" --version ;;
           esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

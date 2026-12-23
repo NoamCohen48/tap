@@ -192,6 +192,8 @@ nav:
       - watcher/index.md
       - The Live view: watcher/live.md
       - Clips, recordings and the Library: watcher/library.md
+  - Tap explorer:
+      - explorer/index.md
   - Reference:
       - reference/index.md
       - gRPC server API (tap.v1): reference/grpc.md
