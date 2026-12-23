@@ -378,7 +378,8 @@ class TapExtension :
      * The class's held devices when they serve [roles] under the same [criteria] and all still answer (`info()`, a few ms);
      * otherwise null, after detaching whatever was held so the caller attaches afresh. A detach
      * failure of a device that already stopped working is dropped: the attach that follows
-     * reports the device's state (quarantined, offline) itself.
+     * reports the device's state (quarantined, offline) itself. One of devices this test has no
+     * use for is thrown: the attach may pick another device, and nothing else would report it.
      */
     private suspend fun reusable(
         context: ExtensionContext,
@@ -386,13 +387,22 @@ class TapExtension :
         criteria: Map<String, DeviceCriteria>,
     ): Map<String, Device>? {
         val held = context.classStore.get(HELD, HeldDevices::class.java) ?: return null
-        val alive = held.roles == roles && held.criteria == criteria && held.devices.values.all { !it.isDetached && runCatching { it.info() }.isSuccess }
-        if (alive) return held.devices
+        val wanted = held.roles == roles && held.criteria == criteria
+        if (wanted && held.devices.values.all { !it.isDetached && runCatching { it.info() }.isSuccess }) return held.devices
         context.classStore.remove(HELD)
-        withContext(NonCancellable) {
-            withTimeoutOrNull(120_000) { held.devices.values.forEach { runCatching { it.detach() } } }
-        }
+        val errors = detachAll(held.devices)
+        if (!wanted) errors.firstOrNull()?.let { throw it }
         return null
+    }
+
+    private suspend fun detachAll(devices: Map<String, Device>): List<Throwable> {
+        val errors = mutableListOf<Throwable>()
+        withContext(NonCancellable) {
+            withTimeoutOrNull(120_000) {
+                devices.values.forEach { device -> runCatching { device.detach() }.exceptionOrNull()?.let(errors::add) }
+            } ?: errors.add(TapException("device teardown timed out"))
+        }
+        return errors
     }
 
     override fun supportsParameter(
@@ -582,19 +592,8 @@ class TapExtension :
      * stored map) under a bounded non-cancellable context, collecting — never throwing —
      * per-device errors for the caller to preserve against the primary failure.
      */
-    internal fun closeAll(state: TestState): List<Throwable> {
-        val errors = mutableListOf<Throwable>()
-        runBlocking(TapContext("junit:${state.method}:teardown")) {
-            withContext(NonCancellable) {
-                withTimeoutOrNull(120_000) {
-                    state.devices.values.forEach { device ->
-                        runCatching { device.detach() }.exceptionOrNull()?.let(errors::add)
-                    }
-                } ?: errors.add(TapException("device teardown timed out"))
-            }
-        }
-        return errors
-    }
+    internal fun closeAll(state: TestState): List<Throwable> =
+        runBlocking(TapContext("junit:${state.method}:teardown")) { detachAll(state.devices) }
 
     /**
      * Failure artifacts: `failure.txt` with the stack trace, then the evidence of the failure

@@ -153,6 +153,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Tap Agent** `record-screens` no longer changes whether failures have a picture.
   `EvidencePolicy.history_image` (Kotlin `historyImage`) chooses pictures for recorded screens apart
   from those of failures.
+- **pytest plugin and JUnit extension** report a device that could not be left clean when a test
+  with other roles replaces the devices kept by `tap_device_scope` / `PER_CLASS`.
 
 ## 0.3.0 — 2026-11-22
 

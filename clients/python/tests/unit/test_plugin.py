@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pathlib
 
-from tap_e2e import TapClient
+from tap_e2e import DeviceQuarantinedError, TapClient
 import pytest  # type: ignore[import-not-found]
 
 from tap_e2e import _gen as pb
@@ -123,10 +123,20 @@ def test_held_devices_are_reused_only_while_they_answer(fake, pytestconfig):
         again = connection.attach_device("serial-aaa")
         pytestconfig.stash[_HELD] = _Held("module", "tests/test_a.py", ["device"], {"device": again})
         fake.devices.responder = lambda command: pb.CommandResult(error=pb.Error(code=pb.ERR_DRIVER_UNHEALTHY))
+        fake.devices.detach_quarantine = "driver lost"
         assert _reusable(pytestconfig, "tests/test_a.py", ["device"]) is None
         assert again.detached
+
+        # A working device that this test does not want: a cleanup failure is not dropped.
+        fake.devices.responder = None
+        other = connection.attach_device("serial-aaa")
+        pytestconfig.stash[_HELD] = _Held("module", "tests/test_a.py", ["device"], {"device": other})
+        with pytest.raises(DeviceQuarantinedError, match="driver lost"):
+            _reusable(pytestconfig, "tests/test_a.py", ["sender"])
+        assert pytestconfig.stash[_HELD] is None
     finally:
         fake.devices.responder = None
+        fake.devices.detach_quarantine = None
         pytestconfig.stash[_HELD] = None
         connection.close()
         server.close()

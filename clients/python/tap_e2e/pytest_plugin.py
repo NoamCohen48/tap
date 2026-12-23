@@ -323,10 +323,12 @@ def _reusable(
     """The held devices when they belong to ``key``, serve ``roles`` and all still answer
     (``info()``, a few ms); otherwise None, after detaching whatever was held. A detach failure of
     a device that already stopped working is dropped: the attach that follows reports the
-    device's state (quarantined, offline) itself."""
+    device's state (quarantined, offline) itself. One of devices this test has no use for is
+    raised: the attach may pick another device, and nothing else would report it."""
     held = config.stash.get(_HELD, None)
     if held is None:
         return None
+    broken = False
     if (
         held.key == key and held.roles == roles and held.criteria == (criteria or {})
         and (serial is None or all(device.serial == serial for device in held.devices.values()))
@@ -336,9 +338,11 @@ def _reusable(
                 device.info()
             return held.devices
         except Exception:  # noqa: BLE001 - a broken session is replaced, not reported here
-            pass
+            broken = True
     config.stash[_HELD] = None
-    _detach_all(held.devices)
+    errors = _detach_all(held.devices)
+    if errors and not broken:
+        raise errors[0]
     return None
 
 
