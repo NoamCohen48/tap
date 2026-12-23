@@ -19,8 +19,7 @@ internal class WaitCommands(
 ) {
     /**
      * Polls until [target] matches: one or more nodes, or exactly one with [exactlyOne]. A
-     * timeout says why from the last poll that was not stale: `NO_MATCH`, or `AMBIGUOUS` with
-     * the count (only with [exactlyOne]; without it several matches satisfy the wait).
+     * timeout says why from the last poll that was not stale; see [visibleTimeoutDetail].
      */
     fun waitVisible(
         context: CommandContext,
@@ -41,7 +40,7 @@ internal class WaitCommands(
         val count = lastCount ?: throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT)
         throw CommandFailure(
             ErrorCode.ERR_WAIT_TIMEOUT,
-            detail = if (count == 0) ErrorDetail.NO_MATCH else ErrorDetail.AMBIGUOUS,
+            detail = visibleTimeoutDetail(count),
             matchCount = count,
         )
     }
@@ -129,7 +128,7 @@ internal class WaitCommands(
             val untilEligible = firstMatchRemaining?.let { stableForMs - (it - remaining) }
             context.sleep(minOf(POLL_MS, untilEligible ?: POLL_MS))
         } while (!context.isExpired())
-        if (firstMatchRemaining != null) throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = "STABILITY_NOT_REACHED")
+        if (firstMatchRemaining != null) throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = STABILITY_NOT_REACHED)
         return false
     }
 
@@ -137,3 +136,16 @@ internal class WaitCommands(
         const val POLL_MS = 50L
     }
 }
+
+/**
+ * Why a visible wait timed out, from the matches it last [count]ed: none, too many, or the right
+ * one that did not stay for the asked time before the tree changed under the search.
+ */
+internal fun visibleTimeoutDetail(count: Int): String =
+    when (count) {
+        0 -> ErrorDetail.NO_MATCH
+        1 -> STABILITY_NOT_REACHED
+        else -> ErrorDetail.AMBIGUOUS
+    }
+
+private const val STABILITY_NOT_REACHED = "STABILITY_NOT_REACHED"
