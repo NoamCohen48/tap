@@ -36,10 +36,12 @@ internal class ScreenStability(
         var reference: ScreenSample? = null
         var stableSince = 0L
         var windowSeen = false
+        var captureFailed = false
         while (true) {
             context.checkCancelled()
             val now = context.nowMs()
             val sample = sampleScreen(packageName, signal)
+            captureFailed = sample != null && sample.pixels == null
             when {
                 sample == null -> reference = null
                 reference == null || sample.changedFrom(reference) -> {
@@ -63,6 +65,7 @@ internal class ScreenStability(
         throw CommandFailure(
             ErrorCode.ERR_WAIT_TIMEOUT,
             detail = if (windowSeen) ErrorDetail.SCREEN_CHANGING else ErrorDetail.APP_NOT_VISIBLE,
+            message = if (captureFailed) "The last screenshot failed, so the screen could not be compared" else null,
         )
     }
 
@@ -164,9 +167,9 @@ internal class ScreenStability(
         return hash.value
     }
 
-    /** A coarse grid of quantised pixels inside [bounds]; empty when the capture fails. */
-    private fun samplePixels(bounds: Rect): IntArray {
-        val captured = instrumentation.uiAutomation.takeScreenshot() ?: return IntArray(0)
+    /** A coarse grid of quantised pixels inside [bounds]; null when the capture fails, empty when none of [bounds] is on the screen. */
+    private fun samplePixels(bounds: Rect): IntArray? {
+        val captured = instrumentation.uiAutomation.takeScreenshot() ?: return null
         val bitmap =
             if (captured.config == Bitmap.Config.HARDWARE) {
                 captured.copy(Bitmap.Config.ARGB_8888, false).also { captured.recycle() }
@@ -192,18 +195,21 @@ internal class ScreenStability(
 
 /**
  * One stability sample: the accessibility tree fingerprint and the quantised pixel grid (either
- * may be absent, per the requested signal: 0 / empty).
+ * may be absent, per the requested signal: 0 / empty). Null [pixels] were asked for and could not
+ * be read.
  */
 internal class ScreenSample(
     val treeHash: Long,
-    val pixels: IntArray,
+    val pixels: IntArray?,
 ) {
     /**
      * Changed when the tree differs, the grid size differs, or more than [PIXEL_DIFF_THRESHOLD]
-     * of the grid points differ (a blinking caret or the status-bar clock stay below it).
+     * of the grid points differ (a blinking caret or the status-bar clock stay below it). Pixels
+     * that could not be read say nothing about the screen, so they never count as unchanged.
      */
     fun changedFrom(other: ScreenSample): Boolean {
         if (treeHash != other.treeHash) return true
+        if (pixels == null || other.pixels == null) return true
         if (pixels.size != other.pixels.size) return true
         if (pixels.isEmpty()) return false
         var differing = 0
