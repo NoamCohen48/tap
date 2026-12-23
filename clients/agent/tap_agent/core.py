@@ -800,42 +800,53 @@ class Agent:
     def attach(
         self,
         serial: str,
-        idle: float = DEFAULT_IDLE,
+        idle: float | None = None,
         wait_for_device: float = 0,
         inspect_quarantined: bool = False,
         driver_start: Literal["auto", "cold"] = "auto",
-        evidence: Literal["on-failure", "off"] = "on-failure",
-        evidence_image: bool = True,
+        evidence: Literal["on-failure", "off"] | None = None,
+        evidence_image: bool | None = None,
     ) -> str:
         """Attaches ``serial`` to the session, creating the session (a held connection with an
-        ``idle`` timeout) when it does not exist. ``inspect_quarantined`` attaches a quarantined
+        ``idle`` timeout, default 15 minutes) when it does not exist. ``inspect_quarantined`` attaches a quarantined
         device to inspect and fix it; it stays quarantined after detach until ``unquarantine``.
         ``driver_start="cold"`` forces a fresh driver, independently of APK installation. Release
         an existing attachment first; cold mode never silently replaces an active session.
         ``evidence="off"`` captures no screen when a command fails (``evidence``);
-        ``evidence_image=False`` captures it without a picture, which is never redacted."""
+        ``evidence_image=False`` captures it without a picture, which is never redacted.
+        An existing session or attachment keeps its options: asking for others is refused."""
 
         def step() -> str:
             if driver_start not in ("auto", "cold"):
                 raise AgentError("driver_start must be auto or cold", EXIT_USAGE)
-            if evidence not in ("on-failure", "off"):
+            if evidence not in (None, "on-failure", "off"):
                 raise AgentError("evidence must be on-failure or off", EXIT_USAGE)
             entry = self._held()
             created = entry is None
             if entry is None:
-                connection = self.client.connect(self.session, hold=idle)
+                connection = self.client.connect(self.session, hold=DEFAULT_IDLE if idle is None else idle)
             else:
+                if idle is not None and entry.hold is not None and round(idle * 1000) != round(entry.hold * 1000):
+                    raise AgentError(
+                        f"session {self.session!r} already has an idle timeout of {format_duration(entry.hold)}; "
+                        "release it first, or use another session", EXIT_USAGE)
                 connection = TapConnection(self.client, entry.id, name=entry.name, hold=entry.hold)
                 attached = next((d for d in entry.attached_devices if d.serial == serial), None)
                 if attached is not None:
                     if driver_start == "cold":
                         raise AgentError("Release or detach the existing attachment before requesting a cold driver", EXIT_USAGE)
+                    now = attached.evidence or EvidencePolicy()
+                    wanted = (None if evidence is None else evidence == "on-failure", evidence_image)
+                    if any(None not in (want, have) and want != have for want, have in zip(wanted, (now.on_failure, now.image), strict=True)):
+                        raise AgentError(
+                            f"{serial} is already attached with evidence {'on-failure' if now.on_failure else 'off'}, "
+                            f"{'with' if now.image else 'without'} pictures; detach it first to change that", EXIT_USAGE)
                     return f"{serial} is already attached to session {self.session!r}"
             try:
                 device = connection.attach_device(
                     serial, wait_for_device=wait_for_device, inspect_quarantined=inspect_quarantined,
                     driver_start=driver_start,
-                    evidence=EvidencePolicy(on_failure=evidence == "on-failure", image=evidence_image),
+                    evidence=EvidencePolicy(on_failure=evidence != "off", image=evidence_image is not False),
                 )
             except BaseException:
                 if created:  # leave no empty session behind

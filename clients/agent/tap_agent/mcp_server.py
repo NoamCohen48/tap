@@ -320,7 +320,7 @@ def create_server(
     @mcp.tool(name="attach")
     async def attach(
         serial: Annotated[str, Field(description="Device serial from `devices`.")],
-        idle_minutes: Annotated[float, Field(gt=0, description="End the session after this long unused.")] = 15,
+        idle_minutes: Annotated[float | None, Field(gt=0, description="End a new session after this long unused (default 15).")] = None,
         wait_for_device_seconds: Annotated[float, Field(ge=0, description="Wait this long for a device another session holds.")] = 0,
         inspect_quarantined: Annotated[
             bool,
@@ -332,8 +332,8 @@ def create_server(
             ),
         ] = False,
         driver_start: Annotated[Literal["auto", "cold"], Field(description="cold forces fresh instrumentation; detach an existing attachment first.")] = "auto",
-        evidence: Annotated[Literal["on-failure", "off"], Field(description="off: do not capture the screen when a command fails (see `evidence`).")] = "on-failure",
-        evidence_image: Annotated[bool, Field(description="Capture that screen with a picture; pictures are never redacted.")] = True,
+        evidence: Annotated[Literal["on-failure", "off"] | None, Field(description="off: do not capture the screen when a command fails (see `evidence`). Default on-failure.")] = None,
+        evidence_image: Annotated[bool | None, Field(description="Capture that screen with a picture (default); pictures are never redacted.")] = None,
         session: Session = "",
     ) -> CallToolResult:
         """Attach a device with a fresh session, creating the held connection if needed. Call this first."""
@@ -342,7 +342,7 @@ def create_server(
             report=False,
             step=lambda a: a.attach(
                 serial,
-                idle=idle_minutes * 60,
+                idle=None if idle_minutes is None else idle_minutes * 60,
                 wait_for_device=wait_for_device_seconds,
                 inspect_quarantined=inspect_quarantined,
                 driver_start=driver_start,

@@ -126,8 +126,8 @@ def parser() -> argparse.ArgumentParser:
     p = verb("attach", "attach a device to the session (created if needed)", common)
     p.add_argument("serial")
     p.add_argument("--driver-start", choices=("auto", "cold"), default="auto", help="cold: start fresh instrumentation; detach an existing attachment first")
-    p.add_argument("--evidence", choices=("on-failure", "off"), default="on-failure", help="off: do not capture the screen when a command fails (see `evidence`)")
-    p.add_argument("--no-evidence-image", dest="evidence_image", action="store_false", help="capture that screen without a picture; pictures are never redacted")
+    p.add_argument("--evidence", choices=("on-failure", "off"), help="off: do not capture the screen when a command fails (see `evidence`)")
+    p.add_argument("--no-evidence-image", dest="evidence_image", action="store_false", default=None, help="capture that screen without a picture; pictures are never redacted")
     p.add_argument("--idle", type=_duration, default=None, help="end the session after this long unused (default 15m)")
     p.add_argument("--wait-for-device", type=_duration, default=0, metavar="DURATION", help="wait this long for a device another session holds")
     p.add_argument(
@@ -658,10 +658,9 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     device = getattr(args, "device", None)
     settle = getattr(args, "settle", False)
     if v == "attach":
-        kwargs = {} if args.idle is None else {"idle": args.idle}
         return agent.attach(
-            args.serial, wait_for_device=args.wait_for_device, inspect_quarantined=args.inspect_quarantined,
-            driver_start=args.driver_start, evidence=args.evidence, evidence_image=args.evidence_image, **kwargs
+            args.serial, idle=args.idle, wait_for_device=args.wait_for_device, inspect_quarantined=args.inspect_quarantined,
+            driver_start=args.driver_start, evidence=args.evidence, evidence_image=args.evidence_image,
         )
     if v == "sessions":
         return agent.sessions(as_json=args.as_json)

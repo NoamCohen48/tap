@@ -125,6 +125,10 @@ def test_attach_creates_a_held_session_and_later_calls_resume_it(fake, agent):
     (request,) = fake.connections.live.values()
     assert request.name == "agent" and request.hold.idle_timeout_ms == 600_000
     assert agent.attach("emulator-5554") == "emulator-5554 is already attached to session 'agent'"
+    assert "already attached" in agent.attach("emulator-5554", idle=600)
+    for serial in ("emulator-5554", "85e49002"):
+        with pytest.raises(AgentError, match="idle timeout of 10m"):
+            agent.attach(serial, idle=60)
     assert fake.connections.connects == 1
 
 
