@@ -1,7 +1,7 @@
 # App Explorer redesign: a map of every screen, drawn by any Tap session
 
 Date: 2026-12-22. Status: **approved by the owner on 2026-12-22**, all recommendations of
-section 6 included. Steps 1 to 3 of the plan are implemented; steps 4 to 6 are not.
+section 6 included. Steps 1 to 4 of the plan are implemented; steps 5 and 6 are not.
 Presentation of the proposal: [`app-explorer-deck/`](app-explorer-deck/README.md). It replaces
 `app-explorer.md` and PR #23, closed without merging and kept under the tag
 `archive/app-explorer-2026-10`.
@@ -284,8 +284,12 @@ Language, font size, theme and typed text then leave the look alone. The rule ha
 maps of different versions are never compared silently.
 
 **2. Screen** (daemon, careful joining). Two full-size looks join when each has at least 8 ids and at least
-80% of them are the same. A small window (dialog, menu, sheet) joins only with the same look and mostly the same words. Seen in
-two languages, words cannot be compared, so it joins only if the same control of the same screen opened
+80% of them are the same. A small window (dialog, menu, sheet) joins only with the same look and mostly the same words.
+A full-size look with fewer than 4 ids joins by its *frame*: its texts without the items of lists, numbers read as
+`#`. 40% of the frame in common joins the same look, 75% another one. Compose and Flutter report no list class,
+so an item is what takes a long press, or stands next to another node built the same way that also says two
+things. The same test drops the closed tabs of a tab bar and keeps the open one. Seen in
+two languages, words cannot be compared, so a small window or a screen without ids joins only if the same control of the same screen opened
 both. When unsure, stay apart: a wrong split takes one click
 to fix, a wrong merge hides a screen.
 
@@ -314,9 +318,22 @@ The counts cover only the states the key names. Read them with care:
 - Languages: all 8 looks seen in Russian were also seen in English, so layer 1 ignored the change. My
   test of layer 2 did split two small windows across the languages, hence the "same control" rule.
   Unit tests cover it; no real app has yet.
-- **Apps without ids are not solved.** A first try on LocalSend (Flutter) wrongly joined Receive with
-  Settings, because they share a navigation bar. Compose apps without test tags will have the same
-  problem. The plan has its own step for it. Until then such apps need more merging by hand.
+- **Apps without ids** were not solved by these layers alone: a first try on LocalSend (Flutter) joined
+  Receive with Settings, because they share a navigation bar. The frame of texts in layer 2 is the answer
+  to that. Its two numbers were chosen on crawls of one Compose app and Tap's own fixtures.
+
+**Held-out result** for apps without ids. Two apps nobody tuned on were crawled with 170 inputs each, and
+their screens were listed before the rule was tried:
+
+| App | Real screens | Cards before the frame rule | Cards now | Mixed |
+|---|---|---|---|---|
+| Habit Maker (Compose, no test tags) | 14 | 20 | **17** (1.2 per screen) | 0 |
+| Table Habit (Flutter) | 16 | 27 | **23** (1.4 per screen) | 1 |
+
+The mixed card is one form used to create and to edit. What stays split is a form that grows with the
+choices made in it, and one long settings page (6 cards): scrolled far, no text of it is left to compare.
+Counting a scroll as "still the same screen" would have saved one of these 40 cards, so it was left out. A
+person merges them once, and the correction holds for later sessions.
 
 ### 4.4 Maps
 
@@ -477,7 +494,7 @@ app than the 21 of 30 does; that was measured before these fixes.
 
 **Held-out check.** Before any tuning, a person lists the screens of two apps nobody tuned on, one in
 Compose without test tags and one in Flutter. Their numbers are reported once per rule version, also
-when they are bad. Test data in the repo stays small: looks and labels, no screenshots.
+when they are bad (section 4.3). Test data in the repo stays small: looks and labels, no screenshots.
 
 ---
 
@@ -524,7 +541,7 @@ their keys.
 hence "not reached" and never "gone".
 
 **Step 4. Apps without ids.**
-*Changes*: look rule 2 using structure, the selected tab and what stays the same across visits.
+*Changes*: a rule for looks without ids, using the texts around lists and the open tab.
 *Tests*: the held-out lists, written before the work starts.
 *Risk*: there may be no good general rule. Then we keep rule 1, say so, and rely on merging by hand.
 It comes after step 3 because the crawler supplies the material.

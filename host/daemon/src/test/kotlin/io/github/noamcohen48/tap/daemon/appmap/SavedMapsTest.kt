@@ -214,6 +214,23 @@ class SavedMapsTest {
         }
 
     @Test
+    fun `screens that only their words tell apart each keep a picture`() =
+        runBlocking {
+            Session("one").apply {
+                listOf("Delete" to "the note?", "Leave" to "without saving?", "Delete" to "the note?").forEachIndexed { index, (action, what) ->
+                    step(tap(index + 1L), dialog("$action $what", action))
+                }
+            }
+            val store = store()
+            store.add("shop", of("one"), "")
+            val map = store.map("shop")
+            assertEquals(2, map.screensCount)
+            assertEquals(1, map.screensList.flatMap { it.looksList }.map { it.look }.toSet().size)
+            map.screensList.forEach { store.picture("shop", it.looksList.single().evidenceId) }
+            assertEquals(2, Files.list(root.resolve("shop/pictures")).use { it.count() })
+        }
+
+    @Test
     fun `typed text, links and other apps' screens are not saved`() =
         runBlocking {
             Session("one").apply {

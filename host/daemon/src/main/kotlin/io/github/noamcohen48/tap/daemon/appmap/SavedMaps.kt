@@ -324,7 +324,10 @@ internal class SavedMaps(
             val saved: Path?,
         ) {
             val known = HashSet<Long>()
-            val pictured = HashSet<String>()
+
+            /** One picture is kept for each look on each screen, told apart as the map does it. */
+            private val cards = ScreenCards()
+            private val pictured = HashSet<Place>()
             var visits = 0
             var added = 0
             val new: Path = pending.resolve("new-${stored.number}")
@@ -333,13 +336,22 @@ internal class SavedMaps(
                 saved?.let { file ->
                     MessageReader.steps(file) { step ->
                         known += step.entry.sequence
-                        look(step)?.let { look ->
-                            visits++
-                            if (MapSteps.pictured(step)) pictured += look
-                        }
+                        seen(step) { true }
                         true
                     }
                 }
+            }
+
+            /** Counts [step] if it shows the app; true when its picture is the first of its place and [keep] kept it. */
+            fun seen(
+                step: StoredMapStep,
+                keep: () -> Boolean,
+            ): Boolean {
+                val screen = step.takeIf { it.hasScreen() }?.let { MapFeed.screen(it.entry.evidence, it.screen, app) } ?: return false
+                val look = ScreenLook.of(screen, app) ?: return false
+                visits++
+                val place = Place(cards.place(look, null, screen.locales, screen).index, look.hash)
+                return MapSteps.pictured(step) && place !in pictured && keep() && pictured.add(place)
             }
 
             /** A new file for the lane with the steps so far and the new ones, in the order of their sequence. */
@@ -390,9 +402,6 @@ internal class SavedMaps(
             Files.createDirectory(pending.resolve(PICTURES), OWNER_ONLY)
         }
 
-        private fun look(step: StoredMapStep): String? =
-            step.takeIf { it.hasScreen() }?.let { MapFeed.screen(it.entry.evidence, it.screen, app) }?.let { ScreenLook.of(it, app) }?.hash
-
         /** Adds an entry of kept history. */
         fun take(entry: HistoryEntry) =
             take(entry, { MapFeed.kept(entry)?.let { screen(it.evidenceId) } }) { step ->
@@ -407,7 +416,7 @@ internal class SavedMaps(
                 HASH.matches(hash) && Files.exists(pictureFile(hash))
             }
 
-        /** [keepPicture] says whether the picture of a look that has none yet is there. */
+        /** [keepPicture] says whether the picture of a screen that has none yet is there. */
         private fun take(
             entry: HistoryEntry,
             content: () -> EvidenceScreen?,
@@ -422,15 +431,13 @@ internal class SavedMaps(
                 return
             }
             var step = MapSteps.trim(entry, content(), app)
-            val look = look(step)
-            if (look != null) {
+            val before = lane.visits
+            val keep = lane.seen(step) { keepPicture(step) }
+            if (lane.visits > before) {
                 shown = true
                 visits++
-                lane.visits++
             }
-            if (MapSteps.pictured(step)) {
-                if (look != null && look !in lane.pictured && keepPicture(step)) lane.pictured += look else step = MapSteps.withoutPicture(step)
-            }
+            if (MapSteps.pictured(step) && !keep) step = MapSteps.withoutPicture(step)
             val writer = writers[lane] ?: MessageWriter(lane.new).also { writers[lane] = it }
             writer.write(step)
             lane.known += entry.sequence

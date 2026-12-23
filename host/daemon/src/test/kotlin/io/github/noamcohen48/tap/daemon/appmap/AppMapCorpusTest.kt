@@ -17,8 +17,9 @@ import kotlin.test.assertTrue
 
 /**
  * The rule for "the same screen" against recorded screens a person named (`resources/appmap`). The
- * numbers of the rule were chosen on these same apps, so this guards against a regression; it does
- * not say how well the rule does on another app.
+ * numbers of the rule were chosen on most of these apps, so this guards against a regression. Only
+ * `habits` and `tracker` say something about other apps: their screens were named before the rule
+ * was tried on them, and it was not changed after.
  */
 class AppMapCorpusTest {
     private class Result(
@@ -79,13 +80,16 @@ class AppMapCorpusTest {
             }.build()
     }
 
-    @Test fun `recorded screens are never joined wrongly and are split at most this much`() {
+    @Test fun `recorded screens are hardly joined wrongly and are split at most this much`() {
         // Screens a person named to cards of those screens. Catima's extra cards are menus and date pickers
         // open over a screen, which the person's list counts as that screen.
-        val expected = mapOf("wizard" to (7 to 7), "loop" to (8 to 9), "notes" to (9 to 16), "catima" to (14 to 31))
+        val expected =
+            mapOf("wizard" to (7 to 7), "loop" to (8 to 9), "notes" to (9 to 16), "catima" to (14 to 31), "player" to (16 to 18), "habits" to (14 to 17), "tracker" to (16 to 23))
+        // The same form, which says "Created" and has a back arrow in one of them.
+        val mixed = mapOf("tracker" to listOf(setOf("NewHabit", "EditHabit")))
         expected.forEach { (app, counts) ->
             val result = run(app)
-            assertEquals(emptyList(), result.mixed, "$app: cards that hold different screens")
+            assertEquals(mixed[app].orEmpty(), result.mixed, "$app: cards that hold different screens")
             assertEquals(counts.first, result.cardsOfScreen.size, "$app: screens")
             assertTrue(result.named <= counts.second, "$app: ${result.named} cards for ${counts.first} screens, was ${counts.second}")
             println("$app: ${result.named} cards for ${result.cardsOfScreen.size} named screens, ${result.cards} cards in all")
