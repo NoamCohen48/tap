@@ -108,6 +108,16 @@ class WatchServiceTest {
         }
 
     @Test
+    fun `a watcher that is gone at the first response leaves no reader behind`(): Unit =
+        runBlocking {
+            withServer { daemon, _ ->
+                // Collected without a channel, whose buffer would let the server reach the live part.
+                WatchService(daemon).watch(WatchRequest.getDefaultInstance()).first()
+                assertEquals(0, daemon.activity.readerCount)
+            }
+        }
+
+    @Test
     fun `invalid cursor and unconfigured video are rejected`(): Unit =
         runBlocking {
             withServer { _, service ->

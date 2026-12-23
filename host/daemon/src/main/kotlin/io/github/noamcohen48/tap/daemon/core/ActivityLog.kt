@@ -73,10 +73,17 @@ class ActivityLog(
                     emit(batch)
                 }
             } finally {
-                synchronized(this@ActivityLog) { readers.remove(channel) }
-                channel.cancel()
+                release(subscription)
             }
         }
+
+    /** Ends [subscription]'s reader; also for one that never reached [live]. */
+    fun release(subscription: Subscription) {
+        synchronized(this) { readers.remove(subscription.live) }
+        subscription.live.cancel()
+    }
+
+    internal val readerCount: Int @Synchronized get() = readers.size
 
     /** The daemon is stopping: live readers finish what is queued, then complete. */
     @Synchronized

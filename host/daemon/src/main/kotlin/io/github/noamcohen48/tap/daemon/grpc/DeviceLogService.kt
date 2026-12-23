@@ -86,18 +86,23 @@ class DeviceLogService(
                 return@flow
             }
             val subscription = log.read(start, filter, request.follow)
-            val batches = subscription.backlog.chunked(LOG_BATCH_ENTRIES)
-            emit(
-                ReadLogResponse
-                    .newBuilder()
-                    .addAllEntries(batches.firstOrNull().orEmpty())
-                    .setDropped(subscription.dropped)
-                    .setCaptureError(archive?.error.orEmpty())
-                    .setClockId(archive?.clockId.orEmpty())
-                    .build(),
-            )
-            batches.drop(1).forEach { emit(ReadLogResponse.newBuilder().addAllEntries(it).build()) }
-            log.live(subscription).collect { emit(ReadLogResponse.newBuilder().addAllEntries(it).build()) }
+            // The reader is registered already; a client gone before the live entries must release it.
+            try {
+                val batches = subscription.backlog.chunked(LOG_BATCH_ENTRIES)
+                emit(
+                    ReadLogResponse
+                        .newBuilder()
+                        .addAllEntries(batches.firstOrNull().orEmpty())
+                        .setDropped(subscription.dropped)
+                        .setCaptureError(archive?.error.orEmpty())
+                        .setClockId(archive?.clockId.orEmpty())
+                        .build(),
+                )
+                batches.drop(1).forEach { emit(ReadLogResponse.newBuilder().addAllEntries(it).build()) }
+                log.live(subscription).collect { emit(ReadLogResponse.newBuilder().addAllEntries(it).build()) }
+            } finally {
+                log.release(subscription)
+            }
         }.catch { error -> throw if (error is CancellationException) error else error.toStatus() }
 
     override suspend fun markLog(request: MarkLogRequest): MarkLogResponse =
