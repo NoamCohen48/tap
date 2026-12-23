@@ -3939,6 +3939,31 @@ class TapClientTest {
             }
         }
 
+    @Test
+    fun `a block ignores a death of another device or from before it`(): Unit =
+        runBlocking {
+            val connection = client().connect("deaths")
+            try {
+                tapScope {
+                    val device = connection.attachDevice("emulator-5554")
+                    val other = connection.attachDevice("emulator-5556")
+                    val app = device.app("com.example.shop")
+                    fakeDevices.executeResponder = { crashedResult(death(1, handled = true)) }
+                    val elsewhere = other.app("com.example.shop").element(desc("crash"))
+                    assertFailsWith<CommandException> { app.expectDeath { elsewhere.tap() } }
+                    assertFailsWith<CommandException> { app.guard { elsewhere.tap() } }
+                    // Logged before the block, so the block did not cause it.
+                    fakeDevices.deaths += death(1, handled = true)
+                    assertFailsWith<CommandException> { app.expectDeath { app.element(desc("crash")).tap() } }
+                    assertFailsWith<CommandException> { app.guard { app.element(desc("crash")).tap() } }
+                    other.detach()
+                    device.detach()
+                }
+            } finally {
+                connection.close()
+            }
+        }
+
     private class FakeConnections : ClientConnectionServiceGrpcKt.ClientConnectionServiceCoroutineImplBase() {
         enum class ObserveMode {
             HELLO_THEN_PARK,
