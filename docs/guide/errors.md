@@ -71,7 +71,7 @@ The codes, grouped by what they tell you:
 | Code | Meaning / details |
 |---|---|
 | `STALE_DURING_COMMAND` | the target changed under the action: `TARGET_GONE` (also a node re-rendered after a swipe, scroll, fling, pinch or permission choice started), `TARGET_AMBIGUOUS` |
-| `ACTION_REJECTED` | Android refused the input: the node refused set-text or an accessibility action, a key event was not injected, `PARTIAL_INPUT` (deadline mid-typing). Three details are refusals *before* any input, so nothing changed: `KEYGUARD_SECURE` (`dismiss_keyguard` on a PIN, pattern or password), `ACTION_NOT_OFFERED` (`perform_action`, `perform_custom_action` or `set_progress` on a node that does not offer that action) and `OUT_OF_RANGE` (`set_progress` outside the node's range) |
+| `ACTION_REJECTED` | Android refused the input: the node refused set-text or an accessibility action, a key event was not injected, `PARTIAL_INPUT` (some of it had arrived: the deadline passed mid-typing, or a later key was refused). Three details are refusals *before* any input, so nothing changed: `KEYGUARD_SECURE` (`dismiss_keyguard` on a PIN, pattern or password), `ACTION_NOT_OFFERED` (`perform_action`, `perform_custom_action` or `set_progress` on a node that does not offer that action) and `OUT_OF_RANGE` (`set_progress` outside the node's range) |
 | `INDETERMINATE` | the driver accepted a mutation and no definitive result came back (`WATCHDOG`, `KEY_RELEASE_FAILED`, `POINTER_RELEASE_FAILED`, or the transport dropped after acceptance) |
 
 **Waits:**

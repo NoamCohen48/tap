@@ -124,6 +124,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Driver** reports a gesture whose finger could not be lifted (`POINTER_RELEASE_FAILED`).
 - **Driver** never sends an old mock location after a new one.
 - **Driver** does not call a screen stable when its screenshots failed.
+- **Driver** says when typing was refused after part of the text was entered.
 
 ## 0.3.0 — 2026-11-22
 

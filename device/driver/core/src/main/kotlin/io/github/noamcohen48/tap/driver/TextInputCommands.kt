@@ -120,7 +120,7 @@ internal class TextInputCommands(
         }
         if (!released) throw CommandFailure(ErrorCode.ERR_INDETERMINATE, detail = ErrorDetail.KEY_RELEASE_FAILED)
         if (deadlineExpired) throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, detail = ErrorDetail.PARTIAL_INPUT)
-        if (rejected) throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED)
+        if (rejected) throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, detail = ErrorDetail.PARTIAL_INPUT.takeIf { pressedKeys.anyInjected })
     }
 
     /** This event re-stamped for injection now: [downTime] of its press, [eventTime] now. */
