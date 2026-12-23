@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.view.Display
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import io.github.noamcohen48.tap.api.v1.Direction
 import io.github.noamcohen48.tap.api.v1.ErrorCode
@@ -47,7 +46,6 @@ internal data class ObservedTap(val timeNs: Long, val contact: TapContact)
  */
 internal class GestureCommands(
     private val instrumentation: Instrumentation,
-    private val device: UiDevice,
     private val objects: UiObjectAccess,
     private val reachability: TouchReachability,
     private val visibleBounds: VisibleBounds,
@@ -370,7 +368,7 @@ internal class GestureCommands(
      * effect verification (a slow device got `ACTION_REJECTED` for a Back that happened). The
      * result is only whether the key events were injected; the test waits for the effect.
      *
-     * A long, held or repeated press is a [keyPressPlan] that [KeyPresses] injects in real time,
+     * Every press is a [keyPressPlan] that [KeyPresses] injects in real time, a long or held one
      * timed by this device's long-press timeout and key repeat delay. It must fit the remaining
      * deadline before any input, like a timed touch.
      */
@@ -380,12 +378,6 @@ internal class GestureCommands(
     ) {
         val keyCode = command.keyCode
         context.checkpoint()
-        if (command.holdCase == PressKey.HoldCase.HOLD_NOT_SET && (!command.hasCount() || command.count == 1)) {
-            context.markMutationStarted()
-            val injected = device.pressKeyCode(keyCode)
-            if (!injected) throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, message = "Key $keyCode was not injected")
-            return
-        }
         val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
         if (keyPressesDurationMs(command, longPressMs) > context.remainingMs()) {
             throw CommandFailure(

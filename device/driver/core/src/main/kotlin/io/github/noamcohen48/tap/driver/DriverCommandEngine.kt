@@ -106,7 +106,6 @@ internal class DriverCommandEngine(
     private val gestures =
         GestureCommands(
             instrumentation,
-            device,
             objects,
             TouchReachability { instrumentation.uiAutomation },
             visibleBounds,
@@ -121,7 +120,7 @@ internal class DriverCommandEngine(
     private val permissions = PermissionCommands(device)
     private val waits = WaitCommands(device, objects)
     private val narrowing = SelectorNarrowingReader(compiler, objects)
-    private val keyboard = KeyboardCommands(instrumentation, device, objects, aim)
+    private val keyboard = KeyboardCommands(instrumentation, objects, aim)
     private val accessibilityActions = AccessibilityActionCommands(objects, aim)
     private val clipboard = ClipboardCommands(instrumentation)
     private val location = LocationCommands(instrumentation)
