@@ -258,6 +258,8 @@ function valueOf(value: { text: string } | { count: number } | object) {
 
 /** The SDKs' default scroll budget for `scrollUntil`. */
 export const DEFAULT_MAX_SCROLLS = 20;
+/** The largest count a wait can expect, as the driver and the SDKs. */
+export const MAX_WAIT_COUNT = 1000;
 
 /** The SDKs' `Element.scrollUntil`: scroll the container until `target` is inside it. The studio
  *  fills in the default scroll budget and distance for the ones left out. */

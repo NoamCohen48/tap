@@ -212,6 +212,13 @@ def action(command: dict, wait: dict | None = None, **extra) -> dict:
         (action({"open_system_panel": {}}), "open_system_panel.panel must be"),
         (action({"tap": {"selector": SEARCH}}, ONE, secret="pw"), "secret applies to set_text only"),
         (action({"set_text": {"selector": SEARCH, "text": "x"}}, ONE, secret="pw"), "carries no text"),
+        (action({"set_text": {"selector": SEARCH, "text": "x", "sensitive": True}}, ONE), "a sensitive set_text names a secret"),
+        (action({"press_key": {"key_code": -1}}), "key_code must be ≥ 0"),
+        (action({"press_key": {"key_code": 4, "long_press": False}}), "long_press is true when set"),
+        (action({"press_key": {"key_code": 4, "duration_ms": 0}}), "duration_ms must be 1..30000"),
+        (action({"press_key": {"key_code": 4, "count": 101}}), "count 1..100"),
+        (action({"press_key": {"key_code": 4, "count": 2, "interval_ms": 39}}), "interval_ms 40..1000"),
+        (action({"press_key": {"key_code": 4, "long_press": True, "count": 20}}), "exceeds 30000 ms"),
     ],
 )
 def test_action_step_rules(step, message):
@@ -250,6 +257,8 @@ def test_type_step_rules():
         ("CONDITION_TEXT_EQUALS", {"count": 3}, False),
         ("CONDITION_COUNT", {"count": 0}, True),
         ("CONDITION_COUNT", {"count": -1}, False),
+        ("CONDITION_COUNT", {"count": 1000}, True),
+        ("CONDITION_COUNT", {"count": 1001}, False),
         ("CONDITION_COUNT", {"text": "3"}, False),
         ("CONDITION_ENABLED", {}, True),
         ("CONDITION_UNTIL", {"until": {"flag": {"property": "FLAG_ENABLED", "value": True}}}, True),

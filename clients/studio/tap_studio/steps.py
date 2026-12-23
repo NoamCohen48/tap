@@ -139,6 +139,8 @@ def _problems(step: studio.Step) -> list[str]:
 def _complete_action(action: studio.ActionStep) -> list[str]:
     command = action.command
     op = command.WhichOneof("op")
+    if op == "press_key" and command.press_key.count > 1 and not command.press_key.HasField("interval_ms"):
+        command.press_key.interval_ms = 100
     if op in UNTARGETED_OPS:
         # Device.press_key and open_notifications take no timeout, so a recorded one could not
         # be replayed as sent.
@@ -286,9 +288,6 @@ def _match_mode(number: int) -> MatchMode:
 def _action(device: Device, action: studio.ActionStep, secret_value: str | None) -> None:
     command = action.command
     op = command.WhichOneof("op")
-    if op == "press_key":
-        device.press_key(command.press_key.key_code)
-        return
     if op in UNTARGETED_OPS:
         _device_action(device, command)
         return
@@ -326,12 +325,27 @@ def _action(device: Device, action: studio.ActionStep, secret_value: str | None)
     perform[op]()
 
 
+def key_press(press: tap.PressKey) -> tuple[str, dict[str, int | float]]:
+    """The ``Device`` method and keyword arguments that send ``press``, for a run and for the
+    export: one mapping, so neither can drop a hold, a count or an interval the other keeps."""
+    hold = press.WhichOneof("hold")
+    arguments: dict[str, int | float] = {}
+    if hold == "duration_ms":
+        arguments["duration"] = press.duration_ms / 1000
+    if press.HasField("count"):
+        arguments["count"] = press.count
+    if press.HasField("interval_ms"):
+        arguments["interval"] = press.interval_ms / 1000
+    return ("press_key" if hold is None else "long_press_key"), arguments
+
+
 def _device_action(device: Device, command: tap.Command) -> None:
     """An action op on the device, with no selector, through the ``Device`` call of that name."""
     op = command.WhichOneof("op")
     message = getattr(command, op)
     if op == "press_key":
-        device.press_key(message.key_code)
+        method, arguments = key_press(message)
+        getattr(device, method)(message.key_code, **arguments)
     elif op == "open_system_panel":
         if message.panel == tap.SYSTEM_PANEL_QUICK_SETTINGS:
             device.open_quick_settings()

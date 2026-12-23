@@ -104,6 +104,7 @@ name the components affected. Earlier releases used independent version lines. T
   (`device.app(pkg)`, `pkg(...)`, `await_visible`, a toast or notification package) is not
   installed, it fails with `AUT_NOT_INSTALLED` as `AppNotInstalledError` (Kotlin
   `AppNotInstalledException`) instead of `NOT_FOUND` or a wait timeout.
+- **Tap Studio** replays and exports every recorded key press and wait as it was recorded.
 
 ## 0.3.0 — 2026-11-22
 

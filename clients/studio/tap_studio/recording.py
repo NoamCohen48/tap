@@ -89,6 +89,10 @@ DEVICE_OPERATIONS = (
 )
 """The device conditions a recording holds (``tap.v1.DeviceCall.operation``)."""
 
+LONG_PRESS_WORST_CASE_MS = 1500
+"""What the contract counts a ``long_press`` at: the longest long-press timeout Android offers."""
+MAX_WAIT_COUNT = 1000
+"""The largest count a wait can expect: the driver reports anything above it as "at least 1001"."""
 MAX_SCROLLS = 1000
 """The most scrolls a scroll_until step may take."""
 
@@ -384,6 +388,9 @@ def _action(action: studio.ActionStep, used: set[str]) -> list[str]:
         elif action.wait.wait_visible.selector != selector:
             problems.append(f"action.wait's selector differs from command.{op}.selector")
         problems += _element_command(action.command)
+    if op == "set_text" and action.command.set_text.sensitive and not action.HasField("secret"):
+        # The recording would hold the value it asks to keep out of every log.
+        problems.append("a sensitive set_text names a secret: a recording never holds the value")
     if action.HasField("secret"):
         used.add(action.secret)
         if op != "set_text":
@@ -463,6 +470,8 @@ def _value(step: studio.WaitStep | studio.AssertionStep, name: str, takes: str |
         return [f"{name} needs a text value"]
     if takes == "count" and (value != "count" or step.count < 0):
         return [f"{name} needs a count ≥ 0"]
+    if takes == "count" and isinstance(step, studio.WaitStep) and step.count > MAX_WAIT_COUNT:
+        return [f"{name} needs a count of at most {MAX_WAIT_COUNT}"]
     if takes is None and value is not None:
         return [f"{name} takes no value"]
     return []
@@ -500,6 +509,8 @@ def _device_command(command: tap.Command) -> list[str]:
     """The rules of an action op on the device that proto cannot state."""
     op = command.WhichOneof("op")
     message = getattr(command, op)
+    if op == "press_key":
+        return _press_key(message)
     if op == "open_system_panel" and message.panel not in (tap.SYSTEM_PANEL_NOTIFICATIONS, tap.SYSTEM_PANEL_QUICK_SETTINGS):
         return ["open_system_panel.panel must be SYSTEM_PANEL_NOTIFICATIONS or SYSTEM_PANEL_QUICK_SETTINGS"]
     if op == "set_orientation" and message.orientation == tap.ORIENTATION_UNSPECIFIED:
@@ -513,6 +524,26 @@ def _device_command(command: tap.Command) -> list[str]:
     if op in ("open_notification", "dismiss_notification"):
         return _notification_match(message.match, op)
     return []
+
+
+def _press_key(press: tap.PressKey) -> list[str]:
+    """The limits of the wire contract, which the SDK would refuse only once the steps before it ran."""
+    problems = []
+    if press.key_code < 0:
+        problems.append("press_key.key_code must be ≥ 0")
+    hold = press.WhichOneof("hold")
+    if hold == "long_press" and not press.long_press:
+        problems.append("press_key.long_press is true when set")
+    if hold == "duration_ms" and not 1 <= press.duration_ms <= 30000:
+        problems.append("press_key.duration_ms must be 1..30000")
+    count = press.count if press.HasField("count") else 1
+    interval = press.interval_ms if press.HasField("interval_ms") else 100
+    if not 1 <= count <= 100 or not 40 <= interval <= 1000:
+        problems.append("press_key needs count 1..100 and interval_ms 40..1000")
+    held = LONG_PRESS_WORST_CASE_MS if hold == "long_press" else press.duration_ms
+    if not problems and held * count + interval * (count - 1) > 30000:
+        problems.append("press_key sequence exceeds 30000 ms (a long press counts 1500 ms)")
+    return problems
 
 
 def _notification_match(match: tap.NotificationMatch, where: str, required: bool = True) -> list[str]:
