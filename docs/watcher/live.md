@@ -99,7 +99,8 @@ player zooms the same way.
 
 `space` play / pause, `←` / `→` one frame (`shift` for 15), `j` / `k` next /
 previous action, `L` go live, `C` compare, `+` / `-` / `0` zoom, `Esc` closes the selection or
-the clip bar.
+the clip bar. `Tab` reaches the devices, the tabs (arrow keys switch them), each action, and the
+position slider, where `Home` and `End` go to the start and the end.
 
 ## What the times mean
 

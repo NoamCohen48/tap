@@ -79,7 +79,7 @@ export function LogPanel({ rows, version, time, timeLabel, at, selected, onPick,
   const to = Math.min(visible.length, Math.ceil((view.top + view.height) / ROW_PX) + OVERSCAN);
 
   return (
-    <section className="log" aria-label="Device log" hidden={hidden}>
+    <section className="log" role="tabpanel" id="panel-log" aria-labelledby="tab-log" hidden={hidden}>
       <div className="timeline-head">
         <label className="search">
           <Icon.Search />

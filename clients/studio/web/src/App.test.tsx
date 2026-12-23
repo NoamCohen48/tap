@@ -523,6 +523,18 @@ describe("selector-first checks", () => {
     expect(await screen.findByText(/res\("later"\)/, { selector: "code" })).toBeTruthy();
   });
 
+  it("moves between the step kinds with the arrow keys", async () => {
+    await attached();
+    fireEvent.click(tab("Act"));
+    tab("Act").focus();
+    fireEvent.keyDown(tab("Act"), { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).not.toBe(tab("Act"));
+    expect(tab("Act").tabIndex).toBe(-1);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(tab("Act"));
+  });
+
   describe("where new steps go", () => {
     const codes = (fake: Awaited<ReturnType<typeof attached>>) =>
       fake.state.steps.map((s) => (s.kind.case === "wait" ? describeSelector(s.kind.value.selector) : s.kind.case));

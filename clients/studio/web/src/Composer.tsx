@@ -16,6 +16,7 @@ import { assertsFor, candidateChips, looksDynamic, waitsFor } from "./nodes";
 import { parseCondition, parseSelector } from "./parse";
 import type { Intent } from "./ScreenView";
 import * as steps from "./steps";
+import { onTabListKey } from "./tabs";
 import type { Target } from "./steps";
 import { TextEntry } from "./TextEntry";
 import { OutsidePanelControls, PressControls } from "./PressControls";
@@ -120,7 +121,7 @@ export function Composer(props: Props) {
   const panel = useId();
   return (
     <section className={`panel composer tone-${tab}`} aria-label="Composer">
-      <div className="intents" role="tablist" aria-label="Step kind">
+      <div className="intents" role="tablist" aria-label="Step kind" onKeyDown={onTabListKey}>
         {TABS.map((i) => (
           <button
             key={i.tab}
@@ -129,6 +130,7 @@ export function Composer(props: Props) {
             id={`${panel}-${i.tab}`}
             className={i.tab === "app" ? "apart" : i.tab === "device" ? "apart-next" : undefined}
             aria-selected={tab === i.tab}
+            tabIndex={tab === i.tab ? 0 : -1}
             aria-controls={panel}
             aria-keyshortcuts={i.key}
             disabled={picking && tab !== i.tab}

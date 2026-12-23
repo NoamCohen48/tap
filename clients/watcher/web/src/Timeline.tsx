@@ -72,7 +72,7 @@ export function Timeline({ actions, failures, dropped, selected, onSelect, hidde
   }, [visible, selected, onSelect, hidden]);
 
   return (
-    <aside className="timeline" aria-label="Actions" hidden={hidden}>
+    <section className="timeline" role="tabpanel" id="panel-actions" aria-labelledby="tab-actions" hidden={hidden}>
       <div className="timeline-head">
         <label className="search">
           <Icon.Search />
@@ -92,7 +92,6 @@ export function Timeline({ actions, failures, dropped, selected, onSelect, hidde
       <ol
         ref={list}
         className="rows"
-        role="listbox"
         aria-label="Actions on this device"
         onScroll={(event) => {
           const element = event.currentTarget;
@@ -108,33 +107,34 @@ export function Timeline({ actions, failures, dropped, selected, onSelect, hidde
         <kbd>j</kbd>/<kbd>k</kbd> actions · <kbd>space</kbd> play · <kbd>←</kbd>/<kbd>→</kbd> frame · <kbd>L</kbd> live · <kbd>C</kbd> compare · <kbd>+</kbd>/<kbd>-</kbd> zoom
       </p>
       {selected && <Details action={selected} onClose={() => onSelect(undefined)} />}
-    </aside>
+    </section>
   );
 }
 
 function Row({ action, selected, onSelect }: { action: Action; selected: boolean; onSelect: (key: string | undefined) => void }) {
   const { described } = action;
   return (
-    <li
-      role="option"
-      aria-selected={selected}
-      data-key={action.key}
-      className={`row${action.failed ? " failed" : ""}${selected ? " selected" : ""}`}
-      onClick={() => onSelect(selected ? undefined : action.key)}
-    >
-      <span className="row-time">{clock(action.event.atEpochMs)}</span>
-      <span className="row-main">
-        <span className="row-line">
-          <strong>{described.verb}</strong>
-          {described.target && <code>{described.target}</code>}
-          {described.input && <span className="row-input">← {described.input}</span>}
+    <li data-key={action.key}>
+      <button
+        type="button"
+        aria-expanded={selected}
+        className={`row${action.failed ? " failed" : ""}${selected ? " selected" : ""}`}
+        onClick={() => onSelect(selected ? undefined : action.key)}
+      >
+        <span className="row-time">{clock(action.event.atEpochMs)}</span>
+        <span className="row-main">
+          <span className="row-line">
+            <strong>{described.verb}</strong>
+            {described.target && <code>{described.target}</code>}
+            {described.input && <span className="row-input">← {described.input}</span>}
+          </span>
+          <span className="row-meta">
+            {action.failed && <span className="outcome">{described.outcome}</span>}
+            <span>{store.label(action.connectionId)}</span>
+          </span>
         </span>
-        <span className="row-meta">
-          {action.failed && <span className="outcome">{described.outcome}</span>}
-          <span>{store.label(action.connectionId)}</span>
-        </span>
-      </span>
-      <span className="row-duration">{duration(Number(action.event.durationMs) / 1000)}</span>
+        <span className="row-duration">{duration(Number(action.event.durationMs) / 1000)}</span>
+      </button>
     </li>
   );
 }
