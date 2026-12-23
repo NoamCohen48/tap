@@ -93,7 +93,8 @@ internal class ScreenCards {
         return card
     }
 
-    private fun find(
+    /** The card [look] belongs to, without adding it. */
+    fun find(
         look: ScreenLook,
         opener: Opener?,
         language: String,

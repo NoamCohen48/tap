@@ -3,12 +3,30 @@ from . import command_pb2 as _command_pb2
 from . import evidence_pb2 as _evidence_pb2
 from . import history_pb2 as _history_pb2
 from google.protobuf.internal import containers as _containers
+from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from collections.abc import Iterable as _Iterable, Mapping as _Mapping
 from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
+
+class UnopenedReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    UNOPENED_REASON_UNSPECIFIED: _ClassVar[UnopenedReason]
+    UNOPENED_REASON_HELD: _ClassVar[UnopenedReason]
+    UNOPENED_REASON_NEEDS_INPUT: _ClassVar[UnopenedReason]
+    UNOPENED_REASON_NO_SELECTOR: _ClassVar[UnopenedReason]
+    UNOPENED_REASON_FAILED: _ClassVar[UnopenedReason]
+    UNOPENED_REASON_NOT_REACHED: _ClassVar[UnopenedReason]
+    UNOPENED_REASON_ALIKE: _ClassVar[UnopenedReason]
+UNOPENED_REASON_UNSPECIFIED: UnopenedReason
+UNOPENED_REASON_HELD: UnopenedReason
+UNOPENED_REASON_NEEDS_INPUT: UnopenedReason
+UNOPENED_REASON_NO_SELECTOR: UnopenedReason
+UNOPENED_REASON_FAILED: UnopenedReason
+UNOPENED_REASON_NOT_REACHED: UnopenedReason
+UNOPENED_REASON_ALIKE: UnopenedReason
 
 class GetMapRequest(_message.Message):
     __slots__ = ("selection", "package_name", "map_name")
@@ -47,7 +65,7 @@ class AppMap(_message.Message):
     def __init__(self, package_name: _Optional[str] = ..., look_rule: _Optional[int] = ..., screens: _Optional[_Iterable[_Union[MapScreen, _Mapping]]] = ..., arrows: _Optional[_Iterable[_Union[MapArrow, _Mapping]]] = ..., lanes: _Optional[_Iterable[_Union[MapLane, _Mapping]]] = ..., issues: _Optional[_Iterable[_Union[_history_pb2.HistoryIssue, _Mapping]]] = ..., name: _Optional[str] = ..., edits: _Optional[_Iterable[_Union[MapEdit, _Mapping]]] = ...) -> None: ...
 
 class MapScreen(_message.Message):
-    __slots__ = ("id", "name", "over_screen_id", "small_window", "looks", "exits", "hidden")
+    __slots__ = ("id", "name", "over_screen_id", "small_window", "looks", "exits", "hidden", "unopened")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     OVER_SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
@@ -55,6 +73,7 @@ class MapScreen(_message.Message):
     LOOKS_FIELD_NUMBER: _ClassVar[int]
     EXITS_FIELD_NUMBER: _ClassVar[int]
     HIDDEN_FIELD_NUMBER: _ClassVar[int]
+    UNOPENED_FIELD_NUMBER: _ClassVar[int]
     id: str
     name: str
     over_screen_id: str
@@ -62,7 +81,8 @@ class MapScreen(_message.Message):
     looks: _containers.RepeatedCompositeFieldContainer[MapLook]
     exits: _containers.RepeatedCompositeFieldContainer[MapExit]
     hidden: bool
-    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., over_screen_id: _Optional[str] = ..., small_window: _Optional[bool] = ..., looks: _Optional[_Iterable[_Union[MapLook, _Mapping]]] = ..., exits: _Optional[_Iterable[_Union[MapExit, _Mapping]]] = ..., hidden: _Optional[bool] = ...) -> None: ...
+    unopened: _containers.RepeatedCompositeFieldContainer[UnopenedControl]
+    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., over_screen_id: _Optional[str] = ..., small_window: _Optional[bool] = ..., looks: _Optional[_Iterable[_Union[MapLook, _Mapping]]] = ..., exits: _Optional[_Iterable[_Union[MapExit, _Mapping]]] = ..., hidden: _Optional[bool] = ..., unopened: _Optional[_Iterable[_Union[UnopenedControl, _Mapping]]] = ...) -> None: ...
 
 class MapLook(_message.Message):
     __slots__ = ("look", "visits", "evidence_id")
@@ -115,20 +135,22 @@ class MapPassage(_message.Message):
     def __init__(self, lane_id: _Optional[str] = ..., call_seq: _Optional[int] = ..., uncertain: _Optional[bool] = ...) -> None: ...
 
 class MapLane(_message.Message):
-    __slots__ = ("id", "connection_id", "serial", "started_at_ms", "visits", "app_version")
+    __slots__ = ("id", "connection_id", "serial", "started_at_ms", "visits", "app_version", "crawled")
     ID_FIELD_NUMBER: _ClassVar[int]
     CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     SERIAL_FIELD_NUMBER: _ClassVar[int]
     STARTED_AT_MS_FIELD_NUMBER: _ClassVar[int]
     VISITS_FIELD_NUMBER: _ClassVar[int]
     APP_VERSION_FIELD_NUMBER: _ClassVar[int]
+    CRAWLED_FIELD_NUMBER: _ClassVar[int]
     id: str
     connection_id: str
     serial: str
     started_at_ms: int
     visits: _containers.RepeatedCompositeFieldContainer[MapVisit]
     app_version: _evidence_pb2.AppVersion
-    def __init__(self, id: _Optional[str] = ..., connection_id: _Optional[str] = ..., serial: _Optional[str] = ..., started_at_ms: _Optional[int] = ..., visits: _Optional[_Iterable[_Union[MapVisit, _Mapping]]] = ..., app_version: _Optional[_Union[_evidence_pb2.AppVersion, _Mapping]] = ...) -> None: ...
+    crawled: bool
+    def __init__(self, id: _Optional[str] = ..., connection_id: _Optional[str] = ..., serial: _Optional[str] = ..., started_at_ms: _Optional[int] = ..., visits: _Optional[_Iterable[_Union[MapVisit, _Mapping]]] = ..., app_version: _Optional[_Union[_evidence_pb2.AppVersion, _Mapping]] = ..., crawled: _Optional[bool] = ...) -> None: ...
 
 class MapVisit(_message.Message):
     __slots__ = ("screen_id", "look", "call_seq", "evidence_id", "action", "target", "touch_x", "touch_y", "display_width", "display_height", "locales", "night_mode", "font_scale")
@@ -160,6 +182,34 @@ class MapVisit(_message.Message):
     font_scale: float
     def __init__(self, screen_id: _Optional[str] = ..., look: _Optional[str] = ..., call_seq: _Optional[int] = ..., evidence_id: _Optional[str] = ..., action: _Optional[_Union[MapAction, _Mapping]] = ..., target: _Optional[_Union[_command_pb2.Bounds, _Mapping]] = ..., touch_x: _Optional[int] = ..., touch_y: _Optional[int] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., locales: _Optional[str] = ..., night_mode: _Optional[bool] = ..., font_scale: _Optional[float] = ...) -> None: ...
 
+class LocateScreenRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "snapshot_id", "selection", "package_name", "map_name")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    SNAPSHOT_ID_FIELD_NUMBER: _ClassVar[int]
+    SELECTION_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    MAP_NAME_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    snapshot_id: int
+    selection: _history_pb2.HistorySelection
+    package_name: str
+    map_name: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., snapshot_id: _Optional[int] = ..., selection: _Optional[_Union[_history_pb2.HistorySelection, _Mapping]] = ..., package_name: _Optional[str] = ..., map_name: _Optional[str] = ...) -> None: ...
+
+class LocateScreenResponse(_message.Message):
+    __slots__ = ("screen_id", "known", "look", "other_package")
+    SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
+    KNOWN_FIELD_NUMBER: _ClassVar[int]
+    LOOK_FIELD_NUMBER: _ClassVar[int]
+    OTHER_PACKAGE_FIELD_NUMBER: _ClassVar[int]
+    screen_id: str
+    known: bool
+    look: str
+    other_package: str
+    def __init__(self, screen_id: _Optional[str] = ..., known: _Optional[bool] = ..., look: _Optional[str] = ..., other_package: _Optional[str] = ...) -> None: ...
+
 class SavedMap(_message.Message):
     __slots__ = ("name", "package_name", "created_at_ms", "updated_at_ms", "lanes", "visits", "retained_bytes")
     NAME_FIELD_NUMBER: _ClassVar[int]
@@ -179,14 +229,34 @@ class SavedMap(_message.Message):
     def __init__(self, name: _Optional[str] = ..., package_name: _Optional[str] = ..., created_at_ms: _Optional[int] = ..., updated_at_ms: _Optional[int] = ..., lanes: _Optional[int] = ..., visits: _Optional[int] = ..., retained_bytes: _Optional[int] = ...) -> None: ...
 
 class AddToMapRequest(_message.Message):
-    __slots__ = ("map_name", "selection", "package_name")
+    __slots__ = ("map_name", "selection", "package_name", "crawl")
     MAP_NAME_FIELD_NUMBER: _ClassVar[int]
     SELECTION_FIELD_NUMBER: _ClassVar[int]
     PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    CRAWL_FIELD_NUMBER: _ClassVar[int]
     map_name: str
     selection: _history_pb2.HistorySelection
     package_name: str
-    def __init__(self, map_name: _Optional[str] = ..., selection: _Optional[_Union[_history_pb2.HistorySelection, _Mapping]] = ..., package_name: _Optional[str] = ...) -> None: ...
+    crawl: CrawlReport
+    def __init__(self, map_name: _Optional[str] = ..., selection: _Optional[_Union[_history_pb2.HistorySelection, _Mapping]] = ..., package_name: _Optional[str] = ..., crawl: _Optional[_Union[CrawlReport, _Mapping]] = ...) -> None: ...
+
+class CrawlReport(_message.Message):
+    __slots__ = ("unopened",)
+    UNOPENED_FIELD_NUMBER: _ClassVar[int]
+    unopened: _containers.RepeatedCompositeFieldContainer[UnopenedControl]
+    def __init__(self, unopened: _Optional[_Iterable[_Union[UnopenedControl, _Mapping]]] = ...) -> None: ...
+
+class UnopenedControl(_message.Message):
+    __slots__ = ("evidence_id", "control", "reason", "detail")
+    EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
+    CONTROL_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    DETAIL_FIELD_NUMBER: _ClassVar[int]
+    evidence_id: str
+    control: str
+    reason: UnopenedReason
+    detail: str
+    def __init__(self, evidence_id: _Optional[str] = ..., control: _Optional[str] = ..., reason: _Optional[_Union[UnopenedReason, str]] = ..., detail: _Optional[str] = ...) -> None: ...
 
 class AddToMapResponse(_message.Message):
     __slots__ = ("map", "added_visits")

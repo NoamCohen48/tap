@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AppCall
 import io.github.noamcohen48.tap.api.v1.AppMap
 import io.github.noamcohen48.tap.api.v1.AppVersion
+import io.github.noamcohen48.tap.api.v1.CrawlReport
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import io.github.noamcohen48.tap.api.v1.EvidencePart
@@ -18,6 +19,8 @@ import io.github.noamcohen48.tap.api.v1.ReadHistoryResponse
 import io.github.noamcohen48.tap.api.v1.RenameScreen
 import io.github.noamcohen48.tap.api.v1.ScreenEvidence
 import io.github.noamcohen48.tap.api.v1.SeparateLook
+import io.github.noamcohen48.tap.api.v1.UnopenedControl
+import io.github.noamcohen48.tap.api.v1.UnopenedReason
 import io.github.noamcohen48.tap.daemon.core.EvidenceStore
 import io.github.noamcohen48.tap.daemon.storage.ExportedMapHeader
 import io.github.noamcohen48.tap.daemon.storage.ExportedMapPart
@@ -104,9 +107,11 @@ class SavedMapsTest {
         }
     }
 
+    private var reads = 0
     private val reader =
         AppMapReader({ request ->
-            val entries = sessions.filterKeys { it in request.selection.connectionIdsList }.values.flatten()
+            val entries = sessions.filterKeys { it in request.selection.connectionIdsList }.values.flatten().filter { it.receivedAtMs >= request.fromTimeMs }
+            reads += entries.size
             ReadHistoryResponse.newBuilder().addAllEntries(entries).build()
         }, content::get)
 
@@ -309,6 +314,76 @@ class SavedMapsTest {
             assertEquals(listOf("one-device-serial", "two-device-serial"), map.lanesList.map { it.serial })
             assertEquals(2, map.screensCount, map.toString())
             assertEquals(listOf(2, 2), map.arrowsList.map { it.passagesCount })
+        }
+
+    @Test
+    fun `a running session is followed step by step without reading it again`() =
+        runBlocking {
+            val session = Session("one").apply { call(app(1, "launch")) }
+            val following = reader.Following(of("one"), APP)
+
+            suspend fun locate(screen: StepScreen) = following.update().let { map -> map.locate(screen)!!.screenId to map.nextScreenId }
+            assertEquals(null to "s1", locate(page("Home")))
+            session.step(tap(2), page("Home"))
+            assertEquals("s1" to "s2", locate(page("Home")))
+            assertEquals(null to "s2", locate(page("Cart")))
+            session.step(tap(3), page("Cart"))
+            session.step(tap(4), page("Home"))
+            reads = 0
+            assertEquals("s2" to "s3", locate(page("Cart")))
+            assertEquals(5, reads, "the newest entry again, and the four after it")
+            assertEquals(null, following.update().locate(screen { window(packageName = "com.browser") { node("TextView", text = "x") } }))
+            assertEquals(reader.map(of("one"), APP), following.update().build())
+        }
+
+    @Test
+    fun `what the last crawl did not open is on its screens`() =
+        runBlocking {
+            fun report(
+                evidenceId: String,
+                control: String,
+            ) = CrawlReport
+                .newBuilder()
+                .addUnopened(
+                    UnopenedControl
+                        .newBuilder()
+                        .setEvidenceId(evidenceId)
+                        .setControl(control)
+                        .setReason(UnopenedReason.UNOPENED_REASON_HELD),
+                ).build()
+
+            fun AppMap.unopened() = screensList.associate { it.name to it.unopenedList.map(UnopenedControl::getControl) }.filterValues { it.isNotEmpty() }
+            shopping("person")
+            shopping("robot")
+            val store = store()
+            store.add("shop", of("person"), "")
+            val cart = reader.map(of("robot"), "").lanesList.single().visitsList[1].evidenceId
+            assertEquals(3, store.add("shop", of("robot"), "", report(cart, "Pay now")).second)
+            val map = store.map("shop")
+            assertEquals(mapOf("Cart" to listOf("Pay now")), map.unopened())
+            assertEquals(listOf(false, true), map.lanesList.map { it.crawled })
+            assertEquals("s2", store.locate("shop", page("Cart"))?.screenId)
+            assertEquals(null, store.locate("shop", page("Help"))?.screenId)
+
+            // A later crawl that only came to Home says nothing of Cart; one that came there does.
+            Session("short").step(null, page("Home"))
+            store.add("shop", of("short"), "", CrawlReport.getDefaultInstance())
+            assertEquals(mapOf("Cart" to listOf("Pay now")), store.map("shop").unopened())
+            shopping("again")
+            val home = reader.map(of("again"), "").lanesList.single().visitsList[0].evidenceId
+            store.add("shop", of("again"), "", report(home, "Sign out"))
+            assertEquals(mapOf("Home" to listOf("Sign out")), store.map("shop").unopened())
+            // The same crawl again replaces its report, also without new steps, and a file keeps it.
+            assertEquals(0, store.add("shop", of("again"), "", report(home, "Delete all")).second)
+            assertEquals(mapOf("Home" to listOf("Delete all")), store.map("shop").unopened())
+            val file = root.resolveSibling("${root.name}.tapmap")
+            store.export("shop") { Files.copy(it, file) }
+            store.import("copy", file)
+            Files.delete(file)
+            assertEquals(store.map("shop").screensList, store.map("copy").screensList)
+            assertEquals(listOf(false, true, true, true), store.map("copy").lanesList.map { it.crawled })
+            assertFailsWith<IllegalArgumentException> { store.add("shop", of("again"), "", report(cart, "of another session")) }
+            Unit
         }
 
     @Test

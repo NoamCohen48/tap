@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
-import { ALL, choices, only, pathOf, paths, withoutHidden } from "./filter";
+import { ALL, choices, only, onlyCrawled, pathOf, paths, withoutHidden } from "./filter";
 import { AppMapSchema } from "./gen/app_map_pb";
 import { graph } from "./graph";
 import { touches } from "./touches";
@@ -21,8 +21,8 @@ const map = create(AppMapSchema, {
 });
 
 it("offers only what tells parts of the map apart", () => {
-  expect(choices(map)).toEqual({ versions: ["1.9", "1.10"], languages: ["en-US", "he"], themes: ["Dark", "Light"] });
-  expect(choices(create(AppMapSchema, { lanes: [map.lanes[0]] }))).toEqual({ versions: [], languages: [], themes: [] });
+  expect(choices(map)).toEqual({ versions: ["1.9", "1.10"], languages: ["en-US", "he"], themes: ["Dark", "Light"], walkers: [] });
+  expect(choices(create(AppMapSchema, { lanes: [map.lanes[0]] }))).toEqual({ versions: [], languages: [], themes: [], walkers: [] });
 });
 
 it("shows one version without moving a card", () => {
@@ -58,4 +58,13 @@ it("counts the touches of an element together, also from displays of another siz
   const found = touches(map, "a");
   expect(found).toMatchObject({ width: 100, height: 200, total: 2 });
   expect(found.places).toEqual([{ x: 10, y: 20, times: 2, what: "Tap “Cart”" }]);
+});
+
+it("tells what only the crawler found", () => {
+  const visit = (screenId: string) => ({ screenId, callSeq: 1n });
+  const both = create(AppMapSchema, { lanes: [{ id: "l1", visits: [visit("home")] }, { id: "l2", crawled: true, visits: [visit("home"), visit("about")] }] });
+  expect(choices(both).walkers).toEqual(["Crawler", "Tests and people"]);
+  expect([...onlyCrawled(both)]).toEqual(["about"]);
+  expect(only(both, { ...ALL, walker: "Crawler" }).lanes.map((lane) => lane.id)).toEqual(["l2"]);
+  expect(onlyCrawled(create(AppMapSchema, { lanes: [both.lanes[1]] })).size).toBe(0);
 });

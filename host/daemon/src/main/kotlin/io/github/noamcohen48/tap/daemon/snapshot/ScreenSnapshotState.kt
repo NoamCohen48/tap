@@ -33,6 +33,11 @@ internal class ScreenSnapshotState {
     private var nextRef = 1L
     private var latest: List<ScreenNode> = emptyList()
     private var byRef: Map<String, ScreenNode> = emptyMap()
+    private var response: ScreenSnapshotResponse? = null
+
+    /** The latest snapshot, when it is [snapshotId]. */
+    @Synchronized
+    fun latest(snapshotId: Long): ScreenSnapshotResponse? = response?.takeIf { it.snapshotId == snapshotId }
 
     /** Aligns [screen] with the latest snapshot, assigns refs and changes, and makes it the latest. */
     @Synchronized
@@ -71,6 +76,7 @@ internal class ScreenSnapshotState {
             .setDisplayHeight(screen.displayHeight)
             .setDensityDpi(screen.densityDpi)
             .build()
+            .also { response = it }
     }
 
     /** The selector [ref] (with or without a leading `@`) names in the latest snapshot. */

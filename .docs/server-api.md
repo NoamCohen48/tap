@@ -679,11 +679,18 @@ its pictures are read with `GetMapPicture`.
 
 | RPC | Semantics |
 |---|---|
-| `AddToMap(map_name, selection, package_name?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look and attachment. |
+| `AddToMap(map_name, selection, package_name?, crawl?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look and attachment. `crawl` says that a crawler took these paths (`MapLane.crawled`) and what it did not open, each control named by a step made on its screen; the newest crawl that came to a screen gives its `unopened`. |
 | `ListMaps()` | Name, app, times, paths, visits, bytes. |
 | `EditMap(map_name, merge / separate / rename / hide / undo_edit_id)` → `{map}` | One correction, kept as a rule on step ids and applied each time the map is drawn, so it holds for steps added later. |
 | `DeleteMap`, `GetMapPicture(map_name, evidence_id)` | |
 | `ExportMap(map_name)` → chunks, `ImportMap(name, chunks…)` | One gzipped file of `ExportedMapPart`. Import trims and checks everything in it again; nothing in it names a path. |
+
+`LocateScreen(client_connection_id, attached_device_id, snapshot_id, selection + package_name | map_name)`
+→ `{screen_id, known, look, other_package}` says which screen of a map the attachment's latest
+`ScreenSnapshot` shows (`FAILED_PRECONDITION` when that snapshot is not the latest). For a selection the
+daemon keeps the map it drew and adds only new steps, after the screens of finished inputs are written, so
+a crawler can ask after every input. The id is the one `GetMap` of the same selection gives; a screen seen for the first
+time gets the id it will have, with `known` false.
 
 Storage: `<state-dir>/app-maps/<name>/` (0700, files 0600): `map.pb` (written last, atomically),
 `lane-<n>.pb.gz` per attachment and `pictures/<sha256>.jpg`. The maps are redrawn by the current rule,

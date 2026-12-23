@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { pictureUrl } from "./api";
 import type { Change } from "./App";
-import { action, amount, times } from "./describe";
+import { action, amount, times, whyNot } from "./describe";
 import type { AppMap, MapArrow, MapLook, MapScreen } from "./gen/app_map_pb";
 import { wayTo } from "./graph";
 import { Picture } from "./MapView";
@@ -9,7 +9,7 @@ import { touches } from "./touches";
 
 /** Everything the map knows about one screen or one window opened from it. `onEdit` = the map is a
  *  saved one, which can be corrected. */
-export function Panel(props: { map: AppMap; screen: MapScreen; onSelect: (screenId: string) => void; onEdit?: (change: Change) => Promise<boolean> }) {
+export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean; onSelect: (screenId: string) => void; onEdit?: (change: Change) => Promise<boolean> }) {
   const { map, screen, onSelect, onEdit } = props;
   const [chosen, setChosen] = useState("");
   const shown = screen.looks.find((look) => look.look === chosen) ?? screen.looks[0];
@@ -27,6 +27,7 @@ export function Panel(props: { map: AppMap; screen: MapScreen; onSelect: (screen
       </header>
       <p className="note">
         {visits ? `Seen ${times(visits)}` : "Not seen here"}
+        {props.crawled && ", only by the crawler"}
         {over && <> · opened from <button type="button" className="link" onClick={() => onSelect(over.id)}>{over.name}</button></>}
       </p>
 
@@ -100,6 +101,22 @@ export function Panel(props: { map: AppMap; screen: MapScreen; onSelect: (screen
           </li>
         ))}
       </ul>
+
+      {screen.unopened.length > 0 && (
+        <>
+          <h3>The crawler did not open</h3>
+          <ul className="next">
+            {screen.unopened.map((one, index) => (
+              <li key={index}>
+                <div>
+                  <strong>{one.control}</strong>
+                  <small>{whyNot(one)}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </aside>
   );
 }

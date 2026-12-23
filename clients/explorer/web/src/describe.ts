@@ -1,6 +1,6 @@
 // People's words for what moved the app: "Tap “Pay”", "Launch", "Press Back".
 
-import type { MapAction } from "./gen/app_map_pb";
+import { type MapAction, type UnopenedControl, UnopenedReason } from "./gen/app_map_pb";
 
 const WORDS: Record<string, string> = {
   press_key: "Press",
@@ -27,6 +27,19 @@ function sentence(operation: string): string {
   const words = operation.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+const REASONS: Record<UnopenedReason, string> = {
+  [UnopenedReason.UNSPECIFIED]: "",
+  [UnopenedReason.HELD]: "Left alone",
+  [UnopenedReason.NEEDS_INPUT]: "Needs a value from you",
+  [UnopenedReason.NO_SELECTOR]: "Only its position tells it from others",
+  [UnopenedReason.FAILED]: "Did not open",
+  [UnopenedReason.NOT_REACHED]: "The crawl ended first",
+  [UnopenedReason.ALIKE]: "Not tried, others like it brought nothing new",
+};
+
+/** Why a crawler did not open something. */
+export const whyNot = (value: Pick<UnopenedControl, "reason" | "detail">) => [REASONS[value.reason], value.detail].filter(Boolean).join(": ");
 
 export function times(count: number): string {
   return count === 1 ? "once" : count === 2 ? "twice" : `${count} times`;

@@ -18,7 +18,9 @@ import io.github.noamcohen48.tap.api.v1.MapPassage
 import io.github.noamcohen48.tap.api.v1.MapScreen
 import io.github.noamcohen48.tap.api.v1.MapVisit
 import io.github.noamcohen48.tap.api.v1.ScreenNode
+import io.github.noamcohen48.tap.api.v1.UnopenedControl
 import io.github.noamcohen48.tap.daemon.core.historyIssue
+import io.github.noamcohen48.tap.daemon.storage.StoredCrawl
 import io.github.noamcohen48.tap.daemon.storage.StoredMapEdit
 import io.github.noamcohen48.tap.protocol.ActionLog
 import io.github.noamcohen48.tap.protocol.isMutation
@@ -43,6 +45,7 @@ internal class LaneStep(
 internal class AppMapBuilder(
     private val packageName: String,
     private val edits: List<StoredMapEdit> = emptyList(),
+    private val crawls: List<StoredCrawl> = emptyList(),
 ) {
     private val cards = ScreenCards()
     private val lanes = mutableListOf<Lane>()
@@ -88,12 +91,30 @@ internal class AppMapBuilder(
                 .setId(id)
                 .setConnectionId(connectionId)
                 .setSerial(serial)
-                .setStartedAtMs(startedAtMs),
+                .setStartedAtMs(startedAtMs)
+                .setCrawled(crawls.any { id in it.attachedDeviceIdsList }),
         ).also(lanes::add)
 
     fun issue(issue: HistoryIssue) {
         issues += issue
     }
+
+    /** Where a screen that is not a step of the map belongs. [screenId] is null when it is new. */
+    class Located(
+        val look: String,
+        val screenId: String?,
+    )
+
+    /** Which screen of the map [screen] is, or null when it does not show the app. */
+    fun locate(screen: StepScreen): Located? {
+        val look = ScreenLook.of(screen, packageName) ?: return null
+        val card = cards.find(look, null, "") ?: return Located(look.hash, null)
+        val seen = look.hash.takeIf { it in card.looks } ?: card.looks.keys.first()
+        return Located(look.hash, screens().getValue(Place(card.index, seen)).id)
+    }
+
+    /** The id of the next screen that is new, without edits. */
+    val nextScreenId: String get() = id(cards.cards.size)
 
     /** The path of one attached device. Add its steps in order. */
     inner class Lane(
@@ -296,6 +317,7 @@ internal class AppMapBuilder(
         val drawn = lanes.map { lane -> lane.build { screens.getValue(it).id } }
         val names = names(all)
         val left = exits.groupBy({ screens.getValue(it.first) }, { it.second })
+        val unopened = unopened(screens, drawn)
         return AppMap
             .newBuilder()
             .setPackageName(packageName)
@@ -309,6 +331,7 @@ internal class AppMapBuilder(
                         .setSmallWindow(screen.smallWindow)
                         .setOverScreenId(host(screen, arrows)?.id ?: "")
                         .setHidden(screen.hidden)
+                        .addAllUnopened(unopened[screen].orEmpty())
                         .addAllLooks(
                             screen.looks.sortedByDescending { it.visits }.map { look ->
                                 MapLook
@@ -343,6 +366,20 @@ internal class AppMapBuilder(
             .addAllIssues(issues)
             .addAllEdits(edits.map { MapEdit.newBuilder().setId(it.id).setAtMs(it.atMs).setSummary(it.summary).build() })
             .build()
+    }
+
+    /** For each screen, what the newest crawl that came there says: an older one may be out of date. */
+    private fun unopened(
+        screens: Map<Place, Screen>,
+        drawn: List<MapLane>,
+    ): Map<Screen, List<UnopenedControl>> {
+        val newest = HashMap<String, StoredCrawl>()
+        for (crawl in crawls) {
+            drawn.filter { it.id in crawl.attachedDeviceIdsList }.flatMap { it.visitsList }.forEach { newest[it.screenId] = crawl }
+        }
+        return screens.values.distinct().associateWith { screen ->
+            newest[screen.id]?.unopenedList.orEmpty().filter { control -> places[control.evidenceId]?.let(screens::get) === screen }
+        }
     }
 
     /** The looks that are one screen so far, while [screens] applies the edits. */
@@ -405,7 +442,7 @@ internal class AppMapBuilder(
                 val group = groups.getValue(place)
                 val card = cards.cards[place.card]
                 // The rest of a card that was split says which of its looks it begins with.
-                val id = "s${card.index + 1}".takeIf(ids::add) ?: "s${card.index + 1}.${card.looks.keys.indexOf(place.look) + 1}"
+                val id = id(card.index).takeIf(ids::add) ?: "${id(card.index)}.${card.looks.keys.indexOf(place.look) + 1}"
                 val looks = group.places.sortedBy(order::getValue).map { cards.cards[it.card].looks.getValue(it.look) }
                 Screen(id, card.smallWindow, looks, group.name, group.hidden)
             }
@@ -446,6 +483,8 @@ internal class AppMapBuilder(
 
     companion object {
         private const val BACK = 4
+
+        private fun id(card: Int) = "s${card + 1}"
 
         /** Whether the device may have received the input: only a certain "not sent" says no. */
         private fun sent(call: LoggedEvent): Boolean = call.evidence.inputOutcome != InputOutcome.INPUT_OUTCOME_NOT_SENT

@@ -52,6 +52,10 @@
             android:foregroundServiceType="dataSync" />
         <receiver android:name=".SystemFixtureReceiver" android:exported="true" />
         <activity
+            android:name=".ShopActivity"
+            android:exported="true"
+            android:windowSoftInputMode="stateHidden" />
+        <activity
             android:name=".DyingActivity"
             android:exported="true" />
         <activity

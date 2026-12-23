@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.daemon.appmap
 
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AppMap
+import io.github.noamcohen48.tap.api.v1.CrawlReport
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.EvidenceScreen
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
@@ -9,12 +10,14 @@ import io.github.noamcohen48.tap.api.v1.HistoryIssue
 import io.github.noamcohen48.tap.api.v1.HistorySelection
 import io.github.noamcohen48.tap.api.v1.MapScreen
 import io.github.noamcohen48.tap.api.v1.SavedMap
+import io.github.noamcohen48.tap.api.v1.UnopenedControl
 import io.github.noamcohen48.tap.daemon.core.EvidenceStore
 import io.github.noamcohen48.tap.daemon.core.atomicPrivateFile
 import io.github.noamcohen48.tap.daemon.core.privateDirectory
 import io.github.noamcohen48.tap.daemon.core.privateFile
 import io.github.noamcohen48.tap.daemon.storage.ExportedMapHeader
 import io.github.noamcohen48.tap.daemon.storage.ExportedMapPart
+import io.github.noamcohen48.tap.daemon.storage.StoredCrawl
 import io.github.noamcohen48.tap.daemon.storage.StoredMap
 import io.github.noamcohen48.tap.daemon.storage.StoredMapEdit
 import io.github.noamcohen48.tap.daemon.storage.StoredMapLane
@@ -62,6 +65,7 @@ internal class SavedMaps(
 ) {
     private class Drawn(
         val map: AppMap,
+        val builder: AppMapBuilder,
         /** The picture's file by evidence id. */
         val pictures: Map<String, String>,
     )
@@ -76,6 +80,12 @@ internal class SavedMaps(
     suspend fun list(): List<SavedMap> = locked { names().mapNotNull { name -> runCatching { saved(load(name)) }.getOrNull() }.sortedBy { it.name } }
 
     suspend fun map(name: String): AppMap = locked { draw(load(name)).map }
+
+    /** Which screen of the map [screen] is; null when it does not show the map's app. */
+    suspend fun locate(
+        name: String,
+        screen: StepScreen,
+    ): AppMapBuilder.Located? = locked { draw(load(name)).builder.locate(screen) }
 
     suspend fun picture(
         name: String,
@@ -99,13 +109,18 @@ internal class SavedMaps(
             deleteTree(directory(name))
         }
 
-    /** Adds what [selection] has and the map has not; returns the map and how many visits are new. */
+    /**
+     * Adds what [selection] has and the map has not; returns the map and how many visits are new.
+     * With [crawl], the paths of the selection are a crawler's and this is what it did not open.
+     */
     suspend fun add(
         name: String,
         selection: HistorySelection,
         packageName: String,
+        crawl: CrawlReport? = null,
     ): Pair<SavedMap, Int> =
         locked {
+            crawl?.unopenedList?.let(::check)
             val old = find(name)
             require(old == null || packageName.isEmpty() || packageName == old.packageName) {
                 "map $name is of ${old?.packageName}, not $packageName"
@@ -118,9 +133,18 @@ internal class SavedMaps(
                         true
                     }
                 if (!addition.shown) throw noScreens(app)
-                addition.commit(issues) to addition.visits
+                addition.commit(issues, crawl) to addition.visits
             }
         }
+
+    private fun check(controls: List<UnopenedControl>) {
+        require(controls.size <= MAX_UNOPENED) { "a crawl report has at most $MAX_UNOPENED controls" }
+        controls.forEach {
+            require(it.control.length <= MAX_NAME && it.detail.length <= MAX_DETAIL) {
+                "a control's name has at most $MAX_NAME characters and its detail $MAX_DETAIL"
+            }
+        }
+    }
 
     private fun noScreens(app: String) =
         SavedMapException(
@@ -278,7 +302,14 @@ internal class SavedMaps(
                 if (it.hasRename()) edit.setRename(it.rename.toBuilder().setName(it.rename.name.take(MAX_NAME)))
                 edit.build()
             }
-        return into.commit(map.issuesList) { it.addAllEdits(edits).setEditsMade(maxOf(map.editsMade, edits.size)).setCreatedAtMs(map.createdAtMs) }
+        map.crawlsList.forEach { check(it.unopenedList) }
+        return into.commit(map.issuesList) {
+            it
+                .addAllEdits(edits)
+                .setEditsMade(maxOf(map.editsMade, edits.size))
+                .addAllCrawls(map.crawlsList)
+                .setCreatedAtMs(map.createdAtMs)
+        }
     }
 
     /** New steps on their way into map [name] of [app]; nothing of the map changes before [commit]. */
@@ -347,6 +378,7 @@ internal class SavedMaps(
                     (size > OPEN_FILES).also { if (it) eldest.value.close() }
             }
         private var written = 0L
+        private val evidenceIds = HashSet<String>()
 
         /** Whether the selection had a screen of the app, new or not. */
         var shown = false
@@ -382,6 +414,7 @@ internal class SavedMaps(
             keepPicture: (StoredMapStep) -> Boolean,
         ) {
             if (!MapSteps.matters(entry)) return
+            MapFeed.kept(entry)?.let { evidenceIds += it.evidenceId }
             val device = MapSteps.device(entry)
             val lane = lanes.getOrPut(device) { lane(device) }
             if (entry.sequence in lane.known) {
@@ -438,13 +471,15 @@ internal class SavedMaps(
 
         fun commit(
             issues: List<HistoryIssue>,
+            crawl: CrawlReport? = null,
             change: (StoredMap.Builder) -> Unit = {},
         ): SavedMap {
+            crawl?.unopenedList?.forEach { require(it.evidenceId in evidenceIds) { "step ${it.evidenceId} is not in the selected sessions" } }
             closeWriters()
             // A path that never showed the app draws nothing; if it does later, adding it again finds all of it.
             val shown = lanes.values.filter { it.visits > 0 }
             val changed = shown.filter { it.added > 0 }
-            if (changed.isEmpty() && old != null) return saved(old)
+            if (changed.isEmpty() && old != null && crawl == null) return saved(old)
             val merged = changed.map { it to it.merge() }
             merged.forEach { (lane, file) -> written += Files.size(file) - (lane.saved?.let(Files::size) ?: 0) }
             checkSpace(written)
@@ -456,6 +491,7 @@ internal class SavedMaps(
                 .addAllLanes((untouched + shown.map { it.stored.toBuilder().setVisits(it.visits).build() }).sortedBy { it.number })
             val known = (map.issuesList + issues).distinct().take(MAX_ISSUES)
             map.clearIssues().addAllIssues(known).apply(change)
+            crawl?.let { crawled(map, shown.map { it.stored.attachedDeviceId }, it) }
             val target = directory(name)
             privateDirectory(target)
             privateDirectory(target.resolve(PICTURES))
@@ -466,6 +502,22 @@ internal class SavedMaps(
                 writeMap(it)
                 saved(it)
             }
+        }
+
+        /** The newest crawl of [devices] replaces what older ones of theirs said. */
+        private fun crawled(
+            map: StoredMap.Builder,
+            devices: List<String>,
+            crawl: CrawlReport,
+        ) {
+            val older =
+                map.crawlsList
+                    .map { it.toBuilder().clearAttachedDeviceIds().addAllAttachedDeviceIds(it.attachedDeviceIdsList - devices.toSet()).build() }
+                    .filter { it.attachedDeviceIdsCount > 0 }
+            map
+                .clearCrawls()
+                .addAllCrawls(older)
+                .addCrawls(StoredCrawl.newBuilder().addAllAttachedDeviceIds(devices).addAllUnopened(crawl.unopenedList))
         }
 
         private fun closeWriters() {
@@ -485,7 +537,7 @@ internal class SavedMaps(
         cache: Boolean = true,
     ): Drawn {
         drawn[stored.name]?.takeIf { cache }?.let { return it }
-        val builder = AppMapBuilder(stored.packageName, stored.editsList)
+        val builder = AppMapBuilder(stored.packageName, stored.editsList, stored.crawlsList)
         val feed = MapFeed(builder, stored.packageName, maxVisits)
         val pictures = HashMap<String, String>()
         stored.issuesList.forEach(builder::issue)
@@ -507,6 +559,7 @@ internal class SavedMaps(
                     .toBuilder()
                     .setName(stored.name)
                     .build(),
+                builder,
                 pictures,
             )
         if (cache) drawn[stored.name] = result
@@ -602,6 +655,8 @@ internal class SavedMaps(
         private const val MIN_FREE_BYTES = 256 * MIB
         private const val MAX_EDITS = 1000
         private const val MAX_ISSUES = 100
+        private const val MAX_UNOPENED = 2000
+        private const val MAX_DETAIL = 200
         private const val MAX_LANES = 5000
         private const val OPEN_FILES = 16
         private const val MAX_NAME = 80

@@ -34,6 +34,8 @@ name the components affected. Earlier releases used independent version lines. T
   the screens of a whole pytest or JUnit run. A map can be saved to collect many sessions, devices
   and app versions (`tap-explorer save`), filtered, and corrected: merge, separate, rename or hide a
   screen, with undo; corrections also hold for sessions added later. `export` and `import` move it.
+  `tap-explorer run com.example.shop` walks through an app on an emulator, leaves alone what looks like
+  deleting, paying, sending or signing out, and lists what it did not open and why.
 - **Daemon and SDKs**: a screen kept in history says which version of the app it shows
   (`evidence.app_version` / `appVersion`).
 

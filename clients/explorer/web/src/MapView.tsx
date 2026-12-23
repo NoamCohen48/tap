@@ -13,6 +13,8 @@ export function MapView(props: {
   graph: Graph;
   colors: Map<string, string>;
   filtered: boolean;
+  /** The screens only the crawler came to. */
+  crawled: Set<string>;
   selected: string;
   onSelect: (screenId: string) => void;
 }) {
@@ -89,7 +91,7 @@ export function MapView(props: {
                   <span className="dots" aria-hidden="true">
                     {[...card.paths].map((id) => <i key={id} style={{ background: props.colors.get(id) }} />)}
                   </span>
-                  <span className="card-seen">{card.visits ? `seen ${times(card.visits)}` : "not seen"}</span>
+                  <span className="card-seen">{!card.visits ? "not seen" : props.crawled.has(card.screen.id) ? "only crawled" : `seen ${times(card.visits)}`}</span>
                   {card.inside.length > 0 && <span className="card-inside" title="Dialogs, menus and sheets opened from this screen">+{card.inside.length}</span>}
                 </span>
               </button>
