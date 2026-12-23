@@ -104,6 +104,26 @@ class SessionJournalTest {
         other.acquireLease().close()
     }
 
+    /** POSIX drops a process's locks on a file when it closes any descriptor of it. */
+    @Test
+    fun askingAboutAHeldLeaseDoesNotFreeItForAnotherProcess() = runBlocking {
+        val root = Files.createTempDirectory("tap-lease-process-test")
+        val lease = SessionJournalStore(root, "serial").acquireLease()
+        assertFalse(anotherProcessLeases(root), "held")
+        assertTrue(SessionJournalStore(root, "serial").isLeased())
+        assertFailsWith<DeviceBusyException> { SessionJournalStore(root, "serial").acquireLease() }
+        assertFalse(anotherProcessLeases(root), "still held after this process asked about it")
+        lease.close()
+        assertTrue(anotherProcessLeases(root))
+        SessionJournalStore(root, "serial").acquireLease().close()
+    }
+
+    private fun anotherProcessLeases(root: java.nio.file.Path): Boolean =
+        ProcessBuilder(
+            java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            "-cp", System.getProperty("java.class.path"), LeaseProcess::class.java.name, root.toString(),
+        ).inheritIO().start().waitFor() == 0
+
     @Test
     fun aHolderThatDiedReadsAsFree() {
         val root = Files.createTempDirectory("tap-lease-dead-holder-test")
@@ -146,4 +166,19 @@ class SessionJournalTest {
         generation = generation,
         devicePort = 27183,
     )
+}
+
+/** Exits 0 when it could take the lease of `serial` in the directory given, 3 when it was busy. */
+object LeaseProcess {
+    @JvmStatic
+    fun main(arguments: Array<String>) {
+        val leased =
+            try {
+                runBlocking { SessionJournalStore(java.nio.file.Path.of(arguments.single()), "serial").acquireLease() }.close()
+                true
+            } catch (busy: DeviceBusyException) {
+                false
+            }
+        kotlin.system.exitProcess(if (leased) 0 else 3)
+    }
 }

@@ -8,7 +8,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import java.nio.channels.FileChannel
-import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -111,8 +110,20 @@ class SessionJournalStore(
     val file: Path get() = journalPath
     private val lockPath = directory.resolve("$encodedSerial.lock")
 
+    private val lockFile: LockFile
+
     init {
         Files.createDirectories(directory)
+        lockFile = lockFiles.computeIfAbsent(directory.toRealPath().resolve(lockPath.fileName)) { LockFile() }
+    }
+
+    /**
+     * A lock file as this JVM uses it. POSIX drops a process's locks on a file as soon as the
+     * process closes *any* descriptor of it. So the file is opened and closed only under this
+     * object's monitor, and never while this JVM holds its lock.
+     */
+    private class LockFile {
+        var held = false
     }
 
     /**
@@ -127,26 +138,7 @@ class SessionJournalStore(
                 java.util.concurrent.TimeUnit.MILLISECONDS
                     .toNanos(timeoutMs.coerceAtLeast(0))
         while (true) {
-            val channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
-            val lock =
-                try {
-                    channel.tryLock()
-                } catch (held: OverlappingFileLockException) {
-                    null // another thread of this JVM holds it
-                }
-            if (lock != null) {
-                recordHolder(channel, ProcessHandle.current().pid().toString())
-                var closed = false
-                return AutoCloseable {
-                    if (!closed) {
-                        closed = true
-                        runCatching { recordHolder(channel, "") }
-                        lock.release()
-                        channel.close()
-                    }
-                }
-            }
-            channel.close()
+            tryLease()?.let { return it }
             val remaining = deadline - System.nanoTime()
             if (remaining <= 0) throw DeviceBusyException(serial, timeoutMs)
             delay(
@@ -160,6 +152,36 @@ class SessionJournalStore(
         }
     }
 
+    /** The lock when nobody holds it, null when this or another process does. */
+    private fun tryLease(): AutoCloseable? =
+        synchronized(lockFile) {
+            if (lockFile.held) return null
+            val channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+            try {
+                if (channel.tryLock() == null) {
+                    channel.close()
+                    return null
+                }
+                recordHolder(channel, ProcessHandle.current().pid().toString())
+            } catch (error: Throwable) {
+                channel.close()
+                throw error
+            }
+            lockFile.held = true
+            var closed = false
+            AutoCloseable {
+                synchronized(lockFile) {
+                    if (!closed) {
+                        closed = true
+                        runCatching { recordHolder(channel, "") }
+                        // Closing the only descriptor releases the lock.
+                        channel.close()
+                        lockFile.held = false
+                    }
+                }
+            }
+        }
+
     /**
      * Advisory: whether a live process recorded itself as this serial's lock holder. It reads the
      * holder PID the lock file carries instead of taking the lock, so it never makes a concurrent
@@ -167,7 +189,11 @@ class SessionJournalStore(
      * died without releasing left a PID that is no longer alive, which reads as free.
      */
     fun isLeased(): Boolean {
-        val pid = runCatching { Files.readString(lockPath).trim().toLongOrNull() }.getOrNull() ?: return false
+        val pid =
+            synchronized(lockFile) {
+                if (lockFile.held) return true
+                runCatching { Files.readString(lockPath).trim().toLongOrNull() }.getOrNull() ?: return false
+            }
         return ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
     }
 
@@ -199,6 +225,10 @@ class SessionJournalStore(
             if (lenient.state == JournalState.CLOSED) return lenient
             throw ForeignJournalException(serial, unknownFields(text), strict)
         }
+    }
+
+    private companion object {
+        val lockFiles = java.util.concurrent.ConcurrentHashMap<Path, LockFile>()
     }
 
     private val lenientJson = Json(json) { ignoreUnknownKeys = true }
