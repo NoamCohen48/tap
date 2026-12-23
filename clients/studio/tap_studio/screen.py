@@ -130,8 +130,9 @@ class DeviceWorker:
         finally:
             self._readers -= 1
 
-    async def close(self, last: Callable[[], object] | None = None) -> None:
-        """Ends the frame streams, then runs ``last`` (the detach) after every queued call."""
+    async def close(self, last: Callable[[], T] | None = None) -> T | None:
+        """Ends the frame streams, then runs ``last`` (the detach) after every queued call and
+        returns its result."""
         self._closed = True
         async with self._published:
             self._published.notify_all()
@@ -142,8 +143,7 @@ class DeviceWorker:
             except (asyncio.CancelledError, Exception):  # noqa: S110 - the loop's own failure is reported to readers
                 pass
         try:
-            if last is not None:
-                await self.call(last, urgent=False)
+            return None if last is None else await self.call(last, urgent=False)
         finally:
             self._executor.shutdown(wait=False)
 

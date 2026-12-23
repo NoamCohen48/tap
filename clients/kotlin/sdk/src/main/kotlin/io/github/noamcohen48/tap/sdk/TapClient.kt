@@ -629,7 +629,8 @@ class TapConnection internal constructor(
      * completion is published and closing is marked in one critical section, so no admission
      * passes after close ownership exists. Every caller awaits the same full outcome and
      * rethrows the same primary failure; a cleanup error becomes primary only when there is
-     * no Disconnect error, otherwise it is suppressed — never swallowed silently. If observation
+     * no Disconnect error, otherwise it is suppressed — never swallowed silently. A device the
+     * server could not leave clean is a [TapException] too, although the connection is closed. If observation
      * already dropped, the server has detached the devices and `Disconnect` may report
      * unknown-connection (mapped); the scope is still cleaned up exactly once.
      */
@@ -659,12 +660,17 @@ class TapConnection internal constructor(
             var closeError: Throwable? = null
             try {
                 try {
-                    withTimeout(bounds.closeOuterMs) {
-                        mapped {
-                            client.clientConnections
-                                .withDeadlineAfter(60, TimeUnit.SECONDS)
-                                .disconnect(DisconnectRequest.newBuilder().setClientConnectionId(id).build())
+                    val response =
+                        withTimeout(bounds.closeOuterMs) {
+                            mapped {
+                                client.clientConnections
+                                    .withDeadlineAfter(60, TimeUnit.SECONDS)
+                                    .disconnect(DisconnectRequest.newBuilder().setClientConnectionId(id).build())
+                            }
                         }
+                    if (response.cleanupIssuesCount > 0) {
+                        val issues = response.cleanupIssuesMap.toSortedMap().entries.joinToString { "${it.key}: ${it.value}" }
+                        closeError = TapException("connection $id is closed, but its cleanup failed: $issues")
                     }
                 } catch (bound: TimeoutCancellationException) {
                     closeError =

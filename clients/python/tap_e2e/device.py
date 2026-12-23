@@ -18,13 +18,14 @@ from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
 from . import _gen as pb
 from . import _audio, _deaths, _microphone, _proto, _recording
+from ._async_cleanup import _record_cleanup
 from ._audio import AudioListener, AudioSource, Encoding, HeardAudio
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from ._microphone import Audio, Microphone
 from ._recording import ActiveRecording
 from .app import App
 from .capabilities import Capability, DeviceCapabilities, _from_proto as _capabilities_from_proto
-from .errors import CommandError, ServerError, SettingsRestorationError, TapError, WaitTimeoutError, WifiError
+from .errors import CommandError, DeviceQuarantinedError, ServerError, SettingsRestorationError, TapError, WaitTimeoutError, WifiError
 from .models import (
     AppDeath,
     AppDeathKind,
@@ -2078,13 +2079,21 @@ class Device:
                 timeout=120,
             )
         self._detached = True
-        return None if response.clean else response.detail
+        return None if response.clean else response.detail or "the server reported an unclean detach"
 
     def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *exc) -> None:
-        self.detach()
+    def __exit__(self, kind: object, error: BaseException | None, traceback: object) -> None:
+        # Never lost: a failed or unclean detach is raised, or noted on the block's own failure.
+        try:
+            detail = self.detach()
+            if detail is not None:
+                raise DeviceQuarantinedError(self.serial, f"{self.serial} quarantined on detach: {detail}")
+        except TapError as cleanup:
+            if error is None:
+                raise
+            _record_cleanup(error, cleanup)
 
     def __repr__(self) -> str:
         return f"Device({self.serial}, generation={self.generation})"

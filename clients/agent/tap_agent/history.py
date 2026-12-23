@@ -552,9 +552,16 @@ def release(agent: Agent) -> str:
         if entry is None:
             return f"no session {agent.session!r}"
         active = agent.records.active(agent.session)
-        TapConnection(agent.client, entry.id, name=entry.name, hold=entry.hold).close()
+        connection = TapConnection(agent.client, entry.id, name=entry.name, hold=entry.hold)
+        warning = ""
+        try:
+            connection.close()
+        except TapError as error:
+            if error.__cause__ is not None:
+                raise  # the call itself failed: the session may still be there
+            warning = f"\nWARNING: {error}"
         serials = ", ".join(device.serial for device in entry.attached_devices)
-        text = f"released session {agent.session!r}" + (f" (detached {serials})" if serials else "")
+        text = f"released session {agent.session!r}" + (f" (detached {serials})" if serials else "") + warning
         if active is None or active["connection_id"] != entry.id:
             return text
         try:

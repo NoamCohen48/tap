@@ -50,6 +50,12 @@ def attached(daemon):
     return [c for c in daemon.devices.commands if c.WhichOneof("op") == "device_info"]
 
 
+def test_a_device_quarantined_on_release_is_reported(tmp_path, daemon, factory, capsys):
+    daemon.devices.detach_quarantine = "settings not restored"
+    assert headless.replay(write(tmp_path, BACK), "emulator-5554", client_factory=factory) == headless.PASSED
+    assert "emulator-5554 was quarantined on release: settings not restored" in capsys.readouterr().err
+
+
 def test_a_passing_run_exits_zero_and_writes_private_results(tmp_path, daemon, factory, capsys):
     results = tmp_path / "out.json"
     code = headless.replay(write(tmp_path, BACK, HOME), "emulator-5554", results=str(results), client_factory=factory)

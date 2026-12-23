@@ -372,6 +372,10 @@ obstacle. Any other quarantine keeps the device out of
 circulation until you have checked it and put it back yourself: Tap never lifts what it cannot
 prove.
 
+The client that detached such a device is told: `detach()` returns the reason, and leaving the
+`with` / `use` block of a device or connection raises it, or attaches it to the failure the block
+already ended with. The connection is closed and the device released either way.
+
 ```bash
 tap doctor                          # lists quarantined devices and why
 tap unquarantine --serial 85e49002  # once you have checked the phone

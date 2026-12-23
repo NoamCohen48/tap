@@ -861,8 +861,11 @@ class Agent:
         """Detach only the selected device; retain the held session and its other devices."""
         def step() -> str:
             selected = self._device(device)
-            selected.detach()
-            return f"detached {selected.serial} from session {self.session!r}"
+            quarantine = selected.detach()
+            text = f"detached {selected.serial} from session {self.session!r}"
+            if quarantine is not None:
+                text += f"\nWARNING: {selected.serial} was quarantined during cleanup ({quarantine})"
+            return text
         return self._run(step)
 
     def server_info(self, *, as_json: bool = False) -> str:

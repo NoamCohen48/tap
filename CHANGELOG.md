@@ -111,6 +111,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Tap Watcher** keeps the open library video when the list refreshes, and opens with a damaged
   link.
 - **Tap Studio and Tap Watcher** tabs, actions and the timeline work from the keyboard.
+- **SDKs, Tap Agent and Tap Studio** report a device the server could not leave clean on release.
 
 ## 0.3.0 — 2026-11-22
 

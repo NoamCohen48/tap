@@ -283,7 +283,9 @@ class Studio:
 
     async def _detach(self) -> studio.ReleaseResponse:
         async with self._attaching:
-            await self._release()
+            quarantine = await self._release()
+        if quarantine is not None:
+            raise ConnectError(Code.FAILED_PRECONDITION, f"the device was released, but quarantined: {quarantine}")
         return studio.ReleaseResponse(session=self._session())
 
     async def close(self) -> None:
@@ -312,14 +314,16 @@ class Studio:
         if client is not None:
             await _blocking(client.close)
 
-    async def _release(self) -> None:
+    async def _release(self) -> str | None:
+        """Detaches the device; why the server quarantined it, when it could not be left clean."""
         worker, self._worker, self._attached = self._worker, None, None
         if worker is not None:
             device = worker.device
             try:
-                await worker.close(device.detach if device is not None else None)
+                return await worker.close(device.detach if device is not None else None)
             except TapError:
                 pass  # the daemon detaches it anyway when the connection goes
+        return None
 
     async def _daemon(self) -> TapClient:
         if self._client is None:
