@@ -108,6 +108,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Tap Studio** keeps the step order, unsaved edits and undo right while a recording is edited.
 - **Tap Watcher** shows what it lost while it was away from the daemon instead of hiding the gap.
 - **Tap Watcher** saves a recording even when the page that stopped it closes.
+- **Tap Watcher** keeps the open library video when the list refreshes, and opens with a damaged
+  link.
 
 ## 0.3.0 — 2026-11-22
 
