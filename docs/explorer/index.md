@@ -114,6 +114,8 @@ steps.
 - The large picture of a selected card has a **dot where the screen was touched**, bigger where it was
   touched more often. Point at a dot to see the action.
 - A **dotted** arrow means the server could not tell whether the input reached the device.
+- A picture is as finished as your test let the screen become. When a test does not wait for a page to
+  load, the card can show it half loaded.
 - When steps have no screen, the page says so. The path is broken there, never guessed.
 
 ### Which screen is this?
@@ -177,6 +179,50 @@ tap-explorer import shop.tapmap           # on another machine, or under another
 ```
 
 The file has the steps, pictures and corrections of the map, so treat it like the screens in it.
+
+## Compare two versions
+
+See what a new version changed on the screens: which are new, which controls came or went, and which
+screens nobody came to this time.
+
+```bash
+tap-explorer compare shop                     # a saved map and the newest session
+tap-explorer compare shop@2.3.0 shop@2.4.0    # two versions in one saved map
+tap-explorer compare CONNECTION CONNECTION    # two sessions
+```
+
+```text
+com.example.shop: 2.3.0 (7 screens) → 2.4.0 (7 screens)
+New:
+  Nothing on your wishlist
+Changed:
+  Log in
+    + Phone (shop_phone)
+  Basket
+    - Empty basket (shop_empty)
+Not reached after:
+  Account
+```
+
+On the page, press **Compare…** and choose what is **Before** and what is **After**. The map shows the
+screens of both sides, with a badge on each one that differs. Select it to see both pictures and the
+controls that came or went.
+
+- **Not reached** is not *gone*. The later sessions did not come to that screen; the app can still have it.
+  To compare fairly, run the same tests on both versions, or crawl both.
+- **Changed** counts controls only: what takes an input. Texts, pictures and the rows of a list change
+  with your data and are not compared. A control counts when it was there on every visit of one side
+  and on no visit of the other.
+- Between two languages, only controls with a resource name are compared.
+- The corrections of a saved map hold in the comparison too.
+
+| Argument | Effect |
+|---|---|
+| `BEFORE` | A saved map (`NAME`), one version in it (`NAME@VERSION`), or sessions (`CONNECTION,CONNECTION`). |
+| `AFTER` | The same. Default: the newest session. |
+| `--app PACKAGE` | The app, when both sides are sessions. |
+| `--json` | Print the result as JSON. |
+| `--exit-code` | End with code 1 when something differs, for CI. Code 2 always means that it could not compare. |
 
 ## Let it walk through your app
 
@@ -269,5 +315,5 @@ history does not keep them; pictures can still show them.
 ### For your own tools
 
 The page is one client of the server. `AppMapService` has the same maps for any gRPC client:
-`GetMap`, `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`, `ExportMap`,
+`GetMap`, `CompareMaps`, `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`, `ExportMap`,
 `ImportMap` and `LocateScreen`, which says which screen of a map a device shows now. See the [gRPC reference](../reference/grpc.md).

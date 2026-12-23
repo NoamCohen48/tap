@@ -24,6 +24,9 @@ class ExplorerService(Protocol):
     async def get_map(self, request: app__map__pb2.GetMapRequest, ctx: RequestContext) -> app__map__pb2.GetMapResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
+    async def compare_maps(self, request: app__map__pb2.CompareMapsRequest, ctx: RequestContext) -> app__map__pb2.CompareMapsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
     async def list_maps(self, request: app__map__pb2.ListMapsRequest, ctx: RequestContext) -> app__map__pb2.ListMapsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
@@ -61,6 +64,16 @@ class ExplorerServiceASGIApplication(ConnectASGIApplication[ExplorerService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.get_map,
+                ),
+                "/tap.explorer.v1.ExplorerService/CompareMaps": Endpoint.unary(
+                    method=MethodInfo(
+                        name="CompareMaps",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.CompareMapsRequest,
+                        output=app__map__pb2.CompareMapsResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.compare_maps,
                 ),
                 "/tap.explorer.v1.ExplorerService/ListMaps": Endpoint.unary(
                     method=MethodInfo(
@@ -155,6 +168,26 @@ class ExplorerServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def compare_maps(
+        self,
+        request: app__map__pb2.CompareMapsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.CompareMapsResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CompareMaps",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.CompareMapsRequest,
+                output=app__map__pb2.CompareMapsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def list_maps(
         self,
         request: app__map__pb2.ListMapsRequest,
@@ -241,6 +274,8 @@ class ExplorerServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def get_map(self, request: app__map__pb2.GetMapRequest, ctx: RequestContext) -> app__map__pb2.GetMapResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def compare_maps(self, request: app__map__pb2.CompareMapsRequest, ctx: RequestContext) -> app__map__pb2.CompareMapsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def list_maps(self, request: app__map__pb2.ListMapsRequest, ctx: RequestContext) -> app__map__pb2.ListMapsResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def add_to_map(self, request: app__map__pb2.AddToMapRequest, ctx: RequestContext) -> app__map__pb2.AddToMapResponse:
@@ -274,6 +309,16 @@ class ExplorerServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.get_map,
+                ),
+                "/tap.explorer.v1.ExplorerService/CompareMaps": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="CompareMaps",
+                        service_name="tap.explorer.v1.ExplorerService",
+                        input=app__map__pb2.CompareMapsRequest,
+                        output=app__map__pb2.CompareMapsResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.compare_maps,
                 ),
                 "/tap.explorer.v1.ExplorerService/ListMaps": EndpointSync.unary(
                     method=MethodInfo(
@@ -362,6 +407,26 @@ class ExplorerServiceClientSync(ConnectClientSync):
                 service_name="tap.explorer.v1.ExplorerService",
                 input=app__map__pb2.GetMapRequest,
                 output=app__map__pb2.GetMapResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def compare_maps(
+        self,
+        request: app__map__pb2.CompareMapsRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app__map__pb2.CompareMapsResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CompareMaps",
+                service_name="tap.explorer.v1.ExplorerService",
+                input=app__map__pb2.CompareMapsRequest,
+                output=app__map__pb2.CompareMapsResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

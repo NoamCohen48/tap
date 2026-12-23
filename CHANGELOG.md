@@ -37,6 +37,8 @@ name the components affected. Earlier releases used independent version lines. T
   screen, with undo; corrections also hold for sessions added later. `export` and `import` move it.
   `tap-explorer run com.example.shop` walks through an app on an emulator, leaves alone what looks like
   deleting, paying, sending or signing out, and lists what it did not open and why.
+  `tap-explorer compare` and the page show what changed between two versions: new screens, controls
+  that came or went, and screens not reached; as JSON and with an exit code for CI.
 - **Daemon and SDKs**: a screen kept in history says which version of the app it shows
   (`evidence.app_version` / `appVersion`).
 

@@ -13,12 +13,13 @@ import sys
 from collections.abc import AsyncIterator
 
 import uvicorn
+from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from tap_e2e import TapClient, TapError
 from tap_e2e.proto import app_map_pb2 as app_map
 from tap_e2e.proto import history_pb2 as history
 
-from . import __version__
+from . import __version__, compare
 from ._gen import explorer_pb2 as pb
 from .crawler.rules import Rules
 from .crawler.rules import load as load_rules
@@ -85,6 +86,27 @@ def main(argv: list[str] | None = None) -> None:
     load.add_argument("name", nargs="?", help="default: the file's name")
     delete = commands.add_parser("delete", help="delete a saved map and its pictures")
     delete.add_argument("name")
+    differ = commands.add_parser(
+        "compare",
+        help="list the screens that differ between two versions or runs",
+        description="List the screens that differ between two sides. A side is a saved map (NAME), "
+        "one version of the app in it (NAME@VERSION), or sessions (CONNECTION[,CONNECTION...]). A "
+        "screen that the after side did not reach can still be in the app.",
+    )
+    differ.add_argument("before")
+    differ.add_argument("after", nargs="?", help="default: the newest session")
+    differ.add_argument(
+        "--app",
+        default="",
+        metavar="PACKAGE",
+        help="the app, when both sides are sessions (default: the one they launched most)",
+    )
+    differ.add_argument("--json", action="store_true", help="print the result as JSON")
+    differ.add_argument(
+        "--exit-code",
+        action="store_true",
+        help="end with 1 when something differs, as in git diff",
+    )
     walk = commands.add_parser(
         "run",
         help="walk through an app on an emulator and put its screens on a map",
@@ -126,6 +148,8 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--map shows a saved map: give no connection and no --app")
         serve(Explorer(args.connection, args.app, map_name=args.map), args.port)
         return
+    if args.command == "compare":
+        sys.exit(run_compare(args))
     try:
         print(asyncio.run(run(args, Explorer())))
     except ConnectError as error:
@@ -154,6 +178,44 @@ def run_crawl(args: argparse.Namespace) -> int:
         return 1
     print(report.json() if args.json else report.text())
     return int(report.result.failed)
+
+
+def run_compare(args: argparse.Namespace) -> int:
+    """Compares and prints; 2 when it could not, so that 1 only ever means a difference."""
+
+    async def found() -> app_map.CompareMapsResponse:
+        explorer = Explorer()
+        try:
+            after = args.after or (await newest(explorer))[0]
+            saved = await explorer.list_maps(app_map.ListMapsRequest())
+            names = {one.name for one in saved.maps}
+            return await explorer.compare_maps(
+                app_map.CompareMapsRequest(
+                    before=side(args.before, names, args.app),
+                    after=side(after, names, args.app),
+                )
+            )
+        finally:
+            await explorer.close()
+
+    try:
+        result = asyncio.run(found())
+    except ConnectError as error:
+        print(f"tap-explorer: {error.message}", file=sys.stderr)
+        return 2
+    print(compare.as_json(result) if args.json else compare.as_text(result))
+    return int(args.exit_code and bool(result.changes))
+
+
+def side(text: str, maps: set[str], app: str) -> app_map.MapSide:
+    """What `text` names: a map when one has that name, else connections."""
+    name, _, version = text.partition("@")
+    if version or name in maps:
+        return app_map.MapSide(map_name=name, app_version=version)
+    return app_map.MapSide(
+        selection=history.HistorySelection(connection_ids=name.split(",")),
+        package_name=app,
+    )
 
 
 async def run(args: argparse.Namespace, explorer: Explorer) -> str:
@@ -195,7 +257,9 @@ async def newest(explorer: Explorer) -> list[str]:
     """The connection with the newest call."""
     found = await explorer.list_sessions(pb.ListSessionsRequest())
     if not found.sessions:
-        sys.exit("tap-explorer: the server keeps no session; name a connection")
+        raise ConnectError(
+            Code.NOT_FOUND, "the server keeps no session; name a connection"
+        )
     return [found.sessions[0].connection_id]
 
 

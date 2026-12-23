@@ -414,6 +414,93 @@ main {
   min-width: 34px;
 }
 
+/* comparison */
+.compare {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.compare .bar {
+  border-bottom: 0;
+}
+.compare .choice {
+  flex: 0 1 380px;
+}
+.compare .choice select {
+  flex: 1;
+  min-width: 0;
+}
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+.compare dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  max-height: 150px;
+  margin: 0;
+  padding: 2px 14px 10px;
+  overflow: auto;
+}
+.compare dt {
+  padding-top: 3px;
+  color: var(--muted);
+}
+.compare dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.compare dd button {
+  min-height: 28px;
+  padding: 2px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.compare dd button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.mark {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mark-new {
+  background: var(--ok);
+}
+.mark-changed {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.difference {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.difference h3 {
+  margin-top: 8px;
+}
+.controls li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.controls small {
+  display: block;
+  color: var(--muted);
+}
+
 /* side panel */
 .panel {
   width: 340px;

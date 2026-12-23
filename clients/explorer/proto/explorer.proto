@@ -12,6 +12,7 @@ service ExplorerService {
   // These are `tap.v1.AppMapService`'s. Pictures are at `/pictures/<evidence id>` and, of a saved
   // map, at `/maps/<name>/pictures/<evidence id>`; `/maps/<name>/file` is the exported map.
   rpc GetMap(tap.v1.GetMapRequest) returns (tap.v1.GetMapResponse);
+  rpc CompareMaps(tap.v1.CompareMapsRequest) returns (tap.v1.CompareMapsResponse);
   rpc ListMaps(tap.v1.ListMapsRequest) returns (tap.v1.ListMapsResponse);
   rpc AddToMap(tap.v1.AddToMapRequest) returns (tap.v1.AddToMapResponse);
   rpc EditMap(tap.v1.EditMapRequest) returns (tap.v1.EditMapResponse);

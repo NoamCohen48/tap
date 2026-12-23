@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AddToMapRequest
 import io.github.noamcohen48.tap.api.v1.AppMap
 import io.github.noamcohen48.tap.api.v1.CommandResult
+import io.github.noamcohen48.tap.api.v1.CompareMapsRequest
 import io.github.noamcohen48.tap.api.v1.DeleteMapRequest
 import io.github.noamcohen48.tap.api.v1.Done
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
@@ -21,6 +22,7 @@ import io.github.noamcohen48.tap.api.v1.InputTarget
 import io.github.noamcohen48.tap.api.v1.ListMapsRequest
 import io.github.noamcohen48.tap.api.v1.LocateScreenRequest
 import io.github.noamcohen48.tap.api.v1.LocateScreenResponse
+import io.github.noamcohen48.tap.api.v1.MapSide
 import io.github.noamcohen48.tap.api.v1.ScreenSnapshotRequest
 import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
@@ -63,6 +65,30 @@ class AppMapServiceTest {
                     .setPackageName(packageName)
                     .build(),
             ).map
+
+    /** Compares the saved map `shop` with [version] of [selection], and expects these changes or that [refusal]. */
+    private suspend fun AttachedHarness.compare(
+        selection: HistorySelection,
+        app: String = "",
+        version: String = "",
+        differs: List<String>? = null,
+        refusal: Status.Code? = null,
+    ) {
+        val request =
+            CompareMapsRequest
+                .newBuilder()
+                .setBefore(MapSide.newBuilder().setMapName("shop"))
+                .setAfter(MapSide.newBuilder().setSelection(selection).setPackageName(app).setAppVersion(version))
+                .build()
+        if (refusal != null) {
+            assertEquals(refusal, assertFailsWith<StatusException> { maps.compareMaps(request) }.status.code)
+            return
+        }
+        val answer = maps.compareMaps(request)
+        assertEquals(differs, answer.changesList.map { it.screenId })
+        assertEquals(answer.map.lanesList.map { it.id }, answer.beforeLaneIdsList)
+        assertEquals(answer.beforeLaneIdsList, answer.afterLaneIdsList)
+    }
 
     private fun mapTest(
         rules: EvidenceRules = EvidenceRules.OFF,
@@ -168,6 +194,11 @@ class AppMapServiceTest {
             assertEquals(map.toBuilder().setName("shop").build(), saved)
             val kept = maps.getMapPicture(GetMapPictureRequest.newBuilder().setMapName("shop").setEvidenceId(visit.evidenceId).build())
             assertEquals("picture 0", kept.jpeg.toStringUtf8())
+
+            compare(selection, version = "71", differs = emptyList())
+            compare(HistorySelection.newBuilder().addConnectionIds("nobody").build(), refusal = Status.Code.FAILED_PRECONDITION)
+            compare(selection, version = "8.0", refusal = Status.Code.FAILED_PRECONDITION)
+            compare(selection, app = "com.other", refusal = Status.Code.INVALID_ARGUMENT)
 
             val name = ImportMapRequest.newBuilder().setMapName("copy").build()
             val file = maps.exportMap(ExportMapRequest.newBuilder().setMapName("shop").build()).toList()

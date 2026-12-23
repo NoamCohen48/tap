@@ -32,6 +32,7 @@ class FakeTap(
         self.requests: list[object] = []
         self.pictures = {"e1": b"jpeg", "secure": b""}
         self.files: dict[str, bytes] = {}
+        self.comparison = app_map_pb2.CompareMapsResponse()
 
     def _check(self, request: object, context: grpc.ServicerContext) -> None:
         self.requests.append(request)
@@ -51,6 +52,13 @@ class FakeTap(
         return app_map_pb2.GetMapResponse(
             map=app_map_pb2.AppMap(package_name="com.example.shop")
         )
+
+    def CompareMaps(self, request, context):
+        self._check(request, context)
+        for side in (request.before, request.after):
+            if side.map_name:
+                self._saved(side.map_name, context)
+        return self.comparison
 
     def _saved(self, name: str, context: grpc.ServicerContext) -> bytes:
         if name not in self.files:

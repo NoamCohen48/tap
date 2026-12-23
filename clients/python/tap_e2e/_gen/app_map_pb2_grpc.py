@@ -44,6 +44,11 @@ class AppMapServiceStub:
                 request_serializer=app__map__pb2.LocateScreenRequest.SerializeToString,
                 response_deserializer=app__map__pb2.LocateScreenResponse.FromString,
                 _registered_method=True)
+        self.CompareMaps = channel.unary_unary(
+                '/tap.v1.AppMapService/CompareMaps',
+                request_serializer=app__map__pb2.CompareMapsRequest.SerializeToString,
+                response_deserializer=app__map__pb2.CompareMapsResponse.FromString,
+                _registered_method=True)
         self.AddToMap = channel.unary_unary(
                 '/tap.v1.AppMapService/AddToMap',
                 request_serializer=app__map__pb2.AddToMapRequest.SerializeToString,
@@ -97,6 +102,15 @@ class AppMapServiceServicer:
         """Which screen of a map a device shows now, judged by its latest ScreenSnapshot: for a client that
         walks through the app, such as the crawler. The map is as in GetMap, with every step finished
         so far. FAILED_PRECONDITION when `snapshot_id` is not the device's latest snapshot.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CompareMaps(self, request, context):
+        """What changed on the app's screens between two sets of paths: two versions in one saved map, or a
+        saved map and the sessions of a test run. INVALID_ARGUMENT when the sides are of two apps, and
+        FAILED_PRECONDITION when a side has no screen of the app or not of the version asked for.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -171,6 +185,11 @@ def add_AppMapServiceServicer_to_server(servicer, server):
                     servicer.LocateScreen,
                     request_deserializer=app__map__pb2.LocateScreenRequest.FromString,
                     response_serializer=app__map__pb2.LocateScreenResponse.SerializeToString,
+            ),
+            'CompareMaps': grpc.unary_unary_rpc_method_handler(
+                    servicer.CompareMaps,
+                    request_deserializer=app__map__pb2.CompareMapsRequest.FromString,
+                    response_serializer=app__map__pb2.CompareMapsResponse.SerializeToString,
             ),
             'AddToMap': grpc.unary_unary_rpc_method_handler(
                     servicer.AddToMap,
@@ -262,6 +281,33 @@ class AppMapService:
             '/tap.v1.AppMapService/LocateScreen',
             app__map__pb2.LocateScreenRequest.SerializeToString,
             app__map__pb2.LocateScreenResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CompareMaps(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/CompareMaps',
+            app__map__pb2.CompareMapsRequest.SerializeToString,
+            app__map__pb2.CompareMapsResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -22,15 +22,17 @@ Layout:
   daemon returns them; pictures are at `/pictures/<evidence id>` and `/maps/<name>/pictures/<evidence id>`.
 - `tap_explorer/service.py`: the relayed calls, and sessions found in the newest history.
 - `tap_explorer/server.py`: login, guard, pictures, exported maps and the built page.
-- `tap_explorer/cli.py`: `open`, and the commands on saved maps.
+- `tap_explorer/cli.py`: `open`, `run`, `compare`, and the commands on saved maps; `compare.py`: a
+  comparison as text and as JSON.
 - `tap_explorer/crawler/`: `run.py` one crawl from attach to saved map; `loop.py` what to try next and how
   to get there (knows no device: `Phone` is a protocol); `phone.py` the emulator; `controls.py` what is
   on the screen and what is held; `words.py` the harmful words; `rules.py` the owner's file.
 - `web/src/graph.ts`: from a map to cards, columns and edges (dialogs fold into their screen);
   `filter.ts`: which part of it is shown; `touches.ts`: tap heat;
+  `compare.ts`, `CompareBar.tsx`: two sides and what differs;
   `route.ts`: arrows that pass between the cards; `MapView.tsx`, `Panel.tsx`, `App.tsx`: the page.
 
 Regenerate bindings with `.venv/bin/python clients/explorer/scripts/gen_protos.py` after contract
 edits. Checks: `pytest clients/explorer/tests` (with an emulator in
-`TAP_SERIALS` and a running server also the crawl of the fixture's `ShopActivity`), and `bun run test` / `bun run build` in
+`TAP_SERIALS` and a running server also the crawl of the fixture's `ShopActivity` and a comparison of its two editions), and `bun run test` / `bun run build` in
 `clients/explorer/web`. Design: `.docs/app-explorer-redesign.md`.
