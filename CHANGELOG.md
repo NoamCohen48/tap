@@ -121,6 +121,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Daemon** keeps a connection that is used again just as its idle timer fires.
 - **Recordings** of a device that was rotated are no longer distorted (they carry no tap rings),
   and long recordings get their rings.
+- **Driver** reports a gesture whose finger could not be lifted (`POINTER_RELEASE_FAILED`).
 
 ## 0.3.0 — 2026-11-22
 

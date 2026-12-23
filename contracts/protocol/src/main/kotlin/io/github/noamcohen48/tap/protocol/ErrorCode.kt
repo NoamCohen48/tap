@@ -149,6 +149,9 @@ object ErrorDetail {
     // ACTION_REJECTED / STALE_DURING_COMMAND / INDETERMINATE (key input)
     const val KEY_RELEASE_FAILED = "KEY_RELEASE_FAILED"
     const val PARTIAL_INPUT = "PARTIAL_INPUT"
+
+    /** A gesture broke off and the device refused to lift its finger. */
+    const val POINTER_RELEASE_FAILED = "POINTER_RELEASE_FAILED"
     const val TARGET_GONE = "TARGET_GONE"
     const val TARGET_AMBIGUOUS = "TARGET_AMBIGUOUS"
 
