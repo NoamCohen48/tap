@@ -31,7 +31,11 @@ name the components affected. Earlier releases used independent version lines. T
   dialogs folded into the screen they open from, and how to reach each one. The **daemon** draws it
   (`AppMapService.GetMap`) from structure alone, so language, font size and data do not split a
   screen, and calls no model. `TAP_SCREENS=com.example.shop` (`tap_screens`, `tap.screens`) keeps
-  the screens of a whole pytest or JUnit run.
+  the screens of a whole pytest or JUnit run. A map can be saved to collect many sessions, devices
+  and app versions (`tap-explorer save`), filtered, and corrected: merge, separate, rename or hide a
+  screen, with undo; corrections also hold for sessions added later. `export` and `import` move it.
+- **Daemon and SDKs**: a screen kept in history says which version of the app it shows
+  (`evidence.app_version` / `appVersion`).
 
 ## 0.4.0 — 2026-12-23
 

@@ -1,7 +1,7 @@
 # App Explorer redesign: a map of every screen, drawn by any Tap session
 
 Date: 2026-12-22. Status: **approved by the owner on 2026-12-22**, all recommendations of
-section 6 included. Step 1 of the plan is implemented; steps 2 to 6 are not started.
+section 6 included. Steps 1 and 2 of the plan are implemented; steps 3 to 6 are not.
 Presentation of the proposal: [`app-explorer-deck/`](app-explorer-deck/README.md). It replaces
 `app-explorer.md` and PR #23, closed without merging and kept under the tag
 `archive/app-explorer-2026-10`.
@@ -268,7 +268,10 @@ app's package name, which is enough to draw an exit.
 70): about 9 to 15 KB per picture and 2 to 4 KB per zipped tree. A 300-action run is about 5 MB before
 equal pictures are shared.
 
-**Time** per action is not measured yet (section 4.9).
+**Time** per action, measured on an API 34 emulator with software rendering and a busy host, 352
+inputs of the Python device suite: median 0.31 s, 95% under 0.94 s, at most 1.7 s. The suite took 13%
+longer with screens on, with the same results. That is slightly over the target of section 4.9; a
+real phone is not measured.
 
 ### 4.3 Which screen is this?
 
@@ -286,8 +289,8 @@ two languages, words cannot be compared, so it joins only if the same control of
 both. When unsure, stay apart: a wrong split takes one click
 to fix, a wrong merge hides a screen.
 
-**3. A person** merges, separates or renames. The edit is stored as a rule about looks, so it also holds
-for the next run.
+**3. A person** merges, separates, renames or hides. The edit is stored as a rule about looks, so it
+also holds for the next run.
 
 **Tried offline** on the four kept runs, against the hand-made keys. A *mixed* card holds two different
 real screens:
@@ -320,16 +323,12 @@ The counts cover only the states the key names. Read them with care:
 Built in step 1: `AppMapService.GetMap` ([`app_map.proto`](../contracts/proto/app_map.proto)), an unsaved
 map drawn from a history selection. The same history always gives the same map with the same ids.
 
-Planned for the later steps:
+Built in step 2: `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`, `ExportMap` and
+`ImportMap` ([server-api.md](server-api.md) has their rules). A saved map is a trimmed copy of the
+history steps, not a drawn map: it is drawn again each time by the current rule, so a better rule also
+improves old maps. An edit names example steps, not looks or cards, for the same reason.
 
-```proto
-rpc AddToMap(AddToMapRequest) returns (AppMap);          // a map name + a HistorySelection; adding twice changes nothing
-rpc ListMaps(ListMapsRequest) returns (ListMapsResponse);
-rpc EditMap(EditMapRequest) returns (AppMap);            // merge, separate, rename, hide; undo
-rpc CompareMaps(CompareMapsRequest) returns (MapChanges);
-rpc ExportMap(ExportMapRequest) returns (stream ExportMapResponse);
-rpc DeleteMap(DeleteMapRequest) returns (DeleteMapResponse);
-```
+Planned: `CompareMaps(CompareMapsRequest) returns (CompareMapsResponse)`.
 
 - An **arrow** joins the screen before action N with the screen before action N+1. An action that was
   not sent draws nothing. One with an unknown outcome draws a "not sure" arrow. Clearing data or
@@ -422,7 +421,7 @@ when they are bad. Test data in the repo stays small: looks and labels, no scree
 
 ## 5. Plan
 
-Each step is one PR on its own branch from `main`, merged before the next begins. Sizes: S under 500
+Steps 1 to 6 are one PR with a commit per step (the owner's decision of 2026-12-23). Sizes: S under 500
 changed lines, M up to 1,500, L up to 3,000, without generated code.
 
 | # | Step | What the owner gets | Size |

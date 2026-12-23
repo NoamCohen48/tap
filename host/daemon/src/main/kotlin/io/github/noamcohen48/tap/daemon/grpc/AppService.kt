@@ -101,6 +101,7 @@ class AppService(
             try {
                 block(app)
             } finally {
+                if (operation == "install" || operation == "uninstall") device.appChanged(target.packageName)
                 device.appDeaths.inputSent()
             }
         }

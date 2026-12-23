@@ -2109,6 +2109,28 @@ open class Adb internal constructor(
         exec(serial, "shell", "pm", "revoke", shellQuote(packageName), shellQuote(permission))
     }
 
+    /**
+     * The installed version of [packageName], `versionName` (empty when the app names none) and
+     * `versionCode`, or null when it is not installed. An updated system app is listed again under
+     * "Hidden system packages" with the version it came with, which is not the one that runs.
+     */
+    open suspend fun appVersion(
+        serial: String,
+        packageName: String,
+    ): Pair<String, Long>? {
+        val lines =
+            exec(serial, "shell", "dumpsys", "package", shellQuote(packageName))
+                .lineSequence()
+                .dropWhile { it.trim() != "Packages:" }
+                .takeWhile { it.trim() != "Hidden system packages:" }
+                .map(String::trim)
+                .toList()
+
+        fun value(name: String) = lines.firstOrNull { it.startsWith("$name=") }?.substringAfter('=')
+        val code = value("versionCode")?.substringBefore(' ')?.toLongOrNull() ?: return null
+        return value("versionName").orEmpty().let { if (it == "null") "" else it } to code
+    }
+
     /** Whether `dumpsys package` lists [permission] as `granted=true` for [packageName]. */
     open suspend fun isPermissionGranted(
         serial: String,

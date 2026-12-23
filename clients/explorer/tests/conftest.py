@@ -1,4 +1,4 @@
-"""A Tap server in memory: history, one map and one picture."""
+"""A Tap server in memory: history, one map, one picture and saved maps by name."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ class FakeTap(
         self.entries: list[history_pb2.HistoryEntry] = []
         self.requests: list[object] = []
         self.pictures = {"e1": b"jpeg", "secure": b""}
+        self.files: dict[str, bytes] = {}
 
     def _check(self, request: object, context: grpc.ServicerContext) -> None:
         self.requests.append(request)
@@ -43,10 +44,71 @@ class FakeTap(
 
     def GetMap(self, request, context):
         self._check(request, context)
-        if not request.selection.connection_ids:
+        if request.map_name:
+            self._saved(request.map_name, context)
+        elif not request.selection.connection_ids:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "select a connection")
         return app_map_pb2.GetMapResponse(
             map=app_map_pb2.AppMap(package_name="com.example.shop")
+        )
+
+    def _saved(self, name: str, context: grpc.ServicerContext) -> bytes:
+        if name not in self.files:
+            context.abort(grpc.StatusCode.NOT_FOUND, f"no map is named {name}")
+        return self.files[name]
+
+    def ListMaps(self, request, context):
+        self._check(request, context)
+        return app_map_pb2.ListMapsResponse(
+            maps=[app_map_pb2.SavedMap(name=name) for name in sorted(self.files)]
+        )
+
+    def AddToMap(self, request, context):
+        self._check(request, context)
+        self.files.setdefault(request.map_name, b"one map")
+        saved = app_map_pb2.SavedMap(
+            name=request.map_name,
+            package_name="com.example.shop",
+            lanes=2,
+            visits=31,
+            retained_bytes=2_340_000,
+        )
+        return app_map_pb2.AddToMapResponse(map=saved, added_visits=30)
+
+    def EditMap(self, request, context):
+        self._check(request, context)
+        self._saved(request.map_name, context)
+        return app_map_pb2.EditMapResponse(
+            map=app_map_pb2.AppMap(name=request.map_name)
+        )
+
+    def DeleteMap(self, request, context):
+        self._check(request, context)
+        self._saved(request.map_name, context)
+        del self.files[request.map_name]
+        return app_map_pb2.DeleteMapResponse()
+
+    def GetMapPicture(self, request, context):
+        self._check(request, context)
+        self._saved(request.map_name, context)
+        return app_map_pb2.GetMapPictureResponse(jpeg=b"saved jpeg")
+
+    def ExportMap(self, request, context):
+        self._check(request, context)
+        data = self._saved(request.map_name, context)
+        for start in range(0, len(data), 4):
+            yield app_map_pb2.ExportMapResponse(chunk=data[start : start + 4])
+
+    def ImportMap(self, request_iterator, context):
+        first = next(request_iterator)
+        self._check(first, context)
+        if first.map_name in self.files:
+            context.abort(
+                grpc.StatusCode.ALREADY_EXISTS, f"a map is named {first.map_name}"
+            )
+        self.files[first.map_name] = b"".join(part.chunk for part in request_iterator)
+        return app_map_pb2.ImportMapResponse(
+            map=app_map_pb2.SavedMap(name=first.map_name)
         )
 
     def GetEvidence(self, request, context):

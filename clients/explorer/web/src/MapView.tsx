@@ -7,16 +7,16 @@ import { CARD, left, path, size, top } from "./route";
 
 const ZOOMS = [0.3, 0.4, 0.5, 0.65, 0.8, 1, 1.25];
 
-/** The cards and arrows. `selected` is a card's id; `lane` = show only that device's path. */
+/** The cards and arrows. `selected` is a card's id; `filtered` = part of the map is left out. */
 export function MapView(props: {
   map: AppMap;
   graph: Graph;
   colors: Map<string, string>;
-  lane: string;
+  filtered: boolean;
   selected: string;
   onSelect: (screenId: string) => void;
 }) {
-  const { graph, map, selected, lane } = props;
+  const { graph, map, selected, filtered } = props;
   const full = size(graph.columns, graph.rows);
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -27,7 +27,7 @@ export function MapView(props: {
     setZoom(Math.max(ZOOMS[0], wanted));
   };
   // A new app starts fitted; choosing a screen or refreshing keeps the reader's place.
-  useLayoutEffect(fit, [map.packageName]);
+  useLayoutEffect(fit, [map.packageName, map.name]);
   // Chosen in the side panel, a screen can be out of sight.
   useEffect(() => {
     box.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -37,11 +37,10 @@ export function MapView(props: {
 
   const names = new Map(map.screens.map((screen) => [screen.id, screen.name]));
   const drawn = graph.edges
-    .filter((edge) => !lane || edge.lanes.has(lane))
     .filter((edge) => !edge.back || edge.from === selected || edge.to === selected)
     .flatMap((edge) => {
-      const lanes = [...edge.lanes].filter((id) => !lane || id === lane);
-      return lanes.map((id, index) => ({ edge, id, offset: index - (lanes.length - 1) / 2 }));
+      const paths = [...edge.paths];
+      return paths.map((id, index) => ({ edge, id, offset: index - (paths.length - 1) / 2 }));
     });
 
   return (
@@ -67,7 +66,7 @@ export function MapView(props: {
                 </path>
               ))}
             </svg>
-            {graph.edges.filter((edge) => !edge.from && (!lane || edge.lanes.has(lane))).map((edge) => {
+            {graph.edges.filter((edge) => !edge.from).map((edge) => {
               const card = graph.cards.find((candidate) => candidate.screen.id === edge.to)!;
               return (
                 <span key={edge.to} className="map-start" style={{ left: left(card) - 100, top: top(card) + 72 }}>
@@ -79,18 +78,18 @@ export function MapView(props: {
               <button
                 key={card.screen.id}
                 type="button"
-                className={`card${lane && !card.lanes.has(lane) ? " card-dim" : ""}`}
+                className={`card${filtered && !card.paths.size ? " card-dim" : ""}${card.screen.hidden ? " card-hidden" : ""}`}
                 style={{ left: left(card), top: top(card), width: CARD.width, height: CARD.height }}
                 aria-pressed={card.screen.id === selected}
                 onClick={() => props.onSelect(card.screen.id === selected ? "" : card.screen.id)}
               >
-                <Picture id={card.screen.looks[0]?.evidenceId} />
+                <Picture src={pictureUrl(map.name, card.screen.looks[0]?.evidenceId)} />
                 <span className="card-name" title={card.screen.name}>{card.screen.name}</span>
                 <span className="card-meta">
                   <span className="dots" aria-hidden="true">
-                    {[...card.lanes].map((id) => <i key={id} style={{ background: props.colors.get(id) }} />)}
+                    {[...card.paths].map((id) => <i key={id} style={{ background: props.colors.get(id) }} />)}
                   </span>
-                  <span className="card-seen">seen {times(card.visits)}</span>
+                  <span className="card-seen">{card.visits ? `seen ${times(card.visits)}` : "not seen"}</span>
                   {card.inside.length > 0 && <span className="card-inside" title="Dialogs, menus and sheets opened from this screen">+{card.inside.length}</span>}
                 </span>
               </button>
@@ -112,10 +111,10 @@ export function MapView(props: {
 }
 
 /** A kept picture, or a plain phone when the screen has none (secure window, pictures off). */
-export function Picture({ id, className = "" }: { id?: string; className?: string }) {
+export function Picture({ src, className = "" }: { src?: string; className?: string }) {
   const [missing, setMissing] = useState<string>();
-  if (!id || missing === id) return <span className={`picture picture-none ${className}`}>No picture</span>;
-  return <img className={`picture ${className}`} src={pictureUrl(id)} alt="" loading="lazy" draggable={false} onError={() => setMissing(id)} />;
+  if (!src || missing === src) return <span className={`picture picture-none ${className}`}>No picture</span>;
+  return <img className={`picture ${className}`} src={src} alt="" loading="lazy" draggable={false} onError={() => setMissing(src)} />;
 }
 
 function arrowClass(edge: Edge, selected: string): string {

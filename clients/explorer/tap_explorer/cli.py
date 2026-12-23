@@ -1,16 +1,28 @@
-"""`tap-explorer open`: serve the map page on loopback. Never starts the Tap server."""
+"""`tap-explorer`: serve the map page on loopback, and keep maps. Never starts the Tap server."""
 
 from __future__ import annotations
 
 import argparse
+import asyncio
+import contextlib
+import os
+import pathlib
 import secrets
 import socket
+import sys
+from collections.abc import AsyncIterator
 
 import uvicorn
+from connectrpc.errors import ConnectError
+from tap_e2e.proto import app_map_pb2 as app_map
+from tap_e2e.proto import history_pb2 as history
 
 from . import __version__
+from ._gen import explorer_pb2 as pb
 from .server import create_app
-from .service import Explorer
+from .service import SUFFIX, Explorer
+
+CHUNK = 1 << 20
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -23,12 +35,15 @@ def main(argv: list[str] | None = None) -> None:
         "--version", action="version", version=f"tap-explorer {__version__}"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    page = commands.add_parser("open", help="show the map of a session in the browser")
+    page = commands.add_parser("open", help="show a map in the browser")
     page.add_argument(
         "connection",
         nargs="?",
         default="",
         help="the connection to show first (default: the newest)",
+    )
+    page.add_argument(
+        "--map", default="", metavar="NAME", help="show a saved map instead"
     )
     page.add_argument(
         "--app",
@@ -42,17 +57,114 @@ def main(argv: list[str] | None = None) -> None:
         default=0,
         help="loopback port (default: choose an unused port)",
     )
+    commands.add_parser("maps", help="list the saved maps")
+    save = commands.add_parser(
+        "save", help="add sessions to a saved map, which the first one creates"
+    )
+    save.add_argument("name", help="letters, digits, dots, dashes and underscores")
+    save.add_argument(
+        "connections",
+        nargs="*",
+        metavar="connection",
+        help="the connections to add (default: the newest)",
+    )
+    save.add_argument(
+        "--app", default="", metavar="PACKAGE", help="the app of a new map"
+    )
+    export = commands.add_parser("export", help="write a saved map to one file")
+    export.add_argument("name")
+    export.add_argument(
+        "file", nargs="?", type=pathlib.Path, help=f"default: NAME{SUFFIX}"
+    )
+    load = commands.add_parser("import", help="save an exported map")
+    load.add_argument("file", type=pathlib.Path)
+    load.add_argument("name", nargs="?", help="default: the file's name")
+    delete = commands.add_parser("delete", help="delete a saved map and its pictures")
+    delete.add_argument("name")
     args = parser.parse_args(argv)
-    if not 0 <= args.port <= 65535:
-        parser.error("--port must be 0..65535")
-    serve(Explorer(args.connection, args.app), args.port)
+    if args.command == "open":
+        if not 0 <= args.port <= 65535:
+            parser.error("--port must be 0..65535")
+        if args.map and (args.connection or args.app):
+            parser.error("--map shows a saved map: give no connection and no --app")
+        serve(Explorer(args.connection, args.app, map_name=args.map), args.port)
+        return
+    try:
+        print(asyncio.run(run(args, Explorer())))
+    except ConnectError as error:
+        sys.exit(f"tap-explorer: {error.message}")
+    except OSError as error:
+        sys.exit(f"tap-explorer: {error}")
+
+
+async def run(args: argparse.Namespace, explorer: Explorer) -> str:
+    """One command on the saved maps; returns what to print."""
+    try:
+        if args.command == "maps":
+            found = await explorer.list_maps(app_map.ListMapsRequest())
+            return "\n".join(map(describe, found.maps)) or "No saved maps."
+        if args.command == "save":
+            connections = args.connections or await newest(explorer)
+            added = await explorer.add_to_map(
+                app_map.AddToMapRequest(
+                    map_name=args.name,
+                    selection=history.HistorySelection(connection_ids=connections),
+                    package_name=args.app,
+                )
+            )
+            return f"Added {added.added_visits} steps.\n{describe(added.map)}"
+        if args.command == "export":
+            file = args.file or pathlib.Path(args.name + SUFFIX)
+            async with contextlib.aclosing(explorer.export_map(args.name)) as chunks:
+                # A refusal comes before the first chunk, so it leaves no file behind.
+                first = await anext(chunks, b"")
+                with file.open("xb") as out:
+                    out.write(first)
+                    async for chunk in chunks:
+                        out.write(chunk)
+            return f"Wrote {file}"
+        if args.command == "import":
+            name = args.name or args.file.name.removesuffix(SUFFIX)
+            return describe(await explorer.import_map(name, read(args.file)))
+        await explorer.delete_map(app_map.DeleteMapRequest(map_name=args.name))
+        return f"Deleted {args.name}."
+    finally:
+        await explorer.close()
+
+
+async def newest(explorer: Explorer) -> list[str]:
+    """The connection with the newest call."""
+    found = await explorer.list_sessions(pb.ListSessionsRequest())
+    if not found.sessions:
+        sys.exit("tap-explorer: the server keeps no session; name a connection")
+    return [found.sessions[0].connection_id]
+
+
+async def read(file: pathlib.Path) -> AsyncIterator[bytes]:
+    with file.open("rb") as source:
+        while chunk := source.read(CHUNK):
+            yield chunk
+
+
+def describe(saved: app_map.SavedMap) -> str:
+    paths = "1 device path" if saved.lanes == 1 else f"{saved.lanes} device paths"
+    return (
+        f"{saved.name}  {saved.package_name}  {paths}, "
+        f"{saved.visits} steps, {saved.retained_bytes / 1_000_000:.1f} MB"
+    )
 
 
 def serve(explorer: Explorer, port: int) -> None:
     """Serve the page until interrupted, and print its login link."""
     token = secrets.token_urlsafe(32)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", port))
+        if os.name == "posix":
+            # Else the same --port is refused for a minute after the last run.
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(("127.0.0.1", port))
+        except OSError as error:
+            sys.exit(f"tap-explorer: port {port}: {error.strerror}")
         listener.listen(128)
         port = listener.getsockname()[1]
         print(f"Tap Explorer: http://127.0.0.1:{port}/login?t={token}", flush=True)

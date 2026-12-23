@@ -2,6 +2,12 @@
 // from the steps any client took (a test, an agent, a person in Tap Studio). The server only reads
 // what it kept: it chooses no action and calls no model.
 //
+// A map is drawn from history as it is now, or from a saved map: a name under which the server
+// keeps the steps and pictures of any number of sessions, past the history's retention and until
+// the map is deleted. People correct a saved map (EditMap), and a correction also holds for the
+// sessions added later. A saved map holds what was on the screens, redacted as the history was
+// when it was added; typed text is not saved.
+//
 // A map needs the screens kept with each step. Sessions that ran without them are listed with an
 // issue, never drawn as if the app had no screens.
 //
@@ -13,6 +19,7 @@ syntax = "proto3";
 package tap.v1;
 
 import "command.proto";
+import "evidence.proto";
 import "history.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
@@ -22,14 +29,39 @@ option java_outer_classname = "AppMapProto";
 service AppMapService {
   // The map of one app from kept history. Nothing is saved: the same history gives the same map,
   // with the same ids. Like history, it is readable by whoever holds the server's token.
+  // Give a selection or the name of a saved map. NOT_FOUND (APP_MAP) when no map has the name.
   rpc GetMap(GetMapRequest) returns (GetMapResponse);
+  // Saves the steps of a selection under a map's name, and creates the map with the first one.
+  // A step is saved once, so adding a session again, or a running one from time to time, adds only
+  // what is new. FAILED_PRECONDITION when the selection kept no screen of the map's app, and
+  // RESOURCE_EXHAUSTED when the saved maps are at their limit (512 MiB together) or the disk is
+  // full; nothing is saved then.
+  rpc AddToMap(AddToMapRequest) returns (AddToMapResponse);
+  // The saved maps, by name.
+  rpc ListMaps(ListMapsRequest) returns (ListMapsResponse);
+  // One correction of a saved map, or the removal of an earlier one. NOT_FOUND for a map, a screen
+  // or an edit that is not there.
+  rpc EditMap(EditMapRequest) returns (EditMapResponse);
+  // Deletes a saved map with its pictures. NOT_FOUND when there is none.
+  rpc DeleteMap(DeleteMapRequest) returns (DeleteMapResponse);
+  // The picture of a step in a saved map, by `evidence_id`, also after the history let it go. A map
+  // keeps one picture per look and session; for another step this is NOT_FOUND.
+  rpc GetMapPicture(GetMapPictureRequest) returns (GetMapPictureResponse);
+  // The saved map as one file, for a repository or another machine: its steps with the texts on
+  // the screens, its pictures and its edits. Chunks to append.
+  rpc ExportMap(ExportMapRequest) returns (stream ExportMapResponse);
+  // Saves an exported map: the name first, then the file's chunks. ALREADY_EXISTS when a map has
+  // the name; INVALID_ARGUMENT when the file is not a map of this version or is damaged.
+  rpc ImportMap(stream ImportMapRequest) returns (ImportMapResponse);
 }
 
 message GetMapRequest {
   HistorySelection selection = 1;
-  // Empty = the app the selected sessions launched most often or, when they launched none, the app
-  // seen most often.
+  // With a selection only. Empty = the app the selected sessions launched most often or, when they
+  // launched none, the app seen most often.
   string package_name = 2;
+  // A saved map, instead of `selection`.
+  string map_name = 3;
 }
 
 message GetMapResponse { AppMap map = 1; }
@@ -45,13 +77,17 @@ message AppMap {
   repeated MapLane lanes = 5;
   // What is missing from the map and why.
   repeated HistoryIssue issues = 6;
+  // Of a saved map: its name and its corrections, oldest first.
+  string name = 7;
+  repeated MapEdit edits = 8;
 }
 
 message MapScreen {
-  // Unique in this map.
+  // Unique in this map. In a saved map it can change when sessions are added or screens are merged
+  // or separated.
   string id = 1;
-  // A suggestion: the title the screen showed most often, else the name of an element, else
-  // "Screen 3". Unique in this map.
+  // The name a person gave it. Else a suggestion, unique in this map: the title the screen showed
+  // most often, else "Screen 3".
   string name = 2;
   // Set for a dialog, a menu or another window smaller than the display: the screen it was opened
   // from most often. Empty for a whole screen, and when that is not known.
@@ -62,6 +98,8 @@ message MapScreen {
   repeated MapLook looks = 5;
   // Other apps and system screens opened from here: a browser, a permission dialog, the launcher.
   repeated MapExit exits = 6;
+  // A person hid it from the map.
+  bool hidden = 7;
 }
 
 // One appearance of a screen, by structure.
@@ -117,6 +155,8 @@ message MapLane {
   string serial = 3;
   int64 started_at_ms = 4;
   repeated MapVisit visits = 5;
+  // The app's version on its first kept screen; absent when it is not known.
+  AppVersion app_version = 6;
 }
 
 // The app's screen just before one step, in order.
@@ -134,4 +174,99 @@ message MapVisit {
   optional int32 touch_y = 8;
   int32 display_width = 9;
   int32 display_height = 10;
+  // The device's languages (BCP 47, comma separated), dark mode and font scale at the time; an app
+  // can use others.
+  string locales = 11;
+  bool night_mode = 12;
+  float font_scale = 13;
 }
+
+message SavedMap {
+  string name = 1;
+  string package_name = 2;
+  int64 created_at_ms = 3;
+  int64 updated_at_ms = 4;
+  // Paths of an attached device in the map, and the visits in all of them.
+  int32 lanes = 5;
+  int32 visits = 6;
+  int64 retained_bytes = 7;
+}
+
+message AddToMapRequest {
+  // 1 to 80 letters, digits, dots, dashes and underscores.
+  string map_name = 1;
+  HistorySelection selection = 2;
+  // The app of a new map; empty = as in GetMapRequest. For a map that exists, empty or its app.
+  string package_name = 3;
+}
+message AddToMapResponse {
+  SavedMap map = 1;
+  // Visits that were not in the map before.
+  int32 added_visits = 2;
+}
+
+message ListMapsRequest {}
+message ListMapsResponse { repeated SavedMap maps = 1; }
+
+message DeleteMapRequest { string map_name = 1; }
+message DeleteMapResponse {}
+
+message EditMapRequest {
+  string map_name = 1;
+  // Screens are named by their ids in the map as it is now.
+  oneof change {
+    MergeScreens merge = 2;
+    SeparateLook separate = 3;
+    RenameScreen rename = 4;
+    HideScreen hide = 5;
+    // Removes the correction with this id (`MapEdit.id`), whatever came after it.
+    string undo_edit_id = 6;
+  }
+}
+message EditMapResponse { AppMap map = 1; }
+
+// These screens are the same one.
+message MergeScreens { repeated string screen_ids = 1; }
+
+// This look of a screen is a screen of its own. FAILED_PRECONDITION when it is the screen's only one.
+message SeparateLook {
+  string screen_id = 1;
+  // `MapLook.evidence_id`.
+  string evidence_id = 2;
+}
+
+message RenameScreen {
+  string screen_id = 1;
+  // 1 to 80 characters.
+  string name = 2;
+}
+
+// Leaves the screen out of the picture; its visits still count.
+message HideScreen { string screen_id = 1; }
+
+// A correction that was made.
+message MapEdit {
+  // Unique in this map.
+  string id = 1;
+  int64 at_ms = 2;
+  // For people, with the names the screens had then: `Merged “Cart” into “Basket”`.
+  string summary = 3;
+}
+
+message GetMapPictureRequest {
+  string map_name = 1;
+  string evidence_id = 2;
+}
+message GetMapPictureResponse { bytes jpeg = 1; }
+
+message ExportMapRequest { string map_name = 1; }
+message ExportMapResponse { bytes chunk = 1; }
+
+message ImportMapRequest {
+  oneof part {
+    // First.
+    string map_name = 1;
+    bytes chunk = 2;
+  }
+}
+message ImportMapResponse { SavedMap map = 1; }

@@ -87,6 +87,10 @@ enum FailureReason {
   FAILURE_REASON_CAPTURE_BACKEND_MISSING = 31;
   // The device's audio capture did not start or ended (UNAVAILABLE).
   FAILURE_REASON_AUDIO_CAPTURE = 32;
+  // A saved app map: it, or the screen, edit or picture asked for, is not there (NOT_FOUND), its
+  // name is taken (ALREADY_EXISTS), the change does not apply to it (FAILED_PRECONDITION) or the
+  // maps are at their storage limit (RESOURCE_EXHAUSTED).
+  FAILURE_REASON_APP_MAP = 33;
 }
 
 message Failure {

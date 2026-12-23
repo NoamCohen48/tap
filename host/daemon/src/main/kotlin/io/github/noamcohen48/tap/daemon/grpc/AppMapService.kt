@@ -1,28 +1,147 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
+import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.AddToMapRequest
+import io.github.noamcohen48.tap.api.v1.AddToMapResponse
 import io.github.noamcohen48.tap.api.v1.AppMapServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.DeleteMapRequest
+import io.github.noamcohen48.tap.api.v1.DeleteMapResponse
+import io.github.noamcohen48.tap.api.v1.EditMapRequest
+import io.github.noamcohen48.tap.api.v1.EditMapResponse
+import io.github.noamcohen48.tap.api.v1.ExportMapRequest
+import io.github.noamcohen48.tap.api.v1.ExportMapResponse
+import io.github.noamcohen48.tap.api.v1.GetMapPictureRequest
+import io.github.noamcohen48.tap.api.v1.GetMapPictureResponse
 import io.github.noamcohen48.tap.api.v1.GetMapRequest
 import io.github.noamcohen48.tap.api.v1.GetMapResponse
+import io.github.noamcohen48.tap.api.v1.HistorySelection
+import io.github.noamcohen48.tap.api.v1.ImportMapRequest
+import io.github.noamcohen48.tap.api.v1.ImportMapResponse
+import io.github.noamcohen48.tap.api.v1.ListMapsRequest
+import io.github.noamcohen48.tap.api.v1.ListMapsResponse
 import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
+import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
+import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.HistoryReader
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import java.nio.file.Files
 
-/** Maps of an app's screens, drawn from kept history (`app_map.proto`, `.docs/app-explorer-redesign.md`). */
+/** Maps of an app's screens, from kept history or saved (`app_map.proto`, `.docs/app-explorer-redesign.md`). */
 class AppMapService(
-    daemon: TapDaemon,
+    private val daemon: TapDaemon,
 ) : AppMapServiceGrpcKt.AppMapServiceCoroutineImplBase() {
     private val history = HistoryReader(daemon.retainedLogs, daemon.config.stateDir.resolve("history-logs"))
     private val reader = AppMapReader(history::read, daemon.retainedLogs::evidenceScreen)
+    private val saved =
+        SavedMaps(daemon.config.stateDir.resolve("app-maps"), reader, daemon.retainedLogs::evidenceScreen, { id ->
+            daemon.retainedLogs.findEvidence(id)?.jpeg
+        })
 
     override suspend fun getMap(request: GetMapRequest): GetMapResponse =
-        reply {
-            try {
-                val map = withContext(Dispatchers.IO) { reader.map(request.selection, request.packageName) }
-                GetMapResponse.newBuilder().setMap(map).build()
-            } catch (invalid: IllegalArgumentException) {
-                throw InvalidArgumentException(invalid.message ?: "invalid history selection")
+        mapReply {
+            val map =
+                if (request.mapName.isEmpty()) {
+                    withContext(Dispatchers.IO) { reader.map(request.selection, request.packageName) }
+                } else {
+                    argument(!request.hasSelection() && request.packageName.isEmpty()) { "give a map_name or a selection, not both" }
+                    saved.map(request.mapName)
+                }
+            GetMapResponse.newBuilder().setMap(map).build()
+        }
+
+    override suspend fun addToMap(request: AddToMapRequest): AddToMapResponse =
+        mapReply {
+            argument(request.selection != HistorySelection.getDefaultInstance()) { "selection is required: name the sessions to add" }
+            val (map, visits) = saved.add(request.mapName, request.selection, request.packageName)
+            AddToMapResponse
+                .newBuilder()
+                .setMap(map)
+                .setAddedVisits(visits)
+                .build()
+        }
+
+    override suspend fun listMaps(request: ListMapsRequest): ListMapsResponse =
+        mapReply { ListMapsResponse.newBuilder().addAllMaps(saved.list()).build() }
+
+    override suspend fun editMap(request: EditMapRequest): EditMapResponse =
+        mapReply { EditMapResponse.newBuilder().setMap(saved.edit(request)).build() }
+
+    override suspend fun deleteMap(request: DeleteMapRequest): DeleteMapResponse =
+        mapReply {
+            saved.delete(request.mapName)
+            DeleteMapResponse.getDefaultInstance()
+        }
+
+    override suspend fun getMapPicture(request: GetMapPictureRequest): GetMapPictureResponse =
+        mapReply { GetMapPictureResponse.newBuilder().setJpeg(saved.picture(request.mapName, request.evidenceId)).build() }
+
+    override fun exportMap(request: ExportMapRequest): Flow<ExportMapResponse> =
+        flow {
+            mapReply {
+                saved.export(request.mapName) { file ->
+                    Files.newInputStream(file).use { input ->
+                        while (true) {
+                            val chunk = ByteString.readFrom(input, CHUNK, CHUNK).takeIf { !it.isEmpty } ?: break
+                            emit(ExportMapResponse.newBuilder().setChunk(chunk).build())
+                        }
+                    }
+                }
             }
         }
+
+    override suspend fun importMap(requests: Flow<ImportMapRequest>): ImportMapResponse =
+        mapReply {
+            val uploads = daemon.config.stateDir.resolve("uploads")
+            withContext(Dispatchers.IO) { Files.createDirectories(uploads) }
+            val file = withContext(Dispatchers.IO) { Files.createTempFile(uploads, "map", ".tapmap") }
+            try {
+                restrictToOwner(file)
+                var name: String? = null
+                var received = 0L
+                withContext(Dispatchers.IO) {
+                    Files.newOutputStream(file).use { out ->
+                        requests.collect { part ->
+                            when (part.partCase) {
+                                ImportMapRequest.PartCase.MAP_NAME -> {
+                                    argument(name == null) { "map_name must be sent exactly once, first" }
+                                    name = part.mapName
+                                }
+
+                                ImportMapRequest.PartCase.CHUNK -> {
+                                    argument(name != null) { "map_name must come before any chunk" }
+                                    received += part.chunk.size()
+                                    argument(received <= SavedMaps.MAX_BYTES) { "the file is larger than all saved maps may be" }
+                                    part.chunk.writeTo(out)
+                                }
+
+                                ImportMapRequest.PartCase.PART_NOT_SET, null -> {
+                                    throw InvalidArgumentException("ImportMapRequest.part must be set")
+                                }
+                            }
+                        }
+                    }
+                }
+                ImportMapResponse.newBuilder().setMap(saved.import(argumentNotNull(name) { "map_name is required" }, file)).build()
+            } finally {
+                withContext(Dispatchers.IO) { Files.deleteIfExists(file) }
+            }
+        }
+
+    private suspend fun <T> mapReply(block: suspend () -> T): T =
+        reply {
+            try {
+                block()
+            } catch (invalid: IllegalArgumentException) {
+                throw InvalidArgumentException(invalid.message ?: "invalid request")
+            }
+        }
+
+    private companion object {
+        const val CHUNK = 256 * 1024
+    }
 }

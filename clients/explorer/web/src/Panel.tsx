@@ -1,12 +1,20 @@
-import { action, times } from "./describe";
-import type { AppMap, MapArrow, MapScreen } from "./gen/app_map_pb";
+import { useState } from "react";
+import { pictureUrl } from "./api";
+import type { Change } from "./App";
+import { action, amount, times } from "./describe";
+import type { AppMap, MapArrow, MapLook, MapScreen } from "./gen/app_map_pb";
 import { wayTo } from "./graph";
 import { Picture } from "./MapView";
+import { touches } from "./touches";
 
-/** Everything the map knows about one screen or one window opened from it. */
-export function Panel({ map, screen, onSelect }: { map: AppMap; screen: MapScreen; onSelect: (screenId: string) => void }) {
+/** Everything the map knows about one screen or one window opened from it. `onEdit` = the map is a
+ *  saved one, which can be corrected. */
+export function Panel(props: { map: AppMap; screen: MapScreen; onSelect: (screenId: string) => void; onEdit?: (change: Change) => Promise<boolean> }) {
+  const { map, screen, onSelect, onEdit } = props;
+  const [chosen, setChosen] = useState("");
+  const shown = screen.looks.find((look) => look.look === chosen) ?? screen.looks[0];
   const byId = new Map(map.screens.map((other) => [other.id, other]));
-  const visits = screen.looks.reduce((sum, look) => sum + look.visits, 0);
+  const visits = map.lanes.reduce((sum, lane) => sum + lane.visits.filter((visit) => visit.screenId === screen.id).length, 0);
   const inside = map.screens.filter((other) => other.overScreenId === screen.id);
   const over = byId.get(screen.overScreenId);
   const way = wayTo(map, screen.id);
@@ -18,19 +26,27 @@ export function Panel({ map, screen, onSelect }: { map: AppMap; screen: MapScree
         <button type="button" className="quiet" onClick={() => onSelect("")} aria-label="Close">✕</button>
       </header>
       <p className="note">
-        Seen {times(visits)}
+        {visits ? `Seen ${times(visits)}` : "Not seen here"}
         {over && <> · opened from <button type="button" className="link" onClick={() => onSelect(over.id)}>{over.name}</button></>}
       </p>
 
-      <h3>{screen.looks.length === 1 ? "What it looks like" : `${screen.looks.length} looks`}</h3>
-      <ul className="looks">
-        {screen.looks.map((look) => (
-          <li key={look.look}>
-            <Picture id={look.evidenceId} />
-            <span>{times(look.visits)}</span>
-          </li>
-        ))}
-      </ul>
+      {shown && <Look map={map} look={shown} />}
+      {screen.looks.length > 1 && (
+        <>
+          <h3>{screen.looks.length} looks</h3>
+          <ul className="looks looks-small">
+            {screen.looks.map((look) => (
+              <li key={look.look}>
+                <button type="button" aria-pressed={look === shown} onClick={() => setChosen(look.look)}>
+                  <Picture src={pictureUrl(map.name, look.evidenceId)} />
+                  <span>{times(look.visits)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {onEdit && <Corrections key={screen.name} map={map} screen={screen} shown={shown} onEdit={onEdit} />}
 
       {inside.length > 0 && (
         <>
@@ -39,7 +55,7 @@ export function Panel({ map, screen, onSelect }: { map: AppMap; screen: MapScree
             {inside.map((other) => (
               <li key={other.id}>
                 <button type="button" onClick={() => onSelect(other.id)}>
-                  <Picture id={other.looks[0]?.evidenceId} />
+                  <Picture src={pictureUrl(map.name, other.looks[0]?.evidenceId)} />
                   <span title={other.name}>{other.name}</span>
                 </button>
               </li>
@@ -95,4 +111,78 @@ function passages(arrow: MapArrow): string {
     arrow.throughPackage && `through ${arrow.throughPackage}`,
     uncertain && (uncertain === arrow.passages.length ? "uncertain" : `${uncertain} uncertain`),
   ].filter(Boolean).join(", ");
+}
+
+/** One look, large, with a dot on every place it was touched. */
+function Look({ map, look }: { map: AppMap; look: MapLook }) {
+  const touched = touches(map, look.look);
+  const most = touched.places[0]?.times ?? 1;
+  return (
+    <figure className="look">
+      <div>
+        <Picture src={pictureUrl(map.name, look.evidenceId)} />
+        {touched.total > 0 && (
+          <svg viewBox={`0 0 ${touched.width} ${touched.height}`} preserveAspectRatio="none" aria-hidden="true">
+            {touched.places.map((place, index) => (
+              <circle key={index} cx={place.x} cy={place.y} r={touched.width * (0.03 + 0.035 * Math.sqrt(place.times / most))}>
+                <title>{`${place.what}: ${times(place.times)}`}</title>
+              </circle>
+            ))}
+          </svg>
+        )}
+      </div>
+      <figcaption className="note">
+        {touched.total > 0 ? `Touched ${times(touched.total)} in ${amount(touched.places.length, "place")}` : "Never touched"}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** What a person can say about a screen of a saved map. It also holds for sessions added later. */
+function Corrections({ map, screen, shown, onEdit }: { map: AppMap; screen: MapScreen; shown?: MapLook; onEdit: (change: Change) => Promise<boolean> }) {
+  const [name, setName] = useState(screen.name);
+  const [same, setSame] = useState("");
+  const others = map.screens.filter((other) => other.id !== screen.id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return (
+    <details className="correct">
+      <summary>Correct the map</summary>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onEdit({ case: "rename", value: { screenId: screen.id, name: name.trim() } });
+        }}
+      >
+        <label>
+          <span>Name</span>
+          <input required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <button type="submit" disabled={!name.trim() || name.trim() === screen.name}>Rename</button>
+      </form>
+      {others.length > 0 && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onEdit({ case: "merge", value: { screenIds: [screen.id, same] } });
+          }}
+        >
+          <label>
+            <span>Same screen as</span>
+            <select value={same} onChange={(event) => setSame(event.target.value)}>
+              <option value="">Choose…</option>
+              {others.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
+            </select>
+          </label>
+          <button type="submit" disabled={!same}>Merge</button>
+        </form>
+      )}
+      <div>
+        {screen.looks.length > 1 && shown && (
+          <button type="button" onClick={() => void onEdit({ case: "separate", value: { screenId: screen.id, evidenceId: shown.evidenceId } })}>
+            Separate the look shown
+          </button>
+        )}
+        {!screen.hidden && <button type="button" onClick={() => void onEdit({ case: "hide", value: { screenId: screen.id } })}>Hide this screen</button>}
+      </div>
+    </details>
+  );
 }

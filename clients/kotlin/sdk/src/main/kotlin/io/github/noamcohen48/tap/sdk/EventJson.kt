@@ -41,6 +41,11 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.AppDeath): JsonOb
     if (value.getHandled()) put("handled", JsonPrimitive(value.getHandled()))
 }
 
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.AppVersion): JsonObject = buildJsonObject {
+    if (!value.getName().isEmpty()) put("name", JsonPrimitive(value.getName()))
+    if (value.getCode() != 0L) put("code", JsonPrimitive(value.getCode().toString()))
+}
+
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.At): JsonObject = buildJsonObject {
     if (value.getIndex() != 0) put("index", JsonPrimitive(value.getIndex()))
 }
@@ -441,6 +446,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenEvidence): 
     if (!value.getImageSha256().isEmpty()) put("image_sha256", JsonPrimitive(value.getImageSha256()))
     if (!value.getPackageName().isEmpty()) put("package_name", JsonPrimitive(value.getPackageName()))
     if (value.hasSettled()) put("settled", JsonPrimitive(value.getSettled()))
+    if (value.hasAppVersion()) put("app_version", eventJson(value.getAppVersion()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenNode): JsonObject = buildJsonObject {

@@ -1,30 +1,38 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, errorText } from "./api";
-import { when } from "./describe";
-import type { AppMap } from "./gen/app_map_pb";
+import { api, errorText, fileUrl } from "./api";
+import { amount, when } from "./describe";
+import { ALL, choices, type Filter, only, pathOf, paths, withoutHidden } from "./filter";
+import type { AppMap, EditMapRequestSchema, SavedMap } from "./gen/app_map_pb";
 import type { Session } from "./gen/explorer_pb";
 import { graph } from "./graph";
 import { MapView } from "./MapView";
 import { Panel } from "./Panel";
 
-const LANE_COLORS = 6;
+/** What the page draws: a session, with the app to map, or the saved map called `name`. */
+type Source = { connection: string; app: string; name: string };
+/** One correction, as `EditMap` takes it. */
+export type Change = NonNullable<MessageInitShape<typeof EditMapRequestSchema>["change"]>;
+
+const NOTHING: Source = { connection: "", app: "", name: "" };
 
 export function App() {
   const [sessions, setSessions] = useState<Session[]>();
-  const [connection, setConnection] = useState("");
-  const [app, setApp] = useState("");
+  const [saved, setSaved] = useState<SavedMap[]>([]);
+  const [source, setSource] = useState<Source>(NOTHING);
   const [map, setMap] = useState<AppMap>();
-  const [lane, setLane] = useState("");
+  const [filter, setFilter] = useState(ALL);
+  const [showHidden, setShowHidden] = useState(false);
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const request = useRef(0);
 
-  const show = useCallback(async (connectionId: string, packageName: string) => {
+  const show = useCallback(async (from: Source) => {
     const mine = ++request.current;
     setLoading(true);
     try {
-      const { map: found } = await api.getMap({ selection: { connectionIds: [connectionId] }, packageName });
+      const { map: found } = await api.getMap(from.name ? { mapName: from.name } : { selection: { connectionIds: [from.connection] }, packageName: from.app });
       if (mine !== request.current) return;
       setMap(found);
       setError("");
@@ -35,104 +43,279 @@ export function App() {
     }
   }, []);
 
-  const open = useCallback((connectionId: string, packageName = "") => {
-    setConnection(connectionId);
-    setApp(packageName);
+  const open = useCallback((from: Source) => {
+    setSource(from);
     setMap(undefined);
-    setLane("");
+    setFilter(ALL);
     setSelected("");
-    void show(connectionId, packageName);
+    void show(from);
   }, [show]);
+
+  const list = useCallback(async () => {
+    const [found, { maps }] = await Promise.all([api.listSessions({}), api.listMaps({})]);
+    setSessions(found.sessions);
+    setSaved(maps);
+    return found;
+  }, []);
 
   useEffect(() => {
     void (async () => {
       try {
-        const found = await api.listSessions({});
-        setSessions(found.sessions);
+        const found = await list();
         const first = found.openConnectionId || found.sessions[0]?.connectionId;
-        if (first) open(first, found.openPackageName);
+        if (found.openMapName) open({ ...NOTHING, name: found.openMapName });
+        else if (first) open({ connection: first, app: found.openPackageName, name: "" });
         else setLoading(false);
       } catch (failure) {
         setError(errorText(failure));
         setLoading(false);
       }
     })();
-  }, [open]);
+  }, [list, open]);
 
-  const refresh = async () => {
+  /** Runs a change of the saved maps; false when it was refused. */
+  const change = async (call: () => Promise<void>): Promise<boolean> => {
     try {
-      setSessions((await api.listSessions({})).sessions);
+      await call();
+      setError("");
+      return true;
     } catch (failure) {
-      return setError(errorText(failure));
+      setError(errorText(failure));
+      return false;
     }
-    if (connection) await show(connection, app);
   };
+  const refresh = () => change(async () => {
+    await list();
+    if (source.connection || source.name) await show(source);
+  });
+  const save = (name: string) => change(async () => {
+    await api.addToMap({ mapName: name, selection: { connectionIds: [source.connection] }, packageName: map?.packageName });
+    await list();
+    open({ ...NOTHING, name });
+  });
+  const edit = (what: Change) => change(async () => {
+    const { map: found } = await api.editMap({ mapName: source.name, change: what });
+    setMap(found);
+    // Merging and separating can change the ids.
+    if (what.case !== "rename") setSelected("");
+  });
+  const remove = () => change(async () => {
+    await api.deleteMap({ mapName: source.name });
+    const { sessions: left } = await list();
+    if (left[0]) open({ connection: left[0].connectionId, app: "", name: "" });
+    else {
+      setSource(NOTHING);
+      setMap(undefined);
+    }
+  });
 
-  const drawn = useMemo(() => map && graph(map), [map]);
-  const colors = useMemo(() => new Map(map?.lanes.map((one, index) => [one.id, `var(--lane-${(index % LANE_COLORS) + 1})`])), [map]);
-  const screen = map?.screens.find((one) => one.id === selected);
-  const session = sessions?.find((one) => one.connectionId === connection);
+  const whole = useMemo(() => map && (showHidden ? map : withoutHidden(map)), [map, showHidden]);
+  const colors = useMemo(() => (map ? paths(map) : []), [map]);
+  const options = useMemo(() => map && choices(map), [map]);
+  const part = useMemo(() => whole && only(whole, filter), [whole, filter]);
+  const drawn = useMemo(() => whole && part && graph(whole, part, pathOf(whole)), [whole, part]);
+  const screen = part?.screens.find((one) => one.id === selected);
+  const hidden = map?.screens.filter((one) => one.hidden).length ?? 0;
+  const session = sessions?.find((one) => one.connectionId === source.connection);
   // A connection asked for by name can be older than the sessions listed.
-  const listed = session || !connection ? sessions ?? [] : [...(sessions ?? []), { connectionId: connection, serials: [], packages: [], lastCallAtMs: 0n }];
-  const apps = [...new Set([...(session?.packages ?? []), ...(map?.packageName ? [map.packageName] : [])])];
+  const listed = session || !source.connection ? sessions ?? [] : [...(sessions ?? []), { connectionId: source.connection, serials: [], packages: [], lastCallAtMs: 0n }];
+  const apps = source.name ? [] : [...new Set([...(session?.packages ?? []), ...(map?.packageName ? [map.packageName] : [])])];
+  const drawable = map && map.screens.length > 0;
 
   return (
     <div className="page" onKeyDown={(event) => event.key === "Escape" && setSelected("")}>
       <header className="bar">
         <h1>Tap Explorer</h1>
-        {listed.length > 0 && (
+        {listed.length + saved.length > 0 && (
           <label>
-            <span className="sr-only">Session</span>
-            <select value={connection} onChange={(event) => open(event.target.value)}>
-              {listed.map((one) => (
-                <option key={one.connectionId} value={one.connectionId}>
-                  {[one.lastCallAtMs ? when(Number(one.lastCallAtMs)) : "", one.packages.join(", "), one.serials.join(", ") || one.connectionId].filter(Boolean).join(" · ")}
-                </option>
-              ))}
+            <span className="sr-only">Map or session</span>
+            <select
+              value={source.name ? `map:${source.name}` : source.connection}
+              onChange={(event) => {
+                const value = event.target.value;
+                open(value.startsWith("map:") ? { ...NOTHING, name: value.slice(4) } : { connection: value, app: "", name: "" });
+              }}
+            >
+              {source.name && !saved.some((one) => one.name === source.name) && <option value={`map:${source.name}`}>{source.name}</option>}
+              {saved.length > 0 && (
+                <optgroup label="Saved maps">
+                  {saved.map((one) => <option key={one.name} value={`map:${one.name}`}>{one.name} · {one.packageName}</option>)}
+                </optgroup>
+              )}
+              <optgroup label="Sessions">
+                {listed.map((one) => (
+                  <option key={one.connectionId} value={one.connectionId}>
+                    {[one.lastCallAtMs ? when(Number(one.lastCallAtMs)) : "", one.packages.join(", "), one.serials.join(", ") || one.connectionId].filter(Boolean).join(" · ")}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
         )}
         {apps.length > 1 && (
-          <label>
-            <span className="sr-only">App</span>
-            <select value={app || map?.packageName} onChange={(event) => open(connection, event.target.value)}>
-              {apps.map((name) => <option key={name}>{name}</option>)}
-            </select>
-          </label>
+          <Choice label="App" value={source.app || map?.packageName || ""} options={apps} onChange={(app) => open({ connection: source.connection, app, name: "" })} />
         )}
-        {map && map.lanes.length > 0 && (
-          <div className="chips" role="group" aria-label="Devices">
-            {map.lanes.map((one) => (
-              <button key={one.id} type="button" className="chip" aria-pressed={lane === one.id} onClick={() => setLane(lane === one.id ? "" : one.id)}>
-                <i style={{ background: colors.get(one.id) }} />
-                {one.serial}
-                {map.lanes.filter((other) => other.serial === one.serial).length > 1 && <small>{when(Number(one.startedAtMs))}</small>}
-              </button>
-            ))}
-          </div>
-        )}
+        {drawable && !source.name && <Save saved={saved.filter((one) => one.packageName === map.packageName)} suggested={map.packageName.split(".").at(-1)!} onSave={save} />}
+        {source.name && map && <SavedMenu key={source.name} name={source.name} onDelete={remove} />}
         <span className="spacer" />
-        {drawn && map && map.screens.length > 0 && (
-          <span className="count">{amount(drawn.cards.length, "screen")}, {amount(map.screens.length - drawn.cards.length, "dialog or menu", "dialogs and menus")}</span>
+        {drawn && whole && drawable && (
+          <span className="count">{amount(drawn.cards.length, "screen")}, {amount(whole.screens.length - drawn.cards.length, "dialog or menu", "dialogs and menus")}</span>
         )}
         <button type="button" onClick={() => void refresh()} disabled={loading || !sessions}>{loading ? "Loading…" : "Refresh"}</button>
       </header>
+      {drawable && (
+        <Filters
+          paths={colors}
+          options={options!}
+          filter={filter}
+          onChange={setFilter}
+          hidden={hidden}
+          showHidden={showHidden}
+          onShowHidden={setShowHidden}
+        />
+      )}
       {error && <p className="strip strip-bad" role="alert">{error}</p>}
-      {map && map.screens.length > 0 && map.issues.length > 0 && (
+      {drawable && map.issues.length > 0 && (
         <details className="strip">
           <summary>Parts of this map may be missing ({map.issues.length})</summary>
-          <ul>{map.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>
+          <Issues map={map} />
+        </details>
+      )}
+      {map && map.edits.length > 0 && (
+        <details className="strip strip-plain">
+          <summary>{amount(map.edits.length, "correction")}</summary>
+          <ul className="edits">
+            {map.edits.toReversed().map((one) => (
+              <li key={one.id}>
+                <span>{one.summary}</span>
+                <small>{when(Number(one.atMs))}</small>
+                <button type="button" className="link" onClick={() => void edit({ case: "undoEditId", value: one.id })}>Undo</button>
+              </li>
+            ))}
+          </ul>
         </details>
       )}
       <main>
-        {map && drawn && map.screens.length > 0 ? (
-          <MapView map={map} graph={drawn} colors={colors} lane={lane} selected={drawn.cardOf.get(selected) ?? ""} onSelect={setSelected} />
+        {drawable && part && drawn ? (
+          <MapView
+            map={part}
+            graph={drawn}
+            colors={new Map(colors.map((one) => [one.id, one.color]))}
+            filtered={part !== whole}
+            selected={drawn.cardOf.get(selected) ?? ""}
+            onSelect={setSelected}
+          />
         ) : (
           <div className="empty" aria-live="polite">{!loading && !error && <Empty map={map} />}</div>
         )}
-        {map && screen && <Panel key={screen.id} map={map} screen={screen} onSelect={setSelected} />}
+        {part && screen && <Panel key={screen.id} map={part} screen={screen} onSelect={setSelected} onEdit={source.name ? edit : undefined} />}
       </main>
     </div>
+  );
+}
+
+function Choice(props: { label: string; value: string; options: string[]; all?: string; onChange: (value: string) => void }) {
+  return (
+    <label className="choice">
+      <span>{props.label}</span>
+      <select value={props.value} onChange={(event) => props.onChange(event.target.value)}>
+        {props.all && <option value="">{props.all}</option>}
+        {props.options.map((one) => <option key={one}>{one}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function Filters(props: {
+  paths: ReturnType<typeof paths>;
+  options: ReturnType<typeof choices>;
+  filter: Filter;
+  onChange: (filter: Filter) => void;
+  hidden: number;
+  showHidden: boolean;
+  onShowHidden: (show: boolean) => void;
+}) {
+  const { filter, options } = props;
+  const set = (part: Partial<Filter>) => props.onChange({ ...filter, ...part });
+  return (
+    <div className="bar filters" role="group" aria-label="Show">
+      <div className="chips" role="group" aria-label="Devices">
+        {props.paths.map((one) => (
+          <button key={one.id} type="button" className="chip" aria-pressed={filter.path === one.id} onClick={() => set({ path: filter.path === one.id ? "" : one.id })}>
+            <i style={{ background: one.color }} />
+            {one.label}
+            {one.startedAtMs && <small>{when(one.startedAtMs)}</small>}
+          </button>
+        ))}
+      </div>
+      {options.versions.length > 0 && <Choice label="Version" value={filter.version} options={options.versions} all="All" onChange={(version) => set({ version })} />}
+      {options.languages.length > 0 && <Choice label="Language" value={filter.language} options={options.languages} all="All" onChange={(language) => set({ language })} />}
+      {options.themes.length > 0 && <Choice label="Theme" value={filter.theme} options={options.themes} all="All" onChange={(theme) => set({ theme })} />}
+      {props.hidden > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={props.showHidden} onChange={(event) => props.onShowHidden(event.target.checked)} />
+          Show {amount(props.hidden, "hidden screen")}
+        </label>
+      )}
+    </div>
+  );
+}
+
+/** Adds the session to a new or an existing map. */
+function Save({ saved, suggested, onSave }: { saved: SavedMap[]; suggested: string; onSave: (name: string) => Promise<boolean> }) {
+  const [name, setName] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  if (name === undefined) return <button type="button" onClick={() => setName(saved[0]?.name ?? suggested)}>Save to a map…</button>;
+  return (
+    <form
+      className="save"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setBusy(true);
+        await onSave(name);
+        setBusy(false);
+      }}
+    >
+      <label>
+        <span className="sr-only">Map name</span>
+        <input autoFocus required pattern="[A-Za-z0-9._\-]{1,80}" title="1 to 80 letters, digits, dots, dashes and underscores" list="maps" value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <datalist id="maps">{saved.map((one) => <option key={one.name}>{one.name}</option>)}</datalist>
+      <button type="submit" disabled={busy}>{busy ? "Saving…" : saved.some((one) => one.name === name) ? "Add" : "Create"}</button>
+      <button type="button" className="quiet" onClick={() => setName(undefined)}>Cancel</button>
+    </form>
+  );
+}
+
+function SavedMenu({ name, onDelete }: { name: string; onDelete: () => void }) {
+  const [asked, setAsked] = useState(false);
+  if (asked) {
+    return (
+      <span className="save" role="group" aria-label={`Delete ${name}?`}>
+        Delete this map and its pictures?
+        <button type="button" className="bad" autoFocus onClick={onDelete}>Delete</button>
+        <button type="button" className="quiet" onClick={() => setAsked(false)}>Keep</button>
+      </span>
+    );
+  }
+  return (
+    <span className="save">
+      <a className="link" href={fileUrl(name)} download>Export</a>
+      <button type="button" className="link" onClick={() => setAsked(true)}>Delete…</button>
+    </span>
+  );
+}
+
+/** Each message once: many paths can miss the same thing. */
+function Issues({ map }: { map: AppMap }) {
+  const messages = map.issues.map((issue) => issue.message);
+  return (
+    <ul>
+      {[...new Set(messages)].map((message) => {
+        const count = messages.filter((other) => other === message).length;
+        return <li key={message}>{message}{count > 1 && ` · ${count} times`}</li>;
+      })}
+    </ul>
   );
 }
 
@@ -151,9 +334,7 @@ function Empty({ map }: { map?: AppMap }) {
       <p>A map is drawn from the screens Tap keeps before each step. It does so only when asked. Name your app and run the tests again:</p>
       <pre>TAP_SCREENS=com.example.app pytest</pre>
       <p>Without a test runner, set <code>EvidencePolicy(before_input=True)</code> on the device.</p>
-      {map.issues.length > 0 && <ul>{map.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}
+      {map.issues.length > 0 && <Issues map={map} />}
     </>
   );
 }
-
-const amount = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

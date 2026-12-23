@@ -59,6 +59,9 @@ class AppLifecycle internal constructor(
 
     suspend fun isInstalled(): Boolean = session.guardAdb { adb.isInstalled(serial, packageName) }
 
+    /** The installed version's name and code; null when the app is not installed. */
+    suspend fun version(): Pair<String, Long>? = session.guardAdb { adb.appVersion(serial, packageName) }
+
     /**
      * The app's own languages (`cmd locale`, API 33+), BCP-47 tags in preference order; empty =
      * it follows the system. Read back afterwards and restored on detach, like the device

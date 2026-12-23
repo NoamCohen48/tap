@@ -1,4 +1,5 @@
-"""Loopback browser server with a per-launch login cookie and only read calls to the Tap daemon."""
+"""Loopback browser server with a per-launch login cookie. It reads history and keeps maps; no call
+reaches a device."""
 
 from __future__ import annotations
 
@@ -19,13 +20,14 @@ from starlette.responses import (
     PlainTextResponse,
     RedirectResponse,
     Response,
+    StreamingResponse,
 )
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ._gen.explorer_connect import ExplorerServiceASGIApplication
-from .service import Explorer
+from .service import SUFFIX, Explorer
 
 STATIC = pathlib.Path(__file__).parent / "static"
 
@@ -60,8 +62,14 @@ def create_app(
         return response
 
     async def picture(request: Request) -> Response:
+        evidence_id = request.path_params["id"]
+        map_name = request.path_params.get("map")
         try:
-            jpeg = await explorer.picture(request.path_params["id"])
+            jpeg = await (
+                explorer.saved_picture(map_name, evidence_id)
+                if map_name
+                else explorer.picture(evidence_id)
+            )
         except ConnectError as error:
             missing = error.code == Code.NOT_FOUND
             return PlainTextResponse(error.message, status_code=404 if missing else 502)
@@ -72,10 +80,34 @@ def create_app(
             headers={"Cache-Control": "private, max-age=3600, immutable"},
         )
 
+    async def file(request: Request) -> Response:
+        name = request.path_params["map"]
+        chunks = explorer.export_map(name)
+        try:
+            # The daemon refuses before its first chunk, while a status can still say so.
+            first = await anext(chunks, b"")
+        except ConnectError as error:
+            missing = error.code == Code.NOT_FOUND
+            return PlainTextResponse(error.message, status_code=404 if missing else 502)
+
+        async def whole() -> AsyncIterator[bytes]:
+            async with contextlib.aclosing(chunks):
+                yield first
+                async for chunk in chunks:
+                    yield chunk
+
+        return StreamingResponse(
+            whole(),
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="{name}{SUFFIX}"'},
+        )
+
     connect = ExplorerServiceASGIApplication(explorer)
     routes: list[Route | Mount] = [
         Route("/login", login),
         Route("/pictures/{id}", picture),
+        Route("/maps/{map}/pictures/{id}", picture),
+        Route("/maps/{map}/file", file),
         Mount(connect.path, app=connect),
     ]
     if (static_dir / "index.html").is_file():

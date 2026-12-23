@@ -2,6 +2,12 @@
 // from the steps any client took (a test, an agent, a person in Tap Studio). The server only reads
 // what it kept: it chooses no action and calls no model.
 //
+// A map is drawn from history as it is now, or from a saved map: a name under which the server
+// keeps the steps and pictures of any number of sessions, past the history's retention and until
+// the map is deleted. People correct a saved map (EditMap), and a correction also holds for the
+// sessions added later. A saved map holds what was on the screens, redacted as the history was
+// when it was added; typed text is not saved.
+//
 // A map needs the screens kept with each step. Sessions that ran without them are listed with an
 // issue, never drawn as if the app had no screens.
 //
@@ -17,6 +23,8 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Bounds } from "./command_pb";
 import { file_command } from "./command_pb";
+import type { AppVersion } from "./evidence_pb";
+import { file_evidence } from "./evidence_pb";
 import type { HistoryIssue, HistorySelection } from "./history_pb";
 import { file_history } from "./history_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -25,7 +33,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app_map.proto.
  */
 export const file_app_map: GenFile = /*@__PURE__*/
-  fileDesc("Cg1hcHBfbWFwLnByb3RvEgZ0YXAudjEiUgoNR2V0TWFwUmVxdWVzdBIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAiABKAkiLQoOR2V0TWFwUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcCK9AQoGQXBwTWFwEhQKDHBhY2thZ2VfbmFtZRgBIAEoCRIRCglsb29rX3J1bGUYAiABKAUSIgoHc2NyZWVucxgDIAMoCzIRLnRhcC52MS5NYXBTY3JlZW4SIAoGYXJyb3dzGAQgAygLMhAudGFwLnYxLk1hcEFycm93Eh4KBWxhbmVzGAUgAygLMg8udGFwLnYxLk1hcExhbmUSJAoGaXNzdWVzGAYgAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZSKTAQoJTWFwU2NyZWVuEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSFgoOb3Zlcl9zY3JlZW5faWQYAyABKAkSFAoMc21hbGxfd2luZG93GAQgASgIEh4KBWxvb2tzGAUgAygLMg8udGFwLnYxLk1hcExvb2sSHgoFZXhpdHMYBiADKAsyDy50YXAudjEuTWFwRXhpdCI8CgdNYXBMb29rEgwKBGxvb2sYASABKAkSDgoGdmlzaXRzGAIgASgFEhMKC2V2aWRlbmNlX2lkGAMgASgJIi4KB01hcEV4aXQSFAoMcGFja2FnZV9uYW1lGAEgASgJEg0KBXRpbWVzGAIgASgFIi4KCU1hcEFjdGlvbhIRCglvcGVyYXRpb24YASABKAkSDgoGdGFyZ2V0GAIgASgJIpoBCghNYXBBcnJvdxIWCg5mcm9tX3NjcmVlbl9pZBgBIAEoCRIUCgx0b19zY3JlZW5faWQYAiABKAkSIQoGYWN0aW9uGAMgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIXCg90aHJvdWdoX3BhY2thZ2UYBCABKAkSJAoIcGFzc2FnZXMYBSADKAsyEi50YXAudjEuTWFwUGFzc2FnZSJCCgpNYXBQYXNzYWdlEg8KB2xhbmVfaWQYASABKAkSEAoIY2FsbF9zZXEYAiABKAMSEQoJdW5jZXJ0YWluGAMgASgIInUKB01hcExhbmUSCgoCaWQYASABKAkSFQoNY29ubmVjdGlvbl9pZBgCIAEoCRIOCgZzZXJpYWwYAyABKAkSFQoNc3RhcnRlZF9hdF9tcxgEIAEoAxIgCgZ2aXNpdHMYBSADKAsyEC50YXAudjEuTWFwVmlzaXQiiAIKCE1hcFZpc2l0EhEKCXNjcmVlbl9pZBgBIAEoCRIMCgRsb29rGAIgASgJEhAKCGNhbGxfc2VxGAMgASgDEhMKC2V2aWRlbmNlX2lkGAQgASgJEiEKBmFjdGlvbhgFIAEoCzIRLnRhcC52MS5NYXBBY3Rpb24SHgoGdGFyZ2V0GAYgASgLMg4udGFwLnYxLkJvdW5kcxIUCgd0b3VjaF94GAcgASgFSACIAQESFAoHdG91Y2hfeRgIIAEoBUgBiAEBEhUKDWRpc3BsYXlfd2lkdGgYCSABKAUSFgoOZGlzcGxheV9oZWlnaHQYCiABKAVCCgoIX3RvdWNoX3hCCgoIX3RvdWNoX3kySAoNQXBwTWFwU2VydmljZRI3CgZHZXRNYXASFS50YXAudjEuR2V0TWFwUmVxdWVzdBoWLnRhcC52MS5HZXRNYXBSZXNwb25zZUIxCiBpby5naXRodWIubm9hbWNvaGVuNDgudGFwLmFwaS52MUILQXBwTWFwUHJvdG9QAWIGcHJvdG8z", [file_command, file_history]);
+  fileDesc("Cg1hcHBfbWFwLnByb3RvEgZ0YXAudjEiZAoNR2V0TWFwUmVxdWVzdBIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAiABKAkSEAoIbWFwX25hbWUYAyABKAkiLQoOR2V0TWFwUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcCLrAQoGQXBwTWFwEhQKDHBhY2thZ2VfbmFtZRgBIAEoCRIRCglsb29rX3J1bGUYAiABKAUSIgoHc2NyZWVucxgDIAMoCzIRLnRhcC52MS5NYXBTY3JlZW4SIAoGYXJyb3dzGAQgAygLMhAudGFwLnYxLk1hcEFycm93Eh4KBWxhbmVzGAUgAygLMg8udGFwLnYxLk1hcExhbmUSJAoGaXNzdWVzGAYgAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZRIMCgRuYW1lGAcgASgJEh4KBWVkaXRzGAggAygLMg8udGFwLnYxLk1hcEVkaXQiowEKCU1hcFNjcmVlbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhYKDm92ZXJfc2NyZWVuX2lkGAMgASgJEhQKDHNtYWxsX3dpbmRvdxgEIAEoCBIeCgVsb29rcxgFIAMoCzIPLnRhcC52MS5NYXBMb29rEh4KBWV4aXRzGAYgAygLMg8udGFwLnYxLk1hcEV4aXQSDgoGaGlkZGVuGAcgASgIIjwKB01hcExvb2sSDAoEbG9vaxgBIAEoCRIOCgZ2aXNpdHMYAiABKAUSEwoLZXZpZGVuY2VfaWQYAyABKAkiLgoHTWFwRXhpdBIUCgxwYWNrYWdlX25hbWUYASABKAkSDQoFdGltZXMYAiABKAUiLgoJTWFwQWN0aW9uEhEKCW9wZXJhdGlvbhgBIAEoCRIOCgZ0YXJnZXQYAiABKAkimgEKCE1hcEFycm93EhYKDmZyb21fc2NyZWVuX2lkGAEgASgJEhQKDHRvX3NjcmVlbl9pZBgCIAEoCRIhCgZhY3Rpb24YAyABKAsyES50YXAudjEuTWFwQWN0aW9uEhcKD3Rocm91Z2hfcGFja2FnZRgEIAEoCRIkCghwYXNzYWdlcxgFIAMoCzISLnRhcC52MS5NYXBQYXNzYWdlIkIKCk1hcFBhc3NhZ2USDwoHbGFuZV9pZBgBIAEoCRIQCghjYWxsX3NlcRgCIAEoAxIRCgl1bmNlcnRhaW4YAyABKAgingEKB01hcExhbmUSCgoCaWQYASABKAkSFQoNY29ubmVjdGlvbl9pZBgCIAEoCRIOCgZzZXJpYWwYAyABKAkSFQoNc3RhcnRlZF9hdF9tcxgEIAEoAxIgCgZ2aXNpdHMYBSADKAsyEC50YXAudjEuTWFwVmlzaXQSJwoLYXBwX3ZlcnNpb24YBiABKAsyEi50YXAudjEuQXBwVmVyc2lvbiLBAgoITWFwVmlzaXQSEQoJc2NyZWVuX2lkGAEgASgJEgwKBGxvb2sYAiABKAkSEAoIY2FsbF9zZXEYAyABKAMSEwoLZXZpZGVuY2VfaWQYBCABKAkSIQoGYWN0aW9uGAUgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIeCgZ0YXJnZXQYBiABKAsyDi50YXAudjEuQm91bmRzEhQKB3RvdWNoX3gYByABKAVIAIgBARIUCgd0b3VjaF95GAggASgFSAGIAQESFQoNZGlzcGxheV93aWR0aBgJIAEoBRIWCg5kaXNwbGF5X2hlaWdodBgKIAEoBRIPCgdsb2NhbGVzGAsgASgJEhIKCm5pZ2h0X21vZGUYDCABKAgSEgoKZm9udF9zY2FsZRgNIAEoAkIKCghfdG91Y2hfeEIKCghfdG91Y2hfeSKTAQoIU2F2ZWRNYXASDAoEbmFtZRgBIAEoCRIUCgxwYWNrYWdlX25hbWUYAiABKAkSFQoNY3JlYXRlZF9hdF9tcxgDIAEoAxIVCg11cGRhdGVkX2F0X21zGAQgASgDEg0KBWxhbmVzGAUgASgFEg4KBnZpc2l0cxgGIAEoBRIWCg5yZXRhaW5lZF9ieXRlcxgHIAEoAyJmCg9BZGRUb01hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkSKwoJc2VsZWN0aW9uGAIgASgLMhgudGFwLnYxLkhpc3RvcnlTZWxlY3Rpb24SFAoMcGFja2FnZV9uYW1lGAMgASgJIkcKEEFkZFRvTWFwUmVzcG9uc2USHQoDbWFwGAEgASgLMhAudGFwLnYxLlNhdmVkTWFwEhQKDGFkZGVkX3Zpc2l0cxgCIAEoBSIRCg9MaXN0TWFwc1JlcXVlc3QiMgoQTGlzdE1hcHNSZXNwb25zZRIeCgRtYXBzGAEgAygLMhAudGFwLnYxLlNhdmVkTWFwIiQKEERlbGV0ZU1hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkiEwoRRGVsZXRlTWFwUmVzcG9uc2Ui4QEKDkVkaXRNYXBSZXF1ZXN0EhAKCG1hcF9uYW1lGAEgASgJEiUKBW1lcmdlGAIgASgLMhQudGFwLnYxLk1lcmdlU2NyZWVuc0gAEigKCHNlcGFyYXRlGAMgASgLMhQudGFwLnYxLlNlcGFyYXRlTG9va0gAEiYKBnJlbmFtZRgEIAEoCzIULnRhcC52MS5SZW5hbWVTY3JlZW5IABIiCgRoaWRlGAUgASgLMhIudGFwLnYxLkhpZGVTY3JlZW5IABIWCgx1bmRvX2VkaXRfaWQYBiABKAlIAEIICgZjaGFuZ2UiLgoPRWRpdE1hcFJlc3BvbnNlEhsKA21hcBgBIAEoCzIOLnRhcC52MS5BcHBNYXAiIgoMTWVyZ2VTY3JlZW5zEhIKCnNjcmVlbl9pZHMYASADKAkiNgoMU2VwYXJhdGVMb29rEhEKCXNjcmVlbl9pZBgBIAEoCRITCgtldmlkZW5jZV9pZBgCIAEoCSIvCgxSZW5hbWVTY3JlZW4SEQoJc2NyZWVuX2lkGAEgASgJEgwKBG5hbWUYAiABKAkiHwoKSGlkZVNjcmVlbhIRCglzY3JlZW5faWQYASABKAkiNQoHTWFwRWRpdBIKCgJpZBgBIAEoCRINCgVhdF9tcxgCIAEoAxIPCgdzdW1tYXJ5GAMgASgJIj0KFEdldE1hcFBpY3R1cmVSZXF1ZXN0EhAKCG1hcF9uYW1lGAEgASgJEhMKC2V2aWRlbmNlX2lkGAIgASgJIiUKFUdldE1hcFBpY3R1cmVSZXNwb25zZRIMCgRqcGVnGAEgASgMIiQKEEV4cG9ydE1hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkiIgoRRXhwb3J0TWFwUmVzcG9uc2USDQoFY2h1bmsYASABKAwiPwoQSW1wb3J0TWFwUmVxdWVzdBISCghtYXBfbmFtZRgBIAEoCUgAEg8KBWNodW5rGAIgASgMSABCBgoEcGFydCIyChFJbXBvcnRNYXBSZXNwb25zZRIdCgNtYXAYASABKAsyEC50YXAudjEuU2F2ZWRNYXAymgQKDUFwcE1hcFNlcnZpY2USNwoGR2V0TWFwEhUudGFwLnYxLkdldE1hcFJlcXVlc3QaFi50YXAudjEuR2V0TWFwUmVzcG9uc2USPQoIQWRkVG9NYXASFy50YXAudjEuQWRkVG9NYXBSZXF1ZXN0GhgudGFwLnYxLkFkZFRvTWFwUmVzcG9uc2USPQoITGlzdE1hcHMSFy50YXAudjEuTGlzdE1hcHNSZXF1ZXN0GhgudGFwLnYxLkxpc3RNYXBzUmVzcG9uc2USOgoHRWRpdE1hcBIWLnRhcC52MS5FZGl0TWFwUmVxdWVzdBoXLnRhcC52MS5FZGl0TWFwUmVzcG9uc2USQAoJRGVsZXRlTWFwEhgudGFwLnYxLkRlbGV0ZU1hcFJlcXVlc3QaGS50YXAudjEuRGVsZXRlTWFwUmVzcG9uc2USTAoNR2V0TWFwUGljdHVyZRIcLnRhcC52MS5HZXRNYXBQaWN0dXJlUmVxdWVzdBodLnRhcC52MS5HZXRNYXBQaWN0dXJlUmVzcG9uc2USQgoJRXhwb3J0TWFwEhgudGFwLnYxLkV4cG9ydE1hcFJlcXVlc3QaGS50YXAudjEuRXhwb3J0TWFwUmVzcG9uc2UwARJCCglJbXBvcnRNYXASGC50YXAudjEuSW1wb3J0TWFwUmVxdWVzdBoZLnRhcC52MS5JbXBvcnRNYXBSZXNwb25zZSgBQjEKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQgtBcHBNYXBQcm90b1ABYgZwcm90bzM", [file_command, file_evidence, file_history]);
 
 /**
  * @generated from message tap.v1.GetMapRequest
@@ -37,12 +45,19 @@ export type GetMapRequest = Message<"tap.v1.GetMapRequest"> & {
   selection?: HistorySelection | undefined;
 
   /**
-   * Empty = the app the selected sessions launched most often or, when they launched none, the app
-   * seen most often.
+   * With a selection only. Empty = the app the selected sessions launched most often or, when they
+   * launched none, the app seen most often.
    *
    * @generated from field: string package_name = 2;
    */
   packageName: string;
+
+  /**
+   * A saved map, instead of `selection`.
+   *
+   * @generated from field: string map_name = 3;
+   */
+  mapName: string;
 };
 
 /**
@@ -110,6 +125,18 @@ export type AppMap = Message<"tap.v1.AppMap"> & {
    * @generated from field: repeated tap.v1.HistoryIssue issues = 6;
    */
   issues: HistoryIssue[];
+
+  /**
+   * Of a saved map: its name and its corrections, oldest first.
+   *
+   * @generated from field: string name = 7;
+   */
+  name: string;
+
+  /**
+   * @generated from field: repeated tap.v1.MapEdit edits = 8;
+   */
+  edits: MapEdit[];
 };
 
 /**
@@ -124,15 +151,16 @@ export const AppMapSchema: GenMessage<AppMap> = /*@__PURE__*/
  */
 export type MapScreen = Message<"tap.v1.MapScreen"> & {
   /**
-   * Unique in this map.
+   * Unique in this map. In a saved map it can change when sessions are added or screens are merged
+   * or separated.
    *
    * @generated from field: string id = 1;
    */
   id: string;
 
   /**
-   * A suggestion: the title the screen showed most often, else the name of an element, else
-   * "Screen 3". Unique in this map.
+   * The name a person gave it. Else a suggestion, unique in this map: the title the screen showed
+   * most often, else "Screen 3".
    *
    * @generated from field: string name = 2;
    */
@@ -166,6 +194,13 @@ export type MapScreen = Message<"tap.v1.MapScreen"> & {
    * @generated from field: repeated tap.v1.MapExit exits = 6;
    */
   exits: MapExit[];
+
+  /**
+   * A person hid it from the map.
+   *
+   * @generated from field: bool hidden = 7;
+   */
+  hidden: boolean;
 };
 
 /**
@@ -371,6 +406,13 @@ export type MapLane = Message<"tap.v1.MapLane"> & {
    * @generated from field: repeated tap.v1.MapVisit visits = 5;
    */
   visits: MapVisit[];
+
+  /**
+   * The app's version on its first kept screen; absent when it is not known.
+   *
+   * @generated from field: tap.v1.AppVersion app_version = 6;
+   */
+  appVersion?: AppVersion | undefined;
 };
 
 /**
@@ -441,6 +483,24 @@ export type MapVisit = Message<"tap.v1.MapVisit"> & {
    * @generated from field: int32 display_height = 10;
    */
   displayHeight: number;
+
+  /**
+   * The device's languages (BCP 47, comma separated), dark mode and font scale at the time; an app
+   * can use others.
+   *
+   * @generated from field: string locales = 11;
+   */
+  locales: string;
+
+  /**
+   * @generated from field: bool night_mode = 12;
+   */
+  nightMode: boolean;
+
+  /**
+   * @generated from field: float font_scale = 13;
+   */
+  fontScale: number;
 };
 
 /**
@@ -451,12 +511,492 @@ export const MapVisitSchema: GenMessage<MapVisit> = /*@__PURE__*/
   messageDesc(file_app_map, 10);
 
 /**
+ * @generated from message tap.v1.SavedMap
+ */
+export type SavedMap = Message<"tap.v1.SavedMap"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string package_name = 2;
+   */
+  packageName: string;
+
+  /**
+   * @generated from field: int64 created_at_ms = 3;
+   */
+  createdAtMs: bigint;
+
+  /**
+   * @generated from field: int64 updated_at_ms = 4;
+   */
+  updatedAtMs: bigint;
+
+  /**
+   * Paths of an attached device in the map, and the visits in all of them.
+   *
+   * @generated from field: int32 lanes = 5;
+   */
+  lanes: number;
+
+  /**
+   * @generated from field: int32 visits = 6;
+   */
+  visits: number;
+
+  /**
+   * @generated from field: int64 retained_bytes = 7;
+   */
+  retainedBytes: bigint;
+};
+
+/**
+ * Describes the message tap.v1.SavedMap.
+ * Use `create(SavedMapSchema)` to create a new message.
+ */
+export const SavedMapSchema: GenMessage<SavedMap> = /*@__PURE__*/
+  messageDesc(file_app_map, 11);
+
+/**
+ * @generated from message tap.v1.AddToMapRequest
+ */
+export type AddToMapRequest = Message<"tap.v1.AddToMapRequest"> & {
+  /**
+   * 1 to 80 letters, digits, dots, dashes and underscores.
+   *
+   * @generated from field: string map_name = 1;
+   */
+  mapName: string;
+
+  /**
+   * @generated from field: tap.v1.HistorySelection selection = 2;
+   */
+  selection?: HistorySelection | undefined;
+
+  /**
+   * The app of a new map; empty = as in GetMapRequest. For a map that exists, empty or its app.
+   *
+   * @generated from field: string package_name = 3;
+   */
+  packageName: string;
+};
+
+/**
+ * Describes the message tap.v1.AddToMapRequest.
+ * Use `create(AddToMapRequestSchema)` to create a new message.
+ */
+export const AddToMapRequestSchema: GenMessage<AddToMapRequest> = /*@__PURE__*/
+  messageDesc(file_app_map, 12);
+
+/**
+ * @generated from message tap.v1.AddToMapResponse
+ */
+export type AddToMapResponse = Message<"tap.v1.AddToMapResponse"> & {
+  /**
+   * @generated from field: tap.v1.SavedMap map = 1;
+   */
+  map?: SavedMap | undefined;
+
+  /**
+   * Visits that were not in the map before.
+   *
+   * @generated from field: int32 added_visits = 2;
+   */
+  addedVisits: number;
+};
+
+/**
+ * Describes the message tap.v1.AddToMapResponse.
+ * Use `create(AddToMapResponseSchema)` to create a new message.
+ */
+export const AddToMapResponseSchema: GenMessage<AddToMapResponse> = /*@__PURE__*/
+  messageDesc(file_app_map, 13);
+
+/**
+ * @generated from message tap.v1.ListMapsRequest
+ */
+export type ListMapsRequest = Message<"tap.v1.ListMapsRequest"> & {
+};
+
+/**
+ * Describes the message tap.v1.ListMapsRequest.
+ * Use `create(ListMapsRequestSchema)` to create a new message.
+ */
+export const ListMapsRequestSchema: GenMessage<ListMapsRequest> = /*@__PURE__*/
+  messageDesc(file_app_map, 14);
+
+/**
+ * @generated from message tap.v1.ListMapsResponse
+ */
+export type ListMapsResponse = Message<"tap.v1.ListMapsResponse"> & {
+  /**
+   * @generated from field: repeated tap.v1.SavedMap maps = 1;
+   */
+  maps: SavedMap[];
+};
+
+/**
+ * Describes the message tap.v1.ListMapsResponse.
+ * Use `create(ListMapsResponseSchema)` to create a new message.
+ */
+export const ListMapsResponseSchema: GenMessage<ListMapsResponse> = /*@__PURE__*/
+  messageDesc(file_app_map, 15);
+
+/**
+ * @generated from message tap.v1.DeleteMapRequest
+ */
+export type DeleteMapRequest = Message<"tap.v1.DeleteMapRequest"> & {
+  /**
+   * @generated from field: string map_name = 1;
+   */
+  mapName: string;
+};
+
+/**
+ * Describes the message tap.v1.DeleteMapRequest.
+ * Use `create(DeleteMapRequestSchema)` to create a new message.
+ */
+export const DeleteMapRequestSchema: GenMessage<DeleteMapRequest> = /*@__PURE__*/
+  messageDesc(file_app_map, 16);
+
+/**
+ * @generated from message tap.v1.DeleteMapResponse
+ */
+export type DeleteMapResponse = Message<"tap.v1.DeleteMapResponse"> & {
+};
+
+/**
+ * Describes the message tap.v1.DeleteMapResponse.
+ * Use `create(DeleteMapResponseSchema)` to create a new message.
+ */
+export const DeleteMapResponseSchema: GenMessage<DeleteMapResponse> = /*@__PURE__*/
+  messageDesc(file_app_map, 17);
+
+/**
+ * @generated from message tap.v1.EditMapRequest
+ */
+export type EditMapRequest = Message<"tap.v1.EditMapRequest"> & {
+  /**
+   * @generated from field: string map_name = 1;
+   */
+  mapName: string;
+
+  /**
+   * Screens are named by their ids in the map as it is now.
+   *
+   * @generated from oneof tap.v1.EditMapRequest.change
+   */
+  change: {
+    /**
+     * @generated from field: tap.v1.MergeScreens merge = 2;
+     */
+    value: MergeScreens;
+    case: "merge";
+  } | {
+    /**
+     * @generated from field: tap.v1.SeparateLook separate = 3;
+     */
+    value: SeparateLook;
+    case: "separate";
+  } | {
+    /**
+     * @generated from field: tap.v1.RenameScreen rename = 4;
+     */
+    value: RenameScreen;
+    case: "rename";
+  } | {
+    /**
+     * @generated from field: tap.v1.HideScreen hide = 5;
+     */
+    value: HideScreen;
+    case: "hide";
+  } | {
+    /**
+     * Removes the correction with this id (`MapEdit.id`), whatever came after it.
+     *
+     * @generated from field: string undo_edit_id = 6;
+     */
+    value: string;
+    case: "undoEditId";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message tap.v1.EditMapRequest.
+ * Use `create(EditMapRequestSchema)` to create a new message.
+ */
+export const EditMapRequestSchema: GenMessage<EditMapRequest> = /*@__PURE__*/
+  messageDesc(file_app_map, 18);
+
+/**
+ * @generated from message tap.v1.EditMapResponse
+ */
+export type EditMapResponse = Message<"tap.v1.EditMapResponse"> & {
+  /**
+   * @generated from field: tap.v1.AppMap map = 1;
+   */
+  map?: AppMap | undefined;
+};
+
+/**
+ * Describes the message tap.v1.EditMapResponse.
+ * Use `create(EditMapResponseSchema)` to create a new message.
+ */
+export const EditMapResponseSchema: GenMessage<EditMapResponse> = /*@__PURE__*/
+  messageDesc(file_app_map, 19);
+
+/**
+ * These screens are the same one.
+ *
+ * @generated from message tap.v1.MergeScreens
+ */
+export type MergeScreens = Message<"tap.v1.MergeScreens"> & {
+  /**
+   * @generated from field: repeated string screen_ids = 1;
+   */
+  screenIds: string[];
+};
+
+/**
+ * Describes the message tap.v1.MergeScreens.
+ * Use `create(MergeScreensSchema)` to create a new message.
+ */
+export const MergeScreensSchema: GenMessage<MergeScreens> = /*@__PURE__*/
+  messageDesc(file_app_map, 20);
+
+/**
+ * This look of a screen is a screen of its own. FAILED_PRECONDITION when it is the screen's only one.
+ *
+ * @generated from message tap.v1.SeparateLook
+ */
+export type SeparateLook = Message<"tap.v1.SeparateLook"> & {
+  /**
+   * @generated from field: string screen_id = 1;
+   */
+  screenId: string;
+
+  /**
+   * `MapLook.evidence_id`.
+   *
+   * @generated from field: string evidence_id = 2;
+   */
+  evidenceId: string;
+};
+
+/**
+ * Describes the message tap.v1.SeparateLook.
+ * Use `create(SeparateLookSchema)` to create a new message.
+ */
+export const SeparateLookSchema: GenMessage<SeparateLook> = /*@__PURE__*/
+  messageDesc(file_app_map, 21);
+
+/**
+ * @generated from message tap.v1.RenameScreen
+ */
+export type RenameScreen = Message<"tap.v1.RenameScreen"> & {
+  /**
+   * @generated from field: string screen_id = 1;
+   */
+  screenId: string;
+
+  /**
+   * 1 to 80 characters.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message tap.v1.RenameScreen.
+ * Use `create(RenameScreenSchema)` to create a new message.
+ */
+export const RenameScreenSchema: GenMessage<RenameScreen> = /*@__PURE__*/
+  messageDesc(file_app_map, 22);
+
+/**
+ * Leaves the screen out of the picture; its visits still count.
+ *
+ * @generated from message tap.v1.HideScreen
+ */
+export type HideScreen = Message<"tap.v1.HideScreen"> & {
+  /**
+   * @generated from field: string screen_id = 1;
+   */
+  screenId: string;
+};
+
+/**
+ * Describes the message tap.v1.HideScreen.
+ * Use `create(HideScreenSchema)` to create a new message.
+ */
+export const HideScreenSchema: GenMessage<HideScreen> = /*@__PURE__*/
+  messageDesc(file_app_map, 23);
+
+/**
+ * A correction that was made.
+ *
+ * @generated from message tap.v1.MapEdit
+ */
+export type MapEdit = Message<"tap.v1.MapEdit"> & {
+  /**
+   * Unique in this map.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: int64 at_ms = 2;
+   */
+  atMs: bigint;
+
+  /**
+   * For people, with the names the screens had then: `Merged “Cart” into “Basket”`.
+   *
+   * @generated from field: string summary = 3;
+   */
+  summary: string;
+};
+
+/**
+ * Describes the message tap.v1.MapEdit.
+ * Use `create(MapEditSchema)` to create a new message.
+ */
+export const MapEditSchema: GenMessage<MapEdit> = /*@__PURE__*/
+  messageDesc(file_app_map, 24);
+
+/**
+ * @generated from message tap.v1.GetMapPictureRequest
+ */
+export type GetMapPictureRequest = Message<"tap.v1.GetMapPictureRequest"> & {
+  /**
+   * @generated from field: string map_name = 1;
+   */
+  mapName: string;
+
+  /**
+   * @generated from field: string evidence_id = 2;
+   */
+  evidenceId: string;
+};
+
+/**
+ * Describes the message tap.v1.GetMapPictureRequest.
+ * Use `create(GetMapPictureRequestSchema)` to create a new message.
+ */
+export const GetMapPictureRequestSchema: GenMessage<GetMapPictureRequest> = /*@__PURE__*/
+  messageDesc(file_app_map, 25);
+
+/**
+ * @generated from message tap.v1.GetMapPictureResponse
+ */
+export type GetMapPictureResponse = Message<"tap.v1.GetMapPictureResponse"> & {
+  /**
+   * @generated from field: bytes jpeg = 1;
+   */
+  jpeg: Uint8Array;
+};
+
+/**
+ * Describes the message tap.v1.GetMapPictureResponse.
+ * Use `create(GetMapPictureResponseSchema)` to create a new message.
+ */
+export const GetMapPictureResponseSchema: GenMessage<GetMapPictureResponse> = /*@__PURE__*/
+  messageDesc(file_app_map, 26);
+
+/**
+ * @generated from message tap.v1.ExportMapRequest
+ */
+export type ExportMapRequest = Message<"tap.v1.ExportMapRequest"> & {
+  /**
+   * @generated from field: string map_name = 1;
+   */
+  mapName: string;
+};
+
+/**
+ * Describes the message tap.v1.ExportMapRequest.
+ * Use `create(ExportMapRequestSchema)` to create a new message.
+ */
+export const ExportMapRequestSchema: GenMessage<ExportMapRequest> = /*@__PURE__*/
+  messageDesc(file_app_map, 27);
+
+/**
+ * @generated from message tap.v1.ExportMapResponse
+ */
+export type ExportMapResponse = Message<"tap.v1.ExportMapResponse"> & {
+  /**
+   * @generated from field: bytes chunk = 1;
+   */
+  chunk: Uint8Array;
+};
+
+/**
+ * Describes the message tap.v1.ExportMapResponse.
+ * Use `create(ExportMapResponseSchema)` to create a new message.
+ */
+export const ExportMapResponseSchema: GenMessage<ExportMapResponse> = /*@__PURE__*/
+  messageDesc(file_app_map, 28);
+
+/**
+ * @generated from message tap.v1.ImportMapRequest
+ */
+export type ImportMapRequest = Message<"tap.v1.ImportMapRequest"> & {
+  /**
+   * @generated from oneof tap.v1.ImportMapRequest.part
+   */
+  part: {
+    /**
+     * First.
+     *
+     * @generated from field: string map_name = 1;
+     */
+    value: string;
+    case: "mapName";
+  } | {
+    /**
+     * @generated from field: bytes chunk = 2;
+     */
+    value: Uint8Array;
+    case: "chunk";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message tap.v1.ImportMapRequest.
+ * Use `create(ImportMapRequestSchema)` to create a new message.
+ */
+export const ImportMapRequestSchema: GenMessage<ImportMapRequest> = /*@__PURE__*/
+  messageDesc(file_app_map, 29);
+
+/**
+ * @generated from message tap.v1.ImportMapResponse
+ */
+export type ImportMapResponse = Message<"tap.v1.ImportMapResponse"> & {
+  /**
+   * @generated from field: tap.v1.SavedMap map = 1;
+   */
+  map?: SavedMap | undefined;
+};
+
+/**
+ * Describes the message tap.v1.ImportMapResponse.
+ * Use `create(ImportMapResponseSchema)` to create a new message.
+ */
+export const ImportMapResponseSchema: GenMessage<ImportMapResponse> = /*@__PURE__*/
+  messageDesc(file_app_map, 30);
+
+/**
  * @generated from service tap.v1.AppMapService
  */
 export const AppMapService: GenService<{
   /**
    * The map of one app from kept history. Nothing is saved: the same history gives the same map,
    * with the same ids. Like history, it is readable by whoever holds the server's token.
+   * Give a selection or the name of a saved map. NOT_FOUND (APP_MAP) when no map has the name.
    *
    * @generated from rpc tap.v1.AppMapService.GetMap
    */
@@ -464,6 +1004,84 @@ export const AppMapService: GenService<{
     methodKind: "unary";
     input: typeof GetMapRequestSchema;
     output: typeof GetMapResponseSchema;
+  },
+  /**
+   * Saves the steps of a selection under a map's name, and creates the map with the first one.
+   * A step is saved once, so adding a session again, or a running one from time to time, adds only
+   * what is new. FAILED_PRECONDITION when the selection kept no screen of the map's app, and
+   * RESOURCE_EXHAUSTED when the saved maps are at their limit (512 MiB together) or the disk is
+   * full; nothing is saved then.
+   *
+   * @generated from rpc tap.v1.AppMapService.AddToMap
+   */
+  addToMap: {
+    methodKind: "unary";
+    input: typeof AddToMapRequestSchema;
+    output: typeof AddToMapResponseSchema;
+  },
+  /**
+   * The saved maps, by name.
+   *
+   * @generated from rpc tap.v1.AppMapService.ListMaps
+   */
+  listMaps: {
+    methodKind: "unary";
+    input: typeof ListMapsRequestSchema;
+    output: typeof ListMapsResponseSchema;
+  },
+  /**
+   * One correction of a saved map, or the removal of an earlier one. NOT_FOUND for a map, a screen
+   * or an edit that is not there.
+   *
+   * @generated from rpc tap.v1.AppMapService.EditMap
+   */
+  editMap: {
+    methodKind: "unary";
+    input: typeof EditMapRequestSchema;
+    output: typeof EditMapResponseSchema;
+  },
+  /**
+   * Deletes a saved map with its pictures. NOT_FOUND when there is none.
+   *
+   * @generated from rpc tap.v1.AppMapService.DeleteMap
+   */
+  deleteMap: {
+    methodKind: "unary";
+    input: typeof DeleteMapRequestSchema;
+    output: typeof DeleteMapResponseSchema;
+  },
+  /**
+   * The picture of a step in a saved map, by `evidence_id`, also after the history let it go. A map
+   * keeps one picture per look and session; for another step this is NOT_FOUND.
+   *
+   * @generated from rpc tap.v1.AppMapService.GetMapPicture
+   */
+  getMapPicture: {
+    methodKind: "unary";
+    input: typeof GetMapPictureRequestSchema;
+    output: typeof GetMapPictureResponseSchema;
+  },
+  /**
+   * The saved map as one file, for a repository or another machine: its steps with the texts on
+   * the screens, its pictures and its edits. Chunks to append.
+   *
+   * @generated from rpc tap.v1.AppMapService.ExportMap
+   */
+  exportMap: {
+    methodKind: "server_streaming";
+    input: typeof ExportMapRequestSchema;
+    output: typeof ExportMapResponseSchema;
+  },
+  /**
+   * Saves an exported map: the name first, then the file's chunks. ALREADY_EXISTS when a map has
+   * the name; INVALID_ARGUMENT when the file is not a map of this version or is damaged.
+   *
+   * @generated from rpc tap.v1.AppMapService.ImportMap
+   */
+  importMap: {
+    methodKind: "client_streaming";
+    input: typeof ImportMapRequestSchema;
+    output: typeof ImportMapResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_app_map, 0);

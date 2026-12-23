@@ -39,6 +39,41 @@ class AppMapServiceStub:
                 request_serializer=app__map__pb2.GetMapRequest.SerializeToString,
                 response_deserializer=app__map__pb2.GetMapResponse.FromString,
                 _registered_method=True)
+        self.AddToMap = channel.unary_unary(
+                '/tap.v1.AppMapService/AddToMap',
+                request_serializer=app__map__pb2.AddToMapRequest.SerializeToString,
+                response_deserializer=app__map__pb2.AddToMapResponse.FromString,
+                _registered_method=True)
+        self.ListMaps = channel.unary_unary(
+                '/tap.v1.AppMapService/ListMaps',
+                request_serializer=app__map__pb2.ListMapsRequest.SerializeToString,
+                response_deserializer=app__map__pb2.ListMapsResponse.FromString,
+                _registered_method=True)
+        self.EditMap = channel.unary_unary(
+                '/tap.v1.AppMapService/EditMap',
+                request_serializer=app__map__pb2.EditMapRequest.SerializeToString,
+                response_deserializer=app__map__pb2.EditMapResponse.FromString,
+                _registered_method=True)
+        self.DeleteMap = channel.unary_unary(
+                '/tap.v1.AppMapService/DeleteMap',
+                request_serializer=app__map__pb2.DeleteMapRequest.SerializeToString,
+                response_deserializer=app__map__pb2.DeleteMapResponse.FromString,
+                _registered_method=True)
+        self.GetMapPicture = channel.unary_unary(
+                '/tap.v1.AppMapService/GetMapPicture',
+                request_serializer=app__map__pb2.GetMapPictureRequest.SerializeToString,
+                response_deserializer=app__map__pb2.GetMapPictureResponse.FromString,
+                _registered_method=True)
+        self.ExportMap = channel.unary_stream(
+                '/tap.v1.AppMapService/ExportMap',
+                request_serializer=app__map__pb2.ExportMapRequest.SerializeToString,
+                response_deserializer=app__map__pb2.ExportMapResponse.FromString,
+                _registered_method=True)
+        self.ImportMap = channel.stream_unary(
+                '/tap.v1.AppMapService/ImportMap',
+                request_serializer=app__map__pb2.ImportMapRequest.SerializeToString,
+                response_deserializer=app__map__pb2.ImportMapResponse.FromString,
+                _registered_method=True)
 
 
 class AppMapServiceServicer:
@@ -47,6 +82,64 @@ class AppMapServiceServicer:
     def GetMap(self, request, context):
         """The map of one app from kept history. Nothing is saved: the same history gives the same map,
         with the same ids. Like history, it is readable by whoever holds the server's token.
+        Give a selection or the name of a saved map. NOT_FOUND (APP_MAP) when no map has the name.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def AddToMap(self, request, context):
+        """Saves the steps of a selection under a map's name, and creates the map with the first one.
+        A step is saved once, so adding a session again, or a running one from time to time, adds only
+        what is new. FAILED_PRECONDITION when the selection kept no screen of the map's app, and
+        RESOURCE_EXHAUSTED when the saved maps are at their limit (512 MiB together) or the disk is
+        full; nothing is saved then.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListMaps(self, request, context):
+        """The saved maps, by name.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def EditMap(self, request, context):
+        """One correction of a saved map, or the removal of an earlier one. NOT_FOUND for a map, a screen
+        or an edit that is not there.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteMap(self, request, context):
+        """Deletes a saved map with its pictures. NOT_FOUND when there is none.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetMapPicture(self, request, context):
+        """The picture of a step in a saved map, by `evidence_id`, also after the history let it go. A map
+        keeps one picture per look and session; for another step this is NOT_FOUND.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ExportMap(self, request, context):
+        """The saved map as one file, for a repository or another machine: its steps with the texts on
+        the screens, its pictures and its edits. Chunks to append.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ImportMap(self, request_iterator, context):
+        """Saves an exported map: the name first, then the file's chunks. ALREADY_EXISTS when a map has
+        the name; INVALID_ARGUMENT when the file is not a map of this version or is damaged.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -59,6 +152,41 @@ def add_AppMapServiceServicer_to_server(servicer, server):
                     servicer.GetMap,
                     request_deserializer=app__map__pb2.GetMapRequest.FromString,
                     response_serializer=app__map__pb2.GetMapResponse.SerializeToString,
+            ),
+            'AddToMap': grpc.unary_unary_rpc_method_handler(
+                    servicer.AddToMap,
+                    request_deserializer=app__map__pb2.AddToMapRequest.FromString,
+                    response_serializer=app__map__pb2.AddToMapResponse.SerializeToString,
+            ),
+            'ListMaps': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListMaps,
+                    request_deserializer=app__map__pb2.ListMapsRequest.FromString,
+                    response_serializer=app__map__pb2.ListMapsResponse.SerializeToString,
+            ),
+            'EditMap': grpc.unary_unary_rpc_method_handler(
+                    servicer.EditMap,
+                    request_deserializer=app__map__pb2.EditMapRequest.FromString,
+                    response_serializer=app__map__pb2.EditMapResponse.SerializeToString,
+            ),
+            'DeleteMap': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteMap,
+                    request_deserializer=app__map__pb2.DeleteMapRequest.FromString,
+                    response_serializer=app__map__pb2.DeleteMapResponse.SerializeToString,
+            ),
+            'GetMapPicture': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetMapPicture,
+                    request_deserializer=app__map__pb2.GetMapPictureRequest.FromString,
+                    response_serializer=app__map__pb2.GetMapPictureResponse.SerializeToString,
+            ),
+            'ExportMap': grpc.unary_stream_rpc_method_handler(
+                    servicer.ExportMap,
+                    request_deserializer=app__map__pb2.ExportMapRequest.FromString,
+                    response_serializer=app__map__pb2.ExportMapResponse.SerializeToString,
+            ),
+            'ImportMap': grpc.stream_unary_rpc_method_handler(
+                    servicer.ImportMap,
+                    request_deserializer=app__map__pb2.ImportMapRequest.FromString,
+                    response_serializer=app__map__pb2.ImportMapResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -88,6 +216,195 @@ class AppMapService:
             '/tap.v1.AppMapService/GetMap',
             app__map__pb2.GetMapRequest.SerializeToString,
             app__map__pb2.GetMapResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def AddToMap(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/AddToMap',
+            app__map__pb2.AddToMapRequest.SerializeToString,
+            app__map__pb2.AddToMapResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListMaps(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/ListMaps',
+            app__map__pb2.ListMapsRequest.SerializeToString,
+            app__map__pb2.ListMapsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def EditMap(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/EditMap',
+            app__map__pb2.EditMapRequest.SerializeToString,
+            app__map__pb2.EditMapResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteMap(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/DeleteMap',
+            app__map__pb2.DeleteMapRequest.SerializeToString,
+            app__map__pb2.DeleteMapResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetMapPicture(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/GetMapPicture',
+            app__map__pb2.GetMapPictureRequest.SerializeToString,
+            app__map__pb2.GetMapPictureResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ExportMap(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/tap.v1.AppMapService/ExportMap',
+            app__map__pb2.ExportMapRequest.SerializeToString,
+            app__map__pb2.ExportMapResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ImportMap(request_iterator,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.stream_unary(
+            request_iterator,
+            target,
+            '/tap.v1.AppMapService/ImportMap',
+            app__map__pb2.ImportMapRequest.SerializeToString,
+            app__map__pb2.ImportMapResponse.FromString,
             options,
             channel_credentials,
             insecure,
