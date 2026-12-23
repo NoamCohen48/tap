@@ -1379,17 +1379,26 @@ class TapDaemon internal constructor(
             }
             throw UnknownClientConnectionException(ownerConnectionId)
         }
-        measureAttachmentStage(serial, "daemon_attach_log_capture") {
-            registered.logs?.let { logs ->
-                logs.refreshPackageOwnership(force = true)
-                logs.startPackageRefresh()
-                // Started only now: an attachment that lost to a disconnect never had a child to reap.
-                // A detach that already won closes the log, and the capture's lines then go nowhere.
-                registered.logcat = LogcatCapture(config.adb, serial, attachedAt, logs).also { it.start() }
-                if (synchronized(lifecycleLock) { attachedDevicesById[registered.id] } == null) registered.closeLogs()
+        // Nobody knows the attachment's id yet, so a failed or cancelled setup must detach it here:
+        // otherwise the device stays leased until its connection ends.
+        try {
+            measureAttachmentStage(serial, "daemon_attach_log_capture") {
+                registered.logs?.let { logs ->
+                    logs.refreshPackageOwnership(force = true)
+                    logs.startPackageRefresh()
+                    // Started only now: an attachment that lost to a disconnect never had a child to reap.
+                    // A detach that already won closes the log, and the capture's lines then go nowhere.
+                    val capture = LogcatCapture(config.adb, serial, attachedAt, logs)
+                    registered.logcat = capture
+                    capture.start()
+                    if (synchronized(lifecycleLock) { attachedDevicesById[registered.id] } == null) registered.closeLogs()
+                }
             }
+            registered.appDeaths.start()
+        } catch (error: Throwable) {
+            runCatching { detachDevice(registered.id, ownerConnectionId) }
+            throw error
         }
-        registered.appDeaths.start()
         config.log(
             "attached device ${registered.id} attached on $serial (generation ${device.generation}) for client connection $ownerConnectionId",
         )

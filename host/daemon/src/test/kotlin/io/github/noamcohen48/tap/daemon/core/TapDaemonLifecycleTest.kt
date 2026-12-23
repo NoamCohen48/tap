@@ -44,6 +44,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -671,6 +672,34 @@ class TapDaemonLifecycleTest {
                 val attached = daemon.attachDevice(next.id, serial, testOptions())
                 daemon.detachDevice(attached.id, next.id)
                 assertFalse(leased)
+            } finally {
+                daemon.close()
+            }
+        }
+
+    @Test
+    fun `cancelling an attach while its log capture is set up releases the registered device`() =
+        runBlocking {
+            val packagesEntered = CompletableDeferred<Unit>()
+            val adb =
+                object : Adb("fake-adb") {
+                    override suspend fun packageUids(serial: String): Map<String, Int> {
+                        packagesEntered.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+            val device = FakeDevice("package-list")
+            val opener = FakeOpener().apply { queue.add(device) }
+            val daemon = TapDaemon(DaemonConfig(adb, Files.createTempDirectory("tap-package-list"), driver = null), opener)
+            try {
+                val owner = daemon.connectClient("owner")
+                val attaching = async { daemon.attachDevice(owner.id, "package-list", testOptions().copy(captureLogs = true)) }
+                withTimeout(2_000) { packagesEntered.await() }
+                assertEquals(1, daemon.attachedDeviceIds().size)
+                attaching.cancel()
+                assertFailsWith<CancellationException> { withTimeout(2_000) { attaching.await() } }
+                assertTrue(daemon.attachedDeviceIds().isEmpty())
+                assertEquals(1, device.closeCalls.get())
             } finally {
                 daemon.close()
             }
