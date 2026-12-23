@@ -500,7 +500,7 @@ class DeviceService(
 
                                 io.github.noamcohen48.tap.api.v1.DriverStartPolicy.DRIVER_START_COLD -> io.github.noamcohen48.tap.host.DriverStart.COLD
 
-                                else -> throw IllegalArgumentException("Unknown driver_start policy")
+                                else -> throw InvalidArgumentException("unknown driver_start policy")
                             },
                     ),
                 )
