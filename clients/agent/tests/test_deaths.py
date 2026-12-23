@@ -69,7 +69,7 @@ def test_a_step_reports_each_new_watched_death_once_with_frames_and_a_trace_file
     assert lines[1] == f"! {PKG} crashed (pid 23554): java.lang.IllegalStateException: Out of stock"
     assert lines[2:7] == [f"    at com.example.shop.Cart.f{i}(Cart.kt:{i})" for i in range(5)]
     assert lines[7].startswith("  … 3 more frames; full trace: ")
-    trace = agent.out_dir / "deaths" / "emulator-5554-0001-com.example.shop.txt"
+    trace = agent.out_dir / "deaths" / "emulator-5554-attached-0001-com.example.shop.txt"
     assert str(trace) in lines[7] and "Cart.f7" in trace.read_text()
     assert stat.S_IMODE(trace.stat().st_mode) == 0o600
     assert lines[8] == f"  its screen is gone; `app launch {PKG}` to continue"
@@ -230,3 +230,122 @@ async def test_mcp_steps_report_deaths_and_take_expect_death(fake, tmp_path):
     finally:
         for agent in agents:
             agent.client.close()
+
+
+def test_a_reattached_serial_gets_the_trace_of_its_own_crash(tmp_path):
+    from tap_e2e._proto import app_death
+
+    from tap_agent.deaths import trace_file
+
+    first = app_death(death(1), "emulator-5554")
+    second = app_death(pb.AppDeath(**{f.name: v for f, v in death(1).ListFields() if f.name != "stack_trace"}, stack_trace="at Other.fix"), "emulator-5554")
+    old = trace_file(tmp_path, "emulator-5554", "3f2a9c1e-1", first)
+    new = trace_file(tmp_path, "emulator-5554", "77aa0b3d-2", second)
+    assert old != new and "at Other.fix" in new.read_text() and "Out of stock" in old.read_text()
+    assert trace_file(tmp_path, "emulator-5554", "3f2a9c1e-1", first) == old
+
+
+def test_a_death_is_reported_when_its_files_cannot_be_written(fake, agent, monkeypatch):
+    from tap_agent import deaths as output
+
+    def full(*args):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(output, "save_private", full)
+    monkeypatch.setattr(output.Cursors, "save", full)
+    agent.attach("emulator-5554")
+    fake.devices.deaths.append(death(1))
+    with pytest.raises(AppDiedStep) as died:
+        agent.reporting_deaths(lambda: agent.tap("text=Pay"))
+    assert f"! {PKG} crashed" in str(died.value) and "the full trace could not be saved" in str(died.value)
+    crashes(fake, death(2))
+    assert "✓" in agent.reporting_deaths(lambda: agent.tap("text=Pay"), expect=True)
+
+
+def test_a_check_that_fails_is_said_and_never_meets_an_expectation(fake, agent, monkeypatch):
+    from tap_e2e import Device, TapError
+
+    agent.attach("emulator-5554")
+
+    def broken(self, after):
+        raise TapError("no answer")
+
+    monkeypatch.setattr(Device, "take_unhandled_deaths", broken)
+    out = agent.reporting_deaths(lambda: agent.tap("text=Pay"))
+    assert out.startswith("tapped text=Pay\nWARNING: app deaths could not be checked") and "no answer" in out
+    with pytest.raises(AgentError, match="the step ran, but whether a watched app died could not be checked"):
+        agent.reporting_deaths(lambda: agent.tap("text=Pay"), expect=True, expect_timeout=0.1)
+
+
+def test_an_earlier_death_does_not_meet_an_expectation(fake, agent):
+    agent.attach("emulator-5554")
+    fake.devices.deaths.append(death(1))
+    with pytest.raises(AgentError, match="none did") as failure:
+        agent.reporting_deaths(lambda: agent.tap("text=Crash"), expect=True, expect_timeout=0.3)
+    assert f"! {PKG} crashed" in str(failure.value), "it is still reported"
+    # Nor does the earlier one when it is what the step failed with.
+    fake.devices.deaths.append(death(2))
+    old = fake.devices.deaths[-1]
+    fake.devices.responder = lambda command: None if command.HasField("device_info") else pb.CommandResult(
+        error=pb.Error(code=pb.ERR_AUT_CRASHED, detail="NOT_FOUND", message="crashed", app_death=old))
+    with pytest.raises(AgentError, match="AUT_CRASHED"):
+        agent.reporting_deaths(lambda: agent.tap("text=Crash"), expect=True, expect_timeout=0.3)
+
+
+def test_only_one_of_two_devices_deaths_with_the_same_sequence_is_expected(fake, agent, monkeypatch):
+    from tap_e2e import Device
+    from tap_e2e._proto import app_death
+
+    agent.attach("emulator-5554")
+    agent.attach("emulator-5556")
+    monkeypatch.setattr(Device, "take_unhandled_deaths", lambda self, after: [app_death(death(1), self.serial)])
+    with pytest.raises(AppDiedStep) as died:
+        agent.reporting_deaths(lambda: "stepped", expect=True)
+    assert str(died.value).count("(expected)") == 1 and str(died.value).count(f"{PKG} crashed") == 2
+
+
+def test_detach_and_release_report_the_last_deaths(fake, agent):
+    agent.attach("emulator-5554")
+    fake.devices.deaths.append(death(1))
+    with pytest.raises(AppDiedStep) as died:
+        agent.reporting_deaths(lambda: agent.detach())
+    assert str(died.value).startswith("detached emulator-5554") and f"! {PKG} crashed" in str(died.value)
+    agent.attach("emulator-5554")
+    fake.devices.deaths.append(death(2))
+    with pytest.raises(AppDiedStep) as died:
+        agent.release()
+    assert str(died.value).startswith("released session") and f"! {PKG} crashed" in str(died.value)
+    assert agent._held() is None
+
+
+def test_a_death_goes_to_the_step_that_reported_it_not_the_latest_one(fake, agent, monkeypatch):
+    """The MCP server runs one agent's steps on several threads."""
+    agent.attach("emulator-5554")
+    reporting, other_done = threading.Event(), threading.Event()
+    report = Agent._death_report
+
+    def paused(self, *args, **kwargs):
+        if threading.current_thread().name == "first":
+            reporting.set()
+            assert other_done.wait(10)
+        return report(self, *args, **kwargs)
+
+    monkeypatch.setattr(Agent, "_death_report", paused)
+    failures = []
+
+    def first():
+        try:
+            agent.reporting_deaths(lambda: agent.tap("text=Pay"))
+        except AppDiedStep as died:
+            failures.append(died)
+
+    thread = threading.Thread(target=first, name="first")
+    thread.start()
+    assert reporting.wait(10)
+    agent.reporting_deaths(lambda: agent.tap("text=Other"))
+    fake.devices.deaths.append(death(1))
+    other_done.set()
+    thread.join()
+    assert len(failures) == 1
+    steps = json.loads(agent.history(as_json=True))["steps"]
+    assert [bool(step.get("app_deaths")) for step in steps] == [True, False]
