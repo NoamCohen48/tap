@@ -194,6 +194,19 @@ class StepEvidenceTest {
     private fun GetEvidenceResponse.texts() = screen.nodesList.map { it.text }
 
     @Test
+    fun `pictures around inputs are chosen apart from those of failures`() =
+        phoneTest(EvidenceRules.DEFAULT) {
+            val policy = policy(EvidencePolicy.newBuilder().setBeforeInput(true).setImage(false).setHistoryImage(true))
+            assertEquals(false to true, policy.image to policy.historyImage)
+            tap("Cart")
+            results = { CommandResult.newBuilder().setError(CommandError.newBuilder().setCode(ErrorCode.ERR_NOT_FOUND)) }
+            tap("Pay")
+            assertFalse(policy(EvidencePolicy.newBuilder().setHistoryImage(false)).beforeInput)
+            // Before each input, the failure, and the closing one.
+            assertEquals(listOf(true, true, false, true), captures().map { it.image })
+        }
+
+    @Test
     fun `each input is kept with the screen it was made on, its call and its target`() =
         phoneTest {
             val first = tap("Cart", step = "open-cart")

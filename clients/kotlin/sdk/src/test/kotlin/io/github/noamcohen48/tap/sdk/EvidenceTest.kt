@@ -254,6 +254,9 @@ class EvidenceTest {
             assertEquals(now, device.evidencePolicy)
             withEvidencePolicy(afterInput = true, afterWait = true, packages = listOf("com.pay")) { withEvidencePolicy(settle = Duration.ZERO) { device.pressBack() } }
             assertEquals(PolicyProto.newBuilder().setAfterInput(true).setAfterWait(true).setSettleMs(0).addPackages("com.pay").build(), policies.last())
+            withEvidencePolicy(historyImage = true) { withEvidencePolicy(image = false) { device.pressBack() } }
+            assertEquals(PolicyProto.newBuilder().setImage(false).setHistoryImage(true).build(), policies.last())
+            assertEquals(true, device.setEvidencePolicy(EvidencePolicy(historyImage = true)).historyImage)
             assertFailsWith<IllegalArgumentException> { EvidencePolicy(settle = 6.seconds) }
         }
 

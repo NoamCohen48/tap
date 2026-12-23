@@ -1064,7 +1064,7 @@ class InputTarget(_message.Message):
     def __init__(self, bounds: _Optional[_Iterable[_Union[Bounds, _Mapping]]] = ..., touch_x: _Optional[int] = ..., touch_y: _Optional[int] = ...) -> None: ...
 
 class EvidencePolicy(_message.Message):
-    __slots__ = ("on_failure", "image", "before_input", "after_input", "settle_ms", "packages", "after_wait")
+    __slots__ = ("on_failure", "image", "before_input", "after_input", "settle_ms", "packages", "after_wait", "history_image")
     ON_FAILURE_FIELD_NUMBER: _ClassVar[int]
     IMAGE_FIELD_NUMBER: _ClassVar[int]
     BEFORE_INPUT_FIELD_NUMBER: _ClassVar[int]
@@ -1072,6 +1072,7 @@ class EvidencePolicy(_message.Message):
     SETTLE_MS_FIELD_NUMBER: _ClassVar[int]
     PACKAGES_FIELD_NUMBER: _ClassVar[int]
     AFTER_WAIT_FIELD_NUMBER: _ClassVar[int]
+    HISTORY_IMAGE_FIELD_NUMBER: _ClassVar[int]
     on_failure: bool
     image: bool
     before_input: bool
@@ -1079,7 +1080,8 @@ class EvidencePolicy(_message.Message):
     settle_ms: int
     packages: _containers.RepeatedScalarFieldContainer[str]
     after_wait: bool
-    def __init__(self, on_failure: _Optional[bool] = ..., image: _Optional[bool] = ..., before_input: _Optional[bool] = ..., after_input: _Optional[bool] = ..., settle_ms: _Optional[int] = ..., packages: _Optional[_Iterable[str]] = ..., after_wait: _Optional[bool] = ...) -> None: ...
+    history_image: bool
+    def __init__(self, on_failure: _Optional[bool] = ..., image: _Optional[bool] = ..., before_input: _Optional[bool] = ..., after_input: _Optional[bool] = ..., settle_ms: _Optional[int] = ..., packages: _Optional[_Iterable[str]] = ..., after_wait: _Optional[bool] = ..., history_image: _Optional[bool] = ...) -> None: ...
 
 class CommandResult(_message.Message):
     __slots__ = ("scroll_observation", "evidence", "mutation_started", "input_target", "duration_ms", "request_id", "session_generation", "done", "bool", "count", "text", "snapshot", "device_info", "error", "permission_prompt", "toast", "notification", "notifications", "outside_touch", "snapshots", "toast_history")

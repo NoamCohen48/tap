@@ -1148,9 +1148,9 @@ class Agent:
             d = self._device(device)
             before = d.evidence_policy or EvidencePolicy()
             on = state == "on"
-            # Off leaves the pictures of failures as they are; the screens' own options go.
+            # Either way what a failure captures stays as it was chosen at attach.
             d.set_evidence_policy(EvidencePolicy(
-                on_failure=before.on_failure, image=image if on else before.image, before_input=on,
+                on_failure=before.on_failure, image=before.image, history_image=image if on else None, before_input=on,
                 after_input=after, after_wait=waits, settle=settle, packages=tuple(packages) or None,
             ))
             if not on:

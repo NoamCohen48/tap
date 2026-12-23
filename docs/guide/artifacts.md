@@ -173,7 +173,8 @@ was made on. It is off by default, because each input then waits while its scree
 - **It obeys the history's limits.** Equal screens are stored once. Screens use at most half of the
   history's size; an older one then says `EXPIRED`. A recording keeps those inside it.
 - `packages=["com.shop"]` keeps only that app's screens; for another app only its name is recorded.
-- Pictures (at most 640 pixels) are not redacted. `image=False` keeps the structured screens alone.
+- Pictures (at most 640 pixels) are not redacted. `image=False` keeps the structured screens alone;
+  `history_image` chooses for these screens apart from the ones of failures.
 
 ## Recordings
 

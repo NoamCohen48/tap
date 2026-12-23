@@ -56,6 +56,8 @@ data class EvidencePolicy(
      * reason [EvidenceMissingReason.OTHER_APP]. Empty: every app, or the surrounding policy's list.
      */
     val packages: List<String> = emptyList(),
+    /** Take a picture with the screens [beforeInput], [afterInput] and [afterWait] keep. Null: as [image], which decides for failures. */
+    val historyImage: Boolean? = null,
 ) {
     init {
         require(settle == null || settle in Duration.ZERO..5.seconds) { "settle must be 0 to 5 seconds" }
@@ -70,6 +72,7 @@ data class EvidencePolicy(
             afterWait ?: outer?.afterWait,
             settle ?: outer?.settle,
             packages.ifEmpty { outer?.packages.orEmpty() },
+            historyImage ?: outer?.historyImage,
         )
 }
 
@@ -108,10 +111,12 @@ suspend fun <T> withEvidencePolicy(
     afterWait: Boolean? = null,
     settle: Duration? = null,
     packages: List<String> = emptyList(),
+    historyImage: Boolean? = null,
     block: suspend CoroutineScope.() -> T,
 ): T {
     val outer = currentCoroutineContext()[EvidenceScope]?.policy
-    return withContext(EvidenceScope(EvidencePolicy(onFailure, image, beforeInput, afterInput, afterWait, settle, packages).over(outer)), block)
+    val policy = EvidencePolicy(onFailure, image, beforeInput, afterInput, afterWait, settle, packages, historyImage)
+    return withContext(EvidenceScope(policy.over(outer)), block)
 }
 
 /** When evidence was captured. */
@@ -387,6 +392,7 @@ internal fun EvidencePolicy.toProto(): EvidencePolicyProto =
             this@toProto.afterWait?.let(::setAfterWait)
             this@toProto.settle?.let { setSettleMs(it.inWholeMilliseconds) }
             addAllPackages(this@toProto.packages)
+            this@toProto.historyImage?.let(::setHistoryImage)
         }.build()
 
 internal fun EvidencePolicyProto.toModel(): EvidencePolicy =
@@ -398,6 +404,7 @@ internal fun EvidencePolicyProto.toModel(): EvidencePolicy =
         if (hasAfterWait()) afterWait else null,
         if (hasSettleMs()) settleMs.milliseconds else null,
         packagesList.toList(),
+        if (hasHistoryImage()) historyImage else null,
     )
 
 internal fun GetEvidenceResponse.toModel(): ScreenEvidence = ScreenEvidence(this)

@@ -74,8 +74,9 @@ took longer than the estimate: see "Device evidence".
 
 ## The screen around every input
 
-Opt-in: `EvidencePolicy.before_input`, `after_input`, `after_wait`, `settle_ms`, `packages`, at
-attach or with `SetEvidencePolicy` on a live attachment.
+Opt-in: `EvidencePolicy.before_input`, `after_input`, `after_wait`, `settle_ms`, `packages`,
+`history_image` (pictures apart from those of failures), at attach or with `SetEvidencePolicy` on
+a live attachment.
 
 ### What "after" means
 

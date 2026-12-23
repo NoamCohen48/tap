@@ -89,6 +89,16 @@ def test_recording_screens_is_switched_on_a_live_device_and_keeps_the_failure_po
             agent.record_screens(**wrong)
 
 
+def test_recording_screens_never_changes_the_pictures_of_failures(fake, agent):
+    agent.attach("emulator-5554", evidence_image=False)
+    agent.record_screens("on")
+    sent = fake.evidence.policies[-1].policy
+    assert (sent.image, sent.history_image) == (False, True)
+    agent.record_screens("off")
+    sent = fake.evidence.policies[-1].policy
+    assert not sent.image and not sent.HasField("history_image")
+
+
 def test_history_lists_and_saves_recorded_screens(fake, agent, tmp_path):
     agent.attach("emulator-5554")
     screen = captured(moment=pb.EVIDENCE_MOMENT_BEFORE_INPUT, call_seq=2, package_name="com.shop",
