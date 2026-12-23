@@ -1,5 +1,5 @@
 import { clone, equals } from "@bufbuild/protobuf";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { StudioClient } from "./api";
 import { useCount } from "./count";
 import { describeSelector } from "./describe";
@@ -16,18 +16,7 @@ import { PressFields, ReachBelowField, stepPress, stepReachBelow, validPress, wi
 import { StabilitySignal } from "./gen/command_pb";
 import { StepValues } from "./ValueFields";
 
-/** Edits one recorded step: its selector (another candidate of its node, or typed), what a scroll
- *  until scrolls to, how a swipe, scroll or scroll until moves, the text it enters or checks (or a
- *  secret), and its note. Saving does not run it. */
-export function StepEditor({
-  step,
-  nodes,
-  client,
-  busy,
-  parameters = [],
-  onSave,
-  onDirty,
-}: {
+type StepEditorProps = {
   step: Step;
   nodes: readonly ScreenNode[];
   client: StudioClient;
@@ -38,7 +27,44 @@ export function StepEditor({
   onSave: (step: Step, secretValue?: string) => Promise<boolean>;
   /** Whether there are edits that are not saved; false when the editor closes. */
   onDirty?: (dirty: boolean) => void;
-}) {
+};
+
+/** Edits one recorded step: its selector (another candidate of its node, or typed), what a scroll
+ *  until scrolls to, how a swipe, scroll or scroll until moves, the text it enters or checks (or a
+ *  secret), and its note. Saving does not run it. */
+export function StepEditor(props: StepEditorProps) {
+  const { step, onDirty } = props;
+  const [dirty, setDirty] = useState(false);
+  const [shown, setShown] = useState({ step, draft: 0 });
+  // The step changed here (Undo, Redo, another tab). A draft with no edits of its own starts again
+  // from it. One with edits is kept, and so is the one just saved, which this change came from.
+  if (!sameDefinition(shown.step, step)) setShown({ step, draft: dirty ? shown.draft : shown.draft + 1 });
+  const report = useCallback(
+    (value: boolean) => {
+      setDirty(value);
+      onDirty?.(value);
+    },
+    [onDirty],
+  );
+  return <Draft key={shown.draft} {...props} onDirty={report} />;
+}
+
+/** Whether two states of a step do the same thing, whatever its last run said. */
+function sameDefinition(a: Step, b: Step): boolean {
+  const [x, y] = [clone(StepSchema, a), clone(StepSchema, b)];
+  x.outcome = y.outcome = undefined;
+  return equals(StepSchema, x, y);
+}
+
+function Draft({
+  step,
+  nodes,
+  client,
+  busy,
+  parameters = [],
+  onSave,
+  onDirty,
+}: StepEditorProps) {
   const id = useId();
   // The draft of the values `StepValues` edits. It follows the recording (a new outcome, a save)
   // until something is typed here.
