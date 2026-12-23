@@ -844,9 +844,11 @@ def tap_devices(
     _visual(request.node, lambda report: report.start(tap_connection, devices))
     yield devices
     failed = any(report.failed for report in state.reports.values())
+    skipped = any(report.skipped for report in state.reports.values())  # an xfail too
     # Deaths during the teardown of the test's other fixtures fail a passing test's teardown.
-    died = None if failed or state.death_marks is None else _app_death_failure(devices, state.death_marks, None)
-    _mark_logs(devices, f"test {'failed' if failed or died is not None else 'passed'} {request.node.nodeid}")
+    died = None if failed or skipped or state.death_marks is None else _app_death_failure(devices, state.death_marks, None)
+    outcome = "failed" if failed or died is not None else "skipped" if skipped else "passed"
+    _mark_logs(devices, f"test {outcome} {request.node.nodeid}")
     try:
         _visual(request.node, lambda report: report.collect(devices))
         if failed and tap_config.capture_on_failure:
