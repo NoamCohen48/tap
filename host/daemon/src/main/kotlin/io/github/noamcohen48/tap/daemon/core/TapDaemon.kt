@@ -705,7 +705,7 @@ class TapDaemon internal constructor(
                 id = connection.id,
                 name = connection.name,
                 holdIdleMs = connection.holdIdleMs,
-                idleMs = if (connection.inFlight > 0) 0L else (now - connection.lastUsedNanos) / 1_000_000L,
+                idleMs = idleMsLocked(connection, now),
                 attachedDevices = attachedDevicesById.values.filter { it.ownerConnectionId == connection.id },
                 createdAtEpochMs = connection.createdAtEpochMs,
                 lastActivityAtEpochMs = connection.lastActivityAtEpochMs,
@@ -764,8 +764,24 @@ class TapDaemon internal constructor(
     private fun idleLeftMsLocked(connection: ConnectedClient): Long {
         val idleMs = checkNotNull(connection.holdIdleMs)
         if (connection.inFlight > 0) return idleMs
-        return (idleMs - (System.nanoTime() - connection.lastUsedNanos) / 1_000_000L).coerceAtLeast(0L)
+        return (idleMs - (System.nanoTime() - lastUsedNanosLocked(connection)) / 1_000_000L).coerceAtLeast(0L)
     }
+
+    private fun idleMsLocked(
+        connection: ConnectedClient,
+        now: Long,
+    ): Long = if (connection.inFlight > 0) 0L else ((now - lastUsedNanosLocked(connection)) / 1_000_000L).coerceAtLeast(0L)
+
+    /**
+     * When [connection] was last used. A recording that was given a duration uses it until then
+     * (so possibly in the future): its caller waits for the end without calling. One without a
+     * duration does not, or a forgotten recording would hold its device for good.
+     */
+    private fun lastUsedNanosLocked(connection: ConnectedClient): Long =
+        attachedDevicesById.values
+            .filter { it.ownerConnectionId == connection.id }
+            .flatMap { it.recording.limits.values }
+            .fold(connection.lastUsedNanos) { latest, limit -> if (limit - latest > 0) limit else latest }
 
     /** Ends held [connection] once it has had no call for its idle timeout; its removal cancels this. */
     private fun launchIdleReaper(connection: ConnectedClient) {
