@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from tap_e2e.proto import device_log_pb2 as device_log
+
 from ._gen import watcher_pb2 as pb
 from .activity import ActivityHub
 from .attachments import AttachmentHub
@@ -30,6 +32,18 @@ class LogHub(AttachmentHub[pb.LogRecord]):
         ):
             clock_id = response.clock_id or state.get("clock_id", "")
             state["clock_id"] = clock_id
+            lost = state.get("lost", 0) + response.dropped
+            if lost and response.entries:
+                # Kept in the log at the place it is missing, for pages and saved recordings.
+                following = response.entries[0]
+                gap = device_log.LogEntry(
+                    host_time_ms=following.host_time_ms,
+                    host_monotonic_ns=following.host_monotonic_ns,
+                    gap=f"the daemon had already dropped {lost} entries when the watcher read them",
+                )
+                self._append(serial, pb.LogRecord(clock_id=clock_id, entry=gap))
+                lost = 0
+            state["lost"] = lost
             for entry in response.entries:
                 state["cursor"] = entry.cursor
                 self._append(serial, pb.LogRecord(clock_id=clock_id, entry=entry))

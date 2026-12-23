@@ -88,7 +88,7 @@ export function Timeline({ actions, failures, dropped, selected, onSelect, hidde
           </button>
         </div>
       </div>
-      {dropped > 0n && <p className="note">Some earlier activity was dropped before this page saw it.</p>}
+      {dropped > 0n && <p className="note">Some activity was dropped before this page saw it.</p>}
       <ol
         ref={list}
         className="rows"

@@ -10,7 +10,7 @@ import asyncio
 import contextlib
 import time
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from connectrpc.errors import ConnectError
@@ -131,35 +131,82 @@ class ActivityHub:
                 first = False
                 self.connected = True
                 self.error = ""
-                self._resync(response.connections, response.activities, restarted)
+                self._resync(response, restarted)
             for activity in response.activities:
                 self._daemon_seq = activity.seq
                 self._append(activity)
 
-    def _resync(
-        self,
-        snapshot: Iterable[connection.ConnectionEntry],
-        backlog: Iterable[watch.Activity],
-        restarted: bool,
-    ) -> None:
-        """Closes what ended while the back end was not following, then adopts the snapshot."""
-        current = {entry.client_connection_id: entry for entry in snapshot}
-        closed_in_backlog = {
-            a.client_connection_id for a in backlog if a.HasField("connection_closed")
-        }
-        reason = (
-            "daemon restarted"
-            if restarted
-            else "closed while the watcher was disconnected"
-        )
-        for owner in list(self.connections):
-            if owner not in current and owner not in closed_in_backlog:
+    def _resync(self, response: watch.WatchResponse, restarted: bool) -> None:
+        """Brings the history and every page from the state last followed to the daemon's
+        snapshot: what neither the daemon's backlog nor this history tells is added here, since
+        a page that is already open folds activities and never sees a second snapshot."""
+        # The daemon numbers from 1 and evicts the oldest, so what it dropped is 1..dropped. A
+        # hole in the seqs is how a page learns of it.
+        lost = max(0, response.dropped - self._daemon_seq)
+        self._seq += lost
+        self._dropped += lost
+        current = {entry.client_connection_id: entry for entry in response.connections}
+        opened, closed, attached, detached = set(), set(), set(), set()
+        for activity in response.activities:
+            kind = activity.WhichOneof("kind")
+            if kind == "connection_opened":
+                opened.add(activity.client_connection_id)
+            elif kind == "connection_closed":
+                closed.add(activity.client_connection_id)
+            elif kind == "device_attached":
+                attached.add(activity.device_attached.attached_device_id)
+            elif kind == "device_detached":
+                detached.add(activity.device_detached.attached_device_id)
+        away = "while the watcher was disconnected"
+        for owner, entry in list(self.connections.items()):
+            if owner not in current:
+                if owner not in closed:
+                    reason = "daemon restarted" if restarted else f"closed {away}"
+                    self._append(
+                        watch.Activity(
+                            client_connection_id=owner,
+                            connection_closed=watch.ConnectionClosed(reason=reason),
+                        )
+                    )
+                continue
+            kept = {d.attached_device_id for d in current[owner].attached_devices}
+            for device in list(entry.attached_devices):
+                if device.attached_device_id not in kept | detached:
+                    self._append(
+                        watch.Activity(
+                            client_connection_id=owner,
+                            device_detached=watch.DeviceDetached(
+                                attached_device_id=device.attached_device_id,
+                                serial=device.serial,
+                                reason=f"detached {away}",
+                            ),
+                        )
+                    )
+        for owner, entry in current.items():
+            known = self.connections.get(owner)
+            if known is None and owner not in opened:
                 self._append(
                     watch.Activity(
                         client_connection_id=owner,
-                        connection_closed=watch.ConnectionClosed(reason=reason),
+                        at_epoch_ms=entry.created_at_epoch_ms,
+                        connection_opened=watch.ConnectionOpened(
+                            name=entry.name, held=entry.HasField("hold")
+                        ),
                     )
                 )
+            had = {d.attached_device_id for d in known.attached_devices} if known else set()
+            for device in entry.attached_devices:
+                if device.attached_device_id not in had | attached:
+                    self._append(
+                        watch.Activity(
+                            client_connection_id=owner,
+                            device_attached=watch.DeviceAttached(
+                                attached_device_id=device.attached_device_id,
+                                serial=device.serial,
+                                generation=device.generation,
+                            ),
+                        )
+                    )
         self.connections = current
         for entry in current.values():
             self.names[entry.client_connection_id] = entry.name

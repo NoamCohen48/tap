@@ -44,6 +44,16 @@ describe("ActivityStore", () => {
     expect(store.lastSeq).toBe(4n);
   });
 
+  it("counts the activities it never got, not those it saw before they were evicted", () => {
+    const store = new ActivityStore();
+    store.receive(response([event(3n, "a")]), true);
+    expect(store.dropped).toBe(2n);
+    store.receive(create(WatchResponseSchema, { activities: [event(4n, "a")], dropped: 3n }), true);
+    expect(store.dropped).toBe(2n);
+    store.receive(response([event(7n, "a")]), false);
+    expect(store.dropped).toBe(4n);
+  });
+
   it("keeps the newest actions and their failure count", () => {
     const store = new ActivityStore();
     const activities = Array.from({ length: MAX_ACTIONS + 10 }, (_, i) => event(BigInt(i + 1), "a", i < 15));
