@@ -131,6 +131,7 @@ name the components affected. Earlier releases used independent version lines. T
   happened in the block, not another device's or an earlier one.
 - **Daemon** records a crash whose exception message has several lines or is very long. It was
   missed before, so neither the failing command nor the end-of-test check named it.
+- **Daemon** no longer skips a crash logged while a client was listing them.
 
 ## 0.3.0 — 2026-11-22
 

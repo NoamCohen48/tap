@@ -1385,8 +1385,8 @@ class DeviceService(
                 )
             ListAppDeathsResponse
                 .newBuilder()
-                .addAllDeaths(listed)
-                .setLastSequence(deaths.lastSequence)
+                .addAllDeaths(listed.deaths)
+                .setLastSequence(listed.lastSequence)
                 .build()
         }
 

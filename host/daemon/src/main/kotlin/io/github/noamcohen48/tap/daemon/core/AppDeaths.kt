@@ -181,14 +181,26 @@ internal class AppDeaths(
         synchronized(lock) { records.forEach { if (it.sequence in wanted) it.handled = true } }
     }
 
-    /** The records after [afterSequence], of [packageName] (any of its processes) when given. */
+    /** What [list] found, and the largest sequence recorded at that moment. */
+    class Listing(
+        val deaths: List<AppDeath>,
+        val lastSequence: Long,
+    )
+
+    /**
+     * The records after [afterSequence], of [packageName] (any of its processes) when given, with
+     * the sequence they reach: both from one moment, so asking again after it misses no death.
+     */
     suspend fun list(
         afterSequence: Long,
         packageName: String?,
-    ): List<AppDeath> {
+    ): Listing {
         if (!following) catchUp()
         return synchronized(lock) {
-            records.filter { it.sequence > afterSequence && (packageName == null || it.packageName == packageName) }.map { it.proto() }
+            Listing(
+                records.filter { it.sequence > afterSequence && (packageName == null || it.packageName == packageName) }.map { it.proto() },
+                sequence,
+            )
         }
     }
 
