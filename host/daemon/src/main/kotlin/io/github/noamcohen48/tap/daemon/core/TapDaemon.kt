@@ -911,16 +911,10 @@ class TapDaemon internal constructor(
         if (expectedObserveOwner != null && connection.observeOwner !== expectedObserveOwner) return null
         check(clientConnectionsById.remove(id, connection))
         connection.closed = true
-        retainedLogs.close(
-            retainedLogs.archive(id, id),
-            if (connection.inFlight >
-                0
-            ) {
-                "connection ended with calls in flight; outcomes may be unknown"
-            } else {
-                ""
-            },
-        )
+        // History is evidence; failing to finish it must not keep the connection's devices leased.
+        val unfinished = if (connection.inFlight > 0) "connection ended with calls in flight; outcomes may be unknown" else ""
+        runCatching { retainedLogs.close(retainedLogs.archive(id, id), unfinished) }
+            .onFailure { config.log("could not finish the history of connection $id: ${it.message}") }
         // AttachedDevice.ownerConnectionId is the sole ownership index.
         val owned = detachOwnedAttachedDevices(connection.id)
         owned.forEach { appendDetached(it, reason) }
