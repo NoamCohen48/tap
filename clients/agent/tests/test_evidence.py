@@ -55,6 +55,19 @@ def test_a_failed_step_names_its_evidence_and_the_verb_shows_it(fake, failed, tm
     assert main(["evidence", "gone"]) == 1
 
 
+def test_the_picture_is_kept_once_and_never_replaces_a_file(fake, agent, failed, tmp_path):
+    first = agent.evidence("e1").path
+    assert first is not None and agent.evidence("e1").path == first
+    taken = tmp_path / "notes.jpg"
+    taken.write_text("mine")
+    with pytest.raises(AgentError, match="already exists"):
+        agent.evidence("e1", taken)
+    first.write_text("something else")
+    with pytest.raises(AgentError, match="already exists"):
+        agent.evidence("e1")
+    assert taken.read_text() == "mine" and first.read_text() == "something else"
+
+
 def test_missing_parts_and_other_commands_are_said(fake, agent, failed):
     missing = captured(commands_between=2, image=pb.EvidencePart(
         status=pb.EVIDENCE_STATUS_MISSING, reason=pb.EVIDENCE_MISSING_REASON_SECURE_WINDOW, detail="com.bank",

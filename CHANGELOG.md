@@ -159,6 +159,8 @@ name the components affected. Earlier releases used independent version lines. T
   teardown.
 - **pytest plugin and JUnit extension** pick a free device before a held or quarantined one for
   every test, and a single-role test moves past a quarantined device.
+- **Tap Agent** `screenshot` and `evidence` refuse an output path that already exists instead of
+  overwriting it.
 
 ## 0.3.0 — 2026-11-22
 
