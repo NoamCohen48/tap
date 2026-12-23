@@ -673,6 +673,20 @@ class DeviceLogServiceTest {
         }
 
     @Test
+    fun `a follower that is gone at the first response leaves no reader behind`(): Unit =
+        runBlocking {
+            AttachedHarness.with(Device(), captureLogs = true) {
+                val log = attached.logs!!
+                log.line(line("one"))
+                // Collected without a channel, whose buffer would let the server reach the live part.
+                DeviceLogService(daemon).readLog(request().setFollow(true).build()).first()
+                assertEquals(0, log.readerCount)
+                WatchService(daemon).watchLog(WatchLogRequest.newBuilder().setAttachedDeviceId(attached.id).build()).first()
+                assertEquals(0, log.readerCount)
+            }
+        }
+
+    @Test
     fun `detaching ends the logcat child`(): Unit =
         runBlocking {
             val device = Device()

@@ -44,16 +44,21 @@ class WatchService(
         flow {
             argument(request.afterSeq >= 0) { "after_seq must be >= 0" }
             val (connections, subscription) = daemon.watch(request.afterSeq)
-            emit(
-                WatchResponse
-                    .newBuilder()
-                    .addAllConnections(connections.sortedBy { it.name }.map { it.toEntry() })
-                    .addAllActivities(subscription.backlog)
-                    .setDropped(subscription.dropped)
-                    .build(),
-            )
-            daemon.activity.live(subscription).collect { batch ->
-                emit(WatchResponse.newBuilder().addAllActivities(batch).build())
+            // The reader is registered already; a client gone before the live entries must release it.
+            try {
+                emit(
+                    WatchResponse
+                        .newBuilder()
+                        .addAllConnections(connections.sortedBy { it.name }.map { it.toEntry() })
+                        .addAllActivities(subscription.backlog)
+                        .setDropped(subscription.dropped)
+                        .build(),
+                )
+                daemon.activity.live(subscription).collect { batch ->
+                    emit(WatchResponse.newBuilder().addAllActivities(batch).build())
+                }
+            } finally {
+                daemon.activity.release(subscription)
             }
         }.mapErrors()
 
@@ -118,18 +123,23 @@ class WatchService(
             argument(request.afterCursor >= 0) { "after_cursor must be >= 0" }
             val log = daemon.watchedLog(request.attachedDeviceId)
             val subscription = log.read(LogStart.After(request.afterCursor), follow = true)
-            val batches = subscription.backlog.chunked(LOG_BATCH_ENTRIES)
-            // Always a first response, so a watcher learns the clock and what it missed.
-            emit(
-                WatchLogResponse
-                    .newBuilder()
-                    .addAllEntries(batches.firstOrNull().orEmpty())
-                    .setDropped(subscription.dropped)
-                    .setClockId(MediaClock.id)
-                    .build(),
-            )
-            batches.drop(1).forEach { emit(WatchLogResponse.newBuilder().addAllEntries(it).build()) }
-            log.live(subscription).collect { emit(WatchLogResponse.newBuilder().addAllEntries(it).build()) }
+            // The reader is registered already; a client gone before the live entries must release it.
+            try {
+                val batches = subscription.backlog.chunked(LOG_BATCH_ENTRIES)
+                // Always a first response, so a watcher learns the clock and what it missed.
+                emit(
+                    WatchLogResponse
+                        .newBuilder()
+                        .addAllEntries(batches.firstOrNull().orEmpty())
+                        .setDropped(subscription.dropped)
+                        .setClockId(MediaClock.id)
+                        .build(),
+                )
+                batches.drop(1).forEach { emit(WatchLogResponse.newBuilder().addAllEntries(it).build()) }
+                log.live(subscription).collect { emit(WatchLogResponse.newBuilder().addAllEntries(it).build()) }
+            } finally {
+                log.release(subscription)
+            }
         }.mapErrors()
 
     override fun watchPerformance(request: WatchPerformanceRequest): Flow<WatchPerformanceResponse> =

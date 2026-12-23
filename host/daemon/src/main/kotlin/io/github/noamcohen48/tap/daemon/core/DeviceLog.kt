@@ -426,10 +426,18 @@ internal class DeviceLog(
                     emit(batch)
                 }
             } finally {
-                synchronized(this@DeviceLog) { readers.remove(channel) }
-                channel.cancel()
+                release(subscription)
             }
         }
+
+    /** Ends [subscription]'s reader, if it follows; also for one that never reached [live]. */
+    fun release(subscription: Subscription) {
+        val channel = subscription.live ?: return
+        synchronized(this) { readers.remove(channel) }
+        channel.cancel()
+    }
+
+    internal val readerCount: Int @Synchronized get() = readers.size
 
     /** Start only after registration, so failed/orphaned attachments cannot leak a worker. */
     @Synchronized
