@@ -136,8 +136,9 @@ export type ScreenEvidence = Message<"tap.v1.ScreenEvidence"> & {
   clockId: string;
 
   /**
-   * The two parts are read one after the other, the picture first: on a moving screen they can
-   * differ. Compare their times.
+   * The two parts are read one after the other: the picture first after a failure, an input or on
+   * request, the structure first before an input, after a wait and at the end. On a moving screen
+   * they can differ. Compare their times.
    *
    * @generated from field: tap.v1.EvidencePart screen = 10;
    */

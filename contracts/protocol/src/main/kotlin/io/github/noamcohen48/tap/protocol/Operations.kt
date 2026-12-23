@@ -538,6 +538,7 @@ object Requests {
         image: Boolean,
         maxImageEdge: Int = 0,
         settleMs: Long = 0,
+        imageLast: Boolean = false,
     ): Request =
         Request
             .newBuilder()
@@ -548,7 +549,8 @@ object Requests {
                     .setBudgetMs(budgetMs)
                     .setImage(image)
                     .setMaxImageEdge(maxImageEdge)
-                    .setSettleMs(settleMs),
+                    .setSettleMs(settleMs)
+                    .setImageLast(imageLast),
             ).build()
 
     fun syncBootstrap(

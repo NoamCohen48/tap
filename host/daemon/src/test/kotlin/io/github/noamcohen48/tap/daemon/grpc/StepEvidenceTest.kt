@@ -212,7 +212,7 @@ class StepEvidenceTest {
             val first = tap("Cart", step = "open-cart")
             tap("Pay")
             assertEquals(listOf("captureEvidence", "tap", "captureEvidence", "tap"), requests.map { if (it.hasCaptureEvidence()) "captureEvidence" else "tap" })
-            assertTrue(captures().all { it.maxImageEdge == 640 && it.settleMs == 0L && it.afterRequestId == 0L })
+            assertTrue(captures().all { it.maxImageEdge == 640 && it.settleMs == 0L && it.afterRequestId == 0L && it.imageLast })
 
             val (one, two) = kept(2)
             assertEquals(first.evidence.beforeEvidenceId, one.evidenceId)
@@ -267,6 +267,7 @@ class StepEvidenceTest {
             assertFalse(done.evidence.hasBeforeEvidenceId())
             assertEquals(listOf("after Cart"), get(done.evidence.afterEvidenceId).texts())
             assertEquals(700, captures().single().settleMs)
+            assertFalse(captures().single().imageLast)
             assertEquals(done.requestId, captures().single().afterRequestId)
 
             results = { CommandResult.newBuilder().setError(CommandError.newBuilder().setCode(ErrorCode.ERR_NOT_FOUND)) }
@@ -297,6 +298,7 @@ class StepEvidenceTest {
             tap("Cart")
             assertEquals(1, captures().size)
             assertEquals(waited.requestId, captures().single().afterRequestId)
+            assertTrue(captures().single().imageLast)
 
             results = { CommandResult.newBuilder().setError(CommandError.newBuilder().setCode(ErrorCode.ERR_WAIT_TIMEOUT)) }
             run(Commands.waitVisible(Selectors.text("gone")))
@@ -304,6 +306,7 @@ class StepEvidenceTest {
             results = { CommandResult.newBuilder().setDone(Done.getDefaultInstance()) }
             run(Commands.waitVisible(Selectors.text("paid")))
             assertEquals(2, captures().size)
+            assertFalse(captures().last().imageLast)
 
             val (after, failed) = history().filter { it.hasEvidence() }.map { it.evidence }.also { assertEquals(2, it.size) }
             assertEquals(EvidenceMoment.EVIDENCE_MOMENT_AFTER_WAIT, after.moment)

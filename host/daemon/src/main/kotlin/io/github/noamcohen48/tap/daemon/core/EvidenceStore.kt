@@ -328,6 +328,7 @@ internal class EvidenceStore(
                         image = record.image,
                         maxImageEdge = if (record.historyOnly) HISTORY_IMAGE_EDGE else 0,
                         settleMs = if (record.base.moment == EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT) record.rules.settleMs else 0,
+                        imageLast = record.base.moment in STRUCTURE_FIRST,
                     )
                 onSubmitted()
                 capture.await()
@@ -482,6 +483,17 @@ internal class EvidenceStore(
             setOf(
                 EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT,
                 EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT,
+                EvidenceMoment.EVIDENCE_MOMENT_AFTER_WAIT,
+                EvidenceMoment.EVIDENCE_MOMENT_CLOSING,
+            )
+
+        /**
+         * The screen the test has reached, not one that is about to pass: its picture is read last,
+         * because an app's structure is new before its drawing is.
+         */
+        private val STRUCTURE_FIRST =
+            setOf(
+                EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT,
                 EvidenceMoment.EVIDENCE_MOMENT_AFTER_WAIT,
                 EvidenceMoment.EVIDENCE_MOMENT_CLOSING,
             )
