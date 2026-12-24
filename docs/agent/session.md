@@ -22,7 +22,7 @@ CLI and the MCP server, and holds the device exclusively, as a test does, until 
 
 ### Force a fresh driver
 
-With the server's [experimental runtime reuse](../guide/server.md#driver-runtime-reuse-experimental)
+With the server's [runtime reuse](../guide/server.md#driver-runtime-reuse)
 enabled, a new attachment may reuse clean instrumentation, but never the previous session's
 credentials or state. To start fresh instead:
 

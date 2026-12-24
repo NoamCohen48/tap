@@ -117,7 +117,7 @@ internal fun serve(
                 scrcpyServer = scrcpyServer,
                 traceProcessor = startup.values.getValue("--trace-processor"),
                 simpleperf = startup.values.getValue("--simpleperf"),
-                driverIdleTimeoutMs = options["--driver-idle-timeout-ms"]?.toLong() ?: 0,
+                driverIdleTimeoutMs = startup.values.getValue("--driver-idle-timeout-ms").toLong(),
                 startupOptions = startup.values,
                 startupOptionSources = startup.sources,
             ),

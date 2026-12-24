@@ -16,7 +16,22 @@ import kotlin.test.assertTrue
 
 class CliTest {
     @Test
-    fun `runtime retention is explicitly bounded and opt in`() {
+    fun `runtime retention defaults to one minute and accepts explicit opt out`() =
+        runBlocking<Unit> {
+            val key = "--driver-idle-timeout-ms"
+            val state = java.nio.file.Path.of(".")
+            for (command in listOf("start", "serve")) {
+                val defaults = startupConfiguration(parseCommandLine(listOf(command)).options, state) { null }
+                assertEquals("60000", defaults.values[key])
+                assertEquals("default", defaults.sources[key])
+                val disabled = startupConfiguration(parseCommandLine(listOf(command, key, "0")).options, state) { null }
+                assertEquals("0", disabled.values[key])
+                assertEquals("command line", disabled.sources[key])
+            }
+        }
+
+    @Test
+    fun `runtime retention is explicitly bounded`() {
         for (value in listOf("0", "1000", "60000", "300000")) {
             assertEquals(value, parseCommandLine(listOf("start", "--driver-idle-timeout-ms", value)).options["--driver-idle-timeout-ms"])
         }

@@ -161,7 +161,7 @@ check runs only after authentication, so the reported build is known to come fro
 
 ## Clean runtime handoff
 
-The opt-in daemon runtime cache sends `PARK_RUNTIME` only on a healthy authenticated session
+The daemon runtime cache sends `PARK_RUNTIME` only on a healthy authenticated session
 with no pending commands. It uses ID zero and carries a different next session ID (1..128
 nonblank characters), exactly `generation + 1`, a different 32-byte random secret, and an idle
 timeout of 1000..300000 ms. These credentials are provisioned over the authenticated connection;

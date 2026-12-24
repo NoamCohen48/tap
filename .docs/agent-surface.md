@@ -194,7 +194,7 @@ Kotlin supports held `connect(name, hold)`, `connections()`, `resume(name)`, and
 after the agent attaches. The same server ownership, idle timeout, and history stay in
 effect. This uses the existing connection and device RPCs.
 
-Amended 2026-11-14: bounded clean instrumentation reuse is implemented as an opt-in daemon
+Amended 2026-11-14: bounded clean instrumentation reuse is enabled by default as a daemon
 optimization (`fast-attach.md`, pool decision 5), not held-session reuse. CLI/MCP attach accept
 `driver_start` (`--driver-start auto|cold`); cold never replaces an already-attached held session.
 Fresh credentials, generations and restoration remain per attachment, and idle runtime retention

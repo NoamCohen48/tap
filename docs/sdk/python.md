@@ -310,7 +310,7 @@ session options, to `connection.attach_device(serial, ...)`:
 The pytest plugin uses the defaults; override them from a script or a custom fixture. The
 driver itself is the server's: clients cannot pick one per attach.
 
-[Experimental runtime reuse](../guide/server.md#driver-runtime-reuse-experimental) reduces
+[Runtime reuse](../guide/server.md#driver-runtime-reuse) reduces
 startup cost without sharing test sessions: generations, credentials and restoration remain
 per attachment. `device.driver_reused` reports whether a new attachment reused the process;
 `None` means provenance is unavailable (an older server or a resumed held-connection handle).

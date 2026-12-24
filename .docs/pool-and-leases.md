@@ -97,9 +97,9 @@ The daemon offers every device ADB lists.
 
 ## Decision 5 — a bounded idle runtime is not a lease (November 2026)
 
-Approved with the fast-attach work (`fast-attach.md`). The daemon may opt into keeping clean
-instrumentation alive between independent attachments (`--driver-idle-timeout-ms`, off by
-default). This does not restore the removed pool lease or extend a test's ownership.
+Approved with the fast-attach work (`fast-attach.md`). The daemon keeps clean instrumentation available
+between independent attachments for up to 60 seconds by default. Set
+`--driver-idle-timeout-ms 0` to disable reuse. This does not restore the removed pool lease or extend a test's ownership.
 
 - Each attachment still acquires the same serial file lock, advances the durable generation,
   authenticates with fresh one-use credentials and owns all saved state until restoration.

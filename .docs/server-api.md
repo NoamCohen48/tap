@@ -331,8 +331,8 @@ JUnit (Kotlin)   --gRPC (loopback, bearer token)-->  (same server, same devices)
     snapshot restored with an older driver, another daemon's build) reports the same
     `versionName` and handshake build id.
   - Clients never send host paths: there is no per-attach APK override.
-- **Bounded driver reuse (opt-in):** `--driver-idle-timeout-ms N` is 0 by default (off), or
-  1000..300000 ms. Restart the daemon to change it: `start` never changes an already-running
+- **Bounded driver reuse:** `--driver-idle-timeout-ms N` defaults to 60000 ms. Set 0 to disable
+  reuse or choose 1000..300000 ms. Restart the daemon to change it: `start` never changes an already-running
   server's configuration. AUTO attachments may reuse only this daemon's verified clean runtime;
   COLD attachments start fresh and stop on detach, independently of APK checks. Inspection,
   startup overrides, poison, unresolved work, failed restore and synchronization sessions do

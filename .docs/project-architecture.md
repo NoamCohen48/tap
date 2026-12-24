@@ -522,7 +522,7 @@ close(): client.close -> remove exact forward -> cleanupInstrumentation
   -> journal CLOSED, or QUARANTINED(SESSION_CLEANUP_UNCERTAIN) -> release lease
 ```
 
-With the opt-in `DriverRuntimeCache`, AUTO may instead verify a CLOSED idle runtime under the
+With the default `DriverRuntimeCache`, AUTO may instead verify a CLOSED idle runtime under the
 serial lock, recheck installed APK digests, and authenticate with pre-provisioned fresh credentials.
 Clean detach drains/joins command lanes and the location emitter, destroys UiAutomation, restores
 state and records `CLOSED(runtimeIdle=true)` before unlocking. The idle process has no input
