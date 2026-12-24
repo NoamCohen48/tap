@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { KINDS, learnedOnly, type Sides, summary } from "./compare";
-import { type CompareMapsResponse, type MapControl, type ScreenChange, ScreenChangeKind } from "./gen/app_map_pb";
+import { shows } from "./describe";
+import { type CompareMapsResponse, type MapControl, type MapState, type ScreenChange, ScreenChangeKind } from "./gen/app_map_pb";
 import { Picture } from "./MapView";
 
 export const SIDE_COLORS = new Map([["before", "var(--lane-6)"], ["after", "var(--lane-1)"]]);
@@ -49,8 +50,8 @@ export function CompareBar(props: { sides: Sides; options: ReactNode; result?: C
   );
 }
 
-/** What differs on one screen. */
-export function Difference({ change, picture }: { change: ScreenChange; picture: (evidenceId?: string) => string | undefined }) {
+/** What differs on one screen. `states` = those of the screen, `whatLed` = the actions that led to one. */
+export function Difference({ change, picture, states, whatLed }: { change: ScreenChange; picture: (evidenceId?: string) => string | undefined; states: MapState[]; whatLed: (state: MapState) => ReactNode }) {
   if (change.kind === ScreenChangeKind.NEW) return <p className="difference">New: only the after side came here.</p>;
   if (change.kind === ScreenChangeKind.NOT_REACHED) return <p className="difference">The after side did not come here. The app can still have this screen.</p>;
   return (
@@ -61,8 +62,29 @@ export function Difference({ change, picture }: { change: ScreenChange; picture:
       </ul>
       <Controls title="Added" controls={change.added} />
       <Controls title="Removed" controls={change.removed} />
-      {change.added.length + change.removed.length === 0 && <p>Its layout changed, but nothing that can be pressed or typed in came or went.</p>}
+      <States title="Only the after side showed" ids={change.newStateIds} {...{ states, whatLed }} />
+      <States title="Not seen after" ids={change.notSeenStateIds} {...{ states, whatLed }} />
+      {change.added.length + change.removed.length + change.newStateIds.length + change.notSeenStateIds.length === 0 && <p>Its layout changed, but nothing that can be pressed or typed in came or went.</p>}
     </div>
+  );
+}
+
+/** Both sides took the action, and only one showed this after it. */
+function States({ title, ids, states, whatLed }: { title: string; ids: string[]; states: MapState[]; whatLed: (state: MapState) => ReactNode }) {
+  const found = states.filter((state) => ids.includes(state.id));
+  if (!found.length) return null;
+  return (
+    <>
+      <h3>{title}</h3>
+      <ul className="controls">
+        {found.map((state) => (
+          <li key={state.id}>
+            <strong>{shows(state)}</strong>
+            <small>{whatLed(state)}</small>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

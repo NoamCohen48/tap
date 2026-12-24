@@ -29,7 +29,13 @@ def shop(name: str = "shop") -> pb.AppMap:
         name=name, package_name="com.shop",
         screens=[
             pb.MapScreen(id="s1", name="Home", exits=[pb.MapExit(package_name="com.browser", times=2)]),
-            pb.MapScreen(id="s2", name="Cart", unopened=[
+            pb.MapScreen(id="s2", name="Cart", states=[
+                pb.MapState(id="s2/1", signs=[pb.MapSign(summary="says “No such coupon”")], causes=[
+                    pb.MapStateCause(from_screen_id="s2", action=pb.MapAction(operation="tap", target="Apply"), filled=["Coupon"], passages=[pb.MapPassage()] * 2),
+                    pb.MapStateCause(action=pb.MapAction(operation="open_link"), passages=[pb.MapPassage()]),
+                ]),
+                pb.MapState(id="s2/2", signs=[pb.MapSign(summary="says “Hello”")], hidden=True, causes=[pb.MapStateCause(from_screen_id="s2")]),
+            ], unopened=[
                 pb.UnopenedControl(control="Pay now", reason=pb.UNOPENED_REASON_HELD, detail="it pays or orders: “pay”"),
                 *(pb.UnopenedControl(control=f"Row {row}", reason=pb.UNOPENED_REASON_NOT_REACHED) for row in range(7)),
             ]),
@@ -67,13 +73,16 @@ def test_every_answer_says_how_old_the_map_is(agent, maps):
 def test_the_screens_and_one_of_them(agent, maps):
     lines = agent.map("show").splitlines()
     assert "“Home” · seen twice · goes to “Cart”" in lines
-    assert "“Cart” · seen twice · goes to “Sure?” · 8 not opened" in lines
+    assert "“Cart” · seen twice · goes to “Sure?” · 1 state · 8 not opened" in lines
     assert "“Sure?” (over “Cart”) · seen once · goes to “Home”" in lines
     assert "“Old”" not in "".join(lines) and "1 screen hidden by a person" in lines
     cart = agent.map("show", "Cart")
     assert "  “Home”: Tap “Basket”" in cart and "  Press ENTER → “Sure?”" in cart and " in 2.3" in cart
     assert "  “Pay now”: left alone: it pays or orders: “pay”" in cart
     assert "“Row 4” and 2 more: the crawl ended first" in cart
+    assert ("Showed after an action here:\n  Tap “Apply” with a value in “Coupon”: says “No such coupon”, twice\n"
+            "  Open a link: says “No such coupon”, once\n") in cart
+    assert "Hello" not in cart and "Showed after" not in agent.map("show", "home")
     assert "  com.browser, twice" in agent.map("show", "home")
     assert "  “Sure?”: By itself (through com.browser)" in agent.map("show", "home")
 

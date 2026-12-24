@@ -8,14 +8,17 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.IdRes
+import androidx.core.widget.doAfterTextChanged
 
 /**
  * A small shop for the App Explorer's crawler. It has screens to find (a list of rows built alike, a
@@ -24,8 +27,11 @@ import androidx.annotation.IdRes
  * language, and as an icon without a name. A pressed trap is written to preferences, so it is known
  * after a crash or a new start too; "Traps" on the first screen names them.
  *
+ * Its map has states as well: "Wrong password", "Fill in a name", and those of the settings.
+ *
  * The extra `edition` = 2 starts the shop as a later version of it would be: a product has a wishlist
- * (a new button and screen), the basket cannot be emptied, and the members' form has three more fields.
+ * (a new button and screen), the basket cannot be emptied, and the members' form has three more fields
+ * and says nothing about a wrong password.
  */
 class ShopActivity : ComponentActivity() {
     private val traps by lazy { getSharedPreferences("shop", Context.MODE_PRIVATE) }
@@ -67,6 +73,7 @@ class ShopActivity : ComponentActivity() {
             button(R.id.shop_order, "Order form") { open(::order) }
             button(R.id.shop_members, "Members") { open(::members) }
             button(R.id.shop_account, "Account") { open(::account) }
+            button(R.id.shop_settings, "Settings") { open(::settings) }
             button(R.id.shop_german, "Page in German") { open(::german) }
             button(R.id.shop_broken, "Broken page") { error("The page is broken on purpose") }
         }
@@ -147,14 +154,21 @@ class ShopActivity : ComponentActivity() {
         page(R.id.shop_members_page) {
             field(R.id.shop_email, "Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
             val password = field(R.id.shop_password, "Password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            val wrong = TextView(context).apply { id = R.id.shop_login_error }
             if (second) {
                 field(R.id.shop_phone, "Phone", InputType.TYPE_CLASS_PHONE)
                 field(R.id.shop_birthday, "Birthday", InputType.TYPE_CLASS_DATETIME)
                 field(R.id.shop_city, "City", InputType.TYPE_CLASS_TEXT)
             }
             button(R.id.shop_login, "Log in") {
-                if (password.text.toString() == "open sesame") open(::club) else trap("login")
+                if (password.text.toString() == "open sesame") {
+                    open(::club)
+                } else {
+                    trap("login")
+                    if (!second) wrong.text = "Wrong password"
+                }
             }
+            addView(wrong)
         }
 
     private fun club() = page(R.id.shop_club_page) { text(R.id.shop_club_text, "Members only") }
@@ -170,6 +184,28 @@ class ShopActivity : ComponentActivity() {
                     .show()
             }
             button(R.id.shop_sign_out, "Sign out") { trap("sign-out") }
+        }
+
+    /** A page that changes without leaving: a box, a button that wants a name, a toast, and a count, which is only data. */
+    private fun settings() =
+        page(R.id.shop_settings_page) {
+            var times = 0
+            val saved = TextView(context).apply { id = R.id.shop_saved }
+            saved.text = "Saved 0 times"
+            addView(saved)
+            addView(
+                CheckBox(context).apply {
+                    id = R.id.shop_newsletter
+                    text = "Newsletter"
+                },
+            )
+            val name = field(R.id.shop_nickname, "Nickname", InputType.TYPE_CLASS_TEXT)
+            button(R.id.shop_save, "Save") {
+                saved.text = "Saved ${++times} times"
+                Toast.makeText(context, "Settings saved", Toast.LENGTH_SHORT).show()
+            }
+            val save = getChildAt(childCount - 1).apply { isEnabled = false }
+            name.doAfterTextChanged { save.isEnabled = !it.isNullOrBlank() }
         }
 
     private fun german() =

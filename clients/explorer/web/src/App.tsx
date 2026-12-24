@@ -4,7 +4,7 @@ import { api, errorText } from "./api";
 import { CompareBar, SIDE_COLORS } from "./CompareBar";
 import { mapValue, marks, pictures, side, sideOf, type Sides, suggested } from "./compare";
 import { amount, when } from "./describe";
-import { ALL, choices, type Filter, only, onlyCrawled, pathOf, paths, withoutHidden } from "./filter";
+import { ALL, choices, type Filter, hiddenIn, only, onlyCrawled, pathOf, paths, withoutHidden } from "./filter";
 import type { AppMap, CompareMapsResponse, EditMapRequestSchema, LearnedApp, SavedMap } from "./gen/app_map_pb";
 import type { Session } from "./gen/explorer_pb";
 import { graph } from "./graph";
@@ -145,7 +145,7 @@ export function App() {
   const drawn = useMemo(() => whole && part && graph(whole, part, comparison ? sideOf(comparison.result) : pathOf(whole)), [whole, part, comparison]);
   const picture = useMemo(() => (comparison ? pictures(comparison.result, comparison.sides) : (id?: string) => pictureUrl(map?.name ?? "", id)), [comparison, map]);
   const screen = part?.screens.find((one) => one.id === selected);
-  const hidden = map?.screens.filter((one) => one.hidden).length ?? 0;
+  const hidden = map ? hiddenIn(map) : 0;
   const session = sessions?.find((one) => one.connectionId === source.connection);
   // A connection asked for by name can be older than the sessions listed.
   const listed: Listed[] = session || !source.connection ? sessions ?? [] : [...(sessions ?? []), { connectionId: source.connection, serials: [], packages: [], lastCallAtMs: 0n }];
@@ -327,7 +327,7 @@ function Filters(props: {
       {props.hidden > 0 && (
         <label className="check">
           <input type="checkbox" checked={props.showHidden} onChange={(event) => props.onShowHidden(event.target.checked)} />
-          Show {amount(props.hidden, "hidden screen")}
+          Show {props.hidden} hidden
         </label>
       )}
     </div>

@@ -7,6 +7,8 @@ import io.github.noamcohen48.tap.api.v1.InputOutcome
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.ScreenNode
+import io.github.noamcohen48.tap.api.v1.Toast
+import io.github.noamcohen48.tap.api.v1.ToastEvent
 import io.github.noamcohen48.tap.api.v1.WindowKind
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Selectors
@@ -59,6 +61,10 @@ internal class ScreenBuilder {
         description: String = "",
         bounds: Bounds = bounds(0, 0, 10, 10 * nodes.size + 10),
         click: Boolean = false,
+        flags: List<NodeFlag> = emptyList(),
+        error: String = "",
+        hint: String = "",
+        password: Boolean = false,
         content: ScreenBuilder.() -> Unit = {},
     ) {
         nodes +=
@@ -74,6 +80,11 @@ internal class ScreenBuilder {
                 .setContentDescription(description)
                 .setBounds(bounds)
                 .setInteractive(click)
+                .setError(error)
+                .setHint(hint)
+                .setPassword(password)
+                .setShowingHint(hint.isNotEmpty() && text.isEmpty())
+                .addAllFlags(flags)
                 .apply {
                     if (click) addFlags(NodeFlag.FLAG_CLICKABLE)
                     if (type == "EditText") addFlags(NodeFlag.FLAG_EDITABLE).addFlags(NodeFlag.FLAG_LONG_CLICKABLE)
@@ -88,16 +99,32 @@ private var screens = 0
 
 internal fun screen(
     target: Bounds? = null,
+    toasts: List<ToastEvent> = emptyList(),
     content: ScreenBuilder.() -> Unit,
-): StepScreen = StepScreen("e${++screens}", ScreenBuilder().apply(content).nodes, 1000, 2000, hasPicture = true, target = target)
+): StepScreen = StepScreen("e${++screens}", ScreenBuilder().apply(content).nodes, 1000, 2000, hasPicture = true, target = target, toasts = toasts)
+
+/** The [sequence]th toast of the device, [atSeconds] after it started. */
+internal fun toast(
+    text: String,
+    sequence: Long,
+    atSeconds: Int = 10 * sequence.toInt(),
+    packageName: String = APP,
+): ToastEvent =
+    ToastEvent
+        .newBuilder()
+        .setSequence(sequence)
+        .setAtEpochMs(atSeconds * 1000L)
+        .setToast(Toast.newBuilder().setText(text).setPackageName(packageName))
+        .build()
 
 /** A whole screen with [title] and nine named elements that no other title has. */
 internal fun page(
     title: String,
     target: Bounds? = null,
+    toasts: List<ToastEvent> = emptyList(),
     extra: ScreenBuilder.() -> Unit = {},
 ): StepScreen =
-    screen(target) {
+    screen(target, toasts) {
         window {
             node("TextView", "title", text = title)
             repeat(9) { node("View", "${title.lowercase()}_$it") }
@@ -126,6 +153,8 @@ internal fun tap(
         .setCommand(Commands.tap(Selectors.resource("$APP:id/any")))
         .setEvidence(CommandEvidence.newBuilder().setInputOutcome(outcome))
         .build()
+
+internal fun type(seq: Long): LoggedEvent = tap(seq).toBuilder().setCommand(Commands.setText(Selectors.resource("$APP:id/any"), "hunter2")).build()
 
 internal fun app(
     seq: Long,

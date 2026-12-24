@@ -493,6 +493,13 @@ main {
   background: var(--accent-fill);
   color: var(--on-accent);
 }
+.mark-states {
+  right: 8px;
+  left: auto;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
 .difference {
   margin-top: 14px;
   padding: 10px 12px;
@@ -510,6 +517,40 @@ main {
 .controls small {
   display: block;
   color: var(--muted);
+  white-space: pre-line;
+}
+.states button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.states .picture {
+  flex: none;
+  width: 48px;
+  aspect-ratio: 9 / 16;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.states button[aria-pressed="true"] .picture {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.states button:hover strong {
+  color: var(--accent);
+}
+.states .state-hidden {
+  opacity: 0.5;
+}
+.states small {
+  display: block;
+  color: var(--muted);
+  white-space: pre-line;
 }
 
 /* side panel */

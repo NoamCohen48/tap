@@ -8,6 +8,7 @@ import io.github.noamcohen48.tap.api.v1.EvidenceScreen
 import io.github.noamcohen48.tap.api.v1.EvidenceStatus
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
 import io.github.noamcohen48.tap.api.v1.HistorySelection
+import io.github.noamcohen48.tap.api.v1.InputTarget
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.ReadHistoryResponse
 import io.github.noamcohen48.tap.api.v1.ScreenEvidence
@@ -53,6 +54,20 @@ abstract class KeptSessions {
             screen: StepScreen,
         ) {
             event?.let(::call)
+            keep(screen, event?.seq, if (event == null) EvidenceMoment.EVIDENCE_MOMENT_CLOSING else EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT)
+        }
+
+        /** The screen kept after the input [callSeq]. */
+        internal fun after(
+            callSeq: Long,
+            screen: StepScreen,
+        ) = keep(screen, callSeq, EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT)
+
+        private fun keep(
+            screen: StepScreen,
+            callSeq: Long?,
+            moment: EvidenceMoment,
+        ) {
             val evidenceId = "$id-${entries.size}"
             content[evidenceId] =
                 EvidenceScreen
@@ -61,6 +76,7 @@ abstract class KeptSessions {
                     .setDisplayWidth(screen.displayWidth)
                     .setDisplayHeight(screen.displayHeight)
                     .setLocales(locales)
+                    .addAllToasts(screen.toasts)
                     .build()
             val jpeg = ByteString.copyFromUtf8("picture of $evidenceId")
             pictures[evidenceId] = jpeg
@@ -75,9 +91,12 @@ abstract class KeptSessions {
                         .setAppVersion(AppVersion.newBuilder().setName(version).setCode(version.filter(Char::isDigit).toLong()))
                         .setImage(EvidencePart.newBuilder().setStatus(EvidenceStatus.EVIDENCE_STATUS_CAPTURED))
                         .setImageSha256(EvidenceStore.sha256(jpeg.toByteArray()))
-                        .setMoment(EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
+                        .setMoment(moment)
                         .addAllLearnedPackages(learned)
-                        .apply { event?.let { setCallSeq(it.seq).setMoment(EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT) } }
+                        .apply {
+                            callSeq?.let(::setCallSeq)
+                            screen.target?.let { target = InputTarget.newBuilder().addBounds(it).build() }
+                        }
                         .build()
             }
         }

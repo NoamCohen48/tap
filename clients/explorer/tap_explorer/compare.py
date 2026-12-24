@@ -27,6 +27,8 @@ def as_json(result: app_map.CompareMapsResponse) -> str:
                     "kind": KINDS[change.kind],
                     "added": [_control(one) for one in change.added],
                     "removed": [_control(one) for one in change.removed],
+                    "new_states": _states(result, change.new_state_ids),
+                    "not_seen_states": _states(result, change.not_seen_state_ids),
                 }
                 for change in result.changes
             ],
@@ -58,6 +60,13 @@ def as_text(result: app_map.CompareMapsResponse) -> str:
             lines.append(f"  {names[change.screen_id]}")
             lines += [f"    + {name(one)}" for one in change.added]
             lines += [f"    - {name(one)}" for one in change.removed]
+            for title, ids in (
+                ("only after", change.new_state_ids),
+                ("not seen after", change.not_seen_state_ids),
+            ):
+                for state in _states(result, ids):
+                    shows, action = ", ".join(state["shows"]), " or ".join(state["after"])
+                    lines.append(f"    {title}: {shows}, on {action}")
     for side, word in ((before, "before"), (after, "after")):
         if side["learned_only"]:
             lines.append(
@@ -90,6 +99,27 @@ def _names(result: app_map.CompareMapsResponse) -> dict[str, str]:
 
 def _control(control: app_map.MapControl) -> dict[str, str]:
     return {"id": control.resource_name, "text": control.text}
+
+
+def _states(result: app_map.CompareMapsResponse, ids) -> list[dict[str, list[str]]]:
+    """What only one side showed on a screen, and the actions that led to it."""
+    return [
+        {
+            "shows": [sign.summary for sign in state.signs],
+            "after": [_action(cause) for cause in state.causes],
+        }
+        for screen in result.map.screens
+        for state in screen.states
+        if state.id in set(ids)
+    ]
+
+
+def _action(cause: app_map.MapStateCause) -> str:
+    target = f" “{cause.action.target}”" if cause.action.target else ""
+    filled = " with a value in " + ", ".join(f"“{one}”" for one in cause.filled)
+    return (
+        cause.action.operation.replace("_", " ") + target + (filled if cause.filled else "")
+    )
 
 
 def _side(result: app_map.CompareMapsResponse, lane_ids) -> dict:

@@ -95,7 +95,8 @@ internal class Card(
  * - a whole screen that names almost nothing (Compose without test tags, Flutter) joins by its frame,
  *   the texts that are not list items: much of it with the same look, nearly all of it with another;
  * - a small window joins only with the same look and mostly the same words;
- * - between languages, where no word is shared, the same control must have opened both.
+ * - between languages, where no word is shared, the same control must have opened both;
+ * - what no screen joins, and differs only a little from the screen a step before it, is still that one.
  *
  * The numbers were chosen on recorded runs of five apps and tried on two more (`AppMapCorpusTest`).
  */
@@ -107,8 +108,12 @@ internal class ScreenCards {
         opener: Opener?,
         language: String,
         screen: StepScreen,
+        previous: Previous? = null,
     ): Card {
-        val card = find(look, opener, language) ?: Card(cards.size, look.smallWindow, look).also(cards::add)
+        val card =
+            find(look, opener, language)
+                ?: previous?.takeIf { stays(it.look, look) }?.card
+                ?: Card(cards.size, look.smallWindow, look).also(cards::add)
         card.add(look, opener, language, screen)
         return card
     }
@@ -133,6 +138,12 @@ internal class ScreenCards {
             ?.takeIf { shared(it.elements, look.elements) >= SHARED_ELEMENTS }
     }
 
+    /** The screen a step was made on. */
+    class Previous(
+        val card: Card,
+        val look: ScreenLook,
+    )
+
     private fun sameFrame(
         look: ScreenLook,
         alike: List<Card>,
@@ -146,10 +157,27 @@ internal class ScreenCards {
 
     companion object {
         const val FEW_ELEMENTS = 4
+        const val STAYS = 0.9
         const val MIN_ELEMENTS = 8
         const val SHARED_ELEMENTS = 0.8
         const val SAME_LOOK_FRAME = 0.4
         const val OTHER_LOOK_FRAME = 0.75
+
+        /**
+         * Whether [now], which no card has, is the screen of the step before it with a little more or less on
+         * it: an error in a dialog, "No results" in place of a list.
+         */
+        fun stays(
+            before: ScreenLook,
+            now: ScreenLook,
+        ): Boolean {
+            if (before.smallWindow != now.smallWindow) return false
+            val was = before.elements + before.frame
+            val parts = now.elements + now.frame
+            val least = minOf(was.size, parts.size)
+            val common = was.count { it in parts }
+            return least >= FEW_ELEMENTS && common >= STAYS * least && was.size + parts.size - 2 * common <= maxOf(FEW_ELEMENTS, least / 4)
+        }
     }
 }
 

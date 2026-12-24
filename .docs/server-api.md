@@ -672,6 +672,12 @@ history kept. It is read-only and unsaved: the same history gives the same map a
   `over_screen_id` for a dialog or menu, and `exits` to other apps. When joining is uncertain the
   looks stay separate screens. Two dialogs, or two screens that name almost no element, can have the same
   look and be told apart by their texts.
+- `screens[].states` (design: [app-map-states.md](app-map-states.md)): what the screen showed after an action that
+  led to no other screen, or as a message after one that did. `signs` say what is different from the
+  screen before (`MESSAGE`, `ERROR`, `SHOWS`, `HIDES`, `ENABLED`, `DISABLED`, `CHECKED`, `UNCHECKED`, `SELECTED`), each with a
+  `summary` in words; `causes` say which action on which screen, with the names of the fields that were `filled`, never
+  their values. Rows, numbers, typed values and texts that differ nearly every time are no state. States
+  change neither the screens nor their ids.
 - `arrows`: from the screen before one call to the screen before the next. A call that was `NOT_SENT`
   draws none; one whose dispatch is unknown gives an `uncertain` passage. An empty `from_screen_id`
   is a launch or link; `through_package` names another app the way led through.
@@ -686,9 +692,9 @@ its pictures are read with `GetMapPicture`.
 
 | RPC | Semantics |
 |---|---|
-| `AddToMap(map_name, selection, package_name?, crawl?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look of a screen and attachment. `crawl` says that a crawler took these paths (`MapLane.crawled`) and what it did not open, each control named by a step made on its screen; the newest crawl that came to a screen gives its `unopened`, without the controls that a later path opened (an arrow from that screen whose target has the control's name) and without the values one gave. |
+| `AddToMap(map_name, selection, package_name?, crawl?)` → `{map, added_visits}` | Copies the selection's steps of the map's app; creates the map. A step is known by its attachment and history sequence, so adding again, or a running session, adds what is new. Not copied: typed text, links, intent extras, structured screens of other apps, attachments that never showed the app. One picture per look and per state of a screen and attachment; a screen between two inputs is copied only when a state is read from it. `crawl` says that a crawler took these paths (`MapLane.crawled`) and what it did not open, each control named by a step made on its screen; the newest crawl that came to a screen gives its `unopened`, without the controls that a later path opened (an arrow from that screen whose target has the control's name) and without the values one gave. |
 | `ListMaps()` | Name, app, times, paths, visits, bytes. |
-| `EditMap(map_name, merge / separate / rename / hide / undo_edit_id)` → `{map}` | One correction, kept as a rule on step ids and applied each time the map is drawn, so it holds for steps added later. |
+| `EditMap(map_name, merge / separate / rename / hide / merge_states / hide_state / undo_edit_id)` → `{map}` | One correction, kept as a rule on step ids and applied each time the map is drawn, so it holds for steps added later. |
 | `DeleteMap`, `GetMapPicture(map_name, evidence_id)` | `DeleteMap` also switches off learning into the map. |
 | `SetLearning(package_name, on, map_name?, pictures?)` → `{app?}` | Every session that uses the app, of any client, then adds itself to the map: while it runs and when it ends. Remembered over a restart. `map_name` defaults to the map it is learned into, else the package name. `FAILED_PRECONDITION` when the map is of another app or another app is learned into it. Never changes the result of a call. |
 | `ListLearning()` → `{apps[]}` | Per app: map, options, since when, when a session last brought something new, learned steps in the map, and why nothing is learned now (`stopped`). |
@@ -711,7 +717,7 @@ shortest way that was taken, over the arrows of the map; without `from_screen_id
 arrow whose every passage is uncertain, or that led through another app, costs four instead of one. A step has
 its arrow with one passage (a certain one, then the one that needed the fewest actions, then the newest) and
 `before`: what was done on that screen since the path came to it, at most 50 actions. No way is `found = false`; an
-unknown screen is `NOT_FOUND`.
+unknown screen is `NOT_FOUND`. States are left out: a step says how to come to a screen, not what it will say.
 
 `CompareMaps(before, after)` → `{map, before_lane_ids, after_lane_ids, changes}`. A side is a selection
 (with `package_name`, or the app of the other side) or a `map_name`, and with `app_version` only the
@@ -719,8 +725,10 @@ paths of that version name or code. Both sides are drawn as one map with the edi
 of both has one id; a screen only one side has and a like one only the other has are joined when they
 share enough elements, more of them when their titles differ. `changes` lists the screens that differ:
 `NEW`, `NOT_REACHED` (never "gone") and `CHANGED`, whose `added` and `removed` are controls on every visit
-of one side and on no visit of the other. Rows of lists are not compared, and without a language both
-sides have only controls with a resource name are. Two apps are `INVALID_ARGUMENT`; a side without a
+of one side and on no visit of the other. `new_state_ids` and `not_seen_state_ids` name the states that one side
+showed every time after an action, while the other side took that action with the same fields filled and never
+showed them. Rows of lists are not compared, and without a language both
+sides have only controls with a resource name are. States are then not compared. Two apps are `INVALID_ARGUMENT`; a side without a
 screen, or without the version, is `FAILED_PRECONDITION`.
 
 Storage: `<state-dir>/app-maps/<name>/` (0700, files 0600): `map.pb` (written last, atomically),

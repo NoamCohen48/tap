@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.daemon.appmap
 import io.github.noamcohen48.tap.api.v1.Bounds
 import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.ScreenNode
+import io.github.noamcohen48.tap.api.v1.ToastEvent
 import io.github.noamcohen48.tap.api.v1.WindowKind
 import java.security.MessageDigest
 
@@ -22,7 +23,10 @@ internal class StepScreen(
     val fontScale: Float = 0f,
     /** The app in front, for a screen that was not kept because it is not the app under test. */
     val otherPackage: String? = null,
+    /** Since the screen before the previous input. */
+    val toasts: List<ToastEvent> = emptyList(),
 ) {
+
     // A dump without the display size: no window reaches past the display, so the largest edges are close.
     val width: Int = displayWidth.takeIf { it > 0 } ?: nodes.maxOfOrNull { it.bounds.right } ?: 0
     val height: Int = displayHeight.takeIf { it > 0 } ?: nodes.maxOfOrNull { it.bounds.bottom } ?: 0
@@ -90,11 +94,15 @@ internal class ScreenLook(
         private const val ITEM_TEXTS = 2
 
         private const val TITLE_CHARS = 50
+        private const val LABEL_CHARS = 80
         private const val CONTENT = "android:id/content"
         private val SPACES = Regex("\\s+")
         private val NUMBER = Regex("\\p{Nd}+")
         private val LISTS = listOf("RecyclerView", "ListView", "GridView")
         private val SNACKBAR = listOf(":id/snackbar_text", ":id/snackbar_action")
+
+        /** Material's icons in a field, which come and go with its error. */
+        private val FIELD_PARTS = listOf(":id/text_input_error_icon", ":id/text_input_end_icon")
         private val DECOR =
             setOf(
                 "android:id/insertion_handle",
@@ -153,6 +161,31 @@ internal class ScreenLook(
         ): Set<ScreenControl> = windowsOf(screen, packageName).lastOrNull()?.let { WindowTree(it).controls() }.orEmpty()
 
         /**
+         * What tells the states of [packageName]'s screen apart, which [of] leaves out; null when none of its windows
+         * shows. [toasts] are the new ones among those of the screen.
+         */
+        fun facts(
+            screen: StepScreen,
+            packageName: String,
+            toasts: Set<String>,
+        ): ScreenFacts? {
+            val windows = windowsOf(screen, packageName)
+            if (windows.isEmpty()) return null
+            val trees = windows.map(::WindowTree)
+            val areas = HashMap<String, List<Int>>()
+            val facts = trees.flatMapIndexed { index, tree -> tree.facts("$index", areas) }
+            return ScreenFacts(
+                facts = facts,
+                messages = trees.flatMapTo(LinkedHashSet()) { it.messages() },
+                toasts = toasts,
+                areas = areas,
+                fields = trees.flatMapIndexed { index, tree -> tree.fields("$index") },
+                keyboard = screen.nodes.any { it.windowKind == WindowKind.WINDOW_KIND_INPUT_METHOD },
+                conditions = listOf(screen.width, screen.height, screen.locales, screen.fontScale),
+            )
+        }
+
+        /**
          * Largest first: a popup is always smaller than the screen it is over, while the order of
          * windows in a dump depends on which one has focus.
          */
@@ -208,6 +241,31 @@ internal class ScreenLook(
         private fun sha256(text: String): String =
             MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
+        fun line(text: String) = text.trim().replace(SPACES, " ")
+
+        /** [text] in one line, with every number as the same one: a counter is not another text. */
+        fun plain(text: String) = line(text).replace(NUMBER, "#")
+
+        /** [text] as the title of a screen. */
+        fun titled(text: String) = line(text).let { if (it.length <= TITLE_CHARS) it else it.take(TITLE_CHARS - 1).trimEnd() + "…" }
+
+        /** The first text inside [node] that nobody typed. */
+        fun textIn(
+            screen: StepScreen,
+            node: ScreenNode,
+        ): String? = windowOf(screen, node).textIn(node)
+
+        /** The text just before [node], which often names it. */
+        fun textBefore(
+            screen: StepScreen,
+            node: ScreenNode,
+        ): String? = windowOf(screen, node).textBefore(node)
+
+        private fun windowOf(
+            screen: StepScreen,
+            node: ScreenNode,
+        ) = WindowTree(screen.nodes.filter { it.windowIndex == node.windowIndex })
+
         /** What such a node shows is what someone typed. */
         fun editable(node: ScreenNode): Boolean = NodeFlag.FLAG_EDITABLE in node.flagsList || node.className.endsWith("EditText")
 
@@ -245,9 +303,37 @@ internal class ScreenLook(
         /** The nodes that say which screen this is; the root says nothing. */
         fun structure(): List<ScreenNode> = nodes.filterIndexed { index, _ -> parents[index] >= 0 && !passing[index] && !rows[index] }
 
+        /** The field each node is in, or is; -1 when none. */
+        private val fields = IntArray(nodes.size)
+
+        init {
+            nodes.forEachIndexed { index, node -> fields[index] = if (editable(node)) index else parents[index].let { if (it < 0) -1 else fields[it] } }
+        }
+
+        /** A field, or the part of it that repeats what it holds: Compose gives that a text of its own. */
+        private fun typed(index: Int): Boolean {
+            val field = fields[index]
+            if (field < 0 || field == index) return field == index
+            val said = signs(textOf(nodes[index]) ?: return false)
+            // Dots stand for a password.
+            return said.isEmpty() || said == signs(nodes[field].text)
+        }
+
+        /** Without what a field adds to a value: "(555) 01" for "55501". */
+        private fun signs(text: String) = text.filter(Char::isLetterOrDigit)
+
+        /**
+         * A button of a toolbar: it takes a long press to show its name. An item says something itself, or in
+         * the elements in it.
+         */
+        private fun named(index: Int): Boolean {
+            val node = nodes[index]
+            return node.className.endsWith("Button") && node.text.isEmpty() && node.contentDescription.isNotEmpty() && end(index) == index + 1 && !items[parents[index]]
+        }
+
         /** Every text shown, rows included: a dialog's choices are often a list. Never what a field holds. */
         fun words(): Set<String> =
-            nodes.filterIndexed { index, node -> !passing[index] && !editable(node) }.mapNotNullTo(LinkedHashSet(), ::textOf)
+            nodes.filterIndexed { index, _ -> !passing[index] && !typed(index) }.mapNotNullTo(LinkedHashSet(), ::textOf)
 
         /**
          * The nodes that are list items or in one. Compose and Flutter report no list class, so there an
@@ -284,7 +370,7 @@ internal class ScreenLook(
         /** The texts of the screen itself. */
         fun frame(): Set<String> =
             nodes
-                .filterIndexed { index, node -> !passing[index] && !items[index] && !editable(node) }
+                .filterIndexed { index, _ -> !passing[index] && !items[index] && !typed(index) }
                 .mapNotNullTo(LinkedHashSet()) { textOf(it)?.let(::plain) }
 
         fun controls(): Set<ScreenControl> =
@@ -296,13 +382,89 @@ internal class ScreenLook(
                         if (editable(node)) {
                             node.hint.ifBlank { null }
                         } else {
-                            (index until end(index)).firstNotNullOfOrNull { inside -> nodes[inside].takeIf { !editable(it) }?.let(::textOf) }
+                            (index until end(index)).firstNotNullOfOrNull { inside -> nodes[inside].takeIf { !typed(inside) }?.let(::textOf) }
                         }
                     ScreenControl(shortName(node.resourceName), text?.let(::plain).orEmpty()).takeIf { it.key.isNotEmpty() }
                 }
 
-        /** Its text in one line, with every number as the same one: a counter is not another text. */
-        private fun plain(text: String) = text.trim().replace(SPACES, " ").replace(NUMBER, "#")
+        /** Where each node is in the tree, below the window. */
+        private val places: List<String> by lazy {
+            val children = IntArray(nodes.size)
+            val places = ArrayList<String>(nodes.size)
+            for (parent in parents) places += if (parent < 0) "" else "${places[parent]}/${children[parent]++}"
+            places
+        }
+
+        /** The elements of the screen itself. Adds the bounds of what scrolls, and of the window, to [areas]. */
+        fun facts(
+            window: String,
+            areas: MutableMap<String, List<Int>>,
+        ): List<Fact> {
+            val area = arrayOfNulls<String>(nodes.size)
+            return nodes.indices.mapNotNull { index ->
+                val node = nodes[index]
+                val parent = parents[index]
+                val path = window + places[index]
+                val scrolls = parent < 0 || NodeFlag.FLAG_SCROLLABLE in node.flagsList
+                if (scrolls) areas[path] = node.bounds.run { listOf(left, top, right, bottom) }
+                // What scrolls is itself in the area around it.
+                area[index] = if (scrolls) path else area[parent]
+                if (parent < 0 || passing[index] || (items[index] && !named(index)) || FIELD_PARTS.any(node.resourceName::endsWith)) return@mapNotNull null
+                val text = if (typed(index)) "" else textOf(node)?.let(::line).orEmpty()
+                val control = accepts(node).any { it != 's' }
+                if (text.isEmpty() && !control && node.error.isEmpty()) return@mapNotNull null
+                Fact(
+                    name = shortName(node.resourceName),
+                    label = label(index).take(LABEL_CHARS),
+                    text = text,
+                    plain = plain(text),
+                    written = node.text.isNotEmpty(),
+                    error = line(node.error),
+                    control = control,
+                    enabled = NodeFlag.FLAG_ENABLED in node.flagsList,
+                    checked = if (NodeFlag.FLAG_CHECKABLE in node.flagsList) NodeFlag.FLAG_CHECKED in node.flagsList else null,
+                    selected = NodeFlag.FLAG_SELECTED in node.flagsList,
+                    path = path,
+                    area = area[parent]!!,
+                    field = fields[index].let { if (it < 0) "" else window + places[it] },
+                    bounds = node.bounds,
+                )
+            }
+        }
+
+        /** What a person would call the element: a field's hint, its text or one in it, its name, else the text just before it. */
+        private fun label(index: Int): String {
+            val node = nodes[index]
+            val own = node.hint.ifBlank { null }?.takeIf { editable(node) }
+            val text = own ?: (index until end(index)).firstNotNullOfOrNull { at -> nodes[at].takeIf { !typed(at) }?.let(::textOf) }
+            return line(text ?: textBefore(index).takeIf { !editable(node) || node.resourceName.isEmpty() } ?: shortName(node.resourceName))
+        }
+
+        fun textIn(node: ScreenNode): String? = at(node).let { index -> (index + 1 until end(index)).firstNotNullOfOrNull { inside -> nodes[inside].takeIf { !typed(inside) }?.let(::textOf) } }
+
+        fun textBefore(node: ScreenNode): String? = textBefore(at(node))
+
+        private fun at(node: ScreenNode) = nodes.indexOfFirst { it === node }
+
+        private fun textBefore(index: Int): String? =
+            (index - 1 downTo 0).firstOrNull { parents[it] == parents[index] && !typed(it) && textOf(nodes[it]) != null }?.let { textOf(nodes[it]) }
+
+        /** The snackbars. */
+        fun messages(): List<String> = nodes.filter { it.resourceName.endsWith(SNACKBAR.first()) }.mapNotNull { textOf(it)?.let(::line) }
+
+        fun fields(window: String): List<ScreenFacts.Field> =
+            nodes.indices.filter { !passing[it] && !items[it] && editable(nodes[it]) }.map { index ->
+                val node = nodes[index]
+                ScreenFacts.Field(
+                    path = window + places[index],
+                    slot = shortName(node.resourceName).ifEmpty { "$window/$index" },
+                    label = label(index).take(LABEL_CHARS),
+                    value = if (node.showingHint) "" else line(node.text),
+                    secret = if (node.password) (index + 1 until end(index)).filter { typed(it) || (nodes[it].text.isEmpty() && nodes[it].className.endsWith("TextView")) }.mapTo(HashSet()) { window + places[it] } else emptySet(),
+                    focused = NodeFlag.FLAG_FOCUSED in node.flagsList,
+                    bounds = node.bounds,
+                )
+            }
 
         /** How many nodes in and under this one show a text. */
         private fun says(index: Int): Int = (index until end(index)).count { textOf(nodes[it]) != null }
@@ -310,15 +472,20 @@ internal class ScreenLook(
         /** How much of the window the node covers. */
         private fun part(index: Int): Double = area(nodes[index].bounds).toDouble() / area(nodes[0].bounds).coerceAtLeast(1)
 
-        /** The first text that is neither a control, a field nor a list row; for a menu, its first entries. */
+        /** The first text that is neither a control, a field, its error nor a list row; for a menu, its first entries. */
         fun title(): String? {
+            val errors = nodes.mapNotNullTo(HashSet()) { it.error.trim().ifEmpty { null } }
             val title =
                 nodes.indices.firstOrNull { index ->
                     val node = nodes[index]
-                    node.text.isNotBlank() && !node.showingHint && !passing[index] && !rows[index] && !editable(node) && !control(index)
+                    node.text.isNotBlank() && !node.showingHint && !passing[index] && !rows[index] && !typed(index) && !control(index) && node.text.trim() !in errors
                 }
-            val text = (title?.let { nodes[it].text } ?: words().take(2).joinToString(", ")).trim().replace(SPACES, " ")
-            return (if (text.length <= TITLE_CHARS) text else text.take(TITLE_CHARS - 1).trimEnd() + "…").ifEmpty { null }
+            return titled(title?.let { nodes[it].text } ?: entries(errors).take(2).joinToString(", ")).ifEmpty { null }
+        }
+
+        private fun entries(errors: Set<String>): List<String> {
+            val shown = nodes.filterIndexed { index, node -> !passing[index] && !typed(index) && FIELD_PARTS.none(node.resourceName::endsWith) }.mapNotNull(::textOf).distinct()
+            return shown.filter { it !in errors }.ifEmpty { shown }
         }
 
         /** The node or one it is in takes a tap; the window's root does not count. */

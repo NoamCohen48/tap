@@ -94,6 +94,17 @@ def two_versions(explorer):
     )
     explorer.comparison.changes[0].added.add(resource_name="peek", text="Show password")
     explorer.comparison.changes[0].removed.add(text="Remember me")
+    explorer.comparison.map.screens[0].states.add(
+        id="s1/1",
+        signs=[app_map.MapSign(summary="says “Wrong password”")],
+        causes=[
+            app_map.MapStateCause(
+                action=app_map.MapAction(operation="tap", target="Log in"),
+                filled=["Password"],
+            )
+        ],
+    )
+    explorer.comparison.changes[0].not_seen_state_ids.append("s1/1")
     return explorer
 
 
@@ -114,6 +125,7 @@ Changed:
   Log in
     + Show password (peek)
     - Remember me
+    not seen after: says “Wrong password”, on tap “Log in” with a value in “Password”
 Not reached after:
   Help
 """
@@ -133,6 +145,13 @@ Not reached after:
         "kind": "changed",
         "added": [{"id": "peek", "text": "Show password"}],
         "removed": [{"id": "", "text": "Remember me"}],
+        "new_states": [],
+        "not_seen_states": [
+            {
+                "shows": ["says “Wrong password”"],
+                "after": ["tap “Log in” with a value in “Password”"],
+            }
+        ],
     }
 
 

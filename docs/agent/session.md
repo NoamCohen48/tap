@@ -494,7 +494,9 @@ From “Home” to “Product 2”, 2 steps:
 This is how it was done before, and the app may have changed: look at the screen after each step.
 ```
 
-- `map` lists the saved maps, `map show` a map's screens and `map show SCREEN` one of them.
+- `map` lists the saved maps, `map show` a map's screens and `map show SCREEN` one of them:
+  where it leads, and what it showed after an action, such as `Tap “Log in” with a value in “Password”:
+  says “Wrong password”, twice`. A map never holds the value.
 - `map path SCREEN` starts at the app's launch, `--from SCREEN` at another screen and `--here` at the
   one the device shows. `map where` only names that one.
 - `map blocked` lists what a crawl left alone or could not fill in, with the reason. Do one yourself,

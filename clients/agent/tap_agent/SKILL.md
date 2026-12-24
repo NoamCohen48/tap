@@ -502,7 +502,7 @@ earlier sessions, tests or a crawl. Ask it before you look for a screen by trial
 
 ```sh
 tap-agent map                          # the saved maps
-tap-agent map show [SCREEN]            # the screens, or one: how to come to it, what it opens
+tap-agent map show [SCREEN]            # the screens, or one: how to come to it, what it opens, which errors and changes it showed
 tap-agent map path SCREEN --here       # how to come to it from the screen the device shows
 tap-agent map path SCREEN              # ... from the app's launch; --from OTHER from another screen
 tap-agent map where                    # which screen of the map the device shows

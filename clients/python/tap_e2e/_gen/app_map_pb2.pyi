@@ -11,6 +11,19 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class MapSignKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    MAP_SIGN_KIND_UNSPECIFIED: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_MESSAGE: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_ERROR: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_SHOWS: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_HIDES: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_ENABLED: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_DISABLED: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_CHECKED: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_UNCHECKED: _ClassVar[MapSignKind]
+    MAP_SIGN_KIND_SELECTED: _ClassVar[MapSignKind]
+
 class ScreenChangeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     SCREEN_CHANGE_KIND_UNSPECIFIED: _ClassVar[ScreenChangeKind]
@@ -27,6 +40,16 @@ class UnopenedReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     UNOPENED_REASON_FAILED: _ClassVar[UnopenedReason]
     UNOPENED_REASON_NOT_REACHED: _ClassVar[UnopenedReason]
     UNOPENED_REASON_ALIKE: _ClassVar[UnopenedReason]
+MAP_SIGN_KIND_UNSPECIFIED: MapSignKind
+MAP_SIGN_KIND_MESSAGE: MapSignKind
+MAP_SIGN_KIND_ERROR: MapSignKind
+MAP_SIGN_KIND_SHOWS: MapSignKind
+MAP_SIGN_KIND_HIDES: MapSignKind
+MAP_SIGN_KIND_ENABLED: MapSignKind
+MAP_SIGN_KIND_DISABLED: MapSignKind
+MAP_SIGN_KIND_CHECKED: MapSignKind
+MAP_SIGN_KIND_UNCHECKED: MapSignKind
+MAP_SIGN_KIND_SELECTED: MapSignKind
 SCREEN_CHANGE_KIND_UNSPECIFIED: ScreenChangeKind
 SCREEN_CHANGE_KIND_NEW: ScreenChangeKind
 SCREEN_CHANGE_KIND_NOT_REACHED: ScreenChangeKind
@@ -76,7 +99,7 @@ class AppMap(_message.Message):
     def __init__(self, package_name: _Optional[str] = ..., look_rule: _Optional[int] = ..., screens: _Optional[_Iterable[_Union[MapScreen, _Mapping]]] = ..., arrows: _Optional[_Iterable[_Union[MapArrow, _Mapping]]] = ..., lanes: _Optional[_Iterable[_Union[MapLane, _Mapping]]] = ..., issues: _Optional[_Iterable[_Union[_history_pb2.HistoryIssue, _Mapping]]] = ..., name: _Optional[str] = ..., edits: _Optional[_Iterable[_Union[MapEdit, _Mapping]]] = ...) -> None: ...
 
 class MapScreen(_message.Message):
-    __slots__ = ("id", "name", "over_screen_id", "small_window", "looks", "exits", "hidden", "unopened")
+    __slots__ = ("id", "name", "over_screen_id", "small_window", "looks", "exits", "hidden", "unopened", "states")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     OVER_SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
@@ -85,6 +108,7 @@ class MapScreen(_message.Message):
     EXITS_FIELD_NUMBER: _ClassVar[int]
     HIDDEN_FIELD_NUMBER: _ClassVar[int]
     UNOPENED_FIELD_NUMBER: _ClassVar[int]
+    STATES_FIELD_NUMBER: _ClassVar[int]
     id: str
     name: str
     over_screen_id: str
@@ -93,7 +117,50 @@ class MapScreen(_message.Message):
     exits: _containers.RepeatedCompositeFieldContainer[MapExit]
     hidden: bool
     unopened: _containers.RepeatedCompositeFieldContainer[UnopenedControl]
-    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., over_screen_id: _Optional[str] = ..., small_window: _Optional[bool] = ..., looks: _Optional[_Iterable[_Union[MapLook, _Mapping]]] = ..., exits: _Optional[_Iterable[_Union[MapExit, _Mapping]]] = ..., hidden: _Optional[bool] = ..., unopened: _Optional[_Iterable[_Union[UnopenedControl, _Mapping]]] = ...) -> None: ...
+    states: _containers.RepeatedCompositeFieldContainer[MapState]
+    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., over_screen_id: _Optional[str] = ..., small_window: _Optional[bool] = ..., looks: _Optional[_Iterable[_Union[MapLook, _Mapping]]] = ..., exits: _Optional[_Iterable[_Union[MapExit, _Mapping]]] = ..., hidden: _Optional[bool] = ..., unopened: _Optional[_Iterable[_Union[UnopenedControl, _Mapping]]] = ..., states: _Optional[_Iterable[_Union[MapState, _Mapping]]] = ...) -> None: ...
+
+class MapState(_message.Message):
+    __slots__ = ("id", "signs", "causes", "evidence_id", "hidden")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    SIGNS_FIELD_NUMBER: _ClassVar[int]
+    CAUSES_FIELD_NUMBER: _ClassVar[int]
+    EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
+    HIDDEN_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    signs: _containers.RepeatedCompositeFieldContainer[MapSign]
+    causes: _containers.RepeatedCompositeFieldContainer[MapStateCause]
+    evidence_id: str
+    hidden: bool
+    def __init__(self, id: _Optional[str] = ..., signs: _Optional[_Iterable[_Union[MapSign, _Mapping]]] = ..., causes: _Optional[_Iterable[_Union[MapStateCause, _Mapping]]] = ..., evidence_id: _Optional[str] = ..., hidden: _Optional[bool] = ...) -> None: ...
+
+class MapSign(_message.Message):
+    __slots__ = ("kind", "resource_name", "label", "text", "text_before", "summary")
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    RESOURCE_NAME_FIELD_NUMBER: _ClassVar[int]
+    LABEL_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    TEXT_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    SUMMARY_FIELD_NUMBER: _ClassVar[int]
+    kind: MapSignKind
+    resource_name: str
+    label: str
+    text: str
+    text_before: str
+    summary: str
+    def __init__(self, kind: _Optional[_Union[MapSignKind, str]] = ..., resource_name: _Optional[str] = ..., label: _Optional[str] = ..., text: _Optional[str] = ..., text_before: _Optional[str] = ..., summary: _Optional[str] = ...) -> None: ...
+
+class MapStateCause(_message.Message):
+    __slots__ = ("from_screen_id", "action", "filled", "passages")
+    FROM_SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
+    ACTION_FIELD_NUMBER: _ClassVar[int]
+    FILLED_FIELD_NUMBER: _ClassVar[int]
+    PASSAGES_FIELD_NUMBER: _ClassVar[int]
+    from_screen_id: str
+    action: MapAction
+    filled: _containers.RepeatedScalarFieldContainer[str]
+    passages: _containers.RepeatedCompositeFieldContainer[MapPassage]
+    def __init__(self, from_screen_id: _Optional[str] = ..., action: _Optional[_Union[MapAction, _Mapping]] = ..., filled: _Optional[_Iterable[str]] = ..., passages: _Optional[_Iterable[_Union[MapPassage, _Mapping]]] = ...) -> None: ...
 
 class MapLook(_message.Message):
     __slots__ = ("look", "visits", "evidence_id")
@@ -258,20 +325,24 @@ class CompareMapsResponse(_message.Message):
     def __init__(self, map: _Optional[_Union[AppMap, _Mapping]] = ..., before_lane_ids: _Optional[_Iterable[str]] = ..., after_lane_ids: _Optional[_Iterable[str]] = ..., changes: _Optional[_Iterable[_Union[ScreenChange, _Mapping]]] = ...) -> None: ...
 
 class ScreenChange(_message.Message):
-    __slots__ = ("screen_id", "kind", "added", "removed", "before_evidence_id", "after_evidence_id")
+    __slots__ = ("screen_id", "kind", "added", "removed", "before_evidence_id", "after_evidence_id", "new_state_ids", "not_seen_state_ids")
     SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     ADDED_FIELD_NUMBER: _ClassVar[int]
     REMOVED_FIELD_NUMBER: _ClassVar[int]
     BEFORE_EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
     AFTER_EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
+    NEW_STATE_IDS_FIELD_NUMBER: _ClassVar[int]
+    NOT_SEEN_STATE_IDS_FIELD_NUMBER: _ClassVar[int]
     screen_id: str
     kind: ScreenChangeKind
     added: _containers.RepeatedCompositeFieldContainer[MapControl]
     removed: _containers.RepeatedCompositeFieldContainer[MapControl]
     before_evidence_id: str
     after_evidence_id: str
-    def __init__(self, screen_id: _Optional[str] = ..., kind: _Optional[_Union[ScreenChangeKind, str]] = ..., added: _Optional[_Iterable[_Union[MapControl, _Mapping]]] = ..., removed: _Optional[_Iterable[_Union[MapControl, _Mapping]]] = ..., before_evidence_id: _Optional[str] = ..., after_evidence_id: _Optional[str] = ...) -> None: ...
+    new_state_ids: _containers.RepeatedScalarFieldContainer[str]
+    not_seen_state_ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, screen_id: _Optional[str] = ..., kind: _Optional[_Union[ScreenChangeKind, str]] = ..., added: _Optional[_Iterable[_Union[MapControl, _Mapping]]] = ..., removed: _Optional[_Iterable[_Union[MapControl, _Mapping]]] = ..., before_evidence_id: _Optional[str] = ..., after_evidence_id: _Optional[str] = ..., new_state_ids: _Optional[_Iterable[str]] = ..., not_seen_state_ids: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class FindWayRequest(_message.Message):
     __slots__ = ("selection", "package_name", "map_name", "from_screen_id", "to_screen_id")
@@ -388,20 +459,24 @@ class DeleteMapResponse(_message.Message):
     def __init__(self) -> None: ...
 
 class EditMapRequest(_message.Message):
-    __slots__ = ("map_name", "merge", "separate", "rename", "hide", "undo_edit_id")
+    __slots__ = ("map_name", "merge", "separate", "rename", "hide", "undo_edit_id", "merge_states", "hide_state")
     MAP_NAME_FIELD_NUMBER: _ClassVar[int]
     MERGE_FIELD_NUMBER: _ClassVar[int]
     SEPARATE_FIELD_NUMBER: _ClassVar[int]
     RENAME_FIELD_NUMBER: _ClassVar[int]
     HIDE_FIELD_NUMBER: _ClassVar[int]
     UNDO_EDIT_ID_FIELD_NUMBER: _ClassVar[int]
+    MERGE_STATES_FIELD_NUMBER: _ClassVar[int]
+    HIDE_STATE_FIELD_NUMBER: _ClassVar[int]
     map_name: str
     merge: MergeScreens
     separate: SeparateLook
     rename: RenameScreen
     hide: HideScreen
     undo_edit_id: str
-    def __init__(self, map_name: _Optional[str] = ..., merge: _Optional[_Union[MergeScreens, _Mapping]] = ..., separate: _Optional[_Union[SeparateLook, _Mapping]] = ..., rename: _Optional[_Union[RenameScreen, _Mapping]] = ..., hide: _Optional[_Union[HideScreen, _Mapping]] = ..., undo_edit_id: _Optional[str] = ...) -> None: ...
+    merge_states: MergeStates
+    hide_state: HideState
+    def __init__(self, map_name: _Optional[str] = ..., merge: _Optional[_Union[MergeScreens, _Mapping]] = ..., separate: _Optional[_Union[SeparateLook, _Mapping]] = ..., rename: _Optional[_Union[RenameScreen, _Mapping]] = ..., hide: _Optional[_Union[HideScreen, _Mapping]] = ..., undo_edit_id: _Optional[str] = ..., merge_states: _Optional[_Union[MergeStates, _Mapping]] = ..., hide_state: _Optional[_Union[HideState, _Mapping]] = ...) -> None: ...
 
 class EditMapResponse(_message.Message):
     __slots__ = ("map",)
@@ -436,6 +511,18 @@ class HideScreen(_message.Message):
     SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
     screen_id: str
     def __init__(self, screen_id: _Optional[str] = ...) -> None: ...
+
+class MergeStates(_message.Message):
+    __slots__ = ("state_ids",)
+    STATE_IDS_FIELD_NUMBER: _ClassVar[int]
+    state_ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, state_ids: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class HideState(_message.Message):
+    __slots__ = ("state_id",)
+    STATE_ID_FIELD_NUMBER: _ClassVar[int]
+    state_id: str
+    def __init__(self, state_id: _Optional[str] = ...) -> None: ...
 
 class MapEdit(_message.Message):
     __slots__ = ("id", "at_ms", "summary")

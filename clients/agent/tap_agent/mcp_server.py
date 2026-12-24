@@ -1492,7 +1492,7 @@ def create_server(
 
     @mcp.tool(name="app_map")
     async def app_map(
-        action: Annotated[Literal["list", "show", "path", "where", "blocked", "save"], Field(description="list: the saved maps; show: a map's screens, or one of them; path: how to come to a screen; where: the device's screen; blocked: what a crawl did not open and why; save: this session's screens (record_screens).")] = "list",
+        action: Annotated[Literal["list", "show", "path", "where", "blocked", "save"], Field(description="list: the saved maps; show: a map's screens, or one of them with what it opens and the errors and changes it showed; path: how to come to a screen; where: the device's screen; blocked: what a crawl did not open and why; save: this session's screens (record_screens).")] = "list",
         value: Annotated[str, Field(description="show/path/blocked: a screen, by its name or words that only it has; save: the map (a new name makes one).")] = "",
         map_name: Annotated[str, Field(description="The saved map; needed only when there are several.")] = "",
         this_session: Annotated[bool, Field(description="The screens this session recorded, saved or not.")] = False,

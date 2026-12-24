@@ -119,6 +119,48 @@ class MapComparisonTest : KeptSessions() {
         )
     }
 
+    private fun login(
+        said: String = "",
+        filled: Boolean = false,
+    ) = page("Login", if (filled) null else bounds(0, 1500, 1000, 1600)) {
+        node("EditText", "password", text = if (filled) "x" else "", hint = "Password", bounds = bounds(0, 1500, 1000, 1600))
+        if (said.isNotEmpty()) node("TextView", "problem", text = said)
+    }
+
+    /** `Login -Wrong password`. */
+    private fun CompareMapsResponse.states(): List<String> {
+        val said = map.screensList.flatMap { it.statesList }.associate { it.id to it.signsList.joinToString { sign -> sign.text } }
+        return changesList.flatMap { change ->
+            val name = map.screensList.first { it.id == change.screenId }.name
+            change.newStateIdsList.map { "$name +${said[it]}" } + change.notSeenStateIdsList.map { "$name -${said[it]}" }
+        }
+    }
+
+    @Test fun `a state that the same action led to on one side only is told`() {
+        session("old", login(), login("Wrong password"))
+        session("new", login(), login())
+        val changes = compare(listOf("old"), listOf("new"))
+        assertEquals(listOf("Login: changed"), changes.said())
+        assertEquals(listOf("Login -Wrong password"), changes.states())
+        assertEquals(listOf("Login +Wrong password"), compare(listOf("new"), listOf("old")).states())
+        session("other", login(), login("Too many tries"))
+        assertEquals(listOf("Login +Too many tries", "Login -Wrong password"), compare(listOf("old"), listOf("other")).states())
+        assertEquals(emptyList(), compare(listOf("old"), listOf("old")).changesList)
+    }
+
+    @Test fun `a state is no change when the other side did something else, or it did not always show`() {
+        session("old", login(), login("Wrong password"))
+        Session("typed").apply {
+            step(type(1), login())
+            step(tap(2), login(filled = true))
+            step(null, login(filled = true))
+        }
+        assertEquals(emptyList(), compare(listOf("old"), listOf("typed")).states())
+        session("sometimes", login(), login("Wrong password"), page("Home"), login(), login())
+        session("never", login(), login())
+        assertEquals(emptyList(), compare(listOf("sometimes"), listOf("never")).states())
+    }
+
     @Test fun `in another language only the names of controls are compared`() {
         fun page(
             text: String,
