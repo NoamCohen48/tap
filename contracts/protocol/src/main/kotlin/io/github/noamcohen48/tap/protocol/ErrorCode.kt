@@ -114,7 +114,8 @@ object ErrorDetail {
     const val SCREEN_CHANGING = "SCREEN_CHANGING"
     const val APP_NOT_VISIBLE = "APP_NOT_VISIBLE"
 
-    // NOT_INTERACTABLE: the gesture's touch point is inside a window above the target's.
+    // NOT_INTERACTABLE: the gesture's touch point is inside a window above the target's, or under
+    // another control of its own. WAIT_TIMEOUT (wait_reachable): so it stayed until the deadline.
     const val OBSCURED = "OBSCURED"
 
     // NOT_INTERACTABLE (tap_outside_panel): no side of the panel has room for a touch (a

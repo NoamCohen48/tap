@@ -42,6 +42,10 @@ suite("describe", () => {
     expect(summary(describe(text))).toBe('Wait for res("total") ← enabled & textContains("€")');
   });
 
+  it("names a wait for a node to be reachable", () => {
+    expect(summary(describe(command({ case: "waitReachable", value: { selector: resource("title") } })))).toBe('Wait for reachable res("title")');
+  });
+
   it("says which selector part ruled the nodes out", () => {
     const text = (value: string) => ({ kind: { case: "match" as const, value: { property: TextProperty.PROPERTY_TEXT, value } } });
     const both = { node: { kind: { case: "allOf" as const, value: { nodes: [resource("pay").node, text("Pay")] } } } };

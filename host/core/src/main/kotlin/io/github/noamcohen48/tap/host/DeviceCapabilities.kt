@@ -37,6 +37,8 @@ object DeviceCapabilities {
             "count" to CAPABILITY_COUNT,
             "snapshot" to CAPABILITY_SNAPSHOT,
             "snapshots" to CAPABILITY_SNAPSHOTS,
+            "reachable" to CAPABILITY_REACHABLE,
+            "wait_reachable" to CAPABILITY_WAIT_REACHABLE,
             "wait_visible" to CAPABILITY_WAIT_VISIBLE,
             "wait_gone" to CAPABILITY_WAIT_GONE,
             "wait_app_visible" to CAPABILITY_WAIT_APP_VISIBLE,

@@ -1,9 +1,12 @@
 package io.github.noamcohen48.tap.driver
 
 import android.app.Instrumentation
+import android.graphics.Point
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import io.github.noamcohen48.tap.api.v1.AwaitNotification
 import io.github.noamcohen48.tap.api.v1.AwaitToast
+import io.github.noamcohen48.tap.api.v1.Reachable
 import io.github.noamcohen48.tap.api.v1.ReadToastHistory
 import io.github.noamcohen48.tap.api.v1.ToastHistory
 import io.github.noamcohen48.tap.api.v1.ChoosePermission
@@ -60,6 +63,7 @@ import io.github.noamcohen48.tap.api.v1.WaitGone
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
 import io.github.noamcohen48.tap.api.v1.WaitCount
+import io.github.noamcohen48.tap.api.v1.WaitReachable
 import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
@@ -100,6 +104,7 @@ internal class DriverCommandEngine(
     private val compiler = SelectorCompiler()
     private val objects = UiObjectAccess(device)
     private val visibleBounds = VisibleBounds(instrumentation.context)
+    private val reachability = TouchReachability { instrumentation.uiAutomation }
     private val aim = InputAim()
     val events = AccessibilityEvents()
     private val toasts = ToastWatcher(instrumentation, events::onEvent)
@@ -107,7 +112,7 @@ internal class DriverCommandEngine(
         GestureCommands(
             instrumentation,
             objects,
-            TouchReachability { instrumentation.uiAutomation },
+            reachability,
             visibleBounds,
             OutsidePanel(instrumentation.context) { instrumentation.uiAutomation },
             faults,
@@ -340,6 +345,22 @@ internal class DriverCommandEngine(
 
         override fun snapshots(command: Snapshots): ElementSnapshotList = queries.snapshots(context, selectors[command.selector])
 
+        override fun reachable(command: Reachable): Boolean = queries.reachable(context, probe(command.selector))
+
+        override fun waitReachable(command: WaitReachable) =
+            waits.waitReachable(context, selectors[command.selector], probe(command.selector))
+
+        /** The check a tap on [selector]'s node makes before input, at the point it would touch. */
+        private fun probe(selector: Selector) =
+            ReachabilityProbe(
+                resolve = { objects.resolve(selectors[selector]).let { it.element to it.errorCode } },
+                coverOf = { element ->
+                    val bounds = visibleBounds.of(element.accessibilityNodeInfo)
+                    reachability.coverOf(element, Point(bounds.centerX(), bounds.centerY()))
+                },
+                recycle = UiObject2::recycle,
+            )
+
         override fun waitVisible(command: WaitVisible) =
             waits.waitVisible(context, selectors[command.selector], exactlyOne = command.exactlyOne)
 
@@ -355,6 +376,8 @@ internal class DriverCommandEngine(
                 WaitStable.PredicateCase.GONE -> waits.waitGone(context, selectors[command.gone.selector], stable)
                 WaitStable.PredicateCase.COUNT -> waits.waitCount(context, selectors[command.count.selector], command.count.expected, stable)
                 WaitStable.PredicateCase.STATE -> waits.waitState(context, selectors[command.state.selector], command.state, queries::snapshotOf, stable)
+                WaitStable.PredicateCase.REACHABLE ->
+                    waits.waitReachable(context, selectors[command.reachable.selector], probe(command.reachable.selector), stable)
                 else -> error("Validated stable wait has no predicate")
             }
         }

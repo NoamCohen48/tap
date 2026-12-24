@@ -309,6 +309,7 @@ tap/
     |   +-- MotionActivity.kt        2 s handler-driven animation and an endless 100 ms ticker (screen-stability waits)
     |   +-- FullyDrawnActivity.kt    calls reportFullyDrawn() 400 ms after onCreate (launch reports)
     |   +-- OcclusionActivity.kt     a popup over half a button and a button under the keyboard (adjustNothing) for OBSCURED
+    |   +-- FragmentsActivity.kt     pages under a fixed bottom bar: replace(), add() with and without a clickable root, a ViewPager2 (`reachable`)
     |   +-- InsetWindowActivity.kt   a dialog's bottom-right corner and an elevated popup beside / over buttons (window surface insets)
     |   +-- DrawerActivity.kt        a DrawerLayout drawer over a counted button (in-window OBSCURED), a decorative not-important view
     |   +-- ComposeDrawerActivity.kt a ModalNavigationDrawer, whose content leaves the tree while open

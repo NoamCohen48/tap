@@ -29,6 +29,7 @@ app.wait(res("spinner"), timeout=30).gone()
 |---|---|
 | `visible()` | at least one match |
 | `one()` | exactly one match (what `tap()` and other actions need) |
+| `reachable()` | exactly one match, and nothing covers its centre: a tap would land on it ([below](#which-screen-is-on-top)) |
 | `gone()` | zero matches |
 | `until(condition)` | the one match satisfies `condition` ([below](#which-node-then-what-it-must-become)) |
 | `enabled()`, `disabled()` | shortcuts: `until(enabled())`, `until(enabled(False))` |
@@ -43,6 +44,7 @@ recognize the count wait, the SDK falls back to host polling for `count(n)` with
 |---|---|---|
 | `visible()` | `NO_MATCH` | `match_count` |
 | `one()` | `NO_MATCH` or `AMBIGUOUS` | `match_count` |
+| `reachable()` | `OBSCURED`, `NO_MATCH` or `AMBIGUOUS` | `OBSCURED`: `last_observation` names what covers the node |
 | `gone()` | `STILL_PRESENT` | `match_count` |
 | `until` and its shortcuts | `STATE_NOT_REACHED`, or `NO_MATCH` if the node never appeared | `last_state`: the node's `ElementSnapshot` at the end; `condition_parts`: which part of the condition held |
 | `count(n)` | `COUNT_NOT_REACHED` | `match_count` (1001 means at least 1001, absent if all reads were stale) |
@@ -64,13 +66,65 @@ element scrolled off-screen in a `RecyclerView` is usually absent from the tree,
 that another window (a dialog, the keyboard) covers completely: Android reports it as not
 visible ([Covered elements](app-or-screen.md#covered-elements)).
 
+### Which screen is on top
+
+A screen behind a dialog, a bottom sheet or a popup is often still in the accessibility tree, so
+`visible()` passes for it as well as for what is in front. `reachable()` also requires that nothing
+covers the node. If each screen or page object identifies itself by one node of its own, wait for
+that node to be reachable:
+
+```python
+class CartScreen:
+    TITLE = res("cart_title")
+    def verify(self): self.app.wait(self.TITLE).reachable()
+
+class RemoveDialog:
+    TITLE = text("Remove item?")
+    def verify(self): self.app.wait(self.TITLE).reachable()
+```
+
+With the dialog open, `RemoveDialog.verify()` passes and `CartScreen.verify()` times out: with
+`OBSCURED` when the title is covered, or `NO_MATCH` when Android leaves the whole screen behind a
+modal window out of the tree. Once it closes, `CartScreen.verify()` passes again. Neither class names the other.
+`app.element(sel).is_reachable()` answers the same question at once, without waiting.
+
+It is the check every tap makes before input, so it has the same limits
+([Covered elements](app-or-screen.md#covered-elements)), and one point is checked, the centre:
+
+- Name a small node such as a title, not the screen's root container. A container's centre may be
+  inside the overlay it contains.
+- A dialog or sheet that leaves the identifying node's centre uncovered leaves it reachable: a tap there
+  would be delivered to it. That happens with a small popup, or a sheet that has no scrim.
+- It answers for this moment. Right after the tap that opens an overlay, the screen behind is still
+  reachable until the overlay arrives, so wait for the overlay's own node first.
+
+#### Activities, fragments and pagers
+
+An activity that stays while its pages change is a container, not a page. Identify it by something
+always there (the bottom bar) and each page by a node only that page has, never by the shared
+toolbar, bottom bar or fragment container.
+
+| The page | Its identifier |
+|---|---|
+| swapped out with `replace()` | not found, so not reachable |
+| under a page opened with `add()` whose root is clickable | not reachable (`OBSCURED`) |
+| under a page opened with `add()` whose root takes no touches | **still reachable**: a tap on the new page's empty area really lands on the page underneath |
+| a `ViewPager2` neighbour, loaded but off screen | not found, so not reachable |
+
+The third row is a bug in the app rather than in the test, since its users' taps fall through too.
+Make the root view of every fragment opened with `add()` clickable (`android:clickable="true"`).
+
+While a pager is between two pages, or always shows the edge of the next one, both can be
+reachable, because the centre of the node's *visible* part is checked. Wait for the swipe to
+settle with `stable_for(0.3).reachable()`.
+
 ### Require a condition to hold
 
 Use `app.wait(res("spinner")).stable_for(0.3).gone()` in Python or
 `app.await(res("spinner")).stableFor(300.milliseconds).gone()` in Kotlin.
 The agent equivalent is `tap-agent wait id=spinner --gone --stable-for 300ms`.
 
-The same option works with visibility, count, and node state. Consecutive successful polls
+The same option works with visibility, reachability, count, and node state. Consecutive successful polls
 must span the requested duration within the overall wait timeout. A stale or nonmatching
 poll restarts the interval. If the condition is true at the end but its interval is too
 short, the wait reports `STABILITY_NOT_REACHED`.

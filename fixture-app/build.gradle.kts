@@ -35,5 +35,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)
     implementation(libs.drawerlayout)
+    implementation(libs.fragment)
+    implementation(libs.viewpager2)
     implementation(libs.material)
 }

@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.protocol
 
 import io.github.noamcohen48.tap.api.v1.AwaitToast
+import io.github.noamcohen48.tap.api.v1.Reachable
 import io.github.noamcohen48.tap.api.v1.ReadToastHistory
 import io.github.noamcohen48.tap.api.v1.ToastHistory
 import io.github.noamcohen48.tap.api.v1.NodeFlag
@@ -67,6 +68,7 @@ import io.github.noamcohen48.tap.api.v1.UnfreezeRotation
 import io.github.noamcohen48.tap.api.v1.WaitAppVisible
 import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitGone
+import io.github.noamcohen48.tap.api.v1.WaitReachable
 import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
@@ -173,6 +175,7 @@ class OperationsTest {
                 "device_info" to OutcomeCase.DEVICE_INFO,
                 "dump_hierarchy" to OutcomeCase.TEXT,
                 "exists" to OutcomeCase.BOOL,
+                "reachable" to OutcomeCase.BOOL,
                 "count" to OutcomeCase.COUNT,
                 "snapshot" to OutcomeCase.SNAPSHOT,
                 "snapshots" to OutcomeCase.SNAPSHOTS,
@@ -342,6 +345,10 @@ class OperationsTest {
 
         override fun snapshots(command: Snapshots): ElementSnapshotList = record("snapshots", ElementSnapshotList.getDefaultInstance())
 
+        override fun reachable(command: Reachable): Boolean = record("reachable", true)
+
+        override fun waitReachable(command: WaitReachable) = record("wait_reachable", Unit)
+
         override fun waitVisible(command: WaitVisible) = record("wait_visible", Unit)
 
         override fun waitGone(command: WaitGone) = record("wait_gone", Unit)
@@ -451,6 +458,8 @@ class OperationsTest {
                 "count" to Commands.count(Selectors.text("Row", MatchMode.MATCH_STARTS_WITH)),
                 "snapshot" to Commands.snapshot(Selectors.of(Nodes.resource("status"))),
                 "snapshots" to Commands.snapshots(Selectors.of(Nodes.resource("title"))),
+                "reachable" to Commands.reachable(button),
+                "wait_reachable" to Commands.waitReachable(button),
                 "wait_visible" to Commands.waitVisible(Selectors.text("Welcome")),
                 "wait_gone" to Commands.waitGone(Selectors.resource("spinner")),
                 "wait_count" to Command.newBuilder().setWaitCount(WaitCount.newBuilder().setSelector(button).setExpected(2)).build(),

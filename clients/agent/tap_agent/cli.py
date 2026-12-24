@@ -292,6 +292,8 @@ def parser() -> argparse.ArgumentParser:
     for name, help in (("inspect", "read one node's complete state"), ("exists", "whether any node matches now"), ("count", "count matching nodes now")):
         p = verb(name, help, on_device)
         p.add_argument("target", help=TARGET_HELP)
+        if name == "exists":
+            p.add_argument("--reachable", action="store_true", help="whether a tap would land on the one matching node: on screen, with nothing covering it")
         p.add_argument("--timeout", type=_command_duration, help="read budget, at most 120s")
         p.add_argument("--json", dest="as_json", action="store_true", help="structured JSON instead of text")
 
@@ -738,7 +740,9 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.snapshot(device, args.level or render.DEFAULT, as_json=args.as_json,
                               package=args.package, window=args.window, keyboard=args.keyboard,
                               system_bars=args.system_bars)
-    if v in ("inspect", "exists", "count"):
+    if v == "exists":
+        return agent.exists(args.target, device, args.timeout, reachable=args.reachable, as_json=args.as_json)
+    if v in ("inspect", "count"):
         return getattr(agent, v)(args.target, device, args.timeout, as_json=args.as_json)
     if v == "elements":
         return agent.elements(args.target, device, args.timeout, texts=args.texts, as_json=args.as_json)

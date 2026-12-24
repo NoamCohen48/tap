@@ -75,6 +75,7 @@
   "operations": {
     "device_info": ["device_info", "condition"], "press_key": ["press_key"], "dump_hierarchy": ["capture"],
     "exists": ["exists", "scroll_until"], "count": ["count", "wait_for"], "snapshot": ["inspect", "wait_for", "accessibility_action"], "snapshots": ["elements"],
+    "reachable": ["exists"], "wait_reachable": ["wait_for"],
     "wait_visible": ["wait_for"], "wait_gone": ["wait_for"], "wait_count": ["wait_for"], "wait_stable": ["wait_for"], "wait_state": ["wait_for"], "wait_app_visible": ["app"], "wait_screen_stable": ["settle"],
     "tap": ["tap", "type_text"], "long_tap": ["tap"], "double_tap": ["tap"], "multi_tap": ["tap"], "hold": ["tap"], "tap_outside_panel": ["tap"],
     "set_text": ["fill"], "type_text": ["type_text"], "clear_text": ["clear"], "swipe": ["swipe"], "scroll": ["scroll", "scroll_until"], "drag": ["drag"], "pinch": ["pinch"], "fling": ["fling"],
@@ -148,7 +149,7 @@
     ],
     "Element": [
       {"methods": ["scan"], "tools": [], "reason": "SDK-only bounded orchestration with caller-defined identity callbacks. No arbitrary user-code execution or key grammar is exposed through CLI/MCP; agents can compose the existing elements and scroll tools."},
-      {"methods": ["exists", "count", "snapshot", "text", "is_enabled", "is_checked"], "tools": ["exists", "count", "inspect"]},
+      {"methods": ["exists", "count", "snapshot", "text", "is_enabled", "is_checked", "is_reachable"], "tools": ["exists", "count", "inspect"]},
       {"methods": ["tap", "triple_tap", "long_tap", "double_tap", "tap_outside_panel", "ime_action", "perform_action", "perform_custom_action", "set_progress", "drag_to", "pinch_open", "pinch_close", "fling", "set_text", "type_text", "clear_text", "swipe", "scroll", "scroll_until"], "tools": ["tap", "submit", "accessibility_action", "set_progress", "drag", "pinch", "fling", "fill", "type_text", "clear", "swipe", "scroll", "scroll_until"]},
       {"methods": ["wait", "descendant", "child", "first", "at"], "tools": ["wait_for", "tap"], "reason": "Targets support equivalent relational JSON and explicit first/index."}
     ],
@@ -156,7 +157,7 @@
       {"methods": ["snapshots", "texts"], "tools": ["elements"], "reason": "One bulk read, SDK value objects rendered as JSON; texts is a projection."}
     ],
     "ElementWait": [
-      {"methods": ["visible", "one", "gone", "enabled", "disabled", "checked", "unchecked", "focused", "text_equals", "text_contains", "count", "stable_for"], "tools": ["wait_for"]},
+      {"methods": ["visible", "one", "reachable", "gone", "enabled", "disabled", "checked", "unchecked", "focused", "text_equals", "text_contains", "count", "stable_for"], "tools": ["wait_for"]},
       {"methods": ["until"], "tools": ["wait_for"], "reason": "The condition is written in the shared target grammar, without a ref, pick or pkg."}
     ],
     "Screen": [

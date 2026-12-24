@@ -31,6 +31,7 @@ class InWindowCoverTest {
                 device.wakeAndDismissKeyguard()
                 device.launchFixture("InWindowCoverActivity")
                 check(client.send(Commands.waitVisible(TARGET), timeoutMs = 10_000).ok) { "The cover screen did not appear" }
+                requireReachable(client, covered = TARGET, open = listOf(COVER, BADGED))
                 requireObscured(client.send(Commands.tap(TARGET)))
                 requireObscured(client.send(Commands.longTap(TARGET)))
                 delay(500)
@@ -49,6 +50,7 @@ class InWindowCoverTest {
                 device.wakeAndDismissKeyguard()
                 device.launchFixture("ComposeInWindowCoverActivity")
                 check(client.send(Commands.waitVisible(COMPOSE_TARGET), timeoutMs = 10_000).ok) { "The Compose cover screen did not appear" }
+                requireReachable(client, covered = COMPOSE_TARGET, open = listOf(COMPOSE_COVER, COMPOSE_BADGED))
                 requireObscured(client.send(Commands.tap(COMPOSE_TARGET)))
                 delay(500)
                 awaitText(client, COMPOSE_STATUS, "Compose covers: target=0 cover=0 badged=0")
@@ -57,6 +59,16 @@ class InWindowCoverTest {
                 awaitText(client, COMPOSE_STATUS, "Compose covers: target=0 cover=1 badged=1")
             }
         }
+
+    /** `reachable` answers as the taps below do. */
+    private suspend fun requireReachable(
+        client: DriverClient,
+        covered: Selector,
+        open: List<Selector>,
+    ) {
+        check(!client.execute(Commands.reachable(covered)).bool) { "The covered target is reported reachable" }
+        open.forEach { check(client.execute(Commands.reachable(it)).bool) { "Not reachable: $it" } }
+    }
 
     private fun requireObscured(response: Response) {
         check(!response.ok && response.errorCode == ErrorCode.ERR_NOT_INTERACTABLE && response.detail == ErrorDetail.OBSCURED) {

@@ -1567,6 +1567,54 @@ class TapClientTest {
     }
 
     @Test
+    fun `reachable is a device check and wait on the picked selector`() {
+        runBlocking {
+            val sent = mutableListOf<Command>()
+            fakeDevices.executeResponder = { request ->
+                val command = request.command
+                if (command.hasReachable() || command.hasWaitReachable() || command.hasWaitStable()) sent += command
+                if (command.hasReachable()) CommandResult.newBuilder().setBool(false).build() else null
+            }
+            val connection = client().connect("test")
+            try {
+                tapScope {
+                    val device = connection.attachDevice("emulator-5554")
+                    try {
+                        val title = text("Cart").first()
+                        assertFalse(device.screen.element(title).isReachable())
+                        assertEquals(title, device.screen.await(title).reachable().selector)
+                        device.screen.await(title).stableFor(300.milliseconds).reachable()
+                        assertEquals(title.proto, sent[0].reachable.selector)
+                        assertEquals(title.proto, sent[1].waitReachable.selector)
+                        assertEquals(title.proto, sent[2].waitStable.reachable.selector)
+                    } finally {
+                        device.detach()
+                    }
+                }
+            } finally {
+                fakeDevices.executeResponder = null
+                connection.close()
+            }
+        }
+    }
+
+    @Test
+    fun `a reachable wait says what covers the node`() {
+        val covered =
+            io.github.noamcohen48.tap.api.v1.Error
+                .newBuilder()
+                .setCode(ErrorCode.ERR_WAIT_TIMEOUT)
+                .setDetail("OBSCURED")
+                .setMessage("The touch point is covered by a window of com.shop")
+        val title = text("Cart").first()
+        val failure =
+            waitMappingWith({ CommandResult.newBuilder().setError(covered).build() }) { it.screen.await(title).reachable() }
+        assertIs<WaitTimeoutException>(failure)
+        assertEquals(WaitReason.OBSCURED, failure.reason)
+        assertEquals(covered.message, failure.lastObservation)
+    }
+
+    @Test
     fun `a state wait timeout carries the last state, and AMBIGUOUS is a command failure`() {
         val notReached =
             io.github.noamcohen48.tap.api.v1.Error

@@ -13,6 +13,7 @@ import io.github.noamcohen48.tap.api.v1.PerformAccessibilityAction
 import io.github.noamcohen48.tap.api.v1.PerformImeAction
 import io.github.noamcohen48.tap.api.v1.Pinch
 import io.github.noamcohen48.tap.api.v1.PinchDirection
+import io.github.noamcohen48.tap.api.v1.Reachable
 import io.github.noamcohen48.tap.api.v1.Scroll
 import io.github.noamcohen48.tap.api.v1.SetProgress
 import io.github.noamcohen48.tap.api.v1.SetText
@@ -53,6 +54,18 @@ class Element internal constructor(
 
     /** Matches in the selector's scope right now, ignoring its match limit. */
     suspend fun count(timeout: Duration? = null): Int = run(timeout) { count = Count.newBuilder().setSelector(target).build() }.count
+
+    /**
+     * Whether a tap would land on the one matching node right now: it is on screen and nothing
+     * covers its centre (a dialog, a sheet, a drawer, the keyboard, another control drawn over it).
+     * The check `tap()` makes before input (`OBSCURED`), without the tap. False when the node is
+     * covered or absent; several matches are `AMBIGUOUS`. Enabled or not makes no difference.
+     *
+     * [exists] is true for a screen that is still in the tree behind a sheet; this is not. See
+     * [ElementWait.reachable] to wait for it.
+     */
+    suspend fun isReachable(timeout: Duration? = null): Boolean =
+        run(timeout) { reachable = Reachable.newBuilder().setSelector(target).build() }.bool
 
     /** State of the one matching node at this instant (`AMBIGUOUS`/`NOT_FOUND` otherwise). */
     suspend fun snapshot(timeout: Duration? = null): ElementSnapshot =

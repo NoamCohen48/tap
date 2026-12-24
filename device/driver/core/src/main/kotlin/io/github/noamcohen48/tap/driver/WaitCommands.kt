@@ -12,7 +12,7 @@ import io.github.noamcohen48.tap.driver.engine.CommandContext
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.ErrorDetail
 
-/** Condition waits that poll the device until the deadline (`wait_visible`, `wait_gone`, `wait_state`, `wait_app_visible`). */
+/** Condition waits that poll the device until the deadline (`wait_visible`, `wait_gone`, `wait_state`, `wait_reachable`, `wait_app_visible`). */
 internal class WaitCommands(
     private val device: UiDevice,
     private val objects: UiObjectAccess,
@@ -97,6 +97,22 @@ internal class WaitCommands(
         wait.timedOut()
     }
 
+    /**
+     * Polls [probe] until a tap would land on the node [target] resolves to. A covered or missing
+     * node, several matches (a transition can show two screens at once) and stale reads keep
+     * polling; a timeout reports the last read that was not stale.
+     */
+    fun waitReachable(
+        context: CommandContext,
+        target: CompiledSelector,
+        probe: ReachabilityProbe<UiObject2>,
+        stableForMs: Long = 0,
+    ) {
+        var last: Reach? = null
+        if (pollUntil(context, stableForMs) { probe.read()?.also { last = it } == Reach.Reachable }) return
+        throw reachableTimeout(last) { objects.count(target) }
+    }
+
     /** Waits until the named package owns a focused window; a timeout is `APP_NOT_VISIBLE`. */
     fun waitAppVisible(
         context: CommandContext,
@@ -146,6 +162,18 @@ internal fun visibleTimeoutDetail(count: Int): String =
         0 -> ErrorDetail.NO_MATCH
         1 -> STABILITY_NOT_REACHED
         else -> ErrorDetail.AMBIGUOUS
+    }
+
+/** Why a reachable wait timed out, from the [last] read that was not stale; [count] is asked only for several matches. */
+internal fun reachableTimeout(
+    last: Reach?,
+    count: () -> Int?,
+): CommandFailure =
+    when (last) {
+        is Reach.Covered -> CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = ErrorDetail.OBSCURED, message = last.cover)
+        Reach.Missing -> CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = ErrorDetail.NO_MATCH)
+        Reach.Ambiguous -> CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = ErrorDetail.AMBIGUOUS, matchCount = count()?.takeIf { it > 1 })
+        Reach.Reachable, null -> CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT)
     }
 
 private const val STABILITY_NOT_REACHED = "STABILITY_NOT_REACHED"

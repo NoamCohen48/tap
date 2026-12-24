@@ -21,6 +21,7 @@ the deadline of the *whole* command on the device, including the lookup; nothing
 |---|---|
 | `exists()` | whether at least one node matches right now |
 | `count()` | how many nodes match |
+| `is_reachable()` | whether a tap would land on the single match right now: present, and nothing covers its centre ([Which screen is on top](waits.md#which-screen-is-on-top)) |
 | `snapshot()` | text, content description, class, bounds, enabled / checked / focused / … of the single match |
 | `text()` | the node's text as Android reports it, or `None` when it has none. An empty field reports its hint here; `snapshot().showing_hint` says so |
 | `is_enabled()`, `is_checked()` | shortcuts on `snapshot()` |

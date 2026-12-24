@@ -122,6 +122,8 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Command): JsonObj
     if (value.hasReadToastHistory()) put("read_toast_history", eventJson(value.getReadToastHistory()))
     if (value.hasWaitCount()) put("wait_count", eventJson(value.getWaitCount()))
     if (value.hasWaitStable()) put("wait_stable", eventJson(value.getWaitStable()))
+    if (value.hasReachable()) put("reachable", eventJson(value.getReachable()))
+    if (value.hasWaitReachable()) put("wait_reachable", eventJson(value.getWaitReachable()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.CommandEvidence): JsonObject = buildJsonObject {
@@ -400,6 +402,10 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Range): JsonObjec
     if (value.getCurrent() != 0f) put("current", if (value.getCurrent().isFinite()) JsonPrimitive(value.getCurrent()) else JsonPrimitive(value.getCurrent().toString()))
 }
 
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Reachable): JsonObject = buildJsonObject {
+    if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
+}
+
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ReadToastHistory): JsonObject = buildJsonObject {
     if (value.getAfterSequence() != 0L) put("after_sequence", JsonPrimitive(value.getAfterSequence().toString()))
     if (!value.getStreamId().isEmpty()) put("stream_id", JsonPrimitive(value.getStreamId()))
@@ -577,6 +583,10 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitGone): JsonOb
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt): JsonObject = buildJsonObject {
 }
 
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitReachable): JsonObject = buildJsonObject {
+    if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
+}
+
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitScreenStable): JsonObject = buildJsonObject {
     if (!value.getPackageName().isEmpty()) put("package_name", JsonPrimitive(value.getPackageName()))
     if (value.hasStableForMs()) put("stable_for_ms", JsonPrimitive(value.getStableForMs().toString()))
@@ -589,6 +599,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitStable): Json
     if (value.hasGone()) put("gone", eventJson(value.getGone()))
     if (value.hasCount()) put("count", eventJson(value.getCount()))
     if (value.hasState()) put("state", eventJson(value.getState()))
+    if (value.hasReachable()) put("reachable", eventJson(value.getReachable()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.WaitState): JsonObject = buildJsonObject {

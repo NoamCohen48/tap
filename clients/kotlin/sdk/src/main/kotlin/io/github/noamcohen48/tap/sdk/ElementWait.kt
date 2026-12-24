@@ -7,6 +7,7 @@ import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.TextProperty
 import io.github.noamcohen48.tap.api.v1.WaitCount
 import io.github.noamcohen48.tap.api.v1.WaitGone
+import io.github.noamcohen48.tap.api.v1.WaitReachable
 import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
@@ -63,6 +64,22 @@ class ElementWait internal constructor(
                     .setSelector(selector.proto)
                     .setExactlyOne(true)
                     .build()
+        }
+        return Element(device, selector)
+    }
+
+    /**
+     * Waits until a tap would land on the one matching node, and returns the lazy element: exactly
+     * one match, with nothing covering its centre ([Element.isReachable]). [visible] also passes
+     * for a node behind a sheet or a popup, so this is the wait that says which screen the user is
+     * on. Name a node of the screen's own, such as its title: a container's centre may be inside
+     * the very overlay it contains. A timeout's [WaitTimeoutException.reason] is
+     * [WaitReason.OBSCURED] ([WaitTimeoutException.lastObservation] names what covers it),
+     * [WaitReason.NO_MATCH] or [WaitReason.AMBIGUOUS].
+     */
+    suspend fun reachable(): Element {
+        deviceWait("wait_reachable", "${selector.render()} to be reachable") {
+            waitReachable = WaitReachable.newBuilder().setSelector(selector.proto).build()
         }
         return Element(device, selector)
     }
@@ -159,6 +176,7 @@ class ElementWait internal constructor(
                     Command.OpCase.WAIT_GONE -> stable.gone = waitGone
                     Command.OpCase.WAIT_COUNT -> stable.count = waitCount
                     Command.OpCase.WAIT_STATE -> stable.state = waitState
+                    Command.OpCase.WAIT_REACHABLE -> stable.reachable = waitReachable
                     else -> error("Expected an element wait")
                 }
                 waitStable = stable.build()

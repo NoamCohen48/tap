@@ -398,6 +398,9 @@ app.await(res("pay")).enabled().tap()
 app.await(res("pay")).until(enabled() and text("Pay")).tap()
 app.await(res("spinner"), timeout = 30.seconds).gone()
 
+app.await(res("cart_title")).reachable()                  // on top: nothing covers it
+val onTop = app.element(res("cart_title")).isReachable()  // the same, without waiting
+
 device.awaitUntil(
     "order visible in the admin API",
     timeout = 20.seconds,

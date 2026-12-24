@@ -315,6 +315,7 @@ object CommandValidation {
                     io.github.noamcohen48.tap.api.v1.WaitStable.PredicateCase.GONE -> predicate.waitGone = wait.gone
                     io.github.noamcohen48.tap.api.v1.WaitStable.PredicateCase.COUNT -> predicate.waitCount = wait.count
                     io.github.noamcohen48.tap.api.v1.WaitStable.PredicateCase.STATE -> predicate.waitState = wait.state
+                    io.github.noamcohen48.tap.api.v1.WaitStable.PredicateCase.REACHABLE -> predicate.waitReachable = wait.reachable
                     else -> invalidRequest("wait_stable needs a predicate")
                 }
                 validate(predicate.build())
@@ -337,7 +338,7 @@ object CommandValidation {
             }
 
             OpCase.DEVICE_INFO, OpCase.DUMP_HIERARCHY, OpCase.EXISTS, OpCase.COUNT, OpCase.SNAPSHOT,
-            OpCase.WAIT_VISIBLE, OpCase.WAIT_GONE, OpCase.TAP, OpCase.LONG_TAP, OpCase.TAP_OUTSIDE_PANEL, OpCase.CLEAR_TEXT,
+            OpCase.REACHABLE, OpCase.WAIT_REACHABLE, OpCase.WAIT_VISIBLE, OpCase.WAIT_GONE, OpCase.TAP, OpCase.LONG_TAP, OpCase.TAP_OUTSIDE_PANEL, OpCase.CLEAR_TEXT,
             OpCase.UNFREEZE_ROTATION, OpCase.DISMISS_KEYGUARD, OpCase.DOUBLE_TAP, OpCase.DRAG,
             OpCase.WAIT_PERMISSION_PROMPT, OpCase.HIDE_KEYBOARD, OpCase.PERFORM_IME_ACTION, OpCase.GET_CLIPBOARD,
             OpCase.LIST_NOTIFICATIONS,
