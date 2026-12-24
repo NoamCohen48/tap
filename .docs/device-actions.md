@@ -541,3 +541,47 @@ evidence) and the Android 14 sources.
 - WebView content (`framework-gaps.md`, plan §17).
 - Crash/ANR as error codes (`framework-gaps.md`).
 - Fingerprint (emulator only), time/timezone.
+
+## Action latency measurements
+
+The experiment with setting UiAutomator's implicit idle timeout to zero exposed
+a missing target immediately after launch and duplicate characters during targeted
+typing on busy emulators. The cause of the duplicates is uncertain. Keep the existing
+one-second bound. Touch checks reuse the window id from
+the drawer check, then refresh the node after reading the windows.
+
+On the default display, a scroll uses the checked start and the opposite edge of the
+same inset rectangle. The pointer moves at a nominal 1500 dp/s and pauses 250 ms before
+release, as in AndroidX. This avoids the additional one-second wait for a scroll result
+that Tap discards. Target-source events and directional accessibility actions still
+supply the movement and edge evidence. Other displays keep the AndroidX injection path.
+
+To reproduce, install the debug fixture on an idle device and start a matching daemon.
+Run this on each build with the same serial and runtime policy.
+
+```sh
+.venv/bin/python clients/python/scripts/benchmark_actions.py --serial "$SERIAL" --cycles 10 --output actions.json
+```
+
+Each sample times Python SDK calls with a monotonic clock. The checks between calls
+verify the tap count, changed text and first row visibility. A 60% downward scroll
+alternates with a 100% return. Equal travel in opposite directions sometimes left
+the first row off screen because actual travel varies. An initial 80%/80% trial
+failed that assertion. The revised workload runs on both builds.
+
+Median client milliseconds across ten cycles per build, with the same fixture and
+60 s runtime reuse. The API 34 emulator ran changed then baseline on the same boot,
+and the API 29 emulator ran baseline then changed. The sum is computed within each
+cycle before taking the median. It excludes checks and application startup.
+
+| Emulator | Tap | Set text | Scroll | Sum of timed calls |
+|---|---:|---:|---:|---:|
+| API 34 | 157 → 154 | 444 → 103 | 1847 → 511 | 2594 → 800 |
+| API 29 | 123 → 157 | 38 → 24 | 1573 → 368 | 1840 → 555 |
+
+Scrolling improved consistently. Tap was slower on API 29. Text entry was unchanged
+in the code, and the mixed workload and variable host load preclude attributing that
+timing difference to a particular change. Under contention one more API 34 setup failed
+before sampling. The selected device checks passed across reruns, including an API 34
+startup timeout and drag timeout on the first run. On API 29 the keyboard covered the
+fixture status line despite correct input, so the test hides it before reading the line.

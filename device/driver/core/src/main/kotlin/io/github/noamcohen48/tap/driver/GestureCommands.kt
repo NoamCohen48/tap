@@ -260,11 +260,23 @@ internal class GestureCommands(
         target: CompiledSelector,
     ): ScrollObservation {
         val evidence = ScrollEvidence(command.direction)
-        gesture(context, target, { aimed(it, TouchPoints.scrollStart(it, uiDirection(command.direction))) }) { element, _ ->
+        val direction = uiDirection(command.direction)
+        val distance = fraction(if (command.hasDistancePercent()) command.distancePercent else DEFAULT_GESTURE_PERCENT)
+        lateinit var end: Point
+        gesture(context, target, { element ->
+            val path = TouchPoints.scrollPath(element, direction, distance)
+            end = path.second
+            aimed(element, path.first)
+        }) { element, start ->
             val node = element.accessibilityNodeInfo
             observed(node, command.direction, evidence) {
-                val distance = if (command.hasDistancePercent()) command.distancePercent else DEFAULT_GESTURE_PERCENT
-                element.scroll(uiDirection(command.direction), fraction(distance))
+                // UiObject2.scroll waits up to a second for an edge result we discard.
+                // Tap already observes this target. Only AndroidX can route to other displays.
+                if (element.displayId == Display.DEFAULT_DISPLAY) {
+                    pointer.scroll(start, end)
+                } else {
+                    element.scroll(direction, distance)
+                }
             }
             readOffered(context, node, command.direction, evidence)
             forgetCachedNodes()

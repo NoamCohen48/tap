@@ -30,12 +30,15 @@ def test_types_and_clears_text(tap_device):
     field = app.element(res("view_input"))
     keyboard = app.element(res("keyboard_input"))
 
+    field.wait().visible()
     field.set_text("hello tap")
     assert field.text() == "hello tap"
 
     keyboard.type_text("abc")
     # The keys are injected, not awaited: the app may still be handling the last ones.
     app.wait(res("keyboard_input")).text_equals("abc")
+    # On shorter displays the IME covers the status line below the input.
+    tap_device.hide_keyboard()
     app.wait(text("Keyboard event received")).visible()
 
     keyboard.clear_text()

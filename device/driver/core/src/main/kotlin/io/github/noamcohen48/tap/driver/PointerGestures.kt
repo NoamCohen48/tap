@@ -47,6 +47,16 @@ internal class PointerGestures(
         multiTap(point, count = 2, intervalMs = DOUBLE_TAP_GAP_MS, onDown = onDown)
     }
 
+    /** One controlled scroll. Keep the finger still before lifting to avoid a fling. */
+    fun scroll(from: Point, to: Point) {
+        val distance = hypot((to.x - from.x).toDouble(), (to.y - from.y).toDouble())
+        val duration = (distance * 1000 / (SCROLL_SPEED_DP_PER_S * density)).roundToLong()
+        val steps = (duration / FRAME_MS).coerceAtLeast(1)
+        val path = (0..steps).map { interpolate(from, to, it.toFloat() / steps) }
+        val stepMs = duration / steps
+        stroke(path, holdMs = stepMs, stepMs = stepMs, endHoldMs = SCROLL_HOLD_MS - stepMs)
+    }
+
     /**
      * Presses [from] until the press is a long press (1.5 × the system long-press timeout, as
      * AndroidX `longClick`), moves to [to] at [DRAG_SPEED_DP_PER_S], holds there so drop targets
@@ -156,6 +166,10 @@ internal class PointerGestures(
 
         /** AndroidX `UiObject2` default drag speed. */
         const val DRAG_SPEED_DP_PER_S = 2_500.0
+
+        // UiAutomator 2.4.0 scroll speed and pause before release.
+        const val SCROLL_SPEED_DP_PER_S = 1_500.0
+        const val SCROLL_HOLD_MS = 250L
         const val MIN_MOVE_MS = 300L
         const val MAX_MOVE_MS = 2_000L
         const val FRAME_MS = 16L

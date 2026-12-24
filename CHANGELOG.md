@@ -6,6 +6,9 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+- **Driver** scrolls on the default display no longer wait up to an extra second
+  for AndroidX to report the end of a list. Tap still reports movement and edge evidence.
+
 - **Daemon** overlaps APK verification with independent attachment checks and reads
   the initial rotation settings in one ADB call. Reused attachments read the device
   clock alongside the final driver identity check.
