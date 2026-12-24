@@ -122,13 +122,31 @@ Not reached after:
         cli.main(["compare", "shop@1.9", "shop@2.0", "--json", "--exit-code"])
     assert end.value.code == 1
     result = json.loads(capsys.readouterr().out)
-    assert result["before"] == {"versions": ["1.9"], "paths": 1, "screens": 2}
+    assert result["before"] == {
+        "versions": ["1.9"],
+        "paths": 1,
+        "screens": 2,
+        "learned_only": False,
+    }
     assert result["changes"][0] == {
         "screen": "Log in",
         "kind": "changed",
         "added": [{"id": "peek", "text": "Show password"}],
         "removed": [{"id": "", "text": "Remember me"}],
     }
+
+
+def test_a_side_that_was_only_learned_says_what_a_missing_screen_means(
+    two_versions, capsys
+):
+    after = two_versions.comparison.after_lane_ids[0]
+    for lane in two_versions.comparison.map.lanes:
+        lane.learned = lane.id == after
+    with pytest.raises(SystemExit):
+        cli.main(["compare", "shop@1.9", "shop@2.0"])
+    said = capsys.readouterr().out
+    assert "The after side was only learned" in said and "nobody went to" in said
+    assert "The before side" not in said
 
 
 def test_a_map_is_compared_with_the_newest_session(two_versions, capsys):

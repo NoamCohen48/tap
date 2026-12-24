@@ -109,7 +109,7 @@ def _or(value: float | None, default: float) -> float:
 def _attach_request(
     connection_id: str, serial: str, timeouts: Timeouts, *, skip_driver_install: bool,
     wait_for_device: float, inspect_quarantined: bool, capture_logs: bool, driver_start: Literal["auto", "cold"],
-    evidence: EvidencePolicy | None = None,
+    evidence: EvidencePolicy | None = None, learn: bool = True,
 ) -> pb.AttachRequest:
     if driver_start not in ("auto", "cold"):
         raise ValueError("driver_start must be 'auto' or 'cold'")
@@ -127,6 +127,8 @@ def _attach_request(
         request.capture_logs = False
     if evidence is not None:
         request.evidence.CopyFrom(_proto.evidence_policy_message(evidence))
+    if not learn:
+        request.learn = False
     return request
 
 
@@ -163,6 +165,9 @@ class Device:
         """The server's session generation; it advances on every fresh attachment, including reuse."""
         self.driver_reused: bool | None = response.driver_reused if response.HasField("driver_reused") else None
         """Whether this fresh attachment reused instrumentation; None for older servers or a resumed handle."""
+        self.learned_packages: tuple[str, ...] = tuple(response.learned_packages)
+        """The apps that are learned from this device as it was attached: the server reads the
+        screen before each input on them and adds what it sees to the app's saved map."""
         self.quarantine_reason: str | None = (
             response.quarantine_reason if response.HasField("quarantine_reason") else None
         )
@@ -198,6 +203,7 @@ class Device:
         capture_logs: bool = True,
         driver_start: Literal["auto", "cold"] = "auto",
         evidence: EvidencePolicy | None = None,
+        learn: bool = True,
     ) -> Device:
         """Attach ``serial`` (used by ``TapConnection.attach_device``).
         The attachment holds the device's per-serial lock until ``detach``; if another device session holds
@@ -208,7 +214,7 @@ class Device:
         request = _attach_request(
             owner_connection.id, serial, timeouts, skip_driver_install=skip_driver_install,
             wait_for_device=wait_for_device, inspect_quarantined=inspect_quarantined,
-            capture_logs=capture_logs, driver_start=driver_start, evidence=evidence,
+            capture_logs=capture_logs, driver_start=driver_start, evidence=evidence, learn=learn,
         )
         with mapped_errors(serial):
             response = owner_connection.client.device_stub.Attach(
@@ -225,6 +231,7 @@ class Device:
             attached_device_id=entry.attached_device_id,
             serial=entry.serial,
             generation=entry.generation,
+            learned_packages=entry.learned_packages,
         )
         return cls(owner_connection, response, timeouts, entry.evidence)
 

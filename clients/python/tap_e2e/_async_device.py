@@ -50,6 +50,7 @@ class AsyncDevice:
         self.generation = response.generation
         self.attached_device_id = response.attached_device_id
         self.driver_reused: bool | None = response.driver_reused if response.HasField("driver_reused") else None
+        self.learned_packages: tuple[str, ...] = tuple(response.learned_packages)
         self.quarantine_reason: str | None = response.quarantine_reason if response.HasField("quarantine_reason") else None
         from .android_system import AsyncAndroidSystem
 

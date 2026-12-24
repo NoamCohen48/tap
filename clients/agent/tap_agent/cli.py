@@ -129,6 +129,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--driver-start", choices=("auto", "cold"), default="auto", help="cold: start fresh instrumentation; detach an existing attachment first")
     p.add_argument("--evidence", choices=("on-failure", "off"), help="off: do not capture the screen when a command fails (see `evidence`)")
     p.add_argument("--no-evidence-image", dest="evidence_image", action="store_false", default=None, help="capture that screen without a picture; pictures are never redacted")
+    p.add_argument("--no-learn", dest="learn", action="store_false", help="keep this session out of the maps of learned apps (see `tap learn`)")
     p.add_argument("--idle", type=_duration, default=None, help="end the session after this long unused (default 15m)")
     p.add_argument("--wait-for-device", type=_duration, default=0, metavar="DURATION", help="wait this long for a device another session holds")
     p.add_argument(
@@ -682,7 +683,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     if v == "attach":
         return agent.attach(
             args.serial, idle=args.idle, wait_for_device=args.wait_for_device, inspect_quarantined=args.inspect_quarantined,
-            driver_start=args.driver_start, evidence=args.evidence, evidence_image=args.evidence_image,
+            driver_start=args.driver_start, evidence=args.evidence, evidence_image=args.evidence_image, learn=args.learn,
         )
     if v == "sessions":
         return agent.sessions(as_json=args.as_json)

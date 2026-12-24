@@ -82,7 +82,7 @@ class EvidencePart(_message.Message):
     def __init__(self, status: _Optional[_Union[EvidenceStatus, str]] = ..., reason: _Optional[_Union[EvidenceMissingReason, str]] = ..., detail: _Optional[str] = ..., captured_monotonic_ns: _Optional[int] = ..., captured_at_epoch_ms: _Optional[int] = ..., after_command_ms: _Optional[int] = ...) -> None: ...
 
 class ScreenEvidence(_message.Message):
-    __slots__ = ("evidence_id", "client_connection_id", "attached_device_id", "serial", "session_generation", "request_id", "step", "moment", "clock_id", "screen", "image", "image_width", "image_height", "commands_between", "call_seq", "target", "image_sha256", "package_name", "settled", "app_version")
+    __slots__ = ("evidence_id", "client_connection_id", "attached_device_id", "serial", "session_generation", "request_id", "step", "moment", "clock_id", "screen", "image", "image_width", "image_height", "commands_between", "call_seq", "target", "image_sha256", "package_name", "settled", "app_version", "learned_packages", "learning_only")
     EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
@@ -103,6 +103,8 @@ class ScreenEvidence(_message.Message):
     PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
     SETTLED_FIELD_NUMBER: _ClassVar[int]
     APP_VERSION_FIELD_NUMBER: _ClassVar[int]
+    LEARNED_PACKAGES_FIELD_NUMBER: _ClassVar[int]
+    LEARNING_ONLY_FIELD_NUMBER: _ClassVar[int]
     evidence_id: str
     client_connection_id: str
     attached_device_id: str
@@ -123,7 +125,9 @@ class ScreenEvidence(_message.Message):
     package_name: str
     settled: bool
     app_version: AppVersion
-    def __init__(self, evidence_id: _Optional[str] = ..., client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., session_generation: _Optional[int] = ..., request_id: _Optional[int] = ..., step: _Optional[str] = ..., moment: _Optional[_Union[EvidenceMoment, str]] = ..., clock_id: _Optional[str] = ..., screen: _Optional[_Union[EvidencePart, _Mapping]] = ..., image: _Optional[_Union[EvidencePart, _Mapping]] = ..., image_width: _Optional[int] = ..., image_height: _Optional[int] = ..., commands_between: _Optional[int] = ..., call_seq: _Optional[int] = ..., target: _Optional[_Union[_command_pb2.InputTarget, _Mapping]] = ..., image_sha256: _Optional[str] = ..., package_name: _Optional[str] = ..., settled: _Optional[bool] = ..., app_version: _Optional[_Union[AppVersion, _Mapping]] = ...) -> None: ...
+    learned_packages: _containers.RepeatedScalarFieldContainer[str]
+    learning_only: bool
+    def __init__(self, evidence_id: _Optional[str] = ..., client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., session_generation: _Optional[int] = ..., request_id: _Optional[int] = ..., step: _Optional[str] = ..., moment: _Optional[_Union[EvidenceMoment, str]] = ..., clock_id: _Optional[str] = ..., screen: _Optional[_Union[EvidencePart, _Mapping]] = ..., image: _Optional[_Union[EvidencePart, _Mapping]] = ..., image_width: _Optional[int] = ..., image_height: _Optional[int] = ..., commands_between: _Optional[int] = ..., call_seq: _Optional[int] = ..., target: _Optional[_Union[_command_pb2.InputTarget, _Mapping]] = ..., image_sha256: _Optional[str] = ..., package_name: _Optional[str] = ..., settled: _Optional[bool] = ..., app_version: _Optional[_Union[AppVersion, _Mapping]] = ..., learned_packages: _Optional[_Iterable[str]] = ..., learning_only: _Optional[bool] = ...) -> None: ...
 
 class AppVersion(_message.Message):
     __slots__ = ("name", "code")

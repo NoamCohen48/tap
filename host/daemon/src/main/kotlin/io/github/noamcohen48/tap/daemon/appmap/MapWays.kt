@@ -82,16 +82,18 @@ internal class MapWays(
         val visits = lanes[passage.laneId]?.visitsList ?: return emptyList()
         val left = visits.indexOfFirst { it.callSeq == passage.callSeq }
         if (left < 0) return emptyList()
-        return visits
-            .subList(0, left)
+        // The step that left is the last of these; a visit after a cut follows from nothing before it.
+        val here = visits.subList(0, left + 1)
+        val path = here.subList(here.indexOfLast { it.afterCut }.coerceAtLeast(0), left)
+        return path
             .takeLastWhile { it.screenId == screenId }
             .filter { it.hasAction() }
             .map { it.action }
     }
 
-    private companion object {
+    companion object {
         /** How many more arrows a surer way may have. */
-        const val DETOUR = 3
+        private const val DETOUR = 3
         const val MAX_BEFORE = 50
     }
 }

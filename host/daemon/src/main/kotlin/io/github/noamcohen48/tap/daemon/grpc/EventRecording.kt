@@ -26,7 +26,8 @@ import io.github.noamcohen48.tap.api.v1.Error as CommandError
  * clock video frames are received on, so a viewer can line the two up. The step the call carried
  * ([STEP]) is copied to the event and to those log entries.
  *
- * An input ([changesTheScreen]) gets the screens [rules] ask for around it. The one before is read
+ * An input ([changesTheScreen]) gets the screens [rules] ask for around it, and the one before it when
+ * an app is learned ([AttachedDevice.learning]). The one before is read
  * to the end first: it is not part of the call's time, and the input would change it.
  */
 internal suspend fun <T> AttachedDevice.recorded(
@@ -40,12 +41,13 @@ internal suspend fun <T> AttachedDevice.recorded(
     block: suspend () -> T,
 ): T {
     val step = STEP.get()
-    val input = rules.inHistory && keepEvent && LoggedEvent.newBuilder().apply(call).changesTheScreen()
+    val before = if (keepEvent) learning(rules) else rules
+    val input = (rules.inHistory || before.readsBefore) && keepEvent && LoggedEvent.newBuilder().apply(call).changesTheScreen()
     val wait = rules.afterWait && keepEvent && LoggedEvent.newBuilder().apply(call).isWait()
     val captures = mutableListOf<String>()
-    if (input && rules.beforeInput) {
+    if (input && before.readsBefore) {
         this.evidence?.let { store ->
-            val id = store.capture(this, EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT, rules, step = step)
+            val id = store.capture(this, EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT, before, step = step)
             try {
                 store.await(id)
             } catch (cancelled: CancellationException) {
@@ -53,7 +55,8 @@ internal suspend fun <T> AttachedDevice.recorded(
                 throw cancelled
             }
             captures += id
-            evidence?.beforeEvidenceId = id
+            // The client hears only of what it asked for.
+            if (rules.beforeInput) evidence?.beforeEvidenceId = id
         }
     }
     val started = MediaClock.nowNs()

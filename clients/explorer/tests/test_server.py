@@ -118,6 +118,16 @@ def test_a_session_is_saved_corrected_and_deleted_as_a_map(page, tap):
         assert client.get(path).status_code == 404
 
 
+def test_the_page_switches_learning(page, tap):
+    fake, endpoint = tap
+    client = page(Explorer(endpoint=endpoint))
+    on = {"packageName": "com.example.shop", "on": True, "pictures": True}
+    app = client.post(f"{SERVICE}/SetLearning", json=on).json()["app"]
+    assert app["mapName"] == "com.example.shop" and fake.requests[-1].pictures
+    listed = client.post(f"{SERVICE}/ListLearning", json={}).json()
+    assert listed["apps"] == [app]
+
+
 def test_a_refusal_keeps_the_servers_words(page, tap):
     _, endpoint = tap
     refused = page(Explorer(endpoint=endpoint)).post(f"{SERVICE}/GetMap", json={})

@@ -33,6 +33,7 @@ class FakeTap(
         self.pictures = {"e1": b"jpeg", "secure": b""}
         self.files: dict[str, bytes] = {}
         self.comparison = app_map_pb2.CompareMapsResponse()
+        self.learned: dict[str, app_map_pb2.LearnedApp] = {}
 
     def _check(self, request: object, context: grpc.ServicerContext) -> None:
         self.requests.append(request)
@@ -95,6 +96,23 @@ class FakeTap(
         self._saved(request.map_name, context)
         del self.files[request.map_name]
         return app_map_pb2.DeleteMapResponse()
+
+    def SetLearning(self, request, context):
+        self._check(request, context)
+        if not request.on:
+            self.learned.pop(request.package_name, None)
+            return app_map_pb2.SetLearningResponse()
+        app = app_map_pb2.LearnedApp(
+            package_name=request.package_name,
+            map_name=request.map_name or request.package_name,
+            pictures=request.pictures,
+        )
+        self.learned[app.package_name] = app
+        return app_map_pb2.SetLearningResponse(app=app)
+
+    def ListLearning(self, request, context):
+        self._check(request, context)
+        return app_map_pb2.ListLearningResponse(apps=self.learned.values())
 
     def GetMapPicture(self, request, context):
         self._check(request, context)

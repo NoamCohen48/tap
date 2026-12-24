@@ -41,6 +41,16 @@ name the components affected. Earlier releases used independent version lines. T
   that came or went, and screens not reached; as JSON and with an exit code for CI.
   `tap-agent map` (MCP `app_map`) lets an agent ask a map how to reach a screen and where the device is,
   see what a crawl left alone, and save its own session to it (`FindWay`).
+- **App maps that learn** (experimental): switch an app on with `tap learn com.example.shop`
+  or "Keep learning…" on the map page, and every session that uses it, a test, an
+  agent or a person, adds the screens and ways it saw to the app's saved map by itself (`SetLearning`,
+  `ListLearning`). Off by default; `--no-pictures` keeps the
+  structure and texts alone. Before each input on a learned app the server reads the screen, which takes
+  time (0.31 s at the median on an API 34 emulator; phones are not measured); other apps cost next to
+  nothing. A full map drops the oldest repeats, never a screen, way or correction. `attach --no-learn`
+  (`learn=False`, `DeviceOptions.learn`) keeps a session out, and `Device.learned_packages` /
+  `learnedPackages` tells what is learned from a device.
+- **Daemon**: `EvidencePolicy.packages` no longer reads the screens of other apps to throw them away.
 - **Daemon and SDKs**: a screen kept in history says which version of the app it shows
   (`evidence.app_version` / `appVersion`).
 

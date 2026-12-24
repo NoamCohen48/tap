@@ -90,7 +90,7 @@ class HistoryLogFilter(_message.Message):
     def __init__(self, packages: _Optional[_Iterable[str]] = ..., min_priority: _Optional[_Union[_device_log_pb2.LogPriority, str]] = ..., tags: _Optional[_Iterable[str]] = ..., message_regex: _Optional[str] = ..., exclude_actions: _Optional[bool] = ..., include_driver_lines: _Optional[bool] = ...) -> None: ...
 
 class ReadHistoryRequest(_message.Message):
-    __slots__ = ("selection", "from_time_ms", "from_marker", "until_time_ms", "until_marker", "step", "include_logs", "log_filter", "newest_first", "limit", "cursor")
+    __slots__ = ("selection", "from_time_ms", "from_marker", "until_time_ms", "until_marker", "step", "include_logs", "log_filter", "newest_first", "limit", "cursor", "include_learning")
     SELECTION_FIELD_NUMBER: _ClassVar[int]
     FROM_TIME_MS_FIELD_NUMBER: _ClassVar[int]
     FROM_MARKER_FIELD_NUMBER: _ClassVar[int]
@@ -102,6 +102,7 @@ class ReadHistoryRequest(_message.Message):
     NEWEST_FIRST_FIELD_NUMBER: _ClassVar[int]
     LIMIT_FIELD_NUMBER: _ClassVar[int]
     CURSOR_FIELD_NUMBER: _ClassVar[int]
+    INCLUDE_LEARNING_FIELD_NUMBER: _ClassVar[int]
     selection: HistorySelection
     from_time_ms: int
     from_marker: str
@@ -113,7 +114,8 @@ class ReadHistoryRequest(_message.Message):
     newest_first: bool
     limit: int
     cursor: str
-    def __init__(self, selection: _Optional[_Union[HistorySelection, _Mapping]] = ..., from_time_ms: _Optional[int] = ..., from_marker: _Optional[str] = ..., until_time_ms: _Optional[int] = ..., until_marker: _Optional[str] = ..., step: _Optional[str] = ..., include_logs: _Optional[bool] = ..., log_filter: _Optional[_Union[HistoryLogFilter, _Mapping]] = ..., newest_first: _Optional[bool] = ..., limit: _Optional[int] = ..., cursor: _Optional[str] = ...) -> None: ...
+    include_learning: bool
+    def __init__(self, selection: _Optional[_Union[HistorySelection, _Mapping]] = ..., from_time_ms: _Optional[int] = ..., from_marker: _Optional[str] = ..., until_time_ms: _Optional[int] = ..., until_marker: _Optional[str] = ..., step: _Optional[str] = ..., include_logs: _Optional[bool] = ..., log_filter: _Optional[_Union[HistoryLogFilter, _Mapping]] = ..., newest_first: _Optional[bool] = ..., limit: _Optional[int] = ..., cursor: _Optional[str] = ..., include_learning: _Optional[bool] = ...) -> None: ...
 
 class HistoryDeath(_message.Message):
     __slots__ = ("attached_device_id", "serial", "death")

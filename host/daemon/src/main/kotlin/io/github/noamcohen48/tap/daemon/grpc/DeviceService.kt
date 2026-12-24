@@ -493,6 +493,7 @@ class DeviceService(
                         inspectQuarantined = request.hasInspectQuarantined() && request.inspectQuarantined,
                         captureLogs = !request.hasCaptureLogs() || request.captureLogs,
                         evidence = EvidenceRules.DEFAULT.with(request.evidence),
+                        learn = !request.hasLearn() || request.learn,
                         driverStart =
                             when (request.driverStart) {
                                 io.github.noamcohen48.tap.api.v1.DriverStartPolicy.DRIVER_START_POLICY_UNSPECIFIED,
@@ -526,6 +527,7 @@ class DeviceService(
                 .setGeneration(attachedDevice.deviceSession.generation)
                 .setDeviceInfo(info)
                 .setDriverReused(attachedDevice.deviceSession.driverReused)
+                .addAllLearnedPackages(attachedDevice.learnedPackages())
                 .apply { attachedDevice.deviceSession.inspectedQuarantine?.let { quarantineReason = it } }
                 .build()
         }

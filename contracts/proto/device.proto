@@ -295,6 +295,10 @@ message AttachRequest {
   DriverStartPolicy driver_start = 11;
   // What to capture around this attachment's commands.
   EvidencePolicy evidence = 12;
+  // Whether what is done on this attachment may be learned into the maps of the apps that are being
+  // learned (`AppMapService.SetLearning`); absent = true. False for a run that would only bring junk
+  // into them, whatever is switched on or off meanwhile.
+  optional bool learn = 13;
 }
 
 message AttachResponse {
@@ -306,6 +310,9 @@ message AttachResponse {
   optional string quarantine_reason = 5;
   // True only when this new session reused instrumentation; generation and credentials changed.
   optional bool driver_reused = 6;
+  // The apps that are learned from this attachment as it stands (`AppMapService.SetLearning`): the
+  // screens a session shows of them go into a saved map.
+  repeated string learned_packages = 7;
 }
 
 message DetachRequest {

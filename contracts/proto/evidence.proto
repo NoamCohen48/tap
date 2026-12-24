@@ -83,7 +83,8 @@ enum EvidenceMissingReason {
   EVIDENCE_MISSING_REASON_TOO_LARGE = 7;
   // The driver cannot capture evidence.
   EVIDENCE_MISSING_REASON_UNSUPPORTED = 8;
-  // The active window belonged to an app outside EvidencePolicy.packages.
+  // The active window belonged to an app outside EvidencePolicy.packages, or to one that is not
+  // learned when the screen was read for learning only.
   EVIDENCE_MISSING_REASON_OTHER_APP = 9;
   // The history's storage was at its hard limit.
   EVIDENCE_MISSING_REASON_STORAGE_LIMIT = 10;
@@ -144,6 +145,11 @@ message ScreenEvidence {
   // In history: the installed version of the app `package_name` names, read once per attachment
   // and again after an install. Absent when it could not be read.
   AppVersion app_version = 20;
+  // The apps this screen was read for because they are learned (`AppMapService.SetLearning`).
+  repeated string learned_packages = 21;
+  // It was read for them alone: the client's own policy did not ask for it. `ReadHistory` leaves it
+  // out unless it is asked for (`include_learning`).
+  bool learning_only = 22;
 }
 
 // What `versionName` and `versionCode` say in the app's manifest.

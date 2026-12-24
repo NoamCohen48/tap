@@ -64,6 +64,10 @@ class CliDiscoveryTest {
             listOf("status", "--watch", "--interval", "NaN"),
             listOf("diagnostics"),
             listOf("completion", "sh"),
+            listOf("learn", "--off"),
+            listOf("learn", "--map", "shop"),
+            listOf("learn", "com.shop", "--off", "--no-pictures"),
+            listOf("learn", "com.shop", "com.other"),
             listOf("sessions", "close", "id", "--force", "--reason", "new\nline"),
         )) {
             val out = mutableListOf<String>()
@@ -82,7 +86,7 @@ class CliDiscoveryTest {
     @Test
     fun `no daemon fails actionably without creating state or launching another executable`() {
         val state = Files.createTempDirectory("tap-offline").resolve("missing")
-        for (command in listOf("status", "devices", "sessions")) {
+        for (command in listOf("status", "devices", "sessions", "learn")) {
             val out = mutableListOf<String>()
             val err = mutableListOf<String>()
             assertEquals(1, runCli(listOf(command, "--state-dir", state.toString(), "--json"), out::add, err::add))

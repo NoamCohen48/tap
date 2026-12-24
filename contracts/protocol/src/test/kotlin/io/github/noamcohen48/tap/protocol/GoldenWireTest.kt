@@ -193,7 +193,9 @@ class GoldenWireTest {
             "request-screenshot" to (envelope(Requests.screenshot()) to Request::parseFrom),
             "request-capture-evidence" to (envelope(Requests.captureEvidence(31, 2_000, image = true)) to Request::parseFrom),
             "request-capture-evidence-settled" to (
-                envelope(Requests.captureEvidence(31, 2_000, image = true, maxImageEdge = 640, settleMs = 1_500, imageLast = true)) to Request::parseFrom
+                envelope(
+                    Requests.captureEvidence(31, 2_000, image = true, maxImageEdge = 640, settleMs = 1_500, imageLast = true, packages = setOf("com.shop")),
+                ) to Request::parseFrom
             ),
             "response-captured-evidence-settled" to (
                 Responses.done().stamped(33, 140, 0).toBuilder()

@@ -447,6 +447,8 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenEvidence): 
     if (!value.getPackageName().isEmpty()) put("package_name", JsonPrimitive(value.getPackageName()))
     if (value.hasSettled()) put("settled", JsonPrimitive(value.getSettled()))
     if (value.hasAppVersion()) put("app_version", eventJson(value.getAppVersion()))
+    if (value.getLearnedPackagesList().isNotEmpty()) put("learned_packages", JsonArray(value.getLearnedPackagesList().mapIndexed { index, item -> JsonPrimitive(item) }))
+    if (value.getLearningOnly()) put("learning_only", JsonPrimitive(value.getLearningOnly()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenNode): JsonObject = buildJsonObject {

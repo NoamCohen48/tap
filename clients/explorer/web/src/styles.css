@@ -252,6 +252,17 @@ ul {
 .edits small {
   color: var(--muted);
 }
+.learned {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  margin: 0;
+}
+.compare-note {
+  margin: 0;
+  padding: 0 14px 8px;
+  color: var(--muted);
+}
 .strip-bad {
   background: var(--bad-soft);
   color: var(--bad);

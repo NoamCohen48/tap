@@ -13,6 +13,7 @@ import io.github.noamcohen48.tap.api.v1.ScreenChangeKind
 import io.github.noamcohen48.tap.daemon.storage.StoredCrawl
 import io.github.noamcohen48.tap.daemon.storage.StoredMap
 import io.github.noamcohen48.tap.daemon.storage.StoredMapEdit
+import io.github.noamcohen48.tap.daemon.storage.StoredMapLane
 import io.github.noamcohen48.tap.daemon.storage.StoredMerge
 
 /**
@@ -39,9 +40,10 @@ internal class MapComparison(
     private val seen = HashMap<String, Seen>()
     private val edits = mutableListOf<StoredMapEdit>()
     private val crawls = mutableListOf<StoredCrawl>()
+    private val stored = HashMap<String, StoredMapLane>()
     private val sets = HashMap<Set<*>, Set<*>>()
     private val builder =
-        AppMapBuilder(packageName, edits, crawls) { screen, look ->
+        AppMapBuilder(packageName, edits, crawls, stored) { screen, look ->
             val controls = ScreenLook.controls(screen, packageName)
             seen[screen.evidenceId] = Seen(look.title, shared(look.elements), shared(look.elements + look.frame), shared(controls), screen.hasPicture)
         }
@@ -62,6 +64,7 @@ internal class MapComparison(
             map.editsList.filterNot(edits::contains).forEach(edits::add)
             map.crawlsList.filterNot(crawls::contains).forEach(crawls::add)
             map.issuesList.forEach(builder::issue)
+            map.lanesList.associateByTo(stored) { it.attachedDeviceId }
         }
 
         fun issue(issue: HistoryIssue) = builder.issue(issue)
@@ -69,13 +72,14 @@ internal class MapComparison(
         /** False when the map is full. */
         fun take(
             entry: HistoryEntry,
+            cut: Boolean = false,
             content: () -> EvidenceScreen?,
         ): Boolean {
             if (!MapSteps.matters(entry)) return true
             val device = MapSteps.device(entry)
             devices += device
             // A path of both sides is drawn once.
-            return other()?.devices?.contains(device) == true || feed.take(entry, content)
+            return other()?.devices?.contains(device) == true || feed.take(entry, cut, content)
         }
     }
 

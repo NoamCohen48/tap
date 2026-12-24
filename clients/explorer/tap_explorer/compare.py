@@ -58,6 +58,12 @@ def as_text(result: app_map.CompareMapsResponse) -> str:
             lines.append(f"  {names[change.screen_id]}")
             lines += [f"    + {name(one)}" for one in change.added]
             lines += [f"    - {name(one)}" for one in change.removed]
+    for side, word in ((before, "before"), (after, "after")):
+        if side["learned_only"]:
+            lines.append(
+                f"The {word} side was only learned from sessions as they came: a screen it does "
+                "not have is one that nobody went to."
+            )
     if result.map.issues:
         lines.append("Steps are missing, so a difference can be missing too:")
         lines += sorted({f"  {issue.message}" for issue in result.map.issues})
@@ -94,7 +100,12 @@ def _side(result: app_map.CompareMapsResponse, lane_ids) -> dict:
         if lane.HasField("app_version")
     }
     seen = {visit.screen_id for lane in lanes for visit in lane.visits}
-    return {"versions": sorted(versions), "paths": len(lanes), "screens": len(seen)}
+    return {
+        "versions": sorted(versions),
+        "paths": len(lanes),
+        "screens": len(seen),
+        "learned_only": bool(lanes) and all(lane.learned for lane in lanes),
+    }
 
 
 def _text(side: dict) -> str:

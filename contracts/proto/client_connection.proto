@@ -145,6 +145,8 @@ message AttachedDeviceEntry {
   int64 generation = 4;
   // What the server captures around its commands: the attach request's policy, defaults filled in.
   EvidencePolicy evidence = 5;
+  // The apps that are learned from it now (`AppMapService.SetLearning`); not part of `evidence`.
+  repeated string learned_packages = 6;
 }
 
 message ConnectionEntry {

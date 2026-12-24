@@ -17,6 +17,8 @@ service ExplorerService {
   rpc AddToMap(tap.v1.AddToMapRequest) returns (tap.v1.AddToMapResponse);
   rpc EditMap(tap.v1.EditMapRequest) returns (tap.v1.EditMapResponse);
   rpc DeleteMap(tap.v1.DeleteMapRequest) returns (tap.v1.DeleteMapResponse);
+  rpc SetLearning(tap.v1.SetLearningRequest) returns (tap.v1.SetLearningResponse);
+  rpc ListLearning(tap.v1.ListLearningRequest) returns (tap.v1.ListLearningResponse);
 }
 
 message ListSessionsRequest {}

@@ -270,14 +270,14 @@ class AsyncTapConnection:
     async def attach_device(
         self, serial: str, *, timeouts: Timeouts | None = None, skip_driver_install: bool = False,
         wait_for_device: float = 0, inspect_quarantined: bool = False, capture_logs: bool = True,
-        driver_start: Literal["auto", "cold"] = "auto", evidence: EvidencePolicy | None = None,
+        driver_start: Literal["auto", "cold"] = "auto", evidence: EvidencePolicy | None = None, learn: bool = True,
     ) -> AsyncIterator[AsyncDevice]:
         """Lease a serial until scope exit. An ambiguous attach closes the connection."""
         self._ensure_usable()
         timeouts = timeouts or Timeouts()
         request = _attach_request(
             self.id, serial, timeouts, skip_driver_install=skip_driver_install, wait_for_device=wait_for_device,
-            inspect_quarantined=inspect_quarantined, capture_logs=capture_logs, driver_start=driver_start, evidence=evidence,
+            inspect_quarantined=inspect_quarantined, capture_logs=capture_logs, driver_start=driver_start, evidence=evidence, learn=learn,
         )
         call = self.client._device_stub.Attach(request, timeout=180 + wait_for_device, metadata=self.client._metadata())
         self._attaches.add(call)

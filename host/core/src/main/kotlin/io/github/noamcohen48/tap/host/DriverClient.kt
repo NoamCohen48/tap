@@ -524,7 +524,7 @@ class DriverClient private constructor(
     /**
      * Asks the driver for the screen as [afterRequestId] left it (0: no command) and returns once
      * the request is written: the driver runs requests in order, so nothing sent afterwards comes
-     * before the capture. Observation only.
+     * before the capture. With [packages], the screen of another app is not read. Observation only.
      */
     suspend fun submitEvidence(
         afterRequestId: Long,
@@ -532,8 +532,9 @@ class DriverClient private constructor(
         maxImageEdge: Int = 0,
         settleMs: Long = 0,
         imageLast: Boolean = false,
+        packages: Set<String> = emptySet(),
     ): EvidenceCapture {
-        val request = Requests.captureEvidence(afterRequestId, EVIDENCE_BUDGET_MS, image, maxImageEdge, settleMs, imageLast)
+        val request = Requests.captureEvidence(afterRequestId, EVIDENCE_BUDGET_MS, image, maxImageEdge, settleMs, imageLast, packages)
         // Like a command: its time is its own, not what an earlier capture still takes.
         capturing.get()?.join()
         val timeoutMs = EVIDENCE_TIMEOUT_MS + settleMs

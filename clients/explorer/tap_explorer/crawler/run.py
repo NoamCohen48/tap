@@ -132,7 +132,8 @@ def crawl(client: TapClient, job: Job, say: Callable[[str], None]) -> Report:
     serial = emulator(client, job.serial)
     policy = EvidencePolicy(before_input=True, packages=(job.package,))
     with client.connect("tap-explorer crawl") as connection:
-        with connection.attach_device(serial, evidence=policy) as device:
+        # Its walk goes on the map with its report, so a learned app must not get it a second time.
+        with connection.attach_device(serial, evidence=policy, learn=False) as device:
             device.set_animations(False)
             if job.clear_data:
                 device.app(job.package).clear_data()

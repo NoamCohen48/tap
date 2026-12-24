@@ -28,7 +28,7 @@ from . import event_log_pb2 as event__log__pb2
 from . import evidence_pb2 as evidence__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rhistory.proto\x12\x06tap.v1\x1a\rcommand.proto\x1a\x10\x64\x65vice_log.proto\x1a\x0f\x65vent_log.proto\x1a\x0e\x65vidence.proto\"X\n\x13HistoryDeviceSource\x12\x15\n\rconnection_id\x18\x01 \x01(\t\x12\x1a\n\x12\x61ttached_device_id\x18\x02 \x01(\t\x12\x0e\n\x06serial\x18\x03 \x01(\t\"0\n\x17HistoryConnectionSource\x12\x15\n\rconnection_id\x18\x01 \x01(\t\"\x84\x02\n\rHistorySource\x12\n\n\x02id\x18\x01 \x01(\t\x12\x31\n\ndevice_log\x18\x02 \x01(\x0b\x32\x1b.tap.v1.HistoryDeviceSourceH\x00\x12\x35\n\nconnection\x18\x03 \x01(\x0b\x32\x1f.tap.v1.HistoryConnectionSourceH\x00\x12\x10\n\x08\x63lock_id\x18\x04 \x01(\t\x12\x0e\n\x06\x63losed\x18\x05 \x01(\x08\x12\x15\n\rlast_sequence\x18\x06 \x01(\x04\x12\x16\n\x0eretained_bytes\x18\x07 \x01(\x04\x12$\n\x06issues\x18\x08 \x03(\x0b\x32\x14.tap.v1.HistoryIssueB\x06\n\x04kind\"{\n\x10HistorySelection\x12\x16\n\x0e\x63onnection_ids\x18\x01 \x03(\t\x12\x12\n\nsource_ids\x18\x02 \x03(\t\x12\x0f\n\x07serials\x18\x03 \x03(\t\x12\x19\n\x0crecording_id\x18\x04 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_recording_id\"\xc2\x01\n\x10HistoryLogFilter\x12\x10\n\x08packages\x18\x01 \x03(\t\x12)\n\x0cmin_priority\x18\x02 \x01(\x0e\x32\x13.tap.v1.LogPriority\x12\x0c\n\x04tags\x18\x03 \x03(\t\x12\x1a\n\rmessage_regex\x18\x04 \x01(\tH\x00\x88\x01\x01\x12\x17\n\x0f\x65xclude_actions\x18\x05 \x01(\x08\x12\x1c\n\x14include_driver_lines\x18\x06 \x01(\x08\x42\x10\n\x0e_message_regex\"\xd6\x02\n\x12ReadHistoryRequest\x12+\n\tselection\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistorySelection\x12\x16\n\x0c\x66rom_time_ms\x18\x02 \x01(\x03H\x00\x12\x15\n\x0b\x66rom_marker\x18\x03 \x01(\tH\x00\x12\x17\n\runtil_time_ms\x18\x04 \x01(\x03H\x01\x12\x16\n\x0cuntil_marker\x18\x05 \x01(\tH\x01\x12\x11\n\x04step\x18\x06 \x01(\tH\x02\x88\x01\x01\x12\x14\n\x0cinclude_logs\x18\x07 \x01(\x08\x12,\n\nlog_filter\x18\x08 \x01(\x0b\x32\x18.tap.v1.HistoryLogFilter\x12\x14\n\x0cnewest_first\x18\t \x01(\x08\x12\r\n\x05limit\x18\n \x01(\r\x12\x13\n\x06\x63ursor\x18\x0b \x01(\tH\x03\x88\x01\x01\x42\x07\n\x05startB\x05\n\x03\x65ndB\x07\n\x05_stepB\t\n\x07_cursor\"[\n\x0cHistoryDeath\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\x12\x0e\n\x06serial\x18\x02 \x01(\t\x12\x1f\n\x05\x64\x65\x61th\x18\x03 \x01(\x0b\x32\x10.tap.v1.AppDeath\"\xd1\x02\n\x0cHistoryEntry\x12\x11\n\tsource_id\x18\x01 \x01(\t\x12\x10\n\x08sequence\x18\x02 \x01(\x04\x12\x16\n\x0ereceived_at_ms\x18\x03 \x01(\x03\x12\x1d\n\x15received_monotonic_ns\x18\x04 \x01(\x03\x12\x1f\n\x04line\x18\x06 \x01(\x0b\x32\x0f.tap.v1.LogLineH\x00\x12#\n\x06\x61\x63tion\x18\x07 \x01(\x0b\x32\x11.tap.v1.LogActionH\x00\x12\x10\n\x06marker\x18\x08 \x01(\tH\x00\x12#\n\x04\x63\x61ll\x18\t \x01(\x0b\x32\x13.tap.v1.LoggedEventH\x00\x12%\n\x05\x64\x65\x61th\x18\n \x01(\x0b\x32\x14.tap.v1.HistoryDeathH\x00\x12*\n\x08\x65vidence\x18\x0c \x01(\x0b\x32\x16.tap.v1.ScreenEvidenceH\x00\x12\r\n\x03gap\x18\x0b \x01(\tH\x00\x42\x06\n\x04kind\"s\n\x0cHistoryIssue\x12\x11\n\tsource_id\x18\x01 \x01(\t\x12&\n\x04kind\x18\x02 \x01(\x0e\x32\x18.tap.v1.HistoryIssueKind\x12\x0f\n\x07message\x18\x03 \x01(\t\x12\x17\n\x0fmissing_entries\x18\x04 \x01(\x04\"?\n\x0fHistoryPageInfo\x12\x13\n\x0bnext_cursor\x18\x02 \x01(\t\x12\x17\n\x0fthrough_time_ms\x18\x03 \x01(\x03\"\xb1\x01\n\x13ReadHistoryResponse\x12&\n\x07sources\x18\x01 \x03(\x0b\x32\x15.tap.v1.HistorySource\x12%\n\x07\x65ntries\x18\x02 \x03(\x0b\x32\x14.tap.v1.HistoryEntry\x12$\n\x06issues\x18\x03 \x03(\x0b\x32\x14.tap.v1.HistoryIssue\x12%\n\x04page\x18\x04 \x01(\x0b\x32\x17.tap.v1.HistoryPageInfo\"H\n\x19ListHistorySourcesRequest\x12+\n\tselection\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistorySelection\"D\n\x1aListHistorySourcesResponse\x12&\n\x07sources\x18\x01 \x03(\x0b\x32\x15.tap.v1.HistorySource\"l\n\x0bHistorySpan\x12\x11\n\tsource_id\x18\x01 \x01(\t\x12\x16\n\x0e\x61\x66ter_sequence\x18\x02 \x01(\x04\x12\x1d\n\x10through_sequence\x18\x03 \x01(\x04H\x00\x88\x01\x01\x42\x13\n\x11_through_sequence\"\xea\x01\n\x10HistoryRecording\x12\n\n\x02id\x18\x01 \x01(\t\x12\x15\n\rconnection_id\x18\x02 \x01(\t\x12\x0c\n\x04name\x18\x03 \x01(\t\x12\x15\n\rstarted_at_ms\x18\x04 \x01(\x03\x12\x1a\n\rstopped_at_ms\x18\x05 \x01(\x03H\x00\x88\x01\x01\x12\"\n\x05spans\x18\x06 \x03(\x0b\x32\x13.tap.v1.HistorySpan\x12$\n\x06issues\x18\x07 \x03(\x0b\x32\x14.tap.v1.HistoryIssue\x12\x16\n\x0eretained_bytes\x18\x08 \x01(\x04\x42\x10\n\x0e_stopped_at_ms\"C\n\x1cStartHistoryRecordingRequest\x12\x15\n\rconnection_id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\"L\n\x1dStartHistoryRecordingResponse\x12+\n\trecording\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistoryRecording\"3\n\x1bStopHistoryRecordingRequest\x12\x14\n\x0crecording_id\x18\x01 \x01(\t\"K\n\x1cStopHistoryRecordingResponse\x12+\n\trecording\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistoryRecording\"6\n\x1cListHistoryRecordingsRequest\x12\x16\n\x0e\x63onnection_ids\x18\x01 \x03(\t\"M\n\x1dListHistoryRecordingsResponse\x12,\n\nrecordings\x18\x01 \x03(\x0b\x32\x18.tap.v1.HistoryRecording\"5\n\x1d\x44\x65leteHistoryRecordingRequest\x12\x14\n\x0crecording_id\x18\x01 \x01(\t\" \n\x1e\x44\x65leteHistoryRecordingResponse*\xc5\x01\n\x10HistoryIssueKind\x12\"\n\x1eHISTORY_ISSUE_KIND_UNSPECIFIED\x10\x00\x12\x1e\n\x1aHISTORY_ISSUE_KIND_EXPIRED\x10\x01\x12\"\n\x1eHISTORY_ISSUE_KIND_UNAVAILABLE\x10\x02\x12!\n\x1dHISTORY_ISSUE_KIND_INCOMPLETE\x10\x03\x12&\n\"HISTORY_ISSUE_KIND_PACKAGE_UNKNOWN\x10\x04\x32\xcd\x04\n\x0eHistoryService\x12[\n\x12ListHistorySources\x12!.tap.v1.ListHistorySourcesRequest\x1a\".tap.v1.ListHistorySourcesResponse\x12\x46\n\x0bReadHistory\x12\x1a.tap.v1.ReadHistoryRequest\x1a\x1b.tap.v1.ReadHistoryResponse\x12\x64\n\x15StartHistoryRecording\x12$.tap.v1.StartHistoryRecordingRequest\x1a%.tap.v1.StartHistoryRecordingResponse\x12\x61\n\x14StopHistoryRecording\x12#.tap.v1.StopHistoryRecordingRequest\x1a$.tap.v1.StopHistoryRecordingResponse\x12\x64\n\x15ListHistoryRecordings\x12$.tap.v1.ListHistoryRecordingsRequest\x1a%.tap.v1.ListHistoryRecordingsResponse\x12g\n\x16\x44\x65leteHistoryRecording\x12%.tap.v1.DeleteHistoryRecordingRequest\x1a&.tap.v1.DeleteHistoryRecordingResponseB2\n io.github.noamcohen48.tap.api.v1B\x0cHistoryProtoP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rhistory.proto\x12\x06tap.v1\x1a\rcommand.proto\x1a\x10\x64\x65vice_log.proto\x1a\x0f\x65vent_log.proto\x1a\x0e\x65vidence.proto\"X\n\x13HistoryDeviceSource\x12\x15\n\rconnection_id\x18\x01 \x01(\t\x12\x1a\n\x12\x61ttached_device_id\x18\x02 \x01(\t\x12\x0e\n\x06serial\x18\x03 \x01(\t\"0\n\x17HistoryConnectionSource\x12\x15\n\rconnection_id\x18\x01 \x01(\t\"\x84\x02\n\rHistorySource\x12\n\n\x02id\x18\x01 \x01(\t\x12\x31\n\ndevice_log\x18\x02 \x01(\x0b\x32\x1b.tap.v1.HistoryDeviceSourceH\x00\x12\x35\n\nconnection\x18\x03 \x01(\x0b\x32\x1f.tap.v1.HistoryConnectionSourceH\x00\x12\x10\n\x08\x63lock_id\x18\x04 \x01(\t\x12\x0e\n\x06\x63losed\x18\x05 \x01(\x08\x12\x15\n\rlast_sequence\x18\x06 \x01(\x04\x12\x16\n\x0eretained_bytes\x18\x07 \x01(\x04\x12$\n\x06issues\x18\x08 \x03(\x0b\x32\x14.tap.v1.HistoryIssueB\x06\n\x04kind\"{\n\x10HistorySelection\x12\x16\n\x0e\x63onnection_ids\x18\x01 \x03(\t\x12\x12\n\nsource_ids\x18\x02 \x03(\t\x12\x0f\n\x07serials\x18\x03 \x03(\t\x12\x19\n\x0crecording_id\x18\x04 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_recording_id\"\xc2\x01\n\x10HistoryLogFilter\x12\x10\n\x08packages\x18\x01 \x03(\t\x12)\n\x0cmin_priority\x18\x02 \x01(\x0e\x32\x13.tap.v1.LogPriority\x12\x0c\n\x04tags\x18\x03 \x03(\t\x12\x1a\n\rmessage_regex\x18\x04 \x01(\tH\x00\x88\x01\x01\x12\x17\n\x0f\x65xclude_actions\x18\x05 \x01(\x08\x12\x1c\n\x14include_driver_lines\x18\x06 \x01(\x08\x42\x10\n\x0e_message_regex\"\xf0\x02\n\x12ReadHistoryRequest\x12+\n\tselection\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistorySelection\x12\x16\n\x0c\x66rom_time_ms\x18\x02 \x01(\x03H\x00\x12\x15\n\x0b\x66rom_marker\x18\x03 \x01(\tH\x00\x12\x17\n\runtil_time_ms\x18\x04 \x01(\x03H\x01\x12\x16\n\x0cuntil_marker\x18\x05 \x01(\tH\x01\x12\x11\n\x04step\x18\x06 \x01(\tH\x02\x88\x01\x01\x12\x14\n\x0cinclude_logs\x18\x07 \x01(\x08\x12,\n\nlog_filter\x18\x08 \x01(\x0b\x32\x18.tap.v1.HistoryLogFilter\x12\x14\n\x0cnewest_first\x18\t \x01(\x08\x12\r\n\x05limit\x18\n \x01(\r\x12\x13\n\x06\x63ursor\x18\x0b \x01(\tH\x03\x88\x01\x01\x12\x18\n\x10include_learning\x18\x0c \x01(\x08\x42\x07\n\x05startB\x05\n\x03\x65ndB\x07\n\x05_stepB\t\n\x07_cursor\"[\n\x0cHistoryDeath\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\x12\x0e\n\x06serial\x18\x02 \x01(\t\x12\x1f\n\x05\x64\x65\x61th\x18\x03 \x01(\x0b\x32\x10.tap.v1.AppDeath\"\xd1\x02\n\x0cHistoryEntry\x12\x11\n\tsource_id\x18\x01 \x01(\t\x12\x10\n\x08sequence\x18\x02 \x01(\x04\x12\x16\n\x0ereceived_at_ms\x18\x03 \x01(\x03\x12\x1d\n\x15received_monotonic_ns\x18\x04 \x01(\x03\x12\x1f\n\x04line\x18\x06 \x01(\x0b\x32\x0f.tap.v1.LogLineH\x00\x12#\n\x06\x61\x63tion\x18\x07 \x01(\x0b\x32\x11.tap.v1.LogActionH\x00\x12\x10\n\x06marker\x18\x08 \x01(\tH\x00\x12#\n\x04\x63\x61ll\x18\t \x01(\x0b\x32\x13.tap.v1.LoggedEventH\x00\x12%\n\x05\x64\x65\x61th\x18\n \x01(\x0b\x32\x14.tap.v1.HistoryDeathH\x00\x12*\n\x08\x65vidence\x18\x0c \x01(\x0b\x32\x16.tap.v1.ScreenEvidenceH\x00\x12\r\n\x03gap\x18\x0b \x01(\tH\x00\x42\x06\n\x04kind\"s\n\x0cHistoryIssue\x12\x11\n\tsource_id\x18\x01 \x01(\t\x12&\n\x04kind\x18\x02 \x01(\x0e\x32\x18.tap.v1.HistoryIssueKind\x12\x0f\n\x07message\x18\x03 \x01(\t\x12\x17\n\x0fmissing_entries\x18\x04 \x01(\x04\"?\n\x0fHistoryPageInfo\x12\x13\n\x0bnext_cursor\x18\x02 \x01(\t\x12\x17\n\x0fthrough_time_ms\x18\x03 \x01(\x03\"\xb1\x01\n\x13ReadHistoryResponse\x12&\n\x07sources\x18\x01 \x03(\x0b\x32\x15.tap.v1.HistorySource\x12%\n\x07\x65ntries\x18\x02 \x03(\x0b\x32\x14.tap.v1.HistoryEntry\x12$\n\x06issues\x18\x03 \x03(\x0b\x32\x14.tap.v1.HistoryIssue\x12%\n\x04page\x18\x04 \x01(\x0b\x32\x17.tap.v1.HistoryPageInfo\"H\n\x19ListHistorySourcesRequest\x12+\n\tselection\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistorySelection\"D\n\x1aListHistorySourcesResponse\x12&\n\x07sources\x18\x01 \x03(\x0b\x32\x15.tap.v1.HistorySource\"l\n\x0bHistorySpan\x12\x11\n\tsource_id\x18\x01 \x01(\t\x12\x16\n\x0e\x61\x66ter_sequence\x18\x02 \x01(\x04\x12\x1d\n\x10through_sequence\x18\x03 \x01(\x04H\x00\x88\x01\x01\x42\x13\n\x11_through_sequence\"\xea\x01\n\x10HistoryRecording\x12\n\n\x02id\x18\x01 \x01(\t\x12\x15\n\rconnection_id\x18\x02 \x01(\t\x12\x0c\n\x04name\x18\x03 \x01(\t\x12\x15\n\rstarted_at_ms\x18\x04 \x01(\x03\x12\x1a\n\rstopped_at_ms\x18\x05 \x01(\x03H\x00\x88\x01\x01\x12\"\n\x05spans\x18\x06 \x03(\x0b\x32\x13.tap.v1.HistorySpan\x12$\n\x06issues\x18\x07 \x03(\x0b\x32\x14.tap.v1.HistoryIssue\x12\x16\n\x0eretained_bytes\x18\x08 \x01(\x04\x42\x10\n\x0e_stopped_at_ms\"C\n\x1cStartHistoryRecordingRequest\x12\x15\n\rconnection_id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\"L\n\x1dStartHistoryRecordingResponse\x12+\n\trecording\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistoryRecording\"3\n\x1bStopHistoryRecordingRequest\x12\x14\n\x0crecording_id\x18\x01 \x01(\t\"K\n\x1cStopHistoryRecordingResponse\x12+\n\trecording\x18\x01 \x01(\x0b\x32\x18.tap.v1.HistoryRecording\"6\n\x1cListHistoryRecordingsRequest\x12\x16\n\x0e\x63onnection_ids\x18\x01 \x03(\t\"M\n\x1dListHistoryRecordingsResponse\x12,\n\nrecordings\x18\x01 \x03(\x0b\x32\x18.tap.v1.HistoryRecording\"5\n\x1d\x44\x65leteHistoryRecordingRequest\x12\x14\n\x0crecording_id\x18\x01 \x01(\t\" \n\x1e\x44\x65leteHistoryRecordingResponse*\xc5\x01\n\x10HistoryIssueKind\x12\"\n\x1eHISTORY_ISSUE_KIND_UNSPECIFIED\x10\x00\x12\x1e\n\x1aHISTORY_ISSUE_KIND_EXPIRED\x10\x01\x12\"\n\x1eHISTORY_ISSUE_KIND_UNAVAILABLE\x10\x02\x12!\n\x1dHISTORY_ISSUE_KIND_INCOMPLETE\x10\x03\x12&\n\"HISTORY_ISSUE_KIND_PACKAGE_UNKNOWN\x10\x04\x32\xcd\x04\n\x0eHistoryService\x12[\n\x12ListHistorySources\x12!.tap.v1.ListHistorySourcesRequest\x1a\".tap.v1.ListHistorySourcesResponse\x12\x46\n\x0bReadHistory\x12\x1a.tap.v1.ReadHistoryRequest\x1a\x1b.tap.v1.ReadHistoryResponse\x12\x64\n\x15StartHistoryRecording\x12$.tap.v1.StartHistoryRecordingRequest\x1a%.tap.v1.StartHistoryRecordingResponse\x12\x61\n\x14StopHistoryRecording\x12#.tap.v1.StopHistoryRecordingRequest\x1a$.tap.v1.StopHistoryRecordingResponse\x12\x64\n\x15ListHistoryRecordings\x12$.tap.v1.ListHistoryRecordingsRequest\x1a%.tap.v1.ListHistoryRecordingsResponse\x12g\n\x16\x44\x65leteHistoryRecording\x12%.tap.v1.DeleteHistoryRecordingRequest\x1a&.tap.v1.DeleteHistoryRecordingResponseB2\n io.github.noamcohen48.tap.api.v1B\x0cHistoryProtoP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -36,8 +36,8 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'history_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'\n io.github.noamcohen48.tap.api.v1B\014HistoryProtoP\001'
-  _globals['_HISTORYISSUEKIND']._serialized_start=2949
-  _globals['_HISTORYISSUEKIND']._serialized_end=3146
+  _globals['_HISTORYISSUEKIND']._serialized_start=2975
+  _globals['_HISTORYISSUEKIND']._serialized_end=3172
   _globals['_HISTORYDEVICESOURCE']._serialized_start=91
   _globals['_HISTORYDEVICESOURCE']._serialized_end=179
   _globals['_HISTORYCONNECTIONSOURCE']._serialized_start=181
@@ -49,41 +49,41 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_HISTORYLOGFILTER']._serialized_start=620
   _globals['_HISTORYLOGFILTER']._serialized_end=814
   _globals['_READHISTORYREQUEST']._serialized_start=817
-  _globals['_READHISTORYREQUEST']._serialized_end=1159
-  _globals['_HISTORYDEATH']._serialized_start=1161
-  _globals['_HISTORYDEATH']._serialized_end=1252
-  _globals['_HISTORYENTRY']._serialized_start=1255
-  _globals['_HISTORYENTRY']._serialized_end=1592
-  _globals['_HISTORYISSUE']._serialized_start=1594
-  _globals['_HISTORYISSUE']._serialized_end=1709
-  _globals['_HISTORYPAGEINFO']._serialized_start=1711
-  _globals['_HISTORYPAGEINFO']._serialized_end=1774
-  _globals['_READHISTORYRESPONSE']._serialized_start=1777
-  _globals['_READHISTORYRESPONSE']._serialized_end=1954
-  _globals['_LISTHISTORYSOURCESREQUEST']._serialized_start=1956
-  _globals['_LISTHISTORYSOURCESREQUEST']._serialized_end=2028
-  _globals['_LISTHISTORYSOURCESRESPONSE']._serialized_start=2030
-  _globals['_LISTHISTORYSOURCESRESPONSE']._serialized_end=2098
-  _globals['_HISTORYSPAN']._serialized_start=2100
-  _globals['_HISTORYSPAN']._serialized_end=2208
-  _globals['_HISTORYRECORDING']._serialized_start=2211
-  _globals['_HISTORYRECORDING']._serialized_end=2445
-  _globals['_STARTHISTORYRECORDINGREQUEST']._serialized_start=2447
-  _globals['_STARTHISTORYRECORDINGREQUEST']._serialized_end=2514
-  _globals['_STARTHISTORYRECORDINGRESPONSE']._serialized_start=2516
-  _globals['_STARTHISTORYRECORDINGRESPONSE']._serialized_end=2592
-  _globals['_STOPHISTORYRECORDINGREQUEST']._serialized_start=2594
-  _globals['_STOPHISTORYRECORDINGREQUEST']._serialized_end=2645
-  _globals['_STOPHISTORYRECORDINGRESPONSE']._serialized_start=2647
-  _globals['_STOPHISTORYRECORDINGRESPONSE']._serialized_end=2722
-  _globals['_LISTHISTORYRECORDINGSREQUEST']._serialized_start=2724
-  _globals['_LISTHISTORYRECORDINGSREQUEST']._serialized_end=2778
-  _globals['_LISTHISTORYRECORDINGSRESPONSE']._serialized_start=2780
-  _globals['_LISTHISTORYRECORDINGSRESPONSE']._serialized_end=2857
-  _globals['_DELETEHISTORYRECORDINGREQUEST']._serialized_start=2859
-  _globals['_DELETEHISTORYRECORDINGREQUEST']._serialized_end=2912
-  _globals['_DELETEHISTORYRECORDINGRESPONSE']._serialized_start=2914
-  _globals['_DELETEHISTORYRECORDINGRESPONSE']._serialized_end=2946
-  _globals['_HISTORYSERVICE']._serialized_start=3149
-  _globals['_HISTORYSERVICE']._serialized_end=3738
+  _globals['_READHISTORYREQUEST']._serialized_end=1185
+  _globals['_HISTORYDEATH']._serialized_start=1187
+  _globals['_HISTORYDEATH']._serialized_end=1278
+  _globals['_HISTORYENTRY']._serialized_start=1281
+  _globals['_HISTORYENTRY']._serialized_end=1618
+  _globals['_HISTORYISSUE']._serialized_start=1620
+  _globals['_HISTORYISSUE']._serialized_end=1735
+  _globals['_HISTORYPAGEINFO']._serialized_start=1737
+  _globals['_HISTORYPAGEINFO']._serialized_end=1800
+  _globals['_READHISTORYRESPONSE']._serialized_start=1803
+  _globals['_READHISTORYRESPONSE']._serialized_end=1980
+  _globals['_LISTHISTORYSOURCESREQUEST']._serialized_start=1982
+  _globals['_LISTHISTORYSOURCESREQUEST']._serialized_end=2054
+  _globals['_LISTHISTORYSOURCESRESPONSE']._serialized_start=2056
+  _globals['_LISTHISTORYSOURCESRESPONSE']._serialized_end=2124
+  _globals['_HISTORYSPAN']._serialized_start=2126
+  _globals['_HISTORYSPAN']._serialized_end=2234
+  _globals['_HISTORYRECORDING']._serialized_start=2237
+  _globals['_HISTORYRECORDING']._serialized_end=2471
+  _globals['_STARTHISTORYRECORDINGREQUEST']._serialized_start=2473
+  _globals['_STARTHISTORYRECORDINGREQUEST']._serialized_end=2540
+  _globals['_STARTHISTORYRECORDINGRESPONSE']._serialized_start=2542
+  _globals['_STARTHISTORYRECORDINGRESPONSE']._serialized_end=2618
+  _globals['_STOPHISTORYRECORDINGREQUEST']._serialized_start=2620
+  _globals['_STOPHISTORYRECORDINGREQUEST']._serialized_end=2671
+  _globals['_STOPHISTORYRECORDINGRESPONSE']._serialized_start=2673
+  _globals['_STOPHISTORYRECORDINGRESPONSE']._serialized_end=2748
+  _globals['_LISTHISTORYRECORDINGSREQUEST']._serialized_start=2750
+  _globals['_LISTHISTORYRECORDINGSREQUEST']._serialized_end=2804
+  _globals['_LISTHISTORYRECORDINGSRESPONSE']._serialized_start=2806
+  _globals['_LISTHISTORYRECORDINGSRESPONSE']._serialized_end=2883
+  _globals['_DELETEHISTORYRECORDINGREQUEST']._serialized_start=2885
+  _globals['_DELETEHISTORYRECORDINGREQUEST']._serialized_end=2938
+  _globals['_DELETEHISTORYRECORDINGRESPONSE']._serialized_start=2940
+  _globals['_DELETEHISTORYRECORDINGRESPONSE']._serialized_end=2972
+  _globals['_HISTORYSERVICE']._serialized_start=3175
+  _globals['_HISTORYSERVICE']._serialized_end=3764
 # @@protoc_insertion_point(module_scope)

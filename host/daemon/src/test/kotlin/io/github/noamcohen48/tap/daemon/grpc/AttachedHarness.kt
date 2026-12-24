@@ -10,6 +10,7 @@ import io.github.noamcohen48.tap.api.v1.EvidenceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
 import io.github.noamcohen48.tap.api.v1.HistoryServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.WatchServiceGrpcKt
+import io.github.noamcohen48.tap.daemon.appmap.AppLearner
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
 import io.github.noamcohen48.tap.daemon.core.DaemonConfig
 import io.github.noamcohen48.tap.daemon.core.DaemonDeviceSession
@@ -149,6 +150,9 @@ internal class AttachedHarness private constructor(
             captureLogs: Boolean = false,
             holdIdleMs: Long? = null,
             evidence: EvidenceRules = EvidenceRules.OFF,
+            learn: Boolean = true,
+            learning: AppLearner.Timing = AppLearner.Timing(),
+            stateDir: java.nio.file.Path = Files.createTempDirectory("tap-harness"),
             /** Starts a recording's scrcpy child in place of the executable. */
             scrcpyLaunch: ((List<String>, java.nio.file.Path) -> Process)? = null,
             /** Starts a shared audio capture (live listening, recordings) in place of a scrcpy server; it also configures one. */
@@ -166,7 +170,6 @@ internal class AttachedHarness private constructor(
                         serial = SERIAL,
                         heartbeatIntervalMs = 0,
                     )
-                val stateDir = Files.createTempDirectory("tap-harness")
                 val config =
                     DaemonConfig(
                         adb = adb,
@@ -179,7 +182,7 @@ internal class AttachedHarness private constructor(
                     object : DeviceSessionOpener {
                         override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone, adb, onClose)
                     }
-                val daemon = TapDaemon(config, io.github.noamcohen48.tap.daemon.core.DaemonDeps(opener, scrcpyLaunch = scrcpyLaunch, audioSource = audioSource))
+                val daemon = TapDaemon(config, io.github.noamcohen48.tap.daemon.core.DaemonDeps(opener, scrcpyLaunch = scrcpyLaunch, audioSource = audioSource, learning = learning))
                 val connection = daemon.connectClient("harness", holdIdleMs)
                 // In a scope of its own: the attach is one call, not one that lasts the whole test.
                 val attached =
@@ -193,6 +196,7 @@ internal class AttachedHarness private constructor(
                                 leaseTimeoutMs = 0,
                                 captureLogs = captureLogs,
                                 evidence = evidence,
+                                learn = learn,
                             ),
                         )
                     }

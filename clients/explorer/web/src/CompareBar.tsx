@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { KINDS, type Sides, summary } from "./compare";
+import { KINDS, learnedOnly, type Sides, summary } from "./compare";
 import { type CompareMapsResponse, type MapControl, type ScreenChange, ScreenChangeKind } from "./gen/app_map_pb";
 import { Picture } from "./MapView";
 
@@ -25,6 +25,7 @@ export function CompareBar(props: { sides: Sides; options: ReactNode; result?: C
         <span className="spacer" />
         <button type="button" onClick={props.onClose}>End comparison</button>
       </div>
+      {changes.length > 0 && learnedOnly(result!).map((text) => <p key={text} className="compare-note">{text}</p>)}
       {changes.length > 0 && (
         <dl>
           {ORDER.map((kind) => {

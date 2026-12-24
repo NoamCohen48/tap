@@ -181,7 +181,13 @@ internal fun ConnectionEntryProto.toModel(): ConnectionEntry =
         idle = idleMs.milliseconds,
         attachedDevices =
             attachedDevicesList.map {
-                AttachedDeviceEntry(it.attachedDeviceId, it.serial, it.generation, if (it.hasEvidence()) it.evidence.toModel() else null)
+                AttachedDeviceEntry(
+                    it.attachedDeviceId,
+                    it.serial,
+                    it.generation,
+                    if (it.hasEvidence()) it.evidence.toModel() else null,
+                    it.learnedPackagesList.toList(),
+                )
             },
     )
 

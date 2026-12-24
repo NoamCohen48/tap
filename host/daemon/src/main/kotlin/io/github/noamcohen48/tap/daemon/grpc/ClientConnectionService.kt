@@ -59,7 +59,7 @@ class ClientConnectionService(
         reply {
             ListConnectionsResponse
                 .newBuilder()
-                .addAllConnections(daemon.connections().sortedBy { it.name }.map(ConnectionInfo::toEntry))
+                .addAllConnections(daemon.connections().sortedBy { it.name }.map { it.toEntry() })
                 .build()
         }
 
@@ -163,7 +163,7 @@ class ClientConnectionService(
 }
 
 /** A live connection as `ListConnections` and `Watch` report it. */
-internal fun ConnectionInfo.toEntry(): ConnectionEntry =
+internal suspend fun ConnectionInfo.toEntry(): ConnectionEntry =
     ConnectionEntry
         .newBuilder()
         .setClientConnectionId(id)
@@ -182,6 +182,7 @@ internal fun ConnectionInfo.toEntry(): ConnectionEntry =
                     .setSerial(device.deviceSession.serial)
                     .setGeneration(device.deviceSession.generation)
                     .setEvidence(device.evidenceRules.toPolicy())
+                    .addAllLearnedPackages(device.learnedPackages())
                     .build()
             },
         ).build()

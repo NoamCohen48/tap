@@ -107,6 +107,9 @@ follows, nor a screen that has already changed again. It is its own switch becau
 followed by an input then costs two reads. Waits a client runs by polling are many commands to
 the server, none of them a wait: they have no such screen.
 
+An app that is learned ([learn-app-maps.md](learn-app-maps.md)) has the same screens read for the daemon
+itself. The client's policy, and what its history shows, stay as they are.
+
 Rejected: settling by default (adds waiting to tests that did not ask); a continuous screencast
 (Tap has recordings).
 

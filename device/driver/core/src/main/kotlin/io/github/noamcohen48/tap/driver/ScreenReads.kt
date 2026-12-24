@@ -83,6 +83,30 @@ internal class ScreenReads(
     }
 }
 
+/** The app in front is not one of those whose screens are asked for. */
+internal class OtherAppInFront(
+    val packageName: String,
+) : Exception("$packageName was in front")
+
+/**
+ * Asks which app is in front before the screen is read: with [packages], only their screens are, so
+ * that another app costs one question. When [front] cannot tell, the screen is read.
+ */
+internal class FrontApp(
+    private val packages: Collection<String>,
+    private val front: () -> String?,
+) {
+    private val other by lazy {
+        if (packages.isEmpty()) null else runCatching(front).getOrNull()?.takeIf { it.isNotEmpty() && it !in packages }
+    }
+
+    /** [read], which first asks once for all reads that go through here. */
+    fun <T> guard(read: () -> T): () -> T = {
+        other?.let { throw OtherAppInFront(it) }
+        read()
+    }
+}
+
 /** When the latest commands ended, so evidence can say how long after its command it was read. */
 internal class CommandEnds(
     private val capacity: Int = 32,

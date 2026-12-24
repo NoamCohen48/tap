@@ -25,7 +25,14 @@ abstract class KeptSessions {
         val device: String = "$id-device",
         val locales: String = "en-US",
         val version: String = "1.2",
+        startMs: Long = 1000,
     ) {
+        /** When the next entry comes. */
+        var nowMs = startMs
+
+        /** The apps the daemon reads the screens of to learn them, from the next step on. */
+        var learned = emptyList<String>()
+
         val entries = sessions.getOrPut(id, ::mutableListOf)
 
         private fun entry(set: HistoryEntry.Builder.() -> Unit) {
@@ -34,7 +41,7 @@ abstract class KeptSessions {
                     .newBuilder()
                     .setSourceId(id)
                     .setSequence(entries.size + 1L)
-                    .setReceivedAtMs(1000L + entries.size)
+                    .setReceivedAtMs(nowMs++)
                     .apply(set)
                     .build()
         }
@@ -69,6 +76,7 @@ abstract class KeptSessions {
                         .setImage(EvidencePart.newBuilder().setStatus(EvidenceStatus.EVIDENCE_STATUS_CAPTURED))
                         .setImageSha256(EvidenceStore.sha256(jpeg.toByteArray()))
                         .setMoment(EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
+                        .addAllLearnedPackages(learned)
                         .apply { event?.let { setCallSeq(it.seq).setMoment(EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT) } }
                         .build()
             }
@@ -78,7 +86,7 @@ abstract class KeptSessions {
     internal var reads = 0
     internal val reader =
         AppMapReader({ request ->
-            val entries = sessions.filterKeys { it in request.selection.connectionIdsList }.values.flatten().filter { it.receivedAtMs >= request.fromTimeMs }
+            val entries = sessions.filterKeys { it in request.selection.connectionIdsList || it in request.selection.sourceIdsList }.values.flatten().filter { it.receivedAtMs >= request.fromTimeMs }
             reads += entries.size
             ReadHistoryResponse.newBuilder().addAllEntries(entries).build()
         }, content::get)

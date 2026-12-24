@@ -8,6 +8,10 @@ import io.github.noamcohen48.tap.api.v1.DeviceAttached
 import io.github.noamcohen48.tap.api.v1.DeviceDetached
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import io.github.noamcohen48.tap.api.v1.WatchHierarchyResponse
+import io.github.noamcohen48.tap.daemon.appmap.AppLearner
+import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
+import io.github.noamcohen48.tap.daemon.appmap.LearnedApps
+import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
 import io.github.noamcohen48.tap.host.CaptureBackendMissingException
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbDeviceState
@@ -370,8 +374,10 @@ class AttachedDevice internal constructor(
     /** Where captures around this device's commands go; null in tests that construct one alone. */
     internal val evidence: EvidenceStore? = null,
     evidenceRules: EvidenceRules = EvidenceRules.OFF,
+    /** The apps that are learned from this attachment now, each with whether its pictures are. */
+    private val learned: () -> Map<String, Boolean> = { emptyMap() },
 ) {
-    /** What is captured around the commands from the next one on; see [changeEvidenceRules]. */
+    /** What the client asked to be captured around the commands from the next one on; see [changeEvidenceRules]. */
     @Volatile internal var evidenceRules: EvidenceRules = evidenceRules
         private set
 
@@ -412,10 +418,16 @@ class AttachedDevice internal constructor(
     /** The attachment's one app profile; detach ends it and drops the profile. */
     internal val appProfile = DeviceAppProfile(id)
 
-    /** The screen the last input led to, which no later input will show; see [EvidenceRules.beforeInput]. */
+    /** The names of the apps that are learned from this attachment now. */
+    internal fun learnedPackages(): List<String> = learned().keys.sorted()
+
+    /** [rules] with the apps that are learned at the moment. */
+    internal fun learning(rules: EvidenceRules): EvidenceRules = learned().let { if (it.isEmpty()) rules else rules.copy(learned = it) }
+
+    /** The screen the last input led to, which no later input will show; see [EvidenceRules.readsBefore]. */
     private suspend fun captureClosing(step: String?) {
-        val rules = evidenceRules
-        if (rules.beforeInput) evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_CLOSING, rules, step = step)
+        val rules = learning(evidenceRules)
+        if (rules.readsBefore) evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_CLOSING, rules, step = step)
     }
 
     internal suspend fun changeEvidenceRules(
@@ -485,6 +497,8 @@ internal class DaemonDeps(
     val scrcpyLaunch: ((List<String>, Path) -> Process)? = null,
     /** Starts one shared audio capture; null launches the configured scrcpy server. */
     val audioSource: ((String, AudioSettings) -> io.github.noamcohen48.tap.host.AudioStreamSource)? = null,
+    /** When sessions are added to the maps of the apps that are learned. */
+    val learning: AppLearner.Timing = AppLearner.Timing(),
 )
 
 /** Total bound for [TapDaemon.close]: every connection is still attempted within it. */
@@ -495,6 +509,9 @@ private const val CLOSE_TIMEOUT_MARGIN_MS = 1_000L
 
 /** For one `dumpsys package`; what is kept without a version is still kept. */
 private const val APP_VERSION_MS = 5_000L
+
+/** What learning may take of [TapDaemon.close]; the next start adds the rest. */
+private const val LEARN_ON_CLOSE_MS = 5_000L
 
 /** How long a new connection may go without an Observe stream before it is reaped. */
 const val OBSERVE_GRACE_MS = 30_000L
@@ -551,6 +568,15 @@ class TapDaemon internal constructor(
 
     /** The screens captured around commands (`EvidenceService`). */
     internal val evidence = EvidenceStore(cleanupScope, retainedLogs)
+    internal val mapReader =
+        AppMapReader(HistoryReader(retainedLogs, config.stateDir.resolve("history-logs"))::read, retainedLogs::evidenceScreen)
+    internal val savedMaps =
+        SavedMaps(config.stateDir.resolve("app-maps"), mapReader, retainedLogs::evidenceScreen, { retainedLogs.findEvidence(it)?.jpeg })
+
+    /** Adds to the saved maps of the apps that are learned (`AppMapService.SetLearning`). */
+    internal val learner =
+        AppLearner(LearnedApps(config.stateDir.resolve("learning.pb"), config.log), savedMaps, ::connectionsSince, config.log, deps.learning)
+    private val learning = cleanupScope.launch { learner.run() }
     private val runtimeCache =
         config.driverIdleTimeoutMs.takeIf { it > 0 }?.let {
             io.github.noamcohen48.tap.host
@@ -578,6 +604,9 @@ class TapDaemon internal constructor(
             ScrcpyAudioSource(config.adb, serial, server, settings)
         }
     private var closing = false
+
+    /** The connections' histories with something received since [sinceMs]. */
+    private fun connectionsSince(sinceMs: Long): List<String> = retainedLogs.archives("").filter { it.events && it.lastAt >= sinceMs }.map { it.id }
 
     // ---- connections -------------------------------------------------------------------------
 
@@ -1098,6 +1127,7 @@ class TapDaemon internal constructor(
         device.detached.complete(Unit)
         // The last command may have failed: its capture is why the caller will read it.
         device.closeEvidence(shutdown)
+        learner.sessionEnded()
         // The logcat child is reaped off the caller's thread; it never fails a detach.
         withContext(Dispatchers.IO) {
             device.closeLogs()
@@ -1241,6 +1271,8 @@ class TapDaemon internal constructor(
         val driverStart: io.github.noamcohen48.tap.host.DriverStart = io.github.noamcohen48.tap.host.DriverStart.AUTO,
         /** What to capture around the attachment's commands; the service defaults it to on. */
         val evidence: EvidenceRules = EvidenceRules.OFF,
+        /** Whether what is done here may go into the maps of the apps that are learned. */
+        val learn: Boolean = true,
     )
 
     /**
@@ -1373,6 +1405,7 @@ class TapDaemon internal constructor(
                                     },
                                     evidence,
                                     options.evidence,
+                                    if (options.learn) learner.apps::active else ({ emptyMap() }),
                                 )
                             val redactor = attachedDevice.eventRedactor
                             val deathArchive = retainedLogs.archive(ownerConnectionId, ownerConnectionId)
@@ -1537,6 +1570,7 @@ class TapDaemon internal constructor(
      */
     suspend fun close(timeoutMs: Long = shutdownTotalMs) {
         retentionMaintenance.cancel()
+        learning.cancel()
         withContext(NonCancellable) {
             val deadlineNanos = deadlineAfterMs(timeoutMs)
             runtimeCache?.stopAccepting()
@@ -1599,6 +1633,9 @@ class TapDaemon internal constructor(
             // After the connections: their recordings left the captures they shared on detach.
             sharedAudio.stop()
             sharedAudio.awaitStop(remainingMs(deadlineNanos))
+            if (learner.apps.list().isNotEmpty()) {
+                withTimeoutOrNull(minOf(LEARN_ON_CLOSE_MS, remainingMs(deadlineNanos))) { cleanupScope.async { learner.pass() }.await() }
+            }
         }
     }
 

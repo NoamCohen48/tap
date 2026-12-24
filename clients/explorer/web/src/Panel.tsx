@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Change } from "./App";
 import { Difference } from "./CompareBar";
 import { action, amount, times, whyNot } from "./describe";
+import { thinned } from "./filter";
 import type { AppMap, MapArrow, MapLook, MapScreen, ScreenChange } from "./gen/app_map_pb";
 import { wayTo } from "./graph";
 import { Picture } from "./MapView";
@@ -28,7 +29,7 @@ export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean;
         <button type="button" className="quiet" onClick={() => onSelect("")} aria-label="Close">✕</button>
       </header>
       <p className="note">
-        {visits ? `Seen ${times(visits)}` : "Not seen here"}
+        {visits ? `Seen ${thinned(map) ? "at least " : ""}${times(visits)}` : "Not seen here"}
         {props.crawled && ", only by the crawler"}
         {over && <> · opened from <button type="button" className="link" onClick={() => onSelect(over.id)}>{over.name}</button></>}
       </p>

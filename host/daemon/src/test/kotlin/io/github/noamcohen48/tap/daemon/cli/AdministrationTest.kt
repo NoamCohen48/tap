@@ -12,6 +12,7 @@ import io.github.noamcohen48.tap.api.v1.ListDevicesResponse
 import io.github.noamcohen48.tap.api.v1.ObserveRequest
 import io.github.noamcohen48.tap.daemon.core.DaemonConfig
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
+import io.github.noamcohen48.tap.daemon.grpc.AppMapService
 import io.github.noamcohen48.tap.daemon.grpc.ClientConnectionService
 import io.github.noamcohen48.tap.daemon.grpc.TokenAuthInterceptor
 import io.github.noamcohen48.tap.host.Adb
@@ -65,6 +66,7 @@ class AdministrationTest {
             NettyServerBuilder
                 .forAddress(InetSocketAddress("127.0.0.1", 0))
                 .addService(ClientConnectionService(daemon))
+                .addService(AppMapService(daemon))
                 .addService(
                     object : DeviceServiceGrpc.DeviceServiceImplBase() {
                         override fun listDevices(
@@ -117,6 +119,27 @@ class AdministrationTest {
             server.awaitTermination(5, TimeUnit.SECONDS)
         }
     }
+
+    @Test
+    fun `an app is switched on and off for learning`() =
+        Fixture().use { f ->
+            fun said(vararg args: String): String = f.run("learn", *args).also { assertEquals(0, it.first, it.toString()) }.second.single()
+
+            fun json(vararg args: String) = Json.parseToJsonElement(said(*args, "--json")) as JsonObject
+            assertTrue(said().startsWith("no app is learned"))
+            val on = said("com.shop", "--map", "shop")
+            assertTrue(on.startsWith("com.shop  into map shop, with pictures, 0 steps, nothing added yet\n"), on)
+            assertTrue("until tap learn com.shop --off" in on && "not redacted" in on)
+            // Without --map it stays in the map it is learned into.
+            assertFalse("not redacted" in said("com.shop", "--no-pictures"))
+            val app = json().getValue("apps").jsonArray.single() as JsonObject
+            assertEquals(listOf("shop", "false", "0"), listOf("map_name", "pictures", "steps").map { app.getValue(it).jsonPrimitive.content })
+            val refused = f.run("learn", "com.other", "--map", "shop")
+            assertEquals(1, refused.first)
+            assertTrue("com.shop is learned" in refused.third.single(), refused.toString())
+            assertEquals("false", json("com.shop", "--off").getValue("learned").jsonPrimitive.content)
+            assertEquals(0, json().getValue("apps").jsonArray.size)
+        }
 
     @Test
     fun `discovery details and status are authenticated and do not create or renew sessions`() =

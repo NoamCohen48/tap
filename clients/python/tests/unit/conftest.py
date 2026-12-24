@@ -124,6 +124,7 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
                     serial=attach.serial,
                     generation=1,
                     evidence=attach.evidence if attach.HasField("evidence") else None,
+                    learned_packages=self.devices.learned_on(attach),
                 )
                 for sent in self.evidence.policies if self.evidence else []:
                     if (sent.client_connection_id, sent.attached_device_id) == (cid, device.attached_device_id):
@@ -214,6 +215,8 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         # Serials Unquarantine was called with, and quarantined serials with their reason.
         self.unquarantined: list[str] = []
         self.quarantined: dict[str, str] = {}
+        # The apps the server learns, unless the attach says not to.
+        self.learned: list[str] = []
         # The server's death record; ListAppDeaths filters it like the daemon.
         self.deaths: list[pb.AppDeath] = []
         self.death_requests: list[pb.ListAppDeathsRequest] = []
@@ -337,10 +340,14 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
             attached_device_id=f"attached-{request.serial}",
             serial=request.serial,
             generation=1,
+            learned_packages=self.learned_on(request),
         )
         if reason is not None:
             response.quarantine_reason = reason
         return response
+
+    def learned_on(self, request: pb.AttachRequest) -> list[str]:
+        return self.learned if request.learn or not request.HasField("learn") else []
 
     def Unquarantine(self, request, context):
         self.unquarantined.append(request.serial)

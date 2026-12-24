@@ -48,9 +48,18 @@ data class EvidenceRules(
     val packages: Set<String> = emptySet(),
     /** [image] for the screens around inputs and after waits; null: the same. */
     val historyImage: Boolean? = null,
+    /**
+     * The apps that are learned ([io.github.noamcohen48.tap.daemon.appmap.LearnedApps]), each with
+     * whether its pictures are. Not of the client: their screens are read before inputs and at the
+     * end for the daemon itself, whatever the rest says.
+     */
+    val learned: Map<String, Boolean> = emptyMap(),
 ) {
-    /** Whether captures are kept in the connection's history as well. */
+    /** Whether captures are kept in the connection's history as well, by the client's wish. */
     val inHistory: Boolean get() = beforeInput || afterInput || afterWait
+
+    /** Whether the screen before an input is read, for the client or to learn an app. */
+    val readsBefore: Boolean get() = beforeInput || learned.isNotEmpty()
 
     /** [policy] on top: a field it leaves out keeps this value. */
     fun with(policy: EvidencePolicy): EvidenceRules {
@@ -68,6 +77,7 @@ data class EvidenceRules(
             settleMs = settle,
             packages = policy.packagesList.toSet().ifEmpty { packages },
             historyImage = if (policy.hasHistoryImage()) policy.historyImage else historyImage,
+            learned = learned,
         )
     }
 
@@ -123,7 +133,8 @@ internal interface EvidenceHistory {
  *
  * In memory, per connection, the newest [maxPerConnection] of what failed or was asked for, at most
  * [maxBytes], until the connection ends. With [EvidenceRules.inHistory] a capture also goes to
- * [history] once it and its call have both ended, in the order the captures were made; the ones
+ * [history] once it and its call have both ended, in the order the captures were made, and so do the
+ * screens before inputs on an app that is learned ([EvidenceRules.learned]); the ones
  * around inputs and after waits are then dropped from memory, so a long session costs none.
  */
 internal class EvidenceStore(
@@ -163,6 +174,23 @@ internal class EvidenceStore(
                     .build(),
             )
         }
+
+        /** Without its picture when the app in front is one of [packages]. */
+        fun unpictured(packages: Set<String>): Captured =
+            if (evidence.packageName !in packages) {
+                this
+            } else {
+                Captured(
+                    evidence
+                        .toBuilder()
+                        .setImage(OFF)
+                        .clearImageSha256()
+                        .clearImageWidth()
+                        .clearImageHeight()
+                        .build(),
+                    screen,
+                )
+            }
     }
 
     /** The call a capture belongs to, once it ended. */
@@ -185,7 +213,30 @@ internal class EvidenceStore(
 
         /** Around an input or after a wait: kept for history only, not among the newest in memory. */
         val historyOnly = base.moment in HISTORY_ONLY
-        val image: Boolean get() = if (historyOnly) rules.historyImage ?: rules.image else rules.image
+
+        /** Read to learn an app, and maybe for the client as well. */
+        val learning = base.moment in LEARNED && rules.learned.isNotEmpty()
+
+        /** Whether the client asked for this capture; else it is for [EvidenceRules.learned] alone. */
+        private val asked = !base.learningOnly
+
+        /** Whose screens history keeps; empty: every app's. */
+        val packages: Set<String> =
+            when {
+                !learning -> rules.packages
+                !asked -> rules.learned.keys
+                rules.packages.isEmpty() -> emptySet()
+                else -> rules.packages + rules.learned.keys
+            }
+
+        /** The learned apps whose picture nobody asked for. */
+        val unpictured: Set<String> =
+            when {
+                !learning || (asked && rules.packages.isEmpty()) -> emptySet()
+                else -> rules.learned.filterValues { !it }.keys - (if (asked) rules.packages else emptySet())
+            }
+        val image: Boolean =
+            (if (historyOnly) rules.historyImage ?: rules.image else rules.image) && (asked || rules.learned.values.any { it })
 
         /** Its way into history; null when it is not kept there. */
         var storing: Job? = null
@@ -213,7 +264,7 @@ internal class EvidenceStore(
      * Captures the screen of [device] and returns the evidence's id once the driver has the
      * request, so that whatever runs next runs after the capture. It waits for that no longer
      * than [SUBMIT_WAIT_MS]. [requestId] is the command the evidence is about. A capture that
-     * [rules] keep in history needs its call's [link].
+     * goes into history needs its call's [link].
      */
     suspend fun capture(
         device: AttachedDevice,
@@ -235,12 +286,16 @@ internal class EvidenceStore(
                 .apply {
                     requestId?.let(::setRequestId)
                     step?.let(::setStep)
+                    if (moment in LEARNED && rules.learned.isNotEmpty()) {
+                        addAllLearnedPackages(rules.learned.keys.sorted())
+                        learningOnly = !rules.beforeInput
+                    }
                 }.build()
         val record = Record(base, rules, device.eventRedactor)
         if (moment !in LINKED) record.link.complete(Link(null, null))
         synchronized(records) {
             records[base.evidenceId] = record
-            if (history != null && rules.inHistory) {
+            if (history != null && (rules.inHistory || record.learning)) {
                 val previous = lastStoring[device.id]
                 record.storing = scope.launch { store(record, previous) }.also { lastStoring[device.id] = it }
             }
@@ -294,7 +349,7 @@ internal class EvidenceStore(
         previous?.join()
         val captured = record.result.await()
         val link = record.link.await() ?: return
-        val kept = captured.only(record.rules.packages)
+        val kept = captured.only(record.packages).unpictured(record.unpictured)
         val version = record.appVersion.await()
         val evidence =
             kept.evidence
@@ -322,13 +377,15 @@ internal class EvidenceStore(
         }
         val response =
             try {
-                val capture = 
+                val capture =
                     client.submitEvidence(
                         afterRequestId = if (record.base.hasRequestId()) record.base.requestId else 0,
                         image = record.image,
                         maxImageEdge = if (record.historyOnly) HISTORY_IMAGE_EDGE else 0,
                         settleMs = if (record.base.moment == EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT) record.rules.settleMs else 0,
                         imageLast = record.base.moment in STRUCTURE_FIRST,
+                        // A failure is shown to the client whatever app it is in.
+                        packages = if (record.historyOnly) record.packages else emptySet(),
                     )
                 onSubmitted()
                 capture.await()
@@ -378,11 +435,11 @@ internal class EvidenceStore(
                 .setCommandsBetween(captured.commandsBetween)
                 .setImageSha256(if (captured.jpeg.isEmpty) "" else sha256(captured.jpeg.toByteArray()))
                 // The hierarchy starts with the active window.
-                .setPackageName(screen?.getOrNull()?.nodesList?.firstOrNull()?.windowPackage.orEmpty())
+                .setPackageName(screen?.getOrNull()?.nodesList?.firstOrNull()?.windowPackage ?: captured.packageName)
                 .apply { if (captured.hasSettled()) settled = captured.settled }
                 .build()
         return Captured(evidence, screen?.getOrNull(), captured.jpeg)
-            .let { if (record.historyOnly) it.only(record.rules.packages) else it }
+            .let { if (record.historyOnly) it.only(record.packages).unpictured(record.unpictured) else it }
     }
 
     private fun CapturedEvidence.hasScreenPart() = screen.status == EvidenceStatus.EVIDENCE_STATUS_CAPTURED
@@ -394,7 +451,7 @@ internal class EvidenceStore(
         if (!record.result.complete(captured)) return
         record.bytes = captured.bytes
         synchronized(records) {
-            val own = 
+            val own =
                 records.entries.filter {
                     it.value.base.clientConnectionId == record.base.clientConnectionId && !it.value.historyOnly
                 }
@@ -497,6 +554,9 @@ internal class EvidenceStore(
                 EvidenceMoment.EVIDENCE_MOMENT_AFTER_WAIT,
                 EvidenceMoment.EVIDENCE_MOMENT_CLOSING,
             )
+
+        /** The moments maps are drawn from. */
+        private val LEARNED = setOf(EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT, EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
 
         /** The moments that belong to a call. */
         private val LINKED =

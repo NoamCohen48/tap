@@ -95,7 +95,7 @@ class HeldConnectionTest {
             val agent = listed.first { it.name == "agent" }
             assertEquals(10.minutes, agent.hold)
             assertEquals(2.seconds, agent.idle)
-            assertEquals(listOf(AttachedDeviceEntry("dev-1", "emulator-5554", 3)), agent.attachedDevices)
+            assertEquals(listOf(AttachedDeviceEntry("dev-1", "emulator-5554", 3, learnedPackages = listOf("com.shop"))), agent.attachedDevices)
             assertNull(listed.first { it.name == "test" }.hold)
         }
 
@@ -111,6 +111,7 @@ class HeldConnectionTest {
             assertSame(device, connection.attachedDevices().single())
             assertEquals("emulator-5554", device.serial)
             assertEquals(3, device.generation)
+            assertEquals(listOf("com.shop"), device.learnedPackages)
             tapScope { device.pressBack() }
             val execute = devices.executes.single()
             assertEquals("conn-held", execute.clientConnectionId)
@@ -147,6 +148,7 @@ class HeldConnectionTest {
         .setAttachedDeviceId(id)
         .setSerial(serial)
         .setGeneration(generation)
+        .addLearnedPackages("com.shop")
         .build()
 
     private fun held(

@@ -21,9 +21,13 @@ internal class MapFeed(
     private val lanes = LinkedHashMap<String, Pairing>()
     private var visits = 0
 
-    /** Adds [entry], reading its [content] only when it is a step's screen; false when the map is full. */
+    /**
+     * Adds [entry], reading its [content] only when it is a step's screen; false when the map is full.
+     * [cut]: steps just before it were left out of a saved map.
+     */
     fun take(
         entry: HistoryEntry,
+        cut: Boolean = false,
         content: () -> EvidenceScreen?,
     ): Boolean {
         val kept = kept(entry)
@@ -40,6 +44,7 @@ internal class MapFeed(
                 val startedAtMs = if (entry.hasCall()) entry.call.atEpochMs else entry.receivedAtMs
                 Pairing(builder.lane(device, entry.sourceId, serial, startedAtMs))
             }
+        if (cut) lane.cut()
         if (kept == null) {
             lane.call(entry.call)
         } else {
@@ -90,6 +95,12 @@ internal class MapFeed(
         fun flush() {
             call?.let { steps.add(LaneStep(it, null)) }
             call = null
+        }
+
+        fun cut() {
+            flush()
+            early.clear()
+            steps.cut()
         }
     }
 

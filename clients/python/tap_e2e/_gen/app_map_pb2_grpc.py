@@ -89,6 +89,16 @@ class AppMapServiceStub:
                 request_serializer=app__map__pb2.ImportMapRequest.SerializeToString,
                 response_deserializer=app__map__pb2.ImportMapResponse.FromString,
                 _registered_method=True)
+        self.SetLearning = channel.unary_unary(
+                '/tap.v1.AppMapService/SetLearning',
+                request_serializer=app__map__pb2.SetLearningRequest.SerializeToString,
+                response_deserializer=app__map__pb2.SetLearningResponse.FromString,
+                _registered_method=True)
+        self.ListLearning = channel.unary_unary(
+                '/tap.v1.AppMapService/ListLearning',
+                request_serializer=app__map__pb2.ListLearningRequest.SerializeToString,
+                response_deserializer=app__map__pb2.ListLearningResponse.FromString,
+                _registered_method=True)
 
 
 class AppMapServiceServicer:
@@ -156,7 +166,8 @@ class AppMapServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def DeleteMap(self, request, context):
-        """Deletes a saved map with its pictures. NOT_FOUND when there is none.
+        """Deletes a saved map with its pictures, and switches off learning into it. NOT_FOUND when there is
+        none.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -181,6 +192,26 @@ class AppMapServiceServicer:
     def ImportMap(self, request_iterator, context):
         """Saves an exported map: the name first, then the file's chunks. ALREADY_EXISTS when a map has
         the name; INVALID_ARGUMENT when the file is not a map of this version or is damaged.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SetLearning(self, request, context):
+        """Switches learning an app on or off; off by default, and remembered when the server restarts. While
+        it is on, every session that uses the app, of any client, adds the screens and ways it saw to the
+        app's saved map by itself: from time to time while it runs, and when it ends. For that the server
+        reads the screen before each input on the learned app, as EvidencePolicy.before_input does,
+        whatever the client's own policy is, and keeps it in the connection's history. Devices that are
+        attached follow from their next command. It never changes the result of a call.
+        FAILED_PRECONDITION when the map is of another app or another app is learned into it.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListLearning(self, request, context):
+        """The apps being learned, by package name.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -243,6 +274,16 @@ def add_AppMapServiceServicer_to_server(servicer, server):
                     servicer.ImportMap,
                     request_deserializer=app__map__pb2.ImportMapRequest.FromString,
                     response_serializer=app__map__pb2.ImportMapResponse.SerializeToString,
+            ),
+            'SetLearning': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetLearning,
+                    request_deserializer=app__map__pb2.SetLearningRequest.FromString,
+                    response_serializer=app__map__pb2.SetLearningResponse.SerializeToString,
+            ),
+            'ListLearning': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListLearning,
+                    request_deserializer=app__map__pb2.ListLearningRequest.FromString,
+                    response_serializer=app__map__pb2.ListLearningResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -542,6 +583,60 @@ class AppMapService:
             '/tap.v1.AppMapService/ImportMap',
             app__map__pb2.ImportMapRequest.SerializeToString,
             app__map__pb2.ImportMapResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SetLearning(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/SetLearning',
+            app__map__pb2.SetLearningRequest.SerializeToString,
+            app__map__pb2.SetLearningResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListLearning(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppMapService/ListLearning',
+            app__map__pb2.ListLearningRequest.SerializeToString,
+            app__map__pb2.ListLearningResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -63,6 +63,8 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
   devices is secondary, and the current step must stay readable.
 - `app-explorer-redesign.md` — `tap-explorer`: the daemon draws a map of an app's screens from any
   session; design, plan and measurements. Slides in `app-explorer-deck/` (own lockfile, no CI).
+- `learn-app-maps.md` — every session of a switched-on app adds what it saw to the app's saved map: how it
+  captures, thins, stops at the limits and protects privacy.
 - `test-watcher-review.md`, `test-watcher-test-markers.md`, `test-watcher-demo.html` — review status,
   deferred markers, mock.
 
