@@ -178,6 +178,11 @@ object DeviceCapabilities {
         "ListJobs" to CAPABILITY_LIST_JOBS,
         "ListAlarms" to CAPABILITY_LIST_ALARMS,
         "ListExitReasons" to CAPABILITY_LIST_EXIT_REASONS,
+        "ListWakeLocks" to CAPABILITY_LIST_WAKE_LOCKS,
+        "AudioUsage" to CAPABILITY_AUDIO_USAGE,
+        "ListLocationRequests" to CAPABILITY_LIST_LOCATION_REQUESTS,
+        "ListSensorListeners" to CAPABILITY_LIST_SENSOR_LISTENERS,
+        "ListAppOps" to CAPABILITY_LIST_APP_OPS,
         "KillBackgroundApp" to CAPABILITY_KILL_BACKGROUND_APP,
         "RunJob" to CAPABILITY_RUN_JOB,
         "SetDoze" to CAPABILITY_SET_DOZE,
@@ -218,7 +223,10 @@ object DeviceCapabilities {
             val minimum =
                 when (id) {
                     CAPABILITY_LIST_EXIT_REASONS -> EXIT_HISTORY_API
-                    CAPABILITY_ACTIVITY_STACK, CAPABILITY_LIST_SERVICES, CAPABILITY_LIST_JOBS, CAPABILITY_LIST_ALARMS -> SYSTEM_DUMP_API
+                    CAPABILITY_ACTIVITY_STACK, CAPABILITY_LIST_SERVICES, CAPABILITY_LIST_JOBS, CAPABILITY_LIST_ALARMS,
+                    CAPABILITY_LIST_WAKE_LOCKS, CAPABILITY_AUDIO_USAGE, CAPABILITY_LIST_LOCATION_REQUESTS,
+                    CAPABILITY_LIST_SENSOR_LISTENERS, CAPABILITY_LIST_APP_OPS,
+                    -> SYSTEM_DUMP_API
                     CAPABILITY_SET_STANDBY_BUCKET -> STANDBY_BUCKET_API
                     in androidSystemRpcs.values, CAPABILITY_START_INTENT_FOREGROUND_SERVICE -> 26
                     CAPABILITY_KEYBOARD_IME_ACTION -> OperationRequirements.IME_ACTION_API

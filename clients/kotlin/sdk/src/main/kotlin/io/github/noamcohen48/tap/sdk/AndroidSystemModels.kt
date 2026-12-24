@@ -8,6 +8,11 @@ import io.github.noamcohen48.tap.api.v1.AndroidService as ServiceProto
 import io.github.noamcohen48.tap.api.v1.AndroidJob as JobProto
 import io.github.noamcohen48.tap.api.v1.AndroidAlarm as AlarmProto
 import io.github.noamcohen48.tap.api.v1.AndroidExitReason as ExitProto
+import io.github.noamcohen48.tap.api.v1.AndroidWakeLock as WakeLockProto
+import io.github.noamcohen48.tap.api.v1.AudioUsageResponse as AudioUsageProto
+import io.github.noamcohen48.tap.api.v1.AndroidLocationRequest as LocationRequestProto
+import io.github.noamcohen48.tap.api.v1.AndroidSensorListener as SensorListenerProto
+import io.github.noamcohen48.tap.api.v1.AndroidAppOp as AppOpProto
 
 /** Android package and class. An input class can be relative, such as `.MainActivity`. */
 data class AndroidComponent(val packageName: String, val className: String) {
@@ -61,6 +66,62 @@ data class AndroidExitReason(
     val reason: String,
     val subreasonCode: Int?,
     val status: Int,
+)
+
+/**
+ * A wake lock. [onBehalf] is true when a system process holds it for the app, such as the audio
+ * server during playback. A [disabled] lock is held but ignored by Android, as in Doze.
+ */
+data class AndroidWakeLock(
+    val level: String,
+    val tag: String,
+    val heldMs: Long?,
+    val disabled: Boolean,
+    val onBehalf: Boolean,
+)
+
+/** What an app does with audio. */
+data class AndroidAudioUsage(
+    val players: List<AndroidAudioPlayer>,
+    val recorders: List<AndroidAudioRecorder>,
+    val focus: List<AndroidAudioFocus>,
+)
+
+/** An audio player the app has not released. [state] is Android's name; only `started` plays. */
+data class AndroidAudioPlayer(val pid: Int, val type: String, val state: String, val usage: String?)
+
+/** A recorder that started at least once. Android gives a [silenced] one only silence. */
+data class AndroidAudioRecorder(val active: Boolean, val source: String, val silenced: Boolean)
+
+/** A place in the audio focus stack. [loss] is null while the app holds focus. */
+data class AndroidAudioFocus(val gain: String, val loss: String?)
+
+/**
+ * A location request. [intervalMs] is null for a passive one and [active] before API 31.
+ * [onBehalf] is true when [requesterPackage] asks for the app, as Google Play services does.
+ */
+data class AndroidLocationRequest(
+    val provider: String,
+    val intervalMs: Long?,
+    val active: Boolean?,
+    val onBehalf: Boolean,
+    val requesterPackage: String,
+)
+
+/** A sensor the app listens to and the class that listens. */
+data class AndroidSensorListener(val sensor: String, val listener: String)
+
+/**
+ * An app operation, such as `RECORD_AUDIO`, with its mode and last use. Times count back from the
+ * read and are null when Android has none recorded. [running] is null on API 29, which does not say.
+ */
+data class AndroidAppOp(
+    val name: String,
+    val mode: String,
+    val running: Boolean?,
+    val lastAccessAgoMs: Long?,
+    val lastRejectAgoMs: Long?,
+    val lastDurationMs: Long?,
 )
 
 /** The package process identities Tap observed and the subset that survived the request. */
@@ -122,6 +183,25 @@ internal fun AlarmProto.toModel() = AndroidAlarm(
 
 internal fun ExitProto.toModel() = AndroidExitReason(
     timestamp, pid, processName, userId, reasonCode, reason, subreasonCode.takeIf { hasSubreasonCode() }, status,
+)
+
+internal fun WakeLockProto.toModel() = AndroidWakeLock(level, tag, heldMs.takeIf { hasHeldMs() }, disabled, onBehalf)
+
+internal fun AudioUsageProto.toModel() = AndroidAudioUsage(
+    players = playersList.map { AndroidAudioPlayer(it.pid, it.type, it.state, it.usage.takeIf { _ -> it.hasUsage() }) },
+    recorders = recordersList.map { AndroidAudioRecorder(it.active, it.source, it.silenced) },
+    focus = focusList.map { AndroidAudioFocus(it.gain, it.loss.takeIf { _ -> it.hasLoss() }) },
+)
+
+internal fun LocationRequestProto.toModel() = AndroidLocationRequest(
+    provider, intervalMs.takeIf { hasIntervalMs() }, active.takeIf { hasActive() }, onBehalf, requesterPackage,
+)
+
+internal fun SensorListenerProto.toModel() = AndroidSensorListener(sensor, listener)
+
+internal fun AppOpProto.toModel() = AndroidAppOp(
+    name, mode, running.takeIf { hasRunning() }, lastAccessAgoMs.takeIf { hasLastAccessAgoMs() },
+    lastRejectAgoMs.takeIf { hasLastRejectAgoMs() }, lastDurationMs.takeIf { hasLastDurationMs() },
 )
 
 private inline fun <reified T : Enum<T>> namedEnum(name: String, fallback: T): T =

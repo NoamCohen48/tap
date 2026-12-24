@@ -578,6 +578,12 @@ and `list-exit-reasons PACKAGE` for JSON observations from the Android system se
 Use the underscore spellings in MCP. Check capabilities for Android version support.
 Exit history is separate from the session's crash and ANR reports.
 
+Use `list-wake-locks`, `audio-usage`, `list-location-requests`, `list-sensor-listeners` and
+`list-app-ops`, each with PACKAGE, to see what the app uses now. To find a leak, leave the screen
+or background the app, wait a few seconds, then read: `on_behalf` entries are held by a system
+process or Google Play services for the app, and the audio server's wake lock outlives playback
+briefly.
+
 Use `kill-background-app PACKAGE` to exercise process restoration, `run-job PACKAGE ID`
 for scheduler dispatch, or `send-trim-memory PACKAGE LEVEL` for the trim callback.
 `set-doze`, `set-standby-bucket`, `unplug-battery` and `set-battery-level` apply

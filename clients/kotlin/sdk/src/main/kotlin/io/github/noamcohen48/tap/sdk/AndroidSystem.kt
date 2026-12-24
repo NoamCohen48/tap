@@ -1,5 +1,10 @@
 package io.github.noamcohen48.tap.sdk
 
+import io.github.noamcohen48.tap.api.v1.ListWakeLocksRequest
+import io.github.noamcohen48.tap.api.v1.AudioUsageRequest
+import io.github.noamcohen48.tap.api.v1.ListLocationRequestsRequest
+import io.github.noamcohen48.tap.api.v1.ListSensorListenersRequest
+import io.github.noamcohen48.tap.api.v1.ListAppOpsRequest
 import io.github.noamcohen48.tap.api.v1.KillBackgroundAppRequest
 import io.github.noamcohen48.tap.api.v1.RunJobRequest
 import io.github.noamcohen48.tap.api.v1.SetDozeRequest
@@ -56,6 +61,48 @@ class AndroidSystem internal constructor(private val device: Device) {
     suspend fun listExitReasons(packageName: String): List<AndroidExitReason> =
         device.androidCall("list_exit_reasons") {
             listExitReasons(ListExitReasonsRequest.newBuilder().setApp(app(packageName)).build()).exitsList.map { it.toModel() }
+        }
+
+    /**
+     * Read the wake locks a package holds, including those a system process holds for it.
+     * Apps that share a uid are not told apart.
+     */
+    suspend fun listWakeLocks(packageName: String): List<AndroidWakeLock> =
+        device.androidCall("list_wake_locks") {
+            listWakeLocks(ListWakeLocksRequest.newBuilder().setApp(app(packageName)).build()).wakeLocksList.map { it.toModel() }
+        }
+
+    /**
+     * Read a package's audio players, recorders and place in the audio focus stack.
+     * Apps that share a uid are not told apart.
+     */
+    suspend fun audioUsage(packageName: String): AndroidAudioUsage =
+        device.androidCall("audio_usage") {
+            audioUsage(AudioUsageRequest.newBuilder().setApp(app(packageName)).build()).toModel()
+        }
+
+    /**
+     * Read the location requests a package has registered, or another app has made for it.
+     * Apps that share a uid are not told apart.
+     */
+    suspend fun listLocationRequests(packageName: String): List<AndroidLocationRequest> =
+        device.androidCall("list_location_requests") {
+            listLocationRequests(ListLocationRequestsRequest.newBuilder().setApp(app(packageName)).build()).requestsList.map { it.toModel() }
+        }
+
+    /**
+     * Read the sensors a package listens to, except through direct channels.
+     * Apps that share a uid are not told apart.
+     */
+    suspend fun listSensorListeners(packageName: String): List<AndroidSensorListener> =
+        device.androidCall("list_sensor_listeners") {
+            listSensorListeners(ListSensorListenersRequest.newBuilder().setApp(app(packageName)).build()).listenersList.map { it.toModel() }
+        }
+
+    /** Read a package's app operations (`appops`): modes, current use and last use. */
+    suspend fun listAppOps(packageName: String): List<AndroidAppOp> =
+        device.androidCall("list_app_ops") {
+            listAppOps(ListAppOpsRequest.newBuilder().setApp(app(packageName)).build()).opsList.map { it.toModel() }
         }
 
     /** Ask Android to kill background processes and report which observed identities survived. */

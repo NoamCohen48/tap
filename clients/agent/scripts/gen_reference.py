@@ -37,7 +37,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "Android system",
         "Read typed system-server observations or control Android conditions on the attached device. "
         "The daemon journals Doze, standby buckets, and battery changes for detach and crash recovery.",
-        ["activity-stack", "list-services", "list-jobs", "list-alarms", "list-exit-reasons", "kill-background-app", "run-job", "set-doze", "set-standby-bucket", "unplug-battery", "set-battery-level", "send-trim-memory", "start-intent-activity", "send-broadcast", "start-intent-service", "stop-intent-service"],
+        ["activity-stack", "list-services", "list-jobs", "list-alarms", "list-exit-reasons", "list-wake-locks", "audio-usage", "list-location-requests", "list-sensor-listeners", "list-app-ops", "kill-background-app", "run-job", "set-doze", "set-standby-bucket", "unplug-battery", "set-battery-level", "send-trim-memory", "start-intent-activity", "send-broadcast", "start-intent-service", "stop-intent-service"],
     ),
     (
         "Reading the screen",
@@ -157,6 +157,11 @@ MCP_NAMES: dict[str, str | None] = {
     "list-jobs": "list_jobs",
     "list-alarms": "list_alarms",
     "list-exit-reasons": "list_exit_reasons",
+    "list-wake-locks": "list_wake_locks",
+    "audio-usage": "audio_usage",
+    "list-location-requests": "list_location_requests",
+    "list-sensor-listeners": "list_sensor_listeners",
+    "list-app-ops": "list_app_ops",
     "kill-background-app": "kill_background_app",
     "run-job": "run_job",
     "set-doze": "set_doze",

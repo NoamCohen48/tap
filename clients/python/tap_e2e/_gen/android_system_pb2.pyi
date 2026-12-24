@@ -238,6 +238,152 @@ class AndroidExitReason(_message.Message):
     status: int
     def __init__(self, timestamp: _Optional[str] = ..., pid: _Optional[int] = ..., process_name: _Optional[str] = ..., user_id: _Optional[int] = ..., reason_code: _Optional[int] = ..., reason: _Optional[str] = ..., subreason_code: _Optional[int] = ..., status: _Optional[int] = ...) -> None: ...
 
+class ListWakeLocksRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class ListWakeLocksResponse(_message.Message):
+    __slots__ = ("wake_locks",)
+    WAKE_LOCKS_FIELD_NUMBER: _ClassVar[int]
+    wake_locks: _containers.RepeatedCompositeFieldContainer[AndroidWakeLock]
+    def __init__(self, wake_locks: _Optional[_Iterable[_Union[AndroidWakeLock, _Mapping]]] = ...) -> None: ...
+
+class AndroidWakeLock(_message.Message):
+    __slots__ = ("level", "tag", "held_ms", "disabled", "on_behalf")
+    LEVEL_FIELD_NUMBER: _ClassVar[int]
+    TAG_FIELD_NUMBER: _ClassVar[int]
+    HELD_MS_FIELD_NUMBER: _ClassVar[int]
+    DISABLED_FIELD_NUMBER: _ClassVar[int]
+    ON_BEHALF_FIELD_NUMBER: _ClassVar[int]
+    level: str
+    tag: str
+    held_ms: int
+    disabled: bool
+    on_behalf: bool
+    def __init__(self, level: _Optional[str] = ..., tag: _Optional[str] = ..., held_ms: _Optional[int] = ..., disabled: _Optional[bool] = ..., on_behalf: _Optional[bool] = ...) -> None: ...
+
+class AudioUsageRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class AudioUsageResponse(_message.Message):
+    __slots__ = ("players", "recorders", "focus")
+    PLAYERS_FIELD_NUMBER: _ClassVar[int]
+    RECORDERS_FIELD_NUMBER: _ClassVar[int]
+    FOCUS_FIELD_NUMBER: _ClassVar[int]
+    players: _containers.RepeatedCompositeFieldContainer[AndroidAudioPlayer]
+    recorders: _containers.RepeatedCompositeFieldContainer[AndroidAudioRecorder]
+    focus: _containers.RepeatedCompositeFieldContainer[AndroidAudioFocus]
+    def __init__(self, players: _Optional[_Iterable[_Union[AndroidAudioPlayer, _Mapping]]] = ..., recorders: _Optional[_Iterable[_Union[AndroidAudioRecorder, _Mapping]]] = ..., focus: _Optional[_Iterable[_Union[AndroidAudioFocus, _Mapping]]] = ...) -> None: ...
+
+class AndroidAudioPlayer(_message.Message):
+    __slots__ = ("pid", "type", "state", "usage")
+    PID_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    USAGE_FIELD_NUMBER: _ClassVar[int]
+    pid: int
+    type: str
+    state: str
+    usage: str
+    def __init__(self, pid: _Optional[int] = ..., type: _Optional[str] = ..., state: _Optional[str] = ..., usage: _Optional[str] = ...) -> None: ...
+
+class AndroidAudioRecorder(_message.Message):
+    __slots__ = ("active", "source", "silenced")
+    ACTIVE_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_FIELD_NUMBER: _ClassVar[int]
+    SILENCED_FIELD_NUMBER: _ClassVar[int]
+    active: bool
+    source: str
+    silenced: bool
+    def __init__(self, active: _Optional[bool] = ..., source: _Optional[str] = ..., silenced: _Optional[bool] = ...) -> None: ...
+
+class AndroidAudioFocus(_message.Message):
+    __slots__ = ("gain", "loss")
+    GAIN_FIELD_NUMBER: _ClassVar[int]
+    LOSS_FIELD_NUMBER: _ClassVar[int]
+    gain: str
+    loss: str
+    def __init__(self, gain: _Optional[str] = ..., loss: _Optional[str] = ...) -> None: ...
+
+class ListLocationRequestsRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class ListLocationRequestsResponse(_message.Message):
+    __slots__ = ("requests",)
+    REQUESTS_FIELD_NUMBER: _ClassVar[int]
+    requests: _containers.RepeatedCompositeFieldContainer[AndroidLocationRequest]
+    def __init__(self, requests: _Optional[_Iterable[_Union[AndroidLocationRequest, _Mapping]]] = ...) -> None: ...
+
+class AndroidLocationRequest(_message.Message):
+    __slots__ = ("provider", "interval_ms", "active", "on_behalf", "requester_package")
+    PROVIDER_FIELD_NUMBER: _ClassVar[int]
+    INTERVAL_MS_FIELD_NUMBER: _ClassVar[int]
+    ACTIVE_FIELD_NUMBER: _ClassVar[int]
+    ON_BEHALF_FIELD_NUMBER: _ClassVar[int]
+    REQUESTER_PACKAGE_FIELD_NUMBER: _ClassVar[int]
+    provider: str
+    interval_ms: int
+    active: bool
+    on_behalf: bool
+    requester_package: str
+    def __init__(self, provider: _Optional[str] = ..., interval_ms: _Optional[int] = ..., active: _Optional[bool] = ..., on_behalf: _Optional[bool] = ..., requester_package: _Optional[str] = ...) -> None: ...
+
+class ListSensorListenersRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class ListSensorListenersResponse(_message.Message):
+    __slots__ = ("listeners",)
+    LISTENERS_FIELD_NUMBER: _ClassVar[int]
+    listeners: _containers.RepeatedCompositeFieldContainer[AndroidSensorListener]
+    def __init__(self, listeners: _Optional[_Iterable[_Union[AndroidSensorListener, _Mapping]]] = ...) -> None: ...
+
+class AndroidSensorListener(_message.Message):
+    __slots__ = ("sensor", "listener")
+    SENSOR_FIELD_NUMBER: _ClassVar[int]
+    LISTENER_FIELD_NUMBER: _ClassVar[int]
+    sensor: str
+    listener: str
+    def __init__(self, sensor: _Optional[str] = ..., listener: _Optional[str] = ...) -> None: ...
+
+class ListAppOpsRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: _app_pb2.AppTarget
+    def __init__(self, app: _Optional[_Union[_app_pb2.AppTarget, _Mapping]] = ...) -> None: ...
+
+class ListAppOpsResponse(_message.Message):
+    __slots__ = ("ops",)
+    OPS_FIELD_NUMBER: _ClassVar[int]
+    ops: _containers.RepeatedCompositeFieldContainer[AndroidAppOp]
+    def __init__(self, ops: _Optional[_Iterable[_Union[AndroidAppOp, _Mapping]]] = ...) -> None: ...
+
+class AndroidAppOp(_message.Message):
+    __slots__ = ("name", "mode", "running", "last_access_ago_ms", "last_reject_ago_ms", "last_duration_ms")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    MODE_FIELD_NUMBER: _ClassVar[int]
+    RUNNING_FIELD_NUMBER: _ClassVar[int]
+    LAST_ACCESS_AGO_MS_FIELD_NUMBER: _ClassVar[int]
+    LAST_REJECT_AGO_MS_FIELD_NUMBER: _ClassVar[int]
+    LAST_DURATION_MS_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    mode: str
+    running: bool
+    last_access_ago_ms: int
+    last_reject_ago_ms: int
+    last_duration_ms: int
+    def __init__(self, name: _Optional[str] = ..., mode: _Optional[str] = ..., running: _Optional[bool] = ..., last_access_ago_ms: _Optional[int] = ..., last_reject_ago_ms: _Optional[int] = ..., last_duration_ms: _Optional[int] = ...) -> None: ...
+
 class KillBackgroundAppRequest(_message.Message):
     __slots__ = ("app",)
     APP_FIELD_NUMBER: _ClassVar[int]

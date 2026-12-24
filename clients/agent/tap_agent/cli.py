@@ -158,6 +158,16 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("package_name")
     p = verb("list-exit-reasons", "Read Android process exit history for a package on API 30 and above.", on_device)
     p.add_argument("package_name")
+    p = verb("list-wake-locks", "Read the wake locks a package holds, including those a system process holds for it.", on_device)
+    p.add_argument("package_name")
+    p = verb("audio-usage", "Read a package's audio players, recorders and place in the audio focus stack.", on_device)
+    p.add_argument("package_name")
+    p = verb("list-location-requests", "Read the location requests a package has registered, or another app has made for it.", on_device)
+    p.add_argument("package_name")
+    p = verb("list-sensor-listeners", "Read the sensors a package listens to, except through direct channels.", on_device)
+    p.add_argument("package_name")
+    p = verb("list-app-ops", "Read a package's app operations (appops): modes, current use and last use.", on_device)
+    p.add_argument("package_name")
 
     p = verb("kill-background-app", "Ask Android to kill background processes and show which observed process identities survived.", on_device)
     p.add_argument("package_name")
@@ -684,7 +694,8 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
         return agent.device_info(device, as_json=args.as_json)
     if v == "activity-stack":
         return agent._android_system("activity_stack", device)
-    if v in {"list-services", "list-jobs", "list-alarms", "list-exit-reasons"}:
+    if v in {"list-services", "list-jobs", "list-alarms", "list-exit-reasons", "list-wake-locks", "audio-usage",
+             "list-location-requests", "list-sensor-listeners", "list-app-ops"}:
         return agent._android_system(v.replace("-", "_"), device, package_name=args.package_name)
     if v == "kill-background-app":
         return agent._android_system("kill_background_app", device, package_name=args.package_name)

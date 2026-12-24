@@ -411,6 +411,31 @@ def create_server(
         """Read Android process exit history for a package on API 30 and above."""
         return await call(session, lambda a: a._android_system("list_exit_reasons", device or None, package_name=package_name))
 
+    @mcp.tool(name="list_wake_locks", annotations=READ_ONLY)
+    async def list_wake_locks(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read the wake locks a package holds, including those a system process holds for it."""
+        return await call(session, lambda a: a._android_system("list_wake_locks", device or None, package_name=package_name))
+
+    @mcp.tool(name="audio_usage", annotations=READ_ONLY)
+    async def audio_usage(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read a package's audio players, recorders and place in the audio focus stack."""
+        return await call(session, lambda a: a._android_system("audio_usage", device or None, package_name=package_name))
+
+    @mcp.tool(name="list_location_requests", annotations=READ_ONLY)
+    async def list_location_requests(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read the location requests a package has registered, or another app has made for it."""
+        return await call(session, lambda a: a._android_system("list_location_requests", device or None, package_name=package_name))
+
+    @mcp.tool(name="list_sensor_listeners", annotations=READ_ONLY)
+    async def list_sensor_listeners(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read the sensors a package listens to, except through direct channels."""
+        return await call(session, lambda a: a._android_system("list_sensor_listeners", device or None, package_name=package_name))
+
+    @mcp.tool(name="list_app_ops", annotations=READ_ONLY)
+    async def list_app_ops(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+        """Read a package's app operations (appops): modes, current use and last use."""
+        return await call(session, lambda a: a._android_system("list_app_ops", device or None, package_name=package_name))
+
     @mcp.tool(name="kill_background_app", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
     async def kill_background_app(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Ask Android to kill background processes and show which observed process identities survived."""

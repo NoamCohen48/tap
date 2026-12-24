@@ -141,6 +141,11 @@ enum class Capability {
     START_INTENT_SERVICE,
     STOP_INTENT_SERVICE,
     START_INTENT_FOREGROUND_SERVICE,
+    LIST_WAKE_LOCKS,
+    AUDIO_USAGE,
+    LIST_LOCATION_REQUESTS,
+    LIST_SENSOR_LISTENERS,
+    LIST_APP_OPS,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */

@@ -1373,6 +1373,19 @@ def test_android_system_round_trips_a_typed_intent(fake, device):
     assert request.intent == intent
 
 
+def test_app_usage_reads_name_the_app_and_unwrap_their_lists(fake, device):
+    android = device.android
+    lock, = android.list_wake_locks("test.app")
+    assert lock.on_behalf and not lock.HasField("held_ms")
+    assert android.audio_usage("test.app").recorders[0].source == "MIC"
+    assert android.list_location_requests("test.app")[0].HasField("interval_ms")
+    assert android.list_sensor_listeners("test.app")[0].sensor == "Light"
+    assert android.list_app_ops("test.app")[0].name == "CAMERA"
+    assert len(fake.android.app_requests) == 5
+    for request in fake.android.app_requests:
+        assert (request.app.package_name, request.app.attached_device_id) == ("test.app", device.attached_device_id)
+
+
 @pytest.mark.parametrize("replaced", ["NOT_FOUND", "WAIT_TIMEOUT"])
 def test_an_app_that_is_not_installed_is_its_own_error(fake, device, replaced):
     fake.devices.responder = lambda command: pb.CommandResult(error=pb.Error(

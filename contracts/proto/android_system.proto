@@ -15,6 +15,12 @@ service AndroidSystemService {
   rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
   rpc ListAlarms(ListAlarmsRequest) returns (ListAlarmsResponse);
   rpc ListExitReasons(ListExitReasonsRequest) returns (ListExitReasonsResponse);
+  // What the app holds or uses now: wake locks, audio, location, sensors, app operations.
+  rpc ListWakeLocks(ListWakeLocksRequest) returns (ListWakeLocksResponse);
+  rpc AudioUsage(AudioUsageRequest) returns (AudioUsageResponse);
+  rpc ListLocationRequests(ListLocationRequestsRequest) returns (ListLocationRequestsResponse);
+  rpc ListSensorListeners(ListSensorListenersRequest) returns (ListSensorListenersResponse);
+  rpc ListAppOps(ListAppOpsRequest) returns (ListAppOpsResponse);
   rpc KillBackgroundApp(KillBackgroundAppRequest) returns (KillBackgroundAppResponse);
   rpc RunJob(RunJobRequest) returns (RunJobResponse);
   rpc SetDoze(SetDozeRequest) returns (SetDozeResponse);
@@ -135,6 +141,103 @@ message AndroidExitReason {
   string reason = 6;
   optional int32 subreason_code = 7;
   int32 status = 8;
+}
+
+// The reads below attribute by the app's uid, so packages sharing a uid are not told apart. An
+// entry Android prints in an unknown layout fails the call: an empty list means the app has none.
+
+message ListWakeLocksRequest {
+  AppTarget app = 1;
+}
+
+message ListWakeLocksResponse {
+  repeated AndroidWakeLock wake_locks = 1;
+}
+
+message AndroidWakeLock {
+  string level = 1; // Android's name, such as PARTIAL_WAKE_LOCK.
+  string tag = 2;
+  optional int64 held_ms = 3; // Absent when Android does not report it, as for a disabled lock.
+  bool disabled = 4; // Held by the app but ignored by Android, as in Doze.
+  // True when a system process holds it for the app, such as the audio server during playback.
+  bool on_behalf = 5;
+}
+
+message AudioUsageRequest {
+  AppTarget app = 1;
+}
+
+message AudioUsageResponse {
+  repeated AndroidAudioPlayer players = 1;
+  repeated AndroidAudioRecorder recorders = 2;
+  repeated AndroidAudioFocus focus = 3;
+}
+
+message AndroidAudioPlayer {
+  int32 pid = 1;
+  string type = 2; // Android's name, such as android.media.AudioTrack.
+  string state = 3; // Android's name: idle, started, paused, stopped. Only started plays.
+  optional string usage = 4; // Such as USAGE_MEDIA.
+}
+
+// A recorder that started at least once and is not released.
+message AndroidAudioRecorder {
+  bool active = 1; // Recording now.
+  string source = 2; // Android's name, such as MIC.
+  bool silenced = 3; // Android gives it silence, as for an app in the background.
+}
+
+message AndroidAudioFocus {
+  string gain = 1; // What the app asked for, such as GAIN_TRANSIENT.
+  optional string loss = 2; // What it was last told, such as LOSS_TRANSIENT. Absent while it holds focus.
+}
+
+message ListLocationRequestsRequest {
+  AppTarget app = 1;
+}
+
+message ListLocationRequestsResponse {
+  repeated AndroidLocationRequest requests = 1;
+}
+
+message AndroidLocationRequest {
+  string provider = 1; // Such as gps, network, fused.
+  optional int64 interval_ms = 2; // Absent for a passive request, which starts no provider.
+  optional bool active = 3; // Whether Android serves it now. Absent before API 31.
+  // True when another app asks for this one, as Google Play services does for its fused client.
+  bool on_behalf = 4;
+  string requester_package = 5;
+}
+
+message ListSensorListenersRequest {
+  AppTarget app = 1;
+}
+
+message ListSensorListenersResponse {
+  repeated AndroidSensorListener listeners = 1;
+}
+
+message AndroidSensorListener {
+  string sensor = 1; // The sensor's own name.
+  string listener = 2; // The class that listens, as Android names it.
+}
+
+message ListAppOpsRequest {
+  AppTarget app = 1;
+}
+
+message ListAppOpsResponse {
+  repeated AndroidAppOp ops = 1;
+}
+
+// An app operation Android has a mode or a history for (`appops`).
+message AndroidAppOp {
+  string name = 1; // Such as RECORD_AUDIO.
+  string mode = 2; // allow, ignore, deny, default, foreground. The uid's mode when it has one.
+  optional bool running = 3; // In use now. Absent on API 29, which does not say.
+  optional int64 last_access_ago_ms = 4; // Before the read. Absent when never recorded.
+  optional int64 last_reject_ago_ms = 5;
+  optional int64 last_duration_ms = 6;
 }
 
 message KillBackgroundAppRequest {

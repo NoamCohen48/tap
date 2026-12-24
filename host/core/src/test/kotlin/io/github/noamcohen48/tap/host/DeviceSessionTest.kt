@@ -1071,6 +1071,34 @@ class DeviceSessionTest {
         }
     }
 
+    @Test fun `app usage reads one dump for the exact package`() = runBlocking {
+        openWithDriver("usage", FakeDeviceState()) { session, adb, _ ->
+            val base = adb.responder
+            adb.responder = { serial, command ->
+                when {
+                    command == "shell am get-current-user" -> ok("0")
+                    // The package filter is a substring match, so a longer name comes back too.
+                    "pm list packages -U" in command -> ok("package:test.app.other uid:10300\npackage:test.app uid:10201\n")
+                    "dumpsys sensorservice" in command -> ok(
+                        "1 active connections\nConnection Number: 0\n\t test.app.L | WakeLockRefCount 0 | uid 10201 | cache size 0\n" +
+                            "\t Light 0x00000001 | status: active | pending flush events 0\n0 direct connections\n",
+                    )
+                    "cmd appops get --user 0 test.app" in command -> ok("CAMERA: allow\n")
+                    else -> base?.invoke(serial, command)
+                }
+            }
+            val before = adb.calls.size
+            assertEquals("Light", session.androidSystem.listSensorListeners("test.app").single().sensor)
+            assertEquals(1, adb.calls.drop(before).count { "dumpsys" in it })
+            assertEquals("CAMERA", session.androidSystem.listAppOps("test.app").single().name)
+
+            assertFailsWith<AndroidSystemException> { session.androidSystem.listSensorListeners("test.missing") }
+            assertFailsWith<AndroidSystemException> { session.androidSystem.listAppOps("test.missing") }
+            assertFailsWith<IllegalArgumentException> { session.androidSystem.listWakeLocks("not a package") }
+            session.close()
+        }
+    }
+
     private suspend fun openWithDriver(
         name: String,
         state: FakeDeviceState,

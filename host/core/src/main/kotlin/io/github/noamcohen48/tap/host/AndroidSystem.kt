@@ -8,6 +8,10 @@ import io.github.noamcohen48.tap.api.v1.AndroidExitReason
 import io.github.noamcohen48.tap.api.v1.AndroidJob
 import io.github.noamcohen48.tap.api.v1.AndroidService
 import io.github.noamcohen48.tap.api.v1.AndroidTask
+import io.github.noamcohen48.tap.api.v1.AndroidAppOp
+import io.github.noamcohen48.tap.api.v1.AndroidLocationRequest
+import io.github.noamcohen48.tap.api.v1.AndroidSensorListener
+import io.github.noamcohen48.tap.api.v1.AndroidWakeLock
 import io.github.noamcohen48.tap.api.v1.KillBackgroundAppResponse
 import io.github.noamcohen48.tap.api.v1.ProcessIdentity
 import io.github.noamcohen48.tap.api.v1.StandbyBucket
@@ -46,6 +50,46 @@ class AndroidSystem internal constructor(
 
     suspend fun exitReasons(pkg: String): List<AndroidExitReason> =
         dump(EXIT_HISTORY_API, "exit history", "activity", "exit-info", packageArgument(pkg), parse = AndroidSystemDumps::exits)
+
+    suspend fun listWakeLocks(pkg: String): List<AndroidWakeLock> = appDump(pkg, "wake lock", "power", AppUsageDumps::wakeLocks)
+
+    suspend fun audioUsage(pkg: String): AppAudio = appDump(pkg, "audio", "audio", AppUsageDumps::audio)
+
+    suspend fun listLocationRequests(pkg: String): List<AndroidLocationRequest> =
+        appDump(pkg, "location", "location") { dump, uid -> AppUsageDumps.locations(dump, pkg, uid) }
+
+    suspend fun listSensorListeners(pkg: String): List<AndroidSensorListener> =
+        appDump(pkg, "sensor", "sensorservice", AppUsageDumps::sensors)
+
+    suspend fun listAppOps(pkg: String): List<AndroidAppOp> {
+        packageArgument(pkg)
+        session.requireApi(SYSTEM_DUMP_API, "app operations")
+        val user = session.guardAdb { adb.appDataUser(serial) }
+        packageUid(pkg, user) // A missing package fails the same way as in the other reads.
+        val api = session.apiLevel()
+        return read(SYSTEM_DUMP_API, "app operations", listOf("cmd", "appops", "get", "--user", user.toString(), pkg)) {
+            AppUsageDumps.operations(it, api)
+        }
+    }
+
+    /** One system dump, read for the uid [pkg] has under the current user. */
+    private suspend fun <T> appDump(pkg: String, name: String, service: String, parse: (String, Int) -> T): T {
+        packageArgument(pkg)
+        session.requireApi(SYSTEM_DUMP_API, name)
+        val uid = packageUid(pkg, session.guardAdb { adb.appDataUser(serial) })
+        return dump(SYSTEM_DUMP_API, name, service) { parse(it, uid) }
+    }
+
+    private val packageUid = Regex("package:(\\S+) uid:(\\d+).*")
+
+    private suspend fun packageUid(pkg: String, user: Int): Int =
+        read(SYSTEM_DUMP_API, "package", listOf("pm", "list", "packages", "-U", "--user", user.toString(), pkg)) { output ->
+            // The argument filters by substring.
+            val uid = output.lineSequence().mapNotNull { packageUid.matchEntire(it.trim()) }
+                .firstOrNull { it.groupValues[1] == pkg }?.groupValues?.get(2)?.toInt()
+                ?: throw AndroidSystemException("The package is not installed for the current Android user")
+            user * 100_000 + uid % 100_000
+        }
 
     private val conditions = Mutex()
     private val processSuffixPattern = Regex("[A-Za-z_][A-Za-z0-9_.]{0,127}")
@@ -210,9 +254,12 @@ class AndroidSystem internal constructor(
             throw AndroidSystemIndeterminateException(serial)
         }
 
-    private suspend fun <T> dump(api: Int, name: String, vararg arguments: String, parse: (String) -> T): T {
+    private suspend fun <T> dump(api: Int, name: String, vararg arguments: String, parse: (String) -> T): T =
+        read(api, name, listOf("dumpsys") + arguments, parse)
+
+    private suspend fun <T> read(api: Int, name: String, command: List<String>, parse: (String) -> T): T {
         session.requireApi(api, name)
-        val result = session.guardAdb { adb.systemShell(serial, listOf("dumpsys") + arguments, mutation = false) }
+        val result = session.guardAdb { adb.systemShell(serial, command, mutation = false) }
         if (result.exitCode != 0) throw AndroidSystemException("Android refused the $name dump")
         return try {
             parse(result.output)

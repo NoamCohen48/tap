@@ -13,6 +13,9 @@ import io.github.noamcohen48.tap.sdk.Device
 import io.github.noamcohen48.tap.sdk.IntentUri
 import io.github.noamcohen48.tap.sdk.text
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -126,5 +129,64 @@ class AndroidSystemTest {
         device.android.setBatteryLevel(42)
         device.android.setDoze(true)
         device.android.setDoze(false)
+    }
+
+    @Test
+    fun usageReadsFollowWhatTheAppTakesAndReleases(device: Device): Unit = tapTest {
+        val app = Fixture.launch(device, ".UsageActivity")
+        app.grantPermission("android.permission.RECORD_AUDIO")
+        app.grantPermission("android.permission.ACCESS_FINE_LOCATION")
+        val system = device.android
+        assertNothingUsed(device)
+
+        app.element(text("Take everything")).tap()
+        app.await(text("Usage: everything")).visible()
+
+        val lock = system.listWakeLocks(Fixture.PACKAGE).single { it.tag == "tap:usage" }
+        assertEquals("PARTIAL_WAKE_LOCK", lock.level)
+        assertFalse(lock.onBehalf)
+        assertFalse(lock.disabled)
+        assertTrue(assertNotNull(lock.heldMs) in 0..60_000)
+
+        device.awaitUntil("Android lists the player and recorder as running") {
+            val audio = system.audioUsage(Fixture.PACKAGE)
+            audio.players.any { it.state == "started" && it.usage == "USAGE_MEDIA" } &&
+                audio.recorders.any { it.active && it.source == "MIC" }
+        }
+        // The audio server's own locks, held for the app.
+        assertTrue(system.listWakeLocks(Fixture.PACKAGE).any { it.onBehalf })
+        val focus = system.audioUsage(Fixture.PACKAGE).focus.single()
+        assertEquals("GAIN", focus.gain)
+        assertNull(focus.loss)
+
+        val requests = system.listLocationRequests(Fixture.PACKAGE).filter { !it.onBehalf }.associateBy { it.provider }
+        assertEquals(setOf("gps", "passive"), requests.keys)
+        assertEquals(5_000, requests.getValue("gps").intervalMs)
+        assertEquals(Fixture.PACKAGE, requests.getValue("gps").requesterPackage)
+        assertNull(requests.getValue("passive").intervalMs)
+
+        val listener = system.listSensorListeners(Fixture.PACKAGE).single()
+        assertTrue(listener.listener.startsWith("${Fixture.PACKAGE}.UsageActivity"), listener.toString())
+
+        val recording = system.listAppOps(Fixture.PACKAGE).single { it.name == "RECORD_AUDIO" }
+        // API 29 does not say whether an operation runs.
+        val saysRunning = device.info().apiLevel >= 30
+        assertEquals(if (saysRunning) true else null, recording.running)
+        assertNotNull(recording.lastAccessAgoMs)
+
+        app.element(text("Release everything")).tap()
+        app.await(text("Usage: none")).visible()
+        assertNothingUsed(device)
+        assertEquals(if (saysRunning) false else null, system.listAppOps(Fixture.PACKAGE).single { it.name == "RECORD_AUDIO" }.running)
+    }
+
+    /** Waits, because Android gives some of it back late: the audio server keeps its wake lock for seconds. */
+    private suspend fun assertNothingUsed(device: Device) {
+        val pkg = Fixture.PACKAGE
+        val system = device.android
+        device.awaitUntil("no wake lock") { system.listWakeLocks(pkg).isEmpty() }
+        device.awaitUntil("no audio") { system.audioUsage(pkg).run { players.isEmpty() && recorders.isEmpty() && focus.isEmpty() } }
+        device.awaitUntil("no location request") { system.listLocationRequests(pkg).isEmpty() }
+        device.awaitUntil("no sensor listener") { system.listSensorListeners(pkg).isEmpty() }
     }
 }

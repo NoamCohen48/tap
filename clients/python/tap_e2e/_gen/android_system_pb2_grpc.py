@@ -59,6 +59,31 @@ class AndroidSystemServiceStub:
                 request_serializer=android__system__pb2.ListExitReasonsRequest.SerializeToString,
                 response_deserializer=android__system__pb2.ListExitReasonsResponse.FromString,
                 _registered_method=True)
+        self.ListWakeLocks = channel.unary_unary(
+                '/tap.v1.AndroidSystemService/ListWakeLocks',
+                request_serializer=android__system__pb2.ListWakeLocksRequest.SerializeToString,
+                response_deserializer=android__system__pb2.ListWakeLocksResponse.FromString,
+                _registered_method=True)
+        self.AudioUsage = channel.unary_unary(
+                '/tap.v1.AndroidSystemService/AudioUsage',
+                request_serializer=android__system__pb2.AudioUsageRequest.SerializeToString,
+                response_deserializer=android__system__pb2.AudioUsageResponse.FromString,
+                _registered_method=True)
+        self.ListLocationRequests = channel.unary_unary(
+                '/tap.v1.AndroidSystemService/ListLocationRequests',
+                request_serializer=android__system__pb2.ListLocationRequestsRequest.SerializeToString,
+                response_deserializer=android__system__pb2.ListLocationRequestsResponse.FromString,
+                _registered_method=True)
+        self.ListSensorListeners = channel.unary_unary(
+                '/tap.v1.AndroidSystemService/ListSensorListeners',
+                request_serializer=android__system__pb2.ListSensorListenersRequest.SerializeToString,
+                response_deserializer=android__system__pb2.ListSensorListenersResponse.FromString,
+                _registered_method=True)
+        self.ListAppOps = channel.unary_unary(
+                '/tap.v1.AndroidSystemService/ListAppOps',
+                request_serializer=android__system__pb2.ListAppOpsRequest.SerializeToString,
+                response_deserializer=android__system__pb2.ListAppOpsResponse.FromString,
+                _registered_method=True)
         self.KillBackgroundApp = channel.unary_unary(
                 '/tap.v1.AndroidSystemService/KillBackgroundApp',
                 request_serializer=android__system__pb2.KillBackgroundAppRequest.SerializeToString,
@@ -144,6 +169,37 @@ class AndroidSystemServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def ListExitReasons(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListWakeLocks(self, request, context):
+        """What the app holds or uses now: wake locks, audio, location, sensors, app operations.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def AudioUsage(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListLocationRequests(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListSensorListeners(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListAppOps(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -242,6 +298,31 @@ def add_AndroidSystemServiceServicer_to_server(servicer, server):
                     servicer.ListExitReasons,
                     request_deserializer=android__system__pb2.ListExitReasonsRequest.FromString,
                     response_serializer=android__system__pb2.ListExitReasonsResponse.SerializeToString,
+            ),
+            'ListWakeLocks': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListWakeLocks,
+                    request_deserializer=android__system__pb2.ListWakeLocksRequest.FromString,
+                    response_serializer=android__system__pb2.ListWakeLocksResponse.SerializeToString,
+            ),
+            'AudioUsage': grpc.unary_unary_rpc_method_handler(
+                    servicer.AudioUsage,
+                    request_deserializer=android__system__pb2.AudioUsageRequest.FromString,
+                    response_serializer=android__system__pb2.AudioUsageResponse.SerializeToString,
+            ),
+            'ListLocationRequests': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListLocationRequests,
+                    request_deserializer=android__system__pb2.ListLocationRequestsRequest.FromString,
+                    response_serializer=android__system__pb2.ListLocationRequestsResponse.SerializeToString,
+            ),
+            'ListSensorListeners': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListSensorListeners,
+                    request_deserializer=android__system__pb2.ListSensorListenersRequest.FromString,
+                    response_serializer=android__system__pb2.ListSensorListenersResponse.SerializeToString,
+            ),
+            'ListAppOps': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListAppOps,
+                    request_deserializer=android__system__pb2.ListAppOpsRequest.FromString,
+                    response_serializer=android__system__pb2.ListAppOpsResponse.SerializeToString,
             ),
             'KillBackgroundApp': grpc.unary_unary_rpc_method_handler(
                     servicer.KillBackgroundApp,
@@ -434,6 +515,141 @@ class AndroidSystemService:
             '/tap.v1.AndroidSystemService/ListExitReasons',
             android__system__pb2.ListExitReasonsRequest.SerializeToString,
             android__system__pb2.ListExitReasonsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListWakeLocks(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AndroidSystemService/ListWakeLocks',
+            android__system__pb2.ListWakeLocksRequest.SerializeToString,
+            android__system__pb2.ListWakeLocksResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def AudioUsage(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AndroidSystemService/AudioUsage',
+            android__system__pb2.AudioUsageRequest.SerializeToString,
+            android__system__pb2.AudioUsageResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListLocationRequests(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AndroidSystemService/ListLocationRequests',
+            android__system__pb2.ListLocationRequestsRequest.SerializeToString,
+            android__system__pb2.ListLocationRequestsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListSensorListeners(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AndroidSystemService/ListSensorListeners',
+            android__system__pb2.ListSensorListenersRequest.SerializeToString,
+            android__system__pb2.ListSensorListenersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListAppOps(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AndroidSystemService/ListAppOps',
+            android__system__pb2.ListAppOpsRequest.SerializeToString,
+            android__system__pb2.ListAppOpsResponse.FromString,
             options,
             channel_credentials,
             insecure,

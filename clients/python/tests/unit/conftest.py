@@ -1157,6 +1157,27 @@ class FakeAnalysis(analysis_pb2_grpc.AnalysisServiceServicer):
 class FakeAndroidSystem(android_system_pb2_grpc.AndroidSystemServiceServicer):
     def __init__(self):
         self.intents = []
+        self.app_requests = []
+
+    def ListWakeLocks(self, request, context):
+        self.app_requests.append(request)
+        return pb.ListWakeLocksResponse(wake_locks=[pb.AndroidWakeLock(level="PARTIAL_WAKE_LOCK", tag="AudioMix", on_behalf=True)])
+
+    def AudioUsage(self, request, context):
+        self.app_requests.append(request)
+        return pb.AudioUsageResponse(recorders=[pb.AndroidAudioRecorder(active=True, source="MIC")])
+
+    def ListLocationRequests(self, request, context):
+        self.app_requests.append(request)
+        return pb.ListLocationRequestsResponse(requests=[pb.AndroidLocationRequest(provider="gps", interval_ms=0)])
+
+    def ListSensorListeners(self, request, context):
+        self.app_requests.append(request)
+        return pb.ListSensorListenersResponse(listeners=[pb.AndroidSensorListener(sensor="Light", listener="test.app.L")])
+
+    def ListAppOps(self, request, context):
+        self.app_requests.append(request)
+        return pb.ListAppOpsResponse(ops=[pb.AndroidAppOp(name="CAMERA", mode="allow")])
 
     def ActivityStack(self, request, context):
         return pb.ActivityStackResponse(tasks=[pb.AndroidTask(task_id=7, display_id=2)])
