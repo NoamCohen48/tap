@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A resource, as in most apps: Android 12+ then reads an app's name out with its toasts. -->
+    <string name="app_name">Tap Fixture</string>
+</resources>

@@ -26,7 +26,7 @@
     <application
         android:name=".FixtureApplication"
         android:allowBackup="false"
-        android:label="Tap Fixture"
+        android:label="@string/app_name"
         android:theme="@style/AppTheme">
         <activity
             android:name=".MainActivity"

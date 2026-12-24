@@ -71,7 +71,7 @@ internal class ToastWatcher(
         }
         if (event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) return
         if (event.parcelableData is Notification) return
-        val seen = Seen(event.text.joinToString(""), event.packageName?.toString().orEmpty(), SystemClock.uptimeMillis())
+        val seen = Seen(toastText(event.text), event.packageName?.toString().orEmpty(), SystemClock.uptimeMillis())
         synchronized(lock) {
             history.record(seen.text, seen.packageName, System.currentTimeMillis())
             recent.addLast(seen)

@@ -14,7 +14,8 @@ miss it. It does not consume the toast: two calls in a row can both match it.
 
 Without `package_name`, a toast from any package matches; `app.await_toast(text, mode)` matches
 only that app's (on Android 11+ a text toast is drawn by SystemUI but still reported under the
-app that posted it). `mode` is a selector `MatchMode` (`CONTAINS`, `REGEX`, …) and `ignore_case=True`
+app that posted it). The text is the message alone: the app's name that Android 12+ adds to the
+announcement is left out. `mode` is a selector `MatchMode` (`CONTAINS`, `REGEX`, …) and `ignore_case=True`
 matches the text in any case, as in [selectors](selectors.md#entry-points). Nothing within
 the timeout is a `WaitTimeoutError` with reason `NO_TOAST`.
 

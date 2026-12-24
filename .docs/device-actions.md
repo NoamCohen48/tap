@@ -204,6 +204,11 @@ checkouts in `upstream-reference-audit.md`.
   `MatchMode`s (exact, contains, regex, …).
 - Android 11+ renders text toasts in SystemUI and still sends the event; custom-view toasts from
   the background are blocked by Android itself and never appear.
+- Android 12+ describes the icon SystemUI draws in a text toast with the app's name, so the event's
+  texts are `[message, app name]` for an app with a launcher entry and a label from a resource
+  (seen on API 35: `Text: [Saved 1, Tap Fixture]`). The driver reports the first of exactly two
+  (`ToastText.kt`). It cannot compare with the real label: that would need package visibility, which
+  the driver does not ask for. The cost is the second text of a custom-view toast with exactly two.
 
 ### Decided for group 1 (2026-10-01, with the user)
 

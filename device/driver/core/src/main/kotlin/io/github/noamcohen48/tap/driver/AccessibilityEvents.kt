@@ -41,7 +41,7 @@ internal class AccessibilityEvents {
         if (type !in forwarded) return
         val built = DeviceEvent.newBuilder()
         when (type) {
-            DeviceEventType.DEVICE_EVENT_TOAST -> built.setToastShown(ToastShown.newBuilder().setText(event.joinedText("")))
+            DeviceEventType.DEVICE_EVENT_TOAST -> built.setToastShown(ToastShown.newBuilder().setText(toastText(event.text).cut(DEVICE_EVENT_TEXT_CHARS)))
             DeviceEventType.DEVICE_EVENT_WINDOW_CHANGED -> built.setWindowChanged(windowChanged(event) ?: return)
             DeviceEventType.DEVICE_EVENT_CONTENT_CHANGED -> built.setContentChanged(contentChanged(event))
             DeviceEventType.DEVICE_EVENT_VIEW_CLICKED -> built.setViewClicked(viewClicked(event))
