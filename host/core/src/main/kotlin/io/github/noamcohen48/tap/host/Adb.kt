@@ -23,6 +23,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 import kotlin.io.path.absolutePathString
 
 /**
@@ -103,7 +104,15 @@ open class Adb internal constructor(
     // a monotonic id released exactly once by its owner, so a stale completion can never free a
     // newer holder (no ABA): prune/remove match by token, never by emptiness or index.
     private var nextAdmissionId = 0L
-    private val inFlight = HashMap<Long, String?>()
+    private data class Admission(val serial: String?, val probe: Boolean)
+
+    // Only specific, read-only attachment commands opt in, never their enclosing operation
+    // (which may also wake the device, install packages or recover a stale session).
+    private object AttachmentRead : CoroutineContext.Element, CoroutineContext.Key<AttachmentRead> {
+        override val key: CoroutineContext.Key<*> get() = this
+    }
+
+    private val inFlight = HashMap<Long, Admission>()
     private val reapResiduals = LinkedHashMap<Long, ReapResidual>()
 
     /** Completed and replaced (under [admissionMutex]) whenever an in-flight token is released
@@ -142,8 +151,7 @@ open class Adb internal constructor(
     /**
      * Linearized admission: the gate check and the token reservation are one mutex step, so
      * concurrent callers can never both observe a free slot and both start. Capacity is per
-     * serial lane ([ADB_PERMITS_PER_SERIAL]: one device's commands never overlap, and one
-     * device's residual never blocks another) under a global cap ([ADB_GLOBAL_PERMITS]) that
+     * serial lane (exclusive except for two independent attachment reads) under a global cap ([ADB_GLOBAL_PERMITS]) that
      * counts in-flight and residual tokens alike, so abandoned processes/drains stay bounded.
      *
      * A residual in the caller's own lane rejects immediately with [AdbRunnerGatedException]
@@ -154,16 +162,19 @@ open class Adb internal constructor(
      * waiters in that lane observe it and reject rather than pile on.
      */
     private suspend fun admit(attemptSerial: String?): Long {
+        val probe = attemptSerial != null && currentCoroutineContext()[AttachmentRead] != null
         while (true) {
             val changed =
                 admissionMutex.withLock {
                     pruneCompletedResiduals()
                     reapResiduals.values.firstOrNull { it.serial == attemptSerial }?.let { throw gated(attemptSerial, it) }
-                    val laneBusy = inFlight.values.count { it == attemptSerial } >= ADB_PERMITS_PER_SERIAL
+                    val lane = inFlight.values.filter { it.serial == attemptSerial }
+                    val capacity = if (probe && lane.all { it.probe }) 2 else ADB_PERMITS_PER_SERIAL
+                    val laneBusy = lane.size >= capacity
                     val globalBusy = inFlight.size + reapResiduals.size >= ADB_GLOBAL_PERMITS
                     if (!laneBusy && !globalBusy) {
                         val token = nextAdmissionId++
-                        inFlight[token] = attemptSerial
+                        inFlight[token] = Admission(attemptSerial, probe)
                         return token
                     }
                     if (!laneBusy && inFlight.isEmpty()) throw gated(attemptSerial, reapResiduals.values.first())
@@ -685,7 +696,9 @@ open class Adb internal constructor(
      * package as the last observation. Power is checked afresh on every attachment, never cached.
      */
     open suspend fun wakeAndDismissKeyguard(serial: String) {
-        val power = execResult(serial, "shell", "dumpsys", "-t", "1", "power", timeoutMs = 10_000)
+        val power = withContext(AttachmentRead) {
+            execResult(serial, "shell", "dumpsys", "-t", "1", "power", timeoutMs = 10_000)
+        }
         if (power.exitCode != 0 || !powerStateDefinitelyAwake(power.output)) {
             execResult(serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP", timeoutMs = 10_000)
         }
@@ -1879,7 +1892,7 @@ open class Adb internal constructor(
         require(pid > 0)
         val settings = rotationKeys.map { StateKey.parse(it) as? StateKey.Setting ?: error("Not a setting: $it") }
         val commands = settings.map { listOf("settings", "get", it.namespace, it.name) } + listOf(listOf("cat", "/proc/$pid/stat"))
-        val results = attachmentProbeResults(serial, commands)
+        val results = withContext(AttachmentRead) { attachmentProbeResults(serial, commands) }
         val rotation =
             rotationKeys.mapIndexed { index, key ->
                 val result = results[index]
@@ -1900,11 +1913,12 @@ open class Adb internal constructor(
         expectedPid: Int,
     ): AttachmentProcessObservation {
         require(expectedPid > 0)
-        val commands = listOf(listOf("pidof", packageName), listOf("cat", "/proc/$expectedPid/stat"))
+        val commands = listOf(listOf("pidof", packageName), listOf("cat", "/proc/$expectedPid/stat"), listOf("date", "+%s"))
         val results = attachmentProbeResults(serial, commands)
         return AttachmentProcessObservation(
             parseProcessIds(serial, results[0], listOf("shell", "pidof", shellQuote(packageName))),
             parseProcessStat(serial, expectedPid, results[1], listOf("shell") + commands[1]),
+            results[2].takeIf { it.exitCode == 0 }?.output?.trim()?.toLongOrNull()?.takeIf { it > 0 },
         )
     }
 
@@ -1999,7 +2013,7 @@ open class Adb internal constructor(
                 }
             }
         val command = listOf("shell", script)
-        val result = execResult(serial, *command.toTypedArray(), timeoutMs = timeoutMs)
+        val result = withContext(AttachmentRead) { execResult(serial, *command.toTypedArray(), timeoutMs = timeoutMs) }
         val lines = result.output.lines()
         return packages
             .mapIndexed { index, name ->
@@ -2015,9 +2029,19 @@ open class Adb internal constructor(
             }.toMap()
     }
 
+    // A normal driver install has one plain absolute path. Avoid two external printf
+    // processes and a pipeline there. Keep arbitrary paths, errors and splits lossless.
     private fun apkDigestScript(packageName: String): String =
         """
         paths=${'$'}(pm path ${shellQuote(packageName)} 2>&1); status=${'$'}?
+        case "${'$'}paths" in
+            *[!a-zA-Z0-9_./:~=+-]*) ;;
+            package:/*)
+                echo "${'$'}paths"
+                echo "tap-pm-status:${'$'}status"
+                if [ "${'$'}status" -eq 0 ]; then sha256sum "${'$'}{paths#package:}"; fi
+                exit ${'$'}? ;;
+        esac
         printf '%s\n' "${'$'}paths"
         echo "tap-pm-status:${'$'}status"
         if [ "${'$'}status" -eq 0 ]; then
@@ -2403,7 +2427,7 @@ open class Adb internal constructor(
     }
 
     open suspend fun forwards(serial: String): List<Forwarding> =
-        exec(serial, "forward", "--list")
+        withContext(AttachmentRead) { exec(serial, "forward", "--list") }
             .lineSequence()
             .filter(String::isNotBlank)
             .mapNotNull { line ->
@@ -2475,10 +2499,8 @@ val DefaultProcessStarter =
 const val ADB_REAP_TIMEOUT_MS = 2_000L
 
 /**
- * Admitted operations (in flight or left as an unresolved residual) per serial lane of one
- * shared [Adb] runner. One: a session issues its ADB work sequentially, so a device's commands
- * never overlap and one device can pile up at most one abandoned drain/process. Serial-less
- * commands (`adb devices`) form their own lane.
+ * Ordinary commands and serial-less calls are exclusive in their lane. Two designated
+ * attachment reads may share it. Either residual blocks the entire lane until reaped.
  */
 const val ADB_PERMITS_PER_SERIAL = 1
 

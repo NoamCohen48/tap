@@ -568,3 +568,54 @@ pre-existing formatter edits remain separate from this optimization.
 - openatx/uiautomator2, pinned `657c5d791075945cc21e78e125b220461c8ae99c`,
   `uiautomator2/core.py`: probe health before starting the service. Do not copy reconnect-and-
   retry for transmitted mutations. No source code copied.
+
+## Overlapping attachment checks
+
+After recovery, cold opens check installed APK digests while reading power state.
+For a matching closed runtime on the current boot, the digest read overlaps
+runtime verification instead. Both children finish under the serial lock before any install
+or instrumentation start. A verification failure still requires recovery. The first
+reuse-enabled open reads the rotation baseline with the same per-key checked shell batch
+used for restoration. No change to the restore interval, lock, reuse policy or credentials.
+
+The timings for overlapping stages must not be added. Compare client wall time with
+`benchmark_attach.py`. To isolate the host change, give both JVM distributions the same
+`--driver-apk` and `--driver-test-apk` and a 60 s idle timeout. Alternate builds in
+baseline, changed, changed, baseline order. Each block starts a separate daemon, runs a
+deployment cycle, three measured cold cycles, an AUTO prime and four measured AUTO cycles.
+Verify `driver_reused` on each sample and stop the owned daemon between blocks.
+
+On the API 34 Medium Phone AVD, the medians over six cold and eight verified reused
+samples per build were 1265 → 1208 ms cold and 488 → 439 ms reused. Attach plus detach
+was 1463 → 1391 ms cold and 644 → 591 ms reused. This was a shared host. An earlier
+sequential comparison with different driver builds went the other way (1054 → 1514 ms
+cold, 451 → 700 ms reused), with instrumentation alone changing from 472 to 788 ms.
+Treat the small host-only differences as observations, not a general speedup guarantee.
+
+On a separate API 29 Google APIs emulator the same comparison measured 1118 → 920 ms
+cold and 519 → 338 ms reused. Combined lifecycle medians were 1265 → 1056 ms and
+676 → 450 ms respectively. All 32 measured AUTO samples across the two emulators used
+a verified idle runtime. The Samsung USB device was unavailable. During initial setup
+under heavy host load, three API 34 deployment attempts and one API 29 deployment
+attempt failed instrumentation readiness before the controlled blocks. No failed
+deployment was counted as a completed attachment.
+
+### ADB admission and clock sampling
+
+The initial overlap above scheduled coroutines concurrently, but the ADB runner still
+serialized their device commands. It now permits two independent read probes on the
+same serial within the existing global limit of four. A regular command waits for both
+reads, and an unreaped process or drain blocks further work on that serial. Waking,
+keyguard dismissal, installation and cleanup remain exclusive.
+
+Every attach still hashes both installed packages. A single ordinary APK path needs
+no shell pipeline. Split packages and unusual path characters use the full parser.
+On reuse the final PID and start token check also samples the device clock for logs.
+An unavailable clock falls back to the daemon's separate clock query. Keeping the
+second identity check covers process changes during screen preparation.
+
+A verified parked runtime already has its process, forward and rotation baseline.
+The first forced write for reuse records ACTIVE with that identity and the fresh
+generation. The final live process check must match it. Cold attachment still
+persists CREATING before launch and ACTIVE when the forward and process become
+known. Both paths persist READY after authentication and health checks.

@@ -269,6 +269,16 @@ Driver APKs stay installed. Before starting, Tap checks the device's
 power state and sends the wake key only when it cannot confirm that the device is already
 awake and stable. It still attempts to dismiss an insecure keyguard; a secure lock is not bypassed.
 
+The APK digest check overlaps the power query on cold starts or runtime verification
+on reuse. Two independent reads can run together on the same device. Commands that
+change device state still run exclusively. On reuse, the final process check also
+reads the device clock for log capture. A separate clock probe runs if that read fails.
+The stages `attach_journal_open` and `attach_journal_ready` include the cost of
+flushing the recovery record to storage. Cold startup also records the new process
+and forward in `attach_journal_active`. A reused process already has these details
+in its opening record. Use the total attach duration when comparing runs. Adding
+the individual stage durations would count the overlapping time twice.
+
 The server log (`<state-dir>/daemon.log` with `tap start`) includes lifecycle stage durations:
 
 ```text

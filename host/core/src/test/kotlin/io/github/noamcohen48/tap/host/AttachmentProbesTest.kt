@@ -156,16 +156,29 @@ class AttachmentProbesTest {
             }
         }
 
+    private fun processFrames(ids: Adb.Result, stat: Adb.Result) = frames(ids, stat, Adb.Result(1, "unavailable"))
+
+    @Test
+    fun `bad clock data leaves process validation intact and requests a fresh clock read`() =
+        runBlocking<Unit> {
+            for (clock in listOf(ok("oops"), ok("-1"), Adb.Result(1, "123"))) {
+                val adb = ProbeAdb(ok(frames(ok("$pid"), ok(stat()), clock)))
+                val observed = adb.processObservation(serial, DRIVER_PACKAGE, pid)
+                assertTrue(observed.matches(pid, "98765"))
+                assertEquals(null, observed.epochSeconds)
+            }
+        }
+
     @Test
     fun `final package pids and expected process token are freshly read together`() =
         runBlocking {
-            val adb = ProbeAdb(ok(frames(ok("$pid"), ok(stat()))))
+            val adb = ProbeAdb(ok(frames(ok("$pid"), ok(stat()), ok("1700000000"))))
             assertEquals(
-                AttachmentProcessObservation(listOf(pid), Adb.ProcessStat.Live("98765")),
+                AttachmentProcessObservation(listOf(pid), Adb.ProcessStat.Live("98765"), 1700000000L),
                 adb.processObservation(serial, DRIVER_PACKAGE, pid),
             )
             assertEquals(1, adb.calls.size)
-            adb.result = ok(frames(ok("$pid 4243"), ok(stat("changed"))))
+            adb.result = ok(processFrames(ok("$pid 4243"), ok(stat("changed"))))
             assertEquals(
                 AttachmentProcessObservation(listOf(pid, 4243), Adb.ProcessStat.Live("changed")),
                 adb.processObservation(serial, DRIVER_PACKAGE, pid),
@@ -186,10 +199,10 @@ class AttachmentProbesTest {
     @Test
     fun `only blank exit one from pidof is an absent package`() =
         runBlocking {
-            val adb = ProbeAdb(ok(frames(Adb.Result(1, ""), ok(stat()))))
+            val adb = ProbeAdb(ok(processFrames(Adb.Result(1, ""), ok(stat()))))
             assertTrue(adb.processObservation(serial, DRIVER_PACKAGE, pid).pids.isEmpty())
             for (part in listOf(Adb.Result(1, "denied"), Adb.Result(2, ""), ok(""), ok("bad-pid"))) {
-                adb.result = ok(frames(part, ok(stat())))
+                adb.result = ok(processFrames(part, ok(stat())))
                 assertFailsWith<AdbCommandException> { adb.processObservation(serial, DRIVER_PACKAGE, pid) }
             }
         }
@@ -197,16 +210,16 @@ class AttachmentProbesTest {
     @Test
     fun `missing process and changed token never become the cached token`() =
         runBlocking {
-            val adb = ProbeAdb(ok(frames(ok("$pid"), Adb.Result(1, "No such process"))))
+            val adb = ProbeAdb(ok(processFrames(ok("$pid"), Adb.Result(1, "No such process"))))
             assertEquals(Adb.ProcessStat.Gone, adb.processObservation(serial, DRIVER_PACKAGE, pid).process)
-            adb.result = ok(frames(ok("$pid"), ok(stat("different"))))
+            adb.result = ok(processFrames(ok("$pid"), ok(stat("different"))))
             assertEquals(Adb.ProcessStat.Live("different"), adb.processObservation(serial, DRIVER_PACKAGE, pid).process)
         }
 
     @Test
     fun `truncated duplicated reordered and invalid status frames are rejected`() =
         runBlocking {
-            val valid = frames(ok("$pid"), ok(stat()))
+            val valid = processFrames(ok("$pid"), ok(stat()))
             val invalid =
                 listOf(
                     "",
@@ -228,14 +241,14 @@ class AttachmentProbesTest {
     @Test
     fun `outer shell failure cannot be mistaken for successful individual results`() =
         runBlocking {
-            val adb = ProbeAdb(Adb.Result(1, frames(ok("$pid"), ok(stat()))))
+            val adb = ProbeAdb(Adb.Result(1, processFrames(ok("$pid"), ok(stat()))))
             assertFailsWith<AdbCommandException> { adb.processObservation(serial, DRIVER_PACKAGE, pid) }
         }
 
     @Test
     fun `crlf output keeps the same independent statuses`() =
         runBlocking {
-            val adb = ProbeAdb(ok(frames(ok("$pid"), ok(stat())).replace("\n", "\r\n")))
+            val adb = ProbeAdb(ok(processFrames(ok("$pid"), ok(stat())).replace("\n", "\r\n")))
             assertEquals(listOf(pid), adb.processObservation(serial, DRIVER_PACKAGE, pid).pids)
         }
 
@@ -243,7 +256,7 @@ class AttachmentProbesTest {
     fun `package names stay shell quoted inside the quoted batch`() =
         runBlocking {
             val name = "pkg'; echo unsafe; #"
-            val adb = ProbeAdb(ok(frames(ok("$pid"), ok(stat()))))
+            val adb = ProbeAdb(ok(processFrames(ok("$pid"), ok(stat()))))
             adb.processObservation(serial, name, pid)
             val script =
                 adb.calls

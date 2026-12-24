@@ -6,6 +6,10 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+- **Daemon** overlaps APK verification with independent attachment checks and reads
+  the initial rotation settings in one ADB call. Reused attachments read the device
+  clock alongside the final driver identity check.
+
 - **Daemon, driver, SDKs and tap-agent**: `wait(sel).reachable()` (Kotlin `await(sel).reachable()`) and
   `element.is_reachable()` (`isReachable()`) tell whether a tap would land on a node: one match, with
   nothing covering its centre. A screen behind a dialog or sheet stays `visible()` but is not

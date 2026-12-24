@@ -26,6 +26,40 @@ class AdbTest {
     private val serial = "emulator-5554"
 
     @Test
+    fun `two attachment reads can share a serial but a mutation waits for both`() =
+        runBlocking<Unit> {
+            val first = FakeProcess(exitDelayMs = FakeProcess.NEVER)
+            val second = FakeProcess(exitDelayMs = FakeProcess.NEVER)
+            val started = CompletableDeferred<Unit>()
+            val both = CompletableDeferred<Unit>()
+            val mutation = CompletableDeferred<Unit>()
+            val adb = Adb("adb", ProcessStarter { command ->
+                assertEquals(serial, command[2])
+                when (command.last()) {
+                    "--list" -> if (started.complete(Unit)) first else second.also { both.complete(Unit) }
+                    else -> FakeProcess().also { mutation.complete(Unit) }
+                }
+            })
+            withTimeout(5_000) {
+                val a = async { adb.forwards(serial) }
+                started.await()
+                val b = async { adb.forwards(serial) }
+                both.await()
+                val writer = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { adb.removeForward(serial, 1234) }
+                assertEquals(2, adb.admittedTokenCount())
+                first.forceExit()
+                a.await()
+                assertEquals(1, adb.admittedTokenCount())
+                assertFalse(mutation.isCompleted)
+                second.forceExit()
+                b.await()
+                writer.await()
+                assertTrue(mutation.isCompleted)
+                assertEquals(0, adb.admittedTokenCount())
+            }
+        }
+
+    @Test
     fun `wifi connection sends credentials through stdin of the configured serial specific adb`() =
         runBlocking {
             val password = "secret with 'quotes'"
@@ -815,6 +849,26 @@ class AdbTest {
                     scriptedAdb(output, exitCode = code).installedApkSha256(serial, DRIVER_PACKAGE)
                 }
             }
+        }
+
+    @Test
+    fun `single APK fast path preserves the following split package in the same shell`() =
+        runBlocking<Unit> {
+            val digest = "a".repeat(64)
+            val shell = """
+                pm() {
+                    echo "package:/data/app/~~test-42==/${'$'}2/base.apk"
+                    if [ "${'$'}2" = test ]; then echo "package:/data/app/test/split.apk"; fi
+                }
+                sha256sum() { echo "$digest  ${'$'}1"; }
+            """.trimIndent()
+            val adb = testAdb(ProcessStarter { command ->
+                ProcessBuilder("sh", "-c", shell + "\n" + command.last()).start()
+            })
+            assertEquals(
+                mapOf("driver" to listOf(digest), "test" to listOf(digest, digest)),
+                adb.installedApksSha256(serial, listOf("driver", "test")),
+            )
         }
 
     @Test
