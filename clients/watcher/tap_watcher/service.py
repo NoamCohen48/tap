@@ -9,7 +9,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Coroutine, Sequence
+from typing import Any, TypeVar
 
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
@@ -24,13 +25,22 @@ from .attachments import BATCH
 from .daemon import Daemon
 from .logs import LogHub
 from .performance import PerformanceHub
+from .pictures import PictureHub
 from .recorder import Recorders
 from .recordings import MAX_LIBRARY_BYTES, Library
 from .video import HISTORY_BYTES, HISTORY_SECONDS, VideoHub
 
 # How often entries past `--keep-days` are deleted while the watcher runs.
 SWEEP_S = 60 * 60
+# How many serials one WatchScreens stream carries.
+MAX_SCREENS = 32
+# WatchScreens and WatchDevice: updates waiting for the page, and the wait (doubling) before a
+# video that failed is tried again.
+UPDATE_QUEUE = 64
+VIDEO_RETRY_S = 3.0
+VIDEO_RETRY_MAX_S = 30.0
 _log = logging.getLogger(__name__)
+U = TypeVar("U")
 
 
 class Watcher:
@@ -43,6 +53,7 @@ class Watcher:
         self.recorders = Recorders(
             library, self.activity, self.video, self.logs, self.performance
         )
+        self.pictures = PictureHub(self.daemon, self.activity, self.video)
         self._following: asyncio.Task[None] | None = None
         self._sweeping: asyncio.Task[None] | None = None
 
@@ -73,6 +84,7 @@ class Watcher:
         only its read streams end."""
         await self.recorders.close()
         self.activity.close()
+        await self.pictures.close()
         await self.logs.close()
         await self.performance.close()
         await self.video.close()
@@ -92,6 +104,9 @@ class Watcher:
             recordings=self.recorders.statuses(),
             history=pb.VideoHistory(
                 max_seconds=HISTORY_SECONDS, max_bytes=HISTORY_BYTES
+            ),
+            pictures=pb.PictureStorage(
+                bytes=self.pictures.store.bytes, max_bytes=self.pictures.store.max_bytes
             ),
         )
 
@@ -195,6 +210,111 @@ class Watcher:
         finally:
             self.performance.unsubscribe(request.serial, subscription)
 
+    async def watch_screens(
+        self, request: pb.WatchScreensRequest, ctx: RequestContext
+    ) -> AsyncGenerator[pb.ScreenUpdate, None]:
+        serials = list(dict.fromkeys(request.serials))
+        if not serials or len(serials) > MAX_SCREENS or not all(serials):
+            raise ConnectError(
+                Code.INVALID_ARGUMENT, f"serials: 1 to {MAX_SCREENS} non-empty serials"
+            )
+        # A full queue stops a serial's task reading, so its feed drops it as too slow and
+        # it restarts from the next key frame: a slow page skips ahead instead of piling up.
+        updates: asyncio.Queue[pb.ScreenUpdate] = asyncio.Queue(UPDATE_QUEUE)
+
+        async def follow(serial: str) -> None:
+            async for update in self._video(serial, latest_only=True):
+                if isinstance(update, str):
+                    await updates.put(pb.ScreenUpdate(serial=serial, error=update))
+                else:
+                    await updates.put(pb.ScreenUpdate(serial=serial, video=update))
+
+        async with contextlib.aclosing(
+            _merged(updates, [follow(serial) for serial in serials])
+        ) as merged:
+            async for update in merged:
+                yield update
+
+    async def watch_device(
+        self, request: pb.WatchDeviceRequest, ctx: RequestContext
+    ) -> AsyncGenerator[pb.DeviceUpdate, None]:
+        serial = request.serial
+        if not serial:
+            raise ConnectError(Code.INVALID_ARGUMENT, "serial is required")
+        if request.log_after_seq < 0 or request.performance_after_seq < 0:
+            raise ConnectError(Code.INVALID_ARGUMENT, "seqs must be >= 0")
+        updates: asyncio.Queue[pb.DeviceUpdate] = asyncio.Queue(UPDATE_QUEUE)
+
+        async def video() -> None:
+            async for update in self._video(serial):
+                if isinstance(update, str):
+                    await updates.put(pb.DeviceUpdate(video_error=update))
+                else:
+                    await updates.put(pb.DeviceUpdate(video=update))
+
+        async def log() -> None:
+            after = request.log_after_seq
+            while True:
+                try:
+                    async for response in self.watch_log(
+                        pb.WatchLogRequest(serial=serial, after_seq=after), ctx
+                    ):
+                        await updates.put(pb.DeviceUpdate(log=response))
+                        if response.records:
+                            after = response.records[-1].seq
+                    return
+                except ConnectError as error:
+                    if error.code != Code.RESOURCE_EXHAUSTED:
+                        raise
+
+        async def performance() -> None:
+            after = request.performance_after_seq
+            while True:
+                try:
+                    async for response in self.watch_performance(
+                        pb.WatchPerformanceRequest(serial=serial, after_seq=after), ctx
+                    ):
+                        await updates.put(pb.DeviceUpdate(performance=response))
+                        if response.records:
+                            after = response.records[-1].seq
+                    return
+                except ConnectError as error:
+                    if error.code != Code.RESOURCE_EXHAUSTED:
+                        raise
+
+        async def pictures() -> None:
+            async for kept in self.pictures.read(serial):
+                await updates.put(pb.DeviceUpdate(pictures=kept))
+
+        async with contextlib.aclosing(
+            _merged(updates, [video(), log(), performance(), pictures()])
+        ) as merged:
+            async for update in merged:
+                yield update
+
+    async def _video(
+        self, serial: str, latest_only: bool = False
+    ) -> AsyncGenerator[pb.VideoBatch | str, None]:
+        """[serial]'s video for as long as it is read; a string says why it stopped, before it is
+        tried again."""
+        delay = VIDEO_RETRY_S
+        while True:
+            try:
+                async with contextlib.aclosing(
+                    self.video.feed(serial).batches(latest_only)
+                ) as batches:
+                    async for batch in batches:
+                        delay = VIDEO_RETRY_S
+                        yield batch
+                message = "the video stream ended"
+            except ConnectError as error:
+                if error.code == Code.RESOURCE_EXHAUSTED:
+                    continue  # The page fell behind: read the history again.
+                message = error.message
+            yield message
+            await asyncio.sleep(delay)
+            delay = min(VIDEO_RETRY_MAX_S, delay * 2)
+
     async def start_recording(
         self, request: pb.StartRecordingRequest, ctx: RequestContext
     ) -> pb.StartRecordingResponse:
@@ -233,3 +353,30 @@ class Watcher:
     ) -> pb.DeleteRecordingsResponse:
         await asyncio.to_thread(self.recorders.library.delete, list(request.ids))
         return pb.DeleteRecordingsResponse()
+
+
+async def _merged(
+    updates: asyncio.Queue[U], parts: Sequence[Coroutine[Any, Any, None]]
+) -> AsyncGenerator[U, None]:
+    """What [parts] put in [updates], until the reader leaves or the last part ends. A part that
+    fails ends the stream with its error."""
+    tasks = [asyncio.create_task(part) for part in parts]
+    taking: asyncio.Task[U] | None = None
+    try:
+        running: set[asyncio.Task[Any]] = set(tasks)
+        while running or not updates.empty():
+            taking = asyncio.create_task(updates.get())
+            while not taking.done():
+                done, _ = await asyncio.wait(
+                    {taking, *running}, return_when=asyncio.FIRST_COMPLETED
+                )
+                for task in done & running:
+                    task.result()
+                    running.discard(task)
+                if not running and updates.empty() and not taking.done():
+                    return
+            yield taking.result()
+    finally:
+        for task in [*tasks, *([taking] if taking is not None else [])]:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)

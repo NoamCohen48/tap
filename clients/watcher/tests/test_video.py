@@ -9,6 +9,7 @@ from connectrpc.errors import ConnectError
 from fakes import FakeDaemon, encoded, serve, until
 from tap_e2e.proto import watch_pb2 as watch
 
+from tap_watcher import video
 from tap_watcher.daemon import Daemon
 from tap_watcher.video import History, VideoHub
 
@@ -130,6 +131,63 @@ async def readers_share_one_upstream():
 
 def test_readers_share_one_upstream():
     asyncio.run(readers_share_one_upstream())
+
+
+async def a_tile_reads_from_the_latest_key_frame():
+    daemon = FakeDaemon()
+    daemon.video = encoded([n * 100_000 for n in range(6)], keyint=3)
+    server, endpoint = await serve(daemon)
+    hub = VideoHub(Daemon(endpoint))
+    try:
+        page = hub.feed("serial").read()
+        assert [(await anext(page)).frame.seq for _ in range(7)][1:] == [1, 2, 3, 4, 5, 6]
+        # A wall tile skips the history: the header, then the newest GOP, then live frames.
+        tile = hub.feed("serial").read(latest_only=True)
+        assert (await anext(tile)).HasField("header")
+        latest = [await anext(tile) for _ in range(3)]
+        assert [u.frame.seq for u in latest] == [4, 5, 6]
+        assert latest[0].frame.key_frame
+        assert daemon.video_calls == 1
+        await page.aclose()
+        await tile.aclose()
+    finally:
+        await hub.close()
+        await server.stop(0)
+
+
+def test_a_tile_reads_from_the_latest_key_frame():
+    asyncio.run(a_tile_reads_from_the_latest_key_frame())
+
+
+async def retained_video_comes_in_batches(monkeypatch):
+    daemon = FakeDaemon()
+    daemon.video = encoded([n * 100_000 for n in range(6)], keyint=3)
+    server, endpoint = await serve(daemon)
+    hub = VideoHub(Daemon(endpoint))
+    try:
+        page = hub.feed("serial").read()
+        for _ in range(7):
+            await anext(page)
+        # All that is retained in one message, complete.
+        whole = hub.feed("serial").batches()
+        batch = await anext(whole)
+        assert [u.frame.seq for u in batch.updates] == [0, 1, 2, 3, 4, 5, 6]
+        assert not batch.more
+        # Over the size of a message it is split, and only the last part says it is complete.
+        monkeypatch.setattr(video, "BATCH_BYTES", 1)
+        split = hub.feed("serial").batches()
+        parts = [await anext(split) for _ in range(6)]
+        assert [u.frame.seq for part in parts for u in part.updates] == [0, 1, 2, 3, 4, 5, 6]
+        assert [part.more for part in parts] == [True] * 5 + [False]
+        for reader in (page, whole, split):
+            await reader.aclose()
+    finally:
+        await hub.close()
+        await server.stop(0)
+
+
+def test_retained_video_comes_in_batches(monkeypatch):
+    asyncio.run(retained_video_comes_in_batches(monkeypatch))
 
 
 async def unconfigured_video_ends_readers():

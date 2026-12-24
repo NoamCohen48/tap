@@ -1,33 +1,45 @@
-// The selected device's actions, newest last, with search, a failures filter and the details of
-// an explicitly selected action.
+// The opened device's actions, newest last, one line each: where sessions began and ended, the
+// call in progress, search, a failures filter, and the selected action's details under its row.
 
 import { toJsonString } from "@bufbuild/protobuf";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Action } from "./activity";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import type { Action, Running, SessionMark } from "./activity";
+import { SLOW_MS } from "./fleet";
 import { clock, duration } from "./format";
 import { LoggedEventSchema } from "./gen/event_log_pb";
-import { store } from "./hooks";
+import { store, useNow } from "./hooks";
 import * as Icon from "./icons";
+import { onListKey, reveal } from "./scroll";
+import { listItems, nearestFailure, NO_FILTER, type Filter, type Item } from "./steps";
+import { TestLabel } from "./TestLabel";
 
 type Props = {
   actions: Action[];
+  /** [actions] through [filter]. */
+  visible: Action[];
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
+  marks: SessionMark[];
+  running?: Running;
   failures: number;
+  /** Whether a connection holds the device (an empty list says why it is empty). */
+  held: boolean;
   dropped: bigint;
   selected?: Action;
   onSelect: (key: string | undefined) => void;
   hidden?: boolean;
+  /** The stage shows the selected action's error in full: the details do not repeat it. */
+  errorShown?: boolean;
+  /** When the watcher or the daemon went out of reach: the running call's clock stops there. */
+  lostAt?: number;
 };
 
-export function Timeline({ actions, failures, dropped, selected, onSelect, hidden }: Props) {
-  const [query, setQuery] = useState("");
-  const [onlyFailures, setOnlyFailures] = useState(false);
+function TimelineView({ actions, visible, filter, onFilter, marks, running, failures, held, dropped, selected, onSelect, hidden, errorShown = false, lostAt }: Props) {
   const list = useRef<HTMLOListElement>(null);
   const following = useRef(true);
-
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return actions.filter((action) => (!onlyFailures || action.failed) && (!needle || action.search.includes(needle)));
-  }, [actions, query, onlyFailures]);
+  // Sessions show in the whole list; a filtered one names each connection where it starts.
+  const filtered = visible !== actions;
+  const items = useMemo(() => listItems(visible, marks, !filtered), [visible, marks, filtered]);
 
   // A selection the filter hides is cleared, so the details never show a hidden row.
   useEffect(() => {
@@ -38,7 +50,7 @@ export function Timeline({ actions, failures, dropped, selected, onSelect, hidde
   useLayoutEffect(() => {
     const element = list.current;
     if (element && following.current && !selected) element.scrollTop = element.scrollHeight;
-  }, [visible, selected, hidden]);
+  }, [visible, running, selected, hidden]);
 
   // Closing the details resumes following.
   const hadSelection = useRef(false);
@@ -51,111 +63,138 @@ export function Timeline({ actions, failures, dropped, selected, onSelect, hidde
   }, [selected]);
 
   useEffect(() => {
-    if (!selected) return;
-    list.current?.querySelector(`[data-key="${CSS.escape(selected.key)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
+    if (!selected || hidden) return;
+    reveal(list.current, list.current?.querySelector(`[data-key="${CSS.escape(selected.key)}"]`));
+  }, [selected, hidden]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
-      if (event.metaKey || event.ctrlKey || event.altKey || hidden) return;
-      if (event.key === "Escape" && selected) {
-        onSelect(undefined);
-      } else if ((event.key === "j" || event.key === "k") && visible.length) {
-        const index = selected ? visible.indexOf(selected) : -1;
-        const next = event.key === "j" ? (index < 0 ? visible.length - 1 : Math.min(index + 1, visible.length - 1)) : index < 0 ? visible.length - 1 : Math.max(index - 1, 0);
-        onSelect(visible[next].key);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [visible, selected, onSelect, hidden]);
-
+  // The one row Tab reaches; the arrow keys move from there.
+  const stop = selected ?? visible.at(-1);
   return (
     <section className="timeline" role="tabpanel" id="panel-actions" aria-labelledby="tab-actions" hidden={hidden}>
-      <div className="timeline-head">
+      <div className="side-head">
         <label className="search">
           <Icon.Search />
           <span className="sr-only">Search actions</span>
-          <input type="search" placeholder="Search actions" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input type="search" placeholder="Search actions" value={filter.query} onChange={(event) => onFilter({ ...filter, query: event.target.value })} />
         </label>
-        <div className="segmented" role="group" aria-label="Show">
-          <button aria-pressed={!onlyFailures} onClick={() => setOnlyFailures(false)}>
-            All <span className="count">{actions.length}</span>
-          </button>
-          <button aria-pressed={onlyFailures} onClick={() => setOnlyFailures(true)}>
-            Failures <span className={`count${failures ? " bad" : ""}`}>{failures}</span>
-          </button>
-        </div>
+        <button
+          className="button filter"
+          aria-pressed={filter.onlyFailures}
+          disabled={!failures && !filter.onlyFailures}
+          onClick={() => {
+            // A step the filter would hide gives way to the failure nearest it.
+            if (!filter.onlyFailures && selected && !selected.failed) onSelect(nearestFailure(actions, selected)?.key);
+            onFilter({ ...filter, onlyFailures: !filter.onlyFailures });
+          }}
+        >
+          Failures <span className={`count${failures ? " bad" : ""}`}>{failures}</span>
+        </button>
       </div>
-      {dropped > 0n && <p className="note">Some activity was dropped before this page saw it.</p>}
+      {dropped > 0n && <p className="note">Some earlier activity was dropped before this page saw it.</p>}
       <ol
         ref={list}
         className="rows"
         aria-label="Actions on this device"
+        onKeyDown={(event) => onListKey(event, "button.row")}
         onScroll={(event) => {
           const element = event.currentTarget;
           following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
         }}
       >
-        {visible.map((action) => (
-          <Row key={action.key} action={action} selected={action === selected} onSelect={onSelect} />
-        ))}
-        {!visible.length && <li className="empty">{actions.length ? "No action matches." : "No actions on this device yet. They appear here as tests run."}</li>}
+        {items.map((item) => (item.kind === "action" ? <Row key={item.key} action={item.action} selected={item.action === selected} stop={item.action === stop} errorShown={errorShown && item.action === selected} onSelect={onSelect} /> : <Separator key={item.key} item={item} />))}
+        {running && !filtered && <RunningRow running={running} lostAt={lostAt} />}
+        {!visible.length && !(running && !filtered) && (
+          <li className="empty">
+            {actions.length ? (
+              <>
+                No action matches.{" "}
+                <button className="link" onClick={() => onFilter(NO_FILTER)}>
+                  Show all
+                </button>
+              </>
+            ) : held ? (
+              "No actions yet. They appear here as the test runs."
+            ) : (
+              "No connection holds this device. Run a test on it and its actions appear here."
+            )}
+          </li>
+        )}
       </ol>
-      <p className="hint">
-        <kbd>j</kbd>/<kbd>k</kbd> actions · <kbd>space</kbd> play · <kbd>←</kbd>/<kbd>→</kbd> frame · <kbd>L</kbd> live · <kbd>C</kbd> compare · <kbd>+</kbd>/<kbd>-</kbd> zoom
-      </p>
-      {selected && <Details action={selected} onClose={() => onSelect(undefined)} />}
     </section>
   );
 }
 
-function Row({ action, selected, onSelect }: { action: Action; selected: boolean; onSelect: (key: string | undefined) => void }) {
-  const { described } = action;
+/** Where a session began or ended, or whose actions follow. */
+function Separator({ item }: { item: Exclude<Item, { kind: "action" }> }) {
+  if (item.kind === "connection") {
+    return (
+      <li className="separator">
+        <TestLabel label={store.label(item.connectionId)} />
+      </li>
+    );
+  }
+  const { mark } = item;
+  const why = mark.kind === "detached" && mark.reason && mark.reason !== "detached" ? `: ${mark.reason}` : "";
   return (
-    <li data-key={action.key}>
-      <button
-        type="button"
-        aria-expanded={selected}
-        className={`row${action.failed ? " failed" : ""}${selected ? " selected" : ""}`}
-        onClick={() => onSelect(selected ? undefined : action.key)}
-      >
-        <span className="row-time">{clock(action.event.atEpochMs)}</span>
-        <span className="row-main">
-          <span className="row-line">
-            <strong>{described.verb}</strong>
-            {described.target && <code>{described.target}</code>}
-            {described.input && <span className="row-input">← {described.input}</span>}
-          </span>
-          <span className="row-meta">
-            {action.failed && <span className="outcome">{described.outcome}</span>}
-            <span>{store.label(action.connectionId)}</span>
-          </span>
-        </span>
-        <span className="row-duration">{duration(Number(action.event.durationMs) / 1000)}</span>
-      </button>
+    <li className="separator">
+      <span>
+        <TestLabel label={store.label(mark.connectionId)} /> {mark.kind === "attached" ? "attached" : "detached"}
+        {why}
+      </span>
+      <time>{clock(mark.atEpochMs)}</time>
     </li>
   );
 }
 
-function Details({ action, onClose }: { action: Action; onClose: () => void }) {
+function RunningRow({ running, lostAt }: { running: Running; lostAt?: number }) {
+  const now = useNow(200);
+  const ms = Math.max(0, (lostAt ?? now) - running.sinceMs);
+  // Most calls end before this is worth reading.
+  if (ms < 300) return null;
+  return (
+    <li className={`row running${ms >= SLOW_MS ? " slow" : ""}`}>
+      <span className="row-time">{clock(running.sinceMs)}</span>
+      <Line described={running.described} />
+      <span className="row-duration">{duration(ms / 1000)}</span>
+    </li>
+  );
+}
+
+function Line({ described }: { described: Action["described"] }) {
+  return (
+    <span className="row-line">
+      <strong>{described.verb}</strong>
+      {described.target && <span className="target">{described.target}</span>}
+      {described.input && <span className="row-input">{described.input}</span>}
+    </span>
+  );
+}
+
+const Row = memo(function Row({ action, selected, stop, errorShown, onSelect }: { action: Action; selected: boolean; stop: boolean; errorShown: boolean; onSelect: (key: string | undefined) => void }) {
+  const { described } = action;
+  return (
+    <li data-key={action.key}>
+      <button type="button" aria-expanded={selected} aria-label={`${action.summary}, ${clock(action.event.atEpochMs)}, took ${duration(Number(action.event.durationMs) / 1000)}`} tabIndex={stop ? 0 : -1} className={`row${action.failed ? " failed" : ""}${selected ? " selected" : ""}`} onClick={() => onSelect(selected ? undefined : action.key)}>
+        <span className="row-time">{clock(action.event.atEpochMs)}</span>
+        <Line described={described} />
+        {action.failed && <span className="outcome">{described.outcome}</span>}
+        <span className="row-duration">{duration(Number(action.event.durationMs) / 1000)}</span>
+      </button>
+      {selected && <Details action={action} errorShown={errorShown} />}
+    </li>
+  );
+});
+
+/** The selected action, under its row: what the row cut short, why it failed, and the raw event. */
+function Details({ action, errorShown }: { action: Action; errorShown: boolean }) {
   const { described, event } = action;
   const json = useMemo(() => toJsonString(LoggedEventSchema, event, { prettySpaces: 2 }), [event]);
   return (
     <section className="details" aria-label="Selected action">
-      <header>
-        <h2>
-          {described.verb} {described.target && <code>{described.target}</code>}
-        </h2>
-        <button className="icon-button" aria-label="Close details (Esc)" onClick={onClose}>
-          <Icon.Close />
-        </button>
-      </header>
-      {action.failed ? (
+      {action.failed && !errorShown && (
         <>
-          <p className="outcome-line bad">
-            <Icon.Alert /> <strong>{described.outcome}</strong> {described.detail}
+          <p className="outcome-line">
+            <Icon.Alert /> <span>{described.detail || described.outcome}</span>
           </p>
           {described.why.length > 0 && (
             <ul className="why" aria-label="Why it failed">
@@ -165,22 +204,20 @@ function Details({ action, onClose }: { action: Action; onClose: () => void }) {
             </ul>
           )}
         </>
-      ) : (
-        <p className="outcome-line ok">
-          <Icon.Check /> Succeeded
-        </p>
       )}
       <dl>
+        {described.target && (
+          <>
+            <dt>Target</dt>
+            <dd className="target">{described.target}</dd>
+          </>
+        )}
         {described.input && (
           <>
             <dt>Input</dt>
             <dd>{described.input}</dd>
           </>
         )}
-        <dt>Started</dt>
-        <dd>{clock(event.atEpochMs)}</dd>
-        <dt>Took</dt>
-        <dd>{duration(Number(event.durationMs) / 1000)}</dd>
         <dt>By</dt>
         <dd>{store.label(action.connectionId)}</dd>
       </dl>
@@ -191,3 +228,6 @@ function Details({ action, onClose }: { action: Action; onClose: () => void }) {
     </section>
   );
 }
+
+/** Re-renders only when its device's actions or the selection change, not on every page tick. */
+export const Timeline = memo(TimelineView);

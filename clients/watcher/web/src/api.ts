@@ -4,7 +4,9 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { WatcherService } from "./gen/watcher_pb";
 
-export const api = createClient(WatcherService, createConnectTransport({ baseUrl: window.location.origin }));
+// Binary, not Connect's default JSON: that puts every video frame through base64 and JSON on both
+// sides, which was most of what relaying ten screens cost.
+export const api = createClient(WatcherService, createConnectTransport({ baseUrl: window.location.origin, useBinaryFormat: true }));
 
 export function errorText(error: unknown): string {
   if (error instanceof ConnectError) return error.rawMessage || Code[error.code];

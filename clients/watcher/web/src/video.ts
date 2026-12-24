@@ -2,6 +2,7 @@
 // that decodes it with WebCodecs (live, seek to one frame, or continuous playback).
 
 import type { VideoFrame as EncodedFrame, VideoHeader } from "./gen/watch_pb";
+import type { VideoBatch } from "./gen/watcher_pb";
 
 export type Limits = { maxSeconds: number; maxBytes: number };
 
@@ -104,6 +105,16 @@ export class FrameBuffer {
   mediaUs(index: number): number {
     const { frame, segment } = this.entry(index);
     return segment.mediaBaseUs + Number(frame.ptsUs - segment.firstPts);
+  }
+
+  /** Takes in a batch, in order. True when it brought anything new. */
+  receive(batch: VideoBatch): boolean {
+    let changed = false;
+    for (const { update } of batch.updates) {
+      if (update.case === "header") changed = this.setHeader(update.value) || changed;
+      else if (update.case === "frame") changed = this.append(update.value) || changed;
+    }
+    return changed;
   }
 
   /** True for a new stream (its first key frame starts a segment). */
@@ -212,6 +223,16 @@ export class FrameBuffer {
     return this.search((index) => this.timeline(index) <= ns);
   }
 
+  /**
+   * The timeline position at wall time [epochMs], counted from the frame received last before
+   * it; undefined when empty. For activity that has only a wall time (attach, detach).
+   */
+  timelineAtEpoch(epochMs: number): bigint | undefined {
+    if (this.empty) return undefined;
+    const index = this.search((at) => Number(this.at(at).receivedEpochMs) <= epochMs);
+    return this.timeline(index) + BigInt(Math.round((epochMs - Number(this.at(index).receivedEpochMs)) * 1e6));
+  }
+
   /** Binary search for the last index where [before] holds; frames are ordered. */
   private search(before: (index: number) => boolean): number {
     let low = this.first;
@@ -266,6 +287,46 @@ export function codecString(header: VideoHeader): string {
 }
 
 const MAX_DECODE_QUEUE = 8;
+const MAX_LIVE_QUEUE = 30;
+
+export type PlayerOptions = {
+  /** Size the canvas to its displayed width (times the pixel ratio) instead of the video's. */
+  fit?: boolean;
+  /** Live frames are drawn as often as this allows; the newest one waits for its turn. */
+  pacer?: DrawPacer;
+};
+
+/** The share of the main thread that live tiles may spend drawing, all together. */
+const DRAW_BUDGET = 0.15;
+const SLOWEST_FRAME_MS = 200;
+
+/**
+ * Shares one drawing budget between the players of a wall. What a draw costs depends on the
+ * machine: next to nothing with a GPU, a few milliseconds without one. So the rate follows the
+ * measured cost: every frame where that is affordable, down to five a second where it is not.
+ */
+export class DrawPacer {
+  private costMs = 0;
+  private players = new Set<Player>();
+
+  join(player: Player) {
+    this.players.add(player);
+  }
+
+  leave(player: Player) {
+    this.players.delete(player);
+  }
+
+  /** One draw took [ms]. */
+  spent(ms: number) {
+    this.costMs = this.costMs ? this.costMs * 0.95 + ms * 0.05 : ms;
+  }
+
+  /** How long a player waits between two draws. */
+  get intervalMs(): number {
+    return Math.min(SLOWEST_FRAME_MS, (this.costMs * this.players.size) / DRAW_BUDGET);
+  }
+}
 
 /**
  * Draws a [FrameBuffer] onto a canvas. One decoder at a time; every decoded frame is drawn or
@@ -278,14 +339,20 @@ export class Player {
   private segment?: Segment;
   private next = 0;
   private target?: number;
+  /** Live frames before this one only lead up to it: decoded, not drawn. */
+  private liveFromUs = -Infinity;
   private playing?: { originUs: number; startedAt: number; onTick: (mediaUs: number) => void; onEnd: () => void };
   private waiting: VideoFrame[] = [];
   private raf = 0;
+  private pending?: VideoFrame;
+  private lastDrawn = -Infinity;
+  private timer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private onError: (message: string) => void,
     private onDraw?: (buffer: FrameBuffer, mediaUs: number, width: number, height: number) => void,
+    private options: PlayerOptions = {},
   ) {}
 
   /** Stops decoding and drops anything queued. The canvas keeps its last picture. */
@@ -295,6 +362,11 @@ export class Player {
     this.playing = undefined;
     this.waiting.forEach((frame) => frame.close());
     this.waiting = [];
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.pending?.close();
+    this.pending = undefined;
+    this.options.pacer?.leave(this);
     if (this.decoder && this.decoder.state !== "closed") this.decoder.close();
     this.decoder = undefined;
   }
@@ -313,6 +385,7 @@ export class Player {
       },
     });
     this.decoder.configure(config(this.segment.header));
+    this.options.pacer?.join(this);
   }
 
   private output(frame: VideoFrame, generation: number) {
@@ -323,15 +396,44 @@ export class Player {
       return;
     }
     if (this.target !== undefined && frame.timestamp !== this.target) return frame.close();
+    if (this.target === undefined && frame.timestamp < this.liveFromUs) return frame.close();
+    if (this.target === undefined && this.options.pacer) return this.paced(frame, this.options.pacer);
     this.draw(frame);
+  }
+
+  /** Live at the pacer's rate: a frame due too soon waits, replaced by any newer one; none is lost for good. */
+  private paced(frame: VideoFrame, pacer: DrawPacer) {
+    const wait = this.lastDrawn + pacer.intervalMs - performance.now();
+    if (wait <= 0 && !this.pending) return this.draw(frame);
+    this.pending?.close();
+    this.pending = frame;
+    this.timer ??= setTimeout(
+      () => {
+        this.timer = undefined;
+        const due = this.pending;
+        this.pending = undefined;
+        if (due) this.draw(due);
+      },
+      Math.max(0, wait),
+    );
   }
 
   private draw(frame: VideoFrame) {
     try {
-      if (this.canvas.width !== frame.displayWidth) this.canvas.width = frame.displayWidth;
-      if (this.canvas.height !== frame.displayHeight) this.canvas.height = frame.displayHeight;
-      this.canvas.getContext("2d")?.drawImage(frame, 0, 0);
-      if (this.source) this.onDraw?.(this.source, frame.timestamp, frame.displayWidth, frame.displayHeight);
+      this.lastDrawn = performance.now();
+      let width = frame.displayWidth;
+      let height = frame.displayHeight;
+      if (this.options.fit && this.canvas.clientWidth > 0) {
+        // Drawn at the size it is shown: scaling down here writes a fraction of the pixels.
+        const scale = Math.min(1, (this.canvas.clientWidth * (globalThis.devicePixelRatio || 1)) / width);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+      }
+      if (this.canvas.width !== width) this.canvas.width = width;
+      if (this.canvas.height !== height) this.canvas.height = height;
+      this.canvas.getContext("2d")?.drawImage(frame, 0, 0, width, height);
+      this.options.pacer?.spent(performance.now() - this.lastDrawn);
+      if (this.source) this.onDraw?.(this.source, frame.timestamp, width, height);
     } finally {
       frame.close();
     }
@@ -361,9 +463,13 @@ export class Player {
   live(buffer: FrameBuffer) {
     if (buffer.empty) return;
     const fresh = this.ready() && !this.playing && this.target === undefined && this.source === buffer && this.next >= buffer.first;
-    if (!fresh || this.decoder!.decodeQueueSize > 30) {
-      this.open(buffer, buffer.keyBefore(buffer.end - 1));
+    const key = buffer.keyBefore(buffer.end - 1);
+    // Behind: skip ahead, but only to a key frame still to be decoded. Starting over from the one
+    // already running would never catch up.
+    if (!fresh || (this.decoder!.decodeQueueSize > MAX_LIVE_QUEUE && key > this.next - this.decoder!.decodeQueueSize)) {
+      this.open(buffer, key);
       this.target = undefined;
+      this.liveFromUs = buffer.mediaUs(buffer.end - 1);
     }
     while (this.next < buffer.end) this.feed(buffer);
   }

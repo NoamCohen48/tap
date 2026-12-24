@@ -7,7 +7,7 @@
 Tap watcher (`tap-watcher`) shows, in your browser, every device the `tap` server sees: which connection is
 using it, every action that connection runs on it, and the device's screen as video. Watch a
 test suite while it runs, look back at what happened just before a failure, compare the screen
-before and after an action, and save clips and recordings to a Library.
+before and after every action, and save clips and recordings to a Library.
 
 It is **read-only**: it never attaches a device, sends a command, wakes the screen, keeps a
 connection alive or turns on screenshot tracing, so it can watch any test run (Kotlin, Python,
@@ -60,12 +60,12 @@ watcher reconnects on its own once it starts (also after a restart). Ctrl-C stop
 a recording in progress is saved first.
 
 The video carries no audio and installs nothing on the device. The server shares one capture
-per device (at most four devices at once, eight readers each), and the watcher is one reader
+per device (at most 16 devices at once, eight readers each), and the watcher is one reader
 per device however many pages are open.
 
 ## Next
 
-- [The Live view](live.md): devices, the actions list, the screen and its scrubber, Before /
-  After, zoom and the keyboard.
+- [Devices](live.md): all devices at once, one device with its actions and log, the screen before and
+  after each action, the scrubber and the keyboard.
 - [Clips, recordings and the Library](library.md): saving video, what is saved, and playing it
   back.

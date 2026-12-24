@@ -12,6 +12,10 @@ function command(op: object, error?: { code: ErrorCode; message: string } & Reco
 }
 
 suite("describe", () => {
+  it("names the key that was pressed", () => {
+    expect(summary(describe(command({ case: "pressKey", value: { keyCode: 4 } })))).toContain("Back");
+  });
+
   it("names the target and the typed text", () => {
     const event = command({ case: "setText", value: { selector: resource("email"), text: "ada@example.com" } });
     expect(summary(describe(event))).toBe('Set text res("email") ← "ada@example.com"');

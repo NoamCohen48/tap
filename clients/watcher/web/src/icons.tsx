@@ -88,6 +88,13 @@ export const Check = () => (
   </svg>
 );
 
+export const Copy = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15H4V4h11v1" />
+  </svg>
+);
+
 export const Compare = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
     <rect x="3" y="5" width="7.5" height="14" rx="1.5" />
@@ -111,5 +118,50 @@ export const Info = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
     <circle cx="12" cy="12" r="9" />
     <path d="M12 11v6M12 7.5v.5" />
+  </svg>
+);
+
+export const ChevronLeft = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <path d="M14.5 6l-6 6 6 6" />
+  </svg>
+);
+
+export const ChevronRight = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <path d="M9.5 6l6 6-6 6" />
+  </svg>
+);
+
+export const Keyboard = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <rect x="2.5" y="6" width="19" height="12" rx="2" />
+    <path d="M6 10h1M10 10h1M14 10h1M18 10h0.5M7 14h10" />
+  </svg>
+);
+
+/** The storyboard: frames in rows. */
+export const Story = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <path d="M4 5h4v6H4zM10 5h4v6h-4zM16 5h4v6h-4zM4 14h4v6H4zM10 14h4v6h-4zM16 14h4v6h-4z" />
+  </svg>
+);
+
+export const Phone = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <rect x="6.5" y="3" width="11" height="18" rx="2.5" />
+    <path d="M11 18h2" />
+  </svg>
+);
+
+export const Bounds = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z" />
+  </svg>
+);
+
+export const Flag = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <path d="M6 21V4h11l-2.5 4L17 12H6" />
   </svg>
 );

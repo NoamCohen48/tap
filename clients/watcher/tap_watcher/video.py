@@ -19,6 +19,7 @@ from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from tap_e2e.proto import watch_pb2 as watch
 
+from ._gen import watcher_pb2 as pb
 from .daemon import Daemon
 
 HISTORY_SECONDS = 120
@@ -26,6 +27,8 @@ HISTORY_BYTES = 32 * 1024 * 1024
 # A page that falls this far behind is dropped; it reconnects and gets the history again.
 READER_UPDATES = 256
 READER_BYTES = 16 * 1024 * 1024
+# What one message to a page carries, about.
+BATCH_BYTES = 1024 * 1024
 LINGER_S = 15.0
 _END = object()
 
@@ -311,31 +314,63 @@ class Feed:
             reader.queue.put_nowait(error if error is not None else _END)
         self._readers.clear()
 
-    async def read(self) -> AsyncGenerator[watch.WatchVideoResponse, None]:
-        """Each retained segment (its header, then its frames), then live updates, until the
-        reader is dropped."""
+    async def read(
+        self, latest_only: bool = False
+    ) -> AsyncGenerator[watch.WatchVideoResponse, None]:
+        """[batches], one update at a time."""
+        async with contextlib.aclosing(self.batches(latest_only)) as batches:
+            async for batch in batches:
+                for response in batch.updates:
+                    yield response
+
+    async def batches(
+        self, latest_only: bool = False
+    ) -> AsyncGenerator[pb.VideoBatch, None]:
+        """Each retained segment (its header, then its frames), or with [latest_only] just the
+        latest GOP, then live updates, until the reader is dropped."""
         reader = _Reader()
         backlog: list[watch.WatchVideoResponse] = []
-        for segment in self.history.segments:
-            backlog.append(watch.WatchVideoResponse(header=segment.header))
-            backlog.extend(watch.WatchVideoResponse(frame=f) for f in segment.frames)
+        if latest_only:
+            gop = self.history.latest_gop()
+            if gop:
+                backlog.append(watch.WatchVideoResponse(header=gop[0][0]))
+                backlog.extend(watch.WatchVideoResponse(frame=f) for _, f in gop)
+        else:
+            for segment in self.history.segments:
+                backlog.append(watch.WatchVideoResponse(header=segment.header))
+                backlog.extend(watch.WatchVideoResponse(frame=f) for f in segment.frames)
         if self.history.pending is not None:
             backlog.append(watch.WatchVideoResponse(header=self.history.pending))
         self._readers.add(reader)
         self._ensure_running()
         try:
+            batch: list[watch.WatchVideoResponse] = []
+            size = 0
             for response in backlog:
-                yield response
+                if size >= BATCH_BYTES:
+                    yield pb.VideoBatch(updates=batch, more=True)
+                    batch, size = [], 0
+                batch.append(response)
+                size += len(response.frame.data)
+            if batch:
+                yield pb.VideoBatch(updates=batch)
             while True:
                 item = await reader.queue.get()
+                batch, size = [], 0
+                while isinstance(item, watch.WatchVideoResponse):
+                    batch.append(item)
+                    size += len(item.frame.data)
+                    if size >= BATCH_BYTES or reader.queue.empty():
+                        item = None
+                    else:
+                        item = reader.queue.get_nowait()
+                reader.bytes -= size
+                if batch:
+                    yield pb.VideoBatch(updates=batch)
                 if item is _END:
                     return
                 if isinstance(item, Exception):
                     raise item
-                assert isinstance(item, watch.WatchVideoResponse)
-                if item.HasField("frame"):
-                    reader.bytes -= len(item.frame.data)
-                yield item
         finally:
             self._readers.discard(reader)
             self._release()

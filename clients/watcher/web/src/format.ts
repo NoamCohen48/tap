@@ -25,6 +25,12 @@ export function duration(seconds: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
+/** Signed frame offset from a call boundary; sub-50 ms differences round to the boundary. */
+export function frameOffset(offsetMs: number, boundary: "started" | "ended"): string {
+  if (Math.abs(offsetMs) < 50) return `as it ${boundary}`;
+  return `${duration(Math.abs(offsetMs) / 1000)} ${offsetMs < 0 ? "before" : "after"} it ${boundary}`;
+}
+
 export function ago(epochMs: bigint | number, now: number): string {
   const seconds = Math.max(0, (now - Number(epochMs)) / 1000);
   if (seconds < 5) return "just now";
@@ -41,6 +47,6 @@ export function bytes(value: bigint | number): string {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-export function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+export function plural(count: number, word: string, many = `${word}s`): string {
+  return `${count} ${count === 1 ? word : many}`;
 }

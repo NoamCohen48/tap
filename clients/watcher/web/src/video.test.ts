@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoFrameSchema, VideoHeaderSchema } from "./gen/watch_pb";
-import { codecString, FrameBuffer } from "./video";
+import { codecString, DrawPacer, FrameBuffer, Player } from "./video";
 
 const SPS = [0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x1f, 0xaa];
 const header = (streamId = "s1", clockId = "clock", width = 32, height = 48) =>
@@ -96,7 +96,189 @@ describe("FrameBuffer", () => {
     expect(buffer.segments.map((segment) => segment.header.streamId)).toEqual(["s2"]);
   });
 
+  it("places a wall time on the timeline", () => {
+    const buffer = filled(9);
+    // Frame 3 arrived at 300 ms of wall time and 300 ms of timeline.
+    expect(buffer.timelineAtEpoch(350)).toBe(buffer.timeline(2) + 50_000_000n);
+    expect(new FrameBuffer().timelineAtEpoch(1)).toBeUndefined();
+  });
+
   it("derives the codec string from the SPS", () => {
     expect(codecString(header())).toBe("avc1.42c01f");
+  });
+});
+
+describe("Player at a capped rate", () => {
+  // WebCodecs stand-ins: every chunk decodes at once into a frame stamped with its time.
+  const closed: number[] = [];
+  const drawn: number[] = [];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    closed.length = 0;
+    drawn.length = 0;
+    vi.stubGlobal(
+      "VideoDecoder",
+      class {
+        state = "unconfigured";
+        decodeQueueSize = 0;
+        constructor(private init: { output: (frame: unknown) => void }) {}
+        configure() {
+          this.state = "configured";
+        }
+        decode(chunk: { timestamp: number }) {
+          const timestamp = chunk.timestamp;
+          this.init.output({ timestamp, displayWidth: 320, displayHeight: 480, close: () => closed.push(timestamp) });
+        }
+        close() {
+          this.state = "closed";
+        }
+      },
+    );
+    vi.stubGlobal(
+      "EncodedVideoChunk",
+      class {
+        timestamp: number;
+        constructor(init: { timestamp: number }) {
+          this.timestamp = init.timestamp;
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const canvas = () =>
+    ({
+      width: 0,
+      height: 0,
+      clientWidth: 80,
+      getContext: () => ({ drawImage: (frame: { timestamp: number }) => drawn.push(frame.timestamp) }),
+    }) as unknown as HTMLCanvasElement;
+
+  /** Drawing so expensive that the slowest rate applies. */
+  const slow = () => {
+    const pacer = new DrawPacer();
+    pacer.spent(1000);
+    vi.spyOn(pacer, "spent").mockImplementation(() => undefined);
+    return pacer;
+  };
+
+  it("draws every frame while drawing is cheap", () => {
+    const buffer = new FrameBuffer({ maxSeconds: 120, maxBytes: 1 << 20 });
+    buffer.setHeader(header());
+    const player = new Player(canvas(), () => undefined, undefined, { pacer: new DrawPacer() });
+    for (let seq = 1; seq <= 3; seq++) {
+      buffer.append(frame(seq));
+      player.live(buffer);
+    }
+    expect(drawn).toEqual([0, 100_000, 200_000]);
+    player.stop();
+  });
+
+  it("opens at the newest frame without drawing the ones that lead up to it", () => {
+    const player = new Player(canvas(), () => undefined);
+    const buffer = filled(6);
+    player.live(buffer);
+    // Decoded from the key frame (seq 4), drawn from the newest on.
+    expect(drawn).toEqual([500_000]);
+    expect(closed).toEqual([300_000, 400_000, 500_000]);
+    buffer.append(frame(7));
+    player.live(buffer);
+    expect(drawn).toEqual([500_000, 600_000]);
+    player.stop();
+  });
+
+  it("catches up from a long GOP instead of starting it over", () => {
+    let queue = 0;
+    const decoded: number[] = [];
+    vi.stubGlobal(
+      "VideoDecoder",
+      class {
+        state = "unconfigured";
+        get decodeQueueSize() {
+          return queue;
+        }
+        configure() {
+          this.state = "configured";
+        }
+        decode(chunk: { timestamp: number }) {
+          queue++;
+          decoded.push(chunk.timestamp / 100_000);
+        }
+        close() {
+          this.state = "closed";
+          queue = 0;
+        }
+      },
+    );
+    const buffer = new FrameBuffer({ maxSeconds: 120, maxBytes: 1 << 20 });
+    buffer.setHeader(header());
+    for (let seq = 1; seq <= 60; seq++) buffer.append(frame(seq, 62));
+    const player = new Player(canvas(), () => undefined);
+    player.live(buffer);
+    buffer.append(frame(61, 62));
+    player.live(buffer);
+    expect(decoded).toHaveLength(61); // each frame once
+    buffer.append(frame(62, 62));
+    player.live(buffer);
+    // A key frame that has not been decoded yet: skip to it.
+    buffer.append(frame(63, 62));
+    player.live(buffer);
+    expect(decoded.slice(61)).toEqual([61, 62]);
+    player.stop();
+  });
+
+  it("shares one drawing budget between the players that are live", () => {
+    const pacer = new DrawPacer();
+    pacer.spent(3);
+    const buffer = new FrameBuffer({ maxSeconds: 120, maxBytes: 1 << 20 });
+    buffer.setHeader(header());
+    buffer.append(frame(1));
+    const players = [1, 2].map(() => new Player(canvas(), () => undefined, undefined, { pacer }));
+    vi.spyOn(pacer, "spent").mockImplementation(() => undefined);
+    expect(pacer.intervalMs).toBe(0);
+    players[0].live(buffer);
+    expect(pacer.intervalMs).toBeCloseTo(20);
+    players[1].live(buffer);
+    expect(pacer.intervalMs).toBeCloseTo(40);
+    players[1].stop();
+    expect(pacer.intervalMs).toBeCloseTo(20);
+  });
+
+  it("draws the newest frame once its turn comes, and never loses the last one", () => {
+    const buffer = new FrameBuffer({ maxSeconds: 120, maxBytes: 1 << 20 });
+    buffer.setHeader(header());
+    const target = canvas();
+    const player = new Player(target, () => undefined, undefined, { fit: true, pacer: slow() });
+    for (let seq = 1; seq <= 4; seq++) {
+      buffer.append(frame(seq));
+      player.live(buffer);
+    }
+    // The first is drawn at once; the next three arrive too soon and only the newest waits.
+    expect(drawn).toEqual([0]);
+    expect(closed).toEqual([0, 100_000, 200_000]);
+    vi.advanceTimersByTime(200);
+    expect(drawn).toEqual([0, 300_000]);
+    // Drawn at the canvas's shown size, not the video's.
+    expect([target.width, target.height]).toEqual([80, 120]);
+    player.stop();
+    expect(closed).toContain(300_000);
+  });
+
+  it("drops a waiting frame when stopped", () => {
+    const buffer = new FrameBuffer({ maxSeconds: 120, maxBytes: 1 << 20 });
+    buffer.setHeader(header());
+    const player = new Player(canvas(), () => undefined, undefined, { pacer: slow() });
+    buffer.append(frame(1));
+    player.live(buffer);
+    buffer.append(frame(2));
+    player.live(buffer);
+    player.stop();
+    vi.advanceTimersByTime(500);
+    expect(drawn).toEqual([0]);
+    expect(closed).toEqual([0, 100_000]);
   });
 });

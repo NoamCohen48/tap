@@ -101,11 +101,24 @@ def create_app(
             background=BackgroundTask(archive.unlink, missing_ok=True),
         )
 
+    def picture(request: Request) -> Response:
+        jpeg = watcher.pictures.store.get(request.path_params["id"])
+        if jpeg is None:
+            return PlainTextResponse("picture no longer kept", status_code=404)
+        # An id is one frame for good, but its picture is of the device's screen: the browser
+        # may keep it in memory for this page, not on disk.
+        return Response(
+            jpeg,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
+
     connect = WatcherServiceASGIApplication(watcher)
     routes: list[Route | Mount] = [
         Route("/login", login),
         Route("/recordings/{id}.zip", recording_zip),
         Route("/recordings/{id}/{name}", recording_file),
+        Route("/pictures/{id}", picture),
         Mount(connect.path, app=connect),
     ]
     if (static_dir / "index.html").is_file():

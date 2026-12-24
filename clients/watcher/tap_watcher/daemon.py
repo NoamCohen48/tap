@@ -1,7 +1,8 @@
 """The back end's one channel to the Tap daemon, limited to read-only calls.
 
 Nothing here calls Connect, Attach, Observe, Events (which renews a held connection), Execute,
-Screenshot, ReadLog (which names a connection) or app lifecycle methods. The token stays in this process.
+Screenshot, CaptureEvidence, ReadLog (which names a connection) or app lifecycle methods. The
+token stays in this process.
 """
 
 from __future__ import annotations
@@ -14,8 +15,14 @@ from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from tap_e2e.client import Endpoint, resolve_endpoint
 from tap_e2e.proto import client_connection_pb2 as connection
-from tap_e2e.proto import client_connection_pb2_grpc, device_pb2_grpc, watch_pb2_grpc
+from tap_e2e.proto import (
+    client_connection_pb2_grpc,
+    device_pb2_grpc,
+    evidence_pb2_grpc,
+    watch_pb2_grpc,
+)
 from tap_e2e.proto import device_pb2 as device
+from tap_e2e.proto import evidence_pb2 as evidence
 from tap_e2e.proto import watch_pb2 as watch
 
 
@@ -32,6 +39,7 @@ class Daemon:
         ) = None
         self._devices: device_pb2_grpc.DeviceServiceStub | None = None
         self._watch: watch_pb2_grpc.WatchServiceStub | None = None
+        self._evidence: evidence_pb2_grpc.EvidenceServiceStub | None = None
 
     async def _open(self) -> None:
         async with self._opening:
@@ -57,6 +65,7 @@ class Daemon:
             )
             self._devices = device_pb2_grpc.DeviceServiceStub(self._channel)
             self._watch = watch_pb2_grpc.WatchServiceStub(self._channel)
+            self._evidence = evidence_pb2_grpc.EvidenceServiceStub(self._channel)
 
     async def reset(self) -> None:
         """Drop the channel so the next call resolves the endpoint again (a restarted daemon
@@ -82,6 +91,19 @@ class Daemon:
         try:
             return await self._devices.ListDevices(
                 device.ListDevicesRequest(), metadata=self._metadata, timeout=30
+            )
+        except grpc.aio.AioRpcError as error:
+            raise to_connect(error) from error
+
+    async def get_evidence(self, evidence_id: str) -> evidence.GetEvidenceResponse:
+        """A screen the driver already read around a command. This asks for no capture."""
+        await self._open()
+        assert self._evidence is not None
+        try:
+            return await self._evidence.GetEvidence(
+                evidence.GetEvidenceRequest(evidence_id=evidence_id),
+                metadata=self._metadata,
+                timeout=30,
             )
         except grpc.aio.AioRpcError as error:
             raise to_connect(error) from error

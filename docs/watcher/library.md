@@ -4,7 +4,8 @@ The watcher keeps the last **120 seconds (at most 32 MiB)** of each watched devi
 in whole GOPs, while a page watches the device or a recording runs (and 15 s after).
 
 - **Clip** saves part of that retained video: choose the start and end with **Set start
-  here** / **Set end here** while scrubbing, then **Save clip**. A clip starts at the key frame
+  here** / **Set end here** while scrubbing, then **Save clip**. With an action selected it
+  proposes the part around that action, from 5 seconds before it to 1 second after. A clip starts at the key frame
   at or before its start.
 - **Record** records the device from its latest key frame until **Stop**, for at most 30
   minutes or 1 GiB. Recording runs in the watcher's back end: closing the tab does not stop
@@ -26,7 +27,7 @@ original part and logs the reason. Ring timing is approximate.
 Clips and recordings are saved in `~/.tap/recordings/watcher/<id>/` (or
 `TAP_WATCHER_RECORDINGS`): the video parts, `steps.json`, `log.json` and, when a
 test captured performance meanwhile, `performance.json`. The **Library** view lists them
-by day, with their device, length, actions, failures and size, and:
+by day, with their test, device, length, actions, failures and size, and:
 
 - shows how much of the **2 GiB** cap is used (a full library refuses new saves);
 - searches by device or connection and filters recordings or clips;

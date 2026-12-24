@@ -94,6 +94,12 @@ export function selector(value: Selector | undefined): string {
   return base;
 }
 
+/** Android key codes tests press, by the name on the key; any other shows its number. */
+const KEYS: Record<number, string> = {
+  3: "Home", 4: "Back", 19: "Up", 20: "Down", 21: "Left", 22: "Right", 23: "Center", 24: "Volume up", 25: "Volume down", 26: "Power",
+  61: "Tab", 62: "Space", 66: "Enter", 67: "Backspace", 82: "Menu", 84: "Search", 111: "Escape", 112: "Delete", 187: "Recent apps", 223: "Sleep", 224: "Wake up",
+};
+
 function direction(value: number): string {
   return ["", "up", "down", "left", "right"][value] ?? "";
 }
@@ -133,7 +139,7 @@ function command(value: Command): Pick<Described, "verb" | "target" | "input"> {
     case "drag":
       return { verb, target: `${selector(op.value.selector)} → ${selector(op.value.target)}`, input: "" };
     case "pressKey":
-      return { verb: "Press key", target: String(op.value.keyCode), input: "" };
+      return KEYS[op.value.keyCode] ? { verb: "Press", target: KEYS[op.value.keyCode], input: "" } : { verb: "Press key", target: String(op.value.keyCode), input: "" };
     case "waitAppVisible":
     case "waitScreenStable":
       return { verb: op.case === "waitAppVisible" ? "Wait for app" : "Wait for stable screen", target: op.value.packageName, input: "" };

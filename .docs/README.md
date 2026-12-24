@@ -61,6 +61,8 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
   left. `studio-demo.html` is the first mock.
 - `test-watcher.md` — `tap-watcher`. Its main job is investigating one device; the view of many
   devices is secondary, and the current step must stay readable.
+- `test-watcher-wall.md` — `tap-watcher` with many devices, and the pictures before and after each
+  action. Mocks: `test-watcher-layouts-demo.html`, `test-watcher-wall-demo.html`.
 - `app-explorer-redesign.md` — `tap-explorer`: the daemon draws a map of an app's screens from any
   session; design, plan and measurements. Slides in `app-explorer-deck/` (own lockfile, no CI).
 - `learn-app-maps.md` — every session of a switched-on app adds what it saw to the app's saved map: how it
