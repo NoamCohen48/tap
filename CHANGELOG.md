@@ -34,6 +34,9 @@ name the components affected. Earlier releases used independent version lines. T
   reachable, so a page object can check that its screen is on top. A timeout says what covers the
   node (`OBSCURED`). In tap-agent: `exists --reachable` and `wait --state reachable`. Needs a server
   and driver from this release; an older one rejects the operation.
+- Fixed: on Android 12 and newer **the driver** glued the app's name to a toast's text
+  ("Saved 1Shop"), so an exact `await_toast("Saved 1")` timed out for most apps. `on_toast` events
+  had the same.
 - **App usage reads** (daemon, Kotlin and Python SDKs, tap-agent): what an app uses now, on
   `device.android`: `list_wake_locks`, `audio_usage` (players, recorders and focus),
   `list_location_requests`, `list_sensor_listeners` and `list_app_ops` (camelCase in Kotlin). API 29+.
