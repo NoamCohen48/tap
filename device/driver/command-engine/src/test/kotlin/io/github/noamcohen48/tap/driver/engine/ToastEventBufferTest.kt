@@ -70,6 +70,22 @@ class ToastEventBufferTest {
     }
 
     @Test
+    fun aTakenToastIsNotGivenAgainUnlessItWasKept() {
+        val buffer = ToastEventBuffer("one")
+
+        fun take(keep: Boolean = false) = buffer.take(keep).map { it.toast.text }
+        buffer.record("Saved", "com.example", 1)
+        assertEquals(listOf("Saved"), take(keep = true))
+        buffer.record("Sent", "com.example", 2)
+        assertEquals(listOf("Saved", "Sent"), take())
+        assertEquals(emptyList(), take())
+        assertEquals(2, buffer.read(query()).eventsCount)
+        buffer.reset()
+        buffer.record("New", "com.example", 3)
+        assertEquals(listOf("New"), take())
+    }
+
+    @Test
     fun concurrentWritersHaveOneStrictOrder() {
         val buffer = ToastEventBuffer()
         val writers = List(4) { Thread { repeat(25) { buffer.record("toast", "com.example", 1) } } }

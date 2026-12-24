@@ -138,7 +138,7 @@ class AppVersion(_message.Message):
     def __init__(self, name: _Optional[str] = ..., code: _Optional[int] = ...) -> None: ...
 
 class EvidenceScreen(_message.Message):
-    __slots__ = ("nodes", "rotation", "display_width", "display_height", "density_dpi", "font_scale", "night_mode", "locales")
+    __slots__ = ("nodes", "rotation", "display_width", "display_height", "density_dpi", "font_scale", "night_mode", "locales", "toasts")
     NODES_FIELD_NUMBER: _ClassVar[int]
     ROTATION_FIELD_NUMBER: _ClassVar[int]
     DISPLAY_WIDTH_FIELD_NUMBER: _ClassVar[int]
@@ -147,6 +147,7 @@ class EvidenceScreen(_message.Message):
     FONT_SCALE_FIELD_NUMBER: _ClassVar[int]
     NIGHT_MODE_FIELD_NUMBER: _ClassVar[int]
     LOCALES_FIELD_NUMBER: _ClassVar[int]
+    TOASTS_FIELD_NUMBER: _ClassVar[int]
     nodes: _containers.RepeatedCompositeFieldContainer[_device_pb2.ScreenNode]
     rotation: int
     display_width: int
@@ -155,7 +156,8 @@ class EvidenceScreen(_message.Message):
     font_scale: float
     night_mode: bool
     locales: str
-    def __init__(self, nodes: _Optional[_Iterable[_Union[_device_pb2.ScreenNode, _Mapping]]] = ..., rotation: _Optional[int] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., density_dpi: _Optional[int] = ..., font_scale: _Optional[float] = ..., night_mode: _Optional[bool] = ..., locales: _Optional[str] = ...) -> None: ...
+    toasts: _containers.RepeatedCompositeFieldContainer[_command_pb2.ToastEvent]
+    def __init__(self, nodes: _Optional[_Iterable[_Union[_device_pb2.ScreenNode, _Mapping]]] = ..., rotation: _Optional[int] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., density_dpi: _Optional[int] = ..., font_scale: _Optional[float] = ..., night_mode: _Optional[bool] = ..., locales: _Optional[str] = ..., toasts: _Optional[_Iterable[_Union[_command_pb2.ToastEvent, _Mapping]]] = ...) -> None: ...
 
 class SetEvidencePolicyRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "policy")

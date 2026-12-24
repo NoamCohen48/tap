@@ -249,6 +249,12 @@ data class EvidenceScreen(
     val fontScale: Float = 0f,
     val nightMode: Boolean = false,
     val locales: String = "",
+    /**
+     * The toasts shown since the previous evidence, oldest first, at most 10; with
+     * [EvidencePolicy.beforeInput] since the screen before the previous input. One may be gone
+     * from the screen and the picture by now.
+     */
+    val toasts: List<Toast> = emptyList(),
 )
 
 /** The installed version of an app: `versionName` and `versionCode` of its manifest. */
@@ -446,6 +452,7 @@ private fun io.github.noamcohen48.tap.api.v1.EvidenceScreen.toModel(): EvidenceS
         fontScale,
         nightMode,
         locales,
+        toastsList.map { it.toast.toModel() },
     )
 
 private fun ScreenNodeProto.toModel(): ScreenNode =

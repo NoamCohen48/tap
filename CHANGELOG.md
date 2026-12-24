@@ -65,6 +65,8 @@ name the components affected. Earlier releases used independent version lines. T
   (`learn=False`, `DeviceOptions.learn`) keeps a session out, and `Device.learned_packages` /
   `learnedPackages` tells what is learned from a device.
 - **Daemon**: `EvidencePolicy.packages` no longer reads the screens of other apps to throw them away.
+- **Daemon, driver and SDKs**: a captured screen has the toasts shown since the one before
+  (`evidence.screen.toasts`), so the history of a run tells what a toast said.
 - **Daemon and SDKs**: a screen kept in history says which version of the app it shows
   (`evidence.app_version` / `appVersion`).
 

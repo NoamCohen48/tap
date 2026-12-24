@@ -540,6 +540,7 @@ object Requests {
         settleMs: Long = 0,
         imageLast: Boolean = false,
         packages: Set<String> = emptySet(),
+        keepToasts: Boolean = false,
     ): Request =
         Request
             .newBuilder()
@@ -552,7 +553,8 @@ object Requests {
                     .setMaxImageEdge(maxImageEdge)
                     .setSettleMs(settleMs)
                     .setImageLast(imageLast)
-                    .addAllPackages(packages),
+                    .addAllPackages(packages)
+                    .setKeepToasts(keepToasts),
             ).build()
 
     fun syncBootstrap(

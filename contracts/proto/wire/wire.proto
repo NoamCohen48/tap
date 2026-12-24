@@ -122,6 +122,8 @@ message CaptureEvidence {
   // parts are OTHER_APP and `CapturedEvidence.package_name` says which it was. An active window that
   // cannot be told is read.
   repeated string packages = 7;
+  // The next capture returns this one's toasts again.
+  bool keep_toasts = 8;
 }
 
 message CapturedPart {
@@ -149,6 +151,9 @@ message CapturedEvidence {
   bool night_mode = 10;
   string locales = 11; // BCP 47, comma separated
   string package_name = 12; // only with OTHER_APP: whose the active window was
+  // The toasts since the last capture without `keep_toasts`, oldest first, at most the newest 10.
+  // None when the hierarchy could not be read: the next capture has them.
+  repeated tap.v1.ToastEvent toasts = 13;
 }
 
 // First contact with one app's sync provider for the process the host observed.

@@ -144,7 +144,7 @@ internal class DriverCommandEngine(
     private val screenStability = ScreenStability(instrumentation)
     private val artifacts = ArtifactCommands(instrumentation, device, objects, visibleBounds)
     private val commandEnds = CommandEnds()
-    private val evidence = EvidenceCommands(instrumentation, artifacts, commandEnds)
+    private val evidence = EvidenceCommands(instrumentation, artifacts, commandEnds, toasts.history)
 
     @Volatile private var syncUsed = false
     private var toastGeneration: Long? = null

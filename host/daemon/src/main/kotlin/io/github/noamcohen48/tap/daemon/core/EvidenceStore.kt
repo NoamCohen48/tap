@@ -152,7 +152,8 @@ internal class EvidenceStore(
 
         /** Without its content when the app in front is not one of [packages]; which app it was stays. */
         fun only(packages: Set<String>): Captured {
-            if (packages.isEmpty() || evidence.packageName in packages) return this
+            if (packages.isEmpty()) return this
+            if (evidence.packageName in packages) return Captured(evidence, screen?.toastsOf(packages), jpeg)
             val app = evidence.packageName
 
             fun EvidencePart.withheld(): EvidencePart =
@@ -215,7 +216,7 @@ internal class EvidenceStore(
         val historyOnly = base.moment in HISTORY_ONLY
 
         /** Read to learn an app, and maybe for the client as well. */
-        val learning = base.moment in LEARNED && rules.learned.isNotEmpty()
+        val learning = base.moment in BETWEEN_INPUTS && rules.learned.isNotEmpty()
 
         /** Whether the client asked for this capture; else it is for [EvidenceRules.learned] alone. */
         private val asked = !base.learningOnly
@@ -286,7 +287,7 @@ internal class EvidenceStore(
                 .apply {
                     requestId?.let(::setRequestId)
                     step?.let(::setStep)
-                    if (moment in LEARNED && rules.learned.isNotEmpty()) {
+                    if (moment in BETWEEN_INPUTS && rules.learned.isNotEmpty()) {
                         addAllLearnedPackages(rules.learned.keys.sorted())
                         learningOnly = !rules.beforeInput
                     }
@@ -386,6 +387,7 @@ internal class EvidenceStore(
                         imageLast = record.base.moment in STRUCTURE_FIRST,
                         // A failure is shown to the client whatever app it is in.
                         packages = if (record.historyOnly) record.packages else emptySet(),
+                        keepToasts = record.rules.readsBefore && record.base.moment !in BETWEEN_INPUTS,
                     )
                 onSubmitted()
                 capture.await()
@@ -555,8 +557,11 @@ internal class EvidenceStore(
                 EvidenceMoment.EVIDENCE_MOMENT_CLOSING,
             )
 
-        /** The moments maps are drawn from. */
-        private val LEARNED = setOf(EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT, EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
+        /**
+         * The screens an app is learned from. What was shown until then came from the input before it, whatever
+         * else was captured after that.
+         */
+        private val BETWEEN_INPUTS = setOf(EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT, EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
 
         /** The moments that belong to a call. */
         private val LINKED =
@@ -587,6 +592,9 @@ internal class EvidenceStore(
                     .digest(bytes),
             )
 
+        private fun EvidenceScreen.toastsOf(packages: Set<String>): EvidenceScreen =
+            toBuilder().clearToasts().addAllToasts(toastsList.filter { it.toast.packageName in packages }).build()
+
         private fun evidenceScreen(captured: CapturedEvidence): EvidenceScreen {
             val screen = ScreenSnapshots.screen(captured.hierarchyXml)
             return EvidenceScreen
@@ -599,6 +607,7 @@ internal class EvidenceStore(
                 .setFontScale(captured.fontScale)
                 .setNightMode(captured.nightMode)
                 .setLocales(captured.locales)
+                .addAllToasts(captured.toastsList)
                 .build()
         }
 
@@ -630,6 +639,8 @@ internal class EvidenceStore(
                 .toBuilder()
                 .clearNodes()
                 .addAllNodes(screen.nodesList.map(::node))
+                .clearToasts()
+                .addAllToasts(screen.toastsList.map { shown -> shown.toBuilder().setToast(shown.toast.toBuilder().setText(mask(shown.toast.text))).build() })
                 .build()
         }
     }

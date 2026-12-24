@@ -27,6 +27,7 @@ import io.github.noamcohen48.tap.api.v1.StabilitySignal
 import io.github.noamcohen48.tap.api.v1.StandardAction
 import io.github.noamcohen48.tap.api.v1.SystemPanel
 import io.github.noamcohen48.tap.api.v1.Toast
+import io.github.noamcohen48.tap.api.v1.ToastEvent
 import io.github.noamcohen48.tap.wire.v1.ArtifactInfo
 import io.github.noamcohen48.tap.wire.v1.Authentication
 import io.github.noamcohen48.tap.wire.v1.AuthenticationResult
@@ -194,7 +195,7 @@ class GoldenWireTest {
             "request-capture-evidence" to (envelope(Requests.captureEvidence(31, 2_000, image = true)) to Request::parseFrom),
             "request-capture-evidence-settled" to (
                 envelope(
-                    Requests.captureEvidence(31, 2_000, image = true, maxImageEdge = 640, settleMs = 1_500, imageLast = true, packages = setOf("com.shop")),
+                    Requests.captureEvidence(31, 2_000, image = true, maxImageEdge = 640, settleMs = 1_500, imageLast = true, packages = setOf("com.shop"), keepToasts = true),
                 ) to Request::parseFrom
             ),
             "response-captured-evidence-settled" to (
@@ -205,7 +206,8 @@ class GoldenWireTest {
                             .setSettled(false)
                             .setFontScale(1.3f)
                             .setNightMode(true)
-                            .setLocales("fr-FR,en"),
+                            .setLocales("fr-FR,en")
+                            .addToasts(ToastEvent.newBuilder().setSequence(3).setAtEpochMs(1_700_000_000_000).setToast(Toast.newBuilder().setText("Card archived").setPackageName(AUT))),
                     ).build() to Response::parseFrom
             ),
             "response-tap-input-target" to (

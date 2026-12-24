@@ -9,7 +9,7 @@ import pytest
 
 from tap_e2e import (
     AppVersion, AsyncTapClient, Bounds, CommandError, EvidenceMissingReason, EvidenceMoment, EvidencePolicy, EvidenceStatus,
-    FailureReason, ServerError, TapClient, TapError, WaitTimeoutError, evidence_policy, text,
+    FailureReason, ServerError, TapClient, TapError, Toast, WaitTimeoutError, evidence_policy, text,
 )
 from tap_e2e import _gen as pb
 from tap_e2e.client import _map_rpc_error
@@ -40,7 +40,8 @@ def captured(evidence_id="e1", **overrides) -> pb.GetEvidenceResponse:
     } | overrides
     return pb.GetEvidenceResponse(
         evidence=pb.ScreenEvidence(**fields),
-        screen=pb.EvidenceScreen(nodes=[pb.ScreenNode(text="Card declined")], display_width=200, display_height=100),
+        screen=pb.EvidenceScreen(nodes=[pb.ScreenNode(text="Card declined")], display_width=200, display_height=100,
+                                 toasts=[pb.ToastEvent(toast=pb.Toast(text="Try again", package_name="com.shop"))]),
         jpeg=b"jpeg",
     )
 
@@ -59,6 +60,7 @@ def test_a_failed_command_leads_to_the_screen_it_left(fake, device, tmp_path):
     assert (evidence.evidence_id, evidence.request_id, evidence.step) == ("e1", 9, "pay")
     assert evidence.moment is EvidenceMoment.AFTER_FAILURE
     assert evidence.screen.nodes[0].text == "Card declined"
+    assert evidence.screen.toasts == (Toast("Try again", "com.shop"),)
     assert (evidence.image.bytes, evidence.image.media_type, evidence.image.width) == (b"jpeg", "image/jpeg", 20)
     assert (evidence.screen_part.after_command_ms, evidence.screen_part.captured_at) == (40, 2.5)
     saved = evidence.save_to(tmp_path)

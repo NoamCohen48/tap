@@ -170,6 +170,8 @@ was made on. It is off by default, because each input then waits while its scree
   has the `call_seq`, the `moment`, the `target` (the element's bounds and where the finger went down)
   and the app. Read by step, time or recording like any entry, then `client.evidence(entry.evidence)`
   returns the screen. It outlives the connection and a server restart.
+- **Toasts are in it.** `evidence.screen.toasts` has those shown since the screen before the previous
+  input, at most the newest 10. A toast is often gone from the picture by then.
 - **It obeys the history's limits.** Equal screens are stored once. Screens use at most half of the
   history's size; an older one then says `EXPIRED`. A recording keeps those inside it.
 - `TAP_SCREENS=com.shop` switches it on for a whole pytest or JUnit run, for the apps it names.
