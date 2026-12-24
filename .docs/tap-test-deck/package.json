@@ -1,0 +1,20 @@
+{
+  "name": "tap-test-deck",
+  "private": true,
+  "description": "Slides for the tap-test proposal. Not part of any Tap build.",
+  "type": "module",
+  "scripts": {
+    "dev": "slidev slides.md --open",
+    "pdf": "slidev export slides.md --output tap-test-deck.pdf --timeout 60000",
+    "png": "slidev export slides.md --format png --output .preview --timeout 60000"
+  },
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "5.3.1",
+    "@slidev/cli": "53.5.2",
+    "@slidev/theme-default": "0.25.0"
+  },
+  "devDependencies": {
+    "playwright-chromium": "1.66.1"
+  }
+}

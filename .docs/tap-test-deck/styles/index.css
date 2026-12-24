@@ -1,0 +1,41 @@
+@import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+@import '@fontsource-variable/atkinson-hyperlegible-mono/index.css';
+
+/* The deck has two runs in it: the one that passed is teal, the one that failed is red.
+   Yellow marks the one place to look. Everything else is aubergine on a light table. */
+:root {
+  --ink: #2b1838;
+  --soft: #645670;
+  --table: #e9e8f1;
+  --sheet: #ffffff;
+  --line: #cfcadb;
+  --pass: #0a746c;
+  --pass-wash: #d5ebe8;
+  --fail: #cf2f1b;
+  --fail-wash: #f9dfda;
+  --look: #ffc83d;
+  --app: #3f51b5;
+  --mono: 'Atkinson Hyperlegible Mono Variable', monospace;
+  --slidev-theme-primary: #2b1838;
+}
+.slidev-layout {
+  font-family: 'Atkinson Hyperlegible Next Variable', sans-serif;
+  color: var(--ink); background: var(--table);
+  padding: 34px 44px 40px; font-size: 17px; line-height: 1.4;
+}
+.slidev-layout h1 { font-size: 33px; line-height: 1.12; font-weight: 750; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 6px; max-width: 760px; text-wrap: balance; }
+.slidev-layout h1 + p { margin: 0; color: var(--soft); opacity: 1; font-size: 17px; max-width: 720px; }
+.slidev-layout p { margin: 0; }
+.slidev-layout code, .mono { font-family: var(--mono); }
+.slidev-layout code { font-size: .92em; background: none; padding: 0; color: inherit; }
+.slidev-layout.dark { background: var(--ink); color: #fff; }
+.slidev-layout.dark h1 { color: #fff; }
+
+.mock { position: absolute; right: 44px; top: 40px; background: var(--look); color: var(--ink); font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 3px; }
+.sheet { background: var(--sheet); border-radius: 6px; box-shadow: 0 1px 2px #2b183822, 0 6px 18px #2b183814; }
+.abs { position: absolute; }
+.code { font: 13px/1.6 var(--mono); white-space: pre; }
+.code .hit { background: #ffeeb8; display: block; margin: 0 -14px; padding: 0 14px; }
+.c-pass { color: var(--pass); } .c-fail { color: var(--fail); } .c-soft { color: var(--soft); }
+.slidev-layout pre { margin: 0; }
+pre.abs { position: absolute; }

@@ -69,6 +69,10 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
   captures, thins, stops at the limits and protects privacy.
 - `app-map-states.md` — what a screen of the map can show (errors, messages, changed controls): the rule,
   what counts as data, measurements.
+- `tap-test.md` — proposed: a browser app that lists, runs and shows your tests, one shareable file
+  per failed test, and how it differs from the watcher. Slides in `tap-test-deck/` (own lockfile, no CI).
+- `app-rules.md` — proposed: rules that must always hold in an app, which Tap explores to break, then
+  repeats and shortens the failing path. Split from `tap-test.md`.
 - `test-watcher-review.md`, `test-watcher-test-markers.md`, `test-watcher-demo.html` — review status,
   deferred markers, mock.
 
