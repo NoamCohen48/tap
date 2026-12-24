@@ -17,6 +17,17 @@ name the components affected. Earlier releases used independent version lines. T
   the initial rotation settings in one ADB call. Reused attachments read the device
   clock alongside the final driver identity check.
 
+- **Watcher**: a new page. **Devices** shows every device at once, each with its live screen, the step it
+  runs, how it goes and its last calls; a failure stays marked until you open its device. An opened
+  device keeps the others beside it.
+- **Watcher**: the screen **before and after every action** is kept as pictures, long after its video left
+  the two-minute history. See one action's pair large, with where it touched, or the whole run as
+  a **Storyboard**. A failed command shows the picture the driver took.
+- **Watcher**: a failed action shows **why it failed** in one place: the error, the screens before and
+  after, and the warnings and errors the device logged around it. Replay plays it in place, Clip
+  proposes the part around it, and Copy failure puts it all in the clipboard as text.
+- **Daemon**: `WatchService.Watch` also reports a call when it starts (`call_started`), so a watcher can
+  show what a test is doing now.
 - **Daemon, driver, SDKs and tap-agent**: `wait(sel).reachable()` (Kotlin `await(sel).reachable()`) and
   `element.is_reachable()` (`isReachable()`) tell whether a tap would land on a node: one match, with
   nothing covering its centre. A screen behind a dialog or sheet stays `visible()` but is not

@@ -11,11 +11,17 @@ import grpc
 from av.video.codeccontext import VideoCodecContext
 from tap_e2e.client import Endpoint
 from tap_e2e.proto import client_connection_pb2 as connection
-from tap_e2e.proto import client_connection_pb2_grpc, device_pb2_grpc, watch_pb2_grpc
+from tap_e2e.proto import (
+    client_connection_pb2_grpc,
+    device_pb2_grpc,
+    evidence_pb2_grpc,
+    watch_pb2_grpc,
+)
 from tap_e2e.proto import command_pb2 as command
 from tap_e2e.proto import device_log_pb2 as device_log
 from tap_e2e.proto import device_pb2 as device
 from tap_e2e.proto import event_log_pb2 as event_log
+from tap_e2e.proto import evidence_pb2 as evidence
 from tap_e2e.proto import performance_pb2 as performance
 from tap_e2e.proto import watch_pb2 as watch
 
@@ -29,8 +35,10 @@ def encoded(
     keyint: int = 3,
     stream_id: str = "stream-1",
     first_seq: int = 1,
+    lumas: list[int] | None = None,
 ) -> Stream:
-    """A real H.264 stream of flat frames at [pts_us], as the daemon would send it."""
+    """A real H.264 stream of flat frames at [pts_us], as the daemon would send it. [lumas] is
+    how bright each frame is."""
     codec = av.CodecContext.create("libx264", "w")
     assert isinstance(codec, VideoCodecContext)
     codec.width, codec.height = width, height
@@ -43,10 +51,11 @@ def encoded(
         "x264-params": f"keyint={keyint}:bframes=0",
     }
     packets = []
-    for pts in pts_us:
+    for number, pts in enumerate(pts_us):
+        luma = lumas[number] if lumas else 80
         frame = av.VideoFrame(width, height, "yuv420p")
         for index, plane in enumerate(frame.planes):
-            plane.update(bytes([80 if index == 0 else 128]) * plane.buffer_size)
+            plane.update(bytes([luma if index == 0 else 128]) * plane.buffer_size)
         frame.pts, frame.time_base = pts, Fraction(1, 1_000_000)
         packets.extend(codec.encode(frame))
     packets.extend(codec.encode(None))
@@ -157,6 +166,7 @@ class FakeDaemon(
     client_connection_pb2_grpc.ClientConnectionServiceServicer,
     device_pb2_grpc.DeviceServiceServicer,
     watch_pb2_grpc.WatchServiceServicer,
+    evidence_pb2_grpc.EvidenceServiceServicer,
 ):
     """Records every call (with its metadata). `Watch` replays [snapshot] + [activities] after
     the requested seq, then whatever [push] adds; `WatchVideo` sends [video] (one stream, or
@@ -190,6 +200,7 @@ class FakeDaemon(
             str, asyncio.Queue[watch.WatchPerformanceResponse | None | Exception]
         ] = {}
         self.performance_calls: list[str] = []
+        self.evidence: dict[str, evidence.GetEvidenceResponse] = {}
 
     def _call(self, name: str, context: grpc.aio.ServicerContext) -> None:
         self.calls.append((name, tuple(context.invocation_metadata() or ())))
@@ -197,6 +208,12 @@ class FakeDaemon(
     async def Info(self, request, context):
         self._call("Info", context)
         return connection.InfoResponse(pid=self.pid, daemon_version="test")
+
+    async def GetEvidence(self, request, context):
+        self._call("GetEvidence", context)
+        if request.evidence_id not in self.evidence:
+            await context.abort(grpc.StatusCode.NOT_FOUND, "Unknown evidence")
+        return self.evidence[request.evidence_id]
 
     async def ListDevices(self, request, context):
         self._call("ListDevices", context)
@@ -308,6 +325,7 @@ async def serve(daemon: FakeDaemon) -> tuple[grpc.aio.Server, Endpoint]:
     )
     device_pb2_grpc.add_DeviceServiceServicer_to_server(daemon, server)
     watch_pb2_grpc.add_WatchServiceServicer_to_server(daemon, server)
+    evidence_pb2_grpc.add_EvidenceServiceServicer_to_server(daemon, server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     return server, Endpoint(f"127.0.0.1:{port}", "secret")

@@ -9,6 +9,8 @@ import { bytes, dateTime, duration, plural } from "./format";
 import { LoggedEventSchema } from "./gen/event_log_pb";
 import { RecordingKind, type ListRecordingsResponse, type Recording } from "./gen/watcher_pb";
 import * as Icon from "./icons";
+import { onListKey, reveal } from "./scroll";
+import { testsLine } from "./TestLabel";
 import { onTabListKey } from "./tabs";
 import { savedRows, tickLabel, ticks, type LogRow } from "./log";
 import { LogPanel } from "./LogPanel";
@@ -20,6 +22,8 @@ type Kind = "all" | "recordings" | "clips";
 
 type Props = {
   library?: ListRecordingsResponse;
+  /** Each known serial's device name. */
+  names: ReadonlyMap<string, string>;
   error: string;
   selected: string;
   onSelect: (id: string) => void;
@@ -27,7 +31,7 @@ type Props = {
   notify: (message: string, failed?: boolean) => void;
 };
 
-export function Library({ library, error, selected, onSelect, onChanged, notify }: Props) {
+export function Library({ library, names, error, selected, onSelect, onChanged, notify }: Props) {
   const recordings = useMemo(() => library?.recordings ?? [], [library]);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
@@ -39,9 +43,9 @@ export function Library({ library, error, selected, onSelect, onChanged, notify 
     return recordings.filter(
       (entry) =>
         (kind === "all" || (kind === "clips") === (entry.kind === RecordingKind.CLIP)) &&
-        (!needle || [entry.serial, ...entry.connectionNames.map(connectionLabel)].some((text) => text.toLowerCase().includes(needle))),
+        (!needle || [entry.serial, names.get(entry.serial) ?? "", ...entry.connectionNames.map(connectionLabel)].some((text) => text.toLowerCase().includes(needle))),
     );
-  }, [recordings, query, kind]);
+  }, [recordings, names, query, kind]);
   // What is open stays open when a newer entry arrives or a filter hides it.
   const [open, setOpen] = useState("");
   const recording = recordings.find((entry) => entry.id === selected) ?? recordings.find((entry) => entry.id === open) ?? shown[0];
@@ -87,8 +91,8 @@ export function Library({ library, error, selected, onSelect, onChanged, notify 
           <div className="library-filters">
             <label className="search">
               <Icon.Search />
-              <span className="sr-only">Search by device or connection</span>
-              <input type="search" placeholder="Device or connection" value={query} onChange={(event) => setQuery(event.target.value)} />
+              <span className="sr-only">Search by device or test</span>
+              <input type="search" placeholder="Device or test" value={query} onChange={(event) => setQuery(event.target.value)} />
             </label>
             <div className="segmented" role="group" aria-label="Show">
               {(["all", "recordings", "clips"] as const).map((value) => (
@@ -122,9 +126,9 @@ export function Library({ library, error, selected, onSelect, onChanged, notify 
         {error && <p className="note bad">{error}</p>}
         {library && !recordings.length && (
           <div className="empty">
-            <p>Nothing saved yet. Start a recording, or save a clip of the last two minutes, from the Live view.</p>
+            <p>Nothing saved yet. Start a recording, or save a clip of the last two minutes, on a device's page.</p>
             <a className="button" href="#/live">
-              <Icon.Live /> Go to Live
+              <Icon.Phone /> Go to Devices
             </a>
           </div>
         )}
@@ -151,18 +155,20 @@ export function Library({ library, error, selected, onSelect, onChanged, notify 
                   <input type="checkbox" aria-label={`Select the ${kindName(entry).toLowerCase()} of ${entry.serial} from ${dateTime(entry.createdEpochMs)}`} checked={checked.has(entry.id)} onChange={() => toggle(entry.id)} />
                   <button className="entry" aria-current={entry === recording} onClick={() => onSelect(entry.id)}>
                     <span className="entry-top">
-                      <span className="kind">{kindName(entry)}</span>
-                      <span className="serial">{entry.serial}</span>
+                      <Title entry={entry} names={names} />
                       {entry.failures > 0 && (
-                        <span className="fail-count" title={`${plural(entry.failures, "failed action")}`}>
-                          {entry.failures}
+                        <span className="fail-count" title={plural(entry.failures, "failed action")}>
+                          {entry.failures} failed
                         </span>
                       )}
                     </span>
                     <span className="entry-meta">
+                      {kindName(entry)}
+                      {entry.connectionNames.length > 0 && ` on ${names.get(entry.serial) ?? entry.serial}`}
+                    </span>
+                    <span className="entry-meta">
                       {timeOfDay(entry.createdEpochMs)} · {duration(entry.durationSeconds)} · {plural(entry.actions, "action")} · {bytes(entry.bytes)}
                     </span>
-                    {entry.connectionNames.length > 0 && <span className="entry-meta">{entry.connectionNames.map(connectionLabel).join(", ")}</span>}
                   </button>
                 </li>
               ))}
@@ -175,13 +181,25 @@ export function Library({ library, error, selected, onSelect, onChanged, notify 
           </p>
         )}
       </nav>
-      {recording ? <Viewer key={recording.id} recording={recording} onDelete={() => setConfirming([recording])} notify={notify} /> : (
+      {recording ? <Viewer key={recording.id} recording={recording} names={names} onDelete={() => setConfirming([recording])} notify={notify} /> : (
         <div className="viewer empty-viewer">
           <p>{recordings.length ? "Select a recording or clip to play it." : library ? "Saved recordings and clips play here." : ""}</p>
         </div>
       )}
       {confirming && <ConfirmDelete entries={confirming} onCancel={() => setConfirming(undefined)} onConfirm={() => remove(confirming)} />}
     </div>
+  );
+}
+
+/** What was saved: the test that ran, else the device. */
+function Title({ entry, names }: { entry: Recording; names: ReadonlyMap<string, string> }) {
+  const tests = testsLine(entry.connectionNames);
+  if (!tests) return <span className="entry-title">{names.get(entry.serial) ?? entry.serial}</span>;
+  return (
+    <span className="entry-title" title={entry.connectionNames.map(connectionLabel).join("\n")}>
+      {tests.first}
+      {tests.more > 0 && <small> and {tests.more} more</small>}
+    </span>
   );
 }
 
@@ -243,7 +261,7 @@ type StepsJson = {
 };
 
 /** One saved entry: its parts played back to back on one timeline, and its actions beside it. */
-function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelete: () => void; notify: Props["notify"] }) {
+function Viewer({ recording, names, onDelete, notify }: { recording: Recording; names: ReadonlyMap<string, string>; onDelete: () => void; notify: Props["notify"] }) {
   const video = useRef<HTMLVideoElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const [loaded, setLoaded] = useState<{ parts: Part[]; steps: Step[] }>();
@@ -343,7 +361,7 @@ function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelet
   }, [steps, position]);
 
   useEffect(() => {
-    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+    reveal(list.current, list.current?.querySelector('[aria-current="true"]'));
   }, [current, side]);
 
   const logRows = log?.rows ?? NO_ROWS;
@@ -398,7 +416,7 @@ function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelet
     if (row?.video) go(row.video.part, row.video.partOffset, false);
   };
 
-  // Keyboard, as in the Live view: space, ←/→ (shift: 5 s), j/k for the next / previous action.
+  // Keyboard, as on a device's page: space, ←/→ (shift: 5 s), j/k for the next / previous action.
   const keys = useRef<(event: KeyboardEvent) => void>(undefined);
   keys.current = (event) => {
     if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, dialog")) return;
@@ -431,10 +449,10 @@ function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelet
       <header className="viewer-head">
         <div className="viewer-title">
           <h2>
-            {kindName(recording)} · <span className="serial">{recording.serial}</span>
+            <Title entry={recording} names={names} />
           </h2>
           <p className="entry-meta">
-            {dateTime(recording.createdEpochMs)} · {duration(recording.durationSeconds)} · {plural(recording.actions, "action")}
+            {kindName(recording)} on {names.get(recording.serial) ?? recording.serial} · {dateTime(recording.createdEpochMs)} · {duration(recording.durationSeconds)} · {plural(recording.actions, "action")}
             {recording.logEntries > 0 && ` · ${recording.logEntries} log ${recording.logEntries === 1 ? "entry" : "entries"}`} · {bytes(recording.bytes)}
             {parts.length > 1 && ` · ${parts.length} parts`}
             {recording.ended && recording.ended !== "stopped" && ` · ended: ${recording.ended}`}
@@ -536,13 +554,13 @@ function Viewer({ recording, onDelete, notify }: { recording: Recording; onDelet
           }
         />
         <div className="rows-panel" role="tabpanel" id="panel-actions" aria-labelledby="tab-actions" hidden={side !== "actions"}>
-        <ol ref={list} className="rows viewer-steps" aria-label="Actions in this recording">
+        <ol ref={list} className="rows viewer-steps" aria-label="Actions in this recording" onKeyDown={(event) => onListKey(event, "button.row")}>
           {!loaded && !stepsError && <li className="empty">Loading…</li>}
           {stepsError && <li className="empty bad">{stepsError}</li>}
           {steps?.length === 0 && <li className="empty">No actions ran during this {kindName(recording).toLowerCase()}.</li>}
           {steps?.map((entry, index) => (
             <li key={index}>
-              <button className={`row${entry.failed ? " failed" : ""}${index === current ? " selected" : ""}`} aria-current={index === current} onClick={() => step(index)}>
+              <button className={`row${entry.failed ? " failed" : ""}${index === current ? " selected" : ""}`} aria-current={index === current} aria-label={`${entry.summary}, at ${clockTime(entry.offset)}`} tabIndex={index === Math.max(0, current) ? 0 : -1} onClick={() => step(index)}>
                 <span className="row-time">{clockTime(entry.offset)}</span>
                 <span className="row-main">
                   <span className="row-line" title={entry.summary}>
@@ -594,7 +612,7 @@ function RecordingTrack({ total, position, parts, steps, current, log, perf, onS
     if (box) onSeek(zoom.at(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width))));
   };
   return (
-    <>
+    <div className={`scrubber${lanes.length ? " with-lanes" : ""}`}>
     <div
       ref={track}
       className={`track${zoom.zoomed ? " zoomed" : ""}`}
@@ -656,7 +674,7 @@ function RecordingTrack({ total, position, parts, steps, current, log, perf, onS
       )}
     </div>
     <ZoomControls zoom={zoom} />
-    </>
+    </div>
   );
 }
 

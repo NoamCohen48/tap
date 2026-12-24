@@ -1,38 +1,116 @@
-# The Live view
+# Devices
 
-The **Live** view is what the watcher opens on. **Library** in the top bar switches to the
-saved clips and recordings ([Clips, recordings and the Library](library.md)).
+The watcher opens on **Devices**. **Library** in the top bar switches to the saved clips and
+recordings ([Clips, recordings and the Library](library.md)). The page follows your system's
+light or dark theme.
 
-- **Devices** (left): each device with a status dot, the connection using it ("JUnit ·
-  fixture-tests"), its last action and how long ago, and its failure count. Free and offline
-  devices are listed below the ones in use.
-- **Screen** (centre): the selected device's video. The badge reads **Live**, or **Paused −N s
-  · Go live** when you are looking back.
+## All devices
+
+Every device the server sees is a tile: its live screen and, under the screen, never over it:
+
+- its last 24 calls as a strip of marks, oldest first, with the failed ones tall and red;
+- its model (with its serial when another device has the same model), and the test using it;
+- the newest failure you have not seen, and how long ago (`card_declined failed 40 s ago`), with
+  a count when there are more;
+- how it is going: `running 3.2 s` (amber and **slow** from 10 s), `took 0.4 s`, or
+  `NOT_FOUND 12 s ago`; a device nobody uses says **Free** or **Quarantined**;
+- the step it is running now, or the last one it ran, on up to two lines (`Wait for text("Orders")`).
+
+The outline of the screen is blue while a call runs and red while there is a failure you have
+not looked at. A **failure stays on its tile** until you open that device, so one from a minute
+ago is still there when you look. The button above the tiles (**1 new failure on Pixel 8**) opens
+the device with the newest one. What you have seen is remembered by this browser only, so each
+person watching has their own.
+
+Offline devices stand in one line under the tiles, unless one has a failure you have not seen.
+
+When the watcher or the server cannot be reached, a banner says since when, the screens dim and
+the tiles say **last seen** with the time: what you see is the last that was known.
+
+Tiles keep their place (sorted by model, then serial) while devices run, fail and idle. A
+landscape screen (a tablet, a rotated phone) takes two columns. **Live screens** switches the
+screens off: streaming every screen runs a video encoder on every device, and with it off the
+tiles still show each device's step and outcome.
+
+Tile screens play at full frame rate where the browser draws with a GPU. Without one, many
+moving screens share a fixed part of the browser's time and slow down together, to about five
+frames a second at the lowest. The opened device always plays at full frame rate. A
+tile scrolled out of view stops decoding, and a hidden tab stops streaming the tiles.
+
+## One device
+
+Click a tile to open that device. Its failures count as seen. If it had new ones, the newest
+is selected and [why it failed](#why-an-action-failed) shows at once; otherwise you see the live
+screen. A failure that comes while the device is open counts as seen when you were watching its
+live screen; otherwise **1 new** in the header opens it.
+
+The other devices stay in a list on the left. Click one, or press `[` / `]`, to switch. When a
+device with a new failure is scrolled out of the list, a button at that end says so. Drag the
+list's edge to resize it, or double-click the edge to switch between the list and full tiles.
+**All devices** (or `G`, or the browser's Back) goes back.
+
+- **The screen** (centre) has three views: **Screen**, **Before & after** and **Storyboard**.
 - **Actions** (right): every action run on that device, newest last, as readable rows:
-  `Tap res("login")`, `Set text res("email") ← "ada@…"`, `Tap text("Archive") · AMBIGUOUS`.
-  Search filters them; **Failures** shows only failed ones. Clicking a row (or `j` / `k`)
-  selects it and shows its details: outcome and error, input, start, duration and the
-  connection, with the raw event behind a disclosure. A failed action also says why, when the
-  driver said: for a selector that matched nothing, how many nodes each part matched alone and
-  without it (`text("Pay"): 0 alone, 1 without it`); for a state wait that timed out, which
-  parts of the condition held and what the node had (`✗ text("Pay") (has "Paying…")`).
-- **Log** (right, beside **Actions**): the device's log, see [The device log](#the-device-log).
+  `Tap res("login")`, `Set text res("email") "ada@…"`, `Tap text("Archive") AMBIGUOUS`.
+  Search filters them; **Failures** shows only failed ones. Rows between them say when a
+  connection attached and detached the device. Clicking a row (or `j` / `k`) opens its details
+  under it: error, target, input, connection, with the raw event behind a disclosure. A failed
+  action also says why, when the driver said: for a selector that matched nothing, how many
+  nodes each part matched alone and without it (`text("Pay"): 0 alone, 1 without it`); for a
+  state wait that timed out, which parts of the condition held and what the node had.
+- **Device log** (beside **Actions**): see [The device log](#the-device-log).
 
-Selecting an action whose video is still retained pauses the screen where it started and
-marks it on the scrubber. Failed actions are red on the scrubber; hovering a marker names the
-action.
+In **Screen**, selecting an action whose video is still kept pauses the screen where it started
+and marks it on the scrubber. Failed actions are red on the scrubber; hovering a marker names
+the action. The failure arrows in the header (or `n` / `Shift+N`) go from failure to failure.
+
+An offline or unauthorized device shows why there is no screen.
+
+## Why an action failed
+
+Selecting a failed action, or going to it with the failure arrows (`n` / `Shift+N`), shows in
+**Before & after** what the watcher knows about it:
+
+- the error, and why the driver found no match when it said so;
+- the screens before and after it;
+- the warnings, errors and markers the **device log** has from the action before it (at most 10
+  seconds earlier) until it ended: those of the apps the test launched, with the lines of one
+  message joined. What other processes logged is folded under them. Click one to open the entry and see the screen at that
+  moment. **Open log** shows the whole log with that stretch marked.
+
+**Replay** (or `R`) plays the action's video in place, with a second before and after, while it is
+kept. **Clip** proposes the part around the action. **Copy failure** puts the test, action, error,
+device, time and those log lines on the clipboard as text, for a bug report.
 
 ## Before and after
 
-**Compare** (or `C`) shows the selected action's **Before** and **After** frames side by side:
-the screen as the action started, and shortly after it finished (up to 1 s, or until the next
-action). Both are fixed frames of that action; `j` / `k` move the comparison to the next or
-previous action. Moving through the video (scrubbing, play, `←` / `→`, **Live**) closes it and
-shows the screen at that point.
+The watcher keeps the screen **before and after every action** as two pictures. They stay long
+after the video of that moment is gone (the video covers the last two minutes, the pictures up
+to 256 MB, the oldest leave first), so you can go back to the start of a long run.
+
+- **Before & after** (or `C`) shows the selected action's pair side by side, with a ring where
+  it touched the screen. `j` / `k` move to the next or previous action. **Replay** (or `R`) plays
+  the action's video in place while it is kept. A side that has no picture says why. An action that left the screen as it was says **no change
+  on screen**.
+- **Storyboard** (or `S`) lines up the pairs of every test the device ran: what each did, as
+  pictures. Every test is a section, with how many of its actions failed; click its heading to
+  fold it. It shows the actions that changed the screen or failed; **Show all** adds the rest. Click a
+  pair to open it large.
+
+**Before** is the last frame received before the call. **After** is the last one within a second
+after it ended, or before the next input when that comes sooner. The caption says how far from
+the action each frame was; see [What the times mean](#what-the-times-mean). When the driver took
+its own picture, the watcher shows that one instead ("taken by the driver"): a failed command
+has one by default, and a test can ask for them around every input ([Failure evidence](../guide/artifacts.md)).
+
+The watcher takes pictures only from video it already receives: of every device while the
+Devices page is visible with **Live screens** on, of the opened device also while its tab is hidden, and
+during a recording. For anything else you see only the driver's own pictures. Pictures are kept
+in the watcher's memory and are gone when it stops.
 
 ## The device log
 
-**Log** shows what the device logged while a test had it attached: the app's and the system's
+**Device log** shows what the device logged while a test had it attached: the app's and the system's
 `logcat` lines, the actions Tap ran (`▸ tap text("Pay") → ok · 42 ms`), the markers a test
 wrote (`⚑ checkout`) and a notice where lines may be missing. It is the same log a test reads
 with `device.logs` ([Device logs](../guide/logs.md)), with secrets replaced the same way.
@@ -45,6 +123,8 @@ with `device.logs` ([Device logs](../guide/logs.md)), with secrets replaced the 
   follows the newest entry.
 - **Markers, errors and gaps are dots under the scrubber** (errors red). Click one to go there
   and open the entry; entries that fall on the same spot share a dot, which says how many.
+- The entries logged during the **selected action** are marked, for a failed one from the action
+  before it.
 - **Search** matches the tag and the text; the level menu hides lines below a priority (actions
   and markers always stay).
 
@@ -58,7 +138,7 @@ While a test runs a [performance capture](../guide/performance.md) (`App.capture
 `capturePerformance`), its samples appear as lanes under the scrubber, on the same time axis as
 the video:
 
-- **Frame time**: each frame's duration; frames that came too late are red;
+- **Frame time**: each frame's duration; frames that came too late are amber;
 - **Memory**: PSS, or RSS when the capture takes only process samples;
 - **CPU**: of the app's process, in percent of one core.
 
@@ -84,6 +164,10 @@ across it.
 
 The bar under the screen covers the video the watcher has kept for the device (the last two
 minutes, see [Clips, recordings and the Library](library.md)), with a marker for each action.
+The selected action's full duration is highlighted, failed actions are red, and a running call
+grows at the live end. Hatching marks periods when no connection held the device. A time
+axis counts back from the newest frame, with fewer labels on narrow screens.
+
 Click or drag on it to look back: the screen pauses there, **play** replays from there, and
 **Live** (or `L`) returns to the device as it is now. While you look back, the bar stays still
 instead of sliding along with the live video.
@@ -98,9 +182,12 @@ player zooms the same way.
 ## Keyboard
 
 `space` play / pause, `←` / `→` one frame (`shift` for 15), `j` / `k` next /
-previous action, `L` go live, `C` compare, `+` / `-` / `0` zoom, `Esc` closes the selection or
-the clip bar. `Tab` reaches the devices, the tabs (arrow keys switch them), each action, and the
-position slider, where `Home` and `End` go to the start and the end.
+previous action, `R` replay the selected action, `L` go live, `C` before and after, `+` / `-` / `0` zoom, `Esc` closes the selection or
+the clip bar, `n` / `Shift+N` next / previous failure, `S` storyboard, `[` / `]` previous / next
+device, `G` all devices. The keyboard button in the device header (or `?`) shows these
+shortcuts. `Tab` reaches the devices, the tabs (arrow keys switch them), each action, and the
+position slider, where `Home` and `End` go to the start and the end. A list (devices, actions, log
+entries, the storyboard) is one stop; the up and down arrows, `Home` and `End` move in it.
 
 ## What the times mean
 
@@ -118,7 +205,7 @@ reconnects.
 ## Accessibility bounds (experimental)
 
 Build the daemon, Python SDK, and Watcher from the same checkout. With a device attached,
-turn on **Bounds** in Watcher’s transport bar. The overlay shows the
+turn on **Bounds** above the screen. The overlay shows the
 screen bounds Android exposes to accessibility. Hover over an outline to see its coordinates.
 The status shows the number of nodes and how long the daemon waited for the latest hierarchy
 dump, including driver queue time. The daemon tries a dump at most twice a second while someone

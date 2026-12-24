@@ -190,7 +190,7 @@ nav:
       - App data and diagnostics: studio/tools.md
   - Tap watcher:
       - watcher/index.md
-      - The Live view: watcher/live.md
+      - Devices: watcher/live.md
       - Clips, recordings and the Library: watcher/library.md
   - Tap explorer:
       - explorer/index.md

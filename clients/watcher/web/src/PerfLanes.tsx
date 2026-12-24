@@ -59,14 +59,15 @@ export function PerfLanes({ lanes, fraction, version, head, track }: Props) {
               )}
             </svg>
             <span className="lane-label">
-              {lane.label} {here && <strong>{amount(lane, here.point.value)}</strong>}
-              {here?.late && <span className="late"> late</span>}
-            </span>
-            {found.length > 0 && (
-              <span className="lane-max">
-                {late > 0 && `${late} late · `}max {amount(lane, max)}
+              <span>
+                {lane.label}
+                {late > 0 && <span className="late">{late} late</span>}
               </span>
-            )}
+              <span>
+                {here && <strong className={here.late ? "late" : undefined}>{amount(lane, here.point.value)}</strong>}
+                {found.length > 0 && ` max ${amount(lane, max)}`}
+              </span>
+            </span>
           </div>
         );
       })}

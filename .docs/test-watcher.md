@@ -4,6 +4,8 @@ Date: 2026-10-02. Handout + decision record (**proposed**; the direction was app
 owner on 2026-10-02, the details below are for the implementing session to confirm or change
 with the owner). Worktree: `.worktrees/feat/test-watcher`, branch `feat/test-watcher`.
 
+Many devices at once (the wall, 2026-11-07): [test-watcher-wall.md](test-watcher-wall.md).
+
 ## Current scope after owner discussion
 
 These decisions supersede the corresponding parts of the original proposal below:
@@ -61,10 +63,10 @@ every finding and how it was fixed. As built:
   cannot change SPS/size mid-file without re-encoding, which we never do), played back to
   back. Segments on different daemon clocks are joined on one timeline by wall time;
   playback pauses at most 1 s at a boundary. `SaveClip` names both ends by (stream id, seq).
-- **Page**: Live (devices, screen, actions) and Library views; readable action rows; a
-  Before / After pair for the selected action behind a Compare toggle (fixed frames on their
-  own canvases; moving through the video leaves it); clip mode on the scrubber; keyboard
-  shortcuts; light/dark. Contract: `clients/watcher/proto/watcher.proto` (`tap.watcher.v1`).
+- **Page**: Devices (all of them, or one with its actions, log and screen) and Library views; see
+  [test-watcher-wall.md](test-watcher-wall.md), also for the pictures kept before and after each
+  action. Clip mode on the scrubber; keyboard shortcuts; light/dark. Contract:
+  `clients/watcher/proto/watcher.proto` (`tap.watcher.v1`).
 
 Timing definitions and capture evidence are in [shared-video.md](shared-video.md); user
 instructions in `docs/watcher/`. The HTML demo stays a mock. The sections below are

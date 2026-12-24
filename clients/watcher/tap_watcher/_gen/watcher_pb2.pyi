@@ -12,30 +12,139 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class PictureSource(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    PICTURE_SOURCE_UNSPECIFIED: _ClassVar[PictureSource]
+    PICTURE_SOURCE_VIDEO: _ClassVar[PictureSource]
+    PICTURE_SOURCE_EVIDENCE: _ClassVar[PictureSource]
+
 class RecordingKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     RECORDING_KIND_UNSPECIFIED: _ClassVar[RecordingKind]
     RECORDING_KIND_RECORDING: _ClassVar[RecordingKind]
     RECORDING_KIND_CLIP: _ClassVar[RecordingKind]
+PICTURE_SOURCE_UNSPECIFIED: PictureSource
+PICTURE_SOURCE_VIDEO: PictureSource
+PICTURE_SOURCE_EVIDENCE: PictureSource
 RECORDING_KIND_UNSPECIFIED: RecordingKind
 RECORDING_KIND_RECORDING: RecordingKind
 RECORDING_KIND_CLIP: RecordingKind
+
+class WatchScreensRequest(_message.Message):
+    __slots__ = ("serials",)
+    SERIALS_FIELD_NUMBER: _ClassVar[int]
+    serials: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, serials: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class VideoBatch(_message.Message):
+    __slots__ = ("updates", "more")
+    UPDATES_FIELD_NUMBER: _ClassVar[int]
+    MORE_FIELD_NUMBER: _ClassVar[int]
+    updates: _containers.RepeatedCompositeFieldContainer[_watch_pb2.WatchVideoResponse]
+    more: bool
+    def __init__(self, updates: _Optional[_Iterable[_Union[_watch_pb2.WatchVideoResponse, _Mapping]]] = ..., more: _Optional[bool] = ...) -> None: ...
+
+class ScreenUpdate(_message.Message):
+    __slots__ = ("serial", "video", "error")
+    SERIAL_FIELD_NUMBER: _ClassVar[int]
+    VIDEO_FIELD_NUMBER: _ClassVar[int]
+    ERROR_FIELD_NUMBER: _ClassVar[int]
+    serial: str
+    video: VideoBatch
+    error: str
+    def __init__(self, serial: _Optional[str] = ..., video: _Optional[_Union[VideoBatch, _Mapping]] = ..., error: _Optional[str] = ...) -> None: ...
+
+class WatchDeviceRequest(_message.Message):
+    __slots__ = ("serial", "log_after_seq", "performance_after_seq")
+    SERIAL_FIELD_NUMBER: _ClassVar[int]
+    LOG_AFTER_SEQ_FIELD_NUMBER: _ClassVar[int]
+    PERFORMANCE_AFTER_SEQ_FIELD_NUMBER: _ClassVar[int]
+    serial: str
+    log_after_seq: int
+    performance_after_seq: int
+    def __init__(self, serial: _Optional[str] = ..., log_after_seq: _Optional[int] = ..., performance_after_seq: _Optional[int] = ...) -> None: ...
+
+class DeviceUpdate(_message.Message):
+    __slots__ = ("video", "video_error", "log", "performance", "pictures")
+    VIDEO_FIELD_NUMBER: _ClassVar[int]
+    VIDEO_ERROR_FIELD_NUMBER: _ClassVar[int]
+    LOG_FIELD_NUMBER: _ClassVar[int]
+    PERFORMANCE_FIELD_NUMBER: _ClassVar[int]
+    PICTURES_FIELD_NUMBER: _ClassVar[int]
+    video: VideoBatch
+    video_error: str
+    log: WatchLogResponse
+    performance: WatchPerformanceResponse
+    pictures: ActionPictures
+    def __init__(self, video: _Optional[_Union[VideoBatch, _Mapping]] = ..., video_error: _Optional[str] = ..., log: _Optional[_Union[WatchLogResponse, _Mapping]] = ..., performance: _Optional[_Union[WatchPerformanceResponse, _Mapping]] = ..., pictures: _Optional[_Union[ActionPictures, _Mapping]] = ...) -> None: ...
+
+class ActionPictures(_message.Message):
+    __slots__ = ("client_connection_id", "event_seq", "before", "after", "changed")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    EVENT_SEQ_FIELD_NUMBER: _ClassVar[int]
+    BEFORE_FIELD_NUMBER: _ClassVar[int]
+    AFTER_FIELD_NUMBER: _ClassVar[int]
+    CHANGED_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    event_seq: int
+    before: ScreenPicture
+    after: ScreenPicture
+    changed: bool
+    def __init__(self, client_connection_id: _Optional[str] = ..., event_seq: _Optional[int] = ..., before: _Optional[_Union[ScreenPicture, _Mapping]] = ..., after: _Optional[_Union[ScreenPicture, _Mapping]] = ..., changed: _Optional[bool] = ...) -> None: ...
+
+class ScreenPicture(_message.Message):
+    __slots__ = ("id", "width", "height", "source", "offset_ms", "targets")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    WIDTH_FIELD_NUMBER: _ClassVar[int]
+    HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_FIELD_NUMBER: _ClassVar[int]
+    OFFSET_MS_FIELD_NUMBER: _ClassVar[int]
+    TARGETS_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    width: int
+    height: int
+    source: PictureSource
+    offset_ms: int
+    targets: _containers.RepeatedCompositeFieldContainer[PictureBox]
+    def __init__(self, id: _Optional[str] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., source: _Optional[_Union[PictureSource, str]] = ..., offset_ms: _Optional[int] = ..., targets: _Optional[_Iterable[_Union[PictureBox, _Mapping]]] = ...) -> None: ...
+
+class PictureBox(_message.Message):
+    __slots__ = ("left", "top", "right", "bottom")
+    LEFT_FIELD_NUMBER: _ClassVar[int]
+    TOP_FIELD_NUMBER: _ClassVar[int]
+    RIGHT_FIELD_NUMBER: _ClassVar[int]
+    BOTTOM_FIELD_NUMBER: _ClassVar[int]
+    left: float
+    top: float
+    right: float
+    bottom: float
+    def __init__(self, left: _Optional[float] = ..., top: _Optional[float] = ..., right: _Optional[float] = ..., bottom: _Optional[float] = ...) -> None: ...
 
 class StatusRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
 class StatusResponse(_message.Message):
-    __slots__ = ("daemon_connected", "daemon_error", "recordings", "history")
+    __slots__ = ("daemon_connected", "daemon_error", "recordings", "history", "pictures")
     DAEMON_CONNECTED_FIELD_NUMBER: _ClassVar[int]
     DAEMON_ERROR_FIELD_NUMBER: _ClassVar[int]
     RECORDINGS_FIELD_NUMBER: _ClassVar[int]
     HISTORY_FIELD_NUMBER: _ClassVar[int]
+    PICTURES_FIELD_NUMBER: _ClassVar[int]
     daemon_connected: bool
     daemon_error: str
     recordings: _containers.RepeatedCompositeFieldContainer[ActiveRecording]
     history: VideoHistory
-    def __init__(self, daemon_connected: _Optional[bool] = ..., daemon_error: _Optional[str] = ..., recordings: _Optional[_Iterable[_Union[ActiveRecording, _Mapping]]] = ..., history: _Optional[_Union[VideoHistory, _Mapping]] = ...) -> None: ...
+    pictures: PictureStorage
+    def __init__(self, daemon_connected: _Optional[bool] = ..., daemon_error: _Optional[str] = ..., recordings: _Optional[_Iterable[_Union[ActiveRecording, _Mapping]]] = ..., history: _Optional[_Union[VideoHistory, _Mapping]] = ..., pictures: _Optional[_Union[PictureStorage, _Mapping]] = ...) -> None: ...
+
+class PictureStorage(_message.Message):
+    __slots__ = ("bytes", "max_bytes")
+    BYTES_FIELD_NUMBER: _ClassVar[int]
+    MAX_BYTES_FIELD_NUMBER: _ClassVar[int]
+    bytes: int
+    max_bytes: int
+    def __init__(self, bytes: _Optional[int] = ..., max_bytes: _Optional[int] = ...) -> None: ...
 
 class VideoHistory(_message.Message):
     __slots__ = ("max_seconds", "max_bytes")

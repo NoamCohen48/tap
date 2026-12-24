@@ -40,6 +40,12 @@ class WatcherService(Protocol):
     def watch_performance(self, request: watcher__pb2.WatchPerformanceRequest, ctx: RequestContext) -> AsyncIterator[watcher__pb2.WatchPerformanceResponse]:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
+    def watch_device(self, request: watcher__pb2.WatchDeviceRequest, ctx: RequestContext) -> AsyncIterator[watcher__pb2.DeviceUpdate]:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
+    def watch_screens(self, request: watcher__pb2.WatchScreensRequest, ctx: RequestContext) -> AsyncIterator[watcher__pb2.ScreenUpdate]:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
     async def start_recording(self, request: watcher__pb2.StartRecordingRequest, ctx: RequestContext) -> watcher__pb2.StartRecordingResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
@@ -130,6 +136,26 @@ class WatcherServiceASGIApplication(ConnectASGIApplication[WatcherService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.watch_performance,
+                ),
+                "/tap.watcher.v1.WatcherService/WatchDevice": Endpoint.server_stream(
+                    method=MethodInfo(
+                        name="WatchDevice",
+                        service_name="tap.watcher.v1.WatcherService",
+                        input=watcher__pb2.WatchDeviceRequest,
+                        output=watcher__pb2.DeviceUpdate,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.watch_device,
+                ),
+                "/tap.watcher.v1.WatcherService/WatchScreens": Endpoint.server_stream(
+                    method=MethodInfo(
+                        name="WatchScreens",
+                        service_name="tap.watcher.v1.WatcherService",
+                        input=watcher__pb2.WatchScreensRequest,
+                        output=watcher__pb2.ScreenUpdate,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.watch_screens,
                 ),
                 "/tap.watcher.v1.WatcherService/StartRecording": Endpoint.unary(
                     method=MethodInfo(
@@ -334,6 +360,46 @@ class WatcherServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    def watch_device(
+        self,
+        request: watcher__pb2.WatchDeviceRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> AsyncIterator[watcher__pb2.DeviceUpdate]:
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="WatchDevice",
+                service_name="tap.watcher.v1.WatcherService",
+                input=watcher__pb2.WatchDeviceRequest,
+                output=watcher__pb2.DeviceUpdate,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def watch_screens(
+        self,
+        request: watcher__pb2.WatchScreensRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> AsyncIterator[watcher__pb2.ScreenUpdate]:
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="WatchScreens",
+                service_name="tap.watcher.v1.WatcherService",
+                input=watcher__pb2.WatchScreensRequest,
+                output=watcher__pb2.ScreenUpdate,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def start_recording(
         self,
         request: watcher__pb2.StartRecordingRequest,
@@ -450,6 +516,10 @@ class WatcherServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def watch_performance(self, request: watcher__pb2.WatchPerformanceRequest, ctx: RequestContext) -> Iterator[watcher__pb2.WatchPerformanceResponse]:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def watch_device(self, request: watcher__pb2.WatchDeviceRequest, ctx: RequestContext) -> Iterator[watcher__pb2.DeviceUpdate]:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def watch_screens(self, request: watcher__pb2.WatchScreensRequest, ctx: RequestContext) -> Iterator[watcher__pb2.ScreenUpdate]:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def start_recording(self, request: watcher__pb2.StartRecordingRequest, ctx: RequestContext) -> watcher__pb2.StartRecordingResponse:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def stop_recording(self, request: watcher__pb2.StopRecordingRequest, ctx: RequestContext) -> watcher__pb2.StopRecordingResponse:
@@ -535,6 +605,26 @@ class WatcherServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.watch_performance,
+                ),
+                "/tap.watcher.v1.WatcherService/WatchDevice": EndpointSync.server_stream(
+                    method=MethodInfo(
+                        name="WatchDevice",
+                        service_name="tap.watcher.v1.WatcherService",
+                        input=watcher__pb2.WatchDeviceRequest,
+                        output=watcher__pb2.DeviceUpdate,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.watch_device,
+                ),
+                "/tap.watcher.v1.WatcherService/WatchScreens": EndpointSync.server_stream(
+                    method=MethodInfo(
+                        name="WatchScreens",
+                        service_name="tap.watcher.v1.WatcherService",
+                        input=watcher__pb2.WatchScreensRequest,
+                        output=watcher__pb2.ScreenUpdate,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.watch_screens,
                 ),
                 "/tap.watcher.v1.WatcherService/StartRecording": EndpointSync.unary(
                     method=MethodInfo(
@@ -733,6 +823,46 @@ class WatcherServiceClientSync(ConnectClientSync):
                 service_name="tap.watcher.v1.WatcherService",
                 input=watcher__pb2.WatchPerformanceRequest,
                 output=watcher__pb2.WatchPerformanceResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def watch_device(
+        self,
+        request: watcher__pb2.WatchDeviceRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> Iterator[watcher__pb2.DeviceUpdate]:
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="WatchDevice",
+                service_name="tap.watcher.v1.WatcherService",
+                input=watcher__pb2.WatchDeviceRequest,
+                output=watcher__pb2.DeviceUpdate,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def watch_screens(
+        self,
+        request: watcher__pb2.WatchScreensRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> Iterator[watcher__pb2.ScreenUpdate]:
+        return self.execute_server_stream(
+            request=request,
+            method=MethodInfo(
+                name="WatchScreens",
+                service_name="tap.watcher.v1.WatcherService",
+                input=watcher__pb2.WatchScreensRequest,
+                output=watcher__pb2.ScreenUpdate,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

@@ -1,13 +1,14 @@
-// Streams and polls the page keeps open: activity (always), status and devices (polled), and
-// the selected device's video and log.
+// Streams and polls the page keeps open: activity (always), status and devices (polled), the
+// tiles' screens, and everything about the opened device.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityStore } from "./activity";
 import { aborted, api, denied, errorText, permanent, sleep } from "./api";
 import type { ListDevicesResponse } from "./gen/device_pb";
-import type { StatusResponse, WatchLogResponse, WatchPerformanceResponse } from "./gen/watcher_pb";
+import type { ActionPictures, DeviceUpdate, StatusResponse } from "./gen/watcher_pb";
 import { LogStore } from "./log";
 import { PerfStore } from "./perf";
+import { ScreenHub } from "./screens";
 import { FrameBuffer, type Limits } from "./video";
 
 export const store = new ActivityStore();
@@ -82,65 +83,105 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
   return { value, error, denied: refused, refresh };
 }
 
-export const useStatus = () => usePoll<StatusResponse>((signal) => api.status({}, { signal }), 2000);
+/** A back end that hangs is out of reach too, not only one that refuses the connection. */
+const STATUS_TIMEOUT_MS = 5000;
+
+export const useStatus = () => usePoll<StatusResponse>((signal) => api.status({}, { signal, timeoutMs: STATUS_TIMEOUT_MS }), 2000);
 export const useDevices = () => usePoll<ListDevicesResponse>((signal) => api.listDevices({}, { signal }), 5000);
 
 const RENDER_MS = 250;
 
-export type VideoFeed = {
+/** What the page holds of the opened device. The stores change in place: see [DeviceFeed.versions]. */
+export type DeviceStores = {
+  serial: string;
   buffer: FrameBuffer;
-  /** Bumped at most every 250 ms while frames arrive; nothing re-renders while the screen is still. */
-  version: number;
-  state: "connecting" | "streaming" | "unavailable";
+  log: LogStore;
+  perf: PerfStore;
+  /** The screen around each call, by [Action.key]. */
+  pictures: Map<string, ActionPictures>;
+};
+
+type Part = "video" | "log" | "perf" | "pictures";
+
+export type DeviceFeed = DeviceStores & {
+  /** One per store, bumped at most every 250 ms while it changes: a still screen re-renders nothing. */
+  versions: Record<Part, number>;
+  video: { state: "connecting" | "streaming" | "unavailable"; error: string };
+  /** Why the stream itself is down; empty while it runs. */
   error: string;
 };
 
+const NO_VERSIONS: DeviceFeed["versions"] = { video: 0, log: 0, perf: 0, pictures: 0 };
+const CONNECTING: DeviceFeed["video"] = { state: "connecting", error: "" };
+
+/** Folds one update of the device stream into [stores]; says which of them changed. */
+export function receiveDevice(stores: DeviceStores, update: DeviceUpdate["update"], firstLog: boolean): Part | undefined {
+  switch (update.case) {
+    case "video":
+      return stores.buffer.receive(update.value) ? "video" : undefined;
+    case "log":
+      return stores.log.receive(update.value, firstLog) ? "log" : undefined;
+    case "performance":
+      return stores.perf.receive(update.value) ? "perf" : undefined;
+    case "pictures":
+      stores.pictures.set(`${update.value.clientConnectionId}:${update.value.eventSeq}`, update.value);
+      return "pictures";
+  }
+  return undefined;
+}
+
 /**
- * The selected device's video: mirrors the back end's history into a [FrameBuffer], then live.
- * A new stream (rotation, capture restart) continues the same buffer as a new segment.
- * [onFrames] runs synchronously after every new frame (the live player), outside React.
+ * Everything about the opened device over one stream: its retained video then live, its log, what
+ * performance captures read and the pictures around each action. It resumes after a break. A new
+ * video stream (rotation, capture restart) continues the same buffer as a new segment. [onFrames]
+ * runs synchronously after new frames (the live player), outside React. Remount per serial.
  */
-export function useVideo(serial: string, limits: Limits | undefined, onFrames: (buffer: FrameBuffer) => void): VideoFeed {
-  const buffer = useRef(new FrameBuffer());
-  const [version, setVersion] = useState(0);
-  const [state, setState] = useState<VideoFeed["state"]>("connecting");
+export function useDevice(serial: string, limits: Limits | undefined, onFrames: (buffer: FrameBuffer) => void): DeviceFeed {
+  const [stores] = useState<DeviceStores>(() => ({ serial, buffer: new FrameBuffer(limits), log: new LogStore(), perf: new PerfStore(), pictures: new Map() }));
+  const [versions, setVersions] = useState(NO_VERSIONS);
+  const [video, setVideo] = useState(CONNECTING);
   const [error, setError] = useState("");
   const listener = useRef(onFrames);
   listener.current = onFrames;
-  if (limits) buffer.current.limits = limits;
+  if (limits) stores.buffer.limits = limits;
 
   useEffect(() => {
-    buffer.current = new FrameBuffer(buffer.current.limits);
-    setVersion((n) => n + 1);
-    setState("connecting");
-    setError("");
-    if (!serial) return;
     const abort = new AbortController();
+    const changed = new Set<Part>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const render = () => {
-      if (timer === undefined) timer = setTimeout(() => ((timer = undefined), setVersion((n) => n + 1)), RENDER_MS);
+      timer = undefined;
+      const parts = [...changed];
+      changed.clear();
+      setVersions((current) => {
+        const next = { ...current };
+        for (const part of parts) next[part]++;
+        return next;
+      });
     };
     (async () => {
       let retryMs = 1000;
       while (!abort.signal.aborted) {
         try {
-          for await (const response of api.watchVideo({ serial }, { signal: abort.signal })) {
-            const update = response.update;
-            if (update.case === "header") {
-              buffer.current.setHeader(update.value);
-              setState("streaming");
-              setError("");
-              retryMs = 1000;
-            } else if (update.case === "frame") {
-              if (buffer.current.append(update.value)) listener.current(buffer.current);
+          let firstLog = true;
+          for await (const { update } of api.watchDevice({ serial, logAfterSeq: stores.log.lastSeq, performanceAfterSeq: stores.perf.lastSeq }, { signal: abort.signal })) {
+            const part = receiveDevice(stores, update, firstLog);
+            if (update.case === "log") firstLog = false;
+            if (update.case === "video") setVideo((current) => (current.state === "streaming" ? current : { state: "streaming", error: "" }));
+            else if (update.case === "videoError") setVideo({ state: "unavailable", error: update.value });
+            // Drawn once all that was retained is here: opening shows the newest frame, not a replay.
+            if (update.case === "video" && !update.value.more) listener.current(stores.buffer);
+            if (part) {
+              changed.add(part);
+              timer ??= setTimeout(render, RENDER_MS);
             }
-            render();
+            retryMs = 1000;
+            setError("");
           }
-          setState("connecting");
         } catch (failure) {
           if (aborted(failure) || abort.signal.aborted) return;
-          setState("unavailable");
           setError(errorText(failure));
+          setVideo({ state: "unavailable", error: errorText(failure) });
           if (permanent(failure)) return;
         }
         await sleep(retryMs, abort.signal);
@@ -151,92 +192,67 @@ export function useVideo(serial: string, limits: Limits | undefined, onFrames: (
       abort.abort();
       clearTimeout(timer);
     };
-  }, [serial]);
+  }, [serial, stores]);
 
-  return { buffer: buffer.current, version, state, error };
+  return { ...stores, versions, video, error };
 }
 
-export type SerialFeed<S> = {
-  store: S;
-  /** Bumped at most every 250 ms while records arrive. */
-  version: number;
-  error: string;
-};
-
-/**
- * What the back end retains for a serial, then live, resuming after the last seq (kept by the
- * store) when the stream breaks. A new [stream] starts over: memoize it by serial.
- */
-function useSerial<S, T>(serial: string, stream: { create: () => S; open: (store: S, signal: AbortSignal) => AsyncIterable<T>; receive: (store: S, response: T, first: boolean) => boolean }): SerialFeed<S> {
-  const [initial] = useState(stream.create);
-  const current = useRef(initial);
-  const [version, setVersion] = useState(0);
-  const [error, setError] = useState("");
-
+export function useScreens(serials: string[]): ScreenHub {
+  const hub = useRef(new ScreenHub());
+  const key = serials.join("\n");
   useEffect(() => {
-    const store = stream.create();
-    current.current = store;
-    setVersion((n) => n + 1);
-    setError("");
-    if (!serial) return;
+    const wanted = key ? key.split("\n") : [];
+    if (!wanted.length) return;
     const abort = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const render = () => {
-      if (timer === undefined) timer = setTimeout(() => ((timer = undefined), setVersion((n) => n + 1)), RENDER_MS);
-    };
     (async () => {
       let retryMs = 1000;
       while (!abort.signal.aborted) {
         try {
-          let first = true;
-          for await (const response of stream.open(store, abort.signal)) {
-            if (stream.receive(store, response, first)) render();
-            if (first) setError("");
-            first = false;
+          for await (const update of api.watchScreens({ serials: wanted }, { signal: abort.signal })) {
+            hub.current.receive(update);
             retryMs = 1000;
           }
         } catch (failure) {
           if (aborted(failure) || abort.signal.aborted) return;
-          setError(errorText(failure));
+          hub.current.fail(wanted, errorText(failure));
           if (permanent(failure)) return;
         }
         await sleep(retryMs, abort.signal);
         retryMs = Math.min(retryMs * 2, 10000);
       }
     })();
+    return () => abort.abort();
+  }, [key]);
+  return hub.current;
+}
+
+/** How long a break lasts before the page says so: most reconnects are quicker. */
+const LOST_AFTER_MS = 1500;
+
+/** When what the page shows stopped being current (epoch ms); undefined while [lost] is false. */
+export function useLostAt(lost: boolean): number | undefined {
+  const [at, setAt] = useState<number>();
+  useEffect(() => {
+    if (!lost) return;
+    const since = Date.now();
+    const timer = setTimeout(() => setAt(since), LOST_AFTER_MS);
     return () => {
-      abort.abort();
       clearTimeout(timer);
+      setAt(undefined);
     };
-  }, [serial, stream]);
-
-  return { store: current.current, version, error };
+  }, [lost]);
+  return at;
 }
 
-/** The selected device's log. */
-export function useLog(serial: string): SerialFeed<LogStore> {
-  const stream = useMemo(
-    () => ({
-      create: () => new LogStore(),
-      open: (store: LogStore, signal: AbortSignal) => api.watchLog({ serial, afterSeq: store.lastSeq }, { signal }),
-      receive: (store: LogStore, response: WatchLogResponse, first: boolean) => store.receive(response, first),
-    }),
-    [serial],
-  );
-  return useSerial(serial, stream);
-}
-
-/** What the performance captures of the tests on the selected device read. */
-export function usePerformance(serial: string): SerialFeed<PerfStore> {
-  const stream = useMemo(
-    () => ({
-      create: () => new PerfStore(),
-      open: (store: PerfStore, signal: AbortSignal) => api.watchPerformance({ serial, afterSeq: store.lastSeq }, { signal }),
-      receive: (store: PerfStore, response: WatchPerformanceResponse) => store.receive(response),
-    }),
-    [serial],
-  );
-  return useSerial(serial, stream);
+/** False while the tab is hidden (another tab, a minimised window). */
+export function usePageVisible(): boolean {
+  const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
+  useEffect(() => {
+    const onChange = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+  return visible;
 }
 
 /** The current time, refreshed every [ms] (for "12 s ago" labels). */

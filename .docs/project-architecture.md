@@ -743,11 +743,21 @@ tap_watcher/
   recorder.py    Recorder (a Sink) and Recorders: start/stop, limits, SaveClip
   media.py       Mp4Writer (PyAV, no re-encode) and the steps/log/performance.json documents
   recordings.py  Library: staging, commit, list, delete, ZIP on download
-  service.py     the Connect service; server.py the routes, login cookie and Guard
+  pictures.py    PictureHub: a JPEG before and after each action, from evidence or the video
+  service.py     the Connect service (WatchScreens: every tile's screen on one stream;
+                 WatchDevice: everything about the opened device on one stream)
+  server.py      the routes (page, recordings, pictures), login cookie and Guard
 web/src/
-  App.tsx        top bar, Live / Library views, polling
-  DeviceRail, Stage (+ Track), Timeline, Library   the views
-  activity.ts    ActivityStore (connections, actions per device)
+  App.tsx        top bar, Devices (the wall, or the pane + one device) / Library views, polling
+  Wall, DeviceTile, FleetPane            every device
+  DeviceView, DeviceHeader               one device: its stream, selection and keys
+  Stage (+ Track), ActionPictures        its screen, before & after, storyboard
+  Timeline, LogPanel, Library            its actions, its log; saved recordings
+  fleet.ts       device order and each tile's readout (state, step, outcome)
+  screens.ts     ScreenHub: the wall's one screens stream split per serial
+  pictures.ts    what the storyboard shows
+  activity.ts    ActivityStore (connections, actions, running calls, session marks, unseen failures)
+  steps.ts       failure navigation, session separators, unheld spans and scrubber axis
   describe.ts    readable action rows from tap.v1 messages
   video.ts       FrameBuffer (absolute indices, binary search) and Player (WebCodecs)
   perf.ts, PerfLanes.tsx  performance samples as lanes under the scrubber

@@ -34,6 +34,16 @@ service WatcherService {
   // retained ones after `after_seq`, then live ones. The watcher starts no capture itself. The
   // newest 100000 samples per serial are kept, also after the device is detached.
   rpc WatchPerformance(WatchPerformanceRequest) returns (stream WatchPerformanceResponse);
+  // Everything the page shows of the device it has open, on one stream: its video as WatchVideo
+  // gives it, its log and performance samples after the given seqs, and the pictures kept of its
+  // actions. One stream because a browser keeps at most six connections to a host and every open
+  // stream holds one. A part that fails is followed again by the back end; the others go on.
+  rpc WatchDevice(WatchDeviceRequest) returns (stream DeviceUpdate);
+  // Several devices' screens on one stream, for the wall: each from its latest key frame (no
+  // history), then live, tagged by serial. One stream for all of them because a browser keeps
+  // at most six connections to a host and every open stream holds one. A serial whose video
+  // fails gets an `error` update and is tried again a few seconds later.
+  rpc WatchScreens(WatchScreensRequest) returns (stream ScreenUpdate);
   // Records `serial` from its latest key frame until StopRecording or a limit. One per serial.
   // A new stream (rotation, encoder or daemon restart) continues it as the next part.
   rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
@@ -46,6 +56,90 @@ service WatcherService {
   rpc DeleteRecordings(DeleteRecordingsRequest) returns (DeleteRecordingsResponse);
 }
 
+message WatchScreensRequest {
+  // At most 32, each non-empty.
+  repeated string serials = 1;
+}
+
+// Consecutive video of one device. What the back end retained comes first, in batches of about
+// 1 MiB, then what arrives.
+message VideoBatch {
+  // A header starts a new stream: reset the decoder. The first update of each device is one.
+  repeated tap.v1.WatchVideoResponse updates = 1;
+  // More of what was retained follows at once: keep these, and draw only the end of it.
+  bool more = 2;
+}
+
+message ScreenUpdate {
+  string serial = 1;
+  oneof update {
+    VideoBatch video = 2;
+    // Why this serial shows no video now (no scrcpy server, offline, fell behind).
+    string error = 3;
+  }
+}
+
+message WatchDeviceRequest {
+  string serial = 1;
+  // Resume points: only records with a larger seq; 0 for everything retained. Must be >= 0.
+  int64 log_after_seq = 2;
+  int64 performance_after_seq = 3;
+}
+
+message DeviceUpdate {
+  oneof update {
+    VideoBatch video = 1;
+    // Why there is no video now. It is tried again a few seconds later.
+    string video_error = 2;
+    WatchLogResponse log = 3;
+    WatchPerformanceResponse performance = 4;
+    ActionPictures pictures = 5;
+  }
+}
+
+// The screen around one call. Kept by the back end for as long as its picture storage lasts
+// (`StatusResponse.pictures`), long after the video of that moment has left the history. Sent
+// again when a picture is added.
+message ActionPictures {
+  // The call: `Activity.client_connection_id` and `LoggedEvent.seq`.
+  string client_connection_id = 1;
+  int64 event_seq = 2;
+  ScreenPicture before = 3;
+  ScreenPicture after = 4;
+  // Whether the two look different, beyond what encoding the same screen twice changes. Absent
+  // while one of them is missing.
+  optional bool changed = 5;
+}
+
+message ScreenPicture {
+  // Read it at `/pictures/<id>`. Equal ids are the same frame: the screen sent nothing new.
+  string id = 1;
+  int32 width = 2;
+  int32 height = 3;
+  PictureSource source = 4;
+  // When it was seen, in ms from the call's start (`before`) or end (`after`); negative is
+  // earlier.
+  int64 offset_ms = 5;
+  // What the call aimed at, as fractions of the picture. Evidence of an input only.
+  repeated PictureBox targets = 6;
+}
+
+enum PictureSource {
+  PICTURE_SOURCE_UNSPECIFIED = 0;
+  // Decoded from the watcher's video, placed by the daemon's send and reply times: the last frame
+  // received before the call, and the last one within a second after it (or before the next).
+  PICTURE_SOURCE_VIDEO = 1;
+  // Read by the driver around the command (`tap.v1.EvidencePolicy`).
+  PICTURE_SOURCE_EVIDENCE = 2;
+}
+
+message PictureBox {
+  float left = 1;
+  float top = 2;
+  float right = 3;
+  float bottom = 4;
+}
+
 message StatusRequest {}
 
 message StatusResponse {
@@ -54,6 +148,13 @@ message StatusResponse {
   string daemon_error = 2;
   repeated ActiveRecording recordings = 3;
   VideoHistory history = 4;
+  PictureStorage pictures = 5;
+}
+
+// The before and after pictures of every device together; the oldest leave first.
+message PictureStorage {
+  uint64 bytes = 1;
+  uint64 max_bytes = 2;
 }
 
 // How much video the back end retains per serial; the page keeps the same.
