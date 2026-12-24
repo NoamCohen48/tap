@@ -10,6 +10,7 @@ internal data class RuntimeObservation(
 internal data class AttachmentProcessObservation(
     val pids: List<Int>,
     val process: Adb.ProcessStat,
+    val epochSeconds: Long? = null,
 ) {
     fun matches(expectedPid: Int, expectedToken: String): Boolean =
         pids == listOf(expectedPid) && process == Adb.ProcessStat.Live(expectedToken)

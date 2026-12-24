@@ -6,7 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -99,6 +101,8 @@ class DeviceSession private constructor(
     private val hooks: SessionHooks,
     /** Fresh session, but the verified instrumentation process was retained from the last one. */
     val driverReused: Boolean = false,
+    /** Device time from the final process check, for log capture. Null requires a separate clock read. */
+    val observedEpochSeconds: Long? = null,
     private val runtimeRotationBaseline: List<SavedState> = emptyList(),
 ) {
     val serial: String get() = config.serial
@@ -707,13 +711,19 @@ class DeviceSession private constructor(
                 val recorded = if (candidate != null) runCatching { store.read() }.getOrNull() else null
                 observedPrior = recorded
                 val hasApks = config.driverApk != null || config.driverTestApk != null
+                suspend fun checkApks() = hasApks && timings.measure("attach_apk_check") { config.installDriver() }
+
+                // Only overlap reads for our own closed runtime on this boot. A failed identity
+                // check still takes the full recovery path. Nothing installs until both finish.
                 var installChecked: Boolean? = null
                 val warm =
-                    if (candidate != null && config.allowsRuntimeReuse &&
-                        timings.measure("attach_runtime_verify") { config.runtimeCache!!.verify(candidate, recorded, bootId) }
-                    ) {
-                        installChecked = if (hasApks) timings.measure("attach_apk_check") { config.installDriver() } else false
-                        candidate.takeUnless { installChecked == true }
+                    if (candidate != null && config.allowsRuntimeReuse && candidate.matches(recorded) && candidate.record.bootId == bootId) {
+                        coroutineScope {
+                            val check = async { checkApks() }
+                            val verified = timings.measure("attach_runtime_verify") { config.runtimeCache!!.verify(candidate, recorded, bootId) }
+                            installChecked = check.await()
+                            candidate.takeIf { verified && installChecked == false }
+                        }
                     } else {
                         null
                     }
@@ -747,12 +757,17 @@ class DeviceSession private constructor(
                         }
                     }
                 observedPrior = prior
-                timings.measure("attach_screen") { adb.wakeAndDismissKeyguard(serial) }
+                // Cold startup can hash the installed packages while preparing the display.
+                // The scope joins both ADB operations before cleanup, installation or lock release.
+                val installNeeded = coroutineScope {
+                    val check = async { installChecked ?: checkApks() }
+                    timings.measure("attach_screen") { adb.wakeAndDismissKeyguard(serial) }
+                    check.await()
+                }
                 if (candidate != null && warm == null) {
                     cleanupInstrumentationProcess(serial, candidate.running)
                     removedRuntime = null
                 }
-                val installNeeded = hasApks && (installChecked ?: timings.measure("attach_apk_check") { config.installDriver() })
                 if (installNeeded) {
                     timings.measure("attach_apk_install") {
                         config.driverApk?.let { installDriverPackage(adb, serial, DRIVER_PACKAGE, it) }
@@ -769,14 +784,19 @@ class DeviceSession private constructor(
                         ?: if (config.allowsRuntimeReuse) {
                             timings.measure(
                                 "attach_rotation_baseline",
-                            ) { StateKey.ROTATION.map { SavedState(it, adb.readState(serial, it)) } }
+                            ) {
+                                val settings = adb.readRotationSettings(serial, StateKey.ROTATION)
+                                StateKey.ROTATION.map { SavedState(it, settings.getValue(it)) }
+                            }
                         } else {
                             emptyList()
                         }
                 val encodedSecret = Base64.getUrlEncoder().withoutPadding().encodeToString(secret)
                 var journal =
                     SessionJournal(
-                        state = JournalState.CREATING,
+                        // A verified parked driver already has a process and forward. Persist
+                        // their identity with the new generation before reconnecting.
+                        state = if (warm == null) JournalState.CREATING else JournalState.ACTIVE,
                         serial = serial,
                         bootId = bootId,
                         sessionId = sessionId,
@@ -797,7 +817,7 @@ class DeviceSession private constructor(
                                 ?.takeIf { it.state == JournalState.QUARANTINED && !it.restoreRetryable }
                                 ?.let { it.quarantineReason ?: "QUARANTINED" },
                     )
-                store.write(journal)
+                timings.measure("attach_journal_open") { store.write(journal) }
 
                 var running: RunningInstrumentation? = null
                 var hostPort: Int? = null
@@ -852,16 +872,20 @@ class DeviceSession private constructor(
                     val startToken =
                         (observation?.process as? Adb.ProcessStat.Live)?.startToken
                             ?: timings.measure("attach_process_identity") { processStartToken(adb, serial, driverPid) }
-                    journal =
-                        journal.copy(
-                            state = JournalState.ACTIVE,
-                            hostPort = hostPort,
-                            driverPid = driverPid,
-                            driverStartToken = startToken,
-                            driverInstanceId = started.driverInstanceId,
-                            updatedAtEpochMs = System.currentTimeMillis(),
-                        )
-                    store.write(journal)
+                    // Cold startup learned the recovery coordinates above. On reuse the
+                    // process check just confirmed the coordinates already on disk.
+                    if (warm == null) {
+                        journal =
+                            journal.copy(
+                                state = JournalState.ACTIVE,
+                                hostPort = hostPort,
+                                driverPid = driverPid,
+                                driverStartToken = startToken,
+                                driverInstanceId = started.driverInstanceId,
+                                updatedAtEpochMs = System.currentTimeMillis(),
+                            )
+                        timings.measure("attach_journal_active") { store.write(journal) }
+                    }
 
                     val connected =
                         timings.measure("attach_authentication") {
@@ -881,7 +905,7 @@ class DeviceSession private constructor(
                     runCatching { config.lifecycleLog("driver startup serial=$serial mode=${if (warm == null) "cold" else "reused"}") }
                     timings.measure("attach_health") { connected.execute(Requests.health()) }
                     journal = journal.copy(state = JournalState.READY, updatedAtEpochMs = System.currentTimeMillis())
-                    store.write(journal)
+                    timings.measure("attach_journal_ready") { store.write(journal) }
                     session =
                         DeviceSession(
                             config,
@@ -893,6 +917,7 @@ class DeviceSession private constructor(
                             connected,
                             hooks,
                             driverReused = warm != null,
+                            observedEpochSeconds = observation?.epochSeconds,
                             runtimeRotationBaseline = baselineRotation,
                         )
                     // Bind the session-owned usability gate once: every later command admission on

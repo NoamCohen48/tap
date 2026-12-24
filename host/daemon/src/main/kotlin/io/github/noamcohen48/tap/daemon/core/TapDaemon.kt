@@ -223,6 +223,7 @@ internal interface DaemonDeviceSession {
     val serial: String
     val generation: Long
     val driverReused: Boolean get() = false
+    val observedEpochSeconds: Long? get() = null
     val client: DriverClient
 
     fun app(packageName: String): AppLifecycle
@@ -295,6 +296,7 @@ private class CoreDeviceSessionAdapter(
     override val serial: String get() = delegate.serial
     override val generation: Long get() = delegate.generation
     override val driverReused: Boolean get() = delegate.driverReused
+    override val observedEpochSeconds: Long? get() = delegate.observedEpochSeconds
     override val client: DriverClient get() = delegate.client
 
     override fun app(packageName: String): AppLifecycle = delegate.app(packageName)
@@ -1292,7 +1294,9 @@ class TapDaemon internal constructor(
             try {
                 // Include the clock probe in the guard: we already own the serial lease.
                 // One second earlier because `date +%s` truncates; keep the logs of open itself.
-                attachedAt = measureAttachmentStage(serial, "daemon_attach_clock") { deviceClock(serial)?.minus(1) }
+                attachedAt = (device.observedEpochSeconds ?: measureAttachmentStage(serial, "daemon_attach_clock") {
+                    deviceClock(serial)
+                })?.minus(1)
                 measureAttachmentStage(serial, "daemon_attach_register") {
                     synchronized(lifecycleLock) {
                         val owner = clientConnectionsById[ownerConnectionId]?.takeUnless { it.closed }

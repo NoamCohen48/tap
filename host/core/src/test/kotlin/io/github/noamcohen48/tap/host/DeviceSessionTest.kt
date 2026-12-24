@@ -1916,6 +1916,45 @@ class DeviceSessionTest {
         }
 
     @Test
+    fun `cold digest check overlaps screen preparation and is joined before releasing the lock`() =
+        runBlocking<Unit> {
+            val checking = CompletableDeferred<Unit>()
+            val screen = CompletableDeferred<Unit>()
+            val joined = CompletableDeferred<Unit>()
+            val adb = object : Adb() {
+                override suspend fun bootId(serial: String) = "boot"
+                override suspend fun releaseDriverNotificationListener(serial: String) = Unit
+                override suspend fun forceStop(serial: String, packageName: String) = Unit
+                override suspend fun processIds(serial: String, packageName: String) = emptyList<Int>()
+
+                override suspend fun wakeAndDismissKeyguard(serial: String) {
+                    checking.await()
+                    screen.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+            }
+            val config = DeviceSessionConfig(
+                serial = serial,
+                journalRoot = tempDir.resolve("sessions"),
+                adb = adb,
+                driverApk = tempDir.resolve("unused.apk"),
+                installDriver = {
+                    checking.complete(Unit)
+                    screen.await()
+                    assertFailsWith<DeviceBusyException> { journalStore().acquireLease(0) }
+                    joined.complete(Unit)
+                    throw AdbReapUncertainException("digest still running", listOf("adb", "-s", serial), serial)
+                },
+            )
+            withTimeout(5_000) {
+                assertFailsWith<AdbReapUncertainException> { DeviceSession.open(config) }
+            }
+            assertTrue(joined.isCompleted)
+            assertEquals(JournalState.QUARANTINED, journalStore().read()?.state)
+            journalStore().acquireLease(0).close()
+        }
+
+    @Test
     fun `open failing at wake-dismiss quarantines and frees the lease`() =
         runBlocking {
             val adb =
