@@ -1,5 +1,7 @@
 package io.github.noamcohen48.tap.daemon.cli
 
+import io.github.noamcohen48.tap.daemon.core.DEFAULT_DRIVER_IDLE_TIMEOUT_MS
+
 /** A usage error; handled at the executable boundary, never by exiting from the parser. */
 internal class UsageException(
     message: String? = null,
@@ -53,7 +55,7 @@ internal val OPTION_HELP =
         "--simpleperf" to OptionHelp("PATH", "Android NDK simpleperf for CPU profile analysis (default: TAP_SIMPLEPERF or on PATH)."),
         "--driver-apk" to OptionHelp("APK", "Override bundled driver; requires --driver-test-apk."),
         "--driver-test-apk" to OptionHelp("APK", "Override bundled driver tests; requires --driver-apk."),
-        "--driver-idle-timeout-ms" to OptionHelp("N", "Experimental runtime reuse: 0 (default, off) or 1000..300000 ms."),
+        "--driver-idle-timeout-ms" to OptionHelp("N", "Reuse clean instrumentation for 1000..300000 ms (default $DEFAULT_DRIVER_IDLE_TIMEOUT_MS). Use 0 to disable."),
         "--json" to OptionHelp(null, "Print structured JSON; watch mode prints one JSON object per line."),
         "--watch" to OptionHelp(null, "Repeat read-only inspection until interrupted (does not renew sessions)."),
         "--interval" to OptionHelp("SECONDS", "Watch refresh interval, 0.1..3600 (default: 2; requires --watch)."),

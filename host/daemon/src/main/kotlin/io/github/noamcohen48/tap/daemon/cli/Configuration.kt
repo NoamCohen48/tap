@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.cli
 
+import io.github.noamcohen48.tap.daemon.core.DEFAULT_DRIVER_IDLE_TIMEOUT_MS
 import io.github.noamcohen48.tap.daemon.grpc.DAEMON_VERSION
 import io.github.noamcohen48.tap.host.Adb
 import kotlinx.coroutines.runBlocking
@@ -49,7 +50,7 @@ internal fun startupConfiguration(
     option("--scrcpy-server", null, "TAP_SCRCPY_SERVER")
     option("--trace-processor", "trace_processor_shell", "TAP_TRACE_PROCESSOR")
     option("--simpleperf", "simpleperf", "TAP_SIMPLEPERF")
-    option("--driver-idle-timeout-ms", "0")
+    option("--driver-idle-timeout-ms", DEFAULT_DRIVER_IDLE_TIMEOUT_MS.toString())
     option("--driver-apk", null)
     option("--driver-test-apk", null)
     for (key in listOf("--adb", "--scrcpy", "--trace-processor", "--simpleperf")) {

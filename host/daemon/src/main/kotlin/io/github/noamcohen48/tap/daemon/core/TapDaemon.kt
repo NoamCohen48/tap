@@ -60,6 +60,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Path
 import java.util.UUID
 
+internal const val DEFAULT_DRIVER_IDLE_TIMEOUT_MS = 60_000L
+
 class DaemonConfig(
     val adb: Adb,
     val stateDir: Path,
@@ -75,8 +77,8 @@ class DaemonConfig(
     val traceProcessor: String = "trace_processor_shell",
     /** The host simpleperf `AnalyzeCpuProfile` runs (`tap serve --simpleperf`); only run on request. */
     val simpleperf: String = "simpleperf",
-    /** Experimental bounded instrumentation reuse; 0 disables it. */
-    val driverIdleTimeoutMs: Long = 0,
+    /** Keep clean instrumentation for up to one minute by default. Zero disables reuse. */
+    val driverIdleTimeoutMs: Long = DEFAULT_DRIVER_IDLE_TIMEOUT_MS,
     /** Allowlisted CLI startup values and their sources; never credentials. */
     val startupOptions: Map<String, String> = emptyMap(),
     val startupOptionSources: Map<String, String> = emptyMap(),

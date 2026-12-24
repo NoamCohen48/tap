@@ -6,6 +6,10 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+- **Daemon** now keeps clean instrumentation available for up to 60 seconds after
+  detach by default. Each attachment still has fresh credentials and a fresh session.
+  Use `--driver-idle-timeout-ms 0` to stop instrumentation after every attachment.
+
 - **Driver** scrolls on the default display no longer wait up to an extra second
   for AndroidX to report the end of a list. Tap still reports movement and edge evidence.
 

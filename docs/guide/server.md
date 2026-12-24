@@ -40,7 +40,7 @@ tap version
 | `--scrcpy-server` | a scrcpy **4.1** server JAR for the shared screen video that [Tap watcher](../watcher/index.md) shows; default `$TAP_SCRCPY_SERVER`, otherwise no shared video. Recordings do not need it |
 | `--trace-processor` | Perfetto's `trace_processor_shell`, used only to [analyse traces and heap dumps](performance.md#analysing-traces-profiles-and-heap-dumps); default `$TAP_TRACE_PROCESSOR` or `trace_processor_shell` on `PATH`. Leak detection does not need it |
 | `--simpleperf` | the Android NDK's `simpleperf` for this machine, used only to [report on CPU profiles](performance.md#analysing-traces-profiles-and-heap-dumps); default `$TAP_SIMPLEPERF` or `simpleperf` on `PATH`. Recording a profile does not need it |
-| `--driver-idle-timeout-ms` | experimental clean instrumentation reuse: `0` (default) disables it; `1000`–`300000` keeps a clean runtime for that many milliseconds after detach, without reserving the device |
+| `--driver-idle-timeout-ms` | keep clean instrumentation for up to `60000` ms by default. Set `1000`–`300000` ms or `0` to disable reuse |
 | `--driver-apk`, `--driver-test-apk` | a driver build of your own instead of the one bundled in the executable. Clients cannot pick a driver per attach |
 | `status` | reports the authenticated daemon's endpoint, PID, running and installed versions and API compatibility (never the token); exit 1 when stopped, unreachable, stale or incompatible |
 | `stop` | terminates the server recorded in `daemon.json` after it answered an authenticated call; a stale file is removed and nothing is signalled |
@@ -227,16 +227,23 @@ its `driver/` directory (including any older version-only subdirectories). The n
 extracts its bundled APKs again. Leave `sessions/` intact: it holds device locks and recovery
 journals, not cached files.
 
-## Driver runtime reuse (experimental)
+## Driver runtime reuse
 
-To avoid restarting instrumentation between independent tests, opt in when starting the server:
+By default, the daemon keeps clean instrumentation available for up to 60 seconds after
+detach. The first attachment starts the driver. A later attachment to the same device
+can skip that startup if the same daemon verifies the idle process and its state.
+The process and ADB forward can therefore remain visible after a test finishes.
+
+To stop instrumentation after every test, start the daemon with reuse disabled.
 
 ```sh
-tap stop
-tap start --driver-idle-timeout-ms 60000
+tap start --driver-idle-timeout-ms 0
 ```
 
-Restart to change the setting: `tap start` does not reconfigure an already-running server.
+`tap start` leaves a running daemon unchanged. `tap restart` preserves existing settings,
+including a previous value of zero. Use `tap restart --driver-idle-timeout-ms 60000`
+to enable reuse on an existing installation when no sessions are active.
+
 Each attachment still gets a fresh session generation and credentials, restores Tap-managed
 changes on detach, and releases the device lock. Only the process and its verified forward
 may remain, for at most the configured idle interval. The idle runtime has no automation

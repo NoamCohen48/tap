@@ -21,8 +21,8 @@ entire attachment, including ownership and changed settings.
 The owner approved investigating bounded instrumentation reuse and the related optimizations
 in this conversation. This deliberately revises the upstream audit's rejection of a persistent
 agent only for a daemon-managed, bounded, clean idle runtime. The audit and pool decision record
-now include this lifecycle exception. Reuse remains opt-in: the default still starts/stops
-instrumentation per attachment. Retaining a process never retains the attachment or its lock.
+now include this lifecycle exception. Reuse is now on by default for up to 60 seconds after
+detach. Set `--driver-idle-timeout-ms 0` to disable it. Retaining a process never retains the attachment or its lock.
 
 ## Phone baseline (2026-11-14)
 
@@ -189,8 +189,12 @@ instrumentation under the lock, stopped on detach). An unspecified gRPC value me
 daemon default. Python: `attach_device(serial, driver_start="cold")`; Kotlin:
 `attachDevice(serial, DeviceOptions(driverStart = DriverStart.COLD))`. Default calls are unchanged.
 `skip_driver_install` is separate from runtime policy. No public runtime handles, new lease
-RPCs, implicit session resume or mutation retry. Reuse starts opt-in behind an experimental
-daemon setting; promote it only after isolation and recovery validation.
+RPCs, implicit session resume or mutation retry. Reuse initially shipped as opt-in because parking uses a
+reflected AndroidX reset and changes what survives detach. The isolation, eviction and
+recovery checks below passed. The broader baseline failures are recorded separately.
+The default now uses the tested 60 s window. Across the controlled emulator comparison
+below, verified reuse cut median attach by about 64% versus forced cold on both APIs.
+The tradeoff is a bounded idle process and forward, plus rotation checks on detach.
 
 - [x] Specify runtime controls, attach policy, timing diagnostics and cold/reused provenance in the
   protocol/server records; do not publish API fields before their behavior exists.
@@ -207,7 +211,7 @@ daemon setting; promote it only after isolation and recovery validation.
 
 ## Implemented lifecycle and safety boundary
 
-- Daemon setting `--driver-idle-timeout-ms`: default 0/off, or 1000..300000 ms. AUTO reuses
+- Daemon setting `--driver-idle-timeout-ms`: default 60000 ms, 0/off or 1000..300000 ms. AUTO reuses
   only this daemon's cache. COLD, inspection, startup/fault overrides and any synchronization
   use do not retain a process. Installation policy remains independent.
 - Protocol 5.2 negotiates `runtime.park.v1` (5.1 still works cold). Authenticated ID-zero
