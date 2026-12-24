@@ -1248,7 +1248,7 @@ class Agent:
             from_screen: str | None = None, here: bool = False, package: str | None = None, device: str | None = None) -> str:
         """What the server's app maps know: the screens of an app and what led from one to the next,
         as tests, people and agents went. ``list`` the saved maps; ``show`` a map's screens, or one
-        (``value``); ``path`` to the screen ``value``, from the launch, ``from_screen`` or ``here``;
+        (``value``) with what it opens and the errors and changes it showed; ``path`` to the screen ``value``, from the launch, ``from_screen`` or ``here``;
         ``where`` the device is on the map; what a crawl left out (``blocked``); ``save`` this
         session's recorded screens under the name ``value``. ``map_name`` is needed only with
         several saved maps; ``this_session`` reads this session's own screens instead. Screens go by

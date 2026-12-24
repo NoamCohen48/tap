@@ -69,6 +69,9 @@ message StoredMapEdit {
     string separate_evidence_id = 5;
     StoredRename rename = 6;
     string hide_evidence_id = 7;
+    // A state is named by the screen kept after one of its actions.
+    StoredMerge merge_states = 8;
+    string hide_state_evidence_id = 9;
   }
 }
 message StoredMerge { repeated string evidence_ids = 1; }

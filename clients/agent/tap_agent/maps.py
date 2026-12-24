@@ -28,6 +28,8 @@ T = TypeVar("T")
 ACTIONS = ("list", "show", "path", "where", "blocked", "save")
 LAUNCH = "the launch"
 MAX_TEXT = 80
+MAX_SIGNS = 3
+MAX_CAUSES = 5
 TIMEOUT = 60.0
 
 WORDS = {
@@ -256,6 +258,8 @@ class _Drawn:
                 parts.append(f"seen {_times(seen[0])}")
             if to:
                 parts.append("goes to " + ", ".join(self.name(one) for one in to))
+            if states := sum(not state.hidden for state in screen.states):
+                parts.append(_count(states, "state"))
             if screen.unopened:
                 parts.append(f"{len(screen.unopened)} not opened")
             lines.append(" · ".join(parts))
@@ -277,9 +281,21 @@ class _Drawn:
             f"{self.name(arrow.from_screen_id)}: {_action(arrow)}" for arrow in self.map.arrows if arrow.to_screen_id == screen.id))
         lines += _section("Goes to:", (
             f"{_action(arrow)} → {self.name(arrow.to_screen_id)}" for arrow in self.map.arrows if arrow.from_screen_id == screen.id))
+        lines += _section("Showed after an action here:", self._states(screen))
         lines += _section("Other apps opened from here:", (f"{exit.package_name}, {_times(exit.times)}" for exit in screen.exits))
         lines += _section("Not opened by the last crawl:", _unopened(screen.unopened))
         return self.say(*lines)
+
+    def _states(self, screen: pb.MapScreen) -> Iterable[str]:
+        """What an action led to on the screen that is not another screen: an error, a control that changed."""
+        for state in screen.states:
+            if state.hidden:
+                continue
+            showed = ", ".join(sign.summary for sign in state.signs[:MAX_SIGNS])
+            for cause in state.causes[:MAX_CAUSES]:
+                filled = f" with a value in {', '.join(map(_quoted, cause.filled))}" if cause.filled else ""
+                there = "" if cause.from_screen_id == screen.id else f" on {self.name(cause.from_screen_id)}" if cause.from_screen_id else ""
+                yield f"{_words(cause.action)}{filled}{there}: {showed}, {_times(len(cause.passages))}"
 
     def blocked(self, wanted: str | None) -> str:
         screens = [self.find(wanted)] if wanted is not None else self._shown()

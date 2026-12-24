@@ -85,12 +85,14 @@ Past that the oldest repeats go first, down to four fifths. Kept, in this order:
 2. for each screen, one step of every look, in each of the three newest versions; of older versions,
    what no newer one has, and the rest of them as long as it fits;
 3. the newest passage of every way between two screens, with what was done on the screen before it;
-4. the newest of the rest.
+4. one time of each state with the screens before and after, the most frequent first, as long as there is
+   room ([app-map-states.md](app-map-states.md));
+5. the newest of the rest.
 
 So no screen, way or correction is lost. The map is drawn before and after; if a screen, look or way
 would be missing, nothing is removed. Where steps were removed the path is marked cut, so no false arrow
 joins the two ends and it is not reported as a missing screen. Learned paths share pictures: one per
-look and version, not one per session.
+look or state and version, not one per session.
 
 When even that does not fit, or at the limits of all maps (512 MiB, 256 MiB free on the disk), learning
 stops for that map. `ListLearning`, the page and the daemon log say why. The session does not notice.
@@ -121,7 +123,8 @@ So a map of an app in real use holds real people's data. Therefore:
 
 ## Failure
 
-Learning reads the screen before an input and nothing else. A capture that fails or times out leaves a
+Learning reads the screen before an input and nothing else; screens the client kept after an input are used
+when they are there. A capture that fails or times out leaves a
 gap in the path; the command is sent once, after it, as with any `before_input`. An error of the learner
 is a line in the daemon log and a reason in `ListLearning`, never an error of a call. It holds no lock
 that a command waits for.

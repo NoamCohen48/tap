@@ -351,6 +351,9 @@ Text fields take a long press and so counted as list rows, and their coming and 
 A page that lost one of its four ids became a new screen and one not reached; what is left over on
 both sides is now joined by the ids alone when both have three or more.
 
+What a screen showed after an action that stayed on it (errors, messages, changed controls) has its own
+page: [app-map-states.md](app-map-states.md).
+
 - An **arrow** joins the screen before action N with the screen before action N+1. An action that was
   not sent draws nothing. One with an unknown outcome draws a "not sure" arrow. Clearing data or
   restarting begins a new path at Launch.

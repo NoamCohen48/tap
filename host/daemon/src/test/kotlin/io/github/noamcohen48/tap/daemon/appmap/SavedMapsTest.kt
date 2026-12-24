@@ -5,8 +5,10 @@ import io.github.noamcohen48.tap.api.v1.AppMap
 import io.github.noamcohen48.tap.api.v1.CrawlReport
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.HideScreen
+import io.github.noamcohen48.tap.api.v1.HideState
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.MergeScreens
+import io.github.noamcohen48.tap.api.v1.MergeStates
 import io.github.noamcohen48.tap.api.v1.RenameScreen
 import io.github.noamcohen48.tap.api.v1.SeparateLook
 import io.github.noamcohen48.tap.api.v1.UnopenedControl
@@ -149,6 +151,88 @@ class SavedMapsTest : KeptSessions() {
             assertEquals(1, map.screensList.flatMap { it.looksList }.map { it.look }.toSet().size)
             map.screensList.forEach { store.picture("shop", it.looksList.single().evidenceId) }
             assertEquals(2, Files.list(root.resolve("shop/pictures")).use { it.count() })
+        }
+
+    private fun login(
+        error: String = "",
+        filled: Boolean = false,
+    ) = page("Login", bounds(0, 1500, 1000, 1600)) {
+        node("EditText", "password", text = if (filled) "hunter2" else "", hint = "Password", bounds = bounds(0, 1500, 1000, 1600), error = error)
+    }
+
+    /** Three ways the login page can answer, one of them gone by the next step. */
+    private fun loggingIn(id: String = "one") =
+        Session(id).apply {
+            step(type(1), login())
+            step(tap(2), login(filled = true))
+            after(2, login("Checking", filled = true))
+            step(tap(3), login(filled = true))
+            after(3, login(filled = true))
+            step(tap(4), login("Wrong password", filled = true))
+            step(null, login("Locked", filled = true))
+        }
+
+    private fun AppMap.said() = screensList.flatMap { it.statesList }.map { state -> state.signsList.joinToString { it.text } + if (state.hidden) " (hidden)" else "" }
+
+    @Test
+    fun `the states of a saved map are those of its session, each with its picture`() =
+        runBlocking {
+            loggingIn()
+            val live = reader.map(of("one"), "")
+            assertEquals(listOf("Checking", "Wrong password", "Locked"), live.said())
+            val store = store()
+            store.add("shop", of("one"), "")
+            val map = store().map("shop")
+            assertEquals(live.toBuilder().setName("shop").build(), map)
+            assertEquals(listOf("Password"), map.screensList.single().getStates(0).getCauses(0).filledList)
+            map.screensList.single().statesList.forEach { store.picture("shop", it.evidenceId) }
+            // The look, and each state; what was between two steps and said nothing is not kept.
+            assertEquals(4, Files.list(root.resolve("shop/pictures")).use { it.count() })
+            val steps = mutableListOf<Long>()
+            MessageReader.steps(root.resolve("shop/lane-1.pb.gz")) { step -> steps.add(step.entry.sequence) }
+            assertEquals((1L..11L).minus(8L), steps)
+            assertEquals(0, store.add("shop", of("one"), "").second)
+            assertEquals(map, store.map("shop"))
+        }
+
+    @Test
+    fun `a state that was there right after the input and still on the next screen has its picture`() =
+        runBlocking<Unit> {
+            Session("one").apply {
+                step(tap(1), login())
+                after(1, login("Wrong password"))
+                step(null, login("Wrong password"))
+            }
+            val store = store()
+            store.add("shop", of("one"), "")
+            val state = store.map("shop").screensList.single().statesList.single()
+            assertEquals(pictures.getValue(state.evidenceId), store.picture("shop", state.evidenceId))
+        }
+
+    @Test
+    fun `states are merged and hidden, also for a session added later`() =
+        runBlocking {
+            loggingIn()
+            val store = store()
+            store.add("shop", of("one"), "")
+            val ids = store.map("shop").screensList.single().statesList.map { it.id }
+            val merged = store.edit { setMergeStates(MergeStates.newBuilder().addAllStateIds(ids.drop(1))) }
+            assertEquals(listOf("Checking", "Wrong password"), merged.said())
+            assertEquals("Merged states of “Login”: “Password” says “Wrong password”, “Password” says “Locked”", merged.editsList.single().summary)
+            assertEquals(listOf(1, 2), merged.screensList.single().statesList.map { state -> state.causesList.sumOf { it.passagesCount } })
+            store.edit { setHideState(HideState.newBuilder().setStateId(ids[0])) }
+            loggingIn("two")
+            store.add("shop", of("two"), "")
+            assertEquals(listOf("Checking (hidden)", "Wrong password"), store.map("shop").said())
+            assertEquals(listOf(2, 4), store.map("shop").screensList.single().statesList.map { state -> state.causesList.sumOf { it.passagesCount } })
+            val back = store.edit { setUndoEditId("e1") }
+            assertEquals(ids to listOf("Checking (hidden)", "Wrong password", "Locked"), back.screensList.single().statesList.map { it.id } to back.said())
+            assertEquals(
+                SavedMapException.Problem.NOT_FOUND,
+                assertFailsWith<SavedMapException> { store.edit { setHideState(HideState.newBuilder().setStateId("s1/9")) } }.problem,
+            )
+            assertFailsWith<IllegalArgumentException> { store.edit { setMergeStates(MergeStates.newBuilder().addStateIds(ids[0])) } }
+            assertEquals(3, back.screensList.single().statesCount)
         }
 
     @Test

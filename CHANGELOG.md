@@ -65,6 +65,12 @@ name the components affected. Earlier releases used independent version lines. T
   (`learn=False`, `DeviceOptions.learn`) keeps a session out, and `Device.learned_packages` /
   `learnedPackages` tells what is learned from a device.
 - **Daemon**: `EvidencePolicy.packages` no longer reads the screens of other apps to throw them away.
+- **App maps say what a screen showed** (daemon, tap-explorer, tap-agent): after an action that stayed on the
+  screen, the map tells the message, the error or the control that changed, and what led to it: "says
+  “Wrong password”, after Tap “Log in” with a value in “Password”". Values are never named. List rows,
+  numbers and typed text make no state, and a state never makes a second card. A state can be hidden or
+  merged with another one. `tap-explorer compare` lists states that only one version showed after the
+  same action, `tap-agent map show SCREEN` lists those of a screen.
 - **Daemon, driver and SDKs**: a captured screen has the toasts shown since the one before
   (`evidence.screen.toasts`), so the history of a run tells what a toast said.
 - **Daemon and SDKs**: a screen kept in history says which version of the app it shows

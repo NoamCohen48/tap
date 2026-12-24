@@ -10,6 +10,8 @@ import io.github.noamcohen48.tap.api.v1.HistoryIssue
 import io.github.noamcohen48.tap.api.v1.HistoryIssueKind
 import io.github.noamcohen48.tap.api.v1.HistorySelection
 import io.github.noamcohen48.tap.api.v1.MapScreen
+import io.github.noamcohen48.tap.api.v1.MapSignKind
+import io.github.noamcohen48.tap.api.v1.MapState
 import io.github.noamcohen48.tap.api.v1.SavedMap
 import io.github.noamcohen48.tap.api.v1.UnopenedControl
 import io.github.noamcohen48.tap.daemon.core.EvidenceStore
@@ -183,6 +185,9 @@ internal class SavedMaps(
             val known = old?.lanesList.orEmpty().mapTo(HashSet()) { it.attachedDeviceId }
 
             fun HistoryEntry.learned() = hasEvidence() && packageName in evidence.learnedPackagesList
+
+            /** What the client kept after an input or a wait is not read to learn, but can show what is gone by the next step. */
+            fun HistoryEntry.between() = hasEvidence() && evidence.moment in MapFeed.BETWEEN && receivedAtMs >= sinceMs
             for (selection in selections) {
                 reader.read(selection, fromMs) { entry ->
                     if (entry.learned() && (entry.evidence.packageName == packageName || entry.evidence.attachedDeviceId in known)) {
@@ -196,7 +201,7 @@ internal class SavedMaps(
                 val issues =
                     selections.flatMap { selection ->
                         reader.read(selection, fromMs) { entry ->
-                            if (MapSteps.device(entry) in devices && (entry.learned() || entry.hasCall())) addition.take(entry)
+                            if (MapSteps.device(entry) in devices && (entry.learned() || entry.between() || entry.hasCall())) addition.take(entry)
                             true
                         }
                     }
@@ -281,30 +286,43 @@ internal class SavedMaps(
         private val pictures: Boolean,
     ) {
         private val drawn = map?.let { draw(it) }
+        private val states = drawn?.builder?.states()
 
-        /** The screens, looks and versions the map has a picture of. */
-        private val pictured = HashSet<Triple<String, String, Long>>()
+        /** The screens, looks or states, and versions the map has a picture of. */
+        private val pictured = HashSet<Triple<String, Any, Long>>()
 
         /** The screens that are not on the map yet. */
         private val fresh = ScreenCards()
 
         init {
-            for (lane in drawn?.map?.lanesList.orEmpty()) {
-                lane.visitsList.filter { it.evidenceId in drawn!!.pictures }.forEach { pictured += Triple(it.screenId, it.look, lane.appVersion.code) }
+            if (drawn != null) {
+                val versions = drawn.map.lanesList.associate { it.id to it.appVersion.code }
+                for (lane in drawn.map.lanesList) {
+                    lane.visitsList.filter { it.evidenceId in drawn.pictures }.forEach { pictured += Triple(it.screenId, it.look, versions.getValue(lane.id)) }
+                }
+                states!!.shown().filter { it.seen.evidenceId in drawn.pictures }.forEach {
+                    pictured += Triple(it.screenId, it.key, versions.getValue(it.seen.passage.laneId))
+                }
             }
         }
 
-        /** Whether [step] shows something the map has no picture of, and [keep] kept its picture. */
+        /**
+         * Whether [step] shows something the map has no picture of, and [keep] kept its picture: its look,
+         * when it is a visit, or the state that [signs] tell.
+         */
         fun picture(
             step: StoredMapStep,
+            visit: Boolean,
+            signs: List<Sign>,
             keep: () -> Boolean,
         ): Boolean {
             if (!pictures) return false
             val screen = MapFeed.screen(step.entry.evidence, step.screen, packageName) ?: return false
             val look = ScreenLook.of(screen, packageName) ?: return false
             val at = drawn?.builder?.locate(screen)?.screenId ?: "new ${fresh.place(look, null, screen.locales, screen).index}"
-            val place = Triple(at, look.hash, step.entry.evidence.appVersion.code)
-            return place !in pictured && keep() && pictured.add(place)
+            val state = (states?.told(at, signs) ?: signs).ifEmpty { null }?.let { ScreenStates.key(it) }
+            val shown = listOfNotNull(look.hash.takeIf { visit }, state).map { Triple(at, it, step.entry.evidence.appVersion.code) }.filterNot(pictured::contains)
+            return shown.isNotEmpty() && keep() && pictured.addAll(shown)
         }
     }
 
@@ -352,6 +370,11 @@ internal class SavedMaps(
         fun screen(id: String): MapScreen = map.screensList.firstOrNull { it.id == id } ?: throw missing("screen $id", map.name)
 
         fun MapScreen.anchor() = getLooks(0).evidenceId
+
+        fun state(id: String): Pair<MapScreen, MapState> =
+            map.screensList.firstNotNullOfOrNull { screen -> screen.statesList.firstOrNull { it.id == id }?.let { screen to it } } ?: throw missing("state $id", map.name)
+
+        fun MapState.words() = getSigns(0).summary
         val edit = StoredMapEdit.newBuilder()
         return when (request.changeCase) {
             EditMapRequest.ChangeCase.MERGE -> {
@@ -387,6 +410,22 @@ internal class SavedMaps(
                 val old = screen(request.hide.screenId)
                 if (old.hidden) throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "“${old.name}” is hidden already")
                 edit.setHideEvidenceId(old.anchor()).setSummary("Hid “${old.name}”")
+            }
+
+            EditMapRequest.ChangeCase.MERGE_STATES -> {
+                val ids = request.mergeStates.stateIdsList.distinct()
+                require(ids.size >= 2) { "a merge needs two states" }
+                val states = ids.map(::state)
+                require(states.all { it.first.id == states.first().first.id }) { "states of two screens cannot be one" }
+                edit
+                    .setMergeStates(StoredMerge.newBuilder().addAllEvidenceIds(states.map { it.second.evidenceId }))
+                    .setSummary("Merged states of “${states.first().first.name}”: ${states.joinToString(", ") { it.second.words() }}")
+            }
+
+            EditMapRequest.ChangeCase.HIDE_STATE -> {
+                val (screen, old) = state(request.hideState.stateId)
+                if (old.hidden) throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "this state of “${screen.name}” is hidden already")
+                edit.setHideStateEvidenceId(old.evidenceId).setSummary("Hid a state of “${screen.name}”: ${old.words()}")
             }
 
             EditMapRequest.ChangeCase.UNDO_EDIT_ID, EditMapRequest.ChangeCase.CHANGE_NOT_SET, null -> {
@@ -503,9 +542,14 @@ internal class SavedMaps(
         ) {
             val known = HashSet<Long>()
 
-            /** One picture is kept for each look on each screen, told apart as the map does it. */
+            /** From the oldest to the newest step it had before. */
+            private var span = LongRange.EMPTY
+
+            /** One picture is kept for each look and each state on each screen, told apart as the map does it. */
             private val cards = ScreenCards()
-            private val pictured = HashSet<Place>()
+            private val toasts = Toasts(app)
+            private val pictured = HashSet<Any>()
+            private var at: Triple<Card, ScreenLook, ScreenFacts>? = null
             var visits = 0
             var added = 0
             val new: Path = pending.resolve("new-${stored.number}")
@@ -514,22 +558,53 @@ internal class SavedMaps(
                 saved?.let { file ->
                     MessageReader.steps(file) { step ->
                         known += step.entry.sequence
-                        seen(step) { true }
+                        span = (if (span.isEmpty()) step.entry.sequence else span.first)..step.entry.sequence
+                        seen(step) { _, _ -> true }
                         true
                     }
                 }
             }
 
-            /** Counts [step] if it shows the app; true when its picture is the first of its place and [keep] kept it. */
+            /** Whether [entry] was here before; a screen between two steps that said nothing was left out then. */
+            fun has(entry: HistoryEntry): Boolean = entry.sequence in known || (between(entry) && entry.sequence in span)
+
+            private fun between(entry: HistoryEntry) = entry.evidence.moment in MapFeed.BETWEEN
+
+            /**
+             * Counts [step] if it shows the app, and returns what to keep of it: its picture only when that is
+             * the first of its look or its state and [keep], told whether it is a visit and the signs of its
+             * state, kept it; nothing (null) when no map needs the step.
+             */
             fun seen(
                 step: StoredMapStep,
-                keep: () -> Boolean,
-            ): Boolean {
-                val screen = step.takeIf { it.hasScreen() }?.let { MapFeed.screen(it.entry.evidence, it.screen, app) } ?: return false
-                val look = ScreenLook.of(screen, app) ?: return false
-                visits++
-                val place = Place(cards.place(look, null, screen.locales, screen).index, look.hash)
-                return MapSteps.pictured(step) && place !in pictured && keep() && pictured.add(place)
+                keep: (visit: Boolean, signs: List<Sign>) -> Boolean,
+            ): StoredMapStep? {
+                if (step.cutAfter > 0) at = null
+                val between = between(step.entry)
+                val bare = if (MapSteps.pictured(step)) MapSteps.withoutPicture(step) else step
+                val screen = step.takeIf { it.hasScreen() }?.let { MapFeed.screen(it.entry.evidence, it.screen, app) }
+                val look = screen?.let { ScreenLook.of(it, app) } ?: return bare.takeIf { !between }
+                val facts = checkNotNull(ScreenLook.facts(screen, app, toasts.new(screen)))
+                val before = at
+                val card: Card
+                if (between) {
+                    card = cards.find(look, null, screen.locales) ?: before?.first ?: return null
+                } else {
+                    visits++
+                    card = cards.place(look, null, screen.locales, screen, before?.let { ScreenCards.Previous(it.first, it.second) })
+                    at = Triple(card, look, facts)
+                }
+                var signs = if (before == null || before.first !== card) facts.messagesSince(before?.third) else facts.signsSince(before.third, scrolled = between)
+                if (between) signs = signs.filter { it.kind in AppMapBuilder.PASSING }.ifEmpty { return null }
+                // Something that only went away is no state.
+                if (signs.all { it.kind == MapSignKind.MAP_SIGN_KIND_HIDES }) signs = emptyList()
+                val shown =
+                    listOfNotNull(
+                        Place(card.index, look.hash).takeIf { !between },
+                        // The map shows a state on the screen kept after the input or on the next one.
+                        signs.ifEmpty { null }?.let { Triple(card.index, ScreenStates.key(it), between) },
+                    ).filterNot(pictured::contains)
+                return if (MapSteps.pictured(step) && shown.isNotEmpty() && keep(!between, signs) && pictured.addAll(shown)) step else bare
             }
 
             /**
@@ -621,20 +696,20 @@ internal class SavedMaps(
             MapFeed.kept(entry)?.let { evidenceIds += it.evidenceId }
             val device = MapSteps.device(entry)
             val lane = lanes.getOrPut(device) { lane(device) }
-            if (entry.sequence in lane.known) {
+            if (lane.has(entry)) {
                 shown = shown || lane.visits > 0
                 return
             }
             if (learned != null && entry.sequence <= lane.thinnedThrough) return
-            var step = MapSteps.trim(entry, content(), app)
-            if (cutAfter > 0) step = step.toBuilder().setCutAfter(cutAfter).build()
+            var trimmed = MapSteps.trim(entry, content(), app)
+            if (cutAfter > 0) trimmed = trimmed.toBuilder().setCutAfter(cutAfter).build()
             val before = lane.visits
-            val keep = lane.seen(step) { if (learned == null) keepPicture(step) else learned.picture(step) { keepPicture(step) } }
+            val step = lane.seen(trimmed) { visit, signs -> if (learned == null) keepPicture(trimmed) else learned.picture(trimmed, visit, signs) { keepPicture(trimmed) } }
             if (lane.visits > before) {
                 shown = true
                 visits++
             }
-            if (MapSteps.pictured(step) && !keep) step = MapSteps.withoutPicture(step)
+            if (step == null) return
             val writer = writers[lane] ?: MessageWriter(lane.new).also { writers[lane] = it }
             writer.write(step)
             lane.known += entry.sequence

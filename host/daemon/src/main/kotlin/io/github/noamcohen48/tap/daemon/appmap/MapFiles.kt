@@ -13,6 +13,7 @@ import io.github.noamcohen48.tap.api.v1.Failure
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.ScreenEvidence
+import io.github.noamcohen48.tap.daemon.core.LogRedactor
 import io.github.noamcohen48.tap.daemon.storage.StoredMapStep
 import io.github.noamcohen48.tap.protocol.isMutation
 import java.io.BufferedInputStream
@@ -150,7 +151,7 @@ internal object MapSteps {
         return StoredMapStep
             .newBuilder()
             .setEntry(trimmed.setEvidence(evidence))
-            .apply { if (outside == null && screen != null) this.screen = screen(screen) }
+            .apply { if (outside == null && screen != null) this.screen = screen(screen, packageName) }
             .build()
     }
 
@@ -204,7 +205,10 @@ internal object MapSteps {
                 if (evidence.hasAppVersion()) appVersion = evidence.appVersion
             }
 
-    private fun screen(screen: EvidenceScreen): EvidenceScreen =
+    private fun screen(
+        screen: EvidenceScreen,
+        packageName: String,
+    ): EvidenceScreen =
         screen
             .toBuilder()
             .clearNodes()
@@ -215,10 +219,15 @@ internal object MapSteps {
                     node
                         .toBuilder()
                         .clearSelector()
-                        .apply { if (field) clearText() }
+                        .apply { if (field && node.text.isNotEmpty()) text = FILLED }
                         .build()
                 },
-            ).build()
+            ).clearToasts()
+            .addAllToasts(screen.toastsList.filter { it.toast.packageName == packageName })
+            .build()
+
+    /** In place of what a field holds: that it holds something can be the reason for what a step led to. */
+    const val FILLED = LogRedactor.REDACTED
 
     fun pictured(step: StoredMapStep): Boolean = step.entry.evidence.image.status == EvidenceStatus.EVIDENCE_STATUS_CAPTURED
 

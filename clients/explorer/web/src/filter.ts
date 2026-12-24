@@ -2,7 +2,7 @@
 
 import { create } from "@bufbuild/protobuf";
 import { amount } from "./describe";
-import { AppMapSchema, type AppMap, type MapLane, type MapVisit } from "./gen/app_map_pb";
+import { AppMapSchema, type AppMap, type MapLane, type MapPassage, type MapVisit } from "./gen/app_map_pb";
 import type { AppVersion } from "./gen/evidence_pb";
 
 const COLORS = 6;
@@ -66,19 +66,22 @@ export function onlyCrawled(map: AppMap): Set<string> {
   return new Set(others.size ? seen(true).filter((id) => !others.has(id)) : []);
 }
 
-/** The map without the hidden screens and the windows opened from them. */
+/** How many screens and states are hidden. */
+export const hiddenIn = (map: AppMap) => map.screens.reduce((sum, screen) => sum + Number(screen.hidden) + screen.states.filter((state) => state.hidden).length, 0);
+
+/** The map without the hidden states, the hidden screens and the windows opened from them. */
 export function withoutHidden(map: AppMap): AppMap {
+  if (!hiddenIn(map)) return map;
   const hidden = new Set(map.screens.filter((screen) => screen.hidden).map((screen) => screen.id));
-  if (!hidden.size) return map;
   for (const screen of map.screens) if (hidden.has(screen.overScreenId)) hidden.add(screen.id);
   return create(AppMapSchema, {
     ...map,
-    screens: map.screens.filter((screen) => !hidden.has(screen.id)),
+    screens: map.screens.filter((screen) => !hidden.has(screen.id)).map((screen) => ({ ...screen, states: screen.states.filter((state) => !state.hidden) })),
     arrows: map.arrows.filter((arrow) => !hidden.has(arrow.fromScreenId) && !hidden.has(arrow.toScreenId)),
   });
 }
 
-/** The same screens, with only the visits and the ways taken in the chosen part. */
+/** The same screens, with only the visits, the ways taken and the states seen in the chosen part. */
 export function only(map: AppMap, filter: Filter): AppMap {
   if (Object.values(filter).every((value) => !value)) return map;
   const path = pathOf(map);
@@ -88,11 +91,14 @@ export function only(map: AppMap, filter: Filter): AppMap {
   const kept = new Set(lanes.filter((lane) => lane.visits.length).map((lane) => lane.id));
   // A step belongs to the screen it was made on; a launch has none and follows its device.
   const left = new Set(map.lanes.flatMap((lane) => lane.visits.filter((visit) => visit.callSeq && !inVisit(visit)).map((visit) => `${lane.id}/${visit.callSeq}`)));
+  const taken = <T extends { passages: MapPassage[] }>(ways: T[]): T[] =>
+    ways
+      .map((way) => ({ ...way, passages: way.passages.filter((passage) => kept.has(passage.laneId) && !left.has(`${passage.laneId}/${passage.callSeq}`)) }))
+      .filter((way) => way.passages.length);
   return create(AppMapSchema, {
     ...map,
     lanes,
-    arrows: map.arrows
-      .map((arrow) => ({ ...arrow, passages: arrow.passages.filter((passage) => kept.has(passage.laneId) && !left.has(`${passage.laneId}/${passage.callSeq}`)) }))
-      .filter((arrow) => arrow.passages.length),
+    arrows: taken(map.arrows),
+    screens: map.screens.map((screen) => ({ ...screen, states: screen.states.map((state) => ({ ...state, causes: taken(state.causes) })).filter((state) => state.causes.length) })),
   });
 }

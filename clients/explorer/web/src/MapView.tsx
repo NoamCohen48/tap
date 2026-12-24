@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Mark } from "./compare";
-import { action, times } from "./describe";
+import { action, amount, times } from "./describe";
 import { type AppMap, ScreenChangeKind } from "./gen/app_map_pb";
 import type { Edge, Graph } from "./graph";
 import { CARD, left, path, size, top } from "./route";
@@ -93,6 +93,7 @@ export function MapView(props: {
                 >
                   <Picture src={props.picture(mark?.evidenceId || card.screen.looks[0]?.evidenceId)} />
                   {mark && <span className={`mark mark-${MARKS[mark.kind]}`}>{mark.text}</span>}
+                  {!marks && card.screen.states.length > 0 && <span className="mark mark-states" title="What this screen showed after an action, such as an error">{amount(card.screen.states.length, "state")}</span>}
                   <span className="card-name" title={card.screen.name}>{card.screen.name}</span>
                   <span className="card-meta">
                     <span className="dots" aria-hidden="true">

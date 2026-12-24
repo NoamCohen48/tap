@@ -1,13 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
-import { ALL, choices, only, onlyCrawled, pathOf, paths, thinned, withoutHidden } from "./filter";
+import { ALL, choices, hiddenIn, only, onlyCrawled, pathOf, paths, thinned, withoutHidden } from "./filter";
 import { AppMapSchema } from "./gen/app_map_pb";
 import { graph } from "./graph";
 import { touches } from "./touches";
 
 const passage = (laneId: string, callSeq: bigint) => ({ laneId, callSeq });
 const map = create(AppMapSchema, {
-  screens: [{ id: "home" }, { id: "cart" }, { id: "sheet", overScreenId: "cart" }, { id: "ad", hidden: true }, { id: "ad menu", overScreenId: "ad" }],
+  screens: [{ id: "home", states: [{ id: "home/1", causes: [{ passages: [passage("l1", 2n), passage("l2", 2n)] }] }, { id: "home/2", hidden: true, causes: [{ passages: [passage("l2", 2n)] }] }] }, { id: "cart" }, { id: "sheet", overScreenId: "cart" }, { id: "ad", hidden: true }, { id: "ad menu", overScreenId: "ad" }],
   arrows: [
     { toScreenId: "home", passages: [passage("l1", 1n), passage("l2", 1n)] },
     { fromScreenId: "home", toScreenId: "cart", passages: [passage("l1", 2n), passage("l2", 2n)] },
@@ -39,6 +39,14 @@ it("leaves out the steps made in another language", () => {
   expect(english.lanes.map((lane) => lane.visits.length)).toEqual([2, 1]);
   expect(english.arrows.find((arrow) => arrow.toScreenId === "cart")?.passages.map((one) => one.laneId)).toEqual(["l1"]);
   expect(english.arrows.find((arrow) => arrow.toScreenId === "sheet")?.passages).toHaveLength(1);
+});
+
+it("keeps the states that were seen in the chosen part", () => {
+  const states = (version: string) => only(map, { ...ALL, version }).screens[0].states.map((state) => [state.id, state.causes[0].passages.length]);
+  expect(states("1.9")).toEqual([["home/1", 1]]);
+  expect(states("1.10")).toEqual([["home/1", 1], ["home/2", 1]]);
+  expect(withoutHidden(map).screens[0].states.map((state) => state.id)).toEqual(["home/1"]);
+  expect(hiddenIn(map)).toBe(2);
 });
 
 it("takes a hidden screen's windows and arrows with it", () => {

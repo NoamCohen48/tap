@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { Change } from "./App";
 import { Difference } from "./CompareBar";
-import { action, amount, times, whyNot } from "./describe";
+import { action, after, amount, shows, times, whyNot } from "./describe";
 import { thinned } from "./filter";
-import type { AppMap, MapArrow, MapLook, MapScreen, ScreenChange } from "./gen/app_map_pb";
+import type { AppMap, MapArrow, MapLook, MapScreen, MapState, ScreenChange } from "./gen/app_map_pb";
 import { wayTo } from "./graph";
 import { Picture } from "./MapView";
 import { touches } from "./touches";
@@ -14,9 +14,13 @@ type Pictures = (evidenceId?: string) => string | undefined;
  *  saved one, which can be corrected; `change` = what a comparison found on it. */
 export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean; picture: Pictures; change?: ScreenChange; onSelect: (screenId: string) => void; onEdit?: (change: Change) => Promise<boolean> }) {
   const { map, screen, picture, onSelect, onEdit } = props;
+  /** The look or the state in the large picture. */
   const [chosen, setChosen] = useState("");
+  const state = screen.states.find((one) => one.id === chosen);
   const shown = screen.looks.find((look) => look.look === chosen) ?? screen.looks[0];
   const byId = new Map(map.screens.map((other) => [other.id, other]));
+  const names = new Map(map.screens.map((other) => [other.id, other.name]));
+  const whatLed = (one: MapState) => one.causes.map((cause) => `After ${after(cause, screen.id, names)}, ${times(cause.passages.length)}`).join("\n");
   const visits = map.lanes.reduce((sum, lane) => sum + lane.visits.filter((visit) => visit.screenId === screen.id).length, 0);
   const inside = map.screens.filter((other) => other.overScreenId === screen.id);
   const over = byId.get(screen.overScreenId);
@@ -34,15 +38,21 @@ export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean;
         {over && <> · opened from <button type="button" className="link" onClick={() => onSelect(over.id)}>{over.name}</button></>}
       </p>
 
-      {props.change && <Difference change={props.change} picture={picture} />}
-      {shown && <Look map={map} look={shown} picture={picture} />}
+      {props.change && <Difference change={props.change} picture={picture} states={screen.states} whatLed={whatLed} />}
+      {state && (
+        <figure className="look">
+          <div><Picture src={picture(state.evidenceId)} /></div>
+          <figcaption className="note">{shows(state)}</figcaption>
+        </figure>
+      )}
+      {!state && shown && <Look map={map} look={shown} picture={picture} />}
       {screen.looks.length > 1 && (
         <>
           <h3>{screen.looks.length} looks</h3>
           <ul className="looks looks-small">
             {screen.looks.map((look) => (
               <li key={look.look}>
-                <button type="button" aria-pressed={look === shown} onClick={() => setChosen(look.look)}>
+                <button type="button" aria-pressed={!state && look === shown} onClick={() => setChosen(look.look)}>
                   <Picture src={picture(look.evidenceId)} />
                   <span>{times(look.visits)}</span>
                 </button>
@@ -51,7 +61,25 @@ export function Panel(props: { map: AppMap; screen: MapScreen; crawled: boolean;
           </ul>
         </>
       )}
-      {onEdit && <Corrections key={screen.name} map={map} screen={screen} shown={shown} onEdit={onEdit} />}
+      {screen.states.length > 0 && (
+        <>
+          <h3>What it showed after an action</h3>
+          <ul className="states">
+            {screen.states.map((one) => (
+              <li key={one.id}>
+                <button type="button" className={one.hidden ? "state-hidden" : ""} aria-pressed={one === state} onClick={() => setChosen(one === state ? "" : one.id)}>
+                  <Picture src={picture(one.evidenceId)} />
+                  <span>
+                    <strong>{shows(one)}</strong>
+                    <small>{whatLed(one)}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {onEdit && <Corrections key={`${screen.name}/${state?.id}`} map={map} screen={screen} shown={state ? undefined : shown} state={state} onEdit={onEdit} />}
 
       {inside.length > 0 && (
         <>
@@ -160,9 +188,10 @@ function Look({ map, look, picture }: { map: AppMap; look: MapLook; picture: Pic
 }
 
 /** What a person can say about a screen of a saved map. It also holds for sessions added later. */
-function Corrections({ map, screen, shown, onEdit }: { map: AppMap; screen: MapScreen; shown?: MapLook; onEdit: (change: Change) => Promise<boolean> }) {
+function Corrections({ map, screen, shown, state, onEdit }: { map: AppMap; screen: MapScreen; shown?: MapLook; state?: MapState; onEdit: (change: Change) => Promise<boolean> }) {
   const [name, setName] = useState(screen.name);
   const [same, setSame] = useState("");
+  const [sameState, setSameState] = useState("");
   const others = map.screens.filter((other) => other.id !== screen.id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   return (
     <details className="correct">
@@ -196,7 +225,25 @@ function Corrections({ map, screen, shown, onEdit }: { map: AppMap; screen: MapS
           <button type="submit" disabled={!same}>Merge</button>
         </form>
       )}
+      {state && screen.states.length > 1 && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onEdit({ case: "mergeStates", value: { stateIds: [state.id, sameState] } });
+          }}
+        >
+          <label>
+            <span>What is shown is the same as</span>
+            <select value={sameState} onChange={(event) => setSameState(event.target.value)}>
+              <option value="">Choose…</option>
+              {screen.states.filter((other) => other !== state).map((other) => <option key={other.id} value={other.id}>{shows(other)}</option>)}
+            </select>
+          </label>
+          <button type="submit" disabled={!sameState}>Merge</button>
+        </form>
+      )}
       <div>
+        {state && !state.hidden && <button type="button" onClick={() => void onEdit({ case: "hideState", value: { stateId: state.id } })}>Hide what is shown</button>}
         {screen.looks.length > 1 && shown && (
           <button type="button" onClick={() => void onEdit({ case: "separate", value: { screenId: screen.id, evidenceId: shown.evidenceId } })}>
             Separate the look shown

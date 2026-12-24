@@ -16,6 +16,7 @@ import io.github.noamcohen48.tap.api.v1.MapLane
 import io.github.noamcohen48.tap.api.v1.MapLook
 import io.github.noamcohen48.tap.api.v1.MapPassage
 import io.github.noamcohen48.tap.api.v1.MapScreen
+import io.github.noamcohen48.tap.api.v1.MapSignKind
 import io.github.noamcohen48.tap.api.v1.MapVisit
 import io.github.noamcohen48.tap.api.v1.ScreenNode
 import io.github.noamcohen48.tap.api.v1.UnopenedControl
@@ -57,6 +58,8 @@ internal class AppMapBuilder(
     private val issues = mutableListOf<HistoryIssue>()
     private val transitions = mutableListOf<Transition>()
     private val exits = mutableListOf<Exit>()
+    private val states = mutableListOf<StateSeen>()
+    private val tries = mutableListOf<Pair<Place?, Try>>()
 
     /** Where each kept screen was placed, for the edits that name it. */
     private val places = HashMap<String, Place>()
@@ -94,6 +97,38 @@ internal class AppMapBuilder(
         val callSeq: Long,
         val control: String,
         val uncertain: Boolean,
+        /** The field it typed into. */
+        val typed: String?,
+    )
+
+    /** One time [action] was made on [screenId], empty = from outside the app, with values in the fields [filled]. */
+    internal class Try(
+        val screenId: String,
+        val action: MapAction,
+        val filled: List<String>,
+        val passage: MapPassage,
+    )
+
+    /** Every action whose effect was seen, whether it led to a state or not. */
+    fun tries(): List<Try> {
+        val screens = screens()
+        return tries.map { (from, made) -> Try(from?.let(screens::getValue)?.id.orEmpty(), made.action, made.filled, made.passage) }
+    }
+
+    /** The screen a lane is on. */
+    private class At(
+        val card: Card,
+        val look: ScreenLook,
+        val facts: ScreenFacts,
+    ) {
+        val place = Place(card.index, look.hash)
+    }
+
+    /** What a screen said that was kept between an input and the next. */
+    private class Said(
+        val at: At,
+        val screen: StepScreen,
+        val signs: List<Sign>,
     )
 
     fun lane(
@@ -138,8 +173,13 @@ internal class AppMapBuilder(
     inner class Lane(
         private val lane: MapLane.Builder,
     ) {
-        private var at: Place? = null
+        private var at: At? = null
         private var pending: Move? = null
+        private val said = mutableListOf<Said>()
+        private val toasts = Toasts(packageName)
+
+        /** The fields somebody typed into since the app came to this screen ([ScreenFacts.Field.slot]). */
+        private val filled = LinkedHashSet<String>()
         private var through = ""
 
         /** The app's own languages, set by the session; empty when it follows the device. */
@@ -190,14 +230,17 @@ internal class AppMapBuilder(
                 val outside = ScreenLook.frontPackage(screen) ?: return
                 if (through.isEmpty()) {
                     through = outside
-                    if (from != null) exits += Exit(from, outside, lane.id, visits.lastIndex)
+                    if (from != null) exits += Exit(from.place, outside, lane.id, visits.lastIndex)
                 }
                 return
             }
             val move = pending
-            val opener = if (from != null && move != null && through.isEmpty()) Opener(from.card, move.action.operation, move.control) else null
             val language = appLocales.ifEmpty { screen.locales }
-            val place = Place(cards.place(look, opener, language, screen).index, look.hash)
+            val direct = from?.takeIf { move != null && through.isEmpty() }
+            val opener = direct?.let { Opener(it.card.index, move!!.action.operation, move.control) }
+            val previous = direct?.let { ScreenCards.Previous(it.card, it.look) }
+            val now = At(cards.place(look, opener, language, screen, previous), look, checkNotNull(ScreenLook.facts(screen, packageName, toasts.new(screen))))
+            val place = now.place
             places[screen.evidenceId] = place
             firsts.putIfAbsent(place to language, screen.evidenceId)
             seen(screen, look)
@@ -209,13 +252,70 @@ internal class AppMapBuilder(
                         .setCallSeq(move?.callSeq ?: 0)
                         .setUncertain(move?.uncertain ?: false)
                         .build()
-                transitions += Transition(from, place, move?.action, through, passage, visits.size)
+                transitions += Transition(from?.place, place, move?.action, through, passage, visits.size)
+                if (move != null) states(from, now, screen, move, passage)
             }
+            if (from?.card !== now.card) filled.clear()
             visits += place to visit(look, screen, call)
             cut = false
-            at = place
+            at = now
             pending = null
             through = ""
+            said.clear()
+        }
+
+        /** Adds a screen kept after the call [input] or, when that is null, after a wait: no step was made on it, but what it says may be gone by the next. */
+        fun between(
+            screen: StepScreen,
+            input: Long?,
+        ) {
+            val from = at ?: return
+            val move = pending ?: return
+            if (through.isNotEmpty() || (input != null && input != move.callSeq)) return
+            val look = ScreenLook.of(screen, packageName) ?: return
+            val card = cards.find(look, null, "") ?: from.card.takeIf { ScreenCards.stays(from.look, look) } ?: return
+            val now = At(card, look, checkNotNull(ScreenLook.facts(screen, packageName, toasts.new(screen))))
+            val signs = now.facts.signsSince(from, now, scrolled = true).filter { it.kind in PASSING }
+            if (signs.isNotEmpty()) said += Said(now, screen, signs)
+        }
+
+        /** What [now] shows since [from]; of another screen only what it says in passing. */
+        private fun ScreenFacts.signsSince(
+            from: At?,
+            now: At,
+            scrolled: Boolean,
+        ): List<Sign> = if (from?.card === now.card) signsSince(from.facts, scrolled) else messagesSince(from?.facts)
+
+        private fun states(
+            from: At?,
+            now: At,
+            screen: StepScreen,
+            move: Move,
+            passage: MapPassage,
+        ) {
+            // What came back from another app is not what the action did.
+            val signs = if (through.isEmpty()) now.facts.signsSince(from, now, move.action.operation in SCROLLS) else emptyList()
+            val known = signs.mapTo(HashSet()) { it.kind to it.text }
+            val holding = from?.facts?.fields.orEmpty().filter { it.filled && it.slot in filled && it.slot != move.typed }
+            val names = holding.map { it.label }.filter { it.isNotEmpty() }
+            if (through.isEmpty()) tries += from?.place to Try("", move.action, names, passage)
+            val passed = said.map { said -> said to said.signs.filter { known.add(it.kind to it.text) } }.filter { it.second.isNotEmpty() }
+
+            fun seen(
+                at: At,
+                screen: StepScreen,
+                signs: List<Sign>,
+            ) {
+                places.putIfAbsent(screen.evidenceId, at.place)
+                states += StateSeen(at.place, screen.evidenceId, screen.hasPicture, signs, from?.place, move.action, names, passage, visits.size)
+            }
+            val (here, elsewhere) = passed.partition { it.first.at.card === now.card }
+            // The screen kept right after the action more likely has the toast in its picture.
+            val told = signs.filter { it.kind == MapSignKind.MAP_SIGN_KIND_MESSAGE }.mapTo(HashSet()) { it.text }
+            val telling = here.firstOrNull()?.first ?: said.firstOrNull { said -> said.at.card === now.card && said.signs.any { it.text in told } }
+            val shown = here.flatMap { it.second } + signs
+            if (shown.isNotEmpty()) seen(now, telling?.screen ?: screen, shown)
+            elsewhere.groupBy { it.first.at.card }.values.forEach { said -> seen(said.first().first.at, said.first().first.screen, said.flatMap { it.second }) }
         }
 
         private fun visit(
@@ -256,6 +356,7 @@ internal class AppMapBuilder(
                 // Outside the app the way out stays the action that left it, not the tap on "Allow".
                 call.command.isMutation && through.isEmpty() -> {
                     pending = if (sent(call)) move(call, screen) else null
+                    pending?.typed?.let(filled::add)
                 }
             }
         }
@@ -286,6 +387,8 @@ internal class AppMapBuilder(
 
         private fun leave() {
             at = null
+            said.clear()
+            filled.clear()
             pending = null
             through = ""
         }
@@ -298,6 +401,7 @@ internal class AppMapBuilder(
             call.seq,
             screen?.let { control(it) } ?: "",
             call.indeterminate || call.evidence.inputOutcome == InputOutcome.INPUT_OUTCOME_UNKNOWN,
+            typed = if (call.command.hasSetText() || call.command.hasTypeText()) at?.facts?.field(screen?.target)?.slot else null,
         )
 
         /** The finished lane, given the id of the screen at each place. */
@@ -326,13 +430,14 @@ internal class AppMapBuilder(
         val name: String?,
         val hidden: Boolean,
     ) {
-        val title: String?
-            get() =
+        /** The title it had most often, rather not one of [passing], which it only showed after an action. */
+        fun title(passing: Set<String>): String? {
+            val titles =
                 looks
                     .flatMap { look -> look.titles.entries.map { it.key to it.value } }
                     .groupBy({ it.first }, { it.second })
-                    .maxByOrNull { it.value.sum() }
-                    ?.key
+            return titles.minus(passing).ifEmpty { titles }.maxByOrNull { it.value.sum() }?.key
+        }
     }
 
     fun build(): AppMap {
@@ -345,7 +450,8 @@ internal class AppMapBuilder(
             if (from !== to) arrows.getOrPut(ArrowKey(from, to, step.action, step.through), ::mutableListOf) += step.passage
         }
         val drawn = lanes.map { lane -> lane.build { screens.getValue(it).id } }
-        val names = names(all)
+        val names = names(all, states.groupBy({ screens.getValue(it.place) }, { seen -> seen.signs.map { ScreenLook.titled(it.text) } }))
+        val states = states(screens)
         val left = exits.groupBy({ screens.getValue(it.from) }, { it.packageName })
         val unopened = unopened(screens, drawn, arrows)
         return AppMap
@@ -362,6 +468,7 @@ internal class AppMapBuilder(
                         .setOverScreenId(host(screen, arrows)?.id ?: "")
                         .setHidden(screen.hidden)
                         .addAllUnopened(unopened[screen].orEmpty())
+                        .addAllStates(states.of(screen))
                         .addAllLooks(
                             screen.looks.sortedByDescending { it.visits }.map { look ->
                                 MapLook
@@ -423,6 +530,11 @@ internal class AppMapBuilder(
 
     /** The steps without which others might be placed elsewhere. */
     fun founders(): Collection<String> = firsts.values
+
+    private fun states(screens: Map<Place, Screen>) = ScreenStates(states, screens::getValue, Screen::id, edits)
+
+    /** The states of all screens after the edits. */
+    fun states(): ScreenStates<*> = states(screens())
 
     /** The visits from which the paths left the app, each with the app they went to, by lane. */
     fun exits(): List<Triple<String, Int, String>> = exits.map { Triple(it.laneId, it.visit, it.packageName) }
@@ -554,11 +666,14 @@ internal class AppMapBuilder(
     }
 
     /** What a person called a screen is used as it is; a suggestion that is taken gets a number. */
-    private fun names(screens: List<Screen>): Map<Screen, String> {
+    private fun names(
+        screens: List<Screen>,
+        passing: Map<Screen, List<List<String>>>,
+    ): Map<Screen, String> {
         val used = screens.mapNotNull { it.name }.toHashSet()
         return screens.associateWith { screen ->
             screen.name ?: run {
-                val name = screen.title ?: "Screen ${screens.indexOf(screen) + 1}"
+                val name = screen.title(passing[screen].orEmpty().flatten().toSet()) ?: "Screen ${screens.indexOf(screen) + 1}"
                 val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name ($it)" }.first { it !in used }
                 free.also(used::add)
             }
@@ -567,6 +682,12 @@ internal class AppMapBuilder(
 
     companion object {
         private const val BACK = 4
+
+        /** What a screen says once and may not say any more at the next step. */
+        val PASSING = setOf(MapSignKind.MAP_SIGN_KIND_MESSAGE, MapSignKind.MAP_SIGN_KIND_ERROR)
+
+        /** Shows other parts of the same content. */
+        private val SCROLLS = setOf("scroll", "swipe", "fling", "drag", "pinch")
 
         private fun id(card: Int) = "s${card + 1}"
 
@@ -596,16 +717,20 @@ internal class AppMapBuilder(
             screen: StepScreen?,
         ): String {
             if (command.hasPressKey()) return if (command.pressKey.keyCode == BACK) "Back" else ActionLog.target(command)
-            val node = screen?.let(::targetNode) ?: return ActionLog.target(command)
-            val inside = screen.nodes.dropWhile { it !== node }.drop(1).takeWhile { it.windowIndex == node.windowIndex && it.depth > node.depth }
+            if (screen == null) return ActionLog.target(command)
+            // A field without a name can only be found by what is in it.
+            val typed = screen.nodes.filter { ScreenLook.editable(it) && !it.showingHint && it.text.isNotEmpty() }.mapTo(HashSet()) { it.text }
+            val selector = ActionLog.target(command, typed)
+            val node = targetNode(screen) ?: return selector
             // A field's own text is what someone typed.
             val field = ScreenLook.editable(node) || command.hasSetText() || command.hasTypeText() || command.hasClearText()
             val named = if (field) node.hint else ScreenLook.textOf(node)
             return (
-                named?.ifBlank { null }
-                    ?: inside.filterNot(ScreenLook::editable).firstNotNullOfOrNull(ScreenLook::textOf)
+                named?.ifBlank { null }?.takeIf { field || it !in typed }
+                    ?: ScreenLook.textIn(screen, node)
                     ?: node.resourceName.ifEmpty { null }?.let { it.substringAfter(":id/") }
-                    ?: ActionLog.target(command)
+                    ?: ScreenLook.textBefore(screen, node).takeIf { field }
+                    ?: selector
             ).take(ActionLog.MAX_TARGET_CHARS)
         }
 

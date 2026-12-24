@@ -1,6 +1,6 @@
 // People's words for what moved the app: "Tap “Pay”", "Launch", "Press Back".
 
-import { type MapAction, type UnopenedControl, UnopenedReason } from "./gen/app_map_pb";
+import { type MapAction, type MapState, type MapStateCause, type UnopenedControl, UnopenedReason } from "./gen/app_map_pb";
 
 const WORDS: Record<string, string> = {
   press_key: "Press",
@@ -21,6 +21,23 @@ export function action(value: MapAction | undefined): string {
   if (value.operation === "launch" || value.operation === "cold_launch" || value.operation === "open_link") return verb;
   if (!value.target) return verb;
   return value.operation === "press_key" ? `${verb} ${value.target.replace(/^key=/, "")}` : `${verb} “${value.target}”`;
+}
+
+const MAX_SIGNS = 3;
+
+/** What a state shows: "Says “Wrong password”, “Save” is disabled". */
+export function shows(state: MapState): string {
+  const signs = state.signs.map((sign) => sign.summary);
+  const more = signs.length - MAX_SIGNS;
+  const said = signs.slice(0, MAX_SIGNS).join(", ") + (more > 0 ? ` and ${more} more` : "");
+  return said.charAt(0).toUpperCase() + said.slice(1);
+}
+
+/** What led to a state of `screenId`: "Tap “Log in” with a value in “Password”". */
+export function after(cause: MapStateCause, screenId: string, names: Map<string, string>): string {
+  const filled = cause.filled.length ? ` with a value in ${cause.filled.map((field) => `“${field}”`).join(", ")}` : "";
+  const elsewhere = cause.fromScreenId && cause.fromScreenId !== screenId ? ` on ${names.get(cause.fromScreenId) ?? "another screen"}` : "";
+  return action(cause.action) + filled + elsewhere;
 }
 
 function sentence(operation: string): string {

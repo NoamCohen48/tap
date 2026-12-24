@@ -16,6 +16,11 @@
 // screens that name almost no element (Compose without test tags, Flutter), are told apart by their
 // texts as well, list rows left out. When it is not certain that two are the same they stay apart, so one real
 // screen can appear twice.
+//
+// What can a screen show? Its `states`: what it said or changed after an action that left the app
+// there, such as an error after a wrong password. A state is a difference between the screens before
+// and after one action. List rows, numbers and typed values are data and make no state; whatever
+// changed too much to compare is left out. A state never changes which screen this is.
 syntax = "proto3";
 
 package tap.v1;
@@ -59,7 +64,7 @@ service AppMapService {
   // none.
   rpc DeleteMap(DeleteMapRequest) returns (DeleteMapResponse);
   // The picture of a step in a saved map, by `evidence_id`, also after the history let it go. A map
-  // keeps one picture per look of a screen and session; for another step this is NOT_FOUND.
+  // keeps one picture per look and per state of a screen and session; for another step this is NOT_FOUND.
   rpc GetMapPicture(GetMapPictureRequest) returns (GetMapPictureResponse);
   // The saved map as one file, for a repository or another machine: its steps with the texts on
   // the screens, its pictures and its edits. Chunks to append.
@@ -126,6 +131,64 @@ message MapScreen {
   bool hidden = 7;
   // Of a saved map: what the last crawl that came here did not open, and nobody has since.
   repeated UnopenedControl unopened = 8;
+  // What it showed after an action, messages and errors first. Not every state of the screen: only
+  // those that a step led to and the screen kept after it shows.
+  repeated MapState states = 9;
+}
+
+// What a screen showed after an action and not before it.
+message MapState {
+  // Unique in this map; it can change as `MapScreen.id` can.
+  string id = 1;
+  // What every time had in common, the strongest first: messages and errors, then texts, then
+  // controls that changed, then what went away.
+  repeated MapSign signs = 2;
+  // Most often seen first.
+  repeated MapStateCause causes = 3;
+  // One screen that shows it, with a picture when any had one. A toast can be gone from it.
+  string evidence_id = 4;
+  // A person hid it.
+  bool hidden = 5;
+}
+
+message MapSign {
+  MapSignKind kind = 1;
+  // The element, without the package of the app. Empty for a message, and when it has none.
+  string resource_name = 2;
+  // What a person would call the element: its text, a text in it or next to it, a field's hint.
+  string label = 3;
+  // What it says now or, for HIDES, what it said.
+  string text = 4;
+  // What it said before; empty when it was not there.
+  string text_before = 5;
+  // The sign in words: `says “Wrong password”`, `“Save” is enabled`.
+  string summary = 6;
+}
+
+enum MapSignKind {
+  MAP_SIGN_KIND_UNSPECIFIED = 0;
+  // A toast or a snackbar.
+  MAP_SIGN_KIND_MESSAGE = 1;
+  // What a field reports as its error.
+  MAP_SIGN_KIND_ERROR = 2;
+  MAP_SIGN_KIND_SHOWS = 3;
+  MAP_SIGN_KIND_HIDES = 4;
+  MAP_SIGN_KIND_ENABLED = 5;
+  MAP_SIGN_KIND_DISABLED = 6;
+  MAP_SIGN_KIND_CHECKED = 7;
+  MAP_SIGN_KIND_UNCHECKED = 8;
+  MAP_SIGN_KIND_SELECTED = 9;
+}
+
+// One action that led to a state.
+message MapStateCause {
+  // The state's own screen or, for a message, the one the action left. Empty = from outside the app.
+  string from_screen_id = 1;
+  MapAction action = 2;
+  // The fields that were filled there and still held a value, as a person would call them. Never
+  // what was typed.
+  repeated string filled = 3;
+  repeated MapPassage passages = 4;
 }
 
 // One appearance of a screen, by structure.
@@ -152,7 +215,8 @@ message MapAction {
   string target = 2;
 }
 
-// One way from a screen to another. An action that left the app on the same screen has none.
+// One way from a screen to another. An action that left the app on the same screen has none; what it
+// showed there is a state of the screen.
 message MapArrow {
   // Empty = from outside the app: the launcher, a cold start, a link.
   string from_screen_id = 1;
@@ -267,13 +331,19 @@ message ScreenChange {
   // In `CompareMapsResponse.map`.
   string screen_id = 1;
   ScreenChangeKind kind = 2;
-  // For CHANGED: controls that every visit of one side had and no visit of the other. List rows are
-  // not compared. Both lists empty = the screen's elements changed, but none that takes an input.
+  // For CHANGED, which has at least one of the four lists or other elements that take no input:
+  // controls that every visit of one side had and no visit of the other. List rows are
+  // not compared.
   repeated MapControl added = 3;
   repeated MapControl removed = 4;
   // A step that shows the screen on that side; empty when the side has none.
   string before_evidence_id = 5;
   string after_evidence_id = 6;
+  // `MapState.id` of what one side showed every time after an action, and the other side never, although
+  // it took that action with the same fields filled. A value that was typed can be the reason, so it
+  // says "not seen", never "gone".
+  repeated string new_state_ids = 7;
+  repeated string not_seen_state_ids = 8;
 }
 
 message FindWayRequest {
@@ -393,6 +463,8 @@ message EditMapRequest {
     HideScreen hide = 5;
     // Removes the correction with this id (`MapEdit.id`), whatever came after it.
     string undo_edit_id = 6;
+    MergeStates merge_states = 7;
+    HideState hide_state = 8;
   }
 }
 message EditMapResponse { AppMap map = 1; }
@@ -415,6 +487,11 @@ message RenameScreen {
 
 // Leaves the screen out of the picture; its visits still count.
 message HideScreen { string screen_id = 1; }
+
+// These states of one screen are the same one. It says what the first of them says.
+message MergeStates { repeated string state_ids = 1; }
+
+message HideState { string state_id = 1; }
 
 // A correction that was made.
 message MapEdit {

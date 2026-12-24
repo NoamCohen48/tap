@@ -37,6 +37,14 @@ class ActionLogTest {
     }
 
     @Test
+    fun aSecretTextIsLeftOutOfTheTarget() {
+        val command = Commands.setText(Selectors.text("say \"hi\""), "new")
+
+        assertEquals("text=\"say \\\"hi\\\"\"", ActionLog.target(command))
+        assertEquals("text=\"…\"", ActionLog.target(command, setOf("say \"hi\"", "other")))
+    }
+
+    @Test
     fun aKeyPressNamesItsKey() {
         assertEquals("> #3 press_key key=BACK", ActionLog.started(3, Commands.pressKey(4)))
         assertEquals("> #4 press_key key=999", ActionLog.started(4, Commands.pressKey(999)))

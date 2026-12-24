@@ -67,6 +67,8 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
   session; design, plan and measurements. Slides in `app-explorer-deck/` (own lockfile, no CI).
 - `learn-app-maps.md` — every session of a switched-on app adds what it saw to the app's saved map: how it
   captures, thins, stops at the limits and protects privacy.
+- `app-map-states.md` — what a screen of the map can show (errors, messages, changed controls): the rule,
+  what counts as data, measurements.
 - `test-watcher-review.md`, `test-watcher-test-markers.md`, `test-watcher-demo.html` — review status,
   deferred markers, mock.
 

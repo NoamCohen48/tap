@@ -13,7 +13,7 @@ import java.util.BitSet
 
 /**
  * Chooses which steps of the learned paths of a drawn [map] stay when there are too many: first those
- * without which a screen, a look, a way, an exit or a correction would be gone, then the newest.
+ * without which a screen, a look, a way, an exit or a correction would be gone, then what shows a state, then the newest.
  * Paths that a person or a crawler added are never touched, and what they show need not be kept twice.
  */
 internal class MapThinning(
@@ -61,6 +61,9 @@ internal class MapThinning(
             stay(visit).forEach(::keep)
             left.set(visit)
         }
+
+        /** Whether [visit] stays with how it was reached. */
+        fun hasWay(visit: Int): Boolean = !lane.learned || (kept[visit] && reached(visit))
 
         /** Whether what lies before [visit] stays: only where it says how that was reached, and says it whole. */
         private fun reached(visit: Int): Boolean {
@@ -124,11 +127,14 @@ internal class MapThinning(
     private var total = 0
     private val paths = map.lanesList.sortedBy { it.startedAtMs }.mapIndexed { age, lane -> Stays(lane, age) }
 
-    /** One visit, or the way that led to it. */
+    private val byLane = paths.associateBy { it.lane.id }
+
+    /** One visit, or the way that led to it, or the state that was seen there. */
     private class Step(
         val path: Stays,
         val visit: Int,
         val walk: AppMapBuilder.Walk? = null,
+        val state: ScreenStates.Shown? = null,
     ) {
         val shown: MapVisit get() = path.visits[visit]
     }
@@ -141,7 +147,6 @@ internal class MapThinning(
         most: Int,
         mostPaths: Int,
     ): Map<String, Stays>? {
-        val byLane = paths.associateBy { it.lane.id }
         val ways = builder.walks().map { Step(byLane.getValue(it.laneId), it.visit, it) }
         ways.forEach { it.path.walks[it.visit] = it.walk!! }
         val visits = paths.flatMap { path -> path.visits.indices.map { Step(path, it) } }.sortedWith(newest)
@@ -175,6 +180,8 @@ internal class MapThinning(
             .values
             .forEach { same -> same.minWith(newest).let { it.path.keepExit(it.visit) } }
         keepOpened(moves, visits)
+        val shown = builder.states().shown().map { Step(byLane.getValue(it.seen.passage.laneId), it.seen.visit, state = it) }
+        keepNamed(shown)
         if (total > most || paths.count { it.count > 0 } > mostPaths) return null
 
         val enough = most * 4L / 5
@@ -189,10 +196,15 @@ internal class MapThinning(
             used++
             return true
         }
+        keepStates(shown, ::fits)
         seen.drop(VERSIONS).flatten().forEach { if (fits(it)) it.path.keep(it.visit) }
         moves
             .sortedWith(newest)
             .distinctBy { ArrowKey(it.walk!!.from, it.walk.to, it.walk.action, it.walk.through) }
+            .forEach { if (fits(it)) it.path.keepWay(it.visit) }
+        shown
+            .sortedWith(newest)
+            .distinctBy { step -> step.state!!.let { listOf(it.screenId, it.key, it.seen.from, it.seen.action) } }
             .forEach { if (fits(it)) it.path.keepWay(it.visit) }
         visits.forEach { if (fits(it)) it.path.keep(it.visit) }
         return paths.filter { it.lane.learned }.associateBy { it.lane.id }
@@ -228,12 +240,39 @@ internal class MapThinning(
             .forEach { it.path.keep(it.visit) }
     }
 
+    /** The states that corrections name. */
+    private fun keepNamed(shown: List<Step>) {
+        val named = edits.flatMapTo(HashSet()) { it.mergeStates.evidenceIdsList + it.hideStateEvidenceId }
+        shown.filter { it.state!!.seen.evidenceId in named }.forEach { it.path.keepWay(it.visit) }
+    }
+
+    /**
+     * Keeps one time of each state, with the screens before and after, as long as it [fits]: those seen
+     * most often first. Then what tells states from data.
+     */
+    private fun keepStates(
+        shown: List<Step>,
+        fits: (Step) -> Boolean,
+    ) {
+        val best = compareBy<Step> { it.state!!.seen.passage.uncertain }.then(newest)
+        shown.groupBy { it.state!!.screenId to it.state.key }.values.sortedByDescending { it.size }.forEach { times ->
+            val same = times.filter { it.state!!.seen.evidenceId in pictured }.ifEmpty { times }
+            if (same.none { it.path.hasWay(it.visit) }) same.minWith(best).let { if (fits(it)) it.path.keepWay(it.visit) }
+        }
+        val order = compareBy(newest, ::step)
+        builder.states().samples(order).map(::step).sortedWith(newest).forEach { if (fits(it)) it.path.keepWay(it.visit) }
+    }
+
+    private fun step(seen: StateSeen) = Step(byLane.getValue(seen.passage.laneId), seen.visit)
+
     private fun anchors(edit: StoredMapEdit): List<String> =
         when (edit.changeCase) {
             StoredMapEdit.ChangeCase.MERGE -> edit.merge.evidenceIdsList
             StoredMapEdit.ChangeCase.SEPARATE_EVIDENCE_ID -> listOf(edit.separateEvidenceId)
             StoredMapEdit.ChangeCase.RENAME -> listOf(edit.rename.evidenceId)
             StoredMapEdit.ChangeCase.HIDE_EVIDENCE_ID -> listOf(edit.hideEvidenceId)
+            // A state needs the step before it as well: see keepStates.
+            StoredMapEdit.ChangeCase.MERGE_STATES, StoredMapEdit.ChangeCase.HIDE_STATE_EVIDENCE_ID -> emptyList()
             StoredMapEdit.ChangeCase.CHANGE_NOT_SET, null -> emptyList()
         }
 
@@ -241,7 +280,7 @@ internal class MapThinning(
         /** Of how many versions every look stays. */
         private const val VERSIONS = 3
 
-        /** What a map says that must be the same after steps were left out. */
+        /** What a map says that must be the same after steps were left out. Not its states: an app can say something new without end. */
         fun outline(map: AppMap): Set<Any> {
             val outline = HashSet<Any>()
             for (screen in map.screensList) {

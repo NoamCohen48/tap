@@ -117,6 +117,41 @@ steps.
 - A picture is as finished as your test let the screen become. When a test does not wait for a page to
   load, the card can show it half loaded.
 - When steps have no screen, the page says so. The path is broken there, never guessed.
+- `2 states` on a card: the screen [showed two different things](#what-a-screen-showed) after an action.
+
+### What a screen showed
+
+Not every action opens another screen. After **Log in** with a wrong password the app stays where it is and
+says so. Such a **state** belongs to the screen it showed on. Select the card and read
+**What it showed after an action**:
+
+```text
+Says “Wrong password”
+  After Tap “Log in” with a value in “Password”, twice
+“Save” is enabled
+  After Type in “Nickname”, once
+```
+
+Select a state to see its picture. Of a value that was typed, the map names only the field, and a message that
+repeats it reads "No results for …".
+
+A state is the difference between the screens before and after one action. The server reports what it saw and does
+not judge it:
+
+- a **message**: a toast, a snackbar, or the error a field reports;
+- a **text or control that appeared**, and what went away with it. Something that only went away makes no state;
+- a **control that changed**: enabled, disabled, checked, unchecked or selected.
+
+List rows, numbers, times, the day chosen in a calendar, typed values, and a text that is another one nearly every time are your data and make no
+state. When most of the screen changed, nothing is said. A state never makes a second card. Some data still gets
+through, most often a date or a name that showed only once or twice: hide such a state.
+
+!!! note "Not every state is there"
+    The map knows only what an action led to while the screens were kept. An error that already showed is not told again
+    for the second try, and nothing is told across another app. Keep the
+    [screen after each input](../guide/artifacts.md#the-screen-around-every-input) as well (`after_input`,
+    `record-screens on --after`) to see messages that passed between two inputs. Without it only toasts are
+    noticed, and the toast is often gone from the picture.
 
 ### Which screen is this?
 
@@ -150,7 +185,7 @@ tap-explorer delete shop
 ```
 
 Adding a session twice changes nothing, so a session that still runs can be added again later. The
-server copies the structure of the app's screens and one picture for each appearance of a screen and device path. It does
+server copies the structure of the app's screens and one picture for each appearance and state of a screen and device path. It does
 not copy typed text, links, or the screens of other apps. Saved maps are private files of the server
 and share a limit of 512 MiB. A map draws at most 10,000 steps.
 
@@ -190,6 +225,7 @@ The server keeps screens apart when it is not sure. Open a saved map, select a s
 - **Merge** it with another card that shows the same screen.
 - **Separate the look shown** when one card holds two different screens.
 - **Hide** a screen that does not matter. Its dialogs and arrows are hidden with it.
+- Select a **state** first to hide it, or to merge it with another one of the same screen.
 
 A correction also holds for the sessions you add later. **Corrections** at the top lists them, each
 with **Undo**.
@@ -221,6 +257,7 @@ New:
 Changed:
   Log in
     + Phone (shop_phone)
+    not seen after: says “Wrong password”, on tap “Log in” with a value in “Password”
   Basket
     - Empty basket (shop_empty)
 Not reached after:
@@ -229,14 +266,17 @@ Not reached after:
 
 On the page, press **Compare…** and choose what is **Before** and what is **After**. The map shows the
 screens of both sides, with a badge on each one that differs. Select it to see both pictures and the
-controls that came or went.
+controls that came or went, and the states only one side showed.
 
 - **Not reached** is not *gone*. The later sessions did not come to that screen; the app can still have it.
   To compare fairly, run the same tests on both versions, or crawl both.
 - **Changed** counts controls only: what takes an input. Texts, pictures and the rows of a list change
   with your data and are not compared. A control counts when it was there on every visit of one side
   and on no visit of the other.
-- Between two languages, only controls with a resource name are compared.
+- A **state** is listed when one side showed it every time after an action, and the other side took the same
+  action with the same fields filled and never showed it. A different value can be the reason: *not seen* is not
+  *gone*.
+- Between two languages, only controls with a resource name are compared, and no states.
 - The corrections of a saved map hold in the comparison too.
 
 | Argument | Effect |
@@ -339,7 +379,8 @@ history does not keep them; pictures can still show them.
 
 A coding agent on [Tap agent](../agent/index.md) can ask a saved map instead of looking for its way:
 `tap-agent map path "Your order"` (MCP: `app_map`) says how somebody came to that screen, and
-`tap-agent map where` which screen the device shows. An agent can also do what the crawler left alone:
+`tap-agent map where` which screen the device shows. `tap-agent map show "Log in"` tells what the screen showed
+after an action, such as the error for a wrong password. An agent can also do what the crawler left alone:
 `tap-agent map blocked` lists it with the reasons, and tells the agent to ask you first about anything
 that may pay, send or delete. It saves its session to the map with `tap-agent map save`, and what it opened
 leaves the list. Every answer says how old the map is and which version of the app it shows. See
@@ -350,4 +391,4 @@ leaves the list. Every answer says how old the map is and which version of the a
 The page is one client of the server. `AppMapService` has the same maps for any gRPC client:
 `GetMap`, `CompareMaps`, `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`, `ExportMap`,
 `ImportMap`, `SetLearning`, `ListLearning`, `LocateScreen`, which says which screen of a map a device shows now, and `FindWay`, the
-shortest way to a screen that somebody took. See the [gRPC reference](../reference/grpc.md).
+shortest way to a screen that somebody took. `FindWay` leads to screens, not to states. See the [gRPC reference](../reference/grpc.md).

@@ -47,6 +47,8 @@ internal class MapFeed(
         if (cut) lane.cut()
         if (kept == null) {
             lane.call(entry.call)
+        } else if (kept.moment in BETWEEN) {
+            screen(kept, content(), packageName)?.let { lane.between(kept, it) }
         } else {
             if (kept.packageName == packageName && kept.hasAppVersion()) lane.steps.version(kept.appVersion)
             lane.screen(kept.callSeq.takeIf { kept.hasCallSeq() }, screen(kept, content(), packageName))
@@ -66,10 +68,26 @@ internal class MapFeed(
     ) {
         private var call: LoggedEvent? = null
         private val early = LinkedHashMap<Long, StepScreen?>()
+        private val earlyBetween = HashMap<Long, Pair<ScreenEvidence, StepScreen>>()
 
         fun call(next: LoggedEvent) {
             flush()
             if (next.seq in early) steps.add(LaneStep(next, early.remove(next.seq))) else call = next
+            earlyBetween.remove(next.seq)?.let { (kept, screen) -> between(kept, screen) }
+        }
+
+        /** The [screen] kept after a call, which comes after the one before it, but maybe not after the call. */
+        fun between(
+            kept: ScreenEvidence,
+            screen: StepScreen,
+        ) {
+            if (kept.callSeq in early) {
+                earlyBetween[kept.callSeq] = kept to screen
+                return
+            }
+            // No screen was kept before the call that waits: it would have come first.
+            if (call.let { it != null && it.seq <= kept.callSeq }) flush()
+            steps.between(screen, kept.callSeq.takeIf { kept.moment == EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT })
         }
 
         fun screen(
@@ -100,6 +118,7 @@ internal class MapFeed(
         fun cut() {
             flush()
             early.clear()
+            earlyBetween.clear()
             steps.cut()
         }
     }
@@ -108,12 +127,13 @@ internal class MapFeed(
         /** Keeps a map well under one gRPC message, and its reader's time bounded. */
         const val MAX_VISITS = 10_000
 
-        /** The screen [entry] keeps, when it was read before an input or when capture ended; else null. */
-        fun kept(entry: HistoryEntry): ScreenEvidence? =
-            entry.evidence.takeIf {
-                entry.hasEvidence() &&
-                    (it.moment == EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT || it.moment == EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
-            }
+        private val STEPS = setOf(EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT, EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
+
+        /** The moments that are no step of a path, and show what may be gone by the next one. */
+        val BETWEEN = setOf(EvidenceMoment.EVIDENCE_MOMENT_AFTER_INPUT, EvidenceMoment.EVIDENCE_MOMENT_AFTER_WAIT)
+
+        /** The screen [entry] keeps, when a map is drawn from it; else null. */
+        fun kept(entry: HistoryEntry): ScreenEvidence? = entry.evidence.takeIf { entry.hasEvidence() && (it.moment in STEPS || it.moment in BETWEEN) }
 
         fun screen(
             kept: ScreenEvidence,
@@ -135,6 +155,7 @@ internal class MapFeed(
                 locales = content.locales,
                 nightMode = content.nightMode,
                 fontScale = content.fontScale,
+                toasts = content.toastsList,
             )
         }
     }

@@ -4,11 +4,13 @@ import io.github.noamcohen48.tap.api.v1.AppMap
 import io.github.noamcohen48.tap.api.v1.CrawlReport
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.HideScreen
+import io.github.noamcohen48.tap.api.v1.HideState
 import io.github.noamcohen48.tap.api.v1.InputOutcome
 import io.github.noamcohen48.tap.api.v1.LearnedApp
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.MapAction
 import io.github.noamcohen48.tap.api.v1.MergeScreens
+import io.github.noamcohen48.tap.api.v1.MergeStates
 import io.github.noamcohen48.tap.api.v1.RenameScreen
 import io.github.noamcohen48.tap.api.v1.SetLearningRequest
 import io.github.noamcohen48.tap.api.v1.UnopenedControl
@@ -263,6 +265,53 @@ class LearnedMapsTest : KeptSessions() {
             assertEquals(emptyList(), learner.list())
         }
 
+    @Test
+    fun `what the client kept after an input shows on a learned map, but not after a step without a screen`() =
+        runBlocking<Unit> {
+            val learner = learner(store())
+            learner.on()
+            Session("one", startMs = now).apply {
+                learned = listOf(APP)
+                step(tapOn(1, "save"), shop[0])
+                learned = emptyList()
+                after(1, refusal(0, "Too long"))
+                learned = listOf(APP)
+                step(tapOn(2, "send"), shop[0])
+                // Its own step was lost: it does not say what "send" did.
+                after(3, refusal(0, "Lost"))
+                call(tapOn(3, "find"))
+                step(null, shop[0])
+                now = nowMs
+            }
+            learner.pass()
+            val state = store().map(APP).screensList.single().statesList.single()
+            assertEquals("Too long", state.getSigns(0).text)
+            assertTrue("save" in state.getCauses(0).action.target)
+            store().picture(APP, state.evidenceId)
+        }
+
+    @Test
+    fun `a gap in what was learned is no reason for a state`() =
+        runBlocking {
+            val learner = learner(store())
+            learner.on()
+            val session = Session("one", startMs = now)
+            session.learned = listOf(APP)
+            session.step(tapOn(1, "send"), shop[0])
+            now = session.nowMs
+            learner.pass()
+            learner.off()
+            session.step(tapOn(2, "send"), shop[1])
+            now = session.nowMs
+            learner.on()
+            session.step(tapOn(3, "send"), answer(0, "Refused"))
+            session.step(null, answer(0, "Sent"))
+            now = session.nowMs
+            learner.pass()
+            val states = store().map(APP).screensList.flatMap { it.statesList }
+            assertEquals(listOf("Sent"), states.map { it.getSigns(0).text })
+        }
+
     // ---- what is left out when there is too much of it -----------------------------------------
 
     private fun tapOn(
@@ -272,6 +321,19 @@ class LearnedMapsTest : KeptSessions() {
     ): LoggedEvent = tap(seq, outcome).toBuilder().setCommand(Commands.tap(Selectors.resource("$APP:id/$control"))).build()
 
     private val shop = List(12) { index -> page(('A' + index) + "page") } + dialog("Leave?", "Yes", "No") + page("Apage") { node("View", "banner") }
+    /** A page of the shop that says [status] on top of what it always does. */
+    private fun answer(
+        at: Int,
+        status: String,
+        where: String = "status",
+    ) = page(('A' + at) + "page") { node("TextView", where, text = status, bounds = bounds(0, 1200, 1000, 1300)) }
+
+    /** A page of the shop with a field that has an [error]. */
+    private fun refusal(
+        at: Int,
+        error: String,
+    ) = page(('A' + at) + "page") { node("EditText", "code", hint = "Code", bounds = bounds(0, 1200, 1000, 1300), error = error) }
+
     private val browser = screen { window(packageName = "com.browser") { node("TextView", text = "x") } }
 
     /** Somebody who wanders through the app: mostly the usual ways, one time in [usual] any other. */
@@ -281,6 +343,7 @@ class LearnedMapsTest : KeptSessions() {
         version: Int,
         steps: Int = 25,
         usual: Int = 8,
+        answers: Boolean = false,
         startMs: Long = now,
     ) = Session(id, version = "1.$version", startMs = startMs).apply {
         learned = listOf(APP)
@@ -298,6 +361,25 @@ class LearnedMapsTest : KeptSessions() {
                 2 -> call(tapOn(seq++, "lost"))
             }
             at = to
+            // It stays where it is and says something, for a moment or until the next step; what it finds is data.
+            if (answers && at < 3) {
+                when (random.nextInt(6)) {
+                    0 -> {
+                        step(tapOn(seq++, "send"), shop[at])
+                        step(tapOn(seq++, "to$at"), answer(at, if (random.nextBoolean()) "Sent" else "Refused"))
+                    }
+
+                    1 -> {
+                        step(tapOn(seq, "save"), shop[at])
+                        after(seq++, refusal(at, "Too long"))
+                    }
+
+                    2 -> {
+                        step(tapOn(seq++, "find"), shop[at])
+                        step(tapOn(seq++, "to$at"), answer(at, "Found " + List(6) { 'a' + random.nextInt(26) }.joinToString(""), "result"))
+                    }
+                }
+            }
         }
         step(null, shop[at])
         now = maxOf(now, nowMs)
@@ -323,6 +405,8 @@ class LearnedMapsTest : KeptSessions() {
 
     private fun AppMap.exits() = screensList.associate { screen -> screen.id to screen.exitsList.map { it.packageName }.toSet() }
 
+    private fun AppMap.states() = screensList.flatMapTo(HashSet()) { screen -> screen.statesList.map { listOf(screen.id, it.signsList.map { sign -> sign.text }, it.hidden) } }
+
     /** Of each passage, what was done on the screen before it. */
     private fun AppMap.runUps(): Map<Pair<String, Long>, List<MapAction>> {
         val runUps = HashMap<Pair<String, Long>, List<MapAction>>()
@@ -337,11 +421,11 @@ class LearnedMapsTest : KeptSessions() {
     }
 
     @Test
-    fun `a map that is full loses no screen, way, exit or correction, and gains none`() =
+    fun `a map that is full loses no screen, way, state, exit or correction, and gains none`() =
         runBlocking {
             for (seed in 1..12) {
                 val random = Random(seed)
-                val ids = (1..14).map { wander("seed$seed-$it", random, version = it / 4).id }
+                val ids = (1..14).map { wander("seed$seed-$it", random, version = it / 4, answers = true).id }
                 val whole = store(maxLearned = 100_000)
                 val name = "seed$seed"
                 // One of them is somebody's own.
@@ -353,6 +437,10 @@ class LearnedMapsTest : KeptSessions() {
                 edit { setMerge(MergeScreens.newBuilder().addScreenIds(screens[2]).addScreenIds(screens[5])) }
                 edit { setRename(RenameScreen.newBuilder().setScreenId(screens[3]).setName("Mine")) }
                 edit { setHide(HideScreen.newBuilder().setScreenId(screens[4])) }
+                val states = whole.map(name).screensList.flatMap { screen -> screen.statesList.map { screen to it } }
+                val two = states.groupBy({ it.first.id }, { it.second.id }).values.first { it.size > 1 }.take(2)
+                edit { setMergeStates(MergeStates.newBuilder().addAllStateIds(two)) }
+                edit { setHideState(HideState.newBuilder().setStateId(states.last().second.id)) }
                 val before = whole.map(name)
 
                 val tight = store(maxLearned = 260)
@@ -364,6 +452,9 @@ class LearnedMapsTest : KeptSessions() {
                 assertEquals(before.looks(), after.looks(), label)
                 assertEquals(before.exits(), after.exits(), label)
                 assertEquals(before.ways(), after.ways(), label)
+                assertEquals(before.states(), after.states(), label)
+                assertTrue(before.states().size > 6, label)
+                for (state in after.screensList.flatMap { it.statesList }) assertTrue(runCatching { tight.picture(name, state.evidenceId) }.isSuccess, "$label: no picture of ${state.id}")
                 assertEquals(before.screensList.map { it.hidden }, after.screensList.map { it.hidden }, label)
                 assertEquals("Mine", after.screensList.single { it.id == screens[3] }.name, label)
                 assertEquals(emptySet(), after.told() - before.told(), label)
@@ -410,7 +501,7 @@ class LearnedMapsTest : KeptSessions() {
             val random = Random(7)
             val said = HashSet<String>()
             repeat(100) {
-                wander("s$it", random, version = it / 20, usual = 60)
+                wander("s$it", random, version = it / 20, usual = 60, answers = true)
                 learner.pass()
                 now += 60_000
                 val map = maps.map(APP)
@@ -422,7 +513,7 @@ class LearnedMapsTest : KeptSessions() {
                 said += screens
             }
             assertEquals(maps.map(APP), store().map(APP))
-            assertTrue(pictureFiles() < 120)
+            assertTrue(pictureFiles() < 120, "${pictureFiles()} pictures")
         }
 
     @Test

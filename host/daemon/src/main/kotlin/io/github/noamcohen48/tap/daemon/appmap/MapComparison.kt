@@ -5,6 +5,7 @@ import io.github.noamcohen48.tap.api.v1.CompareMapsResponse
 import io.github.noamcohen48.tap.api.v1.EvidenceScreen
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
 import io.github.noamcohen48.tap.api.v1.HistoryIssue
+import io.github.noamcohen48.tap.api.v1.MapAction
 import io.github.noamcohen48.tap.api.v1.MapControl
 import io.github.noamcohen48.tap.api.v1.MapScreen
 import io.github.noamcohen48.tap.api.v1.MapVisit
@@ -103,6 +104,7 @@ internal class MapComparison(
             map = builder.build()
         }
         val visits = visits(map)
+        val states = StateChanges(builder.tries())
         val drawn = map.lanesList.filter { it.visitsCount > 0 }.map { it.id }
         return CompareMapsResponse
             .newBuilder()
@@ -112,7 +114,7 @@ internal class MapComparison(
             .addAllChanges(
                 map.screensList.filterNot { it.hidden }.mapNotNull { screen ->
                     val both = visits.getValue(screen.id)
-                    change(both, both.before.any { visit -> joined.any { visit.evidenceId in it } })?.setScreenId(screen.id)?.build()
+                    change(screen, both, states, both.before.any { visit -> joined.any { visit.evidenceId in it } })?.setScreenId(screen.id)?.build()
                 },
             ).build()
     }
@@ -169,8 +171,41 @@ internal class MapComparison(
             }
         }
 
+    /** The states that one side's actions led to, and the same actions on the other side did not. */
+    private inner class StateChanges(
+        tries: List<AppMapBuilder.Try>,
+    ) {
+        private val before = tries.filter { it.passage.laneId in this@MapComparison.before.devices }.groupBy(::cause)
+        private val after = tries.filter { it.passage.laneId in this@MapComparison.after.devices }.groupBy(::cause)
+
+        private fun cause(made: AppMapBuilder.Try) = Triple(made.screenId, made.action, made.filled)
+
+        fun new(screen: MapScreen): List<String> = only(screen, after, before)
+
+        fun notSeen(screen: MapScreen): List<String> = only(screen, before, after)
+
+        /** As for controls: what [side] showed every time, and [other] never. */
+        private fun only(
+            screen: MapScreen,
+            side: Map<Triple<String, MapAction, List<String>>, List<AppMapBuilder.Try>>,
+            other: Map<Triple<String, MapAction, List<String>>, List<AppMapBuilder.Try>>,
+        ): List<String> =
+            screen.statesList
+                .filterNot { it.hidden }
+                .filter { state ->
+                    val times = state.causesList.flatMapTo(HashSet()) { it.passagesList }
+                    other.values.none { made -> made.any { it.passage in times } } &&
+                        state.causesList.any { cause ->
+                            val key = Triple(cause.fromScreenId, cause.action, cause.filledList.toList())
+                            key in other && side[key].orEmpty().let { made -> made.isNotEmpty() && made.all { it.passage in times } }
+                        }
+                }.map { it.id }
+    }
+
     private fun change(
+        screen: MapScreen,
         visits: Visits,
+        states: StateChanges,
         joined: Boolean,
     ): ScreenChange.Builder? {
         val change = ScreenChange.newBuilder().setBeforeEvidenceId(example(visits.before)).setAfterEvidenceId(example(visits.after))
@@ -187,7 +222,9 @@ internal class MapComparison(
         val before = controls(visits.before)
         val after = controls(visits.after)
         change.addAllAdded(only(after, before)).addAllRemoved(only(before, after))
-        if (change.addedCount == 0 && change.removedCount == 0 && !joined) return null
+        if (languages.isNotEmpty()) change.addAllNewStateIds(states.new(screen)).addAllNotSeenStateIds(states.notSeen(screen))
+        val lists = change.addedCount + change.removedCount + change.newStateIdsCount + change.notSeenStateIdsCount
+        if (lists == 0 && !joined) return null
         return change.setKind(ScreenChangeKind.SCREEN_CHANGE_KIND_CHANGED)
     }
 

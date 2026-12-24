@@ -43,12 +43,18 @@ object ActionLog {
 
     fun logs(command: Command): Boolean = command.isMutation || command.opCase in WAITS
 
-    /** What [command] acts on: the rendered selector, or the key of a key press; empty when it has neither. */
-    fun target(command: Command): String =
+    /**
+     * What [command] acts on: the rendered selector, or the key of a key press; empty when it has neither.
+     * A selector that looks for one of the [secret] texts shows `…` in its place.
+     */
+    fun target(
+        command: Command,
+        secret: Set<String> = emptySet(),
+    ): String =
         if (command.opCase == OpCase.PRESS_KEY) {
             keyTarget(command.pressKey)
         } else {
-            command.selectors.joinToString(" -> ") { it.render() }.let(::printable)
+            secret.fold(command.selectors.joinToString(" -> ") { it.render() }) { target, text -> target.replace(quote(text), quote("…")) }.let(::printable)
         }
 
     /** The line before [command] starts. */

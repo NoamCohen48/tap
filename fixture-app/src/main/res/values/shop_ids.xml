@@ -26,13 +26,16 @@
     <item name="shop_german_remove" type="id" />
     <item name="shop_home" type="id" />
     <item name="shop_login" type="id" />
+    <item name="shop_login_error" type="id" />
     <item name="shop_members" type="id" />
     <item name="shop_members_page" type="id" />
     <item name="shop_message" type="id" />
     <item name="shop_messages" type="id" />
     <item name="shop_messages_page" type="id" />
     <item name="shop_name" type="id" />
+    <item name="shop_newsletter" type="id" />
     <item name="shop_next" type="id" />
+    <item name="shop_nickname" type="id" />
     <item name="shop_order" type="id" />
     <item name="shop_order_page" type="id" />
     <item name="shop_password" type="id" />
@@ -44,7 +47,11 @@
     <item name="shop_reviews" type="id" />
     <item name="shop_reviews_page" type="id" />
     <item name="shop_reviews_text" type="id" />
+    <item name="shop_save" type="id" />
+    <item name="shop_saved" type="id" />
     <item name="shop_send" type="id" />
+    <item name="shop_settings" type="id" />
+    <item name="shop_settings_page" type="id" />
     <item name="shop_sign_out" type="id" />
     <item name="shop_storage" type="id" />
     <item name="shop_summary_page" type="id" />
