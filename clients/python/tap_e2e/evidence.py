@@ -35,7 +35,7 @@ from google.protobuf import json_format
 from . import _gen as pb
 from . import _proto
 from .errors import CommandError, TapError, WaitTimeoutError
-from .models import Artifact, Bounds, EvidencePolicy, ImageFormat, ScreenNode, Screenshot
+from .models import Artifact, Bounds, EvidencePolicy, ImageFormat, ScreenNode, Screenshot, Toast
 
 GET_TIMEOUT = 20.0
 """Longer than any capture can still be running for."""
@@ -169,6 +169,10 @@ class EvidenceScreen:
     night_mode: bool = False
     locales: str = ""
     """BCP 47 tags, comma separated."""
+    toasts: tuple[Toast, ...] = ()
+    """The toasts shown since the previous evidence, oldest first, at most 10; with
+    ``EvidencePolicy.before_input`` since the screen before the previous input. One may be gone from
+    the screen and the picture by now."""
 
 
 @dataclass(frozen=True)
@@ -269,6 +273,7 @@ class ScreenEvidence(EvidenceInfo, Artifact):
                 tuple(map(_proto.screen_node, screen.nodes)), screen.rotation,
                 screen.display_width, screen.display_height, screen.density_dpi,
                 screen.font_scale, screen.night_mode, screen.locales,
+                tuple(_proto.toast(shown.toast) for shown in screen.toasts),
             )
         self.image: Screenshot | None = (
             Screenshot(response.jpeg, ImageFormat.JPEG, data.image_width, data.image_height) if response.jpeg else None

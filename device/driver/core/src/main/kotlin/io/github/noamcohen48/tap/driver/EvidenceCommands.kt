@@ -12,6 +12,7 @@ import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.EvidenceMissingReason
 import io.github.noamcohen48.tap.api.v1.EvidenceStatus
 import io.github.noamcohen48.tap.driver.engine.CommandContext
+import io.github.noamcohen48.tap.driver.engine.ToastEventBuffer
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.MAX_EVIDENCE_IMAGE_BYTES
 import io.github.noamcohen48.tap.wire.v1.CaptureEvidence
@@ -30,6 +31,7 @@ internal class EvidenceCommands(
     private val instrumentation: Instrumentation,
     private val artifacts: ArtifactCommands,
     private val ends: CommandEnds,
+    private val toasts: ToastEventBuffer,
 ) {
     private var reads: ScreenReads? = null
 
@@ -55,7 +57,11 @@ internal class EvidenceCommands(
         val image = picture?.await(until)
         val encoded = (image as? Read.Done)?.value?.let { encode(it, sizes(command.maxImageEdge)) }
         val screen = hierarchy.await(until)
-        if (screen is Read.Done) result.hierarchyXml = screen.value
+        if (screen is Read.Done) {
+            result.hierarchyXml = screen.value
+            // Last: a toast shows a moment after the input that caused it. Without a screen to go with, they wait for the next.
+            result.addAllToasts(toasts.take(command.keepToasts).takeLast(MAX_TOASTS))
+        }
         ((screen as? Read.Failed)?.error as? OtherAppInFront)?.let { result.packageName = it.packageName }
         encoded?.let { result.setJpeg(ByteString.copyFrom(it.bytes)).setImageWidth(it.width).setImageHeight(it.height) }
         val secure = (image as? Read.Done)?.value?.secureWindows.orEmpty()
@@ -235,6 +241,7 @@ internal class EvidenceCommands(
         const val SAMPLES = 24
         const val ALPHA = 0xFF shl 24
         const val MAX_DETAIL_CHARS = 300
+        const val MAX_TOASTS = 10
 
         const val SETTLE_PAUSE_MS = 100L
 

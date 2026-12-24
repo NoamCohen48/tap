@@ -22,6 +22,8 @@ import io.github.noamcohen48.tap.api.v1.ScreenEvidence
 import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
 import io.github.noamcohen48.tap.api.v1.StartHistoryRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StopHistoryRecordingRequest
+import io.github.noamcohen48.tap.api.v1.Toast
+import io.github.noamcohen48.tap.api.v1.ToastEvent
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.daemon.snapshot.Dumps
 import io.github.noamcohen48.tap.host.Adb
@@ -71,6 +73,8 @@ class StepEvidenceTest {
 
         @Volatile var app = "com.shop"
 
+        @Volatile var toasts = emptyList<ToastEvent>()
+
         @Volatile var results: (Command) -> CommandResult.Builder = {
             CommandResult.newBuilder().setDone(Done.getDefaultInstance()).setInputTarget(target)
         }
@@ -115,6 +119,7 @@ class StepEvidenceTest {
                 .setFontScale(1.5f)
                 .setNightMode(true)
                 .setLocales("he-IL")
+                .addAllToasts(toasts)
                 .apply { if (!image) clearJpeg().setImage(CapturedPart.newBuilder().setStatus(EvidenceStatus.EVIDENCE_STATUS_OFF)) }
         }
 
@@ -235,6 +240,30 @@ class StepEvidenceTest {
             assertEquals("he-IL", home.screen.locales)
             assertEquals(listOf("after Cart"), get(two.evidenceId).texts())
             assertEquals(listOf("after Cart"), harness.daemon.retainedLogs.evidenceScreen(two.evidenceId)?.nodesList?.map { it.text })
+        }
+
+    @Test
+    fun `a screen is kept with the toasts since the input before it, those of the chosen apps, masked`() =
+        phoneTest(before.copy(afterInput = true, packages = setOf("com.shop"))) {
+            fun toast(
+                text: String,
+                app: String,
+            ) = ToastEvent.newBuilder().setToast(Toast.newBuilder().setText(text).setPackageName(app)).build()
+            toasts = listOf(toast("Wrong code 4711", "com.shop"), toast("Pasted", "com.other"))
+            val code = Commands.setText(Selectors.text("Code"), "4711")
+            run(code.toBuilder().setSetText(code.setText.toBuilder().setSensitive(true)).build())
+            // Before the input, after it: only the first takes them from the driver.
+            assertEquals(listOf(false, true), captures().map { it.keepToasts })
+            val kept = kept(2)
+            assertEquals(listOf("Wrong code <redacted>"), get(kept.last().evidenceId).screen.toastsList.map { it.toast.text })
+        }
+
+    @Test
+    fun `without screens before inputs each capture takes the toasts`() =
+        phoneTest(EvidenceRules.DEFAULT) {
+            results = { CommandResult.newBuilder().setError(CommandError.newBuilder().setCode(ErrorCode.ERR_NOT_FOUND)) }
+            tap("Pay")
+            assertFalse(captures().single().keepToasts)
         }
 
     @Test

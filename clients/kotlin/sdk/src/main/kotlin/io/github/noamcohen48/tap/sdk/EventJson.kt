@@ -245,6 +245,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.EvidenceScreen): 
     if (value.getFontScale() != 0f) put("font_scale", if (value.getFontScale().isFinite()) JsonPrimitive(value.getFontScale()) else JsonPrimitive(value.getFontScale().toString()))
     if (value.getNightMode()) put("night_mode", JsonPrimitive(value.getNightMode()))
     if (!value.getLocales().isEmpty()) put("locales", JsonPrimitive(value.getLocales()))
+    if (value.getToastsList().isNotEmpty()) put("toasts", JsonArray(value.getToastsList().mapIndexed { index, item -> eventJson(item) }))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ExactlyOne): JsonObject = buildJsonObject {
@@ -557,6 +558,18 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.TapOutsidePanel):
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.TimedPress): JsonObject = buildJsonObject {
     if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
     if (value.getDurationMs() != 0L) put("duration_ms", JsonPrimitive(value.getDurationMs().toString()))
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Toast): JsonObject = buildJsonObject {
+    if (!value.getText().isEmpty()) put("text", JsonPrimitive(value.getText()))
+    if (!value.getPackageName().isEmpty()) put("package_name", JsonPrimitive(value.getPackageName()))
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ToastEvent): JsonObject = buildJsonObject {
+    if (value.getSequence() != 0L) put("sequence", JsonPrimitive(value.getSequence().toString()))
+    if (value.getAtEpochMs() != 0L) put("at_epoch_ms", JsonPrimitive(value.getAtEpochMs().toString()))
+    if (value.hasToast()) put("toast", eventJson(value.getToast()))
+    if (value.getTextTruncated()) put("text_truncated", JsonPrimitive(value.getTextTruncated()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.TypeText): JsonObject = buildJsonObject {

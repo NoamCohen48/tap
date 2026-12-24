@@ -50,6 +50,14 @@ an app's tree is new before its drawing is, and the picture must show the screen
 Measured on the API 34 emulator with a test that does not wait between its steps: a tree read took
 0.2 to 1.0 s, and with the picture first most screens carried the picture of the screen before them.
 
+**Toasts come with the screen.** A toast is a window without nodes and lasts 2 to 3.5 s, so neither
+part shows it reliably. The driver already hears each one for `await_toast`; a capture returns those heard
+since the last one (`EvidenceScreen.toasts`, the newest 10, with text and device time). A capture before
+an input or at the end takes them, and one between two inputs leaves them for the next (`CaptureEvidence.keep_toasts`), so
+every toast is on the screen before the input that followed it, whatever else was captured in between. When the
+hierarchy could not be read, the next capture has them. In history, a policy with `packages` keeps only those apps' toasts.
+`await_toast` and the toast history are untouched. Masking applies as to nodes.
+
 **The failure never changes.** A capture that fails, times out, is refused or loses the driver
 leaves the error as it was. Its evidence says `MISSING` with a typed reason. After
 `INDETERMINATE` a capture is an observation like any other: nothing is replayed.

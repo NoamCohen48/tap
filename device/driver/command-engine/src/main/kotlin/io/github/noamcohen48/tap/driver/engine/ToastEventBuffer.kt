@@ -12,6 +12,7 @@ class ToastEventBuffer(
 ) {
     private val events = ArrayDeque<ToastEvent>()
     private var sequence = 0L
+    private var taken = 0L
 
     @Synchronized
     fun record(
@@ -36,6 +37,7 @@ class ToastEventBuffer(
     fun reset() {
         events.clear()
         sequence = 0L
+        taken = 0L
         streamId = UUID.randomUUID().toString()
     }
 
@@ -53,6 +55,14 @@ class ToastEventBuffer(
             .setReset(reset)
             .setGap(reset || after < oldest - 1)
             .build()
+    }
+
+    /** What [read] knows since the last call without [keep], independent of the cursors of [read]. */
+    @Synchronized
+    fun take(keep: Boolean): List<ToastEvent> {
+        val new = events.filter { it.sequence > taken }
+        if (!keep) taken = sequence
+        return new
     }
 
     companion object {

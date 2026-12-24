@@ -172,6 +172,10 @@ message EvidenceScreen {
   float font_scale = 6;
   bool night_mode = 7;
   string locales = 8;
+  // The toasts shown since the screen kept before the previous input or, without
+  // EvidencePolicy.before_input, since the previous evidence: oldest first, at most the newest 10. A
+  // toast is no node, and may be gone from the screen by now. Masked like the nodes' texts.
+  repeated ToastEvent toasts = 9;
 }
 
 message SetEvidencePolicyRequest {

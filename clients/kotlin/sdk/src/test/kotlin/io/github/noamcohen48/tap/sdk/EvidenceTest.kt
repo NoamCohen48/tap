@@ -69,6 +69,8 @@ import io.github.noamcohen48.tap.api.v1.ScreenEvidence as EvidenceProto
 import io.github.noamcohen48.tap.api.v1.ScreenNode as NodeProto
 import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
 import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyResponse
+import io.github.noamcohen48.tap.api.v1.Toast as ToastProto
+import io.github.noamcohen48.tap.api.v1.ToastEvent
 
 class EvidenceTest {
     private val attaches = CopyOnWriteArrayList<AttachRequest>()
@@ -173,7 +175,7 @@ class EvidenceTest {
             ).setScreen(
                 ScreenProto.newBuilder().setDisplayWidth(200).addNodes(
                     NodeProto.newBuilder().setText("Card declined").addFlags(NodeFlag.FLAG_ENABLED),
-                ),
+                ).addToasts(ToastEvent.newBuilder().setToast(ToastProto.newBuilder().setText("Try again").setPackageName("com.shop"))),
             ).setJpeg(ByteString.copyFromUtf8("jpeg"))
             .build()
     }
@@ -196,6 +198,7 @@ class EvidenceTest {
         val failure = assertFailsWith<CommandException> { device.pressBack() }
         val evidence = device.evidence(IllegalStateException("checkout failed", failure))
         assertEquals(9, evidence.requestId)
+        assertEquals(listOf(Toast("Try again", "com.shop")), evidence.screen?.toasts)
         assertEquals(EvidenceMoment.AFTER_FAILURE, evidence.moment)
         val node = evidence.screen!!.nodes.single()
         assertEquals("Card declined" to setOf(NodeState.ENABLED), node.text to node.states)
