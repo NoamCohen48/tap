@@ -144,6 +144,8 @@ message ReadHistoryRequest {
   // `page.next_cursor` of the previous page. Send it alone, or with the first page's request
   // unchanged; only `limit` may differ. Anything else is INVALID_ARGUMENT.
   optional string cursor = 11;
+  // Add the screens that were read only to learn an app (`ScreenEvidence.learning_only`).
+  bool include_learning = 12;
 }
 
 // A crash or ANR, with the attachment it happened in. `AppDeath.at_epoch_ms` is the device's

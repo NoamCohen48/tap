@@ -605,7 +605,16 @@ class TapConnection internal constructor(
             val devices =
                 entry.attachedDevices.map { attached ->
                     liveDevices.firstOrNull { it.attachedDeviceId == attached.attachedDeviceId && it.timeouts == timeouts }
-                        ?: Device(this, attached.attachedDeviceId, attached.serial, attached.generation, timeouts, deviceBounds, evidencePolicy = attached.evidence)
+                        ?: Device(
+                            this,
+                            attached.attachedDeviceId,
+                            attached.serial,
+                            attached.generation,
+                            timeouts,
+                            deviceBounds,
+                            learnedPackages = attached.learnedPackages,
+                            evidencePolicy = attached.evidence,
+                        )
                             .also { liveDevices.add(it) }
                 }
             unusableCause.get()?.let { cause -> devices.forEach { it.markConnectionInvalid(cause) } }

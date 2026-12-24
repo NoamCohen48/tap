@@ -22,11 +22,15 @@ import io.github.noamcohen48.tap.api.v1.GetMapResponse
 import io.github.noamcohen48.tap.api.v1.HistorySelection
 import io.github.noamcohen48.tap.api.v1.ImportMapRequest
 import io.github.noamcohen48.tap.api.v1.ImportMapResponse
+import io.github.noamcohen48.tap.api.v1.ListLearningRequest
+import io.github.noamcohen48.tap.api.v1.ListLearningResponse
 import io.github.noamcohen48.tap.api.v1.ListMapsRequest
 import io.github.noamcohen48.tap.api.v1.ListMapsResponse
 import io.github.noamcohen48.tap.api.v1.LocateScreenRequest
 import io.github.noamcohen48.tap.api.v1.LocateScreenResponse
 import io.github.noamcohen48.tap.api.v1.MapSide
+import io.github.noamcohen48.tap.api.v1.SetLearningRequest
+import io.github.noamcohen48.tap.api.v1.SetLearningResponse
 import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
 import io.github.noamcohen48.tap.daemon.appmap.MapComparison
 import io.github.noamcohen48.tap.daemon.appmap.MapWays
@@ -36,7 +40,6 @@ import io.github.noamcohen48.tap.daemon.appmap.ScreenLook
 import io.github.noamcohen48.tap.daemon.appmap.StepScreen
 import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.EvidenceStore
-import io.github.noamcohen48.tap.daemon.core.HistoryReader
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -51,12 +54,8 @@ import java.nio.file.Files
 class AppMapService(
     private val daemon: TapDaemon,
 ) : AppMapServiceGrpcKt.AppMapServiceCoroutineImplBase() {
-    private val history = HistoryReader(daemon.retainedLogs, daemon.config.stateDir.resolve("history-logs"))
-    private val reader = AppMapReader(history::read, daemon.retainedLogs::evidenceScreen)
-    private val saved =
-        SavedMaps(daemon.config.stateDir.resolve("app-maps"), reader, daemon.retainedLogs::evidenceScreen, { id ->
-            daemon.retainedLogs.findEvidence(id)?.jpeg
-        })
+    private val reader get() = daemon.mapReader
+    private val saved get() = daemon.savedMaps
 
     override suspend fun getMap(request: GetMapRequest): GetMapResponse =
         mapReply {
@@ -169,9 +168,18 @@ class AppMapService(
 
     override suspend fun deleteMap(request: DeleteMapRequest): DeleteMapResponse =
         mapReply {
+            // The call must not stop the learning when there is no such map.
+            saved.packageName(request.mapName)
+            daemon.learner.forgetMap(request.mapName)
             saved.delete(request.mapName)
             DeleteMapResponse.getDefaultInstance()
         }
+
+    override suspend fun setLearning(request: SetLearningRequest): SetLearningResponse =
+        mapReply { SetLearningResponse.newBuilder().apply { daemon.learner.set(request)?.let(::setApp) }.build() }
+
+    override suspend fun listLearning(request: ListLearningRequest): ListLearningResponse =
+        mapReply { ListLearningResponse.newBuilder().addAllApps(daemon.learner.list()).build() }
 
     override suspend fun getMapPicture(request: GetMapPictureRequest): GetMapPictureResponse =
         mapReply { GetMapPictureResponse.newBuilder().setJpeg(saved.picture(request.mapName, request.evidenceId)).build() }

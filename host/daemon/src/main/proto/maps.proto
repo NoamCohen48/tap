@@ -39,6 +39,13 @@ message StoredMapLane {
   string attached_device_id = 2;
   // The app's screens in it.
   int32 visits = 3;
+  // The daemon added it by itself; only such a path may lose steps again.
+  bool learned = 4;
+  // Steps up to this sequence that are not here were left out on purpose: learning does not add them
+  // again. 0 = none were.
+  uint64 thinned_through = 5;
+  // When it began, once its first steps may have been left out.
+  int64 started_at_ms = 6;
 }
 
 // Delimited, gzipped, in the order of their sequence. `entry` is trimmed to what a map is drawn
@@ -46,6 +53,9 @@ message StoredMapLane {
 message StoredMapStep {
   tap.v1.HistoryEntry entry = 1;
   tap.v1.EvidenceScreen screen = 2;
+  // The path does not go on from the step before this one here when that step's sequence is lower:
+  // steps up to this sequence were left out between them. 0 = none were.
+  uint64 cut_after = 3;
 }
 
 // Edits name a screen by a step that showed it, never by a look or a screen id, so they survive a
@@ -65,6 +75,19 @@ message StoredMerge { repeated string evidence_ids = 1; }
 message StoredRename {
   string evidence_id = 1;
   string name = 2;
+}
+
+// `<state dir>/learning.pb`: the apps that are being learned.
+message StoredLearning { repeated StoredLearnedApp apps = 1; }
+message StoredLearnedApp {
+  string package_name = 1;
+  string map_name = 2;
+  bool pictures = 3;
+  int64 since_ms = 4;
+  int64 last_added_at_ms = 5;
+  // History received before this has been added.
+  int64 through_ms = 6;
+  string stopped = 7;
 }
 
 // An exported map: a gzipped sequence of delimited parts: the header, the pictures, then the steps

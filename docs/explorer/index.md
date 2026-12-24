@@ -158,6 +158,29 @@ and share a limit of 512 MiB. A map draws at most 10,000 steps.
     A saved map holds the texts and pictures that were on the screens, redacted as they were when you
     added them. A redaction rule you add later does not change it.
 
+### Keep learning an app
+
+Switch an app on, and every session that uses it adds itself to the map: a test, an agent or a person, on
+any device. Nobody needs to keep screens or save a session for it.
+
+```bash
+tap learn com.example.shop       # into the map of that name, or another with --map
+tap learn                        # what is learned, and how much it brought
+tap learn com.example.shop --off # the map stays
+```
+
+It is a setting of [the server](../guide/server.md), for every client. On the page, open a saved map and press **Keep learning…**.
+
+- It is off until you switch it on. Before each input on the app the server then reads the screen, which
+  takes time; other apps cost next to nothing. `--no-pictures` makes it shorter.
+- **Pictures are not redacted.** From a phone in real use they show personal data. `--no-pictures` keeps
+  the structure and texts of the screens alone.
+- A session is added while it runs, every few minutes, and soon after it ends, also when its client was
+  killed. Learning never changes the result of a command.
+- A map keeps up to 5000 learned steps. Then the oldest repeats go, never a screen, a way or a correction.
+- `learn=False` (Kotlin `DeviceOptions(learn = false)`, `tap-agent attach --no-learn`) when attaching keeps
+  a session out.
+
 ### Correct a map
 
 The server keeps screens apart when it is not sure. Open a saved map, select a screen and choose
@@ -326,5 +349,5 @@ leaves the list. Every answer says how old the map is and which version of the a
 
 The page is one client of the server. `AppMapService` has the same maps for any gRPC client:
 `GetMap`, `CompareMaps`, `AddToMap`, `ListMaps`, `EditMap`, `DeleteMap`, `GetMapPicture`, `ExportMap`,
-`ImportMap`, `LocateScreen`, which says which screen of a map a device shows now, and `FindWay`, the
+`ImportMap`, `SetLearning`, `ListLearning`, `LocateScreen`, which says which screen of a map a device shows now, and `FindWay`, the
 shortest way to a screen that somebody took. See the [gRPC reference](../reference/grpc.md).

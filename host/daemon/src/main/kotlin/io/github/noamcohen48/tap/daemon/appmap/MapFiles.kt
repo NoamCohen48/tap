@@ -100,10 +100,18 @@ internal class MessageReader<T : MessageLite>(
         fun steps(
             path: Path,
             take: (StoredMapStep) -> Boolean,
+        ) = path(path) { step, _ -> take(step) }
+
+        /** The same, telling [take] too whether steps were left out just before this one. */
+        fun path(
+            path: Path,
+            take: (step: StoredMapStep, cut: Boolean) -> Boolean,
         ) = MessageReader(path, StoredMapStep.parser()).use { file ->
+            var last = 0L
             while (true) {
                 val step = file.next() ?: break
-                if (!take(step)) break
+                if (!take(step, step.cutAfter > last)) break
+                last = step.entry.sequence
             }
         }
     }

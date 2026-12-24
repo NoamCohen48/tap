@@ -198,9 +198,10 @@ class _Drawn:
         newest = max(self.map.lanes, key=lambda lane: lane.started_at_ms)
         versions = list(dict.fromkeys(_version(lane) for lane in sorted(self.map.lanes, key=lambda lane: -lane.started_at_ms) if _version(lane)))
         shown = ", ".join(versions[:3]) + (f" and {len(versions) - 3} older" if len(versions) > 3 else "")
-        crawls = sum(lane.crawled for lane in self.map.lanes)
+        crawls, learned = sum(lane.crawled for lane in self.map.lanes), sum(lane.learned for lane in self.map.lanes)
+        by = ", ".join([*([f"{crawls} by the crawler"] if crawls else []), *([f"{learned} learned"] if learned else [])])
         return (f"Map {self._title()}{' ' + shown if shown else ''} · {_count(len(self._shown()), 'screen')} · {_count(len(self.map.lanes), 'path')}"
-                f"{f' ({crawls} by the crawler)' if crawls else ''}, newest {_day(newest.started_at_ms)}")
+                f"{f' ({by})' if by else ''}, newest {_day(newest.started_at_ms)}")
 
     def _title(self) -> str:
         return " · ".join(filter(None, (self.map.name or "of this session", self.map.package_name)))

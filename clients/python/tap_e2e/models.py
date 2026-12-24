@@ -685,6 +685,8 @@ class AttachedDeviceEntry:
     generation: int
     evidence: EvidencePolicy | None = None
     """What the server captures around its commands."""
+    learned_packages: tuple[str, ...] = ()
+    """The apps that are learned from it now (``Device.learned_packages``)."""
 
 
 @dataclass(frozen=True)

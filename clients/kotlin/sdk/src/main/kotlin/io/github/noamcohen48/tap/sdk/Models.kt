@@ -594,6 +594,8 @@ data class AttachedDeviceEntry(
     val generation: Long,
     /** What it captures when a command fails; null from a server that does not say. */
     val evidence: EvidencePolicy? = null,
+    /** The apps that are learned from it now ([Device.learnedPackages]). */
+    val learnedPackages: List<String> = emptyList(),
 )
 
 /**

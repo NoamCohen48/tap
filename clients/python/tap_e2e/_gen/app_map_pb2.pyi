@@ -146,7 +146,7 @@ class MapPassage(_message.Message):
     def __init__(self, lane_id: _Optional[str] = ..., call_seq: _Optional[int] = ..., uncertain: _Optional[bool] = ...) -> None: ...
 
 class MapLane(_message.Message):
-    __slots__ = ("id", "connection_id", "serial", "started_at_ms", "visits", "app_version", "crawled")
+    __slots__ = ("id", "connection_id", "serial", "started_at_ms", "visits", "app_version", "crawled", "learned")
     ID_FIELD_NUMBER: _ClassVar[int]
     CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     SERIAL_FIELD_NUMBER: _ClassVar[int]
@@ -154,6 +154,7 @@ class MapLane(_message.Message):
     VISITS_FIELD_NUMBER: _ClassVar[int]
     APP_VERSION_FIELD_NUMBER: _ClassVar[int]
     CRAWLED_FIELD_NUMBER: _ClassVar[int]
+    LEARNED_FIELD_NUMBER: _ClassVar[int]
     id: str
     connection_id: str
     serial: str
@@ -161,10 +162,11 @@ class MapLane(_message.Message):
     visits: _containers.RepeatedCompositeFieldContainer[MapVisit]
     app_version: _evidence_pb2.AppVersion
     crawled: bool
-    def __init__(self, id: _Optional[str] = ..., connection_id: _Optional[str] = ..., serial: _Optional[str] = ..., started_at_ms: _Optional[int] = ..., visits: _Optional[_Iterable[_Union[MapVisit, _Mapping]]] = ..., app_version: _Optional[_Union[_evidence_pb2.AppVersion, _Mapping]] = ..., crawled: _Optional[bool] = ...) -> None: ...
+    learned: bool
+    def __init__(self, id: _Optional[str] = ..., connection_id: _Optional[str] = ..., serial: _Optional[str] = ..., started_at_ms: _Optional[int] = ..., visits: _Optional[_Iterable[_Union[MapVisit, _Mapping]]] = ..., app_version: _Optional[_Union[_evidence_pb2.AppVersion, _Mapping]] = ..., crawled: _Optional[bool] = ..., learned: _Optional[bool] = ...) -> None: ...
 
 class MapVisit(_message.Message):
-    __slots__ = ("screen_id", "look", "call_seq", "evidence_id", "action", "target", "touch_x", "touch_y", "display_width", "display_height", "locales", "night_mode", "font_scale")
+    __slots__ = ("screen_id", "look", "call_seq", "evidence_id", "action", "target", "touch_x", "touch_y", "display_width", "display_height", "locales", "night_mode", "font_scale", "after_cut")
     SCREEN_ID_FIELD_NUMBER: _ClassVar[int]
     LOOK_FIELD_NUMBER: _ClassVar[int]
     CALL_SEQ_FIELD_NUMBER: _ClassVar[int]
@@ -178,6 +180,7 @@ class MapVisit(_message.Message):
     LOCALES_FIELD_NUMBER: _ClassVar[int]
     NIGHT_MODE_FIELD_NUMBER: _ClassVar[int]
     FONT_SCALE_FIELD_NUMBER: _ClassVar[int]
+    AFTER_CUT_FIELD_NUMBER: _ClassVar[int]
     screen_id: str
     look: str
     call_seq: int
@@ -191,7 +194,8 @@ class MapVisit(_message.Message):
     locales: str
     night_mode: bool
     font_scale: float
-    def __init__(self, screen_id: _Optional[str] = ..., look: _Optional[str] = ..., call_seq: _Optional[int] = ..., evidence_id: _Optional[str] = ..., action: _Optional[_Union[MapAction, _Mapping]] = ..., target: _Optional[_Union[_command_pb2.Bounds, _Mapping]] = ..., touch_x: _Optional[int] = ..., touch_y: _Optional[int] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., locales: _Optional[str] = ..., night_mode: _Optional[bool] = ..., font_scale: _Optional[float] = ...) -> None: ...
+    after_cut: bool
+    def __init__(self, screen_id: _Optional[str] = ..., look: _Optional[str] = ..., call_seq: _Optional[int] = ..., evidence_id: _Optional[str] = ..., action: _Optional[_Union[MapAction, _Mapping]] = ..., target: _Optional[_Union[_command_pb2.Bounds, _Mapping]] = ..., touch_x: _Optional[int] = ..., touch_y: _Optional[int] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., locales: _Optional[str] = ..., night_mode: _Optional[bool] = ..., font_scale: _Optional[float] = ..., after_cut: _Optional[bool] = ...) -> None: ...
 
 class LocateScreenRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "snapshot_id", "selection", "package_name", "map_name")
@@ -482,3 +486,49 @@ class ImportMapResponse(_message.Message):
     MAP_FIELD_NUMBER: _ClassVar[int]
     map: SavedMap
     def __init__(self, map: _Optional[_Union[SavedMap, _Mapping]] = ...) -> None: ...
+
+class SetLearningRequest(_message.Message):
+    __slots__ = ("package_name", "on", "map_name", "pictures")
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    ON_FIELD_NUMBER: _ClassVar[int]
+    MAP_NAME_FIELD_NUMBER: _ClassVar[int]
+    PICTURES_FIELD_NUMBER: _ClassVar[int]
+    package_name: str
+    on: bool
+    map_name: str
+    pictures: bool
+    def __init__(self, package_name: _Optional[str] = ..., on: _Optional[bool] = ..., map_name: _Optional[str] = ..., pictures: _Optional[bool] = ...) -> None: ...
+
+class SetLearningResponse(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: LearnedApp
+    def __init__(self, app: _Optional[_Union[LearnedApp, _Mapping]] = ...) -> None: ...
+
+class ListLearningRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ListLearningResponse(_message.Message):
+    __slots__ = ("apps",)
+    APPS_FIELD_NUMBER: _ClassVar[int]
+    apps: _containers.RepeatedCompositeFieldContainer[LearnedApp]
+    def __init__(self, apps: _Optional[_Iterable[_Union[LearnedApp, _Mapping]]] = ...) -> None: ...
+
+class LearnedApp(_message.Message):
+    __slots__ = ("package_name", "map_name", "pictures", "since_ms", "last_added_at_ms", "visits", "stopped")
+    PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
+    MAP_NAME_FIELD_NUMBER: _ClassVar[int]
+    PICTURES_FIELD_NUMBER: _ClassVar[int]
+    SINCE_MS_FIELD_NUMBER: _ClassVar[int]
+    LAST_ADDED_AT_MS_FIELD_NUMBER: _ClassVar[int]
+    VISITS_FIELD_NUMBER: _ClassVar[int]
+    STOPPED_FIELD_NUMBER: _ClassVar[int]
+    package_name: str
+    map_name: str
+    pictures: bool
+    since_ms: int
+    last_added_at_ms: int
+    visits: int
+    stopped: str
+    def __init__(self, package_name: _Optional[str] = ..., map_name: _Optional[str] = ..., pictures: _Optional[bool] = ..., since_ms: _Optional[int] = ..., last_added_at_ms: _Optional[int] = ..., visits: _Optional[int] = ..., stopped: _Optional[str] = ...) -> None: ...

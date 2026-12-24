@@ -7,6 +7,7 @@ import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.EvidenceScreen
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
 import io.github.noamcohen48.tap.api.v1.HistoryIssue
+import io.github.noamcohen48.tap.api.v1.HistoryIssueKind
 import io.github.noamcohen48.tap.api.v1.HistorySelection
 import io.github.noamcohen48.tap.api.v1.MapScreen
 import io.github.noamcohen48.tap.api.v1.SavedMap
@@ -60,6 +61,8 @@ internal class SavedMaps(
     private val picture: (evidenceId: String) -> ByteString?,
     private val maxBytes: Long = MAX_BYTES,
     private val maxVisits: Int = MapFeed.MAX_VISITS,
+    private val maxLearned: Int = MAX_LEARNED,
+    private val maxLearnedLanes: Int = MAX_LEARNED_LANES,
     private val freeBytes: (Path) -> Long = { Files.getFileStore(it).usableSpace },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -101,8 +104,8 @@ internal class SavedMaps(
         var room = true
         for (lane in stored.lanesList) {
             if (!room || (devices != null && lane.attachedDeviceId !in devices)) continue
-            MessageReader.steps(lane(name, lane)) { step ->
-                room = side.take(step.entry) { step.screen.takeIf { step.hasScreen() } }
+            MessageReader.path(lane(name, lane)) { step, cut ->
+                room = side.take(step.entry, cut) { step.screen.takeIf { step.hasScreen() } }
                 room
             }
         }
@@ -157,6 +160,153 @@ internal class SavedMaps(
                 addition.commit(issues, crawl) to addition.visits
             }
         }
+
+    /**
+     * Adds what the daemon learned of [packageName] since [fromMs] in the connections' histories
+     * [sources]: the paths of the devices it was learned on, from the moment it was switched on
+     * ([sinceMs]). Returns how many visits are new; 0 as well when there is nothing of the app.
+     */
+    suspend fun learn(
+        name: String,
+        packageName: String,
+        sources: List<String>,
+        fromMs: Long,
+        sinceMs: Long,
+        pictures: Boolean,
+    ): Int =
+        locked {
+            val old = find(name)
+            if (old != null && old.packageName != packageName) throw otherApp(old)
+            val selections = sources.map { HistorySelection.newBuilder().addSourceIds(it).build() }
+            // A path the map has goes on when it is outside the app, too.
+            val devices = HashSet<String>()
+            val known = old?.lanesList.orEmpty().mapTo(HashSet()) { it.attachedDeviceId }
+
+            fun HistoryEntry.learned() = hasEvidence() && packageName in evidence.learnedPackagesList
+            for (selection in selections) {
+                reader.read(selection, fromMs) { entry ->
+                    if (entry.learned() && (entry.evidence.packageName == packageName || entry.evidence.attachedDeviceId in known)) {
+                        devices += entry.evidence.attachedDeviceId
+                    }
+                    true
+                }
+            }
+            if (devices.isEmpty()) return@locked 0
+            Addition(name, old, packageName, Learned(old, packageName, sinceMs, pictures)).use { addition ->
+                val issues =
+                    selections.flatMap { selection ->
+                        reader.read(selection, fromMs) { entry ->
+                            if (MapSteps.device(entry) in devices && (entry.learned() || entry.hasCall())) addition.take(entry)
+                            true
+                        }
+                    }
+                if (!addition.shown) return@locked 0
+                addition.commit(issues.filter { it.kind == HistoryIssueKind.HISTORY_ISSUE_KIND_EXPIRED }.distinctBy { it.sourceId })
+                addition.visits
+            }
+        }
+
+    /** How many visits of the map the daemon learned; 0 when there is no such map. */
+    suspend fun learnedVisits(name: String): Int = locked { find(name)?.let(::learnedVisits) ?: 0 }
+
+    /** Refuses a map for learning [packageName] into that is of another app. */
+    suspend fun checkLearning(
+        name: String,
+        packageName: String,
+    ) = locked { find(name)?.let { if (it.packageName != packageName) throw otherApp(it) } }
+
+    private fun otherApp(map: StoredMap) =
+        SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "Map ${map.name} is of ${map.packageName}: learn into another one")
+
+    private fun learnedVisits(map: StoredMap): Int = map.lanesList.filter { it.learned }.sumOf { it.visits }
+
+    /**
+     * Leaves out learned steps that show nothing new when map [name] has too many of them, so that
+     * there is room for more; [SavedMapException] says why there is none.
+     */
+    suspend fun makeRoom(name: String) =
+        locked {
+            checkSpace(SPARE_BYTES)
+            val map = find(name) ?: return@locked
+            val most = minOf(maxLearned, maxVisits - (map.lanesList.sumOf { it.visits } - learnedVisits(map)))
+            if (learnedVisits(map) > most || map.lanesList.count { it.learned } > maxLearnedLanes) thin(map, most)
+        }
+
+    /** Leaves out steps of learned paths until at most [most] visits are left, and less if that loses nothing. */
+    private fun thin(
+        map: StoredMap,
+        most: Int,
+    ) {
+        fun full(why: String) = SavedMapException(SavedMapException.Problem.STORAGE, "Map ${map.name} is full: $why")
+        val before = draw(map, cache = false, limit = Int.MAX_VALUE)
+        val kept =
+            MapThinning(before.map, before.builder, map.editsList, map.crawlsList, before.pictures.keys).plan(most, maxLearnedLanes)
+                ?: throw full("each of its learned steps shows a screen or a way that no other shows")
+        pendingDirectory { pending ->
+            val lanes =
+                map.lanesList.mapNotNull { lane ->
+                    val keep = kept[lane.attachedDeviceId] ?: return@mapNotNull lane
+                    keep.write(lane, lane(map.name, lane), pending.resolve(laneFile(lane)))
+                }
+            val files = lanes.associate { it.number to pending.resolve(laneFile(it)).let { file -> if (Files.exists(file)) file else lane(map.name, it) } }
+            val thinner = map.toBuilder().clearLanes().addAllLanes(lanes).build()
+            val after = draw(thinner, cache = false, limit = Int.MAX_VALUE) { files.getValue(it.number) }
+            if (MapThinning.outline(before.map) != MapThinning.outline(after.map)) throw full("no step can be left out without losing a screen or a way")
+            // The map first: with the longer paths it is the same map, only larger.
+            writeMap(thinner)
+            drawn.remove(map.name)
+            files.filterValues { it.parent == pending }.values.forEach {
+                Files.move(it, directory(map.name).resolve(it.fileName.toString()), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            }
+            map.lanesList.filter { it.number !in files }.forEach { Files.deleteIfExists(lane(map.name, it)) }
+            val used = after.pictures.values.toHashSet()
+            pictures(directory(map.name)).filter { it.fileName.toString().removeSuffix(".jpg") !in used }.forEach(Files::deleteIfExists)
+        }
+    }
+
+    private fun pendingDirectory(use: (Path) -> Unit) {
+        val pending = Files.createDirectory(root.resolve("$PENDING${UUID.randomUUID()}"), OWNER_ONLY)
+        try {
+            use(pending)
+        } finally {
+            deleteTree(pending)
+        }
+    }
+
+    /** How an [Addition] of the daemon itself differs from one that somebody asked for. */
+    private inner class Learned(
+        map: StoredMap?,
+        private val packageName: String,
+        val sinceMs: Long,
+        private val pictures: Boolean,
+    ) {
+        private val drawn = map?.let { draw(it) }
+
+        /** The screens, looks and versions the map has a picture of. */
+        private val pictured = HashSet<Triple<String, String, Long>>()
+
+        /** The screens that are not on the map yet. */
+        private val fresh = ScreenCards()
+
+        init {
+            for (lane in drawn?.map?.lanesList.orEmpty()) {
+                lane.visitsList.filter { it.evidenceId in drawn!!.pictures }.forEach { pictured += Triple(it.screenId, it.look, lane.appVersion.code) }
+            }
+        }
+
+        /** Whether [step] shows something the map has no picture of, and [keep] kept its picture. */
+        fun picture(
+            step: StoredMapStep,
+            keep: () -> Boolean,
+        ): Boolean {
+            if (!pictures) return false
+            val screen = MapFeed.screen(step.entry.evidence, step.screen, packageName) ?: return false
+            val look = ScreenLook.of(screen, packageName) ?: return false
+            val at = drawn?.builder?.locate(screen)?.screenId ?: "new ${fresh.place(look, null, screen.locales, screen).index}"
+            val place = Triple(at, look.hash, step.entry.evidence.appVersion.code)
+            return place !in pictured && keep() && pictured.add(place)
+        }
+    }
 
     private fun check(controls: List<UnopenedControl>) {
         require(controls.size <= MAX_UNOPENED) { "a crawl report has at most $MAX_UNOPENED controls" }
@@ -300,7 +450,7 @@ internal class SavedMaps(
             require(first.header.format == FORMAT) { "the file has format ${first.header.format}, not $FORMAT" }
             val map = first.header.map
             require(map.packageName.length in 1..MAX_PACKAGE) { "the file names no app" }
-            return Addition(name, null, map.packageName).use { import(map, parts, it) }
+            return Addition(name, null, map.packageName, imported = map.lanesList.associateBy { it.attachedDeviceId }).use { import(map, parts, it) }
         }
     }
 
@@ -338,11 +488,18 @@ internal class SavedMaps(
         private val name: String,
         private val old: StoredMap?,
         private val app: String,
+        private val learned: Learned? = null,
+        /** The paths as an exported map had them. */
+        private val imported: Map<String, StoredMapLane> = emptyMap(),
     ) : Closeable {
-        /** One device's path; [saved] is the file with its steps so far, read when the first new one comes. */
+        /**
+         * One device's path; [saved] is the file with its steps so far, read when the first new one
+         * comes, and steps up to [thinnedThrough] that it has not were left out.
+         */
         private inner class Lane(
             val stored: StoredMapLane,
             val saved: Path?,
+            val thinnedThrough: Long = 0,
         ) {
             val known = HashSet<Long>()
 
@@ -375,26 +532,42 @@ internal class SavedMaps(
                 return MapSteps.pictured(step) && place !in pictured && keep() && pictured.add(place)
             }
 
+            /**
+             * [step], which is new, marked when steps between it and [last], the one before it that was
+             * here already, are not: thinned out, made while the app was not learned, or [expired].
+             */
+            private fun joined(
+                step: StoredMapStep,
+                last: StoredMapStep?,
+                expired: Boolean,
+            ): StoredMapStep {
+                if (last == null) return step
+                val gap = last.entry.sequence < thinnedThrough || (learned != null && (expired || last.entry.receivedAtMs < learned.sinceMs))
+                return if (gap) step.toBuilder().setCutAfter(maxOf(step.cutAfter, step.entry.sequence - 1)).build() else step
+            }
+
             /** A new file for the lane with the steps so far and the new ones, in the order of their sequence. */
-            fun merge(): Path {
+            fun merge(expired: Boolean): Path {
                 val target = pending.resolve(laneFile(stored))
                 MessageWriter(target).use { out ->
                     MessageReader(new, StoredMapStep.parser()).use { fresh ->
                         var next = fresh.next()
+                        var last: StoredMapStep? = null
+
+                        fun add() {
+                            out.write(joined(next!!, last, expired))
+                            last = null
+                            next = fresh.next()
+                        }
                         if (saved != null) {
                             MessageReader.steps(saved) { step ->
-                                while (next.let { it != null && it.entry.sequence < step.entry.sequence }) {
-                                    out.write(next!!)
-                                    next = fresh.next()
-                                }
+                                while (next.let { it != null && it.entry.sequence < step.entry.sequence }) add()
                                 out.write(step)
+                                last = step
                                 true
                             }
                         }
-                        while (next != null) {
-                            out.write(next!!)
-                            next = fresh.next()
-                        }
+                        while (next != null) add()
                     }
                     out.commit()
                 }
@@ -432,7 +605,7 @@ internal class SavedMaps(
 
         /** Adds a step of an exported map; its pictures came before it. */
         fun takeExported(step: StoredMapStep) =
-            take(step.entry, { step.screen.takeIf { step.hasScreen() } }) {
+            take(step.entry, { step.screen.takeIf { step.hasScreen() } }, step.cutAfter) {
                 val hash = it.entry.evidence.imageSha256
                 HASH.matches(hash) && Files.exists(pictureFile(hash))
             }
@@ -441,6 +614,7 @@ internal class SavedMaps(
         private fun take(
             entry: HistoryEntry,
             content: () -> EvidenceScreen?,
+            cutAfter: Long = 0,
             keepPicture: (StoredMapStep) -> Boolean,
         ) {
             if (!MapSteps.matters(entry)) return
@@ -451,9 +625,11 @@ internal class SavedMaps(
                 shown = shown || lane.visits > 0
                 return
             }
+            if (learned != null && entry.sequence <= lane.thinnedThrough) return
             var step = MapSteps.trim(entry, content(), app)
+            if (cutAfter > 0) step = step.toBuilder().setCutAfter(cutAfter).build()
             val before = lane.visits
-            val keep = lane.seen(step) { keepPicture(step) }
+            val keep = lane.seen(step) { if (learned == null) keepPicture(step) else learned.picture(step) { keepPicture(step) } }
             if (lane.visits > before) {
                 shown = true
                 visits++
@@ -466,13 +642,16 @@ internal class SavedMaps(
         }
 
         private fun lane(device: String): Lane {
-            stored[device]?.let { return Lane(it, lane(name, it)) }
+            stored[device]?.let {
+                // Somebody asked for this path now: from here on it is kept whole.
+                val kept = if (learned == null && it.learned) it.toBuilder().clearLearned().clearThinnedThrough().build() else it
+                return Lane(kept, lane(name, it), it.thinnedThrough)
+            }
             // Lanes this addition did not touch keep their numbers.
             val number = 1 + (stored.values.map { it.number } + lanes.values.map { it.stored.number }).maxOrZero()
-            if (number > MAX_LANES) throw SavedMapException(SavedMapException.Problem.STORAGE, "Map $name has the paths of $MAX_LANES devices, which is the most")
+            if (stored.size + lanes.keys.count { it !in stored } >= MAX_LANES) throw SavedMapException(SavedMapException.Problem.STORAGE, "Map $name has the paths of $MAX_LANES devices, which is the most")
             return Lane(
-                StoredMapLane
-                    .newBuilder()
+                (imported[device]?.toBuilder() ?: StoredMapLane.newBuilder().setLearned(learned != null))
                     .setNumber(number)
                     .setAttachedDeviceId(device)
                     .build(),
@@ -507,8 +686,10 @@ internal class SavedMaps(
             // A path that never showed the app draws nothing; if it does later, adding it again finds all of it.
             val shown = lanes.values.filter { it.visits > 0 }
             val changed = shown.filter { it.added > 0 }
-            if (changed.isEmpty() && old != null && crawl == null) return saved(old)
-            val merged = changed.map { it to it.merge() }
+            val same = changed.isEmpty() && shown.all { stored[it.stored.attachedDeviceId]?.learned == it.stored.learned }
+            if (same && old != null && crawl == null) return saved(old)
+            val expired = issues.any { it.kind == HistoryIssueKind.HISTORY_ISSUE_KIND_EXPIRED }
+            val merged = changed.map { it to it.merge(expired) }
             merged.forEach { (lane, file) -> written += Files.size(file) - (lane.saved?.let(Files::size) ?: 0) }
             checkSpace(written)
             val map = old?.toBuilder() ?: StoredMap.newBuilder().setName(name).setPackageName(app).setCreatedAtMs(now())
@@ -563,18 +744,20 @@ internal class SavedMaps(
     private fun draw(
         stored: StoredMap,
         cache: Boolean = true,
+        limit: Int = maxVisits,
+        file: (StoredMapLane) -> Path = { lane(stored.name, it) },
     ): Drawn {
         drawn[stored.name]?.takeIf { cache }?.let { return it }
-        val builder = AppMapBuilder(stored.packageName, stored.editsList, stored.crawlsList)
-        val feed = MapFeed(builder, stored.packageName, maxVisits)
+        val builder = AppMapBuilder(stored.packageName, stored.editsList, stored.crawlsList, stored.lanesList.associateBy { it.attachedDeviceId })
+        val feed = MapFeed(builder, stored.packageName, limit)
         val pictures = HashMap<String, String>()
         stored.issuesList.forEach(builder::issue)
         var room = true
         for (lane in stored.lanesList) {
             if (room) {
-                MessageReader.steps(lane(stored.name, lane)) { step ->
+                MessageReader.path(file(lane)) { step, cut ->
                     if (MapSteps.pictured(step)) pictures[step.entry.evidence.evidenceId] = step.entry.evidence.imageSha256
-                    room = feed.take(step.entry) { step.screen.takeIf { step.hasScreen() } }
+                    room = feed.take(step.entry, cut) { step.screen.takeIf { step.hasScreen() } }
                     room
                 }
             }
@@ -686,6 +869,13 @@ internal class SavedMaps(
         private const val MAX_UNOPENED = 2000
         private const val MAX_DETAIL = 200
         private const val MAX_LANES = 5000
+
+        /** Learned visits a map holds before some are left out. */
+        const val MAX_LEARNED = 5000
+        private const val MAX_LEARNED_LANES = 2000
+
+        /** What must be free for learning to go on: a few sessions with pictures. */
+        private const val SPARE_BYTES = 16 * MIB
         private const val OPEN_FILES = 16
         private const val MAX_NAME = 80
         private const val MAX_PACKAGE = 256

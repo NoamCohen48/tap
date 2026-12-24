@@ -92,6 +92,7 @@ internal fun runCli(
                         "config show" -> configurationReport(line, stateDir)
                         "doctor" -> doctorReport(line, stateDir)
                         "diagnostics" -> exportDiagnostics(line, stateDir)
+                        "learn" -> withAdministration(stateDir) { learningReport(line, it) }
                         else -> withAdministration(stateDir) { discoveryReport(line, it) }
                     }
                 } catch (error: Exception) {

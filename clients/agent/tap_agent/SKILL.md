@@ -518,6 +518,10 @@ To open something `blocked` lists: go to its screen, `record-screens on --packag
 "Left alone" means it may pay, send or delete, so ask your user first. "Needs a value" means a
 password or a code: ask for it, never guess one.
 
+When `attach` says it is learning the app, you need neither `record-screens` nor `map save` for it.
+Your user decides that with `tap learn PKG`, for every session on the machine: never switch it on or off
+unasked. `attach --no-learn` keeps a session out.
+
 ## History and kept ranges
 
 Activity is kept automatically; a kept range (`history keep`, MCP `history_keep`) keeps a named range of it past rolling eviction.

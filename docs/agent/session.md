@@ -502,8 +502,28 @@ This is how it was done before, and the app may have changed: look at the screen
 - `map save NAME` adds this session to a map, or makes a new one. It needs `record-screens on` before
   the actions. `--this-session` answers from this session without saving it.
 
-The verb only reads: you do the steps, and check the screen after each. Every answer starts with
-the date of the newest path and the app's version. Over MCP the tool is `app_map`.
+Apart from `save` the verb only reads: you do the steps, and check the screen after each.
+Every answer starts with the date of the newest path and the app's version. Over MCP the tool is
+`app_map`.
+
+### Have every session add to the map
+
+`tap learn PACKAGE` has every session that uses the app add to its map by itself, yours, a test's or a
+person's, until `tap learn PACKAGE --off`. Then nobody needs `map save` for it. It is a setting of
+[the server](../guide/server.md), off by default; `tap learn` lists the apps that are learned.
+
+#### Before you switch learning on
+
+- The server reads the screen before each input on the app, so each action takes longer: 0.31 s at the
+  median on an API 34 emulator, less on a faster device or with `--no-pictures`. Phones are not measured.
+- **Pictures are not redacted.** The map keeps what the app shows: from a phone in real use, that is
+  personal data such as names and messages.
+  `--no-pictures` keeps the structure and texts of the screens alone.
+- It learns from every device, phones and emulators alike. `tap-agent` has no
+  command for it: that is for you to decide.
+- `attach` says which apps are learned from the device. `attach --no-learn` keeps a session out, for
+  example one that fills the app with junk.
+- The map stays on this machine. It never grows without end: the oldest repeats go first, never a screen.
 
 ## History, kept ranges and release
 

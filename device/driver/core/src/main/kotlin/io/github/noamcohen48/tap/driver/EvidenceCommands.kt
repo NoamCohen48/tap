@@ -56,6 +56,7 @@ internal class EvidenceCommands(
         val encoded = (image as? Read.Done)?.value?.let { encode(it, sizes(command.maxImageEdge)) }
         val screen = hierarchy.await(until)
         if (screen is Read.Done) result.hierarchyXml = screen.value
+        ((screen as? Read.Failed)?.error as? OtherAppInFront)?.let { result.packageName = it.packageName }
         encoded?.let { result.setJpeg(ByteString.copyFrom(it.bytes)).setImageWidth(it.width).setImageHeight(it.height) }
         val secure = (image as? Read.Done)?.value?.secureWindows.orEmpty()
         return result
@@ -76,11 +77,15 @@ internal class EvidenceCommands(
         reads: ScreenReads,
         command: CaptureEvidence,
     ): Pair<ScreenReads.Pending<Shot>?, ScreenReads.Pending<String>> {
+        // Asked on the thread of the reads: an app that hangs does not answer this either.
+        val front = FrontApp(command.packagesList) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() }
+        val dump = front.guard { artifacts.dumpHierarchy() }
+        val shoot = front.guard(::shoot)
         if (command.image && command.imageLast) {
-            val (hierarchy, picture) = reads.start({ artifacts.dumpHierarchy() }, ::shoot)
+            val (hierarchy, picture) = reads.start(dump, shoot)
             return picture to requireNotNull(hierarchy)
         }
-        return reads.start(if (command.image) ::shoot else null) { artifacts.dumpHierarchy() }
+        return reads.start(shoot.takeIf { command.image }, dump)
     }
 
     /** Whether the accessibility events paused for [SETTLE_PAUSE_MS] within [timeoutMs]. */
@@ -116,15 +121,20 @@ internal class EvidenceCommands(
             }
 
             is Read.Failed -> {
-                val tooLarge = (read.error as? CommandFailure)?.code == ErrorCode.ERR_PAYLOAD_TOO_LARGE
-                missing(
-                    if (tooLarge) {
-                        EvidenceMissingReason.EVIDENCE_MISSING_REASON_TOO_LARGE
-                    } else {
-                        EvidenceMissingReason.EVIDENCE_MISSING_REASON_CAPTURE_FAILED
-                    },
-                    (read.error as? CommandFailure)?.remoteMessage ?: read.error.toString(),
-                )
+                val error = read.error
+                if (error is OtherAppInFront) {
+                    missing(EvidenceMissingReason.EVIDENCE_MISSING_REASON_OTHER_APP, error.message.orEmpty())
+                } else {
+                    val tooLarge = (error as? CommandFailure)?.code == ErrorCode.ERR_PAYLOAD_TOO_LARGE
+                    missing(
+                        if (tooLarge) {
+                            EvidenceMissingReason.EVIDENCE_MISSING_REASON_TOO_LARGE
+                        } else {
+                            EvidenceMissingReason.EVIDENCE_MISSING_REASON_CAPTURE_FAILED
+                        },
+                        (error as? CommandFailure)?.remoteMessage ?: error.toString(),
+                    )
+                }
             }
 
             Read.TimedOut -> {

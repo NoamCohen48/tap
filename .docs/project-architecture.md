@@ -233,6 +233,9 @@ tap/
 |   |   |   |   +-- MapComparison.kt     two sides drawn as one map: new, changed and not-reached screens
 |   |   |   |   +-- MapWays.kt           the shortest way to a screen that was taken
 |   |   |   |   +-- SavedMaps.kt         the maps people keep on disk: add, edit, export, import; MapFiles.kt their files and what is trimmed
+|   |   |   |   +-- LearnedApps.kt       which apps are learned, in <state-dir>/learning.pb (`.docs/learn-app-maps.md`)
+|   |   |   |   +-- AppLearner.kt        adds what sessions did with them to their saved maps, in the background
+|   |   |   |   +-- MapThinning.kt       which learned steps stay when a map has too many
 |   |   |   +-- daemon/grpc/
 |   |   |       +-- AppMapService.kt            GetMap, LocateScreen, FindWay, CompareMaps and the saved-map RPCs over appmap/
 |   |   |       +-- ClientConnectionService.kt  Connect/Disconnect/Info/ListConnections/Events + exactly-one Observe (observing/heartbeat/closing)

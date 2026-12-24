@@ -218,6 +218,11 @@ data class DeviceOptions(
     val driverStart: DriverStart = DriverStart.AUTO,
     /** What the server captures when a command of this device fails; [withEvidencePolicy] overrides it for a block. */
     val evidence: EvidencePolicy = EvidencePolicy(),
+    /**
+     * Whether what is done here may go into the saved maps of the apps the server learns
+     * ([Device.learnedPackages]). False for a run that would only bring junk into them.
+     */
+    val learn: Boolean = true,
 )
 
 /**
@@ -259,6 +264,11 @@ class Device internal constructor(
     val quarantineReason: String? = null,
     /** Whether this new attachment reused instrumentation; null for older servers/resumed handles. */
     val driverReused: Boolean? = null,
+    /**
+     * The apps that are learned from this device as it was attached: the server reads the screen
+     * before each input on them and adds what it sees to the app's saved map.
+     */
+    val learnedPackages: List<String> = emptyList(),
     evidencePolicy: EvidencePolicy? = null,
 ) {
     /** Android system-server inspection and control for this attachment. */
@@ -2752,6 +2762,7 @@ class Device internal constructor(
                         // Absent = the server captures the device log.
                         if (!options.captureLogs) setCaptureLogs(false)
                         if (options.evidence != EvidencePolicy()) setEvidence(options.evidence.toProto())
+                        if (!options.learn) setLearn(false)
                     }.build()
             val response =
                 mapped(serial) {
@@ -2768,6 +2779,7 @@ class Device internal constructor(
                 bounds,
                 quarantineReason = if (response.hasQuarantineReason()) response.quarantineReason else null,
                 driverReused = if (response.hasDriverReused()) response.driverReused else null,
+                learnedPackages = response.learnedPackagesList.toList(),
                 evidencePolicy = options.evidence,
             )
         }

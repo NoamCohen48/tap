@@ -23,6 +23,7 @@ import io.github.noamcohen48.tap.api.v1.UnopenedReason
 import io.github.noamcohen48.tap.daemon.core.historyIssue
 import io.github.noamcohen48.tap.daemon.storage.StoredCrawl
 import io.github.noamcohen48.tap.daemon.storage.StoredMapEdit
+import io.github.noamcohen48.tap.daemon.storage.StoredMapLane
 import io.github.noamcohen48.tap.protocol.ActionLog
 import io.github.noamcohen48.tap.protocol.isMutation
 import io.github.noamcohen48.tap.protocol.op
@@ -42,30 +43,43 @@ internal class LaneStep(
  *
  * While steps are added, [ScreenCards] says which screen each one is. [build] then applies the
  * corrections of a person ([edits]) to that, so an edit never changes how later steps are read.
- * [seen] is told of every screen of the app.
+ * [seen] is told of every screen of the app. [stored] says how a saved map keeps each path.
  */
 internal class AppMapBuilder(
     private val packageName: String,
     private val edits: List<StoredMapEdit> = emptyList(),
     private val crawls: List<StoredCrawl> = emptyList(),
+    private val stored: Map<String, StoredMapLane> = emptyMap(),
     private val seen: (StepScreen, ScreenLook) -> Unit = { _, _ -> },
 ) {
     private val cards = ScreenCards()
     private val lanes = mutableListOf<Lane>()
     private val issues = mutableListOf<HistoryIssue>()
     private val transitions = mutableListOf<Transition>()
-    private val exits = mutableListOf<Pair<Place, String>>()
+    private val exits = mutableListOf<Exit>()
 
     /** Where each kept screen was placed, for the edits that name it. */
     private val places = HashMap<String, Place>()
 
-    /** Two consecutive kept screens; [from] null = outside the app. */
+    /** The first screen of each look in each language: later ones are told apart by them. */
+    private val firsts = LinkedHashMap<Pair<Place, String>, String>()
+
+    /** From visit [visit] of lane [laneId] the path left the app, to [packageName]. */
+    private class Exit(
+        val from: Place,
+        val packageName: String,
+        val laneId: String,
+        val visit: Int,
+    )
+
+    /** Two consecutive kept screens; [from] null = outside the app. [visit] is the one it leads to. */
     private class Transition(
         val from: Place?,
         val to: Place,
         val action: MapAction?,
         val through: String,
         val passage: MapPassage,
+        val visit: Int,
     )
 
     private data class ArrowKey(
@@ -94,8 +108,9 @@ internal class AppMapBuilder(
                 .setId(id)
                 .setConnectionId(connectionId)
                 .setSerial(serial)
-                .setStartedAtMs(startedAtMs)
-                .setCrawled(crawls.any { id in it.attachedDeviceIdsList }),
+                .setStartedAtMs(stored[id]?.startedAtMs?.takeIf { it > 0 } ?: startedAtMs)
+                .setCrawled(crawls.any { id in it.attachedDeviceIdsList })
+                .setLearned(stored[id]?.learned ?: false),
         ).also(lanes::add)
 
     fun issue(issue: HistoryIssue) {
@@ -131,7 +146,14 @@ internal class AppMapBuilder(
         private var appLocales = ""
         private var kept = 0
         private var missing = 0
+        private var cut = false
         private val visits = mutableListOf<Pair<Place, MapVisit>>()
+
+        /** Steps were left out here: what comes next does not follow from what came before. */
+        fun cut() {
+            leave()
+            cut = true
+        }
 
         fun version(version: AppVersion) {
             if (!lane.hasAppVersion()) lane.appVersion = version
@@ -168,14 +190,16 @@ internal class AppMapBuilder(
                 val outside = ScreenLook.frontPackage(screen) ?: return
                 if (through.isEmpty()) {
                     through = outside
-                    if (from != null) exits += from to outside
+                    if (from != null) exits += Exit(from, outside, lane.id, visits.lastIndex)
                 }
                 return
             }
             val move = pending
             val opener = if (from != null && move != null && through.isEmpty()) Opener(from.card, move.action.operation, move.control) else null
-            val place = Place(cards.place(look, opener, appLocales.ifEmpty { screen.locales }, screen).index, look.hash)
+            val language = appLocales.ifEmpty { screen.locales }
+            val place = Place(cards.place(look, opener, language, screen).index, look.hash)
             places[screen.evidenceId] = place
+            firsts.putIfAbsent(place to language, screen.evidenceId)
             seen(screen, look)
             if (from != null || move != null) {
                 val passage =
@@ -185,9 +209,10 @@ internal class AppMapBuilder(
                         .setCallSeq(move?.callSeq ?: 0)
                         .setUncertain(move?.uncertain ?: false)
                         .build()
-                transitions += Transition(from, place, move?.action, through, passage)
+                transitions += Transition(from, place, move?.action, through, passage, visits.size)
             }
             visits += place to visit(look, screen, call)
+            cut = false
             at = place
             pending = null
             through = ""
@@ -207,6 +232,7 @@ internal class AppMapBuilder(
                 .setLocales(screen.locales)
                 .setNightMode(screen.nightMode)
                 .setFontScale(screen.fontScale)
+                .setAfterCut(cut)
                 .apply {
                     if (call != null) setCallSeq(call.seq).setAction(action(call, screen))
                     screen.target?.let(::setTarget)
@@ -320,7 +346,7 @@ internal class AppMapBuilder(
         }
         val drawn = lanes.map { lane -> lane.build { screens.getValue(it).id } }
         val names = names(all)
-        val left = exits.groupBy({ screens.getValue(it.first) }, { it.second })
+        val left = exits.groupBy({ screens.getValue(it.from) }, { it.packageName })
         val unopened = unopened(screens, drawn, arrows)
         return AppMap
             .newBuilder()
@@ -371,6 +397,35 @@ internal class AppMapBuilder(
             .addAllEdits(edits.map { MapEdit.newBuilder().setId(it.id).setAtMs(it.atMs).setSummary(it.summary).build() })
             .build()
     }
+
+    /** How visit [visit] of lane [laneId] was reached: from the visit before it, or from outside, where [from] is empty. */
+    class Walk(
+        val laneId: String,
+        val visit: Int,
+        val from: String,
+        val to: String,
+        val action: MapAction?,
+        val through: String,
+        val uncertain: Boolean,
+    )
+
+    /** Every way that was taken, in the order it was, with the screens' ids after the edits. */
+    fun walks(): List<Walk> {
+        val screens = screens()
+        return transitions.map {
+            val from = it.from?.let(screens::getValue)?.id.orEmpty()
+            Walk(it.passage.laneId, it.visit, from, screens.getValue(it.to).id, it.action, it.through, it.passage.uncertain)
+        }
+    }
+
+    /** Where the rule placed the screen of step [evidenceId], whatever a person corrected. */
+    fun placeOf(evidenceId: String): Place? = places[evidenceId]
+
+    /** The steps without which others might be placed elsewhere. */
+    fun founders(): Collection<String> = firsts.values
+
+    /** The visits from which the paths left the app, each with the app they went to, by lane. */
+    fun exits(): List<Triple<String, Int, String>> = exits.map { Triple(it.laneId, it.visit, it.packageName) }
 
     /**
      * For each screen, what the newest crawl that came there says: an older one may be out of date.

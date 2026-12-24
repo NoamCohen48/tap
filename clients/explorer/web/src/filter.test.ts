@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
-import { ALL, choices, only, onlyCrawled, pathOf, paths, withoutHidden } from "./filter";
+import { ALL, choices, only, onlyCrawled, pathOf, paths, thinned, withoutHidden } from "./filter";
 import { AppMapSchema } from "./gen/app_map_pb";
 import { graph } from "./graph";
 import { touches } from "./touches";
@@ -52,6 +52,17 @@ it("gives many paths of one device one colour", () => {
   const many = create(AppMapSchema, { lanes: Array.from({ length: 7 }, (_, index) => ({ id: `l${index}`, serial: index ? "phone" : "tablet" })) });
   expect(paths(many).map((path) => path.id)).toEqual(["tablet", "phone"]);
   expect(pathOf(many)("l3")).toBe("phone");
+});
+
+it("puts the learned paths of a version together, newest first, and leaves the others as they were", () => {
+  const learned = (id: string, name: string, startedAtMs: bigint) => ({ id, serial: "emulator", learned: true, startedAtMs, appVersion: { name }, visits: [{ screenId: "home" }] });
+  const mixed = create(AppMapSchema, { lanes: [...map.lanes, learned("a", "1.9", 1n), learned("b", "2.0", 3n), learned("c", "1.9", 2n), ...Array.from({ length: 9 }, (_, index) => learned(`d${index}`, "2.0", 4n))] });
+  expect(paths(mixed).map((path) => path.label)).toEqual(["phone", "phone", "Learned · 2.0 · 10 paths", "Learned · 1.9 · 2 paths"]);
+  expect(["l1", "a", "c", "d3"].map(pathOf(mixed))).toEqual(["l1", "learned/1.9", "learned/1.9", "learned/2.0"]);
+  expect(only(mixed, { ...ALL, path: "learned/1.9" }).lanes.map((lane) => lane.id)).toEqual(["a", "c"]);
+  expect(thinned(mixed)).toBe(false);
+  mixed.lanes[2].visits[0].afterCut = true;
+  expect(thinned(mixed)).toBe(true);
 });
 
 it("counts the touches of an element together, also from displays of another size", () => {

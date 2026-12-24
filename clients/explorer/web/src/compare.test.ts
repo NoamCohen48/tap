@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
-import { marks, pictures, side, sideOf, suggested, summary } from "./compare";
+import { learnedOnly, marks, pictures, side, sideOf, suggested, summary } from "./compare";
 import { AppMapSchema, CompareMapsResponseSchema, SavedMapSchema, ScreenChangeKind } from "./gen/app_map_pb";
 import { SessionSchema } from "./gen/explorer_pb";
 
@@ -28,6 +28,13 @@ it("finds each picture on its side", () => {
   expect(["l1", "l2"].map(sideOf(result))).toEqual(["before", "after"]);
   const picture = pictures(result, { before: "map:shop@1.9", after: "c1" });
   expect([picture("e1"), picture("e2"), picture("")]).toEqual(["/maps/shop/pictures/e1", "/pictures/e2", ""]);
+});
+
+it("says when a side was only learned", () => {
+  const map = create(AppMapSchema, { lanes: [{ id: "l1" }, { id: "l2", learned: true }, { id: "l3", learned: true }] });
+  const said = (beforeLaneIds: string[], afterLaneIds: string[]) => learnedOnly(create(CompareMapsResponseSchema, { map, beforeLaneIds, afterLaneIds }));
+  expect(said(["l1", "l2"], ["l3"])).toEqual([expect.stringContaining("The after side was only learned")]);
+  expect(said(["l1", "l2"], [])).toEqual([]);
 });
 
 it("marks a card by its own change before that of its dialogs", () => {

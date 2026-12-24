@@ -50,6 +50,31 @@ class ScreenReadsTest {
     }
 
     @Test
+    fun theScreenOfAnotherAppIsNotRead() {
+        var asked = 0
+        var read = 0
+
+        fun reads(
+            packages: List<String>,
+            front: () -> String?,
+        ): Pair<Read<String>, Read<String>> {
+            asked = 0
+            read = 0
+            val app = FrontApp(packages) { front().also { asked++ } }
+            val (picture, screen) = ScreenReads(::nowMs).start(app.guard { "jpeg".also { read++ } }, app.guard { "xml".also { read++ } })
+            return picture!!.await(nowMs() + 5_000) to screen.await(nowMs() + 5_000)
+        }
+        val (picture, screen) = reads(listOf("com.shop")) { "com.bank" }
+        assertEquals(listOf("com.bank", "com.bank"), listOf(picture, screen).map { ((it as Read.Failed).error as OtherAppInFront).packageName })
+        assertEquals(1 to 0, asked to read)
+        for (front in listOf<() -> String?>({ "com.shop" }, { null }, { error("the window went away") })) {
+            assertEquals("xml", (reads(listOf("com.shop"), front).second as Read.Done).value)
+        }
+        reads(emptyList()) { "com.bank" }
+        assertEquals(0 to 2, asked to read)
+    }
+
+    @Test
     fun commandEndsAreFoundAndCounted() {
         val ends = CommandEnds(capacity = 3)
         for (id in 1L..4L) ends.ended(id, id * 100)

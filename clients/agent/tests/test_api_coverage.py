@@ -61,7 +61,7 @@ def test_every_rpc_and_execute_operation_is_classified(tools):
         "tap.v1.DeviceService.InjectMicrophone", "tap.v1.DeviceService.ListenAudio",
         "tap.v1.AppMapService.EditMap", "tap.v1.AppMapService.DeleteMap", "tap.v1.AppMapService.GetMapPicture",
         "tap.v1.AppMapService.ExportMap", "tap.v1.AppMapService.ImportMap",
-        "tap.v1.AppMapService.CompareMaps",
+        "tap.v1.AppMapService.CompareMaps", "tap.v1.AppMapService.SetLearning", "tap.v1.AppMapService.ListLearning",
         "tap.v1.WatchService.Watch", "tap.v1.WatchService.WatchVideo",
         "tap.v1.WatchService.WatchLog", "tap.v1.WatchService.WatchHierarchy",
         "tap.v1.WatchService.WatchPerformance",

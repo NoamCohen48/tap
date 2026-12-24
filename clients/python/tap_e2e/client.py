@@ -743,6 +743,7 @@ class TapConnection:
         capture_logs: bool = True,
         driver_start: Literal["auto", "cold"] = "auto",
         evidence: EvidencePolicy | None = None,
+        learn: bool = True,
     ) -> Device:
         """Attach ``serial`` with a fresh session, checking/installing the driver unless
         ``skip_driver_install`` is set. ``timeouts`` are this device's defaults;
@@ -756,6 +757,8 @@ class TapConnection:
         ``evidence`` says what the server captures around this device's commands; by default the
         structured screen and a picture of every command that fails (``Device.evidence``).
         ``EvidencePolicy(before_input=True)`` also keeps the screen around every input in history.
+        ``learn=False`` keeps what is done here out of the saved maps of the apps the server learns
+        (``Device.learned_packages``), for a run that would only bring junk into them.
         Raises ``TapError`` without an RPC once the connection is closed or broken.
 
         ``inspect_quarantined`` attaches a quarantined device to inspect and fix it before
@@ -776,6 +779,7 @@ class TapConnection:
             capture_logs=capture_logs,
             driver_start=driver_start,
             evidence=evidence,
+            learn=learn,
         )
 
     def attached_devices(self, timeouts: Timeouts | None = None) -> list[Device]:

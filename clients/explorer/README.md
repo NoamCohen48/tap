@@ -30,6 +30,7 @@ Layout:
 - `web/src/graph.ts`: from a map to cards, columns and edges (dialogs fold into their screen);
   `filter.ts`: which part of it is shown; `touches.ts`: tap heat;
   `compare.ts`, `CompareBar.tsx`: two sides and what differs;
+  `Learn.tsx`: which apps are learned, and the switch (the learning itself is the daemon's);
   `route.ts`: arrows that pass between the cards; `MapView.tsx`, `Panel.tsx`, `App.tsx`: the page.
 
 Regenerate bindings with `.venv/bin/python clients/explorer/scripts/gen_protos.py` after contract

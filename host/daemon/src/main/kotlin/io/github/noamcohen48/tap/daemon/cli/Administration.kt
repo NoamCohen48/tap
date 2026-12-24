@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.cli
 
+import io.github.noamcohen48.tap.api.v1.AppMapServiceGrpc
 import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpc
 import io.github.noamcohen48.tap.api.v1.ConnectionEntry
 import io.github.noamcohen48.tap.api.v1.DeviceEntry
@@ -7,8 +8,12 @@ import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpc
 import io.github.noamcohen48.tap.api.v1.DisconnectRequest
 import io.github.noamcohen48.tap.api.v1.InfoRequest
 import io.github.noamcohen48.tap.api.v1.InfoResponse
+import io.github.noamcohen48.tap.api.v1.LearnedApp
 import io.github.noamcohen48.tap.api.v1.ListConnectionsRequest
 import io.github.noamcohen48.tap.api.v1.ListDevicesRequest
+import io.github.noamcohen48.tap.api.v1.ListLearningRequest
+import io.github.noamcohen48.tap.api.v1.SetLearningRequest
+import io.github.noamcohen48.tap.api.v1.SetLearningResponse
 import io.github.noamcohen48.tap.api.v1.TAP_API_COMPATIBILITY
 import io.github.noamcohen48.tap.daemon.grpc.DAEMON_VERSION
 import io.github.noamcohen48.tap.daemon.grpc.TokenAuthInterceptor
@@ -46,6 +51,7 @@ internal class Administration(
         )
     private val connections = ClientConnectionServiceGrpc.newBlockingStub(channel).withInterceptors(auth)
     private val devices = DeviceServiceGrpc.newBlockingStub(channel).withInterceptors(auth)
+    private val maps = AppMapServiceGrpc.newBlockingStub(channel).withInterceptors(auth)
 
     fun info(): InfoResponse =
         connections.withDeadlineAfter(2, TimeUnit.SECONDS).info(InfoRequest.getDefaultInstance()).also {
@@ -65,6 +71,12 @@ internal class Administration(
             .listDevices(ListDevicesRequest.getDefaultInstance())
             .devicesList
             .sortedBy { it.serial }
+
+    fun listLearning(): List<LearnedApp> =
+        maps.withDeadlineAfter(60, TimeUnit.SECONDS).listLearning(ListLearningRequest.getDefaultInstance()).appsList
+
+    /** Waits for a session that is being added to a map, so it can take a while. */
+    fun setLearning(request: SetLearningRequest): SetLearningResponse = maps.withDeadlineAfter(60, TimeUnit.SECONDS).setLearning(request)
 
     /** Read the existing attachment only; no session, lease, agent or driver is started. */
     fun driverLog(serial: String): List<String> {

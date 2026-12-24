@@ -23,6 +23,7 @@ internal data class OptionHelp(
 internal data class CommandHelp(
     val summary: String,
     val options: Set<String> = emptySet(),
+    /** What the command takes, in brackets when it can be left out. */
     val argument: String? = null,
     val example: String = "",
 )
@@ -63,6 +64,9 @@ internal val OPTION_HELP =
         "--reason" to OptionHelp("TEXT", "Administrative close reason, at most 497 characters without control characters."),
         "--fix" to OptionHelp(null, "Repair leftovers from ended sessions; live sessions are skipped."),
         "--serial" to OptionHelp("SERIAL", "Inspect or recover only this device."),
+        "--map" to OptionHelp("NAME", "The saved map to add to (default: the one it is learned into, else the package name)."),
+        "--no-pictures" to OptionHelp(null, "Keep the structure and texts of the screens alone; pictures are never redacted."),
+        "--off" to OptionHelp(null, "Switch the app off; its map stays."),
         "--tail" to OptionHelp("N", "Print the last N log lines, 0..10000 (default: 100)."),
         "--follow" to OptionHelp(null, "Follow appended log lines until interrupted; reopen after replacement/truncation."),
         "--out" to OptionHelp("PATH", "Create a new owner-only diagnostics ZIP; never overwrite."),
@@ -134,6 +138,13 @@ internal val COMMAND_HELP =
                 "Retry cleanup and return a checked quarantined device to service.",
                 STATE + setOf("--adb", "--serial"),
                 example = "tap unquarantine --serial SERIAL",
+            ),
+        "learn" to
+            CommandHelp(
+                "Have every session that uses an app add to its saved map; without PACKAGE list the learned apps.",
+                INSPECT + setOf("--map", "--no-pictures", "--off"),
+                "[PACKAGE]",
+                "tap learn\ntap learn com.example.shop --map shop\ntap learn com.example.shop --off",
             ),
         "logs" to
             CommandHelp(
@@ -243,7 +254,8 @@ internal fun parseCommandLine(args: List<String>): CommandLine {
     }
     if (wantsHelp || (command == "config logging-policy" && words.size == 2)) return CommandLine(command, help = true)
     val arguments = words.drop(command.split(' ').size)
-    if (arguments.size != if (spec.argument == null) 0 else 1) {
+    val optional = spec.argument?.startsWith("[") == true
+    if (arguments.size != (if (spec.argument == null) 0 else 1) && !(optional && arguments.isEmpty())) {
         throw UsageException(
             if (arguments.isEmpty()) "`tap $command` needs ${spec.argument}" else "unexpected argument '${arguments.last()}'",
             command,
@@ -270,6 +282,11 @@ internal fun parseCommandLine(args: List<String>): CommandLine {
     if (("--driver-apk" in options) != ("--driver-test-apk" in options)) invalid("--driver-apk and --driver-test-apk go together")
     if (command == "logs driver" && "--serial" !in options) invalid("`tap logs driver` needs --serial SERIAL")
     if (command == "unquarantine" && "--serial" !in options) invalid("`tap unquarantine` needs --serial SERIAL")
+    if (command == "learn") {
+        val how = setOf("--map", "--no-pictures").filter { it in options }
+        if (arguments.isEmpty() && (how.isNotEmpty() || "--off" in options)) invalid("name the app's PACKAGE to change how it is learned")
+        if ("--off" in options && how.isNotEmpty()) invalid("${how.first()} does not go with --off")
+    }
     if (command == "sessions close" && "--force" !in options) invalid("closing a session interrupts its client; pass --force to confirm")
     options["--reason"]?.let {
         if (it.isBlank() || it.length > 497 ||

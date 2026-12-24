@@ -102,8 +102,14 @@ def main() -> int:
             assert config["running"]["adb"]["value"] == str(adb)
             assert config["running"]["driver_idle_timeout_ms"]["value"] == "1000"
             assert "scrcpy_server" not in config["running"]
+            assert data("learn")["apps"] == []
+            assert data("learn", "com.example.shop", "--map", "shop", "--no-pictures")["learned"]
             run("restart")
             assert data("status")["healthy"]
+            learned = data("learn")["apps"]
+            assert [(app["package_name"], app["map_name"], app["pictures"]) for app in learned] == [("com.example.shop", "shop", False)]
+            assert not data("learn", "com.example.shop", "--off")["learned"]
+            assert data("learn")["apps"] == []
             run("doctor")
             run("logs", "--tail", "1")
             bundle = root / "diagnostics.zip"
@@ -120,7 +126,7 @@ def main() -> int:
         finally:
             run("stop")
         assert data("status", code=1)["state"] == "stopped"
-    print("daemon CLI: help, discovery, close, restart, config, doctor, logs, diagnostics and completion passed (no devices)")
+    print("daemon CLI: help, discovery, close, restart, config, learn, doctor, logs, diagnostics and completion passed (no devices)")
     return 0
 
 

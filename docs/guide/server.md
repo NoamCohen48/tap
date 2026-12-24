@@ -17,6 +17,9 @@ tap devices show SERIAL [--state-dir DIR] [--json]
 tap sessions [--state-dir DIR] [--json] [--watch] [--interval SECONDS]
 tap sessions show SESSION_ID [--state-dir DIR] [--json]
 tap sessions close SESSION_ID --force [--reason TEXT] [--state-dir DIR] [--json]
+tap learn [--state-dir DIR] [--json]
+tap learn PACKAGE [--map NAME] [--no-pictures] [--state-dir DIR] [--json]
+tap learn PACKAGE --off [--state-dir DIR] [--json]
 tap logs [--state-dir DIR] [--tail N] [--follow]
 tap logs driver --serial SERIAL [--state-dir DIR] [--json]
 tap config show [startup options] [--json]
@@ -45,6 +48,7 @@ tap version
 | `status` | reports the authenticated daemon's endpoint, PID, running and installed versions and API compatibility (never the token); exit 1 when stopped, unreachable, stale or incompatible |
 | `stop` | terminates the server recorded in `daemon.json` after it answered an authenticated call; a stale file is removed and nothing is signalled |
 | `doctor` | checks the server and every device ADB lists (or `--serial`) for what a session that is no longer running left behind; `--fix` cleans it up. See [Cleaning up after a crash](#cleaning-up-after-a-crash) |
+| `learn` | has every session that uses an app, of any client, add what it saw to the app's [saved map](../explorer/index.md#keep-learning-an-app), until `--off`; without a package it lists the learned apps. Off by default. [Before you switch it on](../agent/session.md#before-you-switch-learning-on) |
 | `unquarantine` | puts a quarantined device back in service once you have checked it, after retrying the cleanup; prints why it was quarantined and what is still off. See [The devices](#the-devices) |
 
 One server per machine is the intended setup; every test process on that machine connects to

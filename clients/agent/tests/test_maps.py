@@ -160,6 +160,22 @@ def test_which_map_is_asked(agent, maps):
         agent.map("show")
 
 
+def test_the_paths_that_were_learned_are_told_apart(agent, maps):
+    maps.maps["shop"].lanes[0].learned = True
+    assert "2 paths (1 by the crawler, 1 learned), newest" in agent.map("show")
+    maps.maps["shop"].lanes[1].crawled = False
+    assert "2 paths (1 learned), newest" in agent.map("show")
+
+
+def test_a_session_says_that_it_is_learned_from_or_stays_apart(fake, agent):
+    fake.devices.learned = ["com.shop"]
+    assert "learning com.shop: " in agent.attach("emulator-5554")
+    with pytest.raises(AgentError, match="com.shop is learned from it; detach it first"):
+        agent.attach("emulator-5554", learn=False)
+    assert "learning" not in agent.attach("other", learn=False)
+    assert fake.devices.attach_requests[-1].HasField("learn")
+
+
 @pytest.mark.parametrize("words", (
     ["path"], ["list", "x"], ["where", "x"], ["show", "--here"], ["path", "a", "--here", "--from", "b"],
     ["show", "--map", "a", "--this-session"], ["save", "a", "--map", "b"], ["show", "--package", "com.shop"],

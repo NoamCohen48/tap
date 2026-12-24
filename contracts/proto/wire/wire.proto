@@ -118,6 +118,10 @@ message CaptureEvidence {
   // Read the picture after the hierarchy, which a screen that is changing shows first: the picture
   // is then of the screen the hierarchy describes. false = the picture first, being the faster.
   bool image_last = 6;
+  // Read nothing unless the active window belongs to one of these; empty = any. For another app both
+  // parts are OTHER_APP and `CapturedEvidence.package_name` says which it was. An active window that
+  // cannot be told is read.
+  repeated string packages = 7;
 }
 
 message CapturedPart {
@@ -144,6 +148,7 @@ message CapturedEvidence {
   float font_scale = 9;
   bool night_mode = 10;
   string locales = 11; // BCP 47, comma separated
+  string package_name = 12; // only with OTHER_APP: whose the active window was
 }
 
 // First contact with one app's sync provider for the process the host observed.

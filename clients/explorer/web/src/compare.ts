@@ -62,6 +62,15 @@ export function marks(changes: ScreenChange[], cardOf: Graph["cardOf"]): Map<str
   return found;
 }
 
+/** What a screen that is missing on one side means there, when that side was only learned. */
+export function learnedOnly(result: CompareMapsResponse): string[] {
+  const learned = new Set(result.map?.lanes.filter((lane) => lane.learned).map((lane) => lane.id));
+  const only = (ids: string[]) => ids.length > 0 && ids.every((id) => learned.has(id));
+  return [["before", result.beforeLaneIds] as const, ["after", result.afterLaneIds] as const]
+    .filter(([, ids]) => only(ids))
+    .map(([side]) => `The ${side} side was only learned from sessions as they came: a screen it does not have is one that nobody went to.`);
+}
+
 /** "2 new, 1 changed", or that nothing differs. */
 export function summary(changes: ScreenChange[]): string {
   const count = (kind: ScreenChangeKind) => changes.filter((one) => one.kind === kind).length;

@@ -334,6 +334,7 @@ def create_server(
         driver_start: Annotated[Literal["auto", "cold"], Field(description="cold forces fresh instrumentation; detach an existing attachment first.")] = "auto",
         evidence: Annotated[Literal["on-failure", "off"] | None, Field(description="off: do not capture the screen when a command fails (see `evidence`). Default on-failure.")] = None,
         evidence_image: Annotated[bool | None, Field(description="Capture that screen with a picture (default); pictures are never redacted.")] = None,
+        learn: Annotated[bool, Field(description="false: keep this session out of the maps of learned apps.")] = True,
         session: Session = "",
     ) -> CallToolResult:
         """Attach a device with a fresh session, creating the held connection if needed. Call this first."""
@@ -348,6 +349,7 @@ def create_server(
                 driver_start=driver_start,
                 evidence=evidence,
                 evidence_image=evidence_image,
+                learn=learn,
             ),
         )
 

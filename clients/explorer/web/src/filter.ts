@@ -1,6 +1,7 @@
 // Which part of a map to look at: one device, version, language or theme, or what the crawler did.
 
 import { create } from "@bufbuild/protobuf";
+import { amount } from "./describe";
 import { AppMapSchema, type AppMap, type MapLane, type MapVisit } from "./gen/app_map_pb";
 import type { AppVersion } from "./gen/evidence_pb";
 
@@ -10,27 +11,34 @@ const COLORS = 6;
 export type Filter = { path: string; version: string; language: string; theme: string; walker: string };
 export const ALL: Filter = { path: "", version: "", language: "", theme: "", walker: "" };
 
-/** Devices that share one colour: each device path, or each device when a map has many paths. */
+/** Paths that share one colour: each device path, or each device when a map has many paths. Learned
+ *  paths come with every session, so those of one app version are together. */
 export type Path = { id: string; label: string; startedAtMs?: number; color: string };
 
 export function paths(map: AppMap): Path[] {
   const color = (index: number) => `var(--lane-${(index % COLORS) + 1})`;
-  if (map.lanes.length <= COLORS) {
-    return map.lanes.map((lane, index) => ({
+  const lanes = map.lanes.filter((lane) => !lane.learned);
+  const own = lanes.length <= COLORS
+    ? lanes.map((lane) => ({
       id: lane.id,
       label: lane.serial,
-      startedAtMs: map.lanes.some((other) => other !== lane && other.serial === lane.serial) ? Number(lane.startedAtMs) : undefined,
-      color: color(index),
-    }));
-  }
-  return [...new Set(map.lanes.map((lane) => lane.serial))].map((serial, index) => ({ id: serial, label: serial, color: color(index) }));
+      startedAtMs: lanes.some((other) => other !== lane && other.serial === lane.serial) ? Number(lane.startedAtMs) : undefined,
+    }))
+    : [...new Set(lanes.map((lane) => lane.serial))].map((serial) => ({ id: serial, label: serial }));
+  const learned = new Map<string, MapLane[]>();
+  const newestFirst = map.lanes.filter((lane) => lane.learned).sort((a, b) => Number(b.startedAtMs - a.startedAtMs));
+  for (const lane of newestFirst) learned.set(learnedId(lane), [...(learned.get(learnedId(lane)) ?? []), lane]);
+  const groups = [...learned].map(([id, group]) => ({ id, label: ["Learned", versionText(group[0].appVersion), amount(group.length, "path")].filter(Boolean).join(" · ") }));
+  return [...own, ...groups].map((path, index) => ({ ...path, color: color(index) }));
 }
+
+const learnedId = (lane: MapLane) => `learned/${versionText(lane.appVersion)}`;
 
 /** The `Path.id` of a lane. */
 export function pathOf(map: AppMap): (laneId: string) => string {
-  if (map.lanes.length <= COLORS) return (id) => id;
-  const serials = new Map(map.lanes.map((lane) => [lane.id, lane.serial]));
-  return (id) => serials.get(id) ?? id;
+  const each = map.lanes.filter((lane) => !lane.learned).length <= COLORS;
+  const ids = new Map(map.lanes.map((lane) => [lane.id, lane.learned ? learnedId(lane) : each ? lane.id : lane.serial]));
+  return (id) => ids.get(id) ?? id;
 }
 
 export const versionText = (version?: AppVersion) => (version ? version.name || String(version.code) : "");
@@ -47,6 +55,9 @@ export function choices(map: AppMap): { versions: string[]; languages: string[];
   const visits = map.lanes.flatMap((lane) => lane.visits);
   return { versions: several(map.lanes.map((lane) => versionText(lane.appVersion))), languages: several(visits.map(language)), themes: several(visits.map(theme)), walkers: several(map.lanes.map(walker)) };
 }
+
+/** Whether steps that showed nothing new were left out of a learned path: what is counted is then the least. */
+export const thinned = (map: AppMap): boolean => map.lanes.some((lane) => lane.learned && lane.visits.some((visit) => visit.afterCut));
 
 /** The screens no test and no person came to, in a map that has both. */
 export function onlyCrawled(map: AppMap): Set<string> {

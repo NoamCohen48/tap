@@ -89,6 +89,16 @@ class Explorer:
     ) -> app_map.DeleteMapResponse:
         return await self._call(lambda channel: _maps(channel).DeleteMap, request)
 
+    async def set_learning(
+        self, request: app_map.SetLearningRequest, ctx: RequestContext | None = None
+    ) -> app_map.SetLearningResponse:
+        return await self._call(lambda channel: _maps(channel).SetLearning, request)
+
+    async def list_learning(
+        self, request: app_map.ListLearningRequest, ctx: RequestContext | None = None
+    ) -> app_map.ListLearningResponse:
+        return await self._call(lambda channel: _maps(channel).ListLearning, request)
+
     async def picture(self, evidence_id: str) -> bytes:
         """The JPEG kept with a step's screen; NOT_FOUND when it has none or is no longer kept."""
         found = await self._call(

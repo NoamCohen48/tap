@@ -490,6 +490,21 @@ class TapClientTest {
     }
 
     @Test
+    fun `a device tells which apps are learned from it, and attaching can say no`() {
+        runBlocking {
+            withDevice { device ->
+                assertFalse(fakeDevices.attachRequests.last().hasLearn())
+                assertEquals(listOf("com.shop"), device.learnedPackages)
+            }
+            withDevice(DeviceOptions(learn = false)) { device ->
+                val request = fakeDevices.attachRequests.last()
+                assertTrue(request.hasLearn() && !request.learn)
+                assertEquals(emptyList(), device.learnedPackages)
+            }
+        }
+    }
+
+    @Test
     fun `private bytes and WAL bundles stream with owner and overwrite policy`() =
         runBlocking {
             withPrivateApp { app ->
@@ -4279,6 +4294,7 @@ class TapClientTest {
                 .setGeneration(1)
                 .apply {
                     if (request.inspectQuarantined) setQuarantineReason("BOOT_CHANGED: rebooted")
+                    if (!request.hasLearn() || request.learn) addLearnedPackages("com.shop")
                     reusedReply?.let { setDriverReused(it) }
                 }.build()
         }

@@ -94,6 +94,7 @@ internal class AppMapReader(
             ReadHistoryRequest
                 .newBuilder()
                 .setSelection(selection)
+                .setIncludeLearning(true)
                 .apply { if (fromTimeMs > 0) setFromTimeMs(fromTimeMs) }
                 .setLimit(PAGE)
                 .build()

@@ -54,7 +54,8 @@ and recordings itself; the server keeps none. Its page contract is
 **`tap-explorer`** is another read-only client on the Python one: a local web server and a browser
 page (React) that draw a session as a map of the app's screens. The server does the work: its
 `AppMapService` reads the calls and screens it kept, decides which screens are the same and
-returns the map, so any client can use it. The page's contract is
+returns the map, so any client can use it. It also adds the sessions of an app that is being learned
+to the app's saved map, whoever's they are. The page's contract is
 `clients/explorer/proto/explorer.proto`.
 
 ## Where each part lives

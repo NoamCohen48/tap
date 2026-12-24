@@ -194,6 +194,7 @@ internal class HistoryReader(
                             }
                         if (query.selection.serialsCount > 0 && serial.isNotEmpty() && serial !in query.selection.serialsList) continue
                         if (entry.hasEvent() && query.hasStep() && (!entry.event.hasStep() || entry.event.step != query.step)) continue
+                        if (entry.hasEvidence() && entry.evidence.evidence.learningOnly && !query.includeLearning) continue
                         if (entry.hasEvidence() && query.hasStep() && entry.evidence.evidence.step != query.step) continue
                         if (query.includeLogs && query.selection.sourceIdsCount == 0 && source.events) {
                             val deviceId =

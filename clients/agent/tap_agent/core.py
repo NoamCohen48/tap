@@ -824,6 +824,7 @@ class Agent:
         driver_start: Literal["auto", "cold"] = "auto",
         evidence: Literal["on-failure", "off"] | None = None,
         evidence_image: bool | None = None,
+        learn: bool = True,
     ) -> str:
         """Attaches ``serial`` to the session, creating the session (a held connection with an
         ``idle`` timeout, default 15 minutes) when it does not exist. ``inspect_quarantined`` attaches a quarantined
@@ -832,6 +833,7 @@ class Agent:
         an existing attachment first; cold mode never silently replaces an active session.
         ``evidence="off"`` captures no screen when a command fails (``evidence``);
         ``evidence_image=False`` captures it without a picture, which is never redacted.
+        ``learn=False`` keeps this session out of the maps of the apps the server learns (``tap learn``).
         An existing session or attachment keeps its options: asking for others is refused."""
 
         def step() -> str:
@@ -859,12 +861,16 @@ class Agent:
                         raise AgentError(
                             f"{serial} is already attached with evidence {'on-failure' if now.on_failure else 'off'}, "
                             f"{'with' if now.image else 'without'} pictures; detach it first to change that", EXIT_USAGE)
+                    if not learn and attached.learned_packages:
+                        raise AgentError(f"{serial} is already attached and {', '.join(attached.learned_packages)} is learned from it; "
+                                         "detach it first to change that", EXIT_USAGE)
                     return f"{serial} is already attached to session {self.session!r}"
             try:
                 device = connection.attach_device(
                     serial, wait_for_device=wait_for_device, inspect_quarantined=inspect_quarantined,
                     driver_start=driver_start,
                     evidence=EvidencePolicy(on_failure=evidence != "off", image=evidence_image is not False),
+                    learn=learn,
                 )
             except BaseException:
                 if created:  # leave no empty session behind
@@ -880,6 +886,8 @@ class Agent:
                     f"\n{serial} is quarantined ({device.quarantine_reason}): inspect and fix it; "
                     f"it stays quarantined after detach until `devices unquarantine {serial}`"
                 )
+            if device.learned_packages:
+                text += f"\nlearning {', '.join(device.learned_packages)}: what is done there goes into the app's saved map"
             return text
 
         return self._run(step)

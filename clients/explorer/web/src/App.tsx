@@ -5,9 +5,10 @@ import { CompareBar, SIDE_COLORS } from "./CompareBar";
 import { mapValue, marks, pictures, side, sideOf, type Sides, suggested } from "./compare";
 import { amount, when } from "./describe";
 import { ALL, choices, type Filter, only, onlyCrawled, pathOf, paths, withoutHidden } from "./filter";
-import type { AppMap, CompareMapsResponse, EditMapRequestSchema, SavedMap } from "./gen/app_map_pb";
+import type { AppMap, CompareMapsResponse, EditMapRequestSchema, LearnedApp, SavedMap } from "./gen/app_map_pb";
 import type { Session } from "./gen/explorer_pb";
 import { graph } from "./graph";
+import { Learn, Learned, type Learning } from "./Learn";
 import { MapView } from "./MapView";
 import { Panel } from "./Panel";
 import { fileUrl, pictureUrl } from "./urls";
@@ -26,6 +27,7 @@ const valueOf = (source: Source) => (source.name ? mapValue(source.name) : sourc
 export function App() {
   const [sessions, setSessions] = useState<Session[]>();
   const [saved, setSaved] = useState<SavedMap[]>([]);
+  const [learned, setLearned] = useState<LearnedApp[]>([]);
   const [source, setSource] = useState<Source>(NOTHING);
   const [map, setMap] = useState<AppMap>();
   /** While two sides are compared, `map` is the one both are drawn in. */
@@ -66,9 +68,10 @@ export function App() {
   }, [show]);
 
   const list = useCallback(async () => {
-    const [found, { maps }] = await Promise.all([api.listSessions({}), api.listMaps({})]);
+    const [found, { maps }, { apps }] = await Promise.all([api.listSessions({}), api.listMaps({}), api.listLearning({})]);
     setSessions(found.sessions);
     setSaved(maps);
+    setLearned(apps);
     return found;
   }, []);
 
@@ -119,6 +122,10 @@ export function App() {
     // Merging and separating can change the ids.
     if (what.case !== "rename") setSelected("");
   });
+  const learn = (on: boolean, how?: Learning) => change(async () => {
+    await api.setLearning({ packageName: map?.packageName, on, mapName: source.name, ...how });
+    setLearned((await api.listLearning({})).apps);
+  });
   const remove = () => change(async () => {
     await api.deleteMap({ mapName: source.name });
     const { sessions: left } = await list();
@@ -144,6 +151,7 @@ export function App() {
   const listed: Listed[] = session || !source.connection ? sessions ?? [] : [...(sessions ?? []), { connectionId: source.connection, serials: [], packages: [], lastCallAtMs: 0n }];
   const apps = source.name ? [] : [...new Set([...(session?.packages ?? []), ...(map?.packageName ? [map.packageName] : [])])];
   const drawable = map && map.screens.length > 0;
+  const learning = source.name ? learned.find((one) => one.mapName === source.name) : undefined;
   const suggestion = drawable && !sides && suggested(valueOf(source), map, saved, sessions ?? []);
 
   return (
@@ -169,6 +177,7 @@ export function App() {
         )}
         {drawable && !source.name && !sides && <Save saved={saved.filter((one) => one.packageName === map.packageName)} suggested={map.packageName.split(".").at(-1)!} onSave={save} />}
         {source.name && map && <SavedMenu key={source.name} name={source.name} onDelete={remove} />}
+        {source.name && map?.packageName && !sides && !learning && <Learn key={`learn ${source.name}`} onStart={(how) => learn(true, how)} />}
         {suggestion && <button type="button" onClick={() => compare(suggestion)}>Compare…</button>}
         <span className="spacer" />
         {drawn && whole && drawable && (
@@ -199,6 +208,7 @@ export function App() {
         />
       )}
       {error && <p className="strip strip-bad" role="alert">{error}</p>}
+      {learning && !sides && <Learned app={learning} onStop={() => void learn(false)} />}
       {drawable && map.issues.length > 0 && (
         <details className="strip">
           <summary>Parts of this map may be missing ({map.issues.length})</summary>

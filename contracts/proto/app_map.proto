@@ -55,7 +55,8 @@ service AppMapService {
   // One correction of a saved map, or the removal of an earlier one. NOT_FOUND for a map, a screen
   // or an edit that is not there.
   rpc EditMap(EditMapRequest) returns (EditMapResponse);
-  // Deletes a saved map with its pictures. NOT_FOUND when there is none.
+  // Deletes a saved map with its pictures, and switches off learning into it. NOT_FOUND when there is
+  // none.
   rpc DeleteMap(DeleteMapRequest) returns (DeleteMapResponse);
   // The picture of a step in a saved map, by `evidence_id`, also after the history let it go. A map
   // keeps one picture per look of a screen and session; for another step this is NOT_FOUND.
@@ -66,6 +67,16 @@ service AppMapService {
   // Saves an exported map: the name first, then the file's chunks. ALREADY_EXISTS when a map has
   // the name; INVALID_ARGUMENT when the file is not a map of this version or is damaged.
   rpc ImportMap(stream ImportMapRequest) returns (ImportMapResponse);
+  // Switches learning an app on or off; off by default, and remembered when the server restarts. While
+  // it is on, every session that uses the app, of any client, adds the screens and ways it saw to the
+  // app's saved map by itself: from time to time while it runs, and when it ends. For that the server
+  // reads the screen before each input on the learned app, as EvidencePolicy.before_input does,
+  // whatever the client's own policy is, and keeps it in the connection's history. Devices that are
+  // attached follow from their next command. It never changes the result of a call.
+  // FAILED_PRECONDITION when the map is of another app or another app is learned into it.
+  rpc SetLearning(SetLearningRequest) returns (SetLearningResponse);
+  // The apps being learned, by package name.
+  rpc ListLearning(ListLearningRequest) returns (ListLearningResponse);
 }
 
 message GetMapRequest {
@@ -174,6 +185,9 @@ message MapLane {
   AppVersion app_version = 6;
   // A crawler took this path, not a test or a person (`AddToMapRequest.crawl`).
   bool crawled = 7;
+  // The server added this path by itself (`SetLearning`). In a map with many of them it leaves out
+  // steps that show nothing new; see `MapVisit.after_cut`.
+  bool learned = 8;
 }
 
 // The app's screen just before one step, in order.
@@ -196,6 +210,9 @@ message MapVisit {
   string locales = 11;
   bool night_mode = 12;
   float font_scale = 13;
+  // Steps of the path before this one were left out of the saved map: it does not follow from the
+  // visit before it here.
+  bool after_cut = 14;
 }
 
 message LocateScreenRequest {
@@ -425,3 +442,40 @@ message ImportMapRequest {
   }
 }
 message ImportMapResponse { SavedMap map = 1; }
+
+message SetLearningRequest {
+  string package_name = 1;
+  // False switches it off; the map stays as it is, and what was not added yet is not added. Off for an
+  // app that is not learned changes nothing.
+  bool on = 2;
+  // The saved map to add to, created with the first session. Empty = the one it is learned into
+  // already, else one with the app's package name.
+  string map_name = 3;
+  // Keep the pictures of the screens. Absent = true. False = their structure and texts alone. Pictures
+  // are not redacted: from a phone in real use they show personal data.
+  optional bool pictures = 4;
+}
+message SetLearningResponse {
+  // The app as it is learned from now on; absent when it is not.
+  LearnedApp app = 1;
+}
+
+message ListLearningRequest {}
+message ListLearningResponse { repeated LearnedApp apps = 1; }
+
+// An app that is learned. When it was learned already, SetLearning replaces its map and options.
+message LearnedApp {
+  string package_name = 1;
+  string map_name = 2;
+  bool pictures = 3;
+  // Only what was done since then is learned.
+  int64 since_ms = 4;
+  // When a session last brought something new; absent = never yet.
+  optional int64 last_added_at_ms = 5;
+  // Learned visits in the map now. At most 5000: then steps that show nothing new are left out.
+  int32 visits = 6;
+  // Why nothing is learned at the moment, for people: the saved maps are at their size limit, the
+  // disk or this map is full. Empty while it works. Nothing is captured for a stopped app; the server
+  // tries again by itself. Sessions are not affected.
+  string stopped = 7;
+}
