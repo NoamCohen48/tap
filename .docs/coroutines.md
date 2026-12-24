@@ -220,7 +220,7 @@ recommendation is kept here only as the record of the trade-off.
   cancellation and maps other exceptions to the same gRPC statuses recorded in
   `server-api.md`.
 - Native image: re-record `META-INF/native-image` with the tracing agent on the JVM dist
-  while running the smoke flow (procedure in `CLAUDE.md` build notes). kotlinx.coroutines
+  while running the smoke flow (procedure in `docs/development/building-and-testing.md`). kotlinx.coroutines
   itself is native-image friendly; grpc-kotlin adds no reflection of its own, but verify.
   `kotlinx.coroutines.debug` must stay off.
 

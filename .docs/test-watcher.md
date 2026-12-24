@@ -346,7 +346,7 @@ service WatchService {
    native-image metadata if a new dependency needs reflection.
 7. **Docs.** `.docs/server-api.md`, `.docs/agent-surface.md` (log contents), `.docs/screen-streaming.md`
    (ScreenStream decided), `.docs/framework-gaps.md` (§19 progress, if any), `docs/guide/studio.md`,
-   and add this file to the Documents list in `CLAUDE.md`.
+   and add this file to `.docs/README.md`.
 
 ## Verification
 
