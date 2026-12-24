@@ -106,6 +106,10 @@ null stop reason. Cancellation remains cancellation. The container stays where s
 
 ### Evidence from one scroll
 
+On the default display, Tap releases the finger after a short pause and returns the
+evidence it collected during the gesture. If you need a particular row, wait for it
+explicitly or use `scroll_until` rather than relying on a delay after the swipe.
+
 `scroll()` and `fling()` say whether the content can move further in that direction:
 
 ```python

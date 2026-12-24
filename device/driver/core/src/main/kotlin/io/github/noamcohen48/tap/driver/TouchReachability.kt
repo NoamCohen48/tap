@@ -68,10 +68,12 @@ internal class TouchReachability(
         element: UiObject2,
         point: Point,
     ): String? {
-        openDrawerOver(element.accessibilityNodeInfo)?.let { return it }
+        // Each UiObject2 node access refreshes over IPC. Refresh again after querying windows.
+        val node = element.accessibilityNodeInfo
+        openDrawerOver(node)?.let { return it }
         // Only the default display's windows are listed; other displays are not checked.
         if (element.displayId != Display.DEFAULT_DISPLAY) return null
-        val windowId = element.accessibilityNodeInfo.windowId
+        val windowId = node.windowId
         val topmost = uiAutomation().windows.filter { touchableRegion(it).contains(point.x, point.y) }.maxByOrNull { it.layer }
         // No window at the point, or the list is momentarily out of date: nothing to refuse on.
         if (topmost == null || topmost.id == windowId) {
@@ -190,15 +192,30 @@ internal object TouchPoints {
     fun swipeStart(
         element: UiObject2,
         fingerDirection: Direction,
-    ): Point {
+    ): Point = swipeStart(gestureArea(element), fingerDirection)
+
+    private fun gestureArea(element: UiObject2): Rect {
         val visible = element.visibleBounds
-        val area =
-            Rect(
-                visible.left + (visible.width() * GESTURE_MARGIN).toInt(),
-                visible.top + (visible.height() * GESTURE_MARGIN).toInt(),
-                visible.right - (visible.width() * GESTURE_MARGIN).toInt(),
-                visible.bottom - (visible.height() * GESTURE_MARGIN).toInt(),
-            )
+        return Rect(
+            visible.left + (visible.width() * GESTURE_MARGIN).toInt(),
+            visible.top + (visible.height() * GESTURE_MARGIN).toInt(),
+            visible.right - (visible.width() * GESTURE_MARGIN).toInt(),
+            visible.bottom - (visible.height() * GESTURE_MARGIN).toInt(),
+        )
+    }
+
+    /** Both endpoints come from the same visible bounds used for the occlusion check. */
+    fun scrollPath(element: UiObject2, direction: Direction, fraction: Float): Pair<Point, Point> {
+        val area = gestureArea(element)
+        val start = swipeStart(area, Direction.reverse(direction))
+        val opposite = swipeStart(area, direction)
+        return start to Point(
+            start.x + ((opposite.x - start.x) * fraction).toInt(),
+            start.y + ((opposite.y - start.y) * fraction).toInt(),
+        )
+    }
+
+    private fun swipeStart(area: Rect, fingerDirection: Direction): Point {
         return when (fingerDirection) {
             Direction.LEFT -> Point(area.right, area.centerY())
             Direction.RIGHT -> Point(area.left, area.centerY())
