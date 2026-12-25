@@ -191,7 +191,7 @@ def test_cli_end_to_end(fake, monkeypatch, capsys):
     assert cli.main(["attach", "emulator-5554", "-s", "cli"]) == 0
     capsys.readouterr()
     tap_causes(fake, [toast(1, "Draft saved")])
-    assert cli.main(["tap", "text=Save", "--expect", "toast:saved", "-s", "cli"]) == 0
+    assert cli.main(["tap", "text=Save", "--no-settle", "--expect", "toast:saved", "-s", "cli"]) == 0
     assert capsys.readouterr().out == 'tapped text=Save\nevents:\n✓ toast "Draft saved" (com.shop)\n'
     assert cli.main(["watch", "toast", "--text", "x", "-s", "cli"]) == EXIT_USAGE
 

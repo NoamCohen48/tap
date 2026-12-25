@@ -1,9 +1,7 @@
 # A session, step by step
 
 Below is a real session on an API 34 emulator, run from the command line. Over MCP the same
-steps are tool calls with the same output, with one difference: MCP actions, app launches
-included, settle by default (the CLI's `--settle`, at most 3 s) and return what changed; pass
-`settle=false` to skip it.
+steps are tool calls with the same output.
 
 ## Attach a device
 
@@ -121,7 +119,7 @@ It can pick up the device with `client.resume("agent").attachedDevices()`. See t
 
 ## Catch toasts between actions
 
-Tap keeps listening while the agent thinks. `snapshot`, `settle` and actions with `--settle`
+Tap keeps listening while the agent thinks. `snapshot`, `settle` and actions
 append unread toast observations, including toasts that have already disappeared. They are
 labeled as history, not current screen contents. Screen package/window filters do not filter
 the toast inbox. `snapshot --json` adds `toast_events` metadata.
@@ -201,11 +199,11 @@ tap-agent snapshot --keyboard show      # the keyboard's keys too
 A keyboard window prints as one line by default, `# <ime package> · window N · keyboard (24 nodes,
 collapsed)`: it says the keyboard is up (it covers the bottom of the screen, and a tap behind it is
 refused as covered) without listing its keys. `--keyboard show` (MCP `keyboard="show"`) or
-`--window N` naming it shows its nodes; `--keyboard omit` drops even the header. `--settle` diffs
+`--window N` naming it shows its nodes; `--keyboard omit` drops even the header. Action diffs
 collapse it the same way.
 
 The status bar and the navigation bar print the same way, `# com.android.systemui · window 3 ·
-status bar (6 nodes, collapsed)`, and are left out of `--settle` diffs (their clock and icons
+status bar (6 nodes, collapsed)`, and are left out of action diffs (their clock and icons
 change on their own). `--system-bars show` (MCP `system_bars="show"`) or `--window N` shows their
 nodes; `--system-bars omit` drops even the headers. The server decides which windows are bars
 (`WindowKind`): a SystemUI system window that runs
@@ -265,7 +263,8 @@ include sensitive text. Reads do not create recorded action/wait steps.
 ```console
 $ tap-agent tap @e12
 tapped @e12
-$ tap-agent fill id=open_search_view_edit_text dark --settle
+…
+$ tap-agent fill id=open_search_view_edit_text dark
 filled id=open_search_view_edit_text
 # com.google.android.settings.intelligence
 + @e266  [EditText]  "dark"  hint="Search settings"  id=open_search_view_edit_text  focused
@@ -306,17 +305,18 @@ objects constraining this node's relatives. `index` or `first:true` is allowed o
 outer object. Targets are at most 64 KiB; the SDK/driver's 32-level, 256-node and 1024-character
 string limits still apply. There is no XPath or raw command escape hatch.
 
-`--settle` waits for the screen to stop changing after the action and prints the difference:
-`+` added and `-` removed nodes. Nodes with validation errors are also shown, marked `=` if
-their ref is unchanged; validation state does not change a node's identity. That is usually
-enough to pick the next step without another
-snapshot. A screen that never goes quiet (a blinking cursor, a spinner) prints
-`(screen still changing after 10s)` with the difference so far; the settle after an action stops
-sooner, after 3 s, and adds that `settle` waits longer, so a moving screen
-does not hold every step. `app launch`, `cold-launch`, `foreground` and `open-link` take `--settle`
-too (MCP: by default). If Android reports no focused
-app, settling fails with an actionable error instead of sending an empty package name. Use
-`snapshot` to inspect that state; do not repeat an action just because its settling step failed.
+An action prints what it changed on the screen as soon as that can be read, usually well under a
+second: `+` added and `-` removed nodes, or `(new screen)` and the whole screen when it opened a
+page, a dialog or a menu. Nodes with validation errors are also shown, marked `=` if their ref is
+unchanged; validation state does not change a node's identity. That is enough to pick the next step
+without another snapshot. The report also says when nothing on the screen changed, when a progress
+bar appeared, and when the screen was still changing or loading as it was read; `wait` for what you
+need then. `--no-settle` (MCP `settle=false`) returns at once without looking.
+
+`app launch`, `cold-launch`, `foreground`, `open-link`, `rotate` and `screen` wait until the screen
+stands still instead, at most 3 s. If Android reports no focused app, settling fails with an
+actionable error instead of sending an empty package name. Use `snapshot` to inspect that state; do
+not repeat an action just because the screen could not be read after it.
 
 ## Check the result
 
@@ -571,8 +571,8 @@ tap-agent settle --package com.example.app --signal all --stable-for 300ms --tim
 ```
 
 Installed/process are SDK queries, not launch operations; visible waits without foregrounding.
-Element actions accept `--timeout` (at most 120s); automatic `--settle` is a separate default
-10-second tree wait. Targeted typing reuses the SDK's **tap → focus wait → type** helper, not an
+Element actions accept `--timeout` (at most 120s); the look at the screen after them has its
+own budget. Targeted typing reuses the SDK's **tap → focus wait → type** helper, not an
 atomic command: `--timeout` is per input step, `--focus-timeout` bounds the separate SDK wait
 (default 10s). `--no-await-focus` explicitly skips it when focus belongs to a child/input view.
 Focus is not proof of IME readiness: explicitly observe the app/keyboard state when needed.

@@ -55,8 +55,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "Every action takes a target and needs exactly one matching node: zero is `NOT_FOUND`, "
         "several is `AMBIGUOUS`, and both fail before anything touches the device. A tap whose "
         "point another window covers (a dialog, the shade) fails as `NOT_INTERACTABLE` / "
-        "`OBSCURED`. With `--settle`, the command then waits for the screen to stop changing and "
-        "prints what changed, which is usually enough to pick the next step.",
+        "`OBSCURED`. An action prints what it changed on the screen, which is usually enough to pick "
+        "the next step.",
         ["tap", "fill", "type", "clear", "submit", "action", "progress", "keyboard"],
     ),
     (
@@ -354,7 +354,7 @@ def render(verbs: dict[str, argparse.ArgumentParser], tools: dict[str, Tool]) ->
         "screen; `pkg=` keeps it to one app's nodes. |",
         "| `-s`, `--session NAME` | The session to use (default `$TAP_AGENT_SESSION`, else `agent`). Every verb but `mcp` and `skill` takes it. |",
         "| `-d`, `--device SERIAL` | Needed only when the session holds several devices. Every verb that runs on a device takes it. |",
-        "| `--settle` | After the step, wait for the screen to stop changing and print the difference (`+` added, `-` removed). |",
+        "| `--no-settle` | Return at once, without printing what the step changed on the screen (an input's default). |",
         "| Durations | `--timeout`, `--idle`, `--wait-for-device`: `500ms`, `10s`, `2m`, or a number of seconds. |",
         "| Files | `screenshot`, `capture` and `pull` write under `.tap/agent/` unless `-o` says otherwise, and print the path. |",
         "| Exit codes | `0` ok, `1` the step failed (the reason is on stderr), `2` usage, `3` no server running (`tap start`), `4` a watched app crashed or stopped responding during the step. |",

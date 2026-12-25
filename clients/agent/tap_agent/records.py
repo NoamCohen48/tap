@@ -176,6 +176,13 @@ def _step_document(row: sqlite3.Row, *, sequence: int | None = None) -> dict[str
     return step
 
 
+def _skip_checkpoint_on_close(connection: sqlite3.Connection) -> None:
+    """Closing the last connection otherwise copies the log into the catalog and syncs both, on
+    every step. Python before 3.12 cannot switch that off and pays for it; the data is the same."""
+    if hasattr(connection, "setconfig"):
+        connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+
+
 class RecordStore:
     """Named archives under one private client directory; construction has no filesystem I/O."""
 
@@ -208,7 +215,12 @@ class RecordStore:
             raise RecordError("recording storage must have owner-only permissions (0600)")
 
     @contextlib.contextmanager
-    def _db(self, *, write: bool = False, create: bool = False) -> Iterator[sqlite3.Connection]:
+    def _db(self, *, write: bool = False, create: bool = False, durable: bool = True) -> Iterator[sqlite3.Connection]:
+        """One transaction. ``durable=False`` (the writes around every device step) commits without
+        waiting for the disk: the step survives this process dying, which is what the intent-first
+        order protects against, and only a power loss can drop it. Waiting costs hundreds of
+        milliseconds per action on some disks. Any durable write, such as the one that stops the
+        history on release, puts the earlier steps on disk with it."""
         connection = None
         try:
             self._private_root(create)
@@ -216,7 +228,9 @@ class RecordStore:
             connection = sqlite3.connect(self.path, timeout=5, isolation_level=None)
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys=ON")
-            connection.execute("PRAGMA synchronous=FULL")
+            if not (write and durable):
+                _skip_checkpoint_on_close(connection)
+            connection.execute(f"PRAGMA synchronous={'FULL' if durable else 'NORMAL'}")
             # Switching journal mode may return SQLITE_BUSY immediately instead of invoking
             # SQLite's busy timeout when simultaneous first opens need to upgrade locks.
             # Retry only this idempotent setup, never a transaction or device command.
@@ -332,14 +346,20 @@ class RecordStore:
         reached its size limit is stopped and followed by a new one, so recording never has to
         be switched on and never blocks input for being full. Starting a history removes the
         stopped ones beyond the newest ``KEEP_STOPPED``."""
+        # Every step asks, and nearly always this history goes on: that is a read, where a write
+        # transaction (even one that changes nothing) would wait for the disk before each input.
+        current = self.active(session)
+        if current is not None and current["connection_id"] == connection_id:
+            with self._db() as connection:
+                if not self._full(connection, current["id"]):
+                    return current
         removed: list[str] = []
         protection = None
         log_devices = "{}"
         with self._db(write=True, create=True) as connection:
             row = connection.execute("SELECT * FROM records WHERE session=? AND state='recording'", (session,)).fetchone()
             if row is not None:
-                used = connection.execute("SELECT count(*), coalesce(sum(length(CAST(parameters AS BLOB))+length(CAST(targets AS BLOB))+1024),0) FROM steps WHERE record_id=?", (row["id"],)).fetchone()
-                full = used[0] >= MAX_STEPS or used[1] + MAX_STEP_BYTES > MAX_RECORD_BYTES
+                full = self._full(connection, row["id"])
                 if row["connection_id"] == connection_id and not full:
                     return dict(row)
                 if row["connection_id"] == connection_id:
@@ -364,6 +384,11 @@ class RecordStore:
         for stale in removed:
             self._lease_path(stale).unlink(missing_ok=True)
         return created
+
+    @staticmethod
+    def _full(connection: sqlite3.Connection, identifier: str) -> bool:
+        used = connection.execute("SELECT count(*), coalesce(sum(length(CAST(parameters AS BLOB))+length(CAST(targets AS BLOB))+1024),0) FROM steps WHERE record_id=?", (identifier,)).fetchone()
+        return used[0] >= MAX_STEPS or used[1] + MAX_STEP_BYTES > MAX_RECORD_BYTES
 
     def start(self, name: str, session: str, connection_id: str, devices: dict[str, str], *, log_status: dict[str, Any] | None = None) -> dict[str, Any]:
         """Start a protected range in the same history store; full partitions stay protected."""
@@ -414,7 +439,7 @@ class RecordStore:
         lease is held, so nothing else is running it. An unknown outcome does not block later
         steps; it stays in the history and makes its export ``complete: false``."""
         encoded = _json(parameters)
-        with self._db(write=True) as connection:
+        with self._db(write=True, durable=False) as connection:
             current = connection.execute("SELECT state FROM records WHERE id=?", (recording["id"],)).fetchone()
             if current is None or current[0] != "recording":
                 raise RecordError("the session's history was stopped/removed before execution; no input was sent")
@@ -464,14 +489,14 @@ class RecordStore:
             return {row["step_id"]: {"seq": row["seq"], "action": row["action"]} for row in connection.execute("SELECT seq,action,step_id FROM steps WHERE record_id=? AND step_id IS NOT NULL", (recording["id"],))}
 
     def device(self, identifier: str, sequence: int, serial: str, attached_device_id: str | None = None) -> None:
-        with self._db(write=True) as connection:
+        with self._db(write=True, durable=False) as connection:
             previous = connection.execute("SELECT serial FROM steps WHERE record_id=? AND seq=?", (identifier, sequence)).fetchone()
             if previous is None or (previous[0] is not None and previous[0] != serial):
                 raise RecordError("one recorded agent step cannot span devices; no new input was sent")
             connection.execute("UPDATE steps SET serial=? WHERE record_id=? AND seq=?", (serial, identifier, sequence))
 
     def target(self, identifier: str, sequence: int, slot: str, selector: dict[str, Any]) -> None:
-        with self._db(write=True) as connection:
+        with self._db(write=True, durable=False) as connection:
             row = connection.execute("SELECT parameters,targets FROM steps WHERE record_id=? AND seq=?", (identifier, sequence)).fetchone()
             if row is None:
                 raise RecordError("recorded intent disappeared; no new input was sent")
@@ -483,7 +508,7 @@ class RecordStore:
 
     def finish(self, identifier: str, sequence: int, status: str, duration_ms: int, error_type: str | None = None) -> None:
         """Record outcome only; never store command output or exception text."""
-        with self._db(write=True) as connection:
+        with self._db(write=True, durable=False) as connection:
             changed = connection.execute("UPDATE steps SET status=?,finished_at=?,duration_ms=?,error_type=? WHERE record_id=? AND seq=? AND status='running'", (status, _now(), duration_ms, error_type, identifier, sequence)).rowcount
             if changed != 1:
                 raise RecordError("recording outcome could not be committed")
@@ -491,7 +516,7 @@ class RecordStore:
     def deaths(self, identifier: str, sequence: int, deaths: list[dict[str, Any]]) -> None:
         """Adds the app deaths noticed at the end of a finished step: identity and whether the
         step expected them, never the exception message or stack trace (app output)."""
-        with self._db(write=True) as connection:
+        with self._db(write=True, durable=False) as connection:
             row = connection.execute("SELECT deaths FROM steps WHERE record_id=? AND seq=?", (identifier, sequence)).fetchone()
             if row is None:
                 raise RecordError("recorded step disappeared")

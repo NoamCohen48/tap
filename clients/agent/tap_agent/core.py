@@ -56,10 +56,12 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     TapError,
     WaitTimeoutError,
 )
+from tap_e2e.device import _responsive_device_commands
 
 from . import deaths as deaths_output
 from . import events as device_events
 from . import render
+from .after_input import Look, watch
 from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
 from .evidence import EvidenceExport
@@ -100,6 +102,8 @@ SETTLE_TIMEOUT = 10.0
 AFTER_INPUT_SETTLE_TIMEOUT = 3.0
 """The settle that follows a step's input (`--settle`, MCP's default) stops here: a screen that
 keeps moving (a spinner, a video) would otherwise hold every step for SETTLE_TIMEOUT."""
+LOOK_TIMEOUT = 0.75
+"""One look at the screen around an input; a slower one counts as a changing screen."""
 APP_SETTLES = ("launch", "cold-launch", "foreground", "open-link")
 """The `app` actions that bring a screen up, so take `--settle` (MCP: by default)."""
 PANELS = ("notifications", "quick-settings")
@@ -715,7 +719,16 @@ class Agent:
     def _settled(self, device: Device, level: str = render.DEFAULT, full: bool = False, timeout: float = SETTLE_TIMEOUT, *, package: str | None = None, stable_for: float = SETTLE_STABLE_FOR, signal: StabilitySignal = StabilitySignal.TREE) -> str:
         """Waits for the focused window's hierarchy to stop changing, then diffs a new snapshot
         against the previous one. A screen that keeps changing is reported, not an error."""
-        note = ""
+        note = self._wait_to_settle(device, timeout, package=package, stable_for=stable_for, signal=signal)
+        # The wait already saw the screen stand still; a second idle wait would only repeat it.
+        snapshot = device.screen_snapshot(responsive=True)
+        return self._with_toasts(device, note + (render.diff_text(snapshot, level, full) if full else render.changes_text(snapshot, level)))
+
+    @staticmethod
+    def _wait_to_settle(
+        device: Device, timeout: float, *, package: str | None = None,
+        stable_for: float = SETTLE_STABLE_FOR, signal: StabilitySignal = StabilitySignal.TREE,
+    ) -> str:
         package = package or device.info().current_package
         if package is None:
             raise AgentError("no focused app to settle; use snapshot to inspect the screen", EXIT_FAILED)
@@ -723,9 +736,8 @@ class Agent:
             device.app(package).await_screen_stable(stable_for, timeout, signal)
         except WaitTimeoutError:
             longer = "; `settle` waits longer" if timeout < SETTLE_TIMEOUT else ""
-            note = f"(screen still changing after {format_duration(timeout)}{longer})\n"
-        output = note + render.diff_text(device.screen_snapshot(), level, full)
-        return self._with_toasts(device, output)
+            return f"(screen still changing after {format_duration(timeout)}{longer})\n"
+        return ""
 
     def _settled_after_input(self, device: Device) -> str:
         """The settle that follows a step's input: evidence of what changed, never the step's
@@ -736,16 +748,70 @@ class Agent:
         except (AgentError, TapError) as error:
             return f"! not settled ({error}); the input was sent: use snapshot, do not repeat the step"
 
+    def _before_input(self, device: Device, settle: bool) -> Look | None:
+        """The screen just before an input, for ``_after_input``; None when nothing is to be
+        reported or the screen could not be read (the input then falls back to a full settle)."""
+        if not settle:
+            return None
+        try:
+            snapshot = device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True)
+            if snapshot.snapshot_id:
+                return None  # a server from before peeks answers with an ordinary snapshot
+            first = Look.of(snapshot)
+            second = Look.of(device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True))
+        except TapError:
+            return None
+        return replace(second, still=second.places == first.places)
+
+    @staticmethod
+    def _input(before: Look | None) -> contextlib.AbstractContextManager[None]:
+        """Around an input's command: with the controls standing still, UiAutomator's own idle
+        wait is skipped. It would hold every input for seconds on a screen with a running clock
+        or a video, whose events never pause; a screen whose controls move still gets it."""
+        return _responsive_device_commands() if before is not None and before.still else contextlib.nullcontext()
+
+    def _after_input(self, device: Device, before: Look | None) -> str:
+        """What the input changed, as soon as it can be read (``after_input.watch``)."""
+        if before is None:
+            return self._settled_after_input(device)
+
+        def look() -> Look | None:
+            try:
+                return Look.of(device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True))
+            except TapError:
+                return None
+
+        try:
+            effect = watch(before, look)
+            snapshot = device.screen_snapshot(responsive=True)
+            notes = []
+            if effect.kind in ("changing", "loading"):
+                notes.append(f"(screen still {effect.kind} after {format_duration(round(effect.seconds, 1))}; `settle` waits longer)")
+            elif effect.kind == "none":
+                notes.append("(nothing on the screen changed after this input)")
+            if effect.spinner and effect.kind != "loading":
+                notes.append("(a progress bar appeared; if the page is still loading, `wait` for what you need)")
+            changes = render.changes_text(snapshot)
+            if effect.kind == "none":
+                if changes == "(no change)":
+                    changes = ""
+                else:
+                    notes.append("changes since your last snapshot, from before the input:")
+            return self._with_toasts(device, "\n".join([*notes, *([changes] if changes else [])]))
+        except (AgentError, TapError) as error:
+            return f"! not read ({error}); the input was sent: use snapshot, do not repeat the step"
+
     def _act(self, device_serial: str | None, target: str, verb: str, action: Callable, settle: bool) -> str:
         def step() -> str:
             device = self._device(device_serial)
             element, described = self._element(device, target)
-            with sending():
+            before = self._before_input(device, settle)
+            with sending(), self._input(before):
                 result = action(element)
             text = f"{verb} {described}"
             if isinstance(result, ScrollResult):
                 text += f"; {SCROLL_ENDS[result.can_scroll_more]}"
-            return f"{text}\n{self._settled_after_input(device)}" if settle else text
+            return f"{text}\n{self._after_input(device, before)}" if settle else text
 
         return self._run(step)
 
@@ -1798,10 +1864,11 @@ class Agent:
             d = self._device(device)
             source, described = self._element(d, target)
             onto, onto_described = self._element(d, destination, slot="destination")
-            with sending():
+            before = self._before_input(d, settle)
+            with sending(), self._input(before):
                 source.drag_to(onto.selector, timeout)
             text = f"dragged {described} onto {onto_described}"
-            return f"{text}\n{self._settled_after_input(d)}" if settle else text
+            return f"{text}\n{self._after_input(d, before)}" if settle else text
 
         return self._run(step)
 
@@ -1816,16 +1883,17 @@ class Agent:
 
         def step() -> str:
             d = self._device(device)
+            before = self._before_input(d, settle)
             if target is None:
-                with sending():
+                with sending(), self._input(before):
                     d.type_text(text, timeout, sensitive=sensitive)
             else:
                 if focus_timeout is not None:
                     d.timeouts = replace(d.timeouts, wait=focus_timeout)
                 element, _ = self._element(d, target)
-                with sending(compound=True):  # tap, focus wait, then type
+                with sending(compound=True), self._input(before):  # tap, focus wait, then type
                     element.type_text(text, await_focus, timeout, sensitive=sensitive)
-            return f"typed {len(text)} characters\n{self._settled_after_input(d)}" if settle else f"typed {len(text)} characters"
+            return f"typed {len(text)} characters\n{self._after_input(d, before)}" if settle else f"typed {len(text)} characters"
 
         return self._run(step)
 
@@ -1865,12 +1933,13 @@ class Agent:
             code = parse_key(name)
             d = self._device(device)
             gap = 0.1 if interval is None else interval
+            before = self._before_input(d, settle)
             with sending():
                 if held:
                     d.long_press_key(code, duration=duration, count=count, interval=gap)
                 else:
                     d.press_key(code, count=count, interval=gap)
-            return f"{done}\n{self._settled_after_input(d)}" if settle else done
+            return f"{done}\n{self._after_input(d, before)}" if settle else done
 
         return self._run(step)
 
@@ -1883,12 +1952,13 @@ class Agent:
 
         def step() -> str:
             d = self._device(device)
+            before = self._before_input(d, settle)
             with sending():
                 if panel == "quick-settings":
                     d.open_quick_settings()
                 else:
                     d.open_notifications()
-            return f"opened {panel}\n{self._settled_after_input(d)}" if settle else f"opened {panel}"
+            return f"opened {panel}\n{self._after_input(d, before)}" if settle else f"opened {panel}"
 
         return self._run(step)
 
@@ -1958,6 +2028,7 @@ class Agent:
 
         def step() -> str:
             d = self._device(device)
+            before = self._before_input(d, settle)
             if action == "hide":
                 with sending():
                     d.hide_keyboard()
@@ -1966,14 +2037,14 @@ class Agent:
                     if time.monotonic() >= deadline:
                         text = (f"keyboard still shown {format_duration(KEYBOARD_GONE_SECONDS)} after Back; "
                                 "read it again (keyboard) before hiding again, which would send Back to the app")
-                        return f"{text}\n{self._settled_after_input(d)}" if settle else text
+                        return f"{text}\n{self._after_input(d, before)}" if settle else text
                     time.sleep(0.1)
                 text = "keyboard hidden"
             elif as_json:
                 return json_text({"shown": d.keyboard_shown()})
             else:
                 text = f"keyboard {'shown' if d.keyboard_shown() else 'hidden'}"
-            return f"{text}\n{self._settled_after_input(d)}" if settle else text
+            return f"{text}\n{self._after_input(d, before)}" if settle else text
 
         return self._run(step)
 
@@ -2607,10 +2678,11 @@ class Agent:
                 if prompt.accuracies:
                     text += f"; accuracy: {', '.join(a.name.lower() for a in prompt.accuracies)}"
                 return text
+            before = self._before_input(d, settle)
             with sending():
                 d.choose_permission(chosen, picked, timeout=timeout)
             text = f"pressed {choice}" + (f" ({picked.name.lower()})" if picked else "")
-            return f"{text}\n{self._settled_after_input(d)}" if settle else text
+            return f"{text}\n{self._after_input(d, before)}" if settle else text
 
         return self._run(step)
 

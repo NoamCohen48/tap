@@ -13,6 +13,7 @@ from . import render
 from .core import (
     ACCURACIES,
     APP_ACTIONS,
+    APP_SETTLES,
     APP_DATA_ACTIONS,
     CONDITIONS,
     DEFAULT_WAIT,
@@ -47,7 +48,7 @@ Drive an Android device through a running Tap daemon (`tap start`), one step per
   tap-agent app cold-launch com.example.app
   tap-agent app launch com.example.app .ui.ItemActivity --extra item:long=42
   tap-agent snapshot                 # one line per node: @e3  [Button] "Log in"  id=login
-  tap-agent tap @e3 --settle         # act on a ref; --settle prints what changed
+  tap-agent tap @e3                  # act on a ref; prints what changed on screen
   tap-agent fill id=email me@example.com
   tap-agent tap @e7 --expect toast:saved   # the tap must show a toast containing "saved"
   tap-agent wait text=Welcome
@@ -111,7 +112,8 @@ def parser() -> argparse.ArgumentParser:
     )
     # These verbs can also settle after input.
     settle = argparse.ArgumentParser(add_help=False, parents=[expect])
-    settle.add_argument("--settle", action="store_true", help="wait for the screen to settle, then print what changed")
+    settle.add_argument("--settle", action=argparse.BooleanOptionalAction, default=None,
+                        help="print what the input changed on screen, as soon as it can be read (the default for an input; --no-settle returns at once)")
 
     budget = argparse.ArgumentParser(add_help=False)
     budget.add_argument("--timeout", type=_command_duration, help="command budget, at most 120s")
@@ -676,10 +678,26 @@ def parser() -> argparse.ArgumentParser:
 UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "map", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
 
 
+def _reports_screen(args: argparse.Namespace) -> bool:
+    """Whether to print what the step changed: asked for, or by default when it is an input."""
+    asked = getattr(args, "settle", False)
+    if asked is not None:
+        return asked
+    if args.verb == "key":
+        return not args.list_keys
+    if args.verb == "app":
+        return args.action in APP_SETTLES
+    if args.verb == "action":
+        return args.name is not None
+    if args.verb in ("keyboard", "screen", "notification"):
+        return args.action is not None
+    return args.verb != "permission" or args.choice is not None
+
+
 def run(args: argparse.Namespace, agent: Agent) -> str:
     v = args.verb
     device = getattr(args, "device", None)
-    settle = getattr(args, "settle", False)
+    settle = _reports_screen(args)
     if v == "attach":
         return agent.attach(
             args.serial, idle=args.idle, wait_for_device=args.wait_for_device, inspect_quarantined=args.inspect_quarantined,

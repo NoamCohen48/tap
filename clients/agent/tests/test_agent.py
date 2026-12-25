@@ -276,6 +276,39 @@ def test_a_driver_not_found_says_to_look_at_the_screen(fake, agent):
         agent.tap("text=Nope")
 
 
+def test_an_input_reports_what_changed_without_waiting_for_a_quiet_screen(fake, agent):
+    agent.attach("emulator-5554")
+    before = pb.ScreenSnapshotResponse(nodes=[_node("e1", "OK")])
+    _screen(fake, _node("e1", "OK", pb.NODE_UNCHANGED), _node("e4", "Allow", pb.NODE_ADDED))
+    fake.devices.peeks = [before, before, before, fake.devices.snapshot]
+    out = agent.fill("text=Name", "Ada", settle=True)
+    assert out == 'filled text=Name\n# com.example\n+ @e4  [Button]  "Allow"  accepts=tap'
+    kinds = [c.WhichOneof("op") for c in fake.devices.commands]
+    assert kinds[-2:] == ["set_text", "read_toast_history"]
+    assert len(fake.devices.snapshot_requests) == 1  # the looks are peeks, so the diff is against what was printed before
+    assert all(request.responsive_ui for request in [*fake.devices.peek_requests, *fake.devices.snapshot_requests])
+
+
+def test_an_input_skips_the_idle_wait_only_when_the_controls_stand_still(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "0:01"))
+    agent.tap("text=OK", settle=True)
+    assert _last(fake, "tap").responsive_ui
+    node = _node("e1", "0:01")
+    node.bounds.top = node.bounds.bottom = 40
+    fake.devices.peeks = [fake.devices.snapshot, pb.ScreenSnapshotResponse(nodes=[node])]
+    agent.tap("text=OK", settle=True)
+    assert not _last(fake, "tap").responsive_ui
+    agent.tap("text=OK")
+    assert not _last(fake, "tap").responsive_ui
+
+
+def test_an_input_that_changes_nothing_says_so(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "OK", pb.NODE_UNCHANGED))
+    assert agent.tap("text=OK", settle=True) == "tapped text=OK\n(nothing on the screen changed after this input)"
+
+
 def test_settle_waits_for_the_focused_window_then_prints_the_diff(fake, agent):
     agent.attach("emulator-5554")
 
@@ -286,10 +319,9 @@ def test_settle_waits_for_the_focused_window_then_prints_the_diff(fake, agent):
 
     fake.devices.responder = respond
     _screen(fake, _node("e1", "OK", pb.NODE_UNCHANGED), _node("e4", "Allow", pb.NODE_ADDED))
-    out = agent.fill("text=Name", "Ada", settle=True)
-    assert out == 'filled text=Name\n# com.example\n+ @e4  [Button]  "Allow"  accepts=tap'
+    assert agent.settle() == '# com.example\n+ @e4  [Button]  "Allow"  accepts=tap'
     kinds = [c.WhichOneof("op") for c in fake.devices.commands]
-    assert kinds[-4:] == ["set_text", "device_info", "wait_screen_stable", "read_toast_history"]
+    assert kinds[-3:] == ["device_info", "wait_screen_stable", "read_toast_history"]
     wait = fake.devices.commands[-2].wait_screen_stable
     assert wait.package_name == "com.android.permissioncontroller" and wait.signal == pb.STABILITY_TREE
 
@@ -668,24 +700,24 @@ def test_cli_prints_the_result_and_maps_failures_to_exit_codes(fake, monkeypatch
         cli.main(["scroll", "@e1", "sideways"])
     assert info.value.code == EXIT_USAGE
     capsys.readouterr()
-    assert cli.main(["panel", "quick-settings", "-s", "cli"]) == 0
+    assert cli.main(["panel", "quick-settings", "--no-settle", "-s", "cli"]) == 0
     assert capsys.readouterr().out == "opened quick-settings\n"
-    assert cli.main(["tap", "text=OK", "--double", "-s", "cli"]) == 0
+    assert cli.main(["tap", "text=OK", "--double", "--no-settle", "-s", "cli"]) == 0
     assert capsys.readouterr().out == "double-tapped text=OK\n"
-    assert cli.main(["tap", "text=OK", "--count", "3", "--interval", "200ms", "-s", "cli"]) == 0
+    assert cli.main(["tap", "text=OK", "--count", "3", "--interval", "200ms", "--no-settle", "-s", "cli"]) == 0
     assert capsys.readouterr().out == "tapped 3 times text=OK\n"
     assert fake.devices.commands[-1].multi_tap.interval_ms == 200
-    assert cli.main(["tap", "text=OK", "--duration", "1500ms", "--timeout", "4s", "-s", "cli"]) == 0
+    assert cli.main(["tap", "text=OK", "--duration", "1500ms", "--timeout", "4s", "--no-settle", "-s", "cli"]) == 0
     assert capsys.readouterr().out == "long-tapped text=OK\n"
     assert fake.devices.commands[-1].hold.duration_ms == 1500
     fake.devices.responder = lambda command: pb.CommandResult(outside_touch=pb.OutsideTouch(x=1, y=2, panel="window [0,0][9,9], below"))
-    assert cli.main(["tap", "text=Title", "--outside-panel", "--allow-reach-below", "-s", "cli"]) == 0
+    assert cli.main(["tap", "text=Title", "--outside-panel", "--allow-reach-below", "--no-settle", "-s", "cli"]) == 0
     assert capsys.readouterr().out == "tapped outside the panel of text=Title at (1, 2): window [0,0][9,9], below\n"
     fake.devices.responder = None
     assert fake.devices.commands[-1].tap_outside_panel.allow_reach_below
-    assert cli.main(["pinch", "text=Map", "open", "--percent", "50", "-s", "cli"]) == 0
+    assert cli.main(["pinch", "text=Map", "open", "--percent", "50", "--no-settle", "-s", "cli"]) == 0
     assert capsys.readouterr().out == "pinched open 50% text=Map\n"
-    assert cli.main(["app", "open-link", "com.example", "example://x", "--any-app", "-s", "cli"]) == 0
+    assert cli.main(["app", "open-link", "com.example", "example://x", "--any-app", "--no-settle", "-s", "cli"]) == 0
     assert capsys.readouterr().out == "opened example://x\n"
     with pytest.raises(SystemExit) as info:
         cli.main(["rotate", "sideways"])
@@ -1111,7 +1143,7 @@ def test_scroll_and_swipe_say_which_way_the_finger_moved(fake, agent):
     assert fake.devices.commands[-2].scroll.direction == pb.DIR_DOWN  # the content to reveal
     assert fake.devices.commands[-1].swipe.direction == pb.DIR_UP  # the finger
     parser = cli.parser()
-    assert cli.run(parser.parse_args(["swipe", "id=list", "--finger", "left"]), agent) == "swiped finger left id=list"
+    assert cli.run(parser.parse_args(["swipe", "id=list", "--finger", "left", "--no-settle"]), agent) == "swiped finger left id=list"
     with pytest.raises(SystemExit):
         parser.parse_args(["swipe", "id=list", "left"])
 
@@ -1134,13 +1166,23 @@ def test_scroll_and_fling_say_whether_there_is_more(fake, agent, edge, said):
 
 def test_a_failed_settle_after_input_is_reported_not_raised(fake, agent):
     agent.attach("emulator-5554")
-    # The fake reports no focused package, so the settle after the tap cannot run.
-    output = agent.tap("text=OK", settle=True)
-    assert output.splitlines()[0] == "tapped text=OK"
+    # The fake reports no focused package, so the settle after the launch cannot run.
+    output = agent.app("launch", "com.example", settle=True)
+    assert output.startswith("launched com.example")
     assert "! not settled (no focused app to settle" in output and "do not repeat the step" in output
-    assert [c.WhichOneof("op") for c in fake.devices.commands].count("tap") == 1
     with pytest.raises(AgentError, match="no focused app to settle"):
         agent.settle()  # the settle command itself still fails
+
+
+def test_a_screen_that_cannot_be_read_after_input_is_reported_not_raised(fake, agent, monkeypatch):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "OK"))
+    with monkeypatch.context() as patched:
+        patched.setattr("tap_agent.core.watch", lambda *_: (_ for _ in ()).throw(AgentError("no hierarchy")))
+        output = agent.tap("text=OK", settle=True)
+    assert output.splitlines()[0] == "tapped text=OK"
+    assert "! not read (" in output and "do not repeat the step" in output
+    assert [c.WhichOneof("op") for c in fake.devices.commands].count("tap") == 1
 
 
 def _last(fake, op):
@@ -1153,14 +1195,13 @@ async def test_mcp_actions_settle_by_default_and_reads_do_not(fake, server):
     async with Client(server, mode="legacy") as client:
         await client.call_tool("attach", {"serial": "emulator-5554"})
         fake.devices.responder = lambda c: pb.CommandResult(device_info=pb.DeviceInfo(current_package="com.example")) if c.WhichOneof("op") == "device_info" else None
-        before = len(fake.devices.commands)
         result = await client.call_tool("tap", {"target": "text=OK"})
-        ops = [c.WhichOneof("op") for c in fake.devices.commands[before:]]
-        assert not result.is_error and ops[0] == "tap" and "wait_screen_stable" in ops
-        before = len(fake.devices.commands)
+        assert not result.is_error and "nothing on the screen changed" in result.content[0].text
+        peeks = len(fake.devices.peek_requests)
+        assert peeks > 1
         result = await client.call_tool("tap", {"target": "text=OK", "settle": False})
         assert result.content[0].text == "tapped text=OK"
-        assert "wait_screen_stable" not in [c.WhichOneof("op") for c in fake.devices.commands[before:]]
+        assert len(fake.devices.peek_requests) == peeks
         for read in ("keyboard", "screen"):
             assert not (await client.call_tool(read, {})).is_error
 
@@ -1349,7 +1390,18 @@ def test_every_read_takes_json(fake, agent, client):
         cli.run(parser.parse_args(["devices", "unquarantine", "x", "--json"]), agent)
 
 
-def test_the_settle_after_input_stops_at_three_seconds_and_says_settle_waits_longer(fake, agent):
+def test_a_screen_still_moving_after_input_is_said_to_be_and_settle_waits_longer(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "OK"))
+    page = pb.ScreenSnapshotResponse(nodes=[_node("e1", "OK")])
+    moving = [pb.ScreenSnapshotResponse(nodes=[_node("e1", f"Frame {i}")]) for i in range(200)]
+    fake.devices.peeks = [page, page, *moving]
+    output = agent.tap("text=OK", settle=True)
+    assert "(screen still changing after 1" in output and "; `settle` waits longer)" in output
+    assert "post_settle_timeout" in agent.history(as_json=True)
+
+
+def test_the_settle_after_a_launch_stops_at_three_seconds(fake, agent):
     agent.attach("emulator-5554")
     fake.devices.responder = lambda c: (
         pb.CommandResult(error=pb.Error(code=pb.ERR_WAIT_TIMEOUT)) if c.HasField("wait_screen_stable")
@@ -1357,7 +1409,7 @@ def test_the_settle_after_input_stops_at_three_seconds_and_says_settle_waits_lon
         else None
     )
     _screen(fake, _node("e1", "OK"))
-    output = agent.tap("text=OK", settle=True)
+    output = agent.app("launch", "com.example", settle=True)
     assert "(screen still changing after 3s; `settle` waits longer)" in output
     waits = [c for c in fake.devices.commands if c.HasField("wait_screen_stable")]
     assert waits[-1].timeout_ms == 3000

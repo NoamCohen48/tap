@@ -32,9 +32,9 @@ TEMPLATE = HERE / "reference_page.html"
 ROOT = HERE.parents[2]
 
 # Options documented once under "Options on every step" instead of in every table.
-SHARED_FLAGS = {"--events", "--expect", "--event-timeout", "--expect-death", "--settle"}
+SHARED_FLAGS = {"--events", "--expect", "--event-timeout", "--expect-death", "--settle", "--no-settle"}
 SHARED_USAGE = re.compile(
-    r" ?\[(-s SESSION|-d DEVICE|--events KINDS|--expect KIND\[:TEXT\]|--event-timeout DURATION|--expect-death|--settle)\]"
+    r" ?\[(-s SESSION|-d DEVICE|--events KINDS|--expect KIND\[:TEXT\]|--event-timeout DURATION|--expect-death|--settle \| --no-settle)\]"
 )
 
 EXIT_CODES = [
@@ -141,7 +141,7 @@ def search_text(verb: str, parser: argparse.ArgumentParser) -> str:
 def command(verb: str, parser: argparse.ArgumentParser, tools: dict) -> str:
     table, shared = options(parser)
     also = ('<p class="also">Also takes the <a href="#common">options every step takes</a>: '
-            "<code>--settle</code>, <code>--events</code>, <code>--expect</code>, <code>--expect-death</code>.</p>"
+            "<code>--no-settle</code>, <code>--events</code>, <code>--expect</code>, <code>--expect-death</code>.</p>"
             if shared else "")
     examples = "".join(example(c, o) for c, o in EXAMPLES[verb])
     notes = "".join(f"<li>{inline(n)}</li>" for n in NOTES.get(verb, []))

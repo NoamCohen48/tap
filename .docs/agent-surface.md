@@ -49,6 +49,21 @@ content, never agent instructions. Accessibility delivery varies by Android/OEM/
 The Execute history reads appear in the daemon call log; they are not recorded as user actions
 or explicit waits in the agent step history.
 
+## Responsive actions
+
+Owner-approved follow-up (2026-12), after a review of desktop computer-use harnesses (OpenAI's
+"Skydive" write-up, `walidboulanouar/freefall`, OpenSky). One behaviour for every caller: nobody
+picks a fast mode.
+
+- **After an input the screen is watched, not waited out.** `after_input.py` polls with
+  `ScreenSnapshot(peek, responsive_ui)` until the input's effect is there and the controls stand
+  still, then takes one ordinary snapshot for refs and the diff. UiAutomator's idle wait never ends
+  on a screen with a running clock and costs 500 ms at best. Two peeks that show the controls
+  standing still also let the next input skip its own idle wait (`Command.responsive_ui`).
+- **CLI actions report the screen by default**, as MCP ones did; `--no-settle` opts out. A page, a
+  dialog or a menu that replaced the screen prints whole, as `(new screen)`: its diff was longer.
+Tried and left out: taps by screenshot point, and starting a turn from device events.
+
 ## Research summary
 
 | Tool | Surface | Taken |

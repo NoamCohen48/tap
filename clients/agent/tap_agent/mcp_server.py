@@ -46,10 +46,11 @@ Flow: devices -> attach(serial="SERIAL") -> app(action="cold-launch", package="c
 snapshot prints one line per node: `@e3  [Button] "Log in"  id=login_button  accepts=tap`
 (accepts: tap, long, check, edit, scroll, actions). Pass `@e3` as
 `target`, or write a selector. A ref keeps naming the same node while it stays on screen. An
-action waits for the screen to settle and returns what changed (+ added, - removed) by default,
-so a fresh snapshot is rarely needed; pass settle=false to skip it (faster, e.g. several inputs
-in a row). It waits at most 3 s; call settle to wait longer. app launch, cold-launch, foreground
-and open-link settle too. A failed settle after an action is reported, and the action still ran. An action needs exactly one matching node.
+action returns what it changed as soon as the screen can be read (+ added, - removed), or the
+whole new screen when it opened one, so do not call snapshot or settle after it; it says when
+nothing changed or when the page is still loading. app launch, cold-launch, foreground and
+open-link do the same. A screen that could not be read after an action is
+reported, and the action still ran. An action needs exactly one matching node.
 elements reads all current selector matches, one line each (or texts=true for raw text),
 including checkbox state, in one bulk read without a diagnostic snapshot. It accepts written
 selectors with pkg and relations, not refs or first/index. It returns values, not refs.
@@ -114,7 +115,7 @@ Target = Annotated[
     ),
 ]
 Device = Annotated[str, Field(description="Serial; needed only when the session has several devices.")]
-Settle = Annotated[bool, Field(description="Wait for the screen to settle, then return what changed (default true; false to skip).")]
+Settle = Annotated[bool, Field(description="Return what the action changed on screen, as soon as it can be read (default true; false to return at once).")]
 ExpectDeath = Annotated[
     bool,
     Field(description="The step must make a watched app crash or stop responding (within 10 s); a command failing because of it is no failure."),
