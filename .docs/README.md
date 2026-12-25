@@ -12,6 +12,9 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
 - `framework-gaps.md` — what is missing, ranked, and the limits that stay.
 - `competitor-comparison.md` — Tap next to 11 other tools, and what they do that Tap leaves out by decision.
 - `feature-todo.md` — ideas for later; not approved work.
+- `product-ideas.md` — suggested new clients and what could come next for `tap-test`; not approved work.
+- `run-comparison.md` — proposal: compare a failed test run with the last one that passed. Not built.
+- `app-rules.md` — proposal: rules that must always hold, which Tap tries to break by exploring. Not built.
 - `code-review.md`, `code-review-status.md` — the full review, each item's status and the decisions.
 - `upstream-reference-audit.md` — what to adopt, adapt or not copy from other tools, with pinned commits.
 - `release-engineering.md` — one version for everything, CI jobs, releases.
