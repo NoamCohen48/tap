@@ -36,6 +36,13 @@ def pages(fake, agent):
     return shown
 
 
+@pytest.mark.parametrize("line", ["action -h", "tap --help", "--help", "app --help"])
+def test_a_step_that_asks_for_help_prints_nothing(line, capsys):
+    with pytest.raises(steps.UsageError):
+        steps.parse([line])
+    assert capsys.readouterr() == ("", "")
+
+
 def test_steps_run_in_order_and_end_with_the_screen(fake, agent, pages):
     output = steps.run(agent, ["tap text=Apps", 'tap "text=Default apps"'])
     assert output.splitlines()[:2] == ["1. tapped text=Apps", "2. tapped text=Default apps"]

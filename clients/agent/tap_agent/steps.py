@@ -57,7 +57,7 @@ class _LineParser(argparse.ArgumentParser):
     def error(self, message: str):  # type: ignore[override]
         raise UsageError(message)
 
-    def exit(self, status: int = 0, message: str | None = None):  # type: ignore[override]
+    def print_help(self, file=None):  # stdout is the caller's: a goal's JSON, or MCP's messages
         raise UsageError("--help is not a step")
 
 
