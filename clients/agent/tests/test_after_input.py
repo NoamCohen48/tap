@@ -85,3 +85,8 @@ def test_a_caller_that_checks_the_next_screen_itself_gets_the_first_change():
     assert effect.kind == "changed" and effect.seconds < 0.4 < Screen(*frames).effect().seconds
     screen = Screen((0, PAGE))
     assert watch(PAGE, screen.look, controls_still=0, clock=lambda: screen.now, sleep=screen.sleep).kind == "none"
+
+
+def test_a_switch_that_moves_late_is_a_change_and_not_nothing():
+    effect = Screen((0, PAGE), (1.9, Look(("saved", "cancel"), ("title",)))).effect()
+    assert effect.kind == "changed" and 1.9 < effect.seconds < 2.3

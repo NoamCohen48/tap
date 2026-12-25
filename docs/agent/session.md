@@ -309,7 +309,8 @@ An action prints what it changed on the screen as soon as that can be read, usua
 second: `+` added and `-` removed nodes, or `(new screen)` and the whole screen when it opened a
 page, a dialog or a menu. Nodes with validation errors are also shown, marked `=` if their ref is
 unchanged; validation state does not change a node's identity. That is enough to pick the next step
-without another snapshot. The report also says when nothing on the screen changed, when a progress
+without another snapshot. The report also says when nothing on the screen changed (it looks for 2.5
+s before it says so, because some apps save a setting before they move the switch), when a progress
 bar appeared, and when the screen was still changing or loading as it was read; `wait` for what you
 need then. `--no-settle` (MCP `settle=false`) returns at once without looking.
 
