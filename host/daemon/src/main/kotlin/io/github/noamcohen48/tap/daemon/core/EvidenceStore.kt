@@ -612,6 +612,17 @@ internal class EvidenceStore(
         }
 
         /**
+         * What the password fields hold, as the fields say it and as the texts drawn in them do. Around "show
+         * password" Compose can draw the value while the field itself still says dots: "Milk" in "••••".
+         */
+        private fun passwords(nodes: List<ScreenNode>): Set<String> =
+            nodes.withIndex().filter { (_, node) -> node.password && !node.showingHint && node.text.isNotEmpty() }.flatMapTo(HashSet()) { (index, field) ->
+                val inside = nodes.drop(index + 1).takeWhile { it.depth > field.depth }.map { it.text }
+                val drawn = if (field.text == LogRedactor.REDACTED || field.text in inside) emptyList() else inside.filter { it.length == field.text.length }
+                drawn + field.text
+            }
+
+        /**
          * [screen] with every text through [redact], and what a password field holds removed
          * wherever it appears. A selector that would name a masked text is cleared: it could not
          * match.
@@ -620,8 +631,7 @@ internal class EvidenceStore(
             screen: EvidenceScreen,
             redact: (String) -> String,
         ): EvidenceScreen {
-            val passwords =
-                screen.nodesList.filter { it.password && !it.showingHint && it.text.isNotEmpty() }.map { it.text }.toSet()
+            val passwords = passwords(screen.nodesList)
 
             fun mask(text: String): String = if (text in passwords) LogRedactor.REDACTED else redact(text)
 

@@ -65,6 +65,8 @@ name the components affected. Earlier releases used independent version lines. T
   (`learn=False`, `DeviceOptions.learn`) keeps a session out, and `Device.learned_packages` /
   `learnedPackages` tells what is learned from a device.
 - **Daemon**: `EvidencePolicy.packages` no longer reads the screens of other apps to throw them away.
+- Fixed: in a kept screen, **the daemon** masked a password only where a text equalled the field's. Just after "show
+  password", a Compose field can draw the value while it still says dots, and then the value was kept.
 - **App maps say what a screen showed** (daemon, tap-explorer, tap-agent): after an action that stayed on the
   screen, the map tells the message, the error or the control that changed, and what led to it: "says
   “Wrong password”, after Tap “Log in” with a value in “Password”". Values are never named. List rows,
