@@ -12,6 +12,7 @@ import io.github.noamcohen48.tap.api.v1.GetLocalesRequest
 import io.github.noamcohen48.tap.api.v1.GrantPermissionRequest
 import io.github.noamcohen48.tap.api.v1.InstallHeader
 import io.github.noamcohen48.tap.api.v1.InstallRequest
+import io.github.noamcohen48.tap.api.v1.GetVersionRequest
 import io.github.noamcohen48.tap.api.v1.IsInstalledRequest
 import io.github.noamcohen48.tap.api.v1.IsPermissionGrantedRequest
 import io.github.noamcohen48.tap.api.v1.IsRunningRequest
@@ -135,6 +136,10 @@ class App internal constructor(
 
     /** Whether the package is installed. */
     suspend fun isInstalled(): Boolean = call(null) { it.isInstalled(IsInstalledRequest.newBuilder().setApp(target).build()) }.installed
+
+    /** The installed version; null when the app is not installed. */
+    suspend fun version(): AppVersion? =
+        call(null) { it.getVersion(GetVersionRequest.newBuilder().setApp(target).build()) }.run { if (hasVersion()) version.run { AppVersion(name, code) } else null }
 
     /**
      * `adb install -r -t` of [apk], verified. [apk] is a file on *this* machine: its bytes are

@@ -247,6 +247,20 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
          "\n"
          "# com.shop · window 1\n"
          '@e6  [TextView]  "Paid. Receipt #4471"'),
+        ("tap-agent do --save dark-on --about 'Turns on dark theme' 'app cold-launch com.android.settings' "
+         "'tap \"text=Display & touch\"' 'tap \"text=Dark theme\"' 'wait \"text=Dark theme,checked=true\"'", None),
+    ],
+    "replay": [
+        ("tap-agent replay",
+         "dark-on  com.android.settings  Turns on dark theme\n"
+         "log-in  com.shop  Logs in with the test account · values: user, password (secret)"),
+        ("tap-agent replay log-in --value user=ada@example.com",
+         "1. cold-launched com.shop\n"
+         "...\n"
+         "replayed log-in: all 6 steps ran and its check held (wait text=Orders)\n"
+         "\n"
+         "# com.shop · window 1\n"
+         '@e41  [TextView]  "Orders"'),
     ],
     "tap": [
         ("tap-agent tap @e4 --no-settle", "tapped @e4"),
@@ -425,6 +439,13 @@ NOTES: dict[str, list[str]] = {
         "`'tap \"text=Default apps\"'`.",
         "Stops at the first step that fails, changes nothing on the screen or meets a permission dialog, "
         "and prints which steps did not run.",
+        "`--save` runs the steps for real and keeps them only when every one ran. A routine starts with "
+        "`app cold-launch PACKAGE`, ends with a `wait` and names its targets by selectors, not refs.",
+    ],
+    "replay": [
+        "Acts for real each time: a routine that creates something creates another one.",
+        "Stops before an input whose window, target or switch is not as it was when it was saved. Go on from the "
+        "screen it prints; a replay from the start would repeat the steps that ran.",
     ],
     "type": ["The target comes first, as for `fill`: `type [TARGET] TEXT`; alone, TEXT goes to the focused field. `fill TARGET TEXT` replaces the field's text instead."],
     "keyboard": ["`hide` sends one Back key only when a keyboard shows, then waits up to 2 s for it to go."],

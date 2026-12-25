@@ -76,3 +76,12 @@ def test_a_look_ignores_the_status_bar_and_the_keys_of_the_keyboard():
     assert look(button, key).controls == look(button).controls
     assert look(button, key) == look(button, key, key) != look(button)
     assert look(button, pb.ScreenNode(class_name="android.widget.ProgressBar")).spinners == 1
+
+
+def test_a_caller_that_checks_the_next_screen_itself_gets_the_first_change():
+    frames = (0, PAGE), (0.2, Look(("half",), ())), (0.4, Look(("done",), ()))
+    screen = Screen(*frames)
+    effect = watch(PAGE, screen.look, controls_still=0, clock=lambda: screen.now, sleep=screen.sleep)
+    assert effect.kind == "changed" and effect.seconds < 0.4 < Screen(*frames).effect().seconds
+    screen = Screen((0, PAGE))
+    assert watch(PAGE, screen.look, controls_still=0, clock=lambda: screen.now, sleep=screen.sleep).kind == "none"

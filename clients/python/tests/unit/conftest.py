@@ -699,6 +699,7 @@ class FakeApps(app_pb2_grpc.AppServiceServicer):
         self.cold_launches: list[pb.ColdLaunchRequest] = []
         self.revokes: list[pb.RevokePermissionRequest] = []
         self.locales: list[str] = []
+        self.version: tuple[str, int] | None = ("4.2", 420)
         self.log: FakeConnections | None = None
 
     def _record(self, operation: str, app: pb.AppTarget, context, **call) -> None:
@@ -710,6 +711,10 @@ class FakeApps(app_pb2_grpc.AppServiceServicer):
     def IsInstalled(self, request, context):
         self.owners.append(("is_installed", request.app.client_connection_id))
         return pb.IsInstalledResponse(installed=True)
+
+    def GetVersion(self, request, context):
+        self.owners.append(("get_version", request.app.client_connection_id))
+        return pb.GetVersionResponse(version=pb.AppVersion(name=self.version[0], code=self.version[1]) if self.version else None)
 
     def ForceStop(self, request, context):
         self.owners.append(("force_stop", request.app.client_connection_id))

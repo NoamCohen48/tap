@@ -4,6 +4,8 @@ import io.github.noamcohen48.tap.api.v1.NodeChange
 import io.github.noamcohen48.tap.api.v1.ResolveRefResponse
 import io.github.noamcohen48.tap.api.v1.ScreenNode
 import io.github.noamcohen48.tap.api.v1.ScreenSnapshotResponse
+import io.github.noamcohen48.tap.daemon.appmap.ScreenLook
+import io.github.noamcohen48.tap.daemon.appmap.StepScreen
 
 /** The ref is not in the attached device's latest screen snapshot. Maps to NOT_FOUND / UNKNOWN_REF. */
 class UnknownRefException(
@@ -83,6 +85,7 @@ internal class ScreenSnapshotState {
             .setDisplayWidth(screen.displayWidth)
             .setDisplayHeight(screen.displayHeight)
             .setDensityDpi(screen.densityDpi)
+            .apply { ScreenLook.front(StepScreen("", screen.nodes, screen.displayWidth, screen.displayHeight))?.let(::setFront) }
 
     /** The selector [ref] (with or without a leading `@`) names in the latest snapshot. */
     @Synchronized

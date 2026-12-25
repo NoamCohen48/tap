@@ -143,3 +143,39 @@ def test_the_command_line_runs_steps(fake, monkeypatch, capsys, agent, pages):
     monkeypatch.setattr(agent, "close", lambda: None)
     assert cli.main(["do", "tap text=Apps", 'tap "text=Default apps"']) == 0
     assert "2. tapped text=Default apps" in capsys.readouterr().out
+
+
+def test_a_check_can_stop_a_step_before_it_is_sent(fake, agent, pages):
+    looked = []
+
+    def check(index, _, screen):
+        looked.append((index, screen.nodes[0].text))
+        return "not this one" if index else None
+
+    report = steps.execute(agent, steps.parse(["tap text=Apps", 'tap "text=Default apps"', "key back"]), check=check)
+    assert looked == [(0, "Apps"), (1, "Default apps")] and _inputs(fake) == ["tap"] and report.ran == report.started == 1
+    assert 'stopped before step 2, which was not sent: not this one; not run:\n   2. tap "text=Default apps"\n   3. key back' in report.text
+
+
+def test_an_input_that_may_have_been_sent_is_named(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "Pay"))
+    fake.devices.responder = lambda c: pb.CommandResult(error=pb.Error(code=pb.ERR_INDETERMINATE)) if c.HasField("tap") else None
+    with pytest.raises(AgentError, match="step 1 may or may not have reached the device. Look at the screen; do not repeat it"):
+        steps.run(agent, ["tap text=Pay", "key back"])
+    assert _inputs(fake) == ["tap"]
+
+
+def test_a_screen_that_cannot_be_read_before_a_step_is_an_ordinary_stop(fake, agent, pages, monkeypatch):
+    read = agent._screen_now
+    failing = [None, AgentError("the hierarchy went away")]
+
+    def screen_now(device):
+        if failing and (error := failing.pop(0)) is not None:
+            raise error
+        return read(device)
+
+    monkeypatch.setattr(agent, "_screen_now", screen_now)
+    monkeypatch.setattr("tap_agent.steps._run_step", lambda *_, **__: "done")
+    report = steps.execute(agent, steps.parse(["key back", "key back"]), check=lambda *_: None)
+    assert report.ran == 1 and "stopped before step 2, which was not sent: the screen could not be read (the hierarchy went away)" in report.text

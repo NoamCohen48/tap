@@ -433,6 +433,10 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.FrontWindow",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.FrameTiming",
     "allDeclaredFields": true
   },
@@ -1266,6 +1270,14 @@
   },
   {
     "name": "io.github.noamcohen48.tap.api.v1.IntentExtra",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.GetVersionRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.GetVersionResponse",
     "allDeclaredFields": true
   },
   {

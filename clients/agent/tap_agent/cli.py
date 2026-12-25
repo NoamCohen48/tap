@@ -320,6 +320,17 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p = verb("do", "run several steps in one call, stopping at the first surprise; prints a line per step and the screen they led to", on_device)
     p.add_argument("steps", nargs="+", metavar="STEP",
                    help="a tap-agent command line as one argument, e.g. 'tap text=Apps' 'fill id=search maps' 'key enter': input verbs, wait, settle and scroll-until")
+    p.add_argument("--save", metavar="NAME", help="keep the steps as a routine for `replay` when every one ran: from `app cold-launch PACKAGE` to a `wait` "
+                                                  "for what shows that it worked. It runs them for real, like any `do`")
+    p.add_argument("--about", default="", metavar="TEXT", help="with --save: what the routine does, for the list")
+    p.add_argument("--value", dest="values", action="append", default=[], metavar="NAME=TEXT",
+                   help="with --save: what {NAME} in the steps stands for, and its default later (repeatable). In a --sensitive step it is a secret: "
+                        "the file has only its name")
+
+    p = verb("replay", "run a saved routine again in one call, stopping before anything that is not as it was; without a name, list them", on_device)
+    p.add_argument("name", nargs="?", default="", help="the routine (`do --save NAME`), a file in tap-routines/")
+    p.add_argument("--value", dest="values", action="append", default=[], metavar="NAME=TEXT",
+                   help="another value than the saved one (repeatable); a secret comes from here or from TAP_SECRET_NAME in the environment")
 
     p = verb("tap", "tap a node", on_device, settle)
     p.add_argument("target", help=TARGET_HELP)
@@ -680,7 +691,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
 
 # Verbs after which no app deaths are reported: they need no device or session (record, export
 # and the inventory work without one), end the session, or report deaths themselves.
-UNREPORTED = frozenset({"do", "watch", "attach", "sessions", "release", "devices", "server-info", "history", "map", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
+UNREPORTED = frozenset({"do", "replay", "watch", "attach", "sessions", "release", "devices", "server-info", "history", "map", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
 
 
 def _reports_screen(args: argparse.Namespace) -> bool:
@@ -704,9 +715,17 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     device = getattr(args, "device", None)
     settle = _reports_screen(args)
     if v == "do":
-        from . import steps
+        from . import routines, steps
 
+        if args.save is not None:
+            return routines.save(agent, args.save, args.steps, about=args.about, values=routines.parse_values(args.values), device=device)
+        if args.about or args.values:
+            raise UsageError("--about and --value go with --save")
         return steps.run(agent, args.steps, device)
+    if v == "replay":
+        from . import routines
+
+        return routines.replay(agent, args.name, values=routines.parse_values(args.values), device=device)
     if v == "attach":
         return agent.attach(
             args.serial, idle=args.idle, wait_for_device=args.wait_for_device, inspect_quarantined=args.inspect_quarantined,

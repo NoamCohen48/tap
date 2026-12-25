@@ -341,6 +341,76 @@ shows the screen (exit code 1, or 4 for a dead app). A ref found by its position
 refused in a later step once something else is in that place. Each step is recorded in `history` as
 if it had been called alone.
 
+### Saved routines
+
+An agent works a task out once, saves it, and later repeats it in one call. Saving is a `do` that is
+kept:
+
+```console
+$ tap-agent do --save log-in --about "Logs in with the test account" \
+    --value user=ada@example.com --value password=hunter2 \
+    'app cold-launch com.shop' 'tap "text=Log in"' 'fill id=email {user}' \
+    'fill id=password {password} --sensitive' 'tap id=submit' 'wait text=Orders'
+1. cold-launched com.shop
+…
+6. text=Orders is visible
+saved log-in: /work/shop/tap-routines/log-in.json (value: user; secret: password)
+…
+
+$ tap-agent replay log-in --value password=hunter2
+1. cold-launched com.shop
+…
+replayed log-in: all 6 steps ran and its check held (wait text=Orders)
+…
+```
+
+`tap-agent replay` without a name lists the routines, and `attach` prints the first 10. Over MCP:
+`do(steps, save, about, values)` and `replay(name, values)`.
+
+**Both act for real.** Saving runs the steps, and keeps them only when all of them ran; a routine that
+creates a contact creates another one at each replay.
+
+**What can be saved** is checked before anything runs. A routine is at most 20 steps. It starts with
+`app cold-launch PACKAGE`, or with `app clear` of the same package and then that, and ends with a
+`wait` for what shows that it worked. Targets are written selectors: no refs, `index` or `first`. `type`
+names its field, and `submit id=search` takes the place of an Enter key; of the other keys only those that
+ask for no focus can be saved, such as back, home and volume. `app install` and `app uninstall` are left out.
+
+**Values.** `{name}` stands for a `--value` in typed text and in selectors. The value used for saving is
+in the file, and is the default later. A value used in a `--sensitive` step is a secret: the file has
+only its name, and a replay takes it from `--value` or from the environment (`TAP_SECRET_PASSWORD`). A
+routine whose secret shows in a title or a target it passed is not saved, and neither is one that fills a
+password field without `--sensitive`.
+
+**When a replay stops.** Before each input it compares two things with the saved run:
+
+- the window in front: the same app, a full screen or a dialog as before, and the same title. A page's
+  title may have another number. A dialog must say all that it said, amounts included;
+- the target: exactly one match, the same words when its selector has none (such as `id=button1`), and
+  its switch, on it or in its row, in the same position. A tab, a radio button or an entry of a drop-down
+  list may be chosen already.
+
+If one differs for 3 s, the input is not sent. More rows, a banner or an unrelated switch change nothing. A
+replay also stops where `do` does. The output says which steps ran, why it stopped and what is on the
+screen now (exit code 1; 2 when nothing was sent because of the name, a value or the file; 3 when the daemon
+is gone). Go on from that screen: a replay never repeats an input, repairs itself or starts in the middle.
+A page's title can also be data, such as "Good morning": save the same steps again, and a title that
+differs between the two runs no longer counts. The output names it. After an update of the app, or in
+another language, saving again counts every title anew.
+
+**What it does not see.** Two pages of one app that have the same target and no heading of their own are
+not told apart, and what else is on a page is not compared. If something there must be right, make it a
+step before the input: `'wait "text=Total: $5"' 'tap id=pay'`.
+
+**Where it always stops.** A dialog whose words are data, such as "Delete 3 messages?" or a date, is another
+dialog the next time, and saving again does not change that. The same goes for a target that is named by
+its id only and says a date or an amount. In a split screen an app counts as a dialog, with all its words.
+
+**The files** are `tap-routines/NAME.json` at the root of the Git checkout, or in the working directory
+outside one. They hold the step lines, the plain values, and the titles and labels of what the steps were
+aimed at. Rename or delete them as any file. The format is experimental: a later version reads a file as
+it was meant, or refuses it before any input and says to save it again.
+
 ## Check the result
 
 ```console

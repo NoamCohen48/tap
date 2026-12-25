@@ -933,6 +933,24 @@ class SelectorCandidate:
 
 
 @dataclass(frozen=True)
+class FrontWindow:
+    """The window that is over the others (``ScreenSnapshot.front``): the smallest window of any app,
+    or a system window that covers it, such as the notification shade. It goes by size, not by focus:
+    one app of a split screen and a picture-in-picture window count as a popup."""
+
+    package_name: str
+    popup: bool
+    """It covers less than nine tenths of the display: a dialog, a menu or a sheet."""
+    title: str | None = None
+    """The text that names it on the screen, at most 50 characters: a dialog's or page's heading, or
+    a menu's first entries. None when none stands out, such as on a page with only tabs and a list."""
+    text: str | None = None
+    """Of a popup, its other texts that are not a control, a field or a list row, one per line, at most
+    1000 characters, and the title in full when it was cut: two dialogs can have one title and the
+    same buttons."""
+
+
+@dataclass(frozen=True)
 class ScreenSnapshot:
     """The visible screen as ref-addressed nodes (``Device.screen_snapshot()``). ``removed``
     lists the previous snapshot's nodes that are gone; their refs no longer resolve.
@@ -948,6 +966,8 @@ class ScreenSnapshot:
     """The display's height in pixels, as rotated; 0 when unknown."""
     density_dpi: int = 0
     """The display density in dpi (160 = 1 px per dp); 0 when unknown."""
+    front: FrontWindow | None = None
+    """The window in front; None when no app's or system's window is, or an older server did not say."""
 
     def node(self, ref: str) -> ScreenNode | None:
         """The node with ``ref`` (with or without the leading ``@``), or None."""

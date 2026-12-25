@@ -7,6 +7,7 @@ syntax = "proto3";
 
 package tap.v1;
 
+import "evidence.proto";
 import "performance.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
@@ -19,6 +20,7 @@ service AppService {
   rpc Install(stream InstallRequest) returns (InstallResponse);
   rpc Uninstall(UninstallRequest) returns (UninstallResponse); // `pm uninstall`, verified.
   rpc IsInstalled(IsInstalledRequest) returns (IsInstalledResponse);
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse); // What the installed app is, from `dumpsys package` (a read; not logged).
   rpc ForceStop(ForceStopRequest) returns (ForceStopResponse); // `am force-stop` plus proof that no process and no activity of the package remain.
   rpc ClearData(ClearDataRequest) returns (ClearDataResponse); // `pm clear`; data, cache and runtime permissions gone, app left stopped (no process, no activity).
   rpc GrantPermission(GrantPermissionRequest) returns (GrantPermissionResponse); // `pm grant` a runtime permission.
@@ -87,6 +89,14 @@ message IsInstalledRequest {
 
 message IsInstalledResponse {
   bool installed = 1;
+}
+
+message GetVersionRequest {
+  AppTarget app = 1;
+}
+
+message GetVersionResponse {
+  AppVersion version = 1; // Absent when the app is not installed.
 }
 
 message ForceStopRequest {

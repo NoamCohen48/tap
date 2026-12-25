@@ -40,6 +40,17 @@ class ScreenSnapshotStateTest {
     }
 
     @Test
+    fun `a snapshot and a peek name the window in front`() {
+        val screen = screen("emulator-5554-MainActivity")
+        val state = ScreenSnapshotState()
+        listOf(state.record(screen), state.peek(screen)).forEach {
+            assertEquals(AUT, it.front.packageName)
+            assertFalse(it.front.popup)
+        }
+        assertFalse(state.peek(Screen(0, emptyList())).hasFront())
+    }
+
+    @Test
     fun `interactivity comes from the node's own facts, never its class`() {
         val nodes =
             ScreenSnapshots

@@ -290,7 +290,7 @@ DeviceService
 AppService
 ├── Install / Uninstall
 ├── Launch / ForceStop / ClearData
-├── Process / IsRunning / IsInstalled
+├── Process / IsRunning / IsInstalled / GetVersion
 ├── GrantPermission
 ├── ColdLaunch
 └── AwaitIdle

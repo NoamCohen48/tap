@@ -10,6 +10,7 @@ import grpc
 import pytest  # type: ignore[import-not-found]
 
 from tap_e2e import (
+    AppVersion,
     DeviceQuarantinedError,
     AppNotInstalledError,
     CommandError,
@@ -158,6 +159,12 @@ def test_wifi_sdk_uses_the_daemon_attachment_and_preserves_errors(fake, device):
         with pytest.raises(TapError, match="detached") as error:
             action()
         assert not isinstance(error.value, WifiError)
+
+
+def test_an_app_says_its_version(fake, device):
+    assert device.app("com.test").version() == AppVersion("4.2", 420)
+    fake.apps.version = None
+    assert device.app("com.test").version() is None
 
 
 def test_every_call_on_a_device_names_the_owning_connection(fake, device):

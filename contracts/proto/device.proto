@@ -692,6 +692,26 @@ message ScreenSnapshotResponse {
   int32 display_width = 5;
   int32 display_height = 6;
   int32 density_dpi = 7;
+  // Absent when no window of an app and no system window is in front.
+  FrontWindow front = 8;
+}
+
+// The window that is over the others: the smallest window of any app, since a popup is smaller
+// than what it is over, or a system window that covers it (the notification shade, the lock
+// screen, an "isn't responding" dialog). Bars, keyboards, tooltips, toasts, heads-up notifications
+// and the volume panel are never in front. It goes by size, not by focus: one app of a split screen
+// and a picture-in-picture window count as a popup.
+message FrontWindow {
+  string package_name = 1;
+  // It covers less than nine tenths of the display: a dialog, a menu or a sheet.
+  bool popup = 2;
+  // The text that names it on the screen, at most 50 characters: a dialog's or page's heading, or a
+  // menu's first entries. Empty when none stands out, such as on a page with only tabs and a list.
+  string title = 3;
+  // Of a popup, its other texts that are not a control, a field or a list row, one per line, at most
+  // 1000 characters, and the title in full when it was cut: two dialogs can have one title and the
+  // same buttons.
+  string text = 4;
 }
 
 message ResolveRefRequest {

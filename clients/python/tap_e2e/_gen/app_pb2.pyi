@@ -1,4 +1,5 @@
 # ruff: noqa
+from . import evidence_pb2 as _evidence_pb2
 from . import performance_pb2 as _performance_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
@@ -69,6 +70,18 @@ class IsInstalledResponse(_message.Message):
     INSTALLED_FIELD_NUMBER: _ClassVar[int]
     installed: bool
     def __init__(self, installed: _Optional[bool] = ...) -> None: ...
+
+class GetVersionRequest(_message.Message):
+    __slots__ = ("app",)
+    APP_FIELD_NUMBER: _ClassVar[int]
+    app: AppTarget
+    def __init__(self, app: _Optional[_Union[AppTarget, _Mapping]] = ...) -> None: ...
+
+class GetVersionResponse(_message.Message):
+    __slots__ = ("version",)
+    VERSION_FIELD_NUMBER: _ClassVar[int]
+    version: _evidence_pb2.AppVersion
+    def __init__(self, version: _Optional[_Union[_evidence_pb2.AppVersion, _Mapping]] = ...) -> None: ...
 
 class ForceStopRequest(_message.Message):
     __slots__ = ("app", "timeout_ms")

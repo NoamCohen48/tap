@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.daemon.appmap
 
 import io.github.noamcohen48.tap.api.v1.Bounds
+import io.github.noamcohen48.tap.api.v1.FrontWindow
 import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.ScreenNode
 import io.github.noamcohen48.tap.api.v1.ToastEvent
@@ -95,7 +96,9 @@ internal class ScreenLook(
 
         private const val TITLE_CHARS = 50
         private const val LABEL_CHARS = 80
+        private const val MAX_MESSAGE = 1000
         private const val CONTENT = "android:id/content"
+        private const val SYSTEM_UI = "com.android.systemui"
         private val SPACES = Regex("\\s+")
         private val NUMBER = Regex("\\p{Nd}+")
         private val LISTS = listOf("RecyclerView", "ListView", "GridView")
@@ -209,6 +212,32 @@ internal class ScreenLook(
                 ?.first()
                 ?.windowPackage
                 ?.ifEmpty { null }
+
+        /**
+         * The window that is over the others, of any package; null when none shows. System UI's own
+         * windows count only over the whole display (the shade, the lock screen): its heads-up
+         * notifications and volume panel come and go by themselves.
+         */
+        fun front(screen: StepScreen): FrontWindow? {
+            val system =
+                windows(screen).filter {
+                    val root = it.first()
+                    val least = if (root.windowPackage == SYSTEM_UI) FULL_WINDOW_SHARE else MIN_WINDOW_SHARE
+                    root.windowKind == WindowKind.WINDOW_KIND_SYSTEM && screen.share(root.bounds) >= least
+                }
+            // Of two windows of one size the last counts, and the system's is over the app's.
+            val window = (appWindows(screen) + system).sortedByDescending { screen.share(it.first().bounds) }.lastOrNull() ?: return null
+            val popup = screen.share(window.first().bounds) < FULL_WINDOW_SHARE
+            val tree = WindowTree(window)
+            return FrontWindow
+                .newBuilder()
+                .setPackageName(window.first().windowPackage)
+                .setPopup(popup)
+                // A menu is named by its entries; what a page without a heading shows first is only its content.
+                .setTitle((if (popup) tree.title() else tree.heading()).orEmpty())
+                .setText(if (popup) tree.message().take(MAX_MESSAGE) else "")
+                .build()
+        }
 
         private fun windows(screen: StepScreen): List<List<ScreenNode>> = screen.nodes.groupBy { it.windowIndex }.values.toList()
 
@@ -474,19 +503,34 @@ internal class ScreenLook(
 
         /** The first text that is neither a control, a field, its error nor a list row; for a menu, its first entries. */
         fun title(): String? {
-            val errors = nodes.mapNotNullTo(HashSet()) { it.error.trim().ifEmpty { null } }
-            val title =
-                nodes.indices.firstOrNull { index ->
-                    val node = nodes[index]
-                    node.text.isNotBlank() && !node.showingHint && !passing[index] && !rows[index] && !typed(index) && !control(index) && node.text.trim() !in errors
-                }
-            return titled(title?.let { nodes[it].text } ?: entries(errors).take(2).joinToString(", ")).ifEmpty { null }
+            val errors = errors()
+            return titled(plainTexts(errors).firstOrNull()?.let { nodes[it].text } ?: entries(errors).take(2).joinToString(", ")).ifEmpty { null }
         }
+
+        /** The title when a text of its own says it; the chosen tab is one of several names of the page. */
+        fun heading(): String? = plainTexts(errors()).firstOrNull { !chosen(it) }?.let { titled(nodes[it].text) }
+
+        /** The texts after the one that is the title, one per line; that one too when the title is only its start. */
+        fun message(): String {
+            val texts = plainTexts(errors()).map { nodes[it].text.trim() }.toList()
+            return texts.drop(if (texts.isNotEmpty() && texts[0].length > TITLE_CHARS) 0 else 1).joinToString("\n")
+        }
+
+        private fun errors(): Set<String> = nodes.mapNotNullTo(HashSet()) { it.error.trim().ifEmpty { null } }
+
+        /** The texts that are neither a control, a field, its error nor a list row. */
+        private fun plainTexts(errors: Set<String>): Sequence<Int> =
+            nodes.indices.asSequence().filter { index ->
+                val node = nodes[index]
+                node.text.isNotBlank() && !node.showingHint && !passing[index] && !rows[index] && !typed(index) && !control(index) && node.text.trim() !in errors
+            }
 
         private fun entries(errors: Set<String>): List<String> {
             val shown = nodes.filterIndexed { index, node -> !passing[index] && !typed(index) && FIELD_PARTS.none(node.resourceName::endsWith) }.mapNotNull(::textOf).distinct()
             return shown.filter { it !in errors }.ifEmpty { shown }
         }
+
+        private fun chosen(index: Int): Boolean = generateSequence(index) { parents[it] }.takeWhile { it >= 0 }.any { NodeFlag.FLAG_SELECTED in nodes[it].flagsList }
 
         /** The node or one it is in takes a tap; the window's root does not count. */
         private fun control(index: Int): Boolean =

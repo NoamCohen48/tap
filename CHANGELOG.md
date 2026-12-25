@@ -102,6 +102,14 @@ name the components affected. Earlier releases used independent version lines. T
 - **tap-agent** `do` (CLI and MCP) runs several known steps in one call and prints a line per step and
   the screen they led to. It stops at the first step that fails, changes nothing, finds the app dead or
   meets a permission dialog, and says which steps did not run.
+- **tap-agent** saves a task that was worked out once and runs it again in one call: `do --save NAME` keeps
+  steps that ran from a cold launch to a final `wait`, and `replay NAME` repeats them (MCP `do(save=…)` and
+  `replay`). Routines are JSON files in the project's `tap-routines/`; `attach` lists them. A replay stops
+  before an input whose window, target or switch is not as it was, and shows the screen to go on from.
+  Values can be changed for each replay, and secrets are never written to the file. Experimental.
+- **Daemon and SDKs**: `App.version()` (Kotlin and Python) reads the installed app's version name and code,
+  and Python's `ScreenSnapshot.front` says which window is in front, whether it is a dialog or menu over
+  another screen, and its title.
 
 ## 0.4.0 — 2026-12-23
 

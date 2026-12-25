@@ -25,6 +25,8 @@ import io.github.noamcohen48.tap.api.v1.ForceStopRequest
 import io.github.noamcohen48.tap.api.v1.ForceStopResponse
 import io.github.noamcohen48.tap.api.v1.InstallRequest
 import io.github.noamcohen48.tap.api.v1.InstallResponse
+import io.github.noamcohen48.tap.api.v1.GetVersionRequest
+import io.github.noamcohen48.tap.api.v1.GetVersionResponse
 import io.github.noamcohen48.tap.api.v1.IsInstalledRequest
 import io.github.noamcohen48.tap.api.v1.IsInstalledResponse
 import io.github.noamcohen48.tap.api.v1.ObserveRequest
@@ -108,6 +110,7 @@ class WireContractTest {
                     device.screenshot()
                     device.driverLog()
                     device.app("com.test").isInstalled()
+                    assertEquals(AppVersion("4.2", 420), device.app("com.test").version())
                     device.app("com.test").forceStop()
                     device.detach()
                 }
@@ -115,7 +118,7 @@ class WireContractTest {
                 connection.close()
             }
             assertEquals(listOf("execute", "screenshot", "driverLog", "detach"), devices.owners.map { it.first })
-            assertEquals(listOf("isInstalled", "forceStop"), apps.owners.map { it.first })
+            assertEquals(listOf("isInstalled", "getVersion", "forceStop"), apps.owners.map { it.first })
             assertTrue((devices.owners + apps.owners).all { it.second == "conn-1" }, "owners: ${devices.owners + apps.owners}")
         }
 
@@ -660,6 +663,14 @@ class WireContractTest {
         override suspend fun isInstalled(request: IsInstalledRequest): IsInstalledResponse {
             owners.add("isInstalled" to request.app.clientConnectionId)
             return IsInstalledResponse.newBuilder().setInstalled(true).build()
+        }
+
+        override suspend fun getVersion(request: GetVersionRequest): GetVersionResponse {
+            owners.add("getVersion" to request.app.clientConnectionId)
+            return GetVersionResponse
+                .newBuilder()
+                .setVersion(io.github.noamcohen48.tap.api.v1.AppVersion.newBuilder().setName("4.2").setCode(420))
+                .build()
         }
 
         override suspend fun forceStop(request: ForceStopRequest): ForceStopResponse {

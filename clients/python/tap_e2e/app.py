@@ -14,6 +14,7 @@ from . import _deaths, _proto
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from .app_data import AppData
 from .client import mapped_errors
+from .evidence import AppVersion
 from .models import AppDeath, AppDeathKind, AppProcess, Long, MatchMode, Notification, StabilitySignal, Toast
 from .performance import AppProfileRun, HeapDump, LaunchReport, LaunchReportKind, LaunchTiming, PerformanceRun
 from .element import Element, ElementWait
@@ -131,6 +132,11 @@ class App:
         """Whether the package is installed."""
         request = pb.IsInstalledRequest(app=self._target())
         return self._call(self._apps.IsInstalled, request, None).installed
+
+    def version(self) -> AppVersion | None:
+        """The installed version; None when the app is not installed."""
+        response = self._call(self._apps.GetVersion, pb.GetVersionRequest(app=self._target()), None)
+        return AppVersion(response.version.name, response.version.code) if response.HasField("version") else None
 
     def install(self, apk_path: str | os.PathLike[str], timeout: float | None = None) -> None:
         """``adb install -r -t`` of the APK at ``apk_path``, verified. ``apk_path`` is a file on
