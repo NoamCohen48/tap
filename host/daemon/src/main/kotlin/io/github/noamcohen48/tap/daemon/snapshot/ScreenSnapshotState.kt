@@ -66,18 +66,23 @@ internal class ScreenSnapshotState {
         snapshotId++
         latest = nodes
         byRef = nodes.associateBy { it.ref }
-        return ScreenSnapshotResponse
+        return response(screen, nodes).setSnapshotId(snapshotId).addAllRemoved(removed).build().also { response = it }
+    }
+
+    /** [screen] without refs or changes; the latest snapshot stays what it was. */
+    fun peek(screen: Screen): ScreenSnapshotResponse = response(screen, screen.nodes).build()
+
+    private fun response(
+        screen: Screen,
+        nodes: List<ScreenNode>,
+    ): ScreenSnapshotResponse.Builder =
+        ScreenSnapshotResponse
             .newBuilder()
-            .setSnapshotId(snapshotId)
             .addAllNodes(nodes)
-            .addAllRemoved(removed)
             .setRotation(screen.rotation)
             .setDisplayWidth(screen.displayWidth)
             .setDisplayHeight(screen.displayHeight)
             .setDensityDpi(screen.densityDpi)
-            .build()
-            .also { response = it }
-    }
 
     /** The selector [ref] (with or without a leading `@`) names in the latest snapshot. */
     @Synchronized

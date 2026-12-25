@@ -13,6 +13,7 @@ import tempfile
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
@@ -142,6 +143,24 @@ def _wifi_table(output: str) -> str:
     return "".join(char if char.isprintable() or char in "\n\t" else ascii(char)[1:-1] for char in output)
 
 
+_responsive_ui: ContextVar[bool] = ContextVar("tap_responsive_ui", default=False)
+_RESPONSIVE_OPERATIONS = {
+    "tap", "set_text", "scroll", "long_tap", "double_tap", "multi_tap", "hold", "tap_outside_panel", "drag",
+    "swipe", "fling", "pinch", "type_text", "clear_text", "perform_accessibility_action", "perform_ime_action", "set_progress",
+}
+
+
+@contextmanager
+def _responsive_device_commands() -> Iterator[None]:
+    """Inputs sent within skip UiAutomator's idle wait. For a caller that has itself seen the
+    controls stand still (Tap Agent)."""
+    token = _responsive_ui.set(True)
+    try:
+        yield
+    finally:
+        _responsive_ui.reset(token)
+
+
 class Device:
     """All calls block. The client does not serialize calls on one device: issue them from one
     thread, and use one thread per Device for concurrency across devices. Nothing here caches
@@ -244,6 +263,7 @@ class Device:
         self._ensure_usable(f"execute {name}")
         command = pb.Command(timeout_ms=int(_or(timeout, self.timeouts.action) * 1000))
         getattr(command, name).CopyFrom(message)
+        command.responsive_ui = name in _RESPONSIVE_OPERATIONS and _responsive_ui.get()
         with mapped_errors(self.serial):
             return self.client.device_stub.Execute(
                 pb.ExecuteRequest(
@@ -1740,7 +1760,10 @@ class Device:
             ).text
         )
 
-    def screen_snapshot(self, timeout: float | None = None, *, selector_candidates: bool = False) -> ScreenSnapshot:
+    def screen_snapshot(
+        self, timeout: float | None = None, *, selector_candidates: bool = False, responsive: bool = False,
+        peek: bool = False,
+    ) -> ScreenSnapshot:
         """The visible screen as ref-addressed ``ScreenNode``s, each with a selector the daemon
         found to match only that node — for exploring an app, not for tests (it is built from
         the diagnostic hierarchy dump). Refs stay stable across snapshots of this attached
@@ -1749,7 +1772,9 @@ class Device:
         (``device.screen.element(node.selector)``) or ``resolve_ref``: the device still requires
         exactly one match at action time. With ``selector_candidates`` each node also lists every
         selector that matched only it (``ScreenNode.candidates``), for an inspector that lets a
-        person choose.
+        person choose. With ``responsive`` the hierarchy is read at once, even while the screen
+        is changing. With ``peek`` the nodes have no refs, ``snapshot_id`` is 0, and refs keep
+        naming the latest ordinary snapshot, which the next one is still compared with.
 
         Experimental: not covered by the compatibility promise; it may change in any release."""
         self._ensure_usable("screen_snapshot")
@@ -1758,6 +1783,8 @@ class Device:
             attached_device_id=self.attached_device_id,
             timeout_ms=int(_or(timeout, self.timeouts.lifecycle) * 1000),
             selector_candidates=selector_candidates,
+            responsive_ui=responsive,
+            peek=peek,
         )
         with mapped_errors(self.serial):
             return _proto.screen_snapshot(

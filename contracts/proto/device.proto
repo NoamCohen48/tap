@@ -578,6 +578,11 @@ message ScreenSnapshotRequest {
   optional int64 timeout_ms = 3;
   // Also fill ScreenNode.candidates (an inspector offering the user a choice of selectors).
   bool selector_candidates = 4;
+  // Read the hierarchy as it is now, without waiting for UiAutomator's idle state.
+  bool responsive_ui = 5;
+  // Only look: the nodes come without refs or changes, `snapshot_id` is 0, and the latest
+  // snapshot (what refs name and the next snapshot is compared with) stays what it was.
+  bool peek = 6;
 }
 
 // How a synthesised selector singles out its node.

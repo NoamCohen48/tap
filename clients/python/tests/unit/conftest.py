@@ -248,6 +248,9 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.attached: dict[str, list[pb.AttachRequest]] = {}
         self.snapshot = pb.ScreenSnapshotResponse()
         self.snapshot_requests: list[pb.ScreenSnapshotRequest] = []
+        self.peek_requests: list[pb.ScreenSnapshotRequest] = []
+        self.peeks: list[pb.ScreenSnapshotResponse] = []
+        """What peeks see, in turn; the last one stays. Empty: the current ``snapshot``."""
         # WatchDeviceEvents: what the open streams receive, their requests and how many are open.
         self.event_feeds: list[queue.Queue] = []
         self.event_lock = threading.Lock()
@@ -397,6 +400,16 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
 
     def ScreenSnapshot(self, request, context):
         self._own("screen_snapshot", request, context)
+        if request.peek:
+            self.peek_requests.append(request)
+            seen = pb.ScreenSnapshotResponse()
+            seen.CopyFrom((self.peeks.pop(0) if len(self.peeks) > 1 else self.peeks[0]) if self.peeks else self.snapshot)
+            seen.ClearField("snapshot_id")
+            seen.ClearField("removed")
+            for node in seen.nodes:
+                node.ClearField("ref")
+                node.ClearField("change")
+            return seen
         self.snapshot_requests.append(request)
         return self.snapshot
 

@@ -77,7 +77,7 @@ class ScreenSnapshotServiceTest {
                 val channel = InProcessChannelBuilder.forName(name).directExecutor().build()
                 val stub = DeviceServiceGrpcKt.DeviceServiceCoroutineStub(channel)
                 try {
-                    suspend fun snapshot(xml: String) =
+                    suspend fun snapshot(xml: String, responsive: Boolean = false, peek: Boolean = false) =
                         run {
                             val call =
                                 async {
@@ -87,12 +87,15 @@ class ScreenSnapshotServiceTest {
                                             .setClientConnectionId(connection.id)
                                             .setAttachedDeviceId(attached.id)
                                             .setTimeoutMs(4_000)
+                                            .setResponsiveUi(responsive)
+                                            .setPeek(peek)
                                             .build(),
                                     )
                                 }
                             val frame = withTimeout(2_000) { withContext(Dispatchers.IO) { driver.nextFrame() } }
                             val request = Request.parseFrom(frame.payload)
                             assertTrue(request.command.hasDumpHierarchy())
+                            assertEquals(responsive, request.command.responsiveUi)
                             assertEquals(4_000L, request.timeoutMs)
                             driver.respond(
                                 frame.requestId,
@@ -135,7 +138,12 @@ class ScreenSnapshotServiceTest {
 
                     // A node no selector can single out: its only property is over the selector limits.
                     val unaddressable = Dumps.wrap(Dumps.node(className = "Root", children = Dumps.node(className = "", text = "x".repeat(2_000))))
-                    val second = snapshot(unaddressable)
+                    val glance = snapshot(unaddressable, responsive = true, peek = true)
+                    assertEquals(0, glance.snapshotId)
+                    assertTrue(glance.nodesCount > 0 && glance.nodesList.all { it.ref.isEmpty() })
+                    // A peek leaves the refs and the baseline of the next snapshot alone.
+                    assertEquals(button.selector, stub.resolveRef(resolve("@${button.ref}")).selector)
+                    val second = snapshot(unaddressable, responsive = true)
                     assertEquals(2, second.snapshotId)
                     assertEquals(71, second.removedCount)
                     assertTrue(second.nodesList.all { it.change == NodeChange.NODE_ADDED })

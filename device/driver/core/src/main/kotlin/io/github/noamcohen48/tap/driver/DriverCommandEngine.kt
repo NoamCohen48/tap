@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.driver
 
 import android.app.Instrumentation
 import android.graphics.Point
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import io.github.noamcohen48.tap.api.v1.AwaitNotification
@@ -169,9 +170,13 @@ internal class DriverCommandEngine(
             toastGeneration = generation
         }
         if (request.hasSyncBootstrap() || request.hasSyncPoll()) syncUsed = true
+        val configurator = Configurator.getInstance()
+        val idleTimeout = configurator.waitForIdleTimeout
         try {
+            if (request.command.responsiveUi) configurator.waitForIdleTimeout = 0
             return run(context, request, generation)
         } finally {
+            configurator.waitForIdleTimeout = idleTimeout
             if (request.hasCommand()) commandEnds.ended(context.requestId, context.nowMs())
         }
     }

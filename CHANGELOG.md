@@ -80,6 +80,10 @@ name the components affected. Earlier releases used independent version lines. T
 - **Daemon**: a cold launch starts the app in an emptied task (`am start --activity-clear-task`). When
   another package's activity was on top of the app's task, such as the Settings search page, the app
   was never started and the launch failed after 30 s.
+- **Daemon, driver and Python SDK**: `Command.responsive_ui` and `screen_snapshot(responsive=True)`
+  send an input or read the screen without first waiting for UiAutomator's idle state, which a screen
+  with a running clock never reaches. `screen_snapshot(peek=True)` only looks: refs and the next
+  comparison stay as they were. Off by default.
 
 ## 0.4.0 — 2026-12-23
 

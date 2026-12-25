@@ -79,6 +79,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ClearText): JsonO
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Command): JsonObject = buildJsonObject {
     if (value.hasTimeoutMs()) put("timeout_ms", JsonPrimitive(value.getTimeoutMs().toString()))
+    if (value.getResponsiveUi()) put("responsive_ui", JsonPrimitive(value.getResponsiveUi()))
     if (value.hasDeviceInfo()) put("device_info", eventJson(value.getDeviceInfo()))
     if (value.hasPressKey()) put("press_key", eventJson(value.getPressKey()))
     if (value.hasDumpHierarchy()) put("dump_hierarchy", eventJson(value.getDumpHierarchy()))

@@ -435,6 +435,10 @@ message DismissNotification { NotificationMatch match = 1; }
 // request ids). Exactly one `op` must be set; its case name is the protocol `op`.
 message Command {
   optional int64 timeout_ms = 1; // absent = the attached device's default action timeout
+  // Run a lookup or input now instead of first waiting for UiAutomator's idle state, which a
+  // screen with a running clock or a video never reaches. For a caller that has itself seen the
+  // controls stand still. Operations that never wait for idle ignore it.
+  bool responsive_ui = 57;
   oneof op {
     DeviceInfoQuery device_info = 3;
     PressKey press_key = 4;

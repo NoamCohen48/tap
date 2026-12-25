@@ -83,6 +83,7 @@ internal fun redactClearText(value: io.github.noamcohen48.tap.api.v1.ClearText, 
 internal fun redactCommand(value: io.github.noamcohen48.tap.api.v1.Command, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Command =
     io.github.noamcohen48.tap.api.v1.Command.newBuilder().apply {
         if (value.hasTimeoutMs()) setTimeoutMs(value.getTimeoutMs())
+        setResponsiveUi(value.getResponsiveUi())
         if (value.hasDeviceInfo()) setDeviceInfo(redactDeviceInfoQuery(value.getDeviceInfo(), redact))
         if (value.hasPressKey()) setPressKey(redactPressKey(value.getPressKey(), redact))
         if (value.hasDumpHierarchy()) setDumpHierarchy(redactDumpHierarchy(value.getDumpHierarchy(), redact))
