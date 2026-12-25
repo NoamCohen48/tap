@@ -12,6 +12,19 @@ Tap never waits on its own: a test waits where it says so, for a condition it na
     adds none of its own. If a test only passes with a `sleep`, it is telling you which wait
     is missing: usually `app.wait(...).visible()` on the thing you are about to use.
 
+## When a wait returns
+
+A wait for an element does not return in the middle of a transition. Once its condition holds, it
+lets window animations end and the controls stand still for a moment, and checks the condition
+again, so the element is where it will stay and can be tapped at once. A screen that never stands
+still does not fail the wait: after about a second it returns with the condition that holds.
+
+- With animations on, most of the time of a step is the animation itself. Tests that do not check
+  animations run faster [with them off](device-conditions.md).
+- On Android 10 and lower the driver cannot see window animations. There a wait returns after half a
+  second without any change in the accessibility tree (at most one second), which is slower.
+- Reads that do not wait, such as `exists()` and `count()`, keep that half-second rule everywhere.
+
 ## Elements
 
 `app.wait(selector, timeout=None)` (and `device.screen.wait(...)`) returns an `ElementWait`.

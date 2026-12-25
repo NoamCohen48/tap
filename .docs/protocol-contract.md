@@ -325,11 +325,31 @@ Waits (`wait_visible`, `wait_gone`, `wait_state`, `wait_reachable`, `wait_app_vi
 condition holds or the request deadline passes, and honour cancellation between polls. A
 timeout is a `WAIT_TIMEOUT` error response, never an exception path.
 
-`wait_screen_stable` is the only settle primitive and it is **explicit**: no other command waits
-for animations or a quiet screen, and the driver never retries a command because the screen did
-not change. Given `package_name`, `stable_for_ms` and `signal`, the driver samples that
-package's focused application window and succeeds once the chosen signal has not changed for
-`stable_for_ms`. `TREE` (Maestro's "app settled") is a fingerprint of the accessibility tree
+How a condition wait ends (`ConditionWait`, `ScreenSettling`; API 30+). Its polls run every 50 ms with
+UiAutomator's wait-for-idle off, because that wait costs 500 ms at best and up to 1 s on a busy screen.
+
+- A condition that was false and came true is believed once the screen is **at rest**: window animations
+  are over (`UiAutomation.syncInputTransactions`, a test API that `injectInputEvent` itself uses) and all
+  controls stood in the same places for 150 ms, as in `tap-agent`. Then it must hold again. Both signals are
+  needed: the window manager reports a sliding window at one stale place for up to 300 ms, and content that
+  slides inside a window has no window animation. The whole step is bounded (2 s for the animations, 1 s for
+  the controls); a screen that never rests does not fail the wait.
+- A condition that holds at the **first** look may be the screen before the input (a title both screens
+  have). It is judged after the ordinary idle wait, unless the screen was at rest less than a second ago with
+  no input or window change since, or another window took the place of the full-screen one that got the input.
+- `AMBIGUOUS` is judged after the idle wait too: a transition shows two screens at once.
+- An input to a node right after such a wait resolves its selector without the idle wait. If it is refused
+  before anything was sent, the ordinary lookup after the idle wait decides.
+- Nodes read before the screen was at rest are dropped from the accessibility cache. A sliding Compose
+  drawer sends no event, so the next command would otherwise aim by its half-way place.
+
+Below API 30, or where the call is refused, every poll waits for idle as before. One-shot reads,
+`stable_for_ms` waits, `wait_app_visible` and `responsive_ui` commands are unchanged.
+
+`wait_screen_stable` is the wait for **lasting** quiet and it is explicit. The driver never retries
+a command because the screen did not change. Given `package_name`, `stable_for_ms` and `signal`, the
+driver samples that package's focused application window and succeeds once the chosen signal has not
+changed for `stable_for_ms`. `TREE` (Maestro's "app settled") is a fingerprint of the accessibility tree
 (class, id, text, description, bounds, state flags; capped at 4 000 nodes, no XML dump) and
 takes no screenshots; `PIXELS` (Maestro's "animation ended") is a downscaled 48×96 grid of the
 window's pixels, changed when more than 0.5 % of cells differ after colour quantisation; `ALL`

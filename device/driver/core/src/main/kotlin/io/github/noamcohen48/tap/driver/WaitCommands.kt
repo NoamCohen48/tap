@@ -16,7 +16,10 @@ import io.github.noamcohen48.tap.protocol.ErrorDetail
 internal class WaitCommands(
     private val device: UiDevice,
     private val objects: UiObjectAccess,
+    settling: Settling,
 ) {
+    private val conditions = ConditionWait(settling)
+
     /**
      * Polls until [target] matches: one or more nodes, or exactly one with [exactlyOne]. A
      * timeout says why from the last poll that was not stale; see [visibleTimeoutDetail].
@@ -118,14 +121,23 @@ internal class WaitCommands(
         context: CommandContext,
         command: WaitAppVisible,
     ) {
-        if (pollUntil(context) { device.findWindow(By.Window.pkg(command.packageName).focused(true)) != null }) return
+        if (pollStable(context, 0) { device.findWindow(By.Window.pkg(command.packageName).focused(true)) != null }) return
         throw CommandFailure(ErrorCode.ERR_WAIT_TIMEOUT, detail = ErrorDetail.APP_NOT_VISIBLE)
     }
 
-    /** Polls [condition] every [POLL_MS] until it holds (true) or the deadline passes (false). */
-    private inline fun pollUntil(
+    private fun pollUntil(
         context: CommandContext,
-        stableForMs: Long = 0,
+        stableForMs: Long,
+        condition: () -> Boolean,
+    ): Boolean = if (stableForMs == 0L) conditions.until(context.waitBudget(), condition) else pollStable(context, stableForMs, condition)
+
+    /**
+     * Polls [condition] every [POLL_MS], each look after UiAutomator's idle wait, until it held for
+     * [stableForMs] (true) or the deadline passes (false).
+     */
+    private inline fun pollStable(
+        context: CommandContext,
+        stableForMs: Long,
         condition: () -> Boolean,
     ): Boolean {
         var firstMatchRemaining: Long? = null

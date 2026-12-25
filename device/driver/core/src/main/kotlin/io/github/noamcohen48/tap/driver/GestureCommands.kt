@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.driver
 
 import android.accessibilityservice.AccessibilityService
 import android.app.Instrumentation
+import android.app.UiAutomation
 import android.graphics.Point
 import android.os.Build
 import android.os.SystemClock
@@ -329,13 +330,7 @@ internal class GestureCommands(
      */
     private fun forgetCachedNodes() {
         try {
-            val automation = instrumentation.uiAutomation
-            if (Build.VERSION.SDK_INT >= 34) {
-                automation.clearCache()
-            } else {
-                // Setting the service info, unchanged, clears the cache too.
-                automation.serviceInfo?.let { automation.serviceInfo = it }
-            }
+            forgetCachedNodes(instrumentation.uiAutomation)
         } catch (_: RuntimeException) {
             // The input is already sent: its result stands.
         }
@@ -502,5 +497,15 @@ internal class GestureCommands(
 
         /** Left of the command's deadline to answer in. */
         const val REPLY_MARGIN_MS = 250L
+    }
+}
+
+/** Drops the accessibility nodes cached in this process: the next read asks the apps again. */
+internal fun forgetCachedNodes(automation: UiAutomation) {
+    if (Build.VERSION.SDK_INT >= 34) {
+        automation.clearCache()
+    } else {
+        // Setting the service info, unchanged, clears the cache too.
+        automation.serviceInfo?.let { automation.serviceInfo = it }
     }
 }
