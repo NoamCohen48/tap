@@ -13,6 +13,11 @@ if TYPE_CHECKING:
     from ._async_device import AsyncDevice
 
 AndroidTask = pb.AndroidTask
+AndroidActivityFragments = pb.AndroidActivityFragments
+AndroidFragmentManager = pb.AndroidFragmentManager
+AndroidFragment = pb.AndroidFragment
+AndroidFragmentBackStackEntry = pb.AndroidFragmentBackStackEntry
+AndroidFragmentOperation = pb.AndroidFragmentOperation
 AndroidService = pb.AndroidService
 AndroidJob = pb.AndroidJob
 AndroidAlarm = pb.AndroidAlarm
@@ -57,6 +62,20 @@ class AndroidSystem:
         """Read tasks and activity lifecycle states in Android display order."""
         request = pb.ActivityStackRequest(**self._identity())
         return list(self._call("ActivityStack", request).tasks)
+
+    def fragment_stack(self, package_name: str) -> list[AndroidActivityFragments]:
+        """Read the AndroidX fragments and fragment back stacks of a package's activities, top
+        activity first.
+
+        ``fragment_manager.fragments`` has the added fragments, the last added first, then those
+        only the back stack keeps (``added`` false); ``back_stack`` is top to bottom, and
+        ``children`` is a fragment's own manager. ``activity.HasField("fragment_manager")`` is
+        false when the activity is not a ``FragmentActivity`` or the app holds no instance of it
+        (``loaded`` false). The app needs no change, but its main thread answers: a busy or frozen
+        app fails the call. A minified build prints shortened class names. Platform
+        ``android.app`` fragments are not read."""
+        request = pb.FragmentStackRequest(app=AppTarget(package_name=package_name, **self._identity()))
+        return list(self._call("FragmentStack", request).activities)
 
     def list_services(self, package_name: str) -> list[AndroidService]:
         """Read live services and their foreground status for a package."""
@@ -186,6 +205,21 @@ class AsyncAndroidSystem:
         request = pb.ActivityStackRequest(**self._device._identity())
         response = await self._call("ActivityStack", request)
         return list(response.tasks)
+
+    async def fragment_stack(self, package_name: str) -> list[AndroidActivityFragments]:
+        """Read the AndroidX fragments and fragment back stacks of a package's activities, top
+        activity first.
+
+        ``fragment_manager.fragments`` has the added fragments, the last added first, then those
+        only the back stack keeps (``added`` false); ``back_stack`` is top to bottom, and
+        ``children`` is a fragment's own manager. ``activity.HasField("fragment_manager")`` is
+        false when the activity is not a ``FragmentActivity`` or the app holds no instance of it
+        (``loaded`` false). The app needs no change, but its main thread answers: a busy or frozen
+        app fails the call. A minified build prints shortened class names. Platform
+        ``android.app`` fragments are not read."""
+        request = pb.FragmentStackRequest(app=AppTarget(package_name=package_name, **self._device._identity()))
+        response = await self._call("FragmentStack", request)
+        return list(response.activities)
 
     async def list_services(self, package_name: str) -> list[AndroidService]:
         """Read live services and their foreground status for a package."""

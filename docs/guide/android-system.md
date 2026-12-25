@@ -6,6 +6,7 @@ The calls return observations for your test to interpret.
 | Operation | Result |
 | --- | --- |
 | Activity stack | Tasks in display order with activities from top to bottom, including lifecycle states. |
+| Fragment stack | The AndroidX fragments and fragment back stacks of a package's activities, top activity first. |
 | List services | The package's live services and their foreground status. |
 | List jobs | Registered jobs, required and satisfied constraints, and scheduler state. Android 14+ can identify a job by namespace. |
 | List alarms | Scheduled and deferred alarms attributed to the package. |
@@ -52,6 +53,34 @@ In tap-agent, run `tap-agent list-location-requests PACKAGE` or `tap-agent audio
   the app makes to Android itself are always listed.
 - Apps that share a uid are not told apart. Direct sensor channels are not covered.
 - A layout Tap does not recognise fails the call, so an empty list means the app has none.
+
+## Read the fragment stack
+
+`fragment_stack(package_name)` (Kotlin `fragmentStack`) shows which fragments an app has and what
+Back would undo. The app needs no change.
+
+```python
+top = device.android.fragment_stack("com.shop")[0]
+manager = top.fragment_manager
+print([f.class_name for f in manager.fragments if f.added])  # on screen, the last added first
+for entry in manager.back_stack:                             # Back pops the first
+    print(entry.name, [(o.action, o.class_name) for o in entry.operations])
+```
+
+`fragments` lists the added fragments, then the ones only the back stack keeps (`added` is
+false), the most recently left first. After replacing `Home` with `List` and then `Details`, each
+with `addToBackStack`, it reads `Details`, `List`, `Home`. A fragment's `children` is its own
+manager. With the Navigation component the destinations are the children of `NavHostFragment`.
+
+- `fragment_manager` is absent for an activity that is not an AndroidX `FragmentActivity`, and
+  when `loaded` is false: Android kept only the activity's record and will recreate it. In Python
+  check `top.HasField("fragment_manager")`; in Kotlin it is null.
+- Class names have no package, and a minified build shows its shortened names. Match on `tag` there.
+- `resumed` is about the lifecycle, not visibility: a `hidden` fragment stays resumed.
+- A transaction that has not run yet is not in the result. Wait for something on the new screen first.
+- The app's main thread answers. A busy app, or one frozen in the background, fails the call.
+- Platform `android.app` fragments and Compose Navigation destinations are not included. Compose
+  destinations live in the app's memory and Android cannot list them.
 
 ## Control Android state
 

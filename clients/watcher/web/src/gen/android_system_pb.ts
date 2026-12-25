@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file android_system.proto.
  */
 export const file_android_system: GenFile = /*@__PURE__*/
-  fileDesc("ChRhbmRyb2lkX3N5c3RlbS5wcm90bxIGdGFwLnYxIlAKFEFjdGl2aXR5U3RhY2tSZXF1ZXN0EhwKFGNsaWVudF9jb25uZWN0aW9uX2lkGAEgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgCIAEoCSI7ChVBY3Rpdml0eVN0YWNrUmVzcG9uc2USIgoFdGFza3MYASADKAsyEy50YXAudjEuQW5kcm9pZFRhc2siXwoLQW5kcm9pZFRhc2sSDwoHdGFza19pZBgBIAEoBRISCgpkaXNwbGF5X2lkGAIgASgFEisKCmFjdGl2aXRpZXMYAyADKAsyFy50YXAudjEuQW5kcm9pZEFjdGl2aXR5IjwKEEFuZHJvaWRDb21wb25lbnQSFAoMcGFja2FnZV9uYW1lGAEgASgJEhIKCmNsYXNzX25hbWUYAiABKAkiXgoPQW5kcm9pZEFjdGl2aXR5EisKCWNvbXBvbmVudBgBIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50Eg8KB3VzZXJfaWQYAiABKAUSDQoFc3RhdGUYAyABKAkiNQoTTGlzdFNlcnZpY2VzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IkAKFExpc3RTZXJ2aWNlc1Jlc3BvbnNlEigKCHNlcnZpY2VzGAEgAygLMhYudGFwLnYxLkFuZHJvaWRTZXJ2aWNlImIKDkFuZHJvaWRTZXJ2aWNlEisKCWNvbXBvbmVudBgBIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50Eg8KB3VzZXJfaWQYAiABKAUSEgoKZm9yZWdyb3VuZBgDIAEoCCIxCg9MaXN0Sm9ic1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldCI0ChBMaXN0Sm9ic1Jlc3BvbnNlEiAKBGpvYnMYASADKAsyEi50YXAudjEuQW5kcm9pZEpvYiLqAQoKQW5kcm9pZEpvYhIOCgZqb2JfaWQYASABKAUSFgoJbmFtZXNwYWNlGAIgASgJSACIAQESKQoHc2VydmljZRgDIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50EhYKDnNvdXJjZV91c2VyX2lkGAQgASgFEhwKFHJlcXVpcmVkX2NvbnN0cmFpbnRzGAUgAygJEh0KFXNhdGlzZmllZF9jb25zdHJhaW50cxgGIAMoCRImCgVzdGF0ZRgHIAEoDjIXLnRhcC52MS5BbmRyb2lkSm9iU3RhdGVCDAoKX25hbWVzcGFjZSIzChFMaXN0QWxhcm1zUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IjoKEkxpc3RBbGFybXNSZXNwb25zZRIkCgZhbGFybXMYASADKAsyFC50YXAudjEuQW5kcm9pZEFsYXJtIqcBCgxBbmRyb2lkQWxhcm0SJgoEdHlwZRgBIAEoDjIYLnRhcC52MS5BbmRyb2lkQWxhcm1UeXBlEhsKE29yaWdpbmFsX3RyaWdnZXJfbXMYAiABKAMSHwoSdHJpZ2dlcl9lbGFwc2VkX21zGAMgASgDSACIAQESGgoScmVwZWF0X2ludGVydmFsX21zGAQgASgDQhUKE190cmlnZ2VyX2VsYXBzZWRfbXMiOAoWTGlzdEV4aXRSZWFzb25zUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IkMKF0xpc3RFeGl0UmVhc29uc1Jlc3BvbnNlEigKBWV4aXRzGAEgAygLMhkudGFwLnYxLkFuZHJvaWRFeGl0UmVhc29uIr8BChFBbmRyb2lkRXhpdFJlYXNvbhIRCgl0aW1lc3RhbXAYASABKAkSCwoDcGlkGAIgASgFEhQKDHByb2Nlc3NfbmFtZRgDIAEoCRIPCgd1c2VyX2lkGAQgASgFEhMKC3JlYXNvbl9jb2RlGAUgASgFEg4KBnJlYXNvbhgGIAEoCRIbCg5zdWJyZWFzb25fY29kZRgHIAEoBUgAiAEBEg4KBnN0YXR1cxgIIAEoBUIRCg9fc3VicmVhc29uX2NvZGUiNgoUTGlzdFdha2VMb2Nrc1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldCJEChVMaXN0V2FrZUxvY2tzUmVzcG9uc2USKwoKd2FrZV9sb2NrcxgBIAMoCzIXLnRhcC52MS5BbmRyb2lkV2FrZUxvY2sidAoPQW5kcm9pZFdha2VMb2NrEg0KBWxldmVsGAEgASgJEgsKA3RhZxgCIAEoCRIUCgdoZWxkX21zGAMgASgDSACIAQESEAoIZGlzYWJsZWQYBCABKAgSEQoJb25fYmVoYWxmGAUgASgIQgoKCF9oZWxkX21zIjMKEUF1ZGlvVXNhZ2VSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQinAEKEkF1ZGlvVXNhZ2VSZXNwb25zZRIrCgdwbGF5ZXJzGAEgAygLMhoudGFwLnYxLkFuZHJvaWRBdWRpb1BsYXllchIvCglyZWNvcmRlcnMYAiADKAsyHC50YXAudjEuQW5kcm9pZEF1ZGlvUmVjb3JkZXISKAoFZm9jdXMYAyADKAsyGS50YXAudjEuQW5kcm9pZEF1ZGlvRm9jdXMiXAoSQW5kcm9pZEF1ZGlvUGxheWVyEgsKA3BpZBgBIAEoBRIMCgR0eXBlGAIgASgJEg0KBXN0YXRlGAMgASgJEhIKBXVzYWdlGAQgASgJSACIAQFCCAoGX3VzYWdlIkgKFEFuZHJvaWRBdWRpb1JlY29yZGVyEg4KBmFjdGl2ZRgBIAEoCBIOCgZzb3VyY2UYAiABKAkSEAoIc2lsZW5jZWQYAyABKAgiPQoRQW5kcm9pZEF1ZGlvRm9jdXMSDAoEZ2FpbhgBIAEoCRIRCgRsb3NzGAIgASgJSACIAQFCBwoFX2xvc3MiPQobTGlzdExvY2F0aW9uUmVxdWVzdHNSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQiUAocTGlzdExvY2F0aW9uUmVxdWVzdHNSZXNwb25zZRIwCghyZXF1ZXN0cxgBIAMoCzIeLnRhcC52MS5BbmRyb2lkTG9jYXRpb25SZXF1ZXN0IqIBChZBbmRyb2lkTG9jYXRpb25SZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEhgKC2ludGVydmFsX21zGAIgASgDSACIAQESEwoGYWN0aXZlGAMgASgISAGIAQESEQoJb25fYmVoYWxmGAQgASgIEhkKEXJlcXVlc3Rlcl9wYWNrYWdlGAUgASgJQg4KDF9pbnRlcnZhbF9tc0IJCgdfYWN0aXZlIjwKGkxpc3RTZW5zb3JMaXN0ZW5lcnNSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQiTwobTGlzdFNlbnNvckxpc3RlbmVyc1Jlc3BvbnNlEjAKCWxpc3RlbmVycxgBIAMoCzIdLnRhcC52MS5BbmRyb2lkU2Vuc29yTGlzdGVuZXIiOQoVQW5kcm9pZFNlbnNvckxpc3RlbmVyEg4KBnNlbnNvchgBIAEoCRIQCghsaXN0ZW5lchgCIAEoCSIzChFMaXN0QXBwT3BzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IjcKEkxpc3RBcHBPcHNSZXNwb25zZRIhCgNvcHMYASADKAsyFC50YXAudjEuQW5kcm9pZEFwcE9wIvABCgxBbmRyb2lkQXBwT3ASDAoEbmFtZRgBIAEoCRIMCgRtb2RlGAIgASgJEhQKB3J1bm5pbmcYAyABKAhIAIgBARIfChJsYXN0X2FjY2Vzc19hZ29fbXMYBCABKANIAYgBARIfChJsYXN0X3JlamVjdF9hZ29fbXMYBSABKANIAogBARIdChBsYXN0X2R1cmF0aW9uX21zGAYgASgDSAOIAQFCCgoIX3J1bm5pbmdCFQoTX2xhc3RfYWNjZXNzX2Fnb19tc0IVChNfbGFzdF9yZWplY3RfYWdvX21zQhMKEV9sYXN0X2R1cmF0aW9uX21zIjoKGEtpbGxCYWNrZ3JvdW5kQXBwUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0In0KGUtpbGxCYWNrZ3JvdW5kQXBwUmVzcG9uc2USMAoPb2JzZXJ2ZWRfYmVmb3JlGAEgAygLMhcudGFwLnYxLlByb2Nlc3NJZGVudGl0eRIuCg1zdGlsbF9ydW5uaW5nGAIgAygLMhcudGFwLnYxLlByb2Nlc3NJZGVudGl0eSKEAQoNUnVuSm9iUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhMKBmpvYl9pZBgCIAEoBUgAiAEBEhYKCW5hbWVzcGFjZRgDIAEoCUgBiAEBEg0KBWZvcmNlGAQgASgIQgkKB19qb2JfaWRCDAoKX25hbWVzcGFjZSIQCg5SdW5Kb2JSZXNwb25zZSJsCg5TZXREb3plUmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSFAoHZW5hYmxlZBgDIAEoCEgAiAEBQgoKCF9lbmFibGVkIhEKD1NldERvemVSZXNwb25zZSJgChdTZXRTdGFuZGJ5QnVja2V0UmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EiUKBmJ1Y2tldBgCIAEoDjIVLnRhcC52MS5TdGFuZGJ5QnVja2V0IhoKGFNldFN0YW5kYnlCdWNrZXRSZXNwb25zZSJQChRVbnBsdWdCYXR0ZXJ5UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkiFwoVVW5wbHVnQmF0dGVyeVJlc3BvbnNlInQKFlNldEJhdHRlcnlMZXZlbFJlcXVlc3QSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYASABKAkSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAIgASgJEhQKB3BlcmNlbnQYAyABKAVIAIgBAUIKCghfcGVyY2VudCIZChdTZXRCYXR0ZXJ5TGV2ZWxSZXNwb25zZSKPAQoVU2VuZFRyaW1NZW1vcnlSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSJgoFbGV2ZWwYAiABKA4yFy50YXAudjEuVHJpbU1lbW9yeUxldmVsEhsKDnByb2Nlc3Nfc3VmZml4GAMgASgJSACIAQFCEQoPX3Byb2Nlc3Nfc3VmZml4IhgKFlNlbmRUcmltTWVtb3J5UmVzcG9uc2UiyAIKDUFuZHJvaWRJbnRlbnQSEwoGYWN0aW9uGAEgASgJSACIAQESFQoIZGF0YV91cmkYAiABKAlIAYgBARIWCgltaW1lX3R5cGUYAyABKAlIAogBARISCgpjYXRlZ29yaWVzGAQgAygJEhkKDHBhY2thZ2VfbmFtZRgFIAEoCUgDiAEBEjAKCWNvbXBvbmVudBgGIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50SASIAQESIwoGZXh0cmFzGAcgAygLMhMudGFwLnYxLkludGVudEV4dHJhEigKBWZsYWdzGAggAygOMhkudGFwLnYxLkFuZHJvaWRJbnRlbnRGbGFnQgkKB19hY3Rpb25CCwoJX2RhdGFfdXJpQgwKCl9taW1lX3R5cGVCDwoNX3BhY2thZ2VfbmFtZUIMCgpfY29tcG9uZW50In0KGlN0YXJ0SW50ZW50QWN0aXZpdHlSZXF1ZXN0EhwKFGNsaWVudF9jb25uZWN0aW9uX2lkGAEgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgCIAEoCRIlCgZpbnRlbnQYAyABKAsyFS50YXAudjEuQW5kcm9pZEludGVudCJzChtTdGFydEludGVudEFjdGl2aXR5UmVzcG9uc2USLwoIYWN0aXZpdHkYASABKAsyGC50YXAudjEuQW5kcm9pZENvbXBvbmVudEgAiAEBEhYKDndhaXRfdGltZWRfb3V0GAIgASgIQgsKCV9hY3Rpdml0eSJ3ChRTZW5kQnJvYWRjYXN0UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSJQoGaW50ZW50GAMgASgLMhUudGFwLnYxLkFuZHJvaWRJbnRlbnQiLAoVU2VuZEJyb2FkY2FzdFJlc3BvbnNlEhMKC3Jlc3VsdF9jb2RlGAEgASgFIpABChlTdGFydEludGVudFNlcnZpY2VSZXF1ZXN0EhwKFGNsaWVudF9jb25uZWN0aW9uX2lkGAEgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgCIAEoCRIlCgZpbnRlbnQYAyABKAsyFS50YXAudjEuQW5kcm9pZEludGVudBISCgpmb3JlZ3JvdW5kGAQgASgIIkkKGlN0YXJ0SW50ZW50U2VydmljZVJlc3BvbnNlEisKCWNvbXBvbmVudBgBIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50InsKGFN0b3BJbnRlbnRTZXJ2aWNlUmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSJQoGaW50ZW50GAMgASgLMhUudGFwLnYxLkFuZHJvaWRJbnRlbnQiLAoZU3RvcEludGVudFNlcnZpY2VSZXNwb25zZRIPCgdzdG9wcGVkGAEgASgIKq4BCg9BbmRyb2lkSm9iU3RhdGUSIQodQU5EUk9JRF9KT0JfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlBTkRST0lEX0pPQl9TVEFURV9XQUlUSU5HEAESGwoXQU5EUk9JRF9KT0JfU1RBVEVfUkVBRFkQAhIdChlBTkRST0lEX0pPQl9TVEFURV9QRU5ESU5HEAMSHQoZQU5EUk9JRF9KT0JfU1RBVEVfUlVOTklORxAEKs4BChBBbmRyb2lkQWxhcm1UeXBlEiIKHkFORFJPSURfQUxBUk1fVFlQRV9VTlNQRUNJRklFRBAAEiEKHUFORFJPSURfQUxBUk1fVFlQRV9SVENfV0FLRVVQEAESGgoWQU5EUk9JRF9BTEFSTV9UWVBFX1JUQxACEi4KKkFORFJPSURfQUxBUk1fVFlQRV9FTEFQU0VEX1JFQUxUSU1FX1dBS0VVUBADEicKI0FORFJPSURfQUxBUk1fVFlQRV9FTEFQU0VEX1JFQUxUSU1FEAQqvwEKDVN0YW5kYnlCdWNrZXQSHgoaU1RBTkRCWV9CVUNLRVRfVU5TUEVDSUZJRUQQABIZChVTVEFOREJZX0JVQ0tFVF9BQ1RJVkUQARIeChpTVEFOREJZX0JVQ0tFVF9XT1JLSU5HX1NFVBACEhsKF1NUQU5EQllfQlVDS0VUX0ZSRVFVRU5UEAMSFwoTU1RBTkRCWV9CVUNLRVRfUkFSRRAEEh0KGVNUQU5EQllfQlVDS0VUX1JFU1RSSUNURUQQBSqnAgoPVHJpbU1lbW9yeUxldmVsEiEKHVRSSU1fTUVNT1JZX0xFVkVMX1VOU1BFQ0lGSUVEEAASHAoYVFJJTV9NRU1PUllfTEVWRUxfSElEREVOEAESJgoiVFJJTV9NRU1PUllfTEVWRUxfUlVOTklOR19NT0RFUkFURRACEiEKHVRSSU1fTUVNT1JZX0xFVkVMX1JVTk5JTkdfTE9XEAMSJgoiVFJJTV9NRU1PUllfTEVWRUxfUlVOTklOR19DUklUSUNBTBAEEiAKHFRSSU1fTUVNT1JZX0xFVkVMX0JBQ0tHUk9VTkQQBRIeChpUUklNX01FTU9SWV9MRVZFTF9NT0RFUkFURRAGEh4KGlRSSU1fTUVNT1JZX0xFVkVMX0NPTVBMRVRFEAcqzgIKEUFuZHJvaWRJbnRlbnRGbGFnEiMKH0FORFJPSURfSU5URU5UX0ZMQUdfVU5TUEVDSUZJRUQQABIgChxBTkRST0lEX0lOVEVOVF9GTEFHX05FV19UQVNLEAESIgoeQU5EUk9JRF9JTlRFTlRfRkxBR19DTEVBUl9UQVNLEAISIQodQU5EUk9JRF9JTlRFTlRfRkxBR19DTEVBUl9UT1AQAxIiCh5BTkRST0lEX0lOVEVOVF9GTEFHX1NJTkdMRV9UT1AQBBIiCh5BTkRST0lEX0lOVEVOVF9GTEFHX05PX0hJU1RPUlkQBRIxCi1BTkRST0lEX0lOVEVOVF9GTEFHX0dSQU5UX1JFQURfVVJJX1BFUk1JU1NJT04QBhIwCixBTkRST0lEX0lOVEVOVF9GTEFHX0lOQ0xVREVfU1RPUFBFRF9QQUNLQUdFUxAHMqANChRBbmRyb2lkU3lzdGVtU2VydmljZRJMCg1BY3Rpdml0eVN0YWNrEhwudGFwLnYxLkFjdGl2aXR5U3RhY2tSZXF1ZXN0Gh0udGFwLnYxLkFjdGl2aXR5U3RhY2tSZXNwb25zZRJJCgxMaXN0U2VydmljZXMSGy50YXAudjEuTGlzdFNlcnZpY2VzUmVxdWVzdBocLnRhcC52MS5MaXN0U2VydmljZXNSZXNwb25zZRI9CghMaXN0Sm9icxIXLnRhcC52MS5MaXN0Sm9ic1JlcXVlc3QaGC50YXAudjEuTGlzdEpvYnNSZXNwb25zZRJDCgpMaXN0QWxhcm1zEhkudGFwLnYxLkxpc3RBbGFybXNSZXF1ZXN0GhoudGFwLnYxLkxpc3RBbGFybXNSZXNwb25zZRJSCg9MaXN0RXhpdFJlYXNvbnMSHi50YXAudjEuTGlzdEV4aXRSZWFzb25zUmVxdWVzdBofLnRhcC52MS5MaXN0RXhpdFJlYXNvbnNSZXNwb25zZRJMCg1MaXN0V2FrZUxvY2tzEhwudGFwLnYxLkxpc3RXYWtlTG9ja3NSZXF1ZXN0Gh0udGFwLnYxLkxpc3RXYWtlTG9ja3NSZXNwb25zZRJDCgpBdWRpb1VzYWdlEhkudGFwLnYxLkF1ZGlvVXNhZ2VSZXF1ZXN0GhoudGFwLnYxLkF1ZGlvVXNhZ2VSZXNwb25zZRJhChRMaXN0TG9jYXRpb25SZXF1ZXN0cxIjLnRhcC52MS5MaXN0TG9jYXRpb25SZXF1ZXN0c1JlcXVlc3QaJC50YXAudjEuTGlzdExvY2F0aW9uUmVxdWVzdHNSZXNwb25zZRJeChNMaXN0U2Vuc29yTGlzdGVuZXJzEiIudGFwLnYxLkxpc3RTZW5zb3JMaXN0ZW5lcnNSZXF1ZXN0GiMudGFwLnYxLkxpc3RTZW5zb3JMaXN0ZW5lcnNSZXNwb25zZRJDCgpMaXN0QXBwT3BzEhkudGFwLnYxLkxpc3RBcHBPcHNSZXF1ZXN0GhoudGFwLnYxLkxpc3RBcHBPcHNSZXNwb25zZRJYChFLaWxsQmFja2dyb3VuZEFwcBIgLnRhcC52MS5LaWxsQmFja2dyb3VuZEFwcFJlcXVlc3QaIS50YXAudjEuS2lsbEJhY2tncm91bmRBcHBSZXNwb25zZRI3CgZSdW5Kb2ISFS50YXAudjEuUnVuSm9iUmVxdWVzdBoWLnRhcC52MS5SdW5Kb2JSZXNwb25zZRI6CgdTZXREb3plEhYudGFwLnYxLlNldERvemVSZXF1ZXN0GhcudGFwLnYxLlNldERvemVSZXNwb25zZRJVChBTZXRTdGFuZGJ5QnVja2V0Eh8udGFwLnYxLlNldFN0YW5kYnlCdWNrZXRSZXF1ZXN0GiAudGFwLnYxLlNldFN0YW5kYnlCdWNrZXRSZXNwb25zZRJMCg1VbnBsdWdCYXR0ZXJ5EhwudGFwLnYxLlVucGx1Z0JhdHRlcnlSZXF1ZXN0Gh0udGFwLnYxLlVucGx1Z0JhdHRlcnlSZXNwb25zZRJSCg9TZXRCYXR0ZXJ5TGV2ZWwSHi50YXAudjEuU2V0QmF0dGVyeUxldmVsUmVxdWVzdBofLnRhcC52MS5TZXRCYXR0ZXJ5TGV2ZWxSZXNwb25zZRJPCg5TZW5kVHJpbU1lbW9yeRIdLnRhcC52MS5TZW5kVHJpbU1lbW9yeVJlcXVlc3QaHi50YXAudjEuU2VuZFRyaW1NZW1vcnlSZXNwb25zZRJeChNTdGFydEludGVudEFjdGl2aXR5EiIudGFwLnYxLlN0YXJ0SW50ZW50QWN0aXZpdHlSZXF1ZXN0GiMudGFwLnYxLlN0YXJ0SW50ZW50QWN0aXZpdHlSZXNwb25zZRJMCg1TZW5kQnJvYWRjYXN0EhwudGFwLnYxLlNlbmRCcm9hZGNhc3RSZXF1ZXN0Gh0udGFwLnYxLlNlbmRCcm9hZGNhc3RSZXNwb25zZRJbChJTdGFydEludGVudFNlcnZpY2USIS50YXAudjEuU3RhcnRJbnRlbnRTZXJ2aWNlUmVxdWVzdBoiLnRhcC52MS5TdGFydEludGVudFNlcnZpY2VSZXNwb25zZRJYChFTdG9wSW50ZW50U2VydmljZRIgLnRhcC52MS5TdG9wSW50ZW50U2VydmljZVJlcXVlc3QaIS50YXAudjEuU3RvcEludGVudFNlcnZpY2VSZXNwb25zZUI4CiBpby5naXRodWIubm9hbWNvaGVuNDgudGFwLmFwaS52MUISQW5kcm9pZFN5c3RlbVByb3RvUAFiBnByb3RvMw", [file_app]);
+  fileDesc("ChRhbmRyb2lkX3N5c3RlbS5wcm90bxIGdGFwLnYxIlAKFEFjdGl2aXR5U3RhY2tSZXF1ZXN0EhwKFGNsaWVudF9jb25uZWN0aW9uX2lkGAEgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgCIAEoCSI7ChVBY3Rpdml0eVN0YWNrUmVzcG9uc2USIgoFdGFza3MYASADKAsyEy50YXAudjEuQW5kcm9pZFRhc2siXwoLQW5kcm9pZFRhc2sSDwoHdGFza19pZBgBIAEoBRISCgpkaXNwbGF5X2lkGAIgASgFEisKCmFjdGl2aXRpZXMYAyADKAsyFy50YXAudjEuQW5kcm9pZEFjdGl2aXR5IjwKEEFuZHJvaWRDb21wb25lbnQSFAoMcGFja2FnZV9uYW1lGAEgASgJEhIKCmNsYXNzX25hbWUYAiABKAkiXgoPQW5kcm9pZEFjdGl2aXR5EisKCWNvbXBvbmVudBgBIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50Eg8KB3VzZXJfaWQYAiABKAUSDQoFc3RhdGUYAyABKAkiNgoURnJhZ21lbnRTdGFja1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldCJNChVGcmFnbWVudFN0YWNrUmVzcG9uc2USNAoKYWN0aXZpdGllcxgBIAMoCzIgLnRhcC52MS5BbmRyb2lkQWN0aXZpdHlGcmFnbWVudHMiswEKGEFuZHJvaWRBY3Rpdml0eUZyYWdtZW50cxIrCgljb21wb25lbnQYASABKAsyGC50YXAudjEuQW5kcm9pZENvbXBvbmVudBIPCgd0YXNrX2lkGAIgASgFEg8KB3VzZXJfaWQYAyABKAUSDgoGbG9hZGVkGAQgASgIEjgKEGZyYWdtZW50X21hbmFnZXIYBSABKAsyHi50YXAudjEuQW5kcm9pZEZyYWdtZW50TWFuYWdlciJ/ChZBbmRyb2lkRnJhZ21lbnRNYW5hZ2VyEioKCWZyYWdtZW50cxgBIAMoCzIXLnRhcC52MS5BbmRyb2lkRnJhZ21lbnQSOQoKYmFja19zdGFjaxgCIAMoCzIlLnRhcC52MS5BbmRyb2lkRnJhZ21lbnRCYWNrU3RhY2tFbnRyeSLRAQoPQW5kcm9pZEZyYWdtZW50EgoKAmlkGAEgASgJEhIKCmNsYXNzX25hbWUYAiABKAkSEAoDdGFnGAMgASgJSACIAQESDQoFYWRkZWQYBCABKAgSDgoGaGlkZGVuGAUgASgIEhAKCGRldGFjaGVkGAYgASgIEg8KB3Jlc3VtZWQYByABKAgSEAoIaGFzX3ZpZXcYCCABKAgSMAoIY2hpbGRyZW4YCSABKAsyHi50YXAudjEuQW5kcm9pZEZyYWdtZW50TWFuYWdlckIGCgRfdGFnInEKHUFuZHJvaWRGcmFnbWVudEJhY2tTdGFja0VudHJ5EhEKBG5hbWUYASABKAlIAIgBARI0CgpvcGVyYXRpb25zGAIgAygLMiAudGFwLnYxLkFuZHJvaWRGcmFnbWVudE9wZXJhdGlvbkIHCgVfbmFtZSJTChhBbmRyb2lkRnJhZ21lbnRPcGVyYXRpb24SDgoGYWN0aW9uGAEgASgJEhMKC2ZyYWdtZW50X2lkGAIgASgJEhIKCmNsYXNzX25hbWUYAyABKAkiNQoTTGlzdFNlcnZpY2VzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IkAKFExpc3RTZXJ2aWNlc1Jlc3BvbnNlEigKCHNlcnZpY2VzGAEgAygLMhYudGFwLnYxLkFuZHJvaWRTZXJ2aWNlImIKDkFuZHJvaWRTZXJ2aWNlEisKCWNvbXBvbmVudBgBIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50Eg8KB3VzZXJfaWQYAiABKAUSEgoKZm9yZWdyb3VuZBgDIAEoCCIxCg9MaXN0Sm9ic1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldCI0ChBMaXN0Sm9ic1Jlc3BvbnNlEiAKBGpvYnMYASADKAsyEi50YXAudjEuQW5kcm9pZEpvYiLqAQoKQW5kcm9pZEpvYhIOCgZqb2JfaWQYASABKAUSFgoJbmFtZXNwYWNlGAIgASgJSACIAQESKQoHc2VydmljZRgDIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50EhYKDnNvdXJjZV91c2VyX2lkGAQgASgFEhwKFHJlcXVpcmVkX2NvbnN0cmFpbnRzGAUgAygJEh0KFXNhdGlzZmllZF9jb25zdHJhaW50cxgGIAMoCRImCgVzdGF0ZRgHIAEoDjIXLnRhcC52MS5BbmRyb2lkSm9iU3RhdGVCDAoKX25hbWVzcGFjZSIzChFMaXN0QWxhcm1zUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IjoKEkxpc3RBbGFybXNSZXNwb25zZRIkCgZhbGFybXMYASADKAsyFC50YXAudjEuQW5kcm9pZEFsYXJtIqcBCgxBbmRyb2lkQWxhcm0SJgoEdHlwZRgBIAEoDjIYLnRhcC52MS5BbmRyb2lkQWxhcm1UeXBlEhsKE29yaWdpbmFsX3RyaWdnZXJfbXMYAiABKAMSHwoSdHJpZ2dlcl9lbGFwc2VkX21zGAMgASgDSACIAQESGgoScmVwZWF0X2ludGVydmFsX21zGAQgASgDQhUKE190cmlnZ2VyX2VsYXBzZWRfbXMiOAoWTGlzdEV4aXRSZWFzb25zUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IkMKF0xpc3RFeGl0UmVhc29uc1Jlc3BvbnNlEigKBWV4aXRzGAEgAygLMhkudGFwLnYxLkFuZHJvaWRFeGl0UmVhc29uIr8BChFBbmRyb2lkRXhpdFJlYXNvbhIRCgl0aW1lc3RhbXAYASABKAkSCwoDcGlkGAIgASgFEhQKDHByb2Nlc3NfbmFtZRgDIAEoCRIPCgd1c2VyX2lkGAQgASgFEhMKC3JlYXNvbl9jb2RlGAUgASgFEg4KBnJlYXNvbhgGIAEoCRIbCg5zdWJyZWFzb25fY29kZRgHIAEoBUgAiAEBEg4KBnN0YXR1cxgIIAEoBUIRCg9fc3VicmVhc29uX2NvZGUiNgoUTGlzdFdha2VMb2Nrc1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldCJEChVMaXN0V2FrZUxvY2tzUmVzcG9uc2USKwoKd2FrZV9sb2NrcxgBIAMoCzIXLnRhcC52MS5BbmRyb2lkV2FrZUxvY2sidAoPQW5kcm9pZFdha2VMb2NrEg0KBWxldmVsGAEgASgJEgsKA3RhZxgCIAEoCRIUCgdoZWxkX21zGAMgASgDSACIAQESEAoIZGlzYWJsZWQYBCABKAgSEQoJb25fYmVoYWxmGAUgASgIQgoKCF9oZWxkX21zIjMKEUF1ZGlvVXNhZ2VSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQinAEKEkF1ZGlvVXNhZ2VSZXNwb25zZRIrCgdwbGF5ZXJzGAEgAygLMhoudGFwLnYxLkFuZHJvaWRBdWRpb1BsYXllchIvCglyZWNvcmRlcnMYAiADKAsyHC50YXAudjEuQW5kcm9pZEF1ZGlvUmVjb3JkZXISKAoFZm9jdXMYAyADKAsyGS50YXAudjEuQW5kcm9pZEF1ZGlvRm9jdXMiXAoSQW5kcm9pZEF1ZGlvUGxheWVyEgsKA3BpZBgBIAEoBRIMCgR0eXBlGAIgASgJEg0KBXN0YXRlGAMgASgJEhIKBXVzYWdlGAQgASgJSACIAQFCCAoGX3VzYWdlIkgKFEFuZHJvaWRBdWRpb1JlY29yZGVyEg4KBmFjdGl2ZRgBIAEoCBIOCgZzb3VyY2UYAiABKAkSEAoIc2lsZW5jZWQYAyABKAgiPQoRQW5kcm9pZEF1ZGlvRm9jdXMSDAoEZ2FpbhgBIAEoCRIRCgRsb3NzGAIgASgJSACIAQFCBwoFX2xvc3MiPQobTGlzdExvY2F0aW9uUmVxdWVzdHNSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQiUAocTGlzdExvY2F0aW9uUmVxdWVzdHNSZXNwb25zZRIwCghyZXF1ZXN0cxgBIAMoCzIeLnRhcC52MS5BbmRyb2lkTG9jYXRpb25SZXF1ZXN0IqIBChZBbmRyb2lkTG9jYXRpb25SZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEhgKC2ludGVydmFsX21zGAIgASgDSACIAQESEwoGYWN0aXZlGAMgASgISAGIAQESEQoJb25fYmVoYWxmGAQgASgIEhkKEXJlcXVlc3Rlcl9wYWNrYWdlGAUgASgJQg4KDF9pbnRlcnZhbF9tc0IJCgdfYWN0aXZlIjwKGkxpc3RTZW5zb3JMaXN0ZW5lcnNSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQiTwobTGlzdFNlbnNvckxpc3RlbmVyc1Jlc3BvbnNlEjAKCWxpc3RlbmVycxgBIAMoCzIdLnRhcC52MS5BbmRyb2lkU2Vuc29yTGlzdGVuZXIiOQoVQW5kcm9pZFNlbnNvckxpc3RlbmVyEg4KBnNlbnNvchgBIAEoCRIQCghsaXN0ZW5lchgCIAEoCSIzChFMaXN0QXBwT3BzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IjcKEkxpc3RBcHBPcHNSZXNwb25zZRIhCgNvcHMYASADKAsyFC50YXAudjEuQW5kcm9pZEFwcE9wIvABCgxBbmRyb2lkQXBwT3ASDAoEbmFtZRgBIAEoCRIMCgRtb2RlGAIgASgJEhQKB3J1bm5pbmcYAyABKAhIAIgBARIfChJsYXN0X2FjY2Vzc19hZ29fbXMYBCABKANIAYgBARIfChJsYXN0X3JlamVjdF9hZ29fbXMYBSABKANIAogBARIdChBsYXN0X2R1cmF0aW9uX21zGAYgASgDSAOIAQFCCgoIX3J1bm5pbmdCFQoTX2xhc3RfYWNjZXNzX2Fnb19tc0IVChNfbGFzdF9yZWplY3RfYWdvX21zQhMKEV9sYXN0X2R1cmF0aW9uX21zIjoKGEtpbGxCYWNrZ3JvdW5kQXBwUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0In0KGUtpbGxCYWNrZ3JvdW5kQXBwUmVzcG9uc2USMAoPb2JzZXJ2ZWRfYmVmb3JlGAEgAygLMhcudGFwLnYxLlByb2Nlc3NJZGVudGl0eRIuCg1zdGlsbF9ydW5uaW5nGAIgAygLMhcudGFwLnYxLlByb2Nlc3NJZGVudGl0eSKEAQoNUnVuSm9iUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhMKBmpvYl9pZBgCIAEoBUgAiAEBEhYKCW5hbWVzcGFjZRgDIAEoCUgBiAEBEg0KBWZvcmNlGAQgASgIQgkKB19qb2JfaWRCDAoKX25hbWVzcGFjZSIQCg5SdW5Kb2JSZXNwb25zZSJsCg5TZXREb3plUmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSFAoHZW5hYmxlZBgDIAEoCEgAiAEBQgoKCF9lbmFibGVkIhEKD1NldERvemVSZXNwb25zZSJgChdTZXRTdGFuZGJ5QnVja2V0UmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EiUKBmJ1Y2tldBgCIAEoDjIVLnRhcC52MS5TdGFuZGJ5QnVja2V0IhoKGFNldFN0YW5kYnlCdWNrZXRSZXNwb25zZSJQChRVbnBsdWdCYXR0ZXJ5UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkiFwoVVW5wbHVnQmF0dGVyeVJlc3BvbnNlInQKFlNldEJhdHRlcnlMZXZlbFJlcXVlc3QSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYASABKAkSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAIgASgJEhQKB3BlcmNlbnQYAyABKAVIAIgBAUIKCghfcGVyY2VudCIZChdTZXRCYXR0ZXJ5TGV2ZWxSZXNwb25zZSKPAQoVU2VuZFRyaW1NZW1vcnlSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSJgoFbGV2ZWwYAiABKA4yFy50YXAudjEuVHJpbU1lbW9yeUxldmVsEhsKDnByb2Nlc3Nfc3VmZml4GAMgASgJSACIAQFCEQoPX3Byb2Nlc3Nfc3VmZml4IhgKFlNlbmRUcmltTWVtb3J5UmVzcG9uc2UiyAIKDUFuZHJvaWRJbnRlbnQSEwoGYWN0aW9uGAEgASgJSACIAQESFQoIZGF0YV91cmkYAiABKAlIAYgBARIWCgltaW1lX3R5cGUYAyABKAlIAogBARISCgpjYXRlZ29yaWVzGAQgAygJEhkKDHBhY2thZ2VfbmFtZRgFIAEoCUgDiAEBEjAKCWNvbXBvbmVudBgGIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50SASIAQESIwoGZXh0cmFzGAcgAygLMhMudGFwLnYxLkludGVudEV4dHJhEigKBWZsYWdzGAggAygOMhkudGFwLnYxLkFuZHJvaWRJbnRlbnRGbGFnQgkKB19hY3Rpb25CCwoJX2RhdGFfdXJpQgwKCl9taW1lX3R5cGVCDwoNX3BhY2thZ2VfbmFtZUIMCgpfY29tcG9uZW50In0KGlN0YXJ0SW50ZW50QWN0aXZpdHlSZXF1ZXN0EhwKFGNsaWVudF9jb25uZWN0aW9uX2lkGAEgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgCIAEoCRIlCgZpbnRlbnQYAyABKAsyFS50YXAudjEuQW5kcm9pZEludGVudCJzChtTdGFydEludGVudEFjdGl2aXR5UmVzcG9uc2USLwoIYWN0aXZpdHkYASABKAsyGC50YXAudjEuQW5kcm9pZENvbXBvbmVudEgAiAEBEhYKDndhaXRfdGltZWRfb3V0GAIgASgIQgsKCV9hY3Rpdml0eSJ3ChRTZW5kQnJvYWRjYXN0UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSJQoGaW50ZW50GAMgASgLMhUudGFwLnYxLkFuZHJvaWRJbnRlbnQiLAoVU2VuZEJyb2FkY2FzdFJlc3BvbnNlEhMKC3Jlc3VsdF9jb2RlGAEgASgFIpABChlTdGFydEludGVudFNlcnZpY2VSZXF1ZXN0EhwKFGNsaWVudF9jb25uZWN0aW9uX2lkGAEgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgCIAEoCRIlCgZpbnRlbnQYAyABKAsyFS50YXAudjEuQW5kcm9pZEludGVudBISCgpmb3JlZ3JvdW5kGAQgASgIIkkKGlN0YXJ0SW50ZW50U2VydmljZVJlc3BvbnNlEisKCWNvbXBvbmVudBgBIAEoCzIYLnRhcC52MS5BbmRyb2lkQ29tcG9uZW50InsKGFN0b3BJbnRlbnRTZXJ2aWNlUmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSJQoGaW50ZW50GAMgASgLMhUudGFwLnYxLkFuZHJvaWRJbnRlbnQiLAoZU3RvcEludGVudFNlcnZpY2VSZXNwb25zZRIPCgdzdG9wcGVkGAEgASgIKq4BCg9BbmRyb2lkSm9iU3RhdGUSIQodQU5EUk9JRF9KT0JfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlBTkRST0lEX0pPQl9TVEFURV9XQUlUSU5HEAESGwoXQU5EUk9JRF9KT0JfU1RBVEVfUkVBRFkQAhIdChlBTkRST0lEX0pPQl9TVEFURV9QRU5ESU5HEAMSHQoZQU5EUk9JRF9KT0JfU1RBVEVfUlVOTklORxAEKs4BChBBbmRyb2lkQWxhcm1UeXBlEiIKHkFORFJPSURfQUxBUk1fVFlQRV9VTlNQRUNJRklFRBAAEiEKHUFORFJPSURfQUxBUk1fVFlQRV9SVENfV0FLRVVQEAESGgoWQU5EUk9JRF9BTEFSTV9UWVBFX1JUQxACEi4KKkFORFJPSURfQUxBUk1fVFlQRV9FTEFQU0VEX1JFQUxUSU1FX1dBS0VVUBADEicKI0FORFJPSURfQUxBUk1fVFlQRV9FTEFQU0VEX1JFQUxUSU1FEAQqvwEKDVN0YW5kYnlCdWNrZXQSHgoaU1RBTkRCWV9CVUNLRVRfVU5TUEVDSUZJRUQQABIZChVTVEFOREJZX0JVQ0tFVF9BQ1RJVkUQARIeChpTVEFOREJZX0JVQ0tFVF9XT1JLSU5HX1NFVBACEhsKF1NUQU5EQllfQlVDS0VUX0ZSRVFVRU5UEAMSFwoTU1RBTkRCWV9CVUNLRVRfUkFSRRAEEh0KGVNUQU5EQllfQlVDS0VUX1JFU1RSSUNURUQQBSqnAgoPVHJpbU1lbW9yeUxldmVsEiEKHVRSSU1fTUVNT1JZX0xFVkVMX1VOU1BFQ0lGSUVEEAASHAoYVFJJTV9NRU1PUllfTEVWRUxfSElEREVOEAESJgoiVFJJTV9NRU1PUllfTEVWRUxfUlVOTklOR19NT0RFUkFURRACEiEKHVRSSU1fTUVNT1JZX0xFVkVMX1JVTk5JTkdfTE9XEAMSJgoiVFJJTV9NRU1PUllfTEVWRUxfUlVOTklOR19DUklUSUNBTBAEEiAKHFRSSU1fTUVNT1JZX0xFVkVMX0JBQ0tHUk9VTkQQBRIeChpUUklNX01FTU9SWV9MRVZFTF9NT0RFUkFURRAGEh4KGlRSSU1fTUVNT1JZX0xFVkVMX0NPTVBMRVRFEAcqzgIKEUFuZHJvaWRJbnRlbnRGbGFnEiMKH0FORFJPSURfSU5URU5UX0ZMQUdfVU5TUEVDSUZJRUQQABIgChxBTkRST0lEX0lOVEVOVF9GTEFHX05FV19UQVNLEAESIgoeQU5EUk9JRF9JTlRFTlRfRkxBR19DTEVBUl9UQVNLEAISIQodQU5EUk9JRF9JTlRFTlRfRkxBR19DTEVBUl9UT1AQAxIiCh5BTkRST0lEX0lOVEVOVF9GTEFHX1NJTkdMRV9UT1AQBBIiCh5BTkRST0lEX0lOVEVOVF9GTEFHX05PX0hJU1RPUlkQBRIxCi1BTkRST0lEX0lOVEVOVF9GTEFHX0dSQU5UX1JFQURfVVJJX1BFUk1JU1NJT04QBhIwCixBTkRST0lEX0lOVEVOVF9GTEFHX0lOQ0xVREVfU1RPUFBFRF9QQUNLQUdFUxAHMu4NChRBbmRyb2lkU3lzdGVtU2VydmljZRJMCg1BY3Rpdml0eVN0YWNrEhwudGFwLnYxLkFjdGl2aXR5U3RhY2tSZXF1ZXN0Gh0udGFwLnYxLkFjdGl2aXR5U3RhY2tSZXNwb25zZRJMCg1GcmFnbWVudFN0YWNrEhwudGFwLnYxLkZyYWdtZW50U3RhY2tSZXF1ZXN0Gh0udGFwLnYxLkZyYWdtZW50U3RhY2tSZXNwb25zZRJJCgxMaXN0U2VydmljZXMSGy50YXAudjEuTGlzdFNlcnZpY2VzUmVxdWVzdBocLnRhcC52MS5MaXN0U2VydmljZXNSZXNwb25zZRI9CghMaXN0Sm9icxIXLnRhcC52MS5MaXN0Sm9ic1JlcXVlc3QaGC50YXAudjEuTGlzdEpvYnNSZXNwb25zZRJDCgpMaXN0QWxhcm1zEhkudGFwLnYxLkxpc3RBbGFybXNSZXF1ZXN0GhoudGFwLnYxLkxpc3RBbGFybXNSZXNwb25zZRJSCg9MaXN0RXhpdFJlYXNvbnMSHi50YXAudjEuTGlzdEV4aXRSZWFzb25zUmVxdWVzdBofLnRhcC52MS5MaXN0RXhpdFJlYXNvbnNSZXNwb25zZRJMCg1MaXN0V2FrZUxvY2tzEhwudGFwLnYxLkxpc3RXYWtlTG9ja3NSZXF1ZXN0Gh0udGFwLnYxLkxpc3RXYWtlTG9ja3NSZXNwb25zZRJDCgpBdWRpb1VzYWdlEhkudGFwLnYxLkF1ZGlvVXNhZ2VSZXF1ZXN0GhoudGFwLnYxLkF1ZGlvVXNhZ2VSZXNwb25zZRJhChRMaXN0TG9jYXRpb25SZXF1ZXN0cxIjLnRhcC52MS5MaXN0TG9jYXRpb25SZXF1ZXN0c1JlcXVlc3QaJC50YXAudjEuTGlzdExvY2F0aW9uUmVxdWVzdHNSZXNwb25zZRJeChNMaXN0U2Vuc29yTGlzdGVuZXJzEiIudGFwLnYxLkxpc3RTZW5zb3JMaXN0ZW5lcnNSZXF1ZXN0GiMudGFwLnYxLkxpc3RTZW5zb3JMaXN0ZW5lcnNSZXNwb25zZRJDCgpMaXN0QXBwT3BzEhkudGFwLnYxLkxpc3RBcHBPcHNSZXF1ZXN0GhoudGFwLnYxLkxpc3RBcHBPcHNSZXNwb25zZRJYChFLaWxsQmFja2dyb3VuZEFwcBIgLnRhcC52MS5LaWxsQmFja2dyb3VuZEFwcFJlcXVlc3QaIS50YXAudjEuS2lsbEJhY2tncm91bmRBcHBSZXNwb25zZRI3CgZSdW5Kb2ISFS50YXAudjEuUnVuSm9iUmVxdWVzdBoWLnRhcC52MS5SdW5Kb2JSZXNwb25zZRI6CgdTZXREb3plEhYudGFwLnYxLlNldERvemVSZXF1ZXN0GhcudGFwLnYxLlNldERvemVSZXNwb25zZRJVChBTZXRTdGFuZGJ5QnVja2V0Eh8udGFwLnYxLlNldFN0YW5kYnlCdWNrZXRSZXF1ZXN0GiAudGFwLnYxLlNldFN0YW5kYnlCdWNrZXRSZXNwb25zZRJMCg1VbnBsdWdCYXR0ZXJ5EhwudGFwLnYxLlVucGx1Z0JhdHRlcnlSZXF1ZXN0Gh0udGFwLnYxLlVucGx1Z0JhdHRlcnlSZXNwb25zZRJSCg9TZXRCYXR0ZXJ5TGV2ZWwSHi50YXAudjEuU2V0QmF0dGVyeUxldmVsUmVxdWVzdBofLnRhcC52MS5TZXRCYXR0ZXJ5TGV2ZWxSZXNwb25zZRJPCg5TZW5kVHJpbU1lbW9yeRIdLnRhcC52MS5TZW5kVHJpbU1lbW9yeVJlcXVlc3QaHi50YXAudjEuU2VuZFRyaW1NZW1vcnlSZXNwb25zZRJeChNTdGFydEludGVudEFjdGl2aXR5EiIudGFwLnYxLlN0YXJ0SW50ZW50QWN0aXZpdHlSZXF1ZXN0GiMudGFwLnYxLlN0YXJ0SW50ZW50QWN0aXZpdHlSZXNwb25zZRJMCg1TZW5kQnJvYWRjYXN0EhwudGFwLnYxLlNlbmRCcm9hZGNhc3RSZXF1ZXN0Gh0udGFwLnYxLlNlbmRCcm9hZGNhc3RSZXNwb25zZRJbChJTdGFydEludGVudFNlcnZpY2USIS50YXAudjEuU3RhcnRJbnRlbnRTZXJ2aWNlUmVxdWVzdBoiLnRhcC52MS5TdGFydEludGVudFNlcnZpY2VSZXNwb25zZRJYChFTdG9wSW50ZW50U2VydmljZRIgLnRhcC52MS5TdG9wSW50ZW50U2VydmljZVJlcXVlc3QaIS50YXAudjEuU3RvcEludGVudFNlcnZpY2VSZXNwb25zZUI4CiBpby5naXRodWIubm9hbWNvaGVuNDgudGFwLmFwaS52MUISQW5kcm9pZFN5c3RlbVByb3RvUAFiBnByb3RvMw", [file_app]);
 
 /**
  * @generated from message tap.v1.ActivityStackRequest
@@ -140,6 +140,238 @@ export const AndroidActivitySchema: GenMessage<AndroidActivity> = /*@__PURE__*/
   messageDesc(file_android_system, 4);
 
 /**
+ * @generated from message tap.v1.FragmentStackRequest
+ */
+export type FragmentStackRequest = Message<"tap.v1.FragmentStackRequest"> & {
+  /**
+   * @generated from field: tap.v1.AppTarget app = 1;
+   */
+  app?: AppTarget | undefined;
+};
+
+/**
+ * Describes the message tap.v1.FragmentStackRequest.
+ * Use `create(FragmentStackRequestSchema)` to create a new message.
+ */
+export const FragmentStackRequestSchema: GenMessage<FragmentStackRequest> = /*@__PURE__*/
+  messageDesc(file_android_system, 5);
+
+/**
+ * @generated from message tap.v1.FragmentStackResponse
+ */
+export type FragmentStackResponse = Message<"tap.v1.FragmentStackResponse"> & {
+  /**
+   * Top to bottom; empty when the package has none.
+   *
+   * @generated from field: repeated tap.v1.AndroidActivityFragments activities = 1;
+   */
+  activities: AndroidActivityFragments[];
+};
+
+/**
+ * Describes the message tap.v1.FragmentStackResponse.
+ * Use `create(FragmentStackResponseSchema)` to create a new message.
+ */
+export const FragmentStackResponseSchema: GenMessage<FragmentStackResponse> = /*@__PURE__*/
+  messageDesc(file_android_system, 6);
+
+/**
+ * @generated from message tap.v1.AndroidActivityFragments
+ */
+export type AndroidActivityFragments = Message<"tap.v1.AndroidActivityFragments"> & {
+  /**
+   * @generated from field: tap.v1.AndroidComponent component = 1;
+   */
+  component?: AndroidComponent | undefined;
+
+  /**
+   * @generated from field: int32 task_id = 2;
+   */
+  taskId: number;
+
+  /**
+   * @generated from field: int32 user_id = 3;
+   */
+  userId: number;
+
+  /**
+   * Whether the app holds an instance: false when Android kept only the record, to recreate the
+   * activity when it is opened again. Its fragments cannot be read then.
+   *
+   * @generated from field: bool loaded = 4;
+   */
+  loaded: boolean;
+
+  /**
+   * Unset when not loaded, or when the activity is not an AndroidX FragmentActivity.
+   *
+   * @generated from field: tap.v1.AndroidFragmentManager fragment_manager = 5;
+   */
+  fragmentManager?: AndroidFragmentManager | undefined;
+};
+
+/**
+ * Describes the message tap.v1.AndroidActivityFragments.
+ * Use `create(AndroidActivityFragmentsSchema)` to create a new message.
+ */
+export const AndroidActivityFragmentsSchema: GenMessage<AndroidActivityFragments> = /*@__PURE__*/
+  messageDesc(file_android_system, 7);
+
+/**
+ * One FragmentManager: the activity's own, or a fragment's child manager.
+ *
+ * @generated from message tap.v1.AndroidFragmentManager
+ */
+export type AndroidFragmentManager = Message<"tap.v1.AndroidFragmentManager"> & {
+  /**
+   * The added fragments, the last added first, then those only the back stack keeps, the most
+   * recently left first.
+   *
+   * @generated from field: repeated tap.v1.AndroidFragment fragments = 1;
+   */
+  fragments: AndroidFragment[];
+
+  /**
+   * Top to bottom: Back pops the first.
+   *
+   * @generated from field: repeated tap.v1.AndroidFragmentBackStackEntry back_stack = 2;
+   */
+  backStack: AndroidFragmentBackStackEntry[];
+};
+
+/**
+ * Describes the message tap.v1.AndroidFragmentManager.
+ * Use `create(AndroidFragmentManagerSchema)` to create a new message.
+ */
+export const AndroidFragmentManagerSchema: GenMessage<AndroidFragmentManager> = /*@__PURE__*/
+  messageDesc(file_android_system, 8);
+
+/**
+ * @generated from message tap.v1.AndroidFragment
+ */
+export type AndroidFragment = Message<"tap.v1.AndroidFragment"> & {
+  /**
+   * AndroidX's own ID for the instance.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The class name without its package, as the app prints it: shortened in a minified build, empty
+   * for an anonymous class or a fragment with its own description.
+   *
+   * @generated from field: string class_name = 2;
+   */
+  className: string;
+
+  /**
+   * @generated from field: optional string tag = 3;
+   */
+  tag?: string | undefined;
+
+  /**
+   * False: only the back stack keeps it.
+   *
+   * @generated from field: bool added = 4;
+   */
+  added: boolean;
+
+  /**
+   * @generated from field: bool hidden = 5;
+   */
+  hidden: boolean;
+
+  /**
+   * @generated from field: bool detached = 6;
+   */
+  detached: boolean;
+
+  /**
+   * Itself resumed, in a resumed activity. A hidden fragment can be resumed.
+   *
+   * @generated from field: bool resumed = 7;
+   */
+  resumed: boolean;
+
+  /**
+   * @generated from field: bool has_view = 8;
+   */
+  hasView: boolean;
+
+  /**
+   * Unset when it has no fragments and no back stack.
+   *
+   * @generated from field: tap.v1.AndroidFragmentManager children = 9;
+   */
+  children?: AndroidFragmentManager | undefined;
+};
+
+/**
+ * Describes the message tap.v1.AndroidFragment.
+ * Use `create(AndroidFragmentSchema)` to create a new message.
+ */
+export const AndroidFragmentSchema: GenMessage<AndroidFragment> = /*@__PURE__*/
+  messageDesc(file_android_system, 9);
+
+/**
+ * @generated from message tap.v1.AndroidFragmentBackStackEntry
+ */
+export type AndroidFragmentBackStackEntry = Message<"tap.v1.AndroidFragmentBackStackEntry"> & {
+  /**
+   * From addToBackStack(name).
+   *
+   * @generated from field: optional string name = 1;
+   */
+  name?: string | undefined;
+
+  /**
+   * In the order they ran.
+   *
+   * @generated from field: repeated tap.v1.AndroidFragmentOperation operations = 2;
+   */
+  operations: AndroidFragmentOperation[];
+};
+
+/**
+ * Describes the message tap.v1.AndroidFragmentBackStackEntry.
+ * Use `create(AndroidFragmentBackStackEntrySchema)` to create a new message.
+ */
+export const AndroidFragmentBackStackEntrySchema: GenMessage<AndroidFragmentBackStackEntry> = /*@__PURE__*/
+  messageDesc(file_android_system, 10);
+
+/**
+ * @generated from message tap.v1.AndroidFragmentOperation
+ */
+export type AndroidFragmentOperation = Message<"tap.v1.AndroidFragmentOperation"> & {
+  /**
+   * ADD, REMOVE, HIDE, SHOW, ...; a replace is a REMOVE and an ADD.
+   *
+   * @generated from field: string action = 1;
+   */
+  action: string;
+
+  /**
+   * AndroidFragment.id; empty when the operation has no fragment.
+   *
+   * @generated from field: string fragment_id = 2;
+   */
+  fragmentId: string;
+
+  /**
+   * @generated from field: string class_name = 3;
+   */
+  className: string;
+};
+
+/**
+ * Describes the message tap.v1.AndroidFragmentOperation.
+ * Use `create(AndroidFragmentOperationSchema)` to create a new message.
+ */
+export const AndroidFragmentOperationSchema: GenMessage<AndroidFragmentOperation> = /*@__PURE__*/
+  messageDesc(file_android_system, 11);
+
+/**
  * @generated from message tap.v1.ListServicesRequest
  */
 export type ListServicesRequest = Message<"tap.v1.ListServicesRequest"> & {
@@ -154,7 +386,7 @@ export type ListServicesRequest = Message<"tap.v1.ListServicesRequest"> & {
  * Use `create(ListServicesRequestSchema)` to create a new message.
  */
 export const ListServicesRequestSchema: GenMessage<ListServicesRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 5);
+  messageDesc(file_android_system, 12);
 
 /**
  * @generated from message tap.v1.ListServicesResponse
@@ -171,7 +403,7 @@ export type ListServicesResponse = Message<"tap.v1.ListServicesResponse"> & {
  * Use `create(ListServicesResponseSchema)` to create a new message.
  */
 export const ListServicesResponseSchema: GenMessage<ListServicesResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 6);
+  messageDesc(file_android_system, 13);
 
 /**
  * @generated from message tap.v1.AndroidService
@@ -198,7 +430,7 @@ export type AndroidService = Message<"tap.v1.AndroidService"> & {
  * Use `create(AndroidServiceSchema)` to create a new message.
  */
 export const AndroidServiceSchema: GenMessage<AndroidService> = /*@__PURE__*/
-  messageDesc(file_android_system, 7);
+  messageDesc(file_android_system, 14);
 
 /**
  * @generated from message tap.v1.ListJobsRequest
@@ -215,7 +447,7 @@ export type ListJobsRequest = Message<"tap.v1.ListJobsRequest"> & {
  * Use `create(ListJobsRequestSchema)` to create a new message.
  */
 export const ListJobsRequestSchema: GenMessage<ListJobsRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 8);
+  messageDesc(file_android_system, 15);
 
 /**
  * @generated from message tap.v1.ListJobsResponse
@@ -232,7 +464,7 @@ export type ListJobsResponse = Message<"tap.v1.ListJobsResponse"> & {
  * Use `create(ListJobsResponseSchema)` to create a new message.
  */
 export const ListJobsResponseSchema: GenMessage<ListJobsResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 9);
+  messageDesc(file_android_system, 16);
 
 /**
  * @generated from message tap.v1.AndroidJob
@@ -279,7 +511,7 @@ export type AndroidJob = Message<"tap.v1.AndroidJob"> & {
  * Use `create(AndroidJobSchema)` to create a new message.
  */
 export const AndroidJobSchema: GenMessage<AndroidJob> = /*@__PURE__*/
-  messageDesc(file_android_system, 10);
+  messageDesc(file_android_system, 17);
 
 /**
  * @generated from message tap.v1.ListAlarmsRequest
@@ -296,7 +528,7 @@ export type ListAlarmsRequest = Message<"tap.v1.ListAlarmsRequest"> & {
  * Use `create(ListAlarmsRequestSchema)` to create a new message.
  */
 export const ListAlarmsRequestSchema: GenMessage<ListAlarmsRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 11);
+  messageDesc(file_android_system, 18);
 
 /**
  * @generated from message tap.v1.ListAlarmsResponse
@@ -313,7 +545,7 @@ export type ListAlarmsResponse = Message<"tap.v1.ListAlarmsResponse"> & {
  * Use `create(ListAlarmsResponseSchema)` to create a new message.
  */
 export const ListAlarmsResponseSchema: GenMessage<ListAlarmsResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 12);
+  messageDesc(file_android_system, 19);
 
 /**
  * @generated from message tap.v1.AndroidAlarm
@@ -347,7 +579,7 @@ export type AndroidAlarm = Message<"tap.v1.AndroidAlarm"> & {
  * Use `create(AndroidAlarmSchema)` to create a new message.
  */
 export const AndroidAlarmSchema: GenMessage<AndroidAlarm> = /*@__PURE__*/
-  messageDesc(file_android_system, 13);
+  messageDesc(file_android_system, 20);
 
 /**
  * @generated from message tap.v1.ListExitReasonsRequest
@@ -364,7 +596,7 @@ export type ListExitReasonsRequest = Message<"tap.v1.ListExitReasonsRequest"> & 
  * Use `create(ListExitReasonsRequestSchema)` to create a new message.
  */
 export const ListExitReasonsRequestSchema: GenMessage<ListExitReasonsRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 14);
+  messageDesc(file_android_system, 21);
 
 /**
  * @generated from message tap.v1.ListExitReasonsResponse
@@ -381,7 +613,7 @@ export type ListExitReasonsResponse = Message<"tap.v1.ListExitReasonsResponse"> 
  * Use `create(ListExitReasonsResponseSchema)` to create a new message.
  */
 export const ListExitReasonsResponseSchema: GenMessage<ListExitReasonsResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 15);
+  messageDesc(file_android_system, 22);
 
 /**
  * @generated from message tap.v1.AndroidExitReason
@@ -435,7 +667,7 @@ export type AndroidExitReason = Message<"tap.v1.AndroidExitReason"> & {
  * Use `create(AndroidExitReasonSchema)` to create a new message.
  */
 export const AndroidExitReasonSchema: GenMessage<AndroidExitReason> = /*@__PURE__*/
-  messageDesc(file_android_system, 16);
+  messageDesc(file_android_system, 23);
 
 /**
  * @generated from message tap.v1.ListWakeLocksRequest
@@ -452,7 +684,7 @@ export type ListWakeLocksRequest = Message<"tap.v1.ListWakeLocksRequest"> & {
  * Use `create(ListWakeLocksRequestSchema)` to create a new message.
  */
 export const ListWakeLocksRequestSchema: GenMessage<ListWakeLocksRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 17);
+  messageDesc(file_android_system, 24);
 
 /**
  * @generated from message tap.v1.ListWakeLocksResponse
@@ -469,7 +701,7 @@ export type ListWakeLocksResponse = Message<"tap.v1.ListWakeLocksResponse"> & {
  * Use `create(ListWakeLocksResponseSchema)` to create a new message.
  */
 export const ListWakeLocksResponseSchema: GenMessage<ListWakeLocksResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 18);
+  messageDesc(file_android_system, 25);
 
 /**
  * @generated from message tap.v1.AndroidWakeLock
@@ -514,7 +746,7 @@ export type AndroidWakeLock = Message<"tap.v1.AndroidWakeLock"> & {
  * Use `create(AndroidWakeLockSchema)` to create a new message.
  */
 export const AndroidWakeLockSchema: GenMessage<AndroidWakeLock> = /*@__PURE__*/
-  messageDesc(file_android_system, 19);
+  messageDesc(file_android_system, 26);
 
 /**
  * @generated from message tap.v1.AudioUsageRequest
@@ -531,7 +763,7 @@ export type AudioUsageRequest = Message<"tap.v1.AudioUsageRequest"> & {
  * Use `create(AudioUsageRequestSchema)` to create a new message.
  */
 export const AudioUsageRequestSchema: GenMessage<AudioUsageRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 20);
+  messageDesc(file_android_system, 27);
 
 /**
  * @generated from message tap.v1.AudioUsageResponse
@@ -558,7 +790,7 @@ export type AudioUsageResponse = Message<"tap.v1.AudioUsageResponse"> & {
  * Use `create(AudioUsageResponseSchema)` to create a new message.
  */
 export const AudioUsageResponseSchema: GenMessage<AudioUsageResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 21);
+  messageDesc(file_android_system, 28);
 
 /**
  * @generated from message tap.v1.AndroidAudioPlayer
@@ -596,7 +828,7 @@ export type AndroidAudioPlayer = Message<"tap.v1.AndroidAudioPlayer"> & {
  * Use `create(AndroidAudioPlayerSchema)` to create a new message.
  */
 export const AndroidAudioPlayerSchema: GenMessage<AndroidAudioPlayer> = /*@__PURE__*/
-  messageDesc(file_android_system, 22);
+  messageDesc(file_android_system, 29);
 
 /**
  * A recorder that started at least once and is not released.
@@ -631,7 +863,7 @@ export type AndroidAudioRecorder = Message<"tap.v1.AndroidAudioRecorder"> & {
  * Use `create(AndroidAudioRecorderSchema)` to create a new message.
  */
 export const AndroidAudioRecorderSchema: GenMessage<AndroidAudioRecorder> = /*@__PURE__*/
-  messageDesc(file_android_system, 23);
+  messageDesc(file_android_system, 30);
 
 /**
  * @generated from message tap.v1.AndroidAudioFocus
@@ -657,7 +889,7 @@ export type AndroidAudioFocus = Message<"tap.v1.AndroidAudioFocus"> & {
  * Use `create(AndroidAudioFocusSchema)` to create a new message.
  */
 export const AndroidAudioFocusSchema: GenMessage<AndroidAudioFocus> = /*@__PURE__*/
-  messageDesc(file_android_system, 24);
+  messageDesc(file_android_system, 31);
 
 /**
  * @generated from message tap.v1.ListLocationRequestsRequest
@@ -674,7 +906,7 @@ export type ListLocationRequestsRequest = Message<"tap.v1.ListLocationRequestsRe
  * Use `create(ListLocationRequestsRequestSchema)` to create a new message.
  */
 export const ListLocationRequestsRequestSchema: GenMessage<ListLocationRequestsRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 25);
+  messageDesc(file_android_system, 32);
 
 /**
  * @generated from message tap.v1.ListLocationRequestsResponse
@@ -691,7 +923,7 @@ export type ListLocationRequestsResponse = Message<"tap.v1.ListLocationRequestsR
  * Use `create(ListLocationRequestsResponseSchema)` to create a new message.
  */
 export const ListLocationRequestsResponseSchema: GenMessage<ListLocationRequestsResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 26);
+  messageDesc(file_android_system, 33);
 
 /**
  * @generated from message tap.v1.AndroidLocationRequest
@@ -736,7 +968,7 @@ export type AndroidLocationRequest = Message<"tap.v1.AndroidLocationRequest"> & 
  * Use `create(AndroidLocationRequestSchema)` to create a new message.
  */
 export const AndroidLocationRequestSchema: GenMessage<AndroidLocationRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 27);
+  messageDesc(file_android_system, 34);
 
 /**
  * @generated from message tap.v1.ListSensorListenersRequest
@@ -753,7 +985,7 @@ export type ListSensorListenersRequest = Message<"tap.v1.ListSensorListenersRequ
  * Use `create(ListSensorListenersRequestSchema)` to create a new message.
  */
 export const ListSensorListenersRequestSchema: GenMessage<ListSensorListenersRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 28);
+  messageDesc(file_android_system, 35);
 
 /**
  * @generated from message tap.v1.ListSensorListenersResponse
@@ -770,7 +1002,7 @@ export type ListSensorListenersResponse = Message<"tap.v1.ListSensorListenersRes
  * Use `create(ListSensorListenersResponseSchema)` to create a new message.
  */
 export const ListSensorListenersResponseSchema: GenMessage<ListSensorListenersResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 29);
+  messageDesc(file_android_system, 36);
 
 /**
  * @generated from message tap.v1.AndroidSensorListener
@@ -796,7 +1028,7 @@ export type AndroidSensorListener = Message<"tap.v1.AndroidSensorListener"> & {
  * Use `create(AndroidSensorListenerSchema)` to create a new message.
  */
 export const AndroidSensorListenerSchema: GenMessage<AndroidSensorListener> = /*@__PURE__*/
-  messageDesc(file_android_system, 30);
+  messageDesc(file_android_system, 37);
 
 /**
  * @generated from message tap.v1.ListAppOpsRequest
@@ -813,7 +1045,7 @@ export type ListAppOpsRequest = Message<"tap.v1.ListAppOpsRequest"> & {
  * Use `create(ListAppOpsRequestSchema)` to create a new message.
  */
 export const ListAppOpsRequestSchema: GenMessage<ListAppOpsRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 31);
+  messageDesc(file_android_system, 38);
 
 /**
  * @generated from message tap.v1.ListAppOpsResponse
@@ -830,7 +1062,7 @@ export type ListAppOpsResponse = Message<"tap.v1.ListAppOpsResponse"> & {
  * Use `create(ListAppOpsResponseSchema)` to create a new message.
  */
 export const ListAppOpsResponseSchema: GenMessage<ListAppOpsResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 32);
+  messageDesc(file_android_system, 39);
 
 /**
  * An app operation Android has a mode or a history for (`appops`).
@@ -882,7 +1114,7 @@ export type AndroidAppOp = Message<"tap.v1.AndroidAppOp"> & {
  * Use `create(AndroidAppOpSchema)` to create a new message.
  */
 export const AndroidAppOpSchema: GenMessage<AndroidAppOp> = /*@__PURE__*/
-  messageDesc(file_android_system, 33);
+  messageDesc(file_android_system, 40);
 
 /**
  * @generated from message tap.v1.KillBackgroundAppRequest
@@ -899,7 +1131,7 @@ export type KillBackgroundAppRequest = Message<"tap.v1.KillBackgroundAppRequest"
  * Use `create(KillBackgroundAppRequestSchema)` to create a new message.
  */
 export const KillBackgroundAppRequestSchema: GenMessage<KillBackgroundAppRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 34);
+  messageDesc(file_android_system, 41);
 
 /**
  * @generated from message tap.v1.KillBackgroundAppResponse
@@ -923,7 +1155,7 @@ export type KillBackgroundAppResponse = Message<"tap.v1.KillBackgroundAppRespons
  * Use `create(KillBackgroundAppResponseSchema)` to create a new message.
  */
 export const KillBackgroundAppResponseSchema: GenMessage<KillBackgroundAppResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 35);
+  messageDesc(file_android_system, 42);
 
 /**
  * @generated from message tap.v1.RunJobRequest
@@ -957,7 +1189,7 @@ export type RunJobRequest = Message<"tap.v1.RunJobRequest"> & {
  * Use `create(RunJobRequestSchema)` to create a new message.
  */
 export const RunJobRequestSchema: GenMessage<RunJobRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 36);
+  messageDesc(file_android_system, 43);
 
 /**
  * @generated from message tap.v1.RunJobResponse
@@ -970,7 +1202,7 @@ export type RunJobResponse = Message<"tap.v1.RunJobResponse"> & {
  * Use `create(RunJobResponseSchema)` to create a new message.
  */
 export const RunJobResponseSchema: GenMessage<RunJobResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 37);
+  messageDesc(file_android_system, 44);
 
 /**
  * @generated from message tap.v1.SetDozeRequest
@@ -999,7 +1231,7 @@ export type SetDozeRequest = Message<"tap.v1.SetDozeRequest"> & {
  * Use `create(SetDozeRequestSchema)` to create a new message.
  */
 export const SetDozeRequestSchema: GenMessage<SetDozeRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 38);
+  messageDesc(file_android_system, 45);
 
 /**
  * @generated from message tap.v1.SetDozeResponse
@@ -1012,7 +1244,7 @@ export type SetDozeResponse = Message<"tap.v1.SetDozeResponse"> & {
  * Use `create(SetDozeResponseSchema)` to create a new message.
  */
 export const SetDozeResponseSchema: GenMessage<SetDozeResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 39);
+  messageDesc(file_android_system, 46);
 
 /**
  * @generated from message tap.v1.SetStandbyBucketRequest
@@ -1034,7 +1266,7 @@ export type SetStandbyBucketRequest = Message<"tap.v1.SetStandbyBucketRequest"> 
  * Use `create(SetStandbyBucketRequestSchema)` to create a new message.
  */
 export const SetStandbyBucketRequestSchema: GenMessage<SetStandbyBucketRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 40);
+  messageDesc(file_android_system, 47);
 
 /**
  * @generated from message tap.v1.SetStandbyBucketResponse
@@ -1047,7 +1279,7 @@ export type SetStandbyBucketResponse = Message<"tap.v1.SetStandbyBucketResponse"
  * Use `create(SetStandbyBucketResponseSchema)` to create a new message.
  */
 export const SetStandbyBucketResponseSchema: GenMessage<SetStandbyBucketResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 41);
+  messageDesc(file_android_system, 48);
 
 /**
  * @generated from message tap.v1.UnplugBatteryRequest
@@ -1069,7 +1301,7 @@ export type UnplugBatteryRequest = Message<"tap.v1.UnplugBatteryRequest"> & {
  * Use `create(UnplugBatteryRequestSchema)` to create a new message.
  */
 export const UnplugBatteryRequestSchema: GenMessage<UnplugBatteryRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 42);
+  messageDesc(file_android_system, 49);
 
 /**
  * @generated from message tap.v1.UnplugBatteryResponse
@@ -1082,7 +1314,7 @@ export type UnplugBatteryResponse = Message<"tap.v1.UnplugBatteryResponse"> & {
  * Use `create(UnplugBatteryResponseSchema)` to create a new message.
  */
 export const UnplugBatteryResponseSchema: GenMessage<UnplugBatteryResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 43);
+  messageDesc(file_android_system, 50);
 
 /**
  * @generated from message tap.v1.SetBatteryLevelRequest
@@ -1109,7 +1341,7 @@ export type SetBatteryLevelRequest = Message<"tap.v1.SetBatteryLevelRequest"> & 
  * Use `create(SetBatteryLevelRequestSchema)` to create a new message.
  */
 export const SetBatteryLevelRequestSchema: GenMessage<SetBatteryLevelRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 44);
+  messageDesc(file_android_system, 51);
 
 /**
  * @generated from message tap.v1.SetBatteryLevelResponse
@@ -1122,7 +1354,7 @@ export type SetBatteryLevelResponse = Message<"tap.v1.SetBatteryLevelResponse"> 
  * Use `create(SetBatteryLevelResponseSchema)` to create a new message.
  */
 export const SetBatteryLevelResponseSchema: GenMessage<SetBatteryLevelResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 45);
+  messageDesc(file_android_system, 52);
 
 /**
  * @generated from message tap.v1.SendTrimMemoryRequest
@@ -1151,7 +1383,7 @@ export type SendTrimMemoryRequest = Message<"tap.v1.SendTrimMemoryRequest"> & {
  * Use `create(SendTrimMemoryRequestSchema)` to create a new message.
  */
 export const SendTrimMemoryRequestSchema: GenMessage<SendTrimMemoryRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 46);
+  messageDesc(file_android_system, 53);
 
 /**
  * @generated from message tap.v1.SendTrimMemoryResponse
@@ -1164,7 +1396,7 @@ export type SendTrimMemoryResponse = Message<"tap.v1.SendTrimMemoryResponse"> & 
  * Use `create(SendTrimMemoryResponseSchema)` to create a new message.
  */
 export const SendTrimMemoryResponseSchema: GenMessage<SendTrimMemoryResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 47);
+  messageDesc(file_android_system, 54);
 
 /**
  * @generated from message tap.v1.AndroidIntent
@@ -1216,7 +1448,7 @@ export type AndroidIntent = Message<"tap.v1.AndroidIntent"> & {
  * Use `create(AndroidIntentSchema)` to create a new message.
  */
 export const AndroidIntentSchema: GenMessage<AndroidIntent> = /*@__PURE__*/
-  messageDesc(file_android_system, 48);
+  messageDesc(file_android_system, 55);
 
 /**
  * @generated from message tap.v1.StartIntentActivityRequest
@@ -1243,7 +1475,7 @@ export type StartIntentActivityRequest = Message<"tap.v1.StartIntentActivityRequ
  * Use `create(StartIntentActivityRequestSchema)` to create a new message.
  */
 export const StartIntentActivityRequestSchema: GenMessage<StartIntentActivityRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 49);
+  messageDesc(file_android_system, 56);
 
 /**
  * @generated from message tap.v1.StartIntentActivityResponse
@@ -1265,7 +1497,7 @@ export type StartIntentActivityResponse = Message<"tap.v1.StartIntentActivityRes
  * Use `create(StartIntentActivityResponseSchema)` to create a new message.
  */
 export const StartIntentActivityResponseSchema: GenMessage<StartIntentActivityResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 50);
+  messageDesc(file_android_system, 57);
 
 /**
  * @generated from message tap.v1.SendBroadcastRequest
@@ -1292,7 +1524,7 @@ export type SendBroadcastRequest = Message<"tap.v1.SendBroadcastRequest"> & {
  * Use `create(SendBroadcastRequestSchema)` to create a new message.
  */
 export const SendBroadcastRequestSchema: GenMessage<SendBroadcastRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 51);
+  messageDesc(file_android_system, 58);
 
 /**
  * @generated from message tap.v1.SendBroadcastResponse
@@ -1311,7 +1543,7 @@ export type SendBroadcastResponse = Message<"tap.v1.SendBroadcastResponse"> & {
  * Use `create(SendBroadcastResponseSchema)` to create a new message.
  */
 export const SendBroadcastResponseSchema: GenMessage<SendBroadcastResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 52);
+  messageDesc(file_android_system, 59);
 
 /**
  * @generated from message tap.v1.StartIntentServiceRequest
@@ -1343,7 +1575,7 @@ export type StartIntentServiceRequest = Message<"tap.v1.StartIntentServiceReques
  * Use `create(StartIntentServiceRequestSchema)` to create a new message.
  */
 export const StartIntentServiceRequestSchema: GenMessage<StartIntentServiceRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 53);
+  messageDesc(file_android_system, 60);
 
 /**
  * @generated from message tap.v1.StartIntentServiceResponse
@@ -1360,7 +1592,7 @@ export type StartIntentServiceResponse = Message<"tap.v1.StartIntentServiceRespo
  * Use `create(StartIntentServiceResponseSchema)` to create a new message.
  */
 export const StartIntentServiceResponseSchema: GenMessage<StartIntentServiceResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 54);
+  messageDesc(file_android_system, 61);
 
 /**
  * @generated from message tap.v1.StopIntentServiceRequest
@@ -1387,7 +1619,7 @@ export type StopIntentServiceRequest = Message<"tap.v1.StopIntentServiceRequest"
  * Use `create(StopIntentServiceRequestSchema)` to create a new message.
  */
 export const StopIntentServiceRequestSchema: GenMessage<StopIntentServiceRequest> = /*@__PURE__*/
-  messageDesc(file_android_system, 55);
+  messageDesc(file_android_system, 62);
 
 /**
  * @generated from message tap.v1.StopIntentServiceResponse
@@ -1406,7 +1638,7 @@ export type StopIntentServiceResponse = Message<"tap.v1.StopIntentServiceRespons
  * Use `create(StopIntentServiceResponseSchema)` to create a new message.
  */
 export const StopIntentServiceResponseSchema: GenMessage<StopIntentServiceResponse> = /*@__PURE__*/
-  messageDesc(file_android_system, 56);
+  messageDesc(file_android_system, 63);
 
 /**
  * @generated from enum tap.v1.AndroidJobState
@@ -1636,6 +1868,17 @@ export const AndroidSystemService: GenService<{
     methodKind: "unary";
     input: typeof ActivityStackRequestSchema;
     output: typeof ActivityStackResponseSchema;
+  },
+  /**
+   * The AndroidX fragments of the package's activities. The app's main thread answers, so a busy
+   * or frozen app fails the call.
+   *
+   * @generated from rpc tap.v1.AndroidSystemService.FragmentStack
+   */
+  fragmentStack: {
+    methodKind: "unary";
+    input: typeof FragmentStackRequestSchema;
+    output: typeof FragmentStackResponseSchema;
   },
   /**
    * @generated from rpc tap.v1.AndroidSystemService.ListServices

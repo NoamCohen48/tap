@@ -15,6 +15,8 @@ import io.github.noamcohen48.tap.api.v1.ListSensorListenersRequest
 import io.github.noamcohen48.tap.api.v1.ListSensorListenersResponse
 import io.github.noamcohen48.tap.api.v1.ListAppOpsRequest
 import io.github.noamcohen48.tap.api.v1.ListAppOpsResponse
+import io.github.noamcohen48.tap.api.v1.FragmentStackRequest
+import io.github.noamcohen48.tap.api.v1.FragmentStackResponse
 import io.github.noamcohen48.tap.api.v1.ListAlarmsRequest
 import io.github.noamcohen48.tap.api.v1.ListAlarmsResponse
 import io.github.noamcohen48.tap.api.v1.ListExitReasonsRequest
@@ -75,6 +77,11 @@ class AndroidSystemService(private val daemon: TapDaemon) : AndroidSystemService
     override suspend fun activityStack(request: ActivityStackRequest): ActivityStackResponse =
         onDevice(request.attachedDeviceId, request.clientConnectionId, "activity_stack") {
             ActivityStackResponse.newBuilder().addAllTasks(it.activityStack()).build()
+        }
+
+    override suspend fun fragmentStack(request: FragmentStackRequest): FragmentStackResponse =
+        onApp(request.app, "fragment_stack") { system, pkg ->
+            FragmentStackResponse.newBuilder().addAllActivities(system.fragmentStack(pkg)).build()
         }
 
     override suspend fun listServices(request: ListServicesRequest): ListServicesResponse =

@@ -1224,6 +1224,27 @@ class FakeAndroidSystem(android_system_pb2_grpc.AndroidSystemServiceServicer):
     def ActivityStack(self, request, context):
         return pb.ActivityStackResponse(tasks=[pb.AndroidTask(task_id=7, display_id=2)])
 
+    def FragmentStack(self, request, context):
+        details = pb.AndroidFragment(id="2", class_name="DetailsFragment", tag="details", added=True, resumed=True)
+        home = pb.AndroidFragment(id="1", class_name="HomeFragment")
+        entry = pb.AndroidFragmentBackStackEntry(
+            name="open",
+            operations=[
+                pb.AndroidFragmentOperation(action="REMOVE", fragment_id="1", class_name="HomeFragment"),
+                pb.AndroidFragmentOperation(action="ADD", fragment_id="2", class_name="DetailsFragment"),
+            ],
+        )
+        package = request.app.package_name
+        return pb.FragmentStackResponse(activities=[
+            pb.AndroidActivityFragments(
+                component=pb.AndroidComponent(package_name=package, class_name=f"{package}.Main"),
+                task_id=7, loaded=True,
+                fragment_manager=pb.AndroidFragmentManager(fragments=[details, home], back_stack=[entry]),
+            ),
+            pb.AndroidActivityFragments(
+                component=pb.AndroidComponent(package_name=package, class_name=f"{package}.Old"), task_id=7),
+        ])
+
     def StartIntentActivity(self, request, context):
         self.intents.append(request)
         return pb.StartIntentActivityResponse(

@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.host
 import io.github.noamcohen48.tap.api.v1.AndroidComponent
 import io.github.noamcohen48.tap.api.v1.AndroidIntent
 import io.github.noamcohen48.tap.api.v1.StartIntentActivityResponse
+import io.github.noamcohen48.tap.api.v1.AndroidActivityFragments
 import io.github.noamcohen48.tap.api.v1.AndroidAlarm
 import io.github.noamcohen48.tap.api.v1.AndroidExitReason
 import io.github.noamcohen48.tap.api.v1.AndroidJob
@@ -32,6 +33,16 @@ class AndroidSystem internal constructor(
 
     suspend fun activityStack(): List<AndroidTask> =
         dump(SYSTEM_DUMP_API, "activity stack", "activity", "-a", "activities", parse = AndroidSystemDumps::activities)
+
+    /** The AndroidX fragments of [pkg]'s activities, top activity first. */
+    suspend fun fragmentStack(pkg: String): List<AndroidActivityFragments> {
+        // Android runs a name that matches no activity as an `am` command (`restart`, `kill`). The
+        // trailing slash keeps it from ever being one, and leaves out packages that extend this name.
+        val component = packageArgument(pkg) + "/"
+        return dump(SYSTEM_DUMP_API, "fragment stack", "activity", component) {
+            AndroidFragmentDump.activities(it, pkg, apiLevel = session.apiLevel())
+        }
+    }
 
     suspend fun services(pkg: String): List<AndroidService> =
         dump(SYSTEM_DUMP_API, "services", "activity", "-a", "services", packageArgument(pkg)) {
@@ -254,10 +265,10 @@ class AndroidSystem internal constructor(
             throw AndroidSystemIndeterminateException(serial)
         }
 
-    private suspend fun <T> dump(api: Int, name: String, vararg arguments: String, parse: (String) -> T): T =
+    private suspend fun <T> dump(api: Int, name: String, vararg arguments: String, parse: suspend (String) -> T): T =
         read(api, name, listOf("dumpsys") + arguments, parse)
 
-    private suspend fun <T> read(api: Int, name: String, command: List<String>, parse: (String) -> T): T {
+    private suspend fun <T> read(api: Int, name: String, command: List<String>, parse: suspend (String) -> T): T {
         session.requireApi(api, name)
         val result = session.guardAdb { adb.systemShell(serial, command, mutation = false) }
         if (result.exitCode != 0) throw AndroidSystemException("Android refused the $name dump")

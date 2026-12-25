@@ -12,6 +12,7 @@ from __future__ import annotations
 # verb -> [(command line, output)]. An empty output prints no output block.
 EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "activity-stack": [("tap-agent activity-stack", "")],
+    "fragment-stack": [("tap-agent fragment-stack com.shop", "")],
     "list-services": [("tap-agent list-services com.shop", "")],
     "list-jobs": [("tap-agent list-jobs com.shop", "")],
     "list-alarms": [("tap-agent list-alarms com.shop", "")],

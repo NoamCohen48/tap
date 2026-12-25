@@ -11,6 +11,9 @@ option java_package = "io.github.noamcohen48.tap.api.v1";
 
 service AndroidSystemService {
   rpc ActivityStack(ActivityStackRequest) returns (ActivityStackResponse);
+  // The AndroidX fragments of the package's activities. The app's main thread answers, so a busy
+  // or frozen app fails the call.
+  rpc FragmentStack(FragmentStackRequest) returns (FragmentStackResponse);
   rpc ListServices(ListServicesRequest) returns (ListServicesResponse);
   rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
   rpc ListAlarms(ListAlarmsRequest) returns (ListAlarmsResponse);
@@ -58,6 +61,58 @@ message AndroidActivity {
   AndroidComponent component = 1;
   int32 user_id = 2;
   string state = 3; // Android lifecycle state name.
+}
+
+message FragmentStackRequest {
+  AppTarget app = 1;
+}
+
+message FragmentStackResponse {
+  repeated AndroidActivityFragments activities = 1; // Top to bottom; empty when the package has none.
+}
+
+message AndroidActivityFragments {
+  AndroidComponent component = 1;
+  int32 task_id = 2;
+  int32 user_id = 3;
+  // Whether the app holds an instance: false when Android kept only the record, to recreate the
+  // activity when it is opened again. Its fragments cannot be read then.
+  bool loaded = 4;
+  // Unset when not loaded, or when the activity is not an AndroidX FragmentActivity.
+  AndroidFragmentManager fragment_manager = 5;
+}
+
+// One FragmentManager: the activity's own, or a fragment's child manager.
+message AndroidFragmentManager {
+  // The added fragments, the last added first, then those only the back stack keeps, the most
+  // recently left first.
+  repeated AndroidFragment fragments = 1;
+  repeated AndroidFragmentBackStackEntry back_stack = 2; // Top to bottom: Back pops the first.
+}
+
+message AndroidFragment {
+  string id = 1; // AndroidX's own ID for the instance.
+  // The class name without its package, as the app prints it: shortened in a minified build, empty
+  // for an anonymous class or a fragment with its own description.
+  string class_name = 2;
+  optional string tag = 3;
+  bool added = 4; // False: only the back stack keeps it.
+  bool hidden = 5;
+  bool detached = 6;
+  bool resumed = 7; // Itself resumed, in a resumed activity. A hidden fragment can be resumed.
+  bool has_view = 8;
+  AndroidFragmentManager children = 9; // Unset when it has no fragments and no back stack.
+}
+
+message AndroidFragmentBackStackEntry {
+  optional string name = 1; // From addToBackStack(name).
+  repeated AndroidFragmentOperation operations = 2; // In the order they ran.
+}
+
+message AndroidFragmentOperation {
+  string action = 1; // ADD, REMOVE, HIDE, SHOW, ...; a replace is a REMOVE and an ADD.
+  string fragment_id = 2; // AndroidFragment.id; empty when the operation has no fragment.
+  string class_name = 3;
 }
 
 message ListServicesRequest {

@@ -154,6 +154,7 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_LIST_LOCATION_REQUESTS: _ClassVar[CapabilityId]
     CAPABILITY_LIST_SENSOR_LISTENERS: _ClassVar[CapabilityId]
     CAPABILITY_LIST_APP_OPS: _ClassVar[CapabilityId]
+    CAPABILITY_FRAGMENT_STACK: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -336,6 +337,7 @@ CAPABILITY_AUDIO_USAGE: CapabilityId
 CAPABILITY_LIST_LOCATION_REQUESTS: CapabilityId
 CAPABILITY_LIST_SENSOR_LISTENERS: CapabilityId
 CAPABILITY_LIST_APP_OPS: CapabilityId
+CAPABILITY_FRAGMENT_STACK: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus

@@ -146,6 +146,7 @@ enum class Capability {
     LIST_LOCATION_REQUESTS,
     LIST_SENSOR_LISTENERS,
     LIST_APP_OPS,
+    FRAGMENT_STACK,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */

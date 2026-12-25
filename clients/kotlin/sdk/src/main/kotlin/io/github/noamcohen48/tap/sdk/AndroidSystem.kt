@@ -18,6 +18,7 @@ import io.github.noamcohen48.tap.api.v1.StartIntentServiceRequest
 import io.github.noamcohen48.tap.api.v1.StopIntentServiceRequest
 import io.github.noamcohen48.tap.api.v1.AppTarget
 import io.github.noamcohen48.tap.api.v1.ActivityStackRequest
+import io.github.noamcohen48.tap.api.v1.FragmentStackRequest
 import io.github.noamcohen48.tap.api.v1.ListServicesRequest
 import io.github.noamcohen48.tap.api.v1.ListJobsRequest
 import io.github.noamcohen48.tap.api.v1.ListAlarmsRequest
@@ -37,6 +38,16 @@ class AndroidSystem internal constructor(private val device: Device) {
             activityStack(ActivityStackRequest.newBuilder()
                 .setClientConnectionId(device.ownerConnection.id)
                 .setAttachedDeviceId(device.attachedDeviceId).build()).tasksList.map { it.toModel() }
+        }
+
+    /**
+     * Read the AndroidX fragments and fragment back stacks of a package's activities, top activity
+     * first. The app needs no change, but its main thread answers: a busy or frozen app fails the
+     * call. A minified build prints shortened class names. Platform `android.app` fragments are not read.
+     */
+    suspend fun fragmentStack(packageName: String): List<ActivityFragments> =
+        device.androidCall("fragment_stack") {
+            fragmentStack(FragmentStackRequest.newBuilder().setApp(app(packageName)).build()).activitiesList.map { it.toModel() }
         }
 
     /** Read live services and their foreground status for a package. */

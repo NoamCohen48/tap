@@ -131,6 +131,9 @@ name the components affected. Earlier releases used independent version lines. T
   are kept and run again without a model while the screens say the same.
 - **tap-agent** no longer reports or acts on a page that is still sliding in, on a device with animations on:
   Android can report such a page at one place for most of the slide, so it looked still.
+- **Fragment stack** (`device.android.fragment_stack(package)`, Kotlin `fragmentStack`, tap-agent
+  `fragment-stack`): an app's AndroidX fragments, child fragments and back stack entries, top first,
+  with no change to the app (API 29+).
 
 ## 0.4.0 — 2026-12-23
 

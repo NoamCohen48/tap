@@ -1066,8 +1066,8 @@ A conforming client:
 ## AndroidSystemService
 
 Attachment-owned Android system-server reads. The activity stack returns ordered display and
-task IDs with activity components, lifecycle states and user IDs. `ListServices`,
-`ListJobs` and `ListAlarms` take an `AppTarget`. These reads use AOSP dump layouts from API 29
+task IDs with activity components, lifecycle states and user IDs. `FragmentStack`,
+`ListServices`, `ListJobs` and `ListAlarms` take an `AppTarget`. These reads use AOSP dump layouts from API 29
 onward. `ListExitReasons` takes an `AppTarget` and requires API 30. Android's retained exit
 history is independent of attachment crash and ANR tracking. See the
 [Android system controls decision](system-controls.md) for coverage and source tags.
@@ -1076,6 +1076,11 @@ history is independent of attachment crash and ANR tracking. See the
 uses now. An entry that cannot be read fails the call, so an empty list means the app has none.
 Unrecognized layouts fail with `FAILED_PRECONDITION`. Calls record their operation name in
 the attachment event log.
+
+`FragmentStack` returns the AndroidX fragment managers of a package's activities, top activity
+first, with nested child managers and back stack operations. An activity without an instance
+(`loaded` false) or without AndroidX fragments has no `fragment_manager`. An app that does not
+answer the dump fails the call with `FAILED_PRECONDITION`; there is no partial result.
 
 The same service exposes `KillBackgroundApp`, `RunJob`, `SetDoze`,
 `SetStandbyBucket`, `UnplugBattery`, `SetBatteryLevel` and `SendTrimMemory`.
