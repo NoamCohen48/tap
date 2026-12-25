@@ -901,16 +901,26 @@ def test_mic_play_waits_for_the_end_while_other_steps_run(fake, agent, tmp_path)
             except AgentError as failure:
                 said.append(str(failure))
 
-        sent = len(fake.devices.microphone)
+        def polls():
+            return sum(rpc == "microphone_status" for rpc, _ in fake.devices.owners)
+
+        before = polls()
         player = threading.Thread(target=play)
         player.start()
-        deadline = time.monotonic() + 5
-        while len(fake.devices.microphone) == sent and time.monotonic() < deadline:
-            time.sleep(0.01)
-        agent.key("back")  # not held up by the playback
-        assert not said
-        _finish(fake, state, error)
-        player.join(5)
+        try:
+            # The first poll says that the step that sends the sound is over: until then another
+            # step of the session is refused as busy.
+            deadline = time.monotonic() + 5
+            while polls() == before and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert polls() > before
+            agent.key("back")  # not held up by the playback
+            assert not said
+        finally:
+            # Also after a failure: a player left running would use the closed channel of this
+            # test during the next ones, which crashes the process in gRPC.
+            _finish(fake, state, error)
+            player.join(5)
         assert len(said) == 1 and expected in said[0]
 
 
