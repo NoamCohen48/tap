@@ -24,6 +24,8 @@ class SourceRoot:
     def __init__(self, root: str | os.PathLike[str]):
         self._root = os.path.join(os.path.abspath(root), "")
         self._files: dict[str, str | None] = {}
+        self.seen: dict[tuple[str, int], pb.SourceLocation] = {}
+        """Every place ``stack`` and ``raised`` found, once, until someone clears it."""
 
     def stack(self) -> list[pb.SourceLocation]:
         """The running code's project frames, innermost first."""
@@ -48,7 +50,17 @@ class SourceRoot:
             self._files[filename] = self._relative(filename)
         file = self._files[filename]
         if file is not None and line:
-            frames.append(pb.SourceLocation(file=file, line=line, function=function[:_MAX_CHARS]))
+            place = pb.SourceLocation(file=file, line=line, function=function[:_MAX_CHARS])
+            frames.append(place)
+            self.seen[file, line] = place
+
+    def text(self, file: str) -> str | None:
+        """What a file of the project says now; None when it cannot be read."""
+        try:
+            with open(self._root + file, encoding="utf-8", errors="replace") as source:
+                return source.read()
+        except OSError:
+            return None
 
     def _relative(self, filename: str) -> str | None:
         path = os.path.abspath(filename)

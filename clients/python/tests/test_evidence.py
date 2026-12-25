@@ -79,7 +79,8 @@ def test_every_input_is_kept_with_the_screen_it_was_made_on(tap_device, record_p
     history = tap_device.client.history
     # The connection is the whole run's: its newest entries, back in order.
     page = list(history.read(connections=[tap_device.owner_connection], serials=[tap_device.serial], newest_first=True))[::-1]
-    kept = [entry.evidence for entry in page if entry.evidence is not None]
+    # The failures of the tests before are kept too, each under its own attachment.
+    kept = [e.evidence for e in page if e.evidence is not None and e.evidence.attached_device_id == tap_device.attached_device_id]
     assert [e.moment for e in kept] == [EvidenceMoment.BEFORE_INPUT, EvidenceMoment.BEFORE_INPUT, EvidenceMoment.CLOSING]
     tapped, home, closing = kept
     calls = {entry.call.seq: entry.call for entry in page if entry.call is not None}

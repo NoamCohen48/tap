@@ -44,6 +44,11 @@ class TestServiceStub:
                 request_serializer=test__pb2.EndTestRequest.SerializeToString,
                 response_deserializer=test__pb2.EndTestResponse.FromString,
                 _registered_method=True)
+        self.SaveTest = channel.unary_stream(
+                '/tap.v1.TestService/SaveTest',
+                request_serializer=test__pb2.SaveTestRequest.SerializeToString,
+                response_deserializer=test__pb2.SaveTestResponse.FromString,
+                _registered_method=True)
 
 
 class TestServiceServicer:
@@ -64,6 +69,21 @@ class TestServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def SaveTest(self, request, context):
+        """One HTML file that shows an ended test: its calls, the screens kept around them, the log of its
+        apps, the failure and the code. It opens in a browser without Tap, a server or a network. At most
+        25 MB: the pictures of the oldest calls are left out first, and the file says so.
+
+        Pictures are NOT redacted, here as anywhere (`evidence.proto`): the file can show a password that
+        was on the screen. Texts are masked as in the history.
+
+        NOT_FOUND when this daemon does not know the test: it remembers the newest 500 it ended.
+        FAILED_PRECONDITION while the test runs, and when the daemon was built without the viewer.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_TestServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -76,6 +96,11 @@ def add_TestServiceServicer_to_server(servicer, server):
                     servicer.EndTest,
                     request_deserializer=test__pb2.EndTestRequest.FromString,
                     response_serializer=test__pb2.EndTestResponse.SerializeToString,
+            ),
+            'SaveTest': grpc.unary_stream_rpc_method_handler(
+                    servicer.SaveTest,
+                    request_deserializer=test__pb2.SaveTestRequest.FromString,
+                    response_serializer=test__pb2.SaveTestResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -132,6 +157,33 @@ class TestService:
             '/tap.v1.TestService/EndTest',
             test__pb2.EndTestRequest.SerializeToString,
             test__pb2.EndTestResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SaveTest(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/tap.v1.TestService/SaveTest',
+            test__pb2.SaveTestRequest.SerializeToString,
+            test__pb2.SaveTestResponse.FromString,
             options,
             channel_credentials,
             insecure,

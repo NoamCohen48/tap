@@ -58,8 +58,18 @@ val bundleDriver by tasks.registering(Copy::class) {
     into(layout.buildDirectory.dir("bundled-driver/io/github/noamcohen48/tap/daemon/driver"))
 }
 
+/*
+ * The page of a saved test (`TestService.SaveTest`) is built by Bun (`bun run build` in `web/run`), not
+ * by Gradle. Without that build the daemon works, and SaveTest says what is missing.
+ */
+val bundleViewer by tasks.registering(Sync::class) {
+    from(rootProject.layout.projectDirectory.file("web/run/build/run.html"))
+    into(layout.buildDirectory.dir("bundled-viewer/io/github/noamcohen48/tap/daemon/viewer"))
+}
+
 sourceSets.main {
     resources.srcDir(bundleDriver.map { layout.buildDirectory.dir("bundled-driver").get() })
+    resources.srcDir(bundleViewer.map { layout.buildDirectory.dir("bundled-viewer").get() })
 }
 
 /*

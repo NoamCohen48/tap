@@ -16,12 +16,14 @@ CLIENT = pathlib.Path(__file__).resolve().parents[1]
 CONTRACTS = CLIENT.parents[1] / "contracts" / "proto"
 PY_OUT = CLIENT / "tap_test" / "_gen"
 TS_OUT = CLIENT / "web" / "src" / "gen"
+# The daemon's messages: the page and the saved file (web/run) share these bindings.
+SHARED_OUT = CLIENT.parents[1] / "web" / "run" / "src" / "gen"
 ES = CLIENT / "web" / "node_modules" / ".bin" / "protoc-gen-es"
 
 
-def generate(py_out: pathlib.Path, ts_out: pathlib.Path) -> None:
+def generate(py_out: pathlib.Path, ts_out: pathlib.Path, shared_out: pathlib.Path) -> None:
     """Generate both languages, sharing tap-e2e's schema registry in Python."""
-    for path in (py_out, ts_out):
+    for path in (py_out, ts_out, shared_out):
         path.mkdir(parents=True, exist_ok=True)
     proto = CLIENT / "proto" / "test_ui.proto"
     base = [
@@ -63,13 +65,16 @@ def generate(py_out: pathlib.Path, ts_out: pathlib.Path) -> None:
         [
             *base,
             f"--plugin=protoc-gen-es={ES}",
-            f"--es_out={ts_out}",
+            f"--es_out={shared_out}",
             "--es_opt=target=ts,import_extension=none",
             str(proto),
             *map(str, sorted(CONTRACTS.glob("*.proto"))),
         ],
         check=True,
     )
+    own = shared_out / "test_ui_pb.ts"
+    (ts_out / own.name).write_text(own.read_text().replace('from "./', 'from "@gen/'))
+    own.unlink()
 
 
 def main() -> int:
@@ -86,9 +91,9 @@ def main() -> int:
         raise SystemExit("run bun install in clients/test/web first")
     if "--check" in sys.argv:
         with tempfile.TemporaryDirectory() as root:
-            py, ts = pathlib.Path(root, "py"), pathlib.Path(root, "ts")
-            generate(py, ts)
-            for fresh, committed in ((py, PY_OUT), (ts, TS_OUT)):
+            fresh_outs = [pathlib.Path(root, name) for name in ("py", "ts", "shared")]
+            generate(*fresh_outs)
+            for fresh, committed in zip(fresh_outs, (PY_OUT, TS_OUT, SHARED_OUT), strict=True):
                 names = {p.name for p in fresh.iterdir()} | {
                     p.name for p in committed.iterdir() if p.is_file()
                 }
@@ -102,9 +107,9 @@ def main() -> int:
                     ):
                         raise SystemExit(f"stale generated code: {committed / name}")
     else:
-        for path in (PY_OUT, TS_OUT):
+        for path in (PY_OUT, TS_OUT, SHARED_OUT):
             shutil.rmtree(path, ignore_errors=True)
-        generate(PY_OUT, TS_OUT)
+        generate(PY_OUT, TS_OUT, SHARED_OUT)
     return 0
 
 

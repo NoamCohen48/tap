@@ -8,6 +8,8 @@ Kotlin host-driven Android E2E framework:
 - `clients/` — Kotlin SDK + JUnit 5, Python + pytest, `agent` (`tap-agent` CLI + MCP), `studio`,
   `watcher`, `explorer`, `test`. All are gRPC clients of the daemon.
 - `web/parts` — code and styles the browser pages of the watcher and `test` share.
+- `web/run` — the view of one test's run: `test` shows it, and the daemon bundles its build (one HTML
+  file, `bun run build` before Gradle) for `SaveTest`.
 - `contracts/proto` — the one protobuf schema: `tap.v1` (server API), `tap.wire.v1` (device).
 
 Read when you need them:
@@ -70,11 +72,14 @@ Read when you need them:
   delete outright (no `reserved`, no do-nothing fields) and set `contracts/proto/BREAKING_BASELINE`
   to the last `origin/main` commit before the break.
 - **`clients/studio/proto`:** run `.venv/bin/python clients/studio/scripts/gen_protos.py` (needs
-  `bun install` in `clients/studio/web`).
+  `bun install` in `clients/studio/web`). Also after a change of `contracts/proto`, and the same for
+  `clients/watcher`.
 - **`clients/explorer/proto`:** run `.venv/bin/python clients/explorer/scripts/gen_protos.py` (needs
   `bun install` in `clients/explorer/web`). Also after a change of `contracts/proto`.
 - **`clients/test/proto`:** run `.venv/bin/python clients/test/scripts/gen_protos.py` (needs
-  `bun install` in `clients/test/web`). Also after a change of `contracts/proto`.
+  `bun install` in `clients/test/web`; it also writes `web/run/src/gen`). Also after a change of
+  `contracts/proto`.
+- **`web/run`:** run its tests and build, then those of `clients/test/web`, which compiles it.
 - **Anything users see:** the guide in `docs/`, KDoc/docstrings (the references are generated from
   them) and `## Unreleased` in `CHANGELOG.md`.
 - **A gap or review item:** its row in `.docs/framework-gaps.md` or `.docs/code-review-status.md`.

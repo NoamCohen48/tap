@@ -96,6 +96,7 @@ class FakeDaemon(
         self.attempt = ""
         self.closed: list[str] = []
         self.tests: dict[str, pb.TestIdentity] = {}
+        self.saved: list[pb.SaveTestRequest] = []
         self._changed = threading.Condition()
         self._numbers = itertools.count(1)
         self._calls = itertools.count(1)
@@ -196,6 +197,13 @@ class FakeDaemon(
             test_attempt_id=request.test_attempt_id, test=self.tests[request.test_attempt_id],
             outcome=request.outcome, failure=request.failure if request.HasField("failure") else None))
         return pb.EndTestResponse(ended=True)
+
+    def SaveTest(self, request, context):
+        self.saved.append(request)
+        if request.test_attempt_id not in self.tests:
+            context.abort(grpc.StatusCode.NOT_FOUND, "No such test")
+        yield pb.SaveTestResponse(html=b"<!doctype html>")
+        yield pb.SaveTestResponse(html=self.tests[request.test_attempt_id].id.encode())
 
     # -- calls
 

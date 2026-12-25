@@ -7,6 +7,7 @@ package tap.test.v1;
 
 import "event_log.proto";
 import "evidence.proto";
+import "history.proto";
 import "test.proto";
 
 service TestUiService {
@@ -125,37 +126,26 @@ message Attempt {
   // Someone else started it: a terminal, an IDE.
   bool external = 7;
   repeated string serials = 8;
-  repeated Step steps = 9;
-  tap.v1.TestFailure failure = 10;
+  // The calls to Tap in order, as in the daemon's log.
+  repeated tap.v1.LoggedEvent calls = 9;
+  // The places in `calls` of those that have not ended: only their start is known.
+  repeated int32 running_calls = 10;
+  // The screens kept for the calls, in no order; the page finds the ones around each call.
+  repeated KeptScreen screens = 11;
+  tap.v1.TestFailure failure = 12;
   // The runner's own text of the failure, with its excerpt of the code.
-  string failure_text = 11;
-  // The newest screen of each device.
-  repeated Screen latest = 12;
+  string failure_text = 13;
+  // It has ended and the daemon knows it, so /files/ID gives it as one HTML file.
+  bool savable = 14;
 }
 
-// One call to Tap.
-message Step {
-  // As in the daemon's log; while it runs only its start is known.
-  tap.v1.LoggedEvent event = 1;
-  bool running = 2;
-  Screen before = 3;
-  Screen after = 4;
-}
-
-// A kept screen.
-message Screen {
-  // Names it in GetScreen and /pictures/ID.
-  string evidence_id = 1;
-  string serial = 2;
-  int64 at_epoch_ms = 3;
-  // Pixels of the picture; 0 when there is none, and `missing` says why.
-  int32 width = 4;
-  int32 height = 5;
-  int32 display_width = 6;
-  int32 display_height = 7;
-  string missing = 8;
-  // It was not read for this call but for the one before or after it, or at the end of the test.
-  bool borrowed = 9;
+message KeptScreen {
+  // `evidence_id` names it in GetScreen and /pictures/ID.
+  tap.v1.ScreenEvidence info = 1;
+  int32 display_width = 2;
+  int32 display_height = 3;
+  // Its content is no longer kept.
+  bool gone = 4;
 }
 
 message RunRequest {
@@ -203,20 +193,13 @@ message GetLogRequest {
   bool only_apps = 4;
 }
 message GetLogResponse {
-  repeated LogRow rows = 1;
+  repeated tap.v1.HistoryEntry entries = 1;
+  // The serial of each device log, by `HistoryEntry.source_id`.
+  map<string, string> serials = 2;
   // What is missing, in words.
-  repeated string issues = 2;
+  repeated string issues = 3;
   // There were more; these are the first.
-  bool cut = 3;
-}
-message LogRow {
-  int64 at_epoch_ms = 1;
-  string serial = 2;
-  // V, D, I, W, E or F; empty for what is not a line of the app or the system.
-  string priority = 3;
-  string tag = 4;
-  string message = 5;
-  repeated string packages = 6;
+  bool cut = 4;
 }
 
 message GetOutputRequest {}

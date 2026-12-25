@@ -9,10 +9,15 @@ name the components affected. Earlier releases used independent version lines. T
 - **Tap test** (`tap-test`, new and experimental): your pytest tests in the browser. Run all, some or one, or
   have a test run again when you save a file. Each step shows the screen before and after it, the line
   of code that made the call, the elements with their selectors, and the device log. A `tap-test.toml` names
-  the command that lists and runs the tests of any other framework. A ready-made runner for JUnit, live
-  video and a file to share are not there yet.
+  the command that lists and runs the tests of any other framework. A ready-made runner for JUnit and live
+  video are not there yet.
+- **A test as one file**: **Save as file** in Tap test, or `tap_run_file = failed` in a pytest project, makes one
+  HTML file of a run: its steps, the screen before and after each, the elements, the code, the device log and the
+  error. It opens in any browser without Tap or a network. Its pictures can show passwords, so look through
+  a file before you give it to someone. In the server it is `TestService.SaveTest`.
+  For it, the server's history on disk now also keeps the screens of a pytest test's failed steps.
 - **Python SDK, JUnit** (breaking): `visual-report.zip` and its settings `tap_visual_report` and
-  `tap.visualReport` are gone; nothing read the file.
+  `tap.visualReport` are gone; nothing read the file. In pytest, use `tap_run_file` instead.
 - **Daemon**: `TestService` lets a test runner's plugin say which test each call belongs to, and `Watch`
   reports when a test starts and ends. A logged call also names the source line that made it, when the
   client sends it, and what a read returned.

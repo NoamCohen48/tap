@@ -8,7 +8,7 @@ You need:
 - a JDK 17. Gradle finds one in `~/.gradle/jdks`, an OS install or setup-java in CI, whatever
   `JAVA_HOME` points at;
 - Python 3.10+ for the Python client, `tap-agent`, `tap-studio`, `tap-watcher`, `tap-explorer` and `tap-test`;
-- [Bun](https://bun.sh) 1.3 for the `tap-studio`, `tap-watcher`, `tap-explorer` and `tap-test` pages;
+- [Bun](https://bun.sh) 1.3 for the `tap-studio`, `tap-watcher`, `tap-explorer` and `tap-test` pages and the page of a saved test;
 - optionally, GraalVM 21 (`GRAALVM_HOME`) for the native `tap` binary;
 - for device tests, one or more devices or emulators with API 26+ visible to `adb`.
 
@@ -24,6 +24,7 @@ python -m venv .venv
 (cd clients/watcher/web && bun install && bun run build)   # the tap-watcher page
 (cd clients/explorer/web && bun install && bun run build)  # the tap-explorer page
 (cd clients/test/web && bun install && bun run build)      # the tap-test page
+(cd web/run && bun install && bun run build)               # the page of a saved test, for the server
 ```
 
 ## Building
@@ -35,7 +36,8 @@ python -m venv .venv
 ```
 
 The server bundles the driver APKs, so a server you build yourself installs the matching
-driver on each device the first time a session opens.
+driver on each device the first time a session opens. It also bundles the page of a saved test, which Bun
+builds: run `bun run build` in `web/run` before Gradle. Without it the server works, but cannot save a test as a file.
 
 ## Unit tests
 
@@ -54,6 +56,7 @@ No device needed. Run them before every pull request:
 (cd clients/watcher/web && bun run test)
 (cd clients/explorer/web && bun run test)
 (cd clients/test/web && bun run test)
+(cd web/run && bun run test)
 ```
 
 Run Studio, watcher, explorer and test in separate pytest invocations: their test packages share the name

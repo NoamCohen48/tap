@@ -27,6 +27,7 @@ Test process (any language)
 +-- clients/explorer tap-explorer (experimental): map of an app's screens (.docs/app-explorer-redesign.md)
 +-- clients/test     tap-test (experimental): lists, runs and shows a project's tests in the browser
 +-- web/parts        what the pages of tap-watcher and tap-test share: colours, words for a call
++-- web/run          the view of one test's run, for tap-test and for the file SaveTest makes (bundled in the daemon)
         |
         | gRPC over loopback  (contracts/proto/*.proto, package tap.v1)
         v
@@ -807,8 +808,14 @@ The page names tests, never commands: what is run is fixed at the start.
   shows the nearest kept one, marked as such.
 - Runs started elsewhere in the same project appear too, since the pytest plugin reports them.
 
+- One view of a run, `web/run`, serves the page and the file. `tap-test` compiles it into its page; its own build is
+  one HTML file, which the daemon bundles and `SaveTest` fills (`TestFile.kt`, `TestRecords.kt`). So every client
+  can save a run without carrying a page. The pytest plugin does it with `tap_run_file`, `tap-test` with **Save as file**.
+- Decided 2026-12-25: the file's pictures are kept as they are, passwords included. The file says so and is not
+  described as safe to share. Left out: covering password fields in the driver, and video in the file.
+
 Not there yet: a JUnit runner (it also needs `BeginTest`/`EndTest` and source lines in the Kotlin SDK for
-steps), live video during a run, and one file to share per failed test.
+steps), and live video during a run.
 
 ### Python binding (`clients/python/`)
 

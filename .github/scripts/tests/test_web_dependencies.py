@@ -9,9 +9,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 class WebDependencyTests(unittest.TestCase):
     def test_manifest_and_lock_require_patched_vite(self):
-        for project in ("studio", "watcher", "explorer", "test"):
+        for project in ("clients/studio/web", "clients/watcher/web", "clients/explorer/web", "clients/test/web", "web/run"):
             with self.subTest(project=project):
-                web = ROOT / "clients" / project / "web"
+                web = ROOT / project
                 manifest = json.loads((web / "package.json").read_text())
                 floor = re.fullmatch(r"\^?(\d+)\.(\d+)\.(\d+)", manifest["devDependencies"]["vite"])
                 self.assertIsNotNone(floor, "Keep an explicit patched Vite minimum")

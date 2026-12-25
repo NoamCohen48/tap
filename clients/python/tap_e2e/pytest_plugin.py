@@ -11,6 +11,11 @@ Configuration (ini option, or environment variable):
     tap_artifacts / TAP_ARTIFACTS  run records and failure artifact root (default tap-artifacts)
     tap_report    / TAP_REPORT     on (default) writes structured run records; off keeps legacy
                                    failure-artifact paths only
+    tap_run_file  / TAP_RUN_FILE   failed = save one HTML file for each failed test that had a device:
+                                   its steps, the screen before and after each, the code, the log
+                                   and the error, for any browser and without Tap; all = for every
+                                   test; off (default) = none. The screens around every step are
+                                   then kept, which slows the steps down (see below)
     tap_capture   / TAP_CAPTURE    onFailure (default) = Device.capture() every device of a
                                    failed test into that directory, with the evidence of the
                                    failed step; off = capture nothing, on the server either
@@ -57,6 +62,12 @@ brings it where it needs it (``cold_launch()``, ``clear_data()``). A reused devi
 before each test; one that stopped working is detached and a fresh one attached. Failure artifacts
 are still captured per test; the devices are detached when the scope ends.
 
+``tap_run_file`` puts the file next to the test's other artifacts, named after the test
+(``test_pay.html``). Its pictures show the screens as they were, passwords included: look
+through a file before you share it. Text typed with ``sensitive=True`` is masked in the text of the
+file, not in its pictures. Pictures of other apps than those of ``tap_screens`` are left out when
+that is set. A file that cannot be made is noted in the run records and never fails a test.
+
 After each test the plugin asks its devices for watched app deaths (crashes, ANRs) since they
 were attached that no client has: no command failed with them and no ``guard()`` /
 ``allow_deaths()`` / ``expect_death()`` block took them. A passing test then fails with
@@ -77,7 +88,7 @@ import re
 import sys
 import traceback
 from collections.abc import Callable, Generator, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import pytest  # type: ignore[import-not-found]
@@ -87,7 +98,8 @@ from .errors import AppDiedError, DeviceBusyError, DeviceQuarantinedError
 from .client import TapConnection, TapClient, start_daemon, stop_daemon
 from .evidence import EvidencePolicy, _chain
 from .models import DeviceEntry
-from ._gen import test_pb2
+from .run_files import excerpts, file_name
+from ._gen import event_log_pb2, test_pb2
 from ._source import SourceRoot
 from ._run_records import RunRecords
 
@@ -107,6 +119,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--tap-execution", choices=("distribute", "matrix"), default=None,
         help="distribute tests once (default), or run each device test on every configured serial",
     )
+    parser.addini("tap_run_file", "off, failed or all: save tests as one HTML file each", default="off")
     parser.addini("tap_report", "on or off: write structured run records", default="on")
     parser.addini(
         "tap_artifacts", "failure artifact directory", default="tap-artifacts"
@@ -173,6 +186,8 @@ class TapConfig:
             (``tap_screens`` / ``TAP_SCREENS``); empty, the default, keeps none.
         report: Write run metadata, lifecycle JSONL and an artifact manifest (``tap_report`` /
             ``TAP_REPORT``: ``on`` or ``off``, default ``on``).
+        run_file: Which tests are saved as one HTML file that shows the run without Tap
+            (``tap_run_file`` / ``TAP_RUN_FILE``: ``off``, the default, ``failed`` or ``all``).
         device_scope: How long attached devices are kept: ``function`` (default), ``class``,
             ``module`` or ``session`` (``tap_device_scope`` / ``TAP_DEVICE_SCOPE``).
         execution: ``distribute`` (default) runs each test once; ``matrix`` runs each single-role
@@ -193,6 +208,7 @@ class TapConfig:
     execution: str = "distribute"
     app_deaths: bool = True
     """Run the end-of-test app death check (tap_app_deaths / TAP_APP_DEATHS)."""
+    run_file: str = "off"
     screens: tuple[str, ...] = ()
     """Apps whose screen is kept before every input (tap_screens / TAP_SCREENS)."""
 
@@ -218,8 +234,12 @@ class TapConfig:
                 raise pytest.UsageError("matrix execution requires explicit tap_serials / TAP_SERIALS")
             if len(set(serials)) != len(serials):
                 raise pytest.UsageError("matrix execution requires unique serials (duplicate tap_serials)")
+        run_file = option("tap_run_file", "TAP_RUN_FILE", "off").strip().lower()
+        if run_file not in ("off", "failed", "all"):
+            raise pytest.UsageError("tap_run_file must be off, failed or all")
         return cls(
             serials=serials,
+            run_file=run_file,
             execution=execution,
             report=_report_mode(option("tap_report", "TAP_REPORT", "on")),
             artifacts=pathlib.Path(
@@ -455,6 +475,9 @@ _RUN_KEY = pytest.StashKey[str]()
 _OUTCOMES = pytest.StashKey[list[str]]()
 _ATTEMPT_FINISHED = pytest.StashKey[bool]()
 _ERROR_TYPE = pytest.StashKey[str | None]()
+_RUN_FILE = pytest.StashKey["_RunFile | None"]()
+# The file that is not written yet. The last test's is written before the client closes.
+_UNSAVED = pytest.StashKey["_RunFile | None"]()
 # pytest-xdist controller: whether its `tap start` created the daemon its workers share.
 _MANAGED = pytest.StashKey[bool]()
 
@@ -507,6 +530,109 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
         _record(item.config, start)
 
 
+@dataclass
+class _RunFile:
+    """The file of one test, from the moment the test has its devices until the file is written."""
+
+    client: TapClient
+    root: SourceRoot
+    item: pytest.Item
+    only_failed: bool
+    test_attempt_id: str | None = None
+    outcomes: list[str] = field(default_factory=list)
+    failure: test_pb2.TestFailure | None = None
+    failure_text: list[str] = field(default_factory=list)
+    policies: list[tuple[Device, EvidencePolicy]] = field(default_factory=list)
+    """The devices whose screens are kept for it, and what they kept before."""
+
+    after: Callable[[], None] | None = None
+    """Closes the client, and stops the server this run started, once this last file is written."""
+
+    def finish(self) -> None:
+        after, self.after = self.after, None
+        try:
+            if after is not None:
+                after()
+        except Exception as error:  # noqa: BLE001 - every test has its result by now
+            print(f"Tap could not end the run: {error}", file=sys.stderr)
+
+    def begin(self, devices: Iterable[Device]) -> None:
+        """From here on the server keeps the screen around every input and after every wait."""
+        self.root.seen.clear()
+        for device in devices:
+            before = device.evidence_policy or EvidencePolicy()
+            device.set_evidence_policy(replace(before, before_input=True, after_wait=True))
+            self.policies.append((device, before))
+
+    def end(self) -> None:
+        """Switching it off keeps the last screen of each device, and waits until the history has it."""
+        while self.policies:
+            device, before = self.policies.pop()
+            try:
+                device.set_evidence_policy(replace(before, before_input=False, after_wait=False))
+                if before.before_input or before.after_wait:
+                    device.set_evidence_policy(before)
+            except Exception:
+                self.end()  # A lost device must not leave the others recording.
+                raise
+
+    def failed(self, error: BaseException | None, text: str) -> None:
+        self.outcomes.append("failed")
+        if error is not None and self.failure is None:
+            self.failure = _failure(error, self.root)
+        if text:
+            self.failure_text.append(text)
+
+    def save(self) -> None:
+        """Asks the server for the file and writes it next to the test's other artifacts."""
+        outcome = "failed" if "failed" in self.outcomes else "skipped" if "skipped" in self.outcomes else "passed"
+        if self.test_attempt_id is None or (self.only_failed and outcome != "failed"):
+            return
+        places = [*(self.failure.source if self.failure else ()), *self.root.seen.values()]
+        file, line, _ = self.item.location
+        if line is not None:
+            places.insert(0, event_log_pb2.SourceLocation(file=file.replace(os.sep, "/"), line=line + 1))
+        texts = {name: text for name in {at.file for at in places} if (text := self.root.text(name)) is not None}
+        parts = self.client._tests.SaveTest(
+            test_pb2.SaveTestRequest(
+                test_attempt_id=self.test_attempt_id,
+                outcome=test_pb2.TestOutcome.Value(f"TEST_OUTCOME_{outcome.upper()}"),
+                failure=self.failure, failure_text="\n\n".join(self.failure_text), sources=excerpts(texts, places),
+            ),
+            timeout=_SAVE_TIMEOUT,
+        )
+        data = b"".join(part.html for part in parts)
+        name = file_name(self.item.name)
+        key = self.item.stash.get(_RUN_KEY, None)
+        if key is not None:
+            self.item.config.stash[_RUN].artifact(key, "run", data, "html", "text/html", name=name)
+        else:
+            directory = _legacy_directory(TapConfig.from_pytest(self.item.config), self.item)
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / name).write_bytes(data)
+
+
+def _run_file(item: pytest.Item, action: Callable[[_RunFile], None]) -> None:
+    """``action`` on the test's file, if it gets one. What fails is noted and never fails the test."""
+    run_file = item.stash.get(_RUN_FILE, None)
+    if run_file is None:
+        return
+    try:
+        action(run_file)
+    except Exception as error:  # noqa: BLE001
+        print(f"Tap could not save {item.nodeid} as a file: {type(error).__name__}", file=sys.stderr)
+        if (key := item.stash.get(_RUN_KEY, None)) is not None:
+            _record(item.config, lambda error=error: item.config.stash[_RUN].error(key, "run", error))
+
+
+def _save_run_file(item: pytest.Item) -> None:
+    _run_file(item, _RunFile.save)
+    if (run_file := item.stash.get(_RUN_FILE, None)) is not None:
+        item.stash[_RUN_FILE] = None
+        item.config.stash[_UNSAVED] = None
+        run_file.finish()
+
+
 def _finish_attempt(item: pytest.Item, incomplete: bool = False) -> None:
     key = item.stash.get(_RUN_KEY, None)
     if key is not None and not item.stash.get(_ATTEMPT_FINISHED, False):
@@ -518,6 +644,10 @@ def _finish_attempt(item: pytest.Item, incomplete: bool = False) -> None:
 
 @pytest.hookimpl(trylast=True)  # after pytest-xdist has ended its workers
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    # Only a run that was interrupted in its last cleanup still has one.
+    if (run_file := session.config.stash.get(_UNSAVED, None)) is not None:
+        session.config.stash[_UNSAVED] = None
+        run_file.finish()
     records = session.config.stash.get(_RUN, None)
     if records is not None:
         status = "passed" if exitstatus == 0 else "interrupted" if exitstatus == 2 else "failed"
@@ -545,6 +675,16 @@ def tap_client(tap_config: TapConfig, pytestconfig: pytest.Config) -> Generator[
     that start created it, stopped after the session; one already running is left alone. Under
     pytest-xdist the controller does this once, around all workers."""
     started = False
+    client: TapClient | None = None
+
+    def close() -> None:
+        try:
+            if client is not None:
+                client.close()
+        finally:
+            if started:
+                stop_daemon()
+
     client = TapClient.create(tap_config.server) if tap_config.server else None
     if client is None:
         # Under pytest-xdist the workers share the daemon, so their controller manages it.
@@ -553,13 +693,13 @@ def tap_client(tap_config: TapConfig, pytestconfig: pytest.Config) -> Generator[
     try:
         if client is None:
             client = TapClient.create()
-        try:
-            yield client
-        finally:
-            client.close()
+        yield client
     finally:
-        if started:
-            stop_daemon()
+        # The last test's cleanup is still running: its file is written, with how that went, after it.
+        if (run_file := pytestconfig.stash.get(_UNSAVED, None)) is not None:
+            run_file.after = close
+        else:
+            close()
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -837,7 +977,14 @@ def tap_devices(
         for role, device in devices.items():
             _record(request.config, lambda role=role, device=device: request.config.stash[_RUN].device(run_key, role, device.serial, device.generation))
     _mark_logs(devices, f"test {request.node.nodeid}")
+    root = tap_connection.client._headers.source_root
+    if tap_config.run_file != "off" and root is not None:
+        request.node.stash[_RUN_FILE] = _RunFile(tap_connection.client, root, request.node, tap_config.run_file == "failed")
+        request.config.stash[_UNSAVED] = request.node.stash[_RUN_FILE]
+        _run_file(request.node, lambda run_file: run_file.begin(devices.values()))
     attempt = _begin_test(tap_connection, request.node, devices)
+    if (run_file := request.node.stash.get(_RUN_FILE, None)) is not None:
+        run_file.test_attempt_id = attempt
     yield devices
     failed = any(report.failed for report in state.reports.values())
     skipped = any(report.skipped for report in state.reports.values())  # an xfail too
@@ -845,6 +992,9 @@ def tap_devices(
     died = None if failed or skipped or state.death_marks is None else _app_death_failure(devices, state.death_marks, None)
     outcome = "failed" if failed or died is not None else "skipped" if skipped else "passed"
     _mark_logs(devices, f"test {outcome} {request.node.nodeid}")
+    if died is not None:
+        _run_file(request.node, lambda run_file: run_file.failed(died, str(died)))
+    _run_file(request.node, _RunFile.end)
     if attempt is not None:
         _end_test(tap_connection, request.config, attempt, outcome, died or (state.failure if failed else None))
     try:
@@ -862,6 +1012,8 @@ def tap_devices(
 
 # A server that does not answer must not hold the test up for long.
 _TEST_REPORT_TIMEOUT = 5.0
+# The server reads every picture and log line of the test for its file.
+_SAVE_TIMEOUT = 60.0
 
 
 def _begin_test(connection: TapConnection, item: pytest.Item, devices: dict[str, Device]) -> str | None:
@@ -885,17 +1037,17 @@ def _begin_test(connection: TapConnection, item: pytest.Item, devices: dict[str,
     return None
 
 
+def _failure(error: BaseException, root: SourceRoot) -> test_pb2.TestFailure:
+    return test_pb2.TestFailure(type=type(error).__name__, message=str(error)[:8192], source=root.raised(error))
+
+
 def _end_test(
     connection: TapConnection, config: pytest.Config, attempt: str, outcome: str, error: BaseException | None
 ) -> None:
     """How the test that ``_begin_test`` announced ended, as far as its devices know: a fixture
     torn down after them can still fail it. Best effort."""
     with contextlib.suppress(Exception):
-        failure = None
-        if error is not None:
-            failure = test_pb2.TestFailure(
-                type=type(error).__name__, message=str(error)[:8192], source=SourceRoot(config.rootpath).raised(error)
-            )
+        failure = _failure(error, SourceRoot(config.rootpath)) if error is not None else None
         connection.client._tests.EndTest(
             test_pb2.EndTestRequest(
                 client_connection_id=connection.id,
@@ -959,6 +1111,14 @@ def tap_device(tap_devices: dict[str, Device]) -> Device:
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
     outcome = yield
     report = outcome.get_result()
+    if (run_file := item.stash.get(_RUN_FILE, None)) is not None:
+        # An app's death at the end is known already, from the devices.
+        if report.failed and call.excinfo is not None and not (call.when == "teardown" and isinstance(call.excinfo.value, AppDiedError)):
+            run_file.failed(call.excinfo.value, report.longreprtext)
+        elif not report.failed:
+            run_file.outcomes.append(report.outcome)
+        if call.when == "teardown":
+            _save_run_file(item)
     if _OUTCOMES in item.stash:
         item.stash[_OUTCOMES].append(report.outcome)
         if report.failed and call.excinfo is not None and item.stash.get(_ERROR_TYPE, None) is None:
@@ -1011,7 +1171,7 @@ def _capture_artifacts(
     if key is not None:
         _capture_run_artifacts(item, state, item.config.stash[_RUN], key)
         return
-    directory = config.artifacts / re.sub(r"[^A-Za-z0-9._-]", "_", item.nodeid)
+    directory = _legacy_directory(config, item)
     directory.mkdir(parents=True, exist_ok=True)
     if state.failure is not None:
         _capture(
@@ -1025,6 +1185,11 @@ def _capture_artifacts(
     ) as pool:
         for role, device in state.devices.items():
             pool.submit(_capture_device, directory, role, device, state.evidence.get(device.serial))
+
+
+def _legacy_directory(config: TapConfig, item: pytest.Item) -> pathlib.Path:
+    """Where a test's artifacts go with ``tap_report=off``."""
+    return config.artifacts / re.sub(r"[^A-Za-z0-9._-]", "_", item.nodeid)
 
 
 def _capture_run_artifacts(item: pytest.Item, state: TestDevices, records: RunRecords, key: str) -> None:

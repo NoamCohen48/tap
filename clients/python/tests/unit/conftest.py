@@ -1299,6 +1299,7 @@ class FakeTests(test_pb2_grpc.TestServiceServicer):
 
     def __init__(self):
         self.began, self.ended, self.broken = [], [], False
+        self.saved, self.unsavable = [], False
 
     def BeginTest(self, request, context):
         if self.broken:
@@ -1309,6 +1310,13 @@ class FakeTests(test_pb2_grpc.TestServiceServicer):
     def EndTest(self, request, context):
         self.ended.append(request)
         return test_pb2.EndTestResponse(ended=True)
+
+    def SaveTest(self, request, context):
+        self.saved.append(request)
+        if self.unsavable:
+            context.abort(grpc.StatusCode.INTERNAL, "broken")
+        yield test_pb2.SaveTestResponse(html=b"<!doctype html>")
+        yield test_pb2.SaveTestResponse(html=b"<p>the run</p>")
 
 
 class Fake:

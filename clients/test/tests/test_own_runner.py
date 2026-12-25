@@ -118,10 +118,10 @@ def test_a_runner_that_tells_the_server_gets_steps(daemon, tmp_path):
     async def scenario():
         async with opened(own(tmp_path, ON_A_DEVICE)) as project:
             await ran(project, "press back")
-            await until(lambda: bool(project.attempt("press back").steps))
+            await until(lambda: bool(project.attempt("press back").calls))
             attempt = project.attempt("press back")
             assert attempt.outcome == outcomes.TEST_OUTCOME_PASSED and not attempt.external
-            assert [step.event.command.WhichOneof("op") for step in attempt.steps] == ["press_key"]
+            assert [call.command.WhichOneof("op") for call in attempt.calls] == ["press_key"]
 
     asyncio.run(scenario())
 

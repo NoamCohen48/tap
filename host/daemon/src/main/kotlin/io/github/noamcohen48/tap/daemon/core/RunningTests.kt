@@ -8,11 +8,36 @@ import io.github.noamcohen48.tap.api.v1.TestOutcome
 import io.github.noamcohen48.tap.api.v1.TestStarted
 import java.util.UUID
 
+/** No test with this id: NOT_FOUND. */
+class UnknownTestException(
+    id: String,
+) : NoSuchElementException("No test $id: this daemon did not see it end, or has seen too many since")
+
+/** What is remembered of a test that ended: enough to find its history, and no device. */
+internal class EndedTest(
+    val id: String,
+    val connectionId: String,
+    val test: TestIdentity,
+    val deviceIds: Set<String>,
+    val serials: List<String>,
+    val startedAtMs: Long,
+    val endedAtMs: Long,
+    val outcome: TestOutcome,
+    val failure: TestFailure?,
+    /** The apps whose screens its devices kept ([EvidenceRules.packages]). */
+    val packages: Set<String>,
+    private val redactors: List<LogRedactor>,
+) {
+    /** [text] without the secrets the test's devices know. */
+    fun redact(text: String): String = redactors.fold(text) { masked, redactor -> redactor.redact(masked) }
+}
+
 /**
  * The tests runners said are using devices (`test.proto`). Each marks its devices
  * ([AttachedDevice.testAttemptId]), so their calls carry the attempt, and is published in [activity].
  * A test ends once: when its runner says so, or as INCOMPLETE when its connection ends or its device
- * goes to another test. Nothing here decides a result.
+ * goes to another test. Nothing here decides a result. The newest [REMEMBERED] that ended are
+ * remembered for [TestRecords].
  */
 internal class RunningTests(
     private val activity: ActivityLog,
@@ -22,9 +47,23 @@ internal class RunningTests(
         val connectionId: String,
         val test: TestIdentity,
         val devices: List<AttachedDevice>,
-    )
+    ) {
+        val startedAtMs = System.currentTimeMillis()
+        val packages = devices.flatMapTo(HashSet()) { it.evidenceRules.packages }
+    }
 
     private val attempts = LinkedHashMap<String, Attempt>()
+    private val ended =
+        object : LinkedHashMap<String, EndedTest>() {
+            override fun removeEldestEntry(eldest: Map.Entry<String, EndedTest>) = size > REMEMBERED
+        }
+
+    /** The test [attemptId], which must have ended. */
+    @Synchronized
+    fun ended(attemptId: String): EndedTest {
+        if (attemptId in attempts) throw DaemonPreconditionException("The test still runs: end it first")
+        return ended[attemptId] ?: throw UnknownTestException(attemptId)
+    }
 
     @Synchronized
     fun begin(
@@ -60,6 +99,20 @@ internal class RunningTests(
         val attempt = attempts[attemptId]?.takeIf { it.connectionId == connectionId } ?: return false
         attempts.remove(attemptId)
         attempt.devices.forEach { if (it.testAttemptId == attemptId) it.testAttemptId = null }
+        ended[attemptId] =
+            EndedTest(
+                attemptId,
+                connectionId,
+                attempt.test,
+                attempt.devices.mapTo(HashSet()) { it.id },
+                attempt.devices.map { it.deviceSession.serial },
+                attempt.startedAtMs,
+                System.currentTimeMillis(),
+                outcome,
+                failure,
+                attempt.devices.flatMapTo(attempt.packages) { it.evidenceRules.packages },
+                attempt.devices.map { it.eventRedactor.copy() },
+            )
         val finished = TestFinished.newBuilder().setTestAttemptId(attemptId).setTest(attempt.test).setOutcome(outcome)
         failure?.let(finished::setFailure)
         activity.append(Activity.newBuilder().setClientConnectionId(connectionId).setTestFinished(finished))
@@ -70,5 +123,9 @@ internal class RunningTests(
     @Synchronized
     fun connectionClosed(connectionId: String) {
         attempts.values.filter { it.connectionId == connectionId }.forEach { end(connectionId, it.id, TestOutcome.TEST_OUTCOME_INCOMPLETE, null) }
+    }
+
+    private companion object {
+        const val REMEMBERED = 500
     }
 }

@@ -67,6 +67,8 @@ reads that from `WatchService`, the screens from `EvidenceService` and the log f
 `HistoryService`. The page's contract is `clients/test/proto/test_ui.proto`.
 
 The pages of `tap-watcher` and `tap-test` share their colours and the words for a call in `web/parts`.
+The view of one run is `web/run`: `tap-test` shows it, and the server bundles a build of it, with which
+`TestService.SaveTest` turns a test into one HTML file.
 
 ## Where each part lives
 

@@ -132,10 +132,11 @@ internal interface EvidenceHistory {
  * caller, and always ends in a result that says what is missing and why.
  *
  * In memory, per connection, the newest [maxPerConnection] of what failed or was asked for, at most
- * [maxBytes], until the connection ends. With [EvidenceRules.inHistory] a capture also goes to
- * [history] once it and its call have both ended, in the order the captures were made, and so do the
- * screens before inputs on an app that is learned ([EvidenceRules.learned]); the ones
- * around inputs and after waits are then dropped from memory, so a long session costs none.
+ * [maxBytes], until the connection ends. With [EvidenceRules.inHistory], and while the device is in a
+ * test ([RunningTests]), a capture also goes to [history] once it and its call have both ended, in
+ * the order the captures were made, and so do the screens before inputs on an app that is learned
+ * ([EvidenceRules.learned]); the ones around inputs and after waits are then dropped from memory,
+ * so a long session costs none.
  */
 internal class EvidenceStore(
     private val scope: CoroutineScope,
@@ -296,7 +297,9 @@ internal class EvidenceStore(
         if (moment !in LINKED) record.link.complete(Link(null, null))
         synchronized(records) {
             records[base.evidenceId] = record
-            if (history != null && (rules.inHistory || record.learning)) {
+            // What a test's file shows of its failure must outlive the few kept in memory.
+            val ofTest = device.testAttemptId != null && moment in ASKED_FOR
+            if (history != null && (rules.inHistory || record.learning || ofTest)) {
                 val previous = lastStoring[device.id]
                 record.storing = scope.launch { store(record, previous) }.also { lastStoring[device.id] = it }
             }
@@ -562,6 +565,9 @@ internal class EvidenceStore(
          * else was captured after that.
          */
         private val BETWEEN_INPUTS = setOf(EvidenceMoment.EVIDENCE_MOMENT_BEFORE_INPUT, EvidenceMoment.EVIDENCE_MOMENT_CLOSING)
+
+        /** What a client reads by its id: a failure, or a capture it asked for. */
+        private val ASKED_FOR = setOf(EvidenceMoment.EVIDENCE_MOMENT_AFTER_FAILURE, EvidenceMoment.EVIDENCE_MOMENT_ON_REQUEST)
 
         /** The moments that belong to a call. */
         private val LINKED =

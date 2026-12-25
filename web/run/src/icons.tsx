@@ -55,6 +55,12 @@ export const Copy = () => (
   </svg>
 );
 
+export const Save = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />
+  </svg>
+);
+
 export const Refresh = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
     <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" />

@@ -8,19 +8,21 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { LoggedEvent } from "./event_log_pb";
-import { file_event_log } from "./event_log_pb";
-import type { GetEvidenceResponseSchema } from "./evidence_pb";
-import { file_evidence } from "./evidence_pb";
-import type { TestFailure, TestOutcome } from "./test_pb";
-import { file_test } from "./test_pb";
+import type { LoggedEvent } from "@gen/event_log_pb";
+import { file_event_log } from "@gen/event_log_pb";
+import type { GetEvidenceResponseSchema, ScreenEvidence } from "@gen/evidence_pb";
+import { file_evidence } from "@gen/evidence_pb";
+import type { HistoryEntry } from "@gen/history_pb";
+import { file_history } from "@gen/history_pb";
+import type { TestFailure, TestOutcome } from "@gen/test_pb";
+import { file_test } from "@gen/test_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file test_ui.proto.
  */
 export const file_test_ui: GenFile = /*@__PURE__*/
-  fileDesc("Cg10ZXN0X3VpLnByb3RvEgt0YXAudGVzdC52MSIOCgxXYXRjaFJlcXVlc3QitwIKBVN0YXRlEg8KB3Byb2plY3QYASABKAkSEwoLcHJvamVjdF9kaXIYAiABKAkSIQoFcGhhc2UYAyABKA4yEi50YXAudGVzdC52MS5QaGFzZRIkCgV0ZXN0cxgEIAMoCzIVLnRhcC50ZXN0LnYxLlRlc3RJdGVtEjEKDmNvbGxlY3RfZXJyb3JzGAUgAygLMhkudGFwLnRlc3QudjEuQ29sbGVjdEVycm9yEhQKDHJ1bm5lcl9lcnJvchgGIAEoCRIdCgNydW4YByABKAsyEC50YXAudGVzdC52MS5SdW4SGQoRcnVuX2FsbF9vbl9jaGFuZ2UYCCABKAgSDAoEYXBwcxgJIAMoCRIYChBkYWVtb25fY29ubmVjdGVkGAogASgIEhQKDGRhZW1vbl9lcnJvchgLIAEoCSIqCgxDb2xsZWN0RXJyb3ISDAoEZmlsZRgBIAEoCRIMCgR0ZXh0GAIgASgJIssBCgNSdW4SDwoHY29tbWFuZBgBIAEoCRIbChNzdGFydGVkX2F0X2Vwb2NoX21zGAIgASgDEiEKFGZpbmlzaGVkX2F0X2Vwb2NoX21zGAMgASgDSACIAQESFgoJZXhpdF9jb2RlGAQgASgFSAGIAQESEAoIc2VsZWN0ZWQYBSABKAUSEQoJb25fY2hhbmdlGAYgASgIEg8KB3N0b3BwZWQYByABKAhCFwoVX2ZpbmlzaGVkX2F0X2Vwb2NoX21zQgwKCl9leGl0X2NvZGUijwIKCFRlc3RJdGVtEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZ3JvdXAYAyABKAkSDAoEZmlsZRgEIAEoCRIMCgRsaW5lGAUgASgFEhMKC3VzZXNfZGV2aWNlGAYgASgIEicKCGFjdGl2aXR5GAcgASgOMhUudGFwLnRlc3QudjEuQWN0aXZpdHkSJAoHb3V0Y29tZRgIIAEoDjITLnRhcC52MS5UZXN0T3V0Y29tZRITCgtkdXJhdGlvbl9tcxgJIAEoAxIcChRmaW5pc2hlZF9hdF9lcG9jaF9tcxgKIAEoAxIQCghvdXRkYXRlZBgLIAEoCBIVCg1ydW5fb25fY2hhbmdlGAwgASgIIiYKE1dhdGNoQXR0ZW1wdFJlcXVlc3QSDwoHdGVzdF9pZBgBIAEoCSK1AgoHQXR0ZW1wdBIKCgJpZBgBIAEoCRIPCgd0ZXN0X2lkGAIgASgJEg8KB3J1bm5pbmcYAyABKAgSJAoHb3V0Y29tZRgEIAEoDjITLnRhcC52MS5UZXN0T3V0Y29tZRIbChNzdGFydGVkX2F0X2Vwb2NoX21zGAUgASgDEhMKC2R1cmF0aW9uX21zGAYgASgDEhAKCGV4dGVybmFsGAcgASgIEg8KB3NlcmlhbHMYCCADKAkSIAoFc3RlcHMYCSADKAsyES50YXAudGVzdC52MS5TdGVwEiQKB2ZhaWx1cmUYCiABKAsyEy50YXAudjEuVGVzdEZhaWx1cmUSFAoMZmFpbHVyZV90ZXh0GAsgASgJEiMKBmxhdGVzdBgMIAMoCzITLnRhcC50ZXN0LnYxLlNjcmVlbiKEAQoEU3RlcBIiCgVldmVudBgBIAEoCzITLnRhcC52MS5Mb2dnZWRFdmVudBIPCgdydW5uaW5nGAIgASgIEiMKBmJlZm9yZRgDIAEoCzITLnRhcC50ZXN0LnYxLlNjcmVlbhIiCgVhZnRlchgEIAEoCzITLnRhcC50ZXN0LnYxLlNjcmVlbiKzAQoGU2NyZWVuEhMKC2V2aWRlbmNlX2lkGAEgASgJEg4KBnNlcmlhbBgCIAEoCRITCgthdF9lcG9jaF9tcxgDIAEoAxINCgV3aWR0aBgEIAEoBRIOCgZoZWlnaHQYBSABKAUSFQoNZGlzcGxheV93aWR0aBgGIAEoBRIWCg5kaXNwbGF5X2hlaWdodBgHIAEoBRIPCgdtaXNzaW5nGAggASgJEhAKCGJvcnJvd2VkGAkgASgIIh4KClJ1blJlcXVlc3QSEAoIdGVzdF9pZHMYASADKAkiDQoLUnVuUmVzcG9uc2UiDQoLU3RvcFJlcXVlc3QiDgoMU3RvcFJlc3BvbnNlIjQKFVNldFJ1bk9uQ2hhbmdlUmVxdWVzdBIPCgd0ZXN0X2lkGAEgASgJEgoKAm9uGAIgASgIIhgKFlNldFJ1bk9uQ2hhbmdlUmVzcG9uc2UiHgoOU2V0QXBwc1JlcXVlc3QSDAoEYXBwcxgBIAMoCSIRCg9TZXRBcHBzUmVzcG9uc2UiEAoOUmVmcmVzaFJlcXVlc3QiEQoPUmVmcmVzaFJlc3BvbnNlIjEKEEdldFNvdXJjZVJlcXVlc3QSDwoHdGVzdF9pZBgBIAEoCRIMCgRmaWxlGAIgASgJIjIKEUdldFNvdXJjZVJlc3BvbnNlEgwKBHRleHQYASABKAkSDwoHY2hhbmdlZBgCIAEoCCInChBHZXRTY3JlZW5SZXF1ZXN0EhMKC2V2aWRlbmNlX2lkGAEgASgJImIKDUdldExvZ1JlcXVlc3QSDwoHdGVzdF9pZBgBIAEoCRIVCg1mcm9tX2Vwb2NoX21zGAIgASgDEhYKDnVudGlsX2Vwb2NoX21zGAMgASgDEhEKCW9ubHlfYXBwcxgEIAEoCCJQCg5HZXRMb2dSZXNwb25zZRIhCgRyb3dzGAEgAygLMhMudGFwLnRlc3QudjEuTG9nUm93Eg4KBmlzc3VlcxgCIAMoCRILCgNjdXQYAyABKAgibwoGTG9nUm93EhMKC2F0X2Vwb2NoX21zGAEgASgDEg4KBnNlcmlhbBgCIAEoCRIQCghwcmlvcml0eRgDIAEoCRILCgN0YWcYBCABKAkSDwoHbWVzc2FnZRgFIAEoCRIQCghwYWNrYWdlcxgGIAMoCSISChBHZXRPdXRwdXRSZXF1ZXN0Ii4KEUdldE91dHB1dFJlc3BvbnNlEgwKBHRleHQYASABKAkSCwoDY3V0GAIgASgIKmsKBVBoYXNlEhUKEVBIQVNFX1VOU1BFQ0lGSUVEEAASDgoKUEhBU0VfSURMRRABEhQKEFBIQVNFX0NPTExFQ1RJTkcQAhIRCg1QSEFTRV9SVU5OSU5HEAMSEgoOUEhBU0VfU1RPUFBJTkcQBCpiCghBY3Rpdml0eRIYChRBQ1RJVklUWV9VTlNQRUNJRklFRBAAEhEKDUFDVElWSVRZX05PTkUQARITCg9BQ1RJVklUWV9RVUVVRUQQAhIUChBBQ1RJVklUWV9SVU5OSU5HEAMylQYKDVRlc3RVaVNlcnZpY2USOAoFV2F0Y2gSGS50YXAudGVzdC52MS5XYXRjaFJlcXVlc3QaEi50YXAudGVzdC52MS5TdGF0ZTABEkgKDFdhdGNoQXR0ZW1wdBIgLnRhcC50ZXN0LnYxLldhdGNoQXR0ZW1wdFJlcXVlc3QaFC50YXAudGVzdC52MS5BdHRlbXB0MAESOAoDUnVuEhcudGFwLnRlc3QudjEuUnVuUmVxdWVzdBoYLnRhcC50ZXN0LnYxLlJ1blJlc3BvbnNlEjsKBFN0b3ASGC50YXAudGVzdC52MS5TdG9wUmVxdWVzdBoZLnRhcC50ZXN0LnYxLlN0b3BSZXNwb25zZRJZCg5TZXRSdW5PbkNoYW5nZRIiLnRhcC50ZXN0LnYxLlNldFJ1bk9uQ2hhbmdlUmVxdWVzdBojLnRhcC50ZXN0LnYxLlNldFJ1bk9uQ2hhbmdlUmVzcG9uc2USRAoHU2V0QXBwcxIbLnRhcC50ZXN0LnYxLlNldEFwcHNSZXF1ZXN0GhwudGFwLnRlc3QudjEuU2V0QXBwc1Jlc3BvbnNlEkQKB1JlZnJlc2gSGy50YXAudGVzdC52MS5SZWZyZXNoUmVxdWVzdBocLnRhcC50ZXN0LnYxLlJlZnJlc2hSZXNwb25zZRJKCglHZXRTb3VyY2USHS50YXAudGVzdC52MS5HZXRTb3VyY2VSZXF1ZXN0Gh4udGFwLnRlc3QudjEuR2V0U291cmNlUmVzcG9uc2USRwoJR2V0U2NyZWVuEh0udGFwLnRlc3QudjEuR2V0U2NyZWVuUmVxdWVzdBobLnRhcC52MS5HZXRFdmlkZW5jZVJlc3BvbnNlEkEKBkdldExvZxIaLnRhcC50ZXN0LnYxLkdldExvZ1JlcXVlc3QaGy50YXAudGVzdC52MS5HZXRMb2dSZXNwb25zZRJKCglHZXRPdXRwdXQSHS50YXAudGVzdC52MS5HZXRPdXRwdXRSZXF1ZXN0Gh4udGFwLnRlc3QudjEuR2V0T3V0cHV0UmVzcG9uc2ViBnByb3RvMw", [file_event_log, file_evidence, file_test]);
+  fileDesc("Cg10ZXN0X3VpLnByb3RvEgt0YXAudGVzdC52MSIOCgxXYXRjaFJlcXVlc3QitwIKBVN0YXRlEg8KB3Byb2plY3QYASABKAkSEwoLcHJvamVjdF9kaXIYAiABKAkSIQoFcGhhc2UYAyABKA4yEi50YXAudGVzdC52MS5QaGFzZRIkCgV0ZXN0cxgEIAMoCzIVLnRhcC50ZXN0LnYxLlRlc3RJdGVtEjEKDmNvbGxlY3RfZXJyb3JzGAUgAygLMhkudGFwLnRlc3QudjEuQ29sbGVjdEVycm9yEhQKDHJ1bm5lcl9lcnJvchgGIAEoCRIdCgNydW4YByABKAsyEC50YXAudGVzdC52MS5SdW4SGQoRcnVuX2FsbF9vbl9jaGFuZ2UYCCABKAgSDAoEYXBwcxgJIAMoCRIYChBkYWVtb25fY29ubmVjdGVkGAogASgIEhQKDGRhZW1vbl9lcnJvchgLIAEoCSIqCgxDb2xsZWN0RXJyb3ISDAoEZmlsZRgBIAEoCRIMCgR0ZXh0GAIgASgJIssBCgNSdW4SDwoHY29tbWFuZBgBIAEoCRIbChNzdGFydGVkX2F0X2Vwb2NoX21zGAIgASgDEiEKFGZpbmlzaGVkX2F0X2Vwb2NoX21zGAMgASgDSACIAQESFgoJZXhpdF9jb2RlGAQgASgFSAGIAQESEAoIc2VsZWN0ZWQYBSABKAUSEQoJb25fY2hhbmdlGAYgASgIEg8KB3N0b3BwZWQYByABKAhCFwoVX2ZpbmlzaGVkX2F0X2Vwb2NoX21zQgwKCl9leGl0X2NvZGUijwIKCFRlc3RJdGVtEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZ3JvdXAYAyABKAkSDAoEZmlsZRgEIAEoCRIMCgRsaW5lGAUgASgFEhMKC3VzZXNfZGV2aWNlGAYgASgIEicKCGFjdGl2aXR5GAcgASgOMhUudGFwLnRlc3QudjEuQWN0aXZpdHkSJAoHb3V0Y29tZRgIIAEoDjITLnRhcC52MS5UZXN0T3V0Y29tZRITCgtkdXJhdGlvbl9tcxgJIAEoAxIcChRmaW5pc2hlZF9hdF9lcG9jaF9tcxgKIAEoAxIQCghvdXRkYXRlZBgLIAEoCBIVCg1ydW5fb25fY2hhbmdlGAwgASgIIiYKE1dhdGNoQXR0ZW1wdFJlcXVlc3QSDwoHdGVzdF9pZBgBIAEoCSLkAgoHQXR0ZW1wdBIKCgJpZBgBIAEoCRIPCgd0ZXN0X2lkGAIgASgJEg8KB3J1bm5pbmcYAyABKAgSJAoHb3V0Y29tZRgEIAEoDjITLnRhcC52MS5UZXN0T3V0Y29tZRIbChNzdGFydGVkX2F0X2Vwb2NoX21zGAUgASgDEhMKC2R1cmF0aW9uX21zGAYgASgDEhAKCGV4dGVybmFsGAcgASgIEg8KB3NlcmlhbHMYCCADKAkSIgoFY2FsbHMYCSADKAsyEy50YXAudjEuTG9nZ2VkRXZlbnQSFQoNcnVubmluZ19jYWxscxgKIAMoBRIoCgdzY3JlZW5zGAsgAygLMhcudGFwLnRlc3QudjEuS2VwdFNjcmVlbhIkCgdmYWlsdXJlGAwgASgLMhMudGFwLnYxLlRlc3RGYWlsdXJlEhQKDGZhaWx1cmVfdGV4dBgNIAEoCRIPCgdzYXZhYmxlGA4gASgIIm8KCktlcHRTY3JlZW4SJAoEaW5mbxgBIAEoCzIWLnRhcC52MS5TY3JlZW5FdmlkZW5jZRIVCg1kaXNwbGF5X3dpZHRoGAIgASgFEhYKDmRpc3BsYXlfaGVpZ2h0GAMgASgFEgwKBGdvbmUYBCABKAgiHgoKUnVuUmVxdWVzdBIQCgh0ZXN0X2lkcxgBIAMoCSINCgtSdW5SZXNwb25zZSINCgtTdG9wUmVxdWVzdCIOCgxTdG9wUmVzcG9uc2UiNAoVU2V0UnVuT25DaGFuZ2VSZXF1ZXN0Eg8KB3Rlc3RfaWQYASABKAkSCgoCb24YAiABKAgiGAoWU2V0UnVuT25DaGFuZ2VSZXNwb25zZSIeCg5TZXRBcHBzUmVxdWVzdBIMCgRhcHBzGAEgAygJIhEKD1NldEFwcHNSZXNwb25zZSIQCg5SZWZyZXNoUmVxdWVzdCIRCg9SZWZyZXNoUmVzcG9uc2UiMQoQR2V0U291cmNlUmVxdWVzdBIPCgd0ZXN0X2lkGAEgASgJEgwKBGZpbGUYAiABKAkiMgoRR2V0U291cmNlUmVzcG9uc2USDAoEdGV4dBgBIAEoCRIPCgdjaGFuZ2VkGAIgASgIIicKEEdldFNjcmVlblJlcXVlc3QSEwoLZXZpZGVuY2VfaWQYASABKAkiYgoNR2V0TG9nUmVxdWVzdBIPCgd0ZXN0X2lkGAEgASgJEhUKDWZyb21fZXBvY2hfbXMYAiABKAMSFgoOdW50aWxfZXBvY2hfbXMYAyABKAMSEQoJb25seV9hcHBzGAQgASgIIr8BCg5HZXRMb2dSZXNwb25zZRIlCgdlbnRyaWVzGAEgAygLMhQudGFwLnYxLkhpc3RvcnlFbnRyeRI5CgdzZXJpYWxzGAIgAygLMigudGFwLnRlc3QudjEuR2V0TG9nUmVzcG9uc2UuU2VyaWFsc0VudHJ5Eg4KBmlzc3VlcxgDIAMoCRILCgNjdXQYBCABKAgaLgoMU2VyaWFsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiEgoQR2V0T3V0cHV0UmVxdWVzdCIuChFHZXRPdXRwdXRSZXNwb25zZRIMCgR0ZXh0GAEgASgJEgsKA2N1dBgCIAEoCCprCgVQaGFzZRIVChFQSEFTRV9VTlNQRUNJRklFRBAAEg4KClBIQVNFX0lETEUQARIUChBQSEFTRV9DT0xMRUNUSU5HEAISEQoNUEhBU0VfUlVOTklORxADEhIKDlBIQVNFX1NUT1BQSU5HEAQqYgoIQWN0aXZpdHkSGAoUQUNUSVZJVFlfVU5TUEVDSUZJRUQQABIRCg1BQ1RJVklUWV9OT05FEAESEwoPQUNUSVZJVFlfUVVFVUVEEAISFAoQQUNUSVZJVFlfUlVOTklORxADMpUGCg1UZXN0VWlTZXJ2aWNlEjgKBVdhdGNoEhkudGFwLnRlc3QudjEuV2F0Y2hSZXF1ZXN0GhIudGFwLnRlc3QudjEuU3RhdGUwARJICgxXYXRjaEF0dGVtcHQSIC50YXAudGVzdC52MS5XYXRjaEF0dGVtcHRSZXF1ZXN0GhQudGFwLnRlc3QudjEuQXR0ZW1wdDABEjgKA1J1bhIXLnRhcC50ZXN0LnYxLlJ1blJlcXVlc3QaGC50YXAudGVzdC52MS5SdW5SZXNwb25zZRI7CgRTdG9wEhgudGFwLnRlc3QudjEuU3RvcFJlcXVlc3QaGS50YXAudGVzdC52MS5TdG9wUmVzcG9uc2USWQoOU2V0UnVuT25DaGFuZ2USIi50YXAudGVzdC52MS5TZXRSdW5PbkNoYW5nZVJlcXVlc3QaIy50YXAudGVzdC52MS5TZXRSdW5PbkNoYW5nZVJlc3BvbnNlEkQKB1NldEFwcHMSGy50YXAudGVzdC52MS5TZXRBcHBzUmVxdWVzdBocLnRhcC50ZXN0LnYxLlNldEFwcHNSZXNwb25zZRJECgdSZWZyZXNoEhsudGFwLnRlc3QudjEuUmVmcmVzaFJlcXVlc3QaHC50YXAudGVzdC52MS5SZWZyZXNoUmVzcG9uc2USSgoJR2V0U291cmNlEh0udGFwLnRlc3QudjEuR2V0U291cmNlUmVxdWVzdBoeLnRhcC50ZXN0LnYxLkdldFNvdXJjZVJlc3BvbnNlEkcKCUdldFNjcmVlbhIdLnRhcC50ZXN0LnYxLkdldFNjcmVlblJlcXVlc3QaGy50YXAudjEuR2V0RXZpZGVuY2VSZXNwb25zZRJBCgZHZXRMb2cSGi50YXAudGVzdC52MS5HZXRMb2dSZXF1ZXN0GhsudGFwLnRlc3QudjEuR2V0TG9nUmVzcG9uc2USSgoJR2V0T3V0cHV0Eh0udGFwLnRlc3QudjEuR2V0T3V0cHV0UmVxdWVzdBoeLnRhcC50ZXN0LnYxLkdldE91dHB1dFJlc3BvbnNlYgZwcm90bzM", [file_event_log, file_evidence, file_history, file_test]);
 
 /**
  * @generated from message tap.test.v1.WatchRequest
@@ -337,28 +339,44 @@ export type Attempt = Message<"tap.test.v1.Attempt"> & {
   serials: string[];
 
   /**
-   * @generated from field: repeated tap.test.v1.Step steps = 9;
+   * The calls to Tap in order, as in the daemon's log.
+   *
+   * @generated from field: repeated tap.v1.LoggedEvent calls = 9;
    */
-  steps: Step[];
+  calls: LoggedEvent[];
 
   /**
-   * @generated from field: tap.v1.TestFailure failure = 10;
+   * The places in `calls` of those that have not ended: only their start is known.
+   *
+   * @generated from field: repeated int32 running_calls = 10;
+   */
+  runningCalls: number[];
+
+  /**
+   * The screens kept for the calls, in no order; the page finds the ones around each call.
+   *
+   * @generated from field: repeated tap.test.v1.KeptScreen screens = 11;
+   */
+  screens: KeptScreen[];
+
+  /**
+   * @generated from field: tap.v1.TestFailure failure = 12;
    */
   failure?: TestFailure | undefined;
 
   /**
    * The runner's own text of the failure, with its excerpt of the code.
    *
-   * @generated from field: string failure_text = 11;
+   * @generated from field: string failure_text = 13;
    */
   failureText: string;
 
   /**
-   * The newest screen of each device.
+   * It has ended and the daemon knows it, so /files/ID gives it as one HTML file.
    *
-   * @generated from field: repeated tap.test.v1.Screen latest = 12;
+   * @generated from field: bool savable = 14;
    */
-  latest: Screen[];
+  savable: boolean;
 };
 
 /**
@@ -369,105 +387,40 @@ export const AttemptSchema: GenMessage<Attempt> = /*@__PURE__*/
   messageDesc(file_test_ui, 6);
 
 /**
- * One call to Tap.
- *
- * @generated from message tap.test.v1.Step
+ * @generated from message tap.test.v1.KeptScreen
  */
-export type Step = Message<"tap.test.v1.Step"> & {
+export type KeptScreen = Message<"tap.test.v1.KeptScreen"> & {
   /**
-   * As in the daemon's log; while it runs only its start is known.
+   * `evidence_id` names it in GetScreen and /pictures/ID.
    *
-   * @generated from field: tap.v1.LoggedEvent event = 1;
+   * @generated from field: tap.v1.ScreenEvidence info = 1;
    */
-  event?: LoggedEvent | undefined;
+  info?: ScreenEvidence | undefined;
 
   /**
-   * @generated from field: bool running = 2;
-   */
-  running: boolean;
-
-  /**
-   * @generated from field: tap.test.v1.Screen before = 3;
-   */
-  before?: Screen | undefined;
-
-  /**
-   * @generated from field: tap.test.v1.Screen after = 4;
-   */
-  after?: Screen | undefined;
-};
-
-/**
- * Describes the message tap.test.v1.Step.
- * Use `create(StepSchema)` to create a new message.
- */
-export const StepSchema: GenMessage<Step> = /*@__PURE__*/
-  messageDesc(file_test_ui, 7);
-
-/**
- * A kept screen.
- *
- * @generated from message tap.test.v1.Screen
- */
-export type Screen = Message<"tap.test.v1.Screen"> & {
-  /**
-   * Names it in GetScreen and /pictures/ID.
-   *
-   * @generated from field: string evidence_id = 1;
-   */
-  evidenceId: string;
-
-  /**
-   * @generated from field: string serial = 2;
-   */
-  serial: string;
-
-  /**
-   * @generated from field: int64 at_epoch_ms = 3;
-   */
-  atEpochMs: bigint;
-
-  /**
-   * Pixels of the picture; 0 when there is none, and `missing` says why.
-   *
-   * @generated from field: int32 width = 4;
-   */
-  width: number;
-
-  /**
-   * @generated from field: int32 height = 5;
-   */
-  height: number;
-
-  /**
-   * @generated from field: int32 display_width = 6;
+   * @generated from field: int32 display_width = 2;
    */
   displayWidth: number;
 
   /**
-   * @generated from field: int32 display_height = 7;
+   * @generated from field: int32 display_height = 3;
    */
   displayHeight: number;
 
   /**
-   * @generated from field: string missing = 8;
-   */
-  missing: string;
-
-  /**
-   * It was not read for this call but for the one before or after it, or at the end of the test.
+   * Its content is no longer kept.
    *
-   * @generated from field: bool borrowed = 9;
+   * @generated from field: bool gone = 4;
    */
-  borrowed: boolean;
+  gone: boolean;
 };
 
 /**
- * Describes the message tap.test.v1.Screen.
- * Use `create(ScreenSchema)` to create a new message.
+ * Describes the message tap.test.v1.KeptScreen.
+ * Use `create(KeptScreenSchema)` to create a new message.
  */
-export const ScreenSchema: GenMessage<Screen> = /*@__PURE__*/
-  messageDesc(file_test_ui, 8);
+export const KeptScreenSchema: GenMessage<KeptScreen> = /*@__PURE__*/
+  messageDesc(file_test_ui, 7);
 
 /**
  * @generated from message tap.test.v1.RunRequest
@@ -486,7 +439,7 @@ export type RunRequest = Message<"tap.test.v1.RunRequest"> & {
  * Use `create(RunRequestSchema)` to create a new message.
  */
 export const RunRequestSchema: GenMessage<RunRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 9);
+  messageDesc(file_test_ui, 8);
 
 /**
  * @generated from message tap.test.v1.RunResponse
@@ -499,7 +452,7 @@ export type RunResponse = Message<"tap.test.v1.RunResponse"> & {
  * Use `create(RunResponseSchema)` to create a new message.
  */
 export const RunResponseSchema: GenMessage<RunResponse> = /*@__PURE__*/
-  messageDesc(file_test_ui, 10);
+  messageDesc(file_test_ui, 9);
 
 /**
  * @generated from message tap.test.v1.StopRequest
@@ -512,7 +465,7 @@ export type StopRequest = Message<"tap.test.v1.StopRequest"> & {
  * Use `create(StopRequestSchema)` to create a new message.
  */
 export const StopRequestSchema: GenMessage<StopRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 11);
+  messageDesc(file_test_ui, 10);
 
 /**
  * @generated from message tap.test.v1.StopResponse
@@ -525,7 +478,7 @@ export type StopResponse = Message<"tap.test.v1.StopResponse"> & {
  * Use `create(StopResponseSchema)` to create a new message.
  */
 export const StopResponseSchema: GenMessage<StopResponse> = /*@__PURE__*/
-  messageDesc(file_test_ui, 12);
+  messageDesc(file_test_ui, 11);
 
 /**
  * @generated from message tap.test.v1.SetRunOnChangeRequest
@@ -549,7 +502,7 @@ export type SetRunOnChangeRequest = Message<"tap.test.v1.SetRunOnChangeRequest">
  * Use `create(SetRunOnChangeRequestSchema)` to create a new message.
  */
 export const SetRunOnChangeRequestSchema: GenMessage<SetRunOnChangeRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 13);
+  messageDesc(file_test_ui, 12);
 
 /**
  * @generated from message tap.test.v1.SetRunOnChangeResponse
@@ -562,7 +515,7 @@ export type SetRunOnChangeResponse = Message<"tap.test.v1.SetRunOnChangeResponse
  * Use `create(SetRunOnChangeResponseSchema)` to create a new message.
  */
 export const SetRunOnChangeResponseSchema: GenMessage<SetRunOnChangeResponse> = /*@__PURE__*/
-  messageDesc(file_test_ui, 14);
+  messageDesc(file_test_ui, 13);
 
 /**
  * @generated from message tap.test.v1.SetAppsRequest
@@ -579,7 +532,7 @@ export type SetAppsRequest = Message<"tap.test.v1.SetAppsRequest"> & {
  * Use `create(SetAppsRequestSchema)` to create a new message.
  */
 export const SetAppsRequestSchema: GenMessage<SetAppsRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 15);
+  messageDesc(file_test_ui, 14);
 
 /**
  * @generated from message tap.test.v1.SetAppsResponse
@@ -592,7 +545,7 @@ export type SetAppsResponse = Message<"tap.test.v1.SetAppsResponse"> & {
  * Use `create(SetAppsResponseSchema)` to create a new message.
  */
 export const SetAppsResponseSchema: GenMessage<SetAppsResponse> = /*@__PURE__*/
-  messageDesc(file_test_ui, 16);
+  messageDesc(file_test_ui, 15);
 
 /**
  * @generated from message tap.test.v1.RefreshRequest
@@ -605,7 +558,7 @@ export type RefreshRequest = Message<"tap.test.v1.RefreshRequest"> & {
  * Use `create(RefreshRequestSchema)` to create a new message.
  */
 export const RefreshRequestSchema: GenMessage<RefreshRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 17);
+  messageDesc(file_test_ui, 16);
 
 /**
  * @generated from message tap.test.v1.RefreshResponse
@@ -618,7 +571,7 @@ export type RefreshResponse = Message<"tap.test.v1.RefreshResponse"> & {
  * Use `create(RefreshResponseSchema)` to create a new message.
  */
 export const RefreshResponseSchema: GenMessage<RefreshResponse> = /*@__PURE__*/
-  messageDesc(file_test_ui, 18);
+  messageDesc(file_test_ui, 17);
 
 /**
  * @generated from message tap.test.v1.GetSourceRequest
@@ -645,7 +598,7 @@ export type GetSourceRequest = Message<"tap.test.v1.GetSourceRequest"> & {
  * Use `create(GetSourceRequestSchema)` to create a new message.
  */
 export const GetSourceRequestSchema: GenMessage<GetSourceRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 19);
+  messageDesc(file_test_ui, 18);
 
 /**
  * @generated from message tap.test.v1.GetSourceResponse
@@ -669,7 +622,7 @@ export type GetSourceResponse = Message<"tap.test.v1.GetSourceResponse"> & {
  * Use `create(GetSourceResponseSchema)` to create a new message.
  */
 export const GetSourceResponseSchema: GenMessage<GetSourceResponse> = /*@__PURE__*/
-  messageDesc(file_test_ui, 20);
+  messageDesc(file_test_ui, 19);
 
 /**
  * @generated from message tap.test.v1.GetScreenRequest
@@ -686,7 +639,7 @@ export type GetScreenRequest = Message<"tap.test.v1.GetScreenRequest"> & {
  * Use `create(GetScreenRequestSchema)` to create a new message.
  */
 export const GetScreenRequestSchema: GenMessage<GetScreenRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 21);
+  messageDesc(file_test_ui, 20);
 
 /**
  * @generated from message tap.test.v1.GetLogRequest
@@ -722,28 +675,35 @@ export type GetLogRequest = Message<"tap.test.v1.GetLogRequest"> & {
  * Use `create(GetLogRequestSchema)` to create a new message.
  */
 export const GetLogRequestSchema: GenMessage<GetLogRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 22);
+  messageDesc(file_test_ui, 21);
 
 /**
  * @generated from message tap.test.v1.GetLogResponse
  */
 export type GetLogResponse = Message<"tap.test.v1.GetLogResponse"> & {
   /**
-   * @generated from field: repeated tap.test.v1.LogRow rows = 1;
+   * @generated from field: repeated tap.v1.HistoryEntry entries = 1;
    */
-  rows: LogRow[];
+  entries: HistoryEntry[];
+
+  /**
+   * The serial of each device log, by `HistoryEntry.source_id`.
+   *
+   * @generated from field: map<string, string> serials = 2;
+   */
+  serials: { [key: string]: string };
 
   /**
    * What is missing, in words.
    *
-   * @generated from field: repeated string issues = 2;
+   * @generated from field: repeated string issues = 3;
    */
   issues: string[];
 
   /**
    * There were more; these are the first.
    *
-   * @generated from field: bool cut = 3;
+   * @generated from field: bool cut = 4;
    */
   cut: boolean;
 };
@@ -753,51 +713,7 @@ export type GetLogResponse = Message<"tap.test.v1.GetLogResponse"> & {
  * Use `create(GetLogResponseSchema)` to create a new message.
  */
 export const GetLogResponseSchema: GenMessage<GetLogResponse> = /*@__PURE__*/
-  messageDesc(file_test_ui, 23);
-
-/**
- * @generated from message tap.test.v1.LogRow
- */
-export type LogRow = Message<"tap.test.v1.LogRow"> & {
-  /**
-   * @generated from field: int64 at_epoch_ms = 1;
-   */
-  atEpochMs: bigint;
-
-  /**
-   * @generated from field: string serial = 2;
-   */
-  serial: string;
-
-  /**
-   * V, D, I, W, E or F; empty for what is not a line of the app or the system.
-   *
-   * @generated from field: string priority = 3;
-   */
-  priority: string;
-
-  /**
-   * @generated from field: string tag = 4;
-   */
-  tag: string;
-
-  /**
-   * @generated from field: string message = 5;
-   */
-  message: string;
-
-  /**
-   * @generated from field: repeated string packages = 6;
-   */
-  packages: string[];
-};
-
-/**
- * Describes the message tap.test.v1.LogRow.
- * Use `create(LogRowSchema)` to create a new message.
- */
-export const LogRowSchema: GenMessage<LogRow> = /*@__PURE__*/
-  messageDesc(file_test_ui, 24);
+  messageDesc(file_test_ui, 22);
 
 /**
  * @generated from message tap.test.v1.GetOutputRequest
@@ -810,7 +726,7 @@ export type GetOutputRequest = Message<"tap.test.v1.GetOutputRequest"> & {
  * Use `create(GetOutputRequestSchema)` to create a new message.
  */
 export const GetOutputRequestSchema: GenMessage<GetOutputRequest> = /*@__PURE__*/
-  messageDesc(file_test_ui, 25);
+  messageDesc(file_test_ui, 23);
 
 /**
  * @generated from message tap.test.v1.GetOutputResponse
@@ -834,7 +750,7 @@ export type GetOutputResponse = Message<"tap.test.v1.GetOutputResponse"> & {
  * Use `create(GetOutputResponseSchema)` to create a new message.
  */
 export const GetOutputResponseSchema: GenMessage<GetOutputResponse> = /*@__PURE__*/
-  messageDesc(file_test_ui, 26);
+  messageDesc(file_test_ui, 24);
 
 /**
  * @generated from enum tap.test.v1.Phase

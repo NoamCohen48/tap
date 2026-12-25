@@ -9,6 +9,7 @@ import time
 
 import pytest
 from fakes import APP
+from tap_e2e.proto import evidence_pb2 as evidence
 from tap_e2e.proto import test_pb2 as outcomes
 
 from tap_test._gen import test_ui_pb2 as pb
@@ -74,23 +75,24 @@ def test_each_step_has_its_screens_and_the_line_that_made_it(daemon, shop_projec
             await until(lambda: len(project.attempts[CHECKOUT].captures) == 5)
             assert by_id(project)[CHECKOUT].outcome == outcomes.TEST_OUTCOME_PASSED
             attempt = project.attempt(CHECKOUT)
-            assert not attempt.external and list(attempt.serials) == ["phone-1"]
-            words = [s.event.command.WhichOneof("op") or s.event.app.operation for s in attempt.steps]
+            assert not attempt.external and list(attempt.serials) == ["phone-1"] and attempt.savable
+            words = [call.command.WhichOneof("op") or call.app.operation for call in attempt.calls]
             assert words == ["cold_launch", "set_text", "tap", "tap", "wait_visible"]
-            assert not any(step.running for step in attempt.steps)
-            _, typed, apply, pay, paid = attempt.steps
+            assert not attempt.running_calls
+            _, _, apply, pay, _ = attempt.calls
             # The helper's line first, then the test's.
-            assert [(at.file, at.line) for at in apply.event.source] == [("tests/pages.py", 6), ("tests/test_checkout.py", 10)]
-            assert [(at.file, at.line) for at in pay.event.source] == [("tests/test_checkout.py", 11)]
-            # The screen after a step is the one the next input was made on, or the test's last.
-            assert not apply.before.borrowed and apply.after.borrowed
-            assert typed.after.evidence_id == apply.before.evidence_id
-            assert apply.after.evidence_id == pay.before.evidence_id
-            assert paid.after.evidence_id == pay.after.evidence_id == attempt.latest[0].evidence_id
-            assert apply.event.target.touch_x == 910 and apply.before.display_width == 1080
-            screen = project.store.screen(pay.before.evidence_id)
+            assert [(at.file, at.line) for at in apply.source] == [("tests/pages.py", 6), ("tests/test_checkout.py", 10)]
+            assert [(at.file, at.line) for at in pay.source] == [("tests/test_checkout.py", 11)]
+            assert apply.target.touch_x == 910
+            # The page finds the screens of a call by their ids, and the test's last one by its time.
+            kept = {screen.info.evidence_id: screen for screen in attempt.screens}
+            assert len(kept) == 5 and not any(screen.gone for screen in kept.values())
+            before = pay.evidence.before_evidence_id
+            assert kept[before].display_width == 1080
+            assert [s.info.moment for s in attempt.screens].count(evidence.EVIDENCE_MOMENT_CLOSING) == 1
+            screen = project.store.screen(before)
             assert screen is not None and "10 % off" in [node.text for node in screen.screen.nodes]
-            assert project.store.jpeg(pay.before.evidence_id)
+            assert project.store.jpeg(before)
             source = project.source(CHECKOUT, "tests/pages.py")
             assert "def apply_voucher" in source.text and not source.changed
             assert project.last_run is not None and project.last_run.exit_code == 0 and not project.last_run.stopped
@@ -110,12 +112,36 @@ def test_a_failure_says_what_and_where_and_run_all_runs_the_rest(daemon, shop_pr
             attempt = project.attempt(EXPIRED)
             assert attempt.failure.type == "WaitTimeoutError" and "apply_voucher(app" in attempt.failure_text
             assert [(at.file, at.line) for at in attempt.failure.source] == [("tests/test_checkout.py", 20)]
-            await until(lambda: project.attempt(EXPIRED).steps[-1].after.width > 0)
+            await until(lambda: len(project.attempt(EXPIRED).screens) > 0)
             # Without an app named, only the failed call has a screen.
-            assert not project.attempt(EXPIRED).steps[-1].after.borrowed
-            assert project.attempt(EXPIRED).steps[-1].event.error.message
-            assert not project.attempt("tests/test_checkout.py::TestPlain::test_no_device[1]").steps
+            failed_call = project.attempt(EXPIRED).calls[-1]
+            assert failed_call.error.message
+            assert failed_call.evidence.after_evidence_id in [s.info.evidence_id for s in project.attempt(EXPIRED).screens]
+            plain = project.attempt("tests/test_checkout.py::TestPlain::test_no_device[1]")
+            assert not plain.calls and not plain.savable
             assert project.last_run is not None and project.last_run.exit_code == 1
+
+    asyncio.run(scenario())
+
+
+def test_a_run_is_saved_as_a_file_with_the_code_it_ran(daemon, shop_project):
+    async def scenario():
+        async with opened(shop_project) as project:
+            await ran(project)
+            file = shop_project / "tests" / "test_checkout.py"
+            file.write_text("# all new\n")
+            name, html = await project.save(project.attempt(EXPIRED).id)
+            assert (name, html) == ("test_expired_voucher.html", f"<!doctype html>{EXPIRED}".encode())
+            request = daemon.saved[-1]
+            assert request.outcome == outcomes.TEST_OUTCOME_FAILED and request.failure.type == "WaitTimeoutError"
+            assert "apply_voucher(app" in request.failure_text
+            # The test comes first, then the helper; neither the other test nor what the file became.
+            assert [(e.file, e.first_line) for e in request.sources] == [("tests/test_checkout.py", 15), ("tests/pages.py", 4)]
+            assert request.sources[0].text.startswith("def test_expired_voucher(tap_device):")
+            with pytest.raises(Unknown):
+                await project.save("absent")
+            with pytest.raises(Refused):
+                await project.save(project.attempt("tests/test_checkout.py::TestPlain::test_no_device[1]").id)
 
     asyncio.run(scenario())
 
@@ -197,11 +223,11 @@ def test_a_run_from_a_terminal_appears_too(daemon, shop_project):
             assert await process.wait() == 0
             await until(lambda: CHECKOUT in project.attempts and not project.attempts[CHECKOUT].running)
             attempt = project.attempt(CHECKOUT)
-            assert attempt.external and len(attempt.steps) == 5 and attempt.outcome == outcomes.TEST_OUTCOME_PASSED
+            assert attempt.external and len(attempt.calls) == 5 and attempt.outcome == outcomes.TEST_OUTCOME_PASSED
         # Opened later, tap-test still learns of it from the daemon.
         async with opened(shop_project) as later:
             await until(lambda: CHECKOUT in later.attempts)
-            assert len(later.attempt(CHECKOUT).steps) == 5
+            assert len(later.attempt(CHECKOUT).calls) == 5
 
     asyncio.run(scenario())
 
