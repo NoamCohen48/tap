@@ -391,7 +391,7 @@ Status: 1–7 done. Released as **experimental** in 0.0.1 (2026-09-28): `tap-age
   `ERR_AMBIGUOUS`; the MCP `export` on 85e49002 returned cold launch, tap, settle, and failed
   after `release` (the log ends with the session). The Python device suite (92) and
   `:samples:fixture-tests` (17) passed on both devices on that daemon. Typed text is logged
-  verbatim (`.docs/framework-gaps.md`, observability).
+  verbatim unless it is marked `sensitive` (`.docs/framework-gaps.md`, known limits).
 
 ## Verification
 

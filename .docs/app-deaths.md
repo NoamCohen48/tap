@@ -15,7 +15,7 @@ app the attachment started has a new `am_crash` / `am_anr` event.
    are watched; an app opened from the launcher, a notification or another app is not.
 5. There is no call that asks whether an app died, and no way to say a death is expected.
 
-## What the competitors do (read at the commits `competitor-comparison.md` pins)
+## What the competitors do (read on 2026-11-14, at the commits named here)
 
 - **Maestro** `0ccf5a9c`: a crash becomes the flow's result only on iOS (`IOSDriver.findAppCrash`,
   from how the process ended); a failed flow whose app crashed throws `AppCrash` with the failing
