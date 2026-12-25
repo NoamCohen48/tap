@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
+import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppMapServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.Command
@@ -9,6 +10,8 @@ import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.EvidenceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
 import io.github.noamcohen48.tap.api.v1.HistoryServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.SourceStack
+import io.github.noamcohen48.tap.api.v1.TestServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.WatchServiceGrpcKt
 import io.github.noamcohen48.tap.daemon.appmap.AppLearner
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
@@ -50,6 +53,7 @@ internal class AttachedHarness private constructor(
     private val server: Server,
     private val channel: ManagedChannel,
 ) {
+    val connections = ClientConnectionServiceGrpcKt.ClientConnectionServiceCoroutineStub(channel)
     val devices = DeviceServiceGrpcKt.DeviceServiceCoroutineStub(channel)
     val android = io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt.AndroidSystemServiceCoroutineStub(channel)
     val apps = AppServiceGrpcKt.AppServiceCoroutineStub(channel)
@@ -58,22 +62,22 @@ internal class AttachedHarness private constructor(
     val evidence = EvidenceServiceGrpcKt.EvidenceServiceCoroutineStub(channel)
     val maps = AppMapServiceGrpcKt.AppMapServiceCoroutineStub(channel)
     val watch = WatchServiceGrpcKt.WatchServiceCoroutineStub(channel)
+    val tests = TestServiceGrpcKt.TestServiceCoroutineStub(channel)
 
     /** Sends [command], with the `tap-step` header when [step] is given, and answers it, as the driver would, with [result]. */
     suspend fun execute(
         command: Command,
         result: CommandResult.Builder,
         step: String? = null,
+        source: SourceStack? = null,
     ): CommandResult =
         coroutineScope {
-            val stub =
-                if (step == null) {
-                    devices
-                } else {
-                    devices.withInterceptors(
-                        MetadataUtils.newAttachHeadersInterceptor(Metadata().apply { put(StepInterceptor.HEADER, step) }),
-                    )
+            val headers =
+                Metadata().apply {
+                    step?.let { put(StepInterceptor.HEADER, it) }
+                    source?.let { put(SourceInterceptor.HEADER, it.toByteArray()) }
                 }
+            val stub = devices.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
             val call =
                 async {
                     stub.execute(
@@ -205,6 +209,7 @@ internal class AttachedHarness private constructor(
                     InProcessServerBuilder
                         .forName(name)
                         .directExecutor()
+                        .addService(ClientConnectionService(daemon))
                         .addService(DeviceService(daemon))
                         .addService(AppService(daemon))
                         .addService(AndroidSystemService(daemon))
@@ -213,7 +218,9 @@ internal class AttachedHarness private constructor(
                         .addService(EvidenceService(daemon))
                         .addService(AppMapService(daemon))
                         .addService(WatchService(daemon))
+                        .addService(TestService(daemon))
                         .intercept(StepInterceptor())
+                        .intercept(SourceInterceptor())
                         .build()
                         .start()
                 val channel = InProcessChannelBuilder.forName(name).directExecutor().build()

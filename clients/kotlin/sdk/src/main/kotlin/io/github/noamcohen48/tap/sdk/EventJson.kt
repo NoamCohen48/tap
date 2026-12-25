@@ -327,6 +327,10 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.LoggedEvent): Jso
     if (!value.getAttachedDeviceId().isEmpty()) put("attached_device_id", JsonPrimitive(value.getAttachedDeviceId()))
     if (value.hasEvidence()) put("evidence", eventJson(value.getEvidence()))
     if (value.getVideoTapsList().isNotEmpty()) put("video_taps", JsonArray(value.getVideoTapsList().mapIndexed { index, item -> eventJson(item) }))
+    if (value.getSourceList().isNotEmpty()) put("source", JsonArray(value.getSourceList().mapIndexed { index, item -> eventJson(item) }))
+    if (!value.getTestAttemptId().isEmpty()) put("test_attempt_id", JsonPrimitive(value.getTestAttemptId()))
+    if (value.hasResult()) put("result", JsonPrimitive(value.getResult()))
+    if (value.hasTarget()) put("target", eventJson(value.getTarget()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.LongTap): JsonObject = buildJsonObject {
@@ -539,6 +543,12 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Snapshot): JsonOb
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Snapshots): JsonObject = buildJsonObject {
     if (value.hasSelector()) put("selector", eventJson(value.getSelector()))
+}
+
+internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.SourceLocation): JsonObject = buildJsonObject {
+    if (!value.getFile().isEmpty()) put("file", JsonPrimitive(value.getFile()))
+    if (value.getLine() != 0) put("line", JsonPrimitive(value.getLine()))
+    if (!value.getFunction().isEmpty()) put("function", JsonPrimitive(value.getFunction()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Swipe): JsonObject = buildJsonObject {

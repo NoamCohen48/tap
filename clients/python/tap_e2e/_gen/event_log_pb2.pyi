@@ -11,7 +11,7 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 DESCRIPTOR: _descriptor.FileDescriptor
 
 class LoggedEvent(_message.Message):
-    __slots__ = ("seq", "at_epoch_ms", "duration_ms", "serial", "command", "app", "device", "error", "failure", "started_monotonic_ns", "finished_monotonic_ns", "clock_id", "step", "indeterminate", "attached_device_id", "evidence", "video_taps")
+    __slots__ = ("seq", "at_epoch_ms", "duration_ms", "serial", "command", "app", "device", "error", "failure", "started_monotonic_ns", "finished_monotonic_ns", "clock_id", "step", "indeterminate", "attached_device_id", "evidence", "video_taps", "source", "test_attempt_id", "result", "target")
     SEQ_FIELD_NUMBER: _ClassVar[int]
     AT_EPOCH_MS_FIELD_NUMBER: _ClassVar[int]
     DURATION_MS_FIELD_NUMBER: _ClassVar[int]
@@ -29,6 +29,10 @@ class LoggedEvent(_message.Message):
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     VIDEO_TAPS_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_FIELD_NUMBER: _ClassVar[int]
+    TEST_ATTEMPT_ID_FIELD_NUMBER: _ClassVar[int]
+    RESULT_FIELD_NUMBER: _ClassVar[int]
+    TARGET_FIELD_NUMBER: _ClassVar[int]
     seq: int
     at_epoch_ms: int
     duration_ms: int
@@ -46,7 +50,27 @@ class LoggedEvent(_message.Message):
     attached_device_id: str
     evidence: _command_pb2.CommandEvidence
     video_taps: _containers.RepeatedCompositeFieldContainer[VideoTap]
-    def __init__(self, seq: _Optional[int] = ..., at_epoch_ms: _Optional[int] = ..., duration_ms: _Optional[int] = ..., serial: _Optional[str] = ..., command: _Optional[_Union[_command_pb2.Command, _Mapping]] = ..., app: _Optional[_Union[AppCall, _Mapping]] = ..., device: _Optional[_Union[DeviceCall, _Mapping]] = ..., error: _Optional[_Union[_command_pb2.Error, _Mapping]] = ..., failure: _Optional[_Union[_failure_pb2.Failure, _Mapping]] = ..., started_monotonic_ns: _Optional[int] = ..., finished_monotonic_ns: _Optional[int] = ..., clock_id: _Optional[str] = ..., step: _Optional[str] = ..., indeterminate: _Optional[bool] = ..., attached_device_id: _Optional[str] = ..., evidence: _Optional[_Union[_command_pb2.CommandEvidence, _Mapping]] = ..., video_taps: _Optional[_Iterable[_Union[VideoTap, _Mapping]]] = ...) -> None: ...
+    source: _containers.RepeatedCompositeFieldContainer[SourceLocation]
+    test_attempt_id: str
+    result: str
+    target: _command_pb2.InputTarget
+    def __init__(self, seq: _Optional[int] = ..., at_epoch_ms: _Optional[int] = ..., duration_ms: _Optional[int] = ..., serial: _Optional[str] = ..., command: _Optional[_Union[_command_pb2.Command, _Mapping]] = ..., app: _Optional[_Union[AppCall, _Mapping]] = ..., device: _Optional[_Union[DeviceCall, _Mapping]] = ..., error: _Optional[_Union[_command_pb2.Error, _Mapping]] = ..., failure: _Optional[_Union[_failure_pb2.Failure, _Mapping]] = ..., started_monotonic_ns: _Optional[int] = ..., finished_monotonic_ns: _Optional[int] = ..., clock_id: _Optional[str] = ..., step: _Optional[str] = ..., indeterminate: _Optional[bool] = ..., attached_device_id: _Optional[str] = ..., evidence: _Optional[_Union[_command_pb2.CommandEvidence, _Mapping]] = ..., video_taps: _Optional[_Iterable[_Union[VideoTap, _Mapping]]] = ..., source: _Optional[_Iterable[_Union[SourceLocation, _Mapping]]] = ..., test_attempt_id: _Optional[str] = ..., result: _Optional[str] = ..., target: _Optional[_Union[_command_pb2.InputTarget, _Mapping]] = ...) -> None: ...
+
+class SourceLocation(_message.Message):
+    __slots__ = ("file", "line", "function")
+    FILE_FIELD_NUMBER: _ClassVar[int]
+    LINE_FIELD_NUMBER: _ClassVar[int]
+    FUNCTION_FIELD_NUMBER: _ClassVar[int]
+    file: str
+    line: int
+    function: str
+    def __init__(self, file: _Optional[str] = ..., line: _Optional[int] = ..., function: _Optional[str] = ...) -> None: ...
+
+class SourceStack(_message.Message):
+    __slots__ = ("frames",)
+    FRAMES_FIELD_NUMBER: _ClassVar[int]
+    frames: _containers.RepeatedCompositeFieldContainer[SourceLocation]
+    def __init__(self, frames: _Optional[_Iterable[_Union[SourceLocation, _Mapping]]] = ...) -> None: ...
 
 class VideoTap(_message.Message):
     __slots__ = ("x_fraction", "y_fraction", "display_width", "display_height", "monotonic_ns")

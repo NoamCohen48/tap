@@ -57,7 +57,7 @@ def test_every_rpc_and_execute_operation_is_classified(tools):
     excluded = REGISTRY["excluded_rpcs"]
     assert set(excluded) == {
         "tap.v1.ClientConnectionService.Observe", "tap.v1.ClientConnectionService.Events", "tap.v1.AppService.AwaitIdle",
-        "tap.v1.DeviceService.StopRecording",
+        "tap.v1.DeviceService.StopRecording", "tap.v1.TestService.BeginTest", "tap.v1.TestService.EndTest",
         "tap.v1.DeviceService.InjectMicrophone", "tap.v1.DeviceService.ListenAudio",
         "tap.v1.AppMapService.EditMap", "tap.v1.AppMapService.DeleteMap", "tap.v1.AppMapService.GetMapPicture",
         "tap.v1.AppMapService.ExportMap", "tap.v1.AppMapService.ImportMap",

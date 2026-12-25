@@ -26,9 +26,10 @@ from . import client_connection_pb2 as client__connection__pb2
 from . import device_log_pb2 as device__log__pb2
 from . import event_log_pb2 as event__log__pb2
 from . import performance_pb2 as performance__pb2
+from . import test_pb2 as test__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0bwatch.proto\x12\x06tap.v1\x1a\x17\x63lient_connection.proto\x1a\x10\x64\x65vice_log.proto\x1a\x0f\x65vent_log.proto\x1a\x11performance.proto\"!\n\x0cWatchRequest\x12\x11\n\tafter_seq\x18\x01 \x01(\x03\"t\n\rWatchResponse\x12,\n\x0b\x63onnections\x18\x01 \x03(\x0b\x32\x17.tap.v1.ConnectionEntry\x12$\n\nactivities\x18\x02 \x03(\x0b\x32\x10.tap.v1.Activity\x12\x0f\n\x07\x64ropped\x18\x03 \x01(\x03\"\xf9\x02\n\x08\x41\x63tivity\x12\x0b\n\x03seq\x18\x01 \x01(\x03\x12\x13\n\x0b\x61t_epoch_ms\x18\x02 \x01(\x03\x12\x1c\n\x14\x63lient_connection_id\x18\x03 \x01(\t\x12\x35\n\x11\x63onnection_opened\x18\x04 \x01(\x0b\x32\x18.tap.v1.ConnectionOpenedH\x00\x12\x35\n\x11\x63onnection_closed\x18\x05 \x01(\x0b\x32\x18.tap.v1.ConnectionClosedH\x00\x12\x31\n\x0f\x64\x65vice_attached\x18\x06 \x01(\x0b\x32\x16.tap.v1.DeviceAttachedH\x00\x12\x31\n\x0f\x64\x65vice_detached\x18\x07 \x01(\x0b\x32\x16.tap.v1.DeviceDetachedH\x00\x12$\n\x05\x65vent\x18\x08 \x01(\x0b\x32\x13.tap.v1.LoggedEventH\x00\x12+\n\x0c\x63\x61ll_started\x18\t \x01(\x0b\x32\x13.tap.v1.CallStartedH\x00\x42\x06\n\x04kind\"0\n\x0b\x43\x61llStarted\x12!\n\x04\x63\x61ll\x18\x01 \x01(\x0b\x32\x13.tap.v1.LoggedEvent\".\n\x10\x43onnectionOpened\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04held\x18\x02 \x01(\x08\"\"\n\x10\x43onnectionClosed\x12\x0e\n\x06reason\x18\x01 \x01(\t\"P\n\x0e\x44\x65viceAttached\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\x12\x0e\n\x06serial\x18\x02 \x01(\t\x12\x12\n\ngeneration\x18\x03 \x01(\x03\"L\n\x0e\x44\x65viceDetached\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\x12\x0e\n\x06serial\x18\x02 \x01(\t\x12\x0e\n\x06reason\x18\x03 \x01(\t\"C\n\x0fWatchLogRequest\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\x12\x14\n\x0c\x61\x66ter_cursor\x18\x02 \x01(\x04\"X\n\x10WatchLogResponse\x12!\n\x07\x65ntries\x18\x01 \x03(\x0b\x32\x10.tap.v1.LogEntry\x12\x0f\n\x07\x64ropped\x18\x02 \x01(\x04\x12\x10\n\x08\x63lock_id\x18\x03 \x01(\t\"5\n\x17WatchPerformanceRequest\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\"_\n\x18WatchPerformanceResponse\x12\x16\n\x0e\x63\x61pture_number\x18\x01 \x01(\x03\x12+\n\x07samples\x18\x02 \x01(\x0b\x32\x1a.tap.v1.PerformanceCapture\"#\n\x11WatchVideoRequest\x12\x0e\n\x06serial\x18\x01 \x01(\t\"h\n\x0bVideoHeader\x12\x11\n\tstream_id\x18\x01 \x01(\t\x12\x10\n\x08\x63lock_id\x18\x02 \x01(\t\x12\r\n\x05width\x18\x03 \x01(\r\x12\x0e\n\x06height\x18\x04 \x01(\r\x12\x15\n\rconfiguration\x18\x05 \x01(\x0c\"\x84\x01\n\nVideoFrame\x12\x0b\n\x03seq\x18\x01 \x01(\x04\x12\x0e\n\x06pts_us\x18\x02 \x01(\x03\x12\x11\n\tkey_frame\x18\x03 \x01(\x08\x12\x0c\n\x04\x64\x61ta\x18\x04 \x01(\x0c\x12\x1d\n\x15received_monotonic_ns\x18\x05 \x01(\x03\x12\x19\n\x11received_epoch_ms\x18\x06 \x01(\x03\"j\n\x12WatchVideoResponse\x12%\n\x06header\x18\x01 \x01(\x0b\x32\x13.tap.v1.VideoHeaderH\x00\x12#\n\x05\x66rame\x18\x02 \x01(\x0b\x32\x12.tap.v1.VideoFrameH\x00\x42\x08\n\x06update\"3\n\x15WatchHierarchyRequest\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\"\xb6\x01\n\x16WatchHierarchyResponse\x12\x10\n\x08\x63lock_id\x18\x01 \x01(\t\x12\x19\n\x11host_monotonic_ns\x18\x02 \x01(\x03\x12\x18\n\x10\x64ump_duration_ns\x18\x03 \x01(\x03\x12\r\n\x05width\x18\x04 \x01(\r\x12\x0e\n\x06height\x18\x05 \x01(\r\x12\x10\n\x08rotation\x18\x06 \x01(\r\x12$\n\x05nodes\x18\x07 \x03(\x0b\x32\x15.tap.v1.HierarchyNode\"/\n\rHierarchyNode\x12\x0e\n\x06parent\x18\x01 \x01(\x05\x12\x0e\n\x06\x62ounds\x18\x02 \x03(\x05\x32\xfa\x02\n\x0cWatchService\x12\x36\n\x05Watch\x12\x14.tap.v1.WatchRequest\x1a\x15.tap.v1.WatchResponse0\x01\x12\x45\n\nWatchVideo\x12\x19.tap.v1.WatchVideoRequest\x1a\x1a.tap.v1.WatchVideoResponse0\x01\x12Q\n\x0eWatchHierarchy\x12\x1d.tap.v1.WatchHierarchyRequest\x1a\x1e.tap.v1.WatchHierarchyResponse0\x01\x12?\n\x08WatchLog\x12\x17.tap.v1.WatchLogRequest\x1a\x18.tap.v1.WatchLogResponse0\x01\x12W\n\x10WatchPerformance\x12\x1f.tap.v1.WatchPerformanceRequest\x1a .tap.v1.WatchPerformanceResponse0\x01\x42\x30\n io.github.noamcohen48.tap.api.v1B\nWatchProtoP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0bwatch.proto\x12\x06tap.v1\x1a\x17\x63lient_connection.proto\x1a\x10\x64\x65vice_log.proto\x1a\x0f\x65vent_log.proto\x1a\x11performance.proto\x1a\ntest.proto\"!\n\x0cWatchRequest\x12\x11\n\tafter_seq\x18\x01 \x01(\x03\"t\n\rWatchResponse\x12,\n\x0b\x63onnections\x18\x01 \x03(\x0b\x32\x17.tap.v1.ConnectionEntry\x12$\n\nactivities\x18\x02 \x03(\x0b\x32\x10.tap.v1.Activity\x12\x0f\n\x07\x64ropped\x18\x03 \x01(\x03\"\xd5\x03\n\x08\x41\x63tivity\x12\x0b\n\x03seq\x18\x01 \x01(\x03\x12\x13\n\x0b\x61t_epoch_ms\x18\x02 \x01(\x03\x12\x1c\n\x14\x63lient_connection_id\x18\x03 \x01(\t\x12\x35\n\x11\x63onnection_opened\x18\x04 \x01(\x0b\x32\x18.tap.v1.ConnectionOpenedH\x00\x12\x35\n\x11\x63onnection_closed\x18\x05 \x01(\x0b\x32\x18.tap.v1.ConnectionClosedH\x00\x12\x31\n\x0f\x64\x65vice_attached\x18\x06 \x01(\x0b\x32\x16.tap.v1.DeviceAttachedH\x00\x12\x31\n\x0f\x64\x65vice_detached\x18\x07 \x01(\x0b\x32\x16.tap.v1.DeviceDetachedH\x00\x12$\n\x05\x65vent\x18\x08 \x01(\x0b\x32\x13.tap.v1.LoggedEventH\x00\x12+\n\x0c\x63\x61ll_started\x18\t \x01(\x0b\x32\x13.tap.v1.CallStartedH\x00\x12+\n\x0ctest_started\x18\n \x01(\x0b\x32\x13.tap.v1.TestStartedH\x00\x12-\n\rtest_finished\x18\x0b \x01(\x0b\x32\x14.tap.v1.TestFinishedH\x00\x42\x06\n\x04kind\"x\n\x0bTestStarted\x12\x17\n\x0ftest_attempt_id\x18\x01 \x01(\t\x12\"\n\x04test\x18\x02 \x01(\x0b\x32\x14.tap.v1.TestIdentity\x12\x1b\n\x13\x61ttached_device_ids\x18\x03 \x03(\t\x12\x0f\n\x07serials\x18\x04 \x03(\t\"\x97\x01\n\x0cTestFinished\x12\x17\n\x0ftest_attempt_id\x18\x01 \x01(\t\x12\"\n\x04test\x18\x02 \x01(\x0b\x32\x14.tap.v1.TestIdentity\x12$\n\x07outcome\x18\x03 \x01(\x0e\x32\x13.tap.v1.TestOutcome\x12$\n\x07\x66\x61ilure\x18\x04 \x01(\x0b\x32\x13.tap.v1.TestFailure\"0\n\x0b\x43\x61llStarted\x12!\n\x04\x63\x61ll\x18\x01 \x01(\x0b\x32\x13.tap.v1.LoggedEvent\".\n\x10\x43onnectionOpened\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04held\x18\x02 \x01(\x08\"\"\n\x10\x43onnectionClosed\x12\x0e\n\x06reason\x18\x01 \x01(\t\"P\n\x0e\x44\x65viceAttached\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\x12\x0e\n\x06serial\x18\x02 \x01(\t\x12\x12\n\ngeneration\x18\x03 \x01(\x03\"L\n\x0e\x44\x65viceDetached\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\x12\x0e\n\x06serial\x18\x02 \x01(\t\x12\x0e\n\x06reason\x18\x03 \x01(\t\"C\n\x0fWatchLogRequest\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\x12\x14\n\x0c\x61\x66ter_cursor\x18\x02 \x01(\x04\"X\n\x10WatchLogResponse\x12!\n\x07\x65ntries\x18\x01 \x03(\x0b\x32\x10.tap.v1.LogEntry\x12\x0f\n\x07\x64ropped\x18\x02 \x01(\x04\x12\x10\n\x08\x63lock_id\x18\x03 \x01(\t\"5\n\x17WatchPerformanceRequest\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\"_\n\x18WatchPerformanceResponse\x12\x16\n\x0e\x63\x61pture_number\x18\x01 \x01(\x03\x12+\n\x07samples\x18\x02 \x01(\x0b\x32\x1a.tap.v1.PerformanceCapture\"#\n\x11WatchVideoRequest\x12\x0e\n\x06serial\x18\x01 \x01(\t\"h\n\x0bVideoHeader\x12\x11\n\tstream_id\x18\x01 \x01(\t\x12\x10\n\x08\x63lock_id\x18\x02 \x01(\t\x12\r\n\x05width\x18\x03 \x01(\r\x12\x0e\n\x06height\x18\x04 \x01(\r\x12\x15\n\rconfiguration\x18\x05 \x01(\x0c\"\x84\x01\n\nVideoFrame\x12\x0b\n\x03seq\x18\x01 \x01(\x04\x12\x0e\n\x06pts_us\x18\x02 \x01(\x03\x12\x11\n\tkey_frame\x18\x03 \x01(\x08\x12\x0c\n\x04\x64\x61ta\x18\x04 \x01(\x0c\x12\x1d\n\x15received_monotonic_ns\x18\x05 \x01(\x03\x12\x19\n\x11received_epoch_ms\x18\x06 \x01(\x03\"j\n\x12WatchVideoResponse\x12%\n\x06header\x18\x01 \x01(\x0b\x32\x13.tap.v1.VideoHeaderH\x00\x12#\n\x05\x66rame\x18\x02 \x01(\x0b\x32\x12.tap.v1.VideoFrameH\x00\x42\x08\n\x06update\"3\n\x15WatchHierarchyRequest\x12\x1a\n\x12\x61ttached_device_id\x18\x01 \x01(\t\"\xb6\x01\n\x16WatchHierarchyResponse\x12\x10\n\x08\x63lock_id\x18\x01 \x01(\t\x12\x19\n\x11host_monotonic_ns\x18\x02 \x01(\x03\x12\x18\n\x10\x64ump_duration_ns\x18\x03 \x01(\x03\x12\r\n\x05width\x18\x04 \x01(\r\x12\x0e\n\x06height\x18\x05 \x01(\r\x12\x10\n\x08rotation\x18\x06 \x01(\r\x12$\n\x05nodes\x18\x07 \x03(\x0b\x32\x15.tap.v1.HierarchyNode\"/\n\rHierarchyNode\x12\x0e\n\x06parent\x18\x01 \x01(\x05\x12\x0e\n\x06\x62ounds\x18\x02 \x03(\x05\x32\xfa\x02\n\x0cWatchService\x12\x36\n\x05Watch\x12\x14.tap.v1.WatchRequest\x1a\x15.tap.v1.WatchResponse0\x01\x12\x45\n\nWatchVideo\x12\x19.tap.v1.WatchVideoRequest\x1a\x1a.tap.v1.WatchVideoResponse0\x01\x12Q\n\x0eWatchHierarchy\x12\x1d.tap.v1.WatchHierarchyRequest\x1a\x1e.tap.v1.WatchHierarchyResponse0\x01\x12?\n\x08WatchLog\x12\x17.tap.v1.WatchLogRequest\x1a\x18.tap.v1.WatchLogResponse0\x01\x12W\n\x10WatchPerformance\x12\x1f.tap.v1.WatchPerformanceRequest\x1a .tap.v1.WatchPerformanceResponse0\x01\x42\x30\n io.github.noamcohen48.tap.api.v1B\nWatchProtoP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -36,44 +37,48 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'watch_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'\n io.github.noamcohen48.tap.api.v1B\nWatchProtoP\001'
-  _globals['_WATCHREQUEST']._serialized_start=102
-  _globals['_WATCHREQUEST']._serialized_end=135
-  _globals['_WATCHRESPONSE']._serialized_start=137
-  _globals['_WATCHRESPONSE']._serialized_end=253
-  _globals['_ACTIVITY']._serialized_start=256
-  _globals['_ACTIVITY']._serialized_end=633
-  _globals['_CALLSTARTED']._serialized_start=635
-  _globals['_CALLSTARTED']._serialized_end=683
-  _globals['_CONNECTIONOPENED']._serialized_start=685
-  _globals['_CONNECTIONOPENED']._serialized_end=731
-  _globals['_CONNECTIONCLOSED']._serialized_start=733
-  _globals['_CONNECTIONCLOSED']._serialized_end=767
-  _globals['_DEVICEATTACHED']._serialized_start=769
-  _globals['_DEVICEATTACHED']._serialized_end=849
-  _globals['_DEVICEDETACHED']._serialized_start=851
-  _globals['_DEVICEDETACHED']._serialized_end=927
-  _globals['_WATCHLOGREQUEST']._serialized_start=929
-  _globals['_WATCHLOGREQUEST']._serialized_end=996
-  _globals['_WATCHLOGRESPONSE']._serialized_start=998
-  _globals['_WATCHLOGRESPONSE']._serialized_end=1086
-  _globals['_WATCHPERFORMANCEREQUEST']._serialized_start=1088
-  _globals['_WATCHPERFORMANCEREQUEST']._serialized_end=1141
-  _globals['_WATCHPERFORMANCERESPONSE']._serialized_start=1143
-  _globals['_WATCHPERFORMANCERESPONSE']._serialized_end=1238
-  _globals['_WATCHVIDEOREQUEST']._serialized_start=1240
-  _globals['_WATCHVIDEOREQUEST']._serialized_end=1275
-  _globals['_VIDEOHEADER']._serialized_start=1277
-  _globals['_VIDEOHEADER']._serialized_end=1381
-  _globals['_VIDEOFRAME']._serialized_start=1384
-  _globals['_VIDEOFRAME']._serialized_end=1516
-  _globals['_WATCHVIDEORESPONSE']._serialized_start=1518
-  _globals['_WATCHVIDEORESPONSE']._serialized_end=1624
-  _globals['_WATCHHIERARCHYREQUEST']._serialized_start=1626
-  _globals['_WATCHHIERARCHYREQUEST']._serialized_end=1677
-  _globals['_WATCHHIERARCHYRESPONSE']._serialized_start=1680
-  _globals['_WATCHHIERARCHYRESPONSE']._serialized_end=1862
-  _globals['_HIERARCHYNODE']._serialized_start=1864
-  _globals['_HIERARCHYNODE']._serialized_end=1911
-  _globals['_WATCHSERVICE']._serialized_start=1914
-  _globals['_WATCHSERVICE']._serialized_end=2292
+  _globals['_WATCHREQUEST']._serialized_start=114
+  _globals['_WATCHREQUEST']._serialized_end=147
+  _globals['_WATCHRESPONSE']._serialized_start=149
+  _globals['_WATCHRESPONSE']._serialized_end=265
+  _globals['_ACTIVITY']._serialized_start=268
+  _globals['_ACTIVITY']._serialized_end=737
+  _globals['_TESTSTARTED']._serialized_start=739
+  _globals['_TESTSTARTED']._serialized_end=859
+  _globals['_TESTFINISHED']._serialized_start=862
+  _globals['_TESTFINISHED']._serialized_end=1013
+  _globals['_CALLSTARTED']._serialized_start=1015
+  _globals['_CALLSTARTED']._serialized_end=1063
+  _globals['_CONNECTIONOPENED']._serialized_start=1065
+  _globals['_CONNECTIONOPENED']._serialized_end=1111
+  _globals['_CONNECTIONCLOSED']._serialized_start=1113
+  _globals['_CONNECTIONCLOSED']._serialized_end=1147
+  _globals['_DEVICEATTACHED']._serialized_start=1149
+  _globals['_DEVICEATTACHED']._serialized_end=1229
+  _globals['_DEVICEDETACHED']._serialized_start=1231
+  _globals['_DEVICEDETACHED']._serialized_end=1307
+  _globals['_WATCHLOGREQUEST']._serialized_start=1309
+  _globals['_WATCHLOGREQUEST']._serialized_end=1376
+  _globals['_WATCHLOGRESPONSE']._serialized_start=1378
+  _globals['_WATCHLOGRESPONSE']._serialized_end=1466
+  _globals['_WATCHPERFORMANCEREQUEST']._serialized_start=1468
+  _globals['_WATCHPERFORMANCEREQUEST']._serialized_end=1521
+  _globals['_WATCHPERFORMANCERESPONSE']._serialized_start=1523
+  _globals['_WATCHPERFORMANCERESPONSE']._serialized_end=1618
+  _globals['_WATCHVIDEOREQUEST']._serialized_start=1620
+  _globals['_WATCHVIDEOREQUEST']._serialized_end=1655
+  _globals['_VIDEOHEADER']._serialized_start=1657
+  _globals['_VIDEOHEADER']._serialized_end=1761
+  _globals['_VIDEOFRAME']._serialized_start=1764
+  _globals['_VIDEOFRAME']._serialized_end=1896
+  _globals['_WATCHVIDEORESPONSE']._serialized_start=1898
+  _globals['_WATCHVIDEORESPONSE']._serialized_end=2004
+  _globals['_WATCHHIERARCHYREQUEST']._serialized_start=2006
+  _globals['_WATCHHIERARCHYREQUEST']._serialized_end=2057
+  _globals['_WATCHHIERARCHYRESPONSE']._serialized_start=2060
+  _globals['_WATCHHIERARCHYRESPONSE']._serialized_end=2242
+  _globals['_HIERARCHYNODE']._serialized_start=2244
+  _globals['_HIERARCHYNODE']._serialized_end=2291
+  _globals['_WATCHSERVICE']._serialized_start=2294
+  _globals['_WATCHSERVICE']._serialized_end=2672
 # @@protoc_insertion_point(module_scope)

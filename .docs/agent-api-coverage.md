@@ -80,6 +80,7 @@ The agent suite passed 311 tests (four device checks skipped); the device matrix
   element/state/tree/pixel waits are independent and supported.
 - `WatchService.Watch`, `WatchVideo` and `WatchLog`: passive shared observation belongs to tap-watcher.
   Recording an agent-owned device is a different, explicitly requested capability.
+- `TestService.BeginTest`, `EndTest`: a test runner's plugin reports its tests; an agent runs none.
 
 No implicit lifecycle, root, shell/SQL endpoint, mutation replay or data restoration was added.
 The existing recorder startup-readiness/shutdown timing limitations remain deferred.

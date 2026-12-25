@@ -1,0 +1,227 @@
+// tap.test.v1 — the tap-test page ↔ its loopback back end. The back end runs the project's own
+// test runner and reads the rest from the daemon, whose `tap.v1` messages it passes on. The page
+// names tests and never a command: what is run is fixed when tap-test starts.
+syntax = "proto3";
+
+package tap.test.v1;
+
+import "event_log.proto";
+import "evidence.proto";
+import "test.proto";
+
+service TestUiService {
+  // The project, its tests and what runs now: the whole state at once, again after every change.
+  rpc Watch(WatchRequest) returns (stream State);
+  // The newest run of one test, whole, again after every change. An empty Attempt: it has not run.
+  rpc WatchAttempt(WatchAttemptRequest) returns (stream Attempt);
+  // Starts the runner. FAILED_PRECONDITION while it runs, NOT_FOUND for a test not in the list.
+  rpc Run(RunRequest) returns (RunResponse);
+  // Interrupts the runner, so that it cleans up and gives its devices back; ends it when that takes
+  // more than 10 seconds. Nothing to stop is no error.
+  rpc Stop(StopRequest) returns (StopResponse);
+  // Which tests run again when a file of the project changes.
+  rpc SetRunOnChange(SetRunOnChangeRequest) returns (SetRunOnChangeResponse);
+  // The apps whose screens runs keep, for this tap-test session.
+  rpc SetApps(SetAppsRequest) returns (SetAppsResponse);
+  // Reads the list of tests from the runner again.
+  rpc Refresh(RefreshRequest) returns (RefreshResponse);
+  // A source file of the project as it was when the test ran.
+  rpc GetSource(GetSourceRequest) returns (GetSourceResponse);
+  // The elements of a kept screen (`tap.v1.EvidenceService.GetEvidence` without the picture, which
+  // the page loads from /pictures/ID). NOT_FOUND when it is no longer kept.
+  rpc GetScreen(GetScreenRequest) returns (tap.v1.GetEvidenceResponse);
+  // The device log during the newest run of a test, or a part of it.
+  rpc GetLog(GetLogRequest) returns (GetLogResponse);
+  // What the runner printed in the current or last run.
+  rpc GetOutput(GetOutputRequest) returns (GetOutputResponse);
+}
+
+message WatchRequest {}
+
+message State {
+  string project = 1;
+  // Absolute.
+  string project_dir = 2;
+  Phase phase = 3;
+  repeated TestItem tests = 4;
+  // Files the runner could not load. Their tests keep their last results.
+  repeated CollectError collect_errors = 5;
+  // Why the runner gave no list, or ended without running; empty when it did.
+  string runner_error = 6;
+  Run run = 7;
+  bool run_all_on_change = 8;
+  // The apps whose screens are kept. Empty: runs show no screens, unless a command failed.
+  repeated string apps = 9;
+  bool daemon_connected = 10;
+  string daemon_error = 11;
+}
+
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  PHASE_IDLE = 1;
+  // The runner lists the tests.
+  PHASE_COLLECTING = 2;
+  PHASE_RUNNING = 3;
+  PHASE_STOPPING = 4;
+}
+
+message CollectError {
+  string file = 1;
+  string text = 2;
+}
+
+message Run {
+  // As a shell takes it.
+  string command = 1;
+  int64 started_at_epoch_ms = 2;
+  optional int64 finished_at_epoch_ms = 3;
+  optional int32 exit_code = 4;
+  // How many tests were asked for.
+  int32 selected = 5;
+  // A changed file started it.
+  bool on_change = 6;
+  // Someone stopped it before its end.
+  bool stopped = 7;
+}
+
+enum Activity {
+  ACTIVITY_UNSPECIFIED = 0;
+  ACTIVITY_NONE = 1;
+  ACTIVITY_QUEUED = 2;
+  ACTIVITY_RUNNING = 3;
+}
+
+message TestItem {
+  string id = 1;
+  string name = 2;
+  // The class or classes it is in; empty for none.
+  string group = 3;
+  // Relative to the project; empty when the runner did not say.
+  string file = 4;
+  // 0: not known.
+  int32 line = 5;
+  // It asks for a device, as far as the runner's list tells.
+  bool uses_device = 6;
+  Activity activity = 7;
+  // The last result; UNSPECIFIED when it has not run.
+  tap.v1.TestOutcome outcome = 8;
+  int64 duration_ms = 9;
+  int64 finished_at_epoch_ms = 10;
+  // A file of the project changed after that result.
+  bool outdated = 11;
+  bool run_on_change = 12;
+}
+
+message WatchAttemptRequest { string test_id = 1; }
+
+message Attempt {
+  string id = 1;
+  string test_id = 2;
+  bool running = 3;
+  tap.v1.TestOutcome outcome = 4;
+  int64 started_at_epoch_ms = 5;
+  // 0 while it runs.
+  int64 duration_ms = 6;
+  // Someone else started it: a terminal, an IDE.
+  bool external = 7;
+  repeated string serials = 8;
+  repeated Step steps = 9;
+  tap.v1.TestFailure failure = 10;
+  // The runner's own text of the failure, with its excerpt of the code.
+  string failure_text = 11;
+  // The newest screen of each device.
+  repeated Screen latest = 12;
+}
+
+// One call to Tap.
+message Step {
+  // As in the daemon's log; while it runs only its start is known.
+  tap.v1.LoggedEvent event = 1;
+  bool running = 2;
+  Screen before = 3;
+  Screen after = 4;
+}
+
+// A kept screen.
+message Screen {
+  // Names it in GetScreen and /pictures/ID.
+  string evidence_id = 1;
+  string serial = 2;
+  int64 at_epoch_ms = 3;
+  // Pixels of the picture; 0 when there is none, and `missing` says why.
+  int32 width = 4;
+  int32 height = 5;
+  int32 display_width = 6;
+  int32 display_height = 7;
+  string missing = 8;
+  // It was not read for this call but for the one before or after it, or at the end of the test.
+  bool borrowed = 9;
+}
+
+message RunRequest {
+  // Empty: every test.
+  repeated string test_ids = 1;
+}
+message RunResponse {}
+message StopRequest {}
+message StopResponse {}
+
+message SetRunOnChangeRequest {
+  // Empty: the switch for every test, those not listed yet included.
+  string test_id = 1;
+  bool on = 2;
+}
+message SetRunOnChangeResponse {}
+
+message SetAppsRequest { repeated string apps = 1; }
+message SetAppsResponse {}
+
+message RefreshRequest {}
+message RefreshResponse {}
+
+message GetSourceRequest {
+  // With a test: as its newest run saw the file. Without one, or when that run made no call from
+  // the file: as it is now.
+  string test_id = 1;
+  // Relative to the project; only .py, .kt and .java files inside it.
+  string file = 2;
+}
+message GetSourceResponse {
+  string text = 1;
+  // The file has changed since.
+  bool changed = 2;
+}
+
+message GetScreenRequest { string evidence_id = 1; }
+
+message GetLogRequest {
+  string test_id = 1;
+  // Only what the daemon received from here, and until there. 0: the whole run.
+  int64 from_epoch_ms = 2;
+  int64 until_epoch_ms = 3;
+  // Only lines of `State.apps`.
+  bool only_apps = 4;
+}
+message GetLogResponse {
+  repeated LogRow rows = 1;
+  // What is missing, in words.
+  repeated string issues = 2;
+  // There were more; these are the first.
+  bool cut = 3;
+}
+message LogRow {
+  int64 at_epoch_ms = 1;
+  string serial = 2;
+  // V, D, I, W, E or F; empty for what is not a line of the app or the system.
+  string priority = 3;
+  string tag = 4;
+  string message = 5;
+  repeated string packages = 6;
+}
+
+message GetOutputRequest {}
+message GetOutputResponse {
+  string text = 1;
+  // The beginning is no longer kept.
+  bool cut = 2;
+}

@@ -38,9 +38,11 @@ from ._gen import (
     device_pb2_grpc,
     evidence_pb2_grpc,
     history_pb2_grpc,
+    test_pb2_grpc,
     watch_pb2_grpc,
 )
 from ._async_cleanup import _record_cleanup
+from ._source import HEADER as SOURCE_HEADER, SourceRoot
 from ._gen.engine_version import API_COMPATIBILITY, ENGINE_VERSION
 from .errors import (
     AppLifecycleError,
@@ -115,15 +117,18 @@ class _CallHeaders(
 ):
     """Adds ``authorization: Bearer <token>`` (when there is a token) and, inside ``step()``,
     ``tap-step: <id>`` to every call: unary, server-streaming (Observe), client-streaming (Install)
-    and both (InjectMicrophone)."""
+    and both (InjectMicrophone). With a ``source_root`` also the project lines that made the call."""
 
     def __init__(self, token: str | None, step_id: str | None = None):
         self._headers = (("authorization", f"Bearer {token}"),) if token else ()
         self._step_id = step_id
+        self.source_root: SourceRoot | None = None
 
     def _details(self, details: grpc.ClientCallDetails) -> _CallDetails:
         current = current_step() or self._step_id
-        metadata = (*(details.metadata or ()), *self._headers, *((("tap-step", current),) if current else ()))
+        metadata = (
+            *(details.metadata or ()), *self._headers, *((("tap-step", current),) if current else ()), *self._made_by()
+        )
         return _CallDetails(
             details.method,
             details.timeout,
@@ -132,6 +137,10 @@ class _CallHeaders(
             getattr(details, "wait_for_ready", None),
             getattr(details, "compression", None),
         )
+
+    def _made_by(self) -> tuple[tuple[str, bytes], ...]:
+        frames = self.source_root.stack() if self.source_root is not None else []
+        return ((SOURCE_HEADER, pb.SourceStack(frames=frames).SerializeToString()),) if frames else ()
 
     def intercept_unary_unary(self, continuation, client_call_details, request):
         return continuation(self._details(client_call_details), request)
@@ -146,9 +155,9 @@ class _CallHeaders(
         return continuation(self._details(client_call_details), request_iterator)
 
 
-def _channel(endpoint: Endpoint, options: list | None = None, *, step_id: str | None = None) -> grpc.Channel:
+def _channel(endpoint: Endpoint, options: list | None = None, headers: _CallHeaders | None = None) -> grpc.Channel:
     channel = grpc.insecure_channel(endpoint.address, options=options or [])
-    return grpc.intercept_channel(channel, _CallHeaders(endpoint.token, step_id))
+    return grpc.intercept_channel(channel, headers or _CallHeaders(endpoint.token))
 
 
 def _alive(endpoint: Endpoint, timeout: float = 2.0) -> bool:
@@ -379,8 +388,9 @@ class TapClient:
         """The server address and bearer token this client uses."""
         self.address: str = endpoint.address
         """The server's ``host:port``."""
+        self._headers = _CallHeaders(endpoint.token, step_id)
         self.channel = _channel(
-            endpoint, options=[("grpc.max_receive_message_length", 64 * 1024 * 1024)], step_id=step_id
+            endpoint, options=[("grpc.max_receive_message_length", 64 * 1024 * 1024)], headers=self._headers
         )
         self.client_connections = client_connection_pb2_grpc.ClientConnectionServiceStub(
             self.channel
@@ -395,6 +405,7 @@ class TapClient:
         self.history_stub = history_pb2_grpc.HistoryServiceStub(self.channel)
         self.evidence_stub = evidence_pb2_grpc.EvidenceServiceStub(self.channel)
         self.watch_stub = watch_pb2_grpc.WatchServiceStub(self.channel)
+        self._tests = test_pb2_grpc.TestServiceStub(self.channel)
         self._version_checked = False
 
     @classmethod

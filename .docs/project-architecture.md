@@ -25,6 +25,8 @@ Test process (any language)
 +-- clients/studio   tap-studio (experimental): browser inspector + action recorder, over tap-e2e (.docs/recorder.md)
 +-- clients/watcher  tap-watcher (experimental): read-only activity/video viewer, look-back, clips and recordings
 +-- clients/explorer tap-explorer (experimental): map of an app's screens (.docs/app-explorer-redesign.md)
++-- clients/test     tap-test (experimental): lists, runs and shows a project's tests in the browser
++-- web/parts        what the pages of tap-watcher and tap-test share: colours, words for a call
         |
         | gRPC over loopback  (contracts/proto/*.proto, package tap.v1)
         v
@@ -785,6 +787,28 @@ web/src/graph.ts          map → cards (dialogs folded), columns, edges; route.
 web/src/filter.ts         device, version, language, theme, crawler or not, hidden screens; touches.ts tap heat
 web/src/MapView.tsx, Panel.tsx, App.tsx, describe.ts, api.ts
 ```
+
+### Tests in the browser (`clients/test/`)
+
+`tap-test ui` serves a page for the project in the current folder (`clients/test/proto/test_ui.proto`).
+The page names tests, never commands: what is run is fixed at the start.
+
+- A runner lists and runs the tests as a process of its own and appends events, one JSON object per
+  line, to the file `TAP_TEST_EVENTS` names (`events.py`). `runner.py` holds the interface and the
+  process; `pytest_runner.py` is the built-in one, with `_plugin/tap_test_reporter.py`; `config.py` reads
+  `tap-test.toml`, which names the project's own command (`docs/test/runners.md`).
+- Decided 2026-12-25: no JUnit support inside `tap-test`. A framework is an adapter outside the page. A
+  server per framework was left out, because it must be started and kept alive; it can come later behind
+  the same events if starting a runner proves too slow. `tap-test.toml` is read from the current folder
+  only, since it names a command.
+- `project.py` holds the list, the queue and the file watching.
+- `attempts.py` builds a test's steps from `WatchService.Watch` and pairs each with the screens kept
+  around it; `ReadHistory` gives the captures no event names. A step without a screen of its own
+  shows the nearest kept one, marked as such.
+- Runs started elsewhere in the same project appear too, since the pytest plugin reports them.
+
+Not there yet: a JUnit runner (it also needs `BeginTest`/`EndTest` and source lines in the Kotlin SDK for
+steps), live video during a run, and one file to share per failed test.
 
 ### Python binding (`clients/python/`)
 

@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import type { FleetDevice } from "./fleet";
-import { plural } from "./format";
+import { plural } from "@parts/format";
 import { store } from "./hooks";
 import * as Icon from "./icons";
 import { TestLabel } from "./TestLabel";

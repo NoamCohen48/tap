@@ -1,0 +1,1 @@
+{"venvPath":"../..","venv":".venv","extraPaths":[".","../python"],"include":["tap_test","tests"],"exclude":["tap_test/_gen","tap_test/static"]}

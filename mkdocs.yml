@@ -194,6 +194,9 @@ nav:
       - Clips, recordings and the Library: watcher/library.md
   - Tap explorer:
       - explorer/index.md
+  - Tap test:
+      - test/index.md
+      - Other test runners: test/runners.md
   - Reference:
       - reference/index.md
       - gRPC server API (tap.v1): reference/grpc.md

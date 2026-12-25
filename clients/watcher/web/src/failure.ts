@@ -2,7 +2,7 @@
 // it, and a report to paste into a bug. Pure, so it is unit-tested.
 
 import type { Action } from "./activity";
-import { clock, clockMs, duration } from "./format";
+import { clock, clockMs, duration } from "@parts/format";
 import { LogPriority } from "./gen/device_log_pb";
 import type { LogRow } from "./log";
 

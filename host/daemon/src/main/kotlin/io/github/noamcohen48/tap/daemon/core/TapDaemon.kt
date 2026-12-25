@@ -384,6 +384,9 @@ class AttachedDevice internal constructor(
     @Volatile internal var evidenceRules: EvidenceRules = evidenceRules
         private set
 
+    /** The test that uses the device now ([RunningTests]); its calls carry it. */
+    @Volatile internal var testAttemptId: String? = null
+
     internal val hierarchyCapture = Mutex()
     internal var hierarchySample: WatchHierarchyResponse? = null
 
@@ -588,6 +591,9 @@ class TapDaemon internal constructor(
 
     /** What every connection does, for watchers (`WatchService.Watch`). */
     val activity = ActivityLog()
+
+    /** The tests runners reported as using devices. */
+    internal val tests = RunningTests(activity)
 
     /** Shared screen video (`WatchService.WatchVideo`); one producer per watched serial. */
     internal val video =
@@ -1020,6 +1026,7 @@ class TapDaemon internal constructor(
             .onFailure { config.log("could not finish the history of connection $id: ${it.message}") }
         // AttachedDevice.ownerConnectionId is the sole ownership index.
         val owned = detachOwnedAttachedDevices(connection.id)
+        tests.connectionClosed(id)
         owned.forEach { appendDetached(it, reason) }
         activity.append(
             Activity.newBuilder().setClientConnectionId(id).setConnectionClosed(ConnectionClosed.newBuilder().setReason(reason)),

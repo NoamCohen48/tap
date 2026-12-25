@@ -4,7 +4,7 @@
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Action } from "./activity";
-import { clock, duration, plural } from "./format";
+import { clock, duration, plural } from "@parts/format";
 import type { ActionPictures, ScreenPicture } from "./gen/watcher_pb";
 import { store, useNow } from "./hooks";
 import * as Icon from "./icons";

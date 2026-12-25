@@ -5,7 +5,7 @@ import { toJsonString } from "@bufbuild/protobuf";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { Action, Running, SessionMark } from "./activity";
 import { SLOW_MS } from "./fleet";
-import { clock, duration } from "./format";
+import { clock, duration } from "@parts/format";
 import { LoggedEventSchema } from "./gen/event_log_pb";
 import { store, useNow } from "./hooks";
 import * as Icon from "./icons";

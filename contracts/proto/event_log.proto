@@ -52,6 +52,30 @@ message LoggedEvent {
   CommandEvidence evidence = 17; // Execute only. No image data is retained.
   // Injected touchscreen contacts, for video annotation.
   repeated VideoTap video_taps = 18;
+  // The lines of the caller's project that made the call, innermost first, when the client sent them
+  // (the `tap-source-bin` header, a serialized SourceStack). A helper comes before the test that used it.
+  repeated SourceLocation source = 19;
+  // The test the device was in when the call started (`TestService.BeginTest`); empty for none.
+  string test_attempt_id = 20;
+  // What a read returned, in one short line: true, 3, a text (at most 200 characters). Absent for
+  // other calls and for a failure.
+  optional string result = 21;
+  // What an input aimed at and where the finger went down (`CommandResult.input_target`); absent for
+  // other calls and while it runs.
+  InputTarget target = 22;
+}
+
+message SourceLocation {
+  // Relative to the project the test runs in, with forward slashes.
+  string file = 1;
+  // From 1.
+  int32 line = 2;
+  string function = 3;
+}
+
+// The value of the `tap-source-bin` header: at most 8 frames.
+message SourceStack {
+  repeated SourceLocation frames = 1;
 }
 
 message VideoTap {

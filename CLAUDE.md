@@ -6,7 +6,8 @@ Kotlin host-driven Android E2E framework:
 - `host/` — `:host:core` (session infrastructure), `:host:daemon` (`tap serve`, loopback gRPC,
   native image), `:host:validation` (fault-injection device tests, never a product dependency).
 - `clients/` — Kotlin SDK + JUnit 5, Python + pytest, `agent` (`tap-agent` CLI + MCP), `studio`,
-  `watcher`, `explorer`. All are gRPC clients of the daemon.
+  `watcher`, `explorer`, `test`. All are gRPC clients of the daemon.
+- `web/parts` — code and styles the browser pages of the watcher and `test` share.
 - `contracts/proto` — the one protobuf schema: `tap.v1` (server API), `tap.wire.v1` (device).
 
 Read when you need them:
@@ -63,7 +64,8 @@ Read when you need them:
 ## Keep in step with a change
 
 - **`contracts/proto`:** run `:contracts:protocol:test :host:daemon:test`, regenerate the Python stubs
-  (`clients/python/scripts/gen_stubs.py`; it pins `grpcio-tools`), update `.docs/server-api.md`, and
+  (`clients/python/scripts/gen_stubs.py`; it pins `grpcio-tools`) and the event codecs
+  (`scripts/gen_event_redaction.py`), update `.docs/server-api.md`, and
   `.docs/protocol-contract.md` for the device wire. Breaking changes are fine while Tap is 0.x:
   delete outright (no `reserved`, no do-nothing fields) and set `contracts/proto/BREAKING_BASELINE`
   to the last `origin/main` commit before the break.
@@ -71,6 +73,8 @@ Read when you need them:
   `bun install` in `clients/studio/web`).
 - **`clients/explorer/proto`:** run `.venv/bin/python clients/explorer/scripts/gen_protos.py` (needs
   `bun install` in `clients/explorer/web`). Also after a change of `contracts/proto`.
+- **`clients/test/proto`:** run `.venv/bin/python clients/test/scripts/gen_protos.py` (needs
+  `bun install` in `clients/test/web`). Also after a change of `contracts/proto`.
 - **Anything users see:** the guide in `docs/`, KDoc/docstrings (the references are generated from
   them) and `## Unreleased` in `CHANGELOG.md`.
 - **A gap or review item:** its row in `.docs/framework-gaps.md` or `.docs/code-review-status.md`.

@@ -89,6 +89,8 @@ from .errors import AppDiedError, DeviceBusyError, DeviceQuarantinedError
 from .client import TapConnection, TapClient, start_daemon, stop_daemon
 from .evidence import EvidencePolicy, _chain
 from .models import DeviceEntry
+from ._gen import test_pb2
+from ._source import SourceRoot
 from ._run_records import RunRecords
 from ._visual_report import VisualReport
 
@@ -610,6 +612,8 @@ def tap_connection(
 ) -> Generator[TapConnection, None, None]:
     """One ``TapConnection`` per pytest session (observing from the start); the server tears
     everything down if this process dies."""
+    # The server's event log then names the lines of the project behind each call.
+    tap_client._headers.source_root = SourceRoot(request.config.rootpath)
     connection = tap_client.connect(
         f"pytest {os.getpid()} {request.config.rootpath.name}"
     )
@@ -867,6 +871,7 @@ def tap_devices(
             _record(request.config, lambda role=role, device=device: request.config.stash[_RUN].device(run_key, role, device.serial, device.generation))
     _mark_logs(devices, f"test {request.node.nodeid}")
     _visual(request.node, lambda report: report.start(tap_connection, devices))
+    attempt = _begin_test(tap_connection, request.node, devices)
     yield devices
     failed = any(report.failed for report in state.reports.values())
     skipped = any(report.skipped for report in state.reports.values())  # an xfail too
@@ -874,6 +879,8 @@ def tap_devices(
     died = None if failed or skipped or state.death_marks is None else _app_death_failure(devices, state.death_marks, None)
     outcome = "failed" if failed or died is not None else "skipped" if skipped else "passed"
     _mark_logs(devices, f"test {outcome} {request.node.nodeid}")
+    if attempt is not None:
+        _end_test(tap_connection, request.config, attempt, outcome, died or (state.failure if failed else None))
     try:
         _visual(request.node, lambda report: report.collect(devices))
         if failed and tap_config.capture_on_failure:
@@ -886,6 +893,53 @@ def tap_devices(
             raise died
         if close_errors and not failed:
             raise close_errors[0]
+
+
+# A server that does not answer must not hold the test up for long.
+_TEST_REPORT_TIMEOUT = 5.0
+
+
+def _begin_test(connection: TapConnection, item: pytest.Item, devices: dict[str, Device]) -> str | None:
+    """Tells the server which test has the devices, so whoever watches sees their calls as the
+    test's (``TestService``). Best effort: None when it could not, and the test runs the same."""
+    records = item.config.stash.get(_RUN, None)
+    with contextlib.suppress(Exception):
+        return connection.client._tests.BeginTest(
+            test_pb2.BeginTestRequest(
+                client_connection_id=connection.id,
+                attached_device_ids=[device.attached_device_id for device in devices.values()],
+                test=test_pb2.TestIdentity(
+                    id=item.nodeid,
+                    display_name=item.name,
+                    project=str(item.config.rootpath),
+                    run_id=records.run_id if records is not None else "",
+                ),
+            ),
+            timeout=_TEST_REPORT_TIMEOUT,
+        ).test_attempt_id
+    return None
+
+
+def _end_test(
+    connection: TapConnection, config: pytest.Config, attempt: str, outcome: str, error: BaseException | None
+) -> None:
+    """How the test that ``_begin_test`` announced ended, as far as its devices know: a fixture
+    torn down after them can still fail it. Best effort."""
+    with contextlib.suppress(Exception):
+        failure = None
+        if error is not None:
+            failure = test_pb2.TestFailure(
+                type=type(error).__name__, message=str(error)[:8192], source=SourceRoot(config.rootpath).raised(error)
+            )
+        connection.client._tests.EndTest(
+            test_pb2.EndTestRequest(
+                client_connection_id=connection.id,
+                test_attempt_id=attempt,
+                outcome=test_pb2.TestOutcome.Value(f"TEST_OUTCOME_{outcome.upper()}"),
+                failure=failure,
+            ),
+            timeout=_TEST_REPORT_TIMEOUT,
+        )
 
 
 def _attach_matching(

@@ -9,7 +9,7 @@ import { appsOf, callSpan, failureReport, failureSpan, problems, rowsIn } from "
 import { filterActions, stepAction, stepFailure, NO_FILTER, type Filter } from "./steps";
 import { DeviceHeader } from "./DeviceHeader";
 import { readout, type FleetDevice } from "./fleet";
-import { clockMs } from "./format";
+import { clockMs } from "@parts/format";
 import type { ActiveRecording, Recording } from "./gen/watcher_pb";
 import { store, useDevice, usePageVisible } from "./hooks";
 import { rowAt, type LogRow } from "./log";

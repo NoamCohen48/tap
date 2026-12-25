@@ -58,6 +58,16 @@ returns the map, so any client can use it. It also adds the sessions of an app t
 to the app's saved map, whoever's they are. The page's contract is
 `clients/explorer/proto/explorer.proto`.
 
+**`tap-test`** lists, runs and shows a project's tests. Its local web server starts the project's own
+test runner as a separate process, which uses the server as in any other run: pytest, or the command that
+`tap-test.toml` names. The runner writes what happens to a file as events (`tap_test/events.py`), so the
+page needs to know no framework. The runner's plugin
+tells the server which test each call belongs to (`TestService`) and which line made it; `tap-test`
+reads that from `WatchService`, the screens from `EvidenceService` and the log from
+`HistoryService`. The page's contract is `clients/test/proto/test_ui.proto`.
+
+The pages of `tap-watcher` and `tap-test` share their colours and the words for a call in `web/parts`.
+
 ## Where each part lives
 
 | Part | Directory | Gradle modules / packages |

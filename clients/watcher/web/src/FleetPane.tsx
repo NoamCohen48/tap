@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { DeviceTile, tileSig } from "./DeviceTile";
 import type { FleetDevice } from "./fleet";
-import { plural } from "./format";
+import { plural } from "@parts/format";
 import { store } from "./hooks";
 import { reveal } from "./scroll";
 

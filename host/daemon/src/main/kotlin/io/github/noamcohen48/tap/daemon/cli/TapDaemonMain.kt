@@ -16,7 +16,9 @@ import io.github.noamcohen48.tap.daemon.grpc.DeviceLogService
 import io.github.noamcohen48.tap.daemon.grpc.DeviceService
 import io.github.noamcohen48.tap.daemon.grpc.EvidenceService
 import io.github.noamcohen48.tap.daemon.grpc.HistoryService
+import io.github.noamcohen48.tap.daemon.grpc.SourceInterceptor
 import io.github.noamcohen48.tap.daemon.grpc.StepInterceptor
+import io.github.noamcohen48.tap.daemon.grpc.TestService
 import io.github.noamcohen48.tap.daemon.grpc.TokenAuthInterceptor
 import io.github.noamcohen48.tap.daemon.grpc.WatchService
 import io.github.noamcohen48.tap.daemon.grpc.AnalysisService
@@ -136,8 +138,10 @@ internal fun serve(
             .addService(EvidenceService(daemon))
             .addService(AppMapService(daemon))
             .addService(WatchService(daemon))
+            .addService(TestService(daemon))
             .addService(AnalysisService(daemon))
             .intercept(StepInterceptor())
+            .intercept(SourceInterceptor())
             .intercept(TokenAuthInterceptor(token))
             .maxInboundMessageSize(8 * 1024 * 1024)
             .build()

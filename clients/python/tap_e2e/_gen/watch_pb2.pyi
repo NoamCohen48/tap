@@ -3,6 +3,7 @@ from . import client_connection_pb2 as _client_connection_pb2
 from . import device_log_pb2 as _device_log_pb2
 from . import event_log_pb2 as _event_log_pb2
 from . import performance_pb2 as _performance_pb2
+from . import test_pb2 as _test_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
@@ -28,7 +29,7 @@ class WatchResponse(_message.Message):
     def __init__(self, connections: _Optional[_Iterable[_Union[_client_connection_pb2.ConnectionEntry, _Mapping]]] = ..., activities: _Optional[_Iterable[_Union[Activity, _Mapping]]] = ..., dropped: _Optional[int] = ...) -> None: ...
 
 class Activity(_message.Message):
-    __slots__ = ("seq", "at_epoch_ms", "client_connection_id", "connection_opened", "connection_closed", "device_attached", "device_detached", "event", "call_started")
+    __slots__ = ("seq", "at_epoch_ms", "client_connection_id", "connection_opened", "connection_closed", "device_attached", "device_detached", "event", "call_started", "test_started", "test_finished")
     SEQ_FIELD_NUMBER: _ClassVar[int]
     AT_EPOCH_MS_FIELD_NUMBER: _ClassVar[int]
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
@@ -38,6 +39,8 @@ class Activity(_message.Message):
     DEVICE_DETACHED_FIELD_NUMBER: _ClassVar[int]
     EVENT_FIELD_NUMBER: _ClassVar[int]
     CALL_STARTED_FIELD_NUMBER: _ClassVar[int]
+    TEST_STARTED_FIELD_NUMBER: _ClassVar[int]
+    TEST_FINISHED_FIELD_NUMBER: _ClassVar[int]
     seq: int
     at_epoch_ms: int
     client_connection_id: str
@@ -47,7 +50,33 @@ class Activity(_message.Message):
     device_detached: DeviceDetached
     event: _event_log_pb2.LoggedEvent
     call_started: CallStarted
-    def __init__(self, seq: _Optional[int] = ..., at_epoch_ms: _Optional[int] = ..., client_connection_id: _Optional[str] = ..., connection_opened: _Optional[_Union[ConnectionOpened, _Mapping]] = ..., connection_closed: _Optional[_Union[ConnectionClosed, _Mapping]] = ..., device_attached: _Optional[_Union[DeviceAttached, _Mapping]] = ..., device_detached: _Optional[_Union[DeviceDetached, _Mapping]] = ..., event: _Optional[_Union[_event_log_pb2.LoggedEvent, _Mapping]] = ..., call_started: _Optional[_Union[CallStarted, _Mapping]] = ...) -> None: ...
+    test_started: TestStarted
+    test_finished: TestFinished
+    def __init__(self, seq: _Optional[int] = ..., at_epoch_ms: _Optional[int] = ..., client_connection_id: _Optional[str] = ..., connection_opened: _Optional[_Union[ConnectionOpened, _Mapping]] = ..., connection_closed: _Optional[_Union[ConnectionClosed, _Mapping]] = ..., device_attached: _Optional[_Union[DeviceAttached, _Mapping]] = ..., device_detached: _Optional[_Union[DeviceDetached, _Mapping]] = ..., event: _Optional[_Union[_event_log_pb2.LoggedEvent, _Mapping]] = ..., call_started: _Optional[_Union[CallStarted, _Mapping]] = ..., test_started: _Optional[_Union[TestStarted, _Mapping]] = ..., test_finished: _Optional[_Union[TestFinished, _Mapping]] = ...) -> None: ...
+
+class TestStarted(_message.Message):
+    __slots__ = ("test_attempt_id", "test", "attached_device_ids", "serials")
+    TEST_ATTEMPT_ID_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_IDS_FIELD_NUMBER: _ClassVar[int]
+    SERIALS_FIELD_NUMBER: _ClassVar[int]
+    test_attempt_id: str
+    test: _test_pb2.TestIdentity
+    attached_device_ids: _containers.RepeatedScalarFieldContainer[str]
+    serials: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, test_attempt_id: _Optional[str] = ..., test: _Optional[_Union[_test_pb2.TestIdentity, _Mapping]] = ..., attached_device_ids: _Optional[_Iterable[str]] = ..., serials: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class TestFinished(_message.Message):
+    __slots__ = ("test_attempt_id", "test", "outcome", "failure")
+    TEST_ATTEMPT_ID_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
+    OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    FAILURE_FIELD_NUMBER: _ClassVar[int]
+    test_attempt_id: str
+    test: _test_pb2.TestIdentity
+    outcome: _test_pb2.TestOutcome
+    failure: _test_pb2.TestFailure
+    def __init__(self, test_attempt_id: _Optional[str] = ..., test: _Optional[_Union[_test_pb2.TestIdentity, _Mapping]] = ..., outcome: _Optional[_Union[_test_pb2.TestOutcome, str]] = ..., failure: _Optional[_Union[_test_pb2.TestFailure, _Mapping]] = ...) -> None: ...
 
 class CallStarted(_message.Message):
     __slots__ = ("call",)

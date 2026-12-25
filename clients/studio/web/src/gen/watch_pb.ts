@@ -17,13 +17,15 @@ import type { LoggedEvent } from "./event_log_pb";
 import { file_event_log } from "./event_log_pb";
 import type { PerformanceCapture } from "./performance_pb";
 import { file_performance } from "./performance_pb";
+import type { TestFailure, TestIdentity, TestOutcome } from "./test_pb";
+import { file_test } from "./test_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file watch.proto.
  */
 export const file_watch: GenFile = /*@__PURE__*/
-  fileDesc("Cgt3YXRjaC5wcm90bxIGdGFwLnYxIiEKDFdhdGNoUmVxdWVzdBIRCglhZnRlcl9zZXEYASABKAMidAoNV2F0Y2hSZXNwb25zZRIsCgtjb25uZWN0aW9ucxgBIAMoCzIXLnRhcC52MS5Db25uZWN0aW9uRW50cnkSJAoKYWN0aXZpdGllcxgCIAMoCzIQLnRhcC52MS5BY3Rpdml0eRIPCgdkcm9wcGVkGAMgASgDIvkCCghBY3Rpdml0eRILCgNzZXEYASABKAMSEwoLYXRfZXBvY2hfbXMYAiABKAMSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYAyABKAkSNQoRY29ubmVjdGlvbl9vcGVuZWQYBCABKAsyGC50YXAudjEuQ29ubmVjdGlvbk9wZW5lZEgAEjUKEWNvbm5lY3Rpb25fY2xvc2VkGAUgASgLMhgudGFwLnYxLkNvbm5lY3Rpb25DbG9zZWRIABIxCg9kZXZpY2VfYXR0YWNoZWQYBiABKAsyFi50YXAudjEuRGV2aWNlQXR0YWNoZWRIABIxCg9kZXZpY2VfZGV0YWNoZWQYByABKAsyFi50YXAudjEuRGV2aWNlRGV0YWNoZWRIABIkCgVldmVudBgIIAEoCzITLnRhcC52MS5Mb2dnZWRFdmVudEgAEisKDGNhbGxfc3RhcnRlZBgJIAEoCzITLnRhcC52MS5DYWxsU3RhcnRlZEgAQgYKBGtpbmQiMAoLQ2FsbFN0YXJ0ZWQSIQoEY2FsbBgBIAEoCzITLnRhcC52MS5Mb2dnZWRFdmVudCIuChBDb25uZWN0aW9uT3BlbmVkEgwKBG5hbWUYASABKAkSDAoEaGVsZBgCIAEoCCIiChBDb25uZWN0aW9uQ2xvc2VkEg4KBnJlYXNvbhgBIAEoCSJQCg5EZXZpY2VBdHRhY2hlZBIaChJhdHRhY2hlZF9kZXZpY2VfaWQYASABKAkSDgoGc2VyaWFsGAIgASgJEhIKCmdlbmVyYXRpb24YAyABKAMiTAoORGV2aWNlRGV0YWNoZWQSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAEgASgJEg4KBnNlcmlhbBgCIAEoCRIOCgZyZWFzb24YAyABKAkiQwoPV2F0Y2hMb2dSZXF1ZXN0EhoKEmF0dGFjaGVkX2RldmljZV9pZBgBIAEoCRIUCgxhZnRlcl9jdXJzb3IYAiABKAQiWAoQV2F0Y2hMb2dSZXNwb25zZRIhCgdlbnRyaWVzGAEgAygLMhAudGFwLnYxLkxvZ0VudHJ5Eg8KB2Ryb3BwZWQYAiABKAQSEAoIY2xvY2tfaWQYAyABKAkiNQoXV2F0Y2hQZXJmb3JtYW5jZVJlcXVlc3QSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAEgASgJIl8KGFdhdGNoUGVyZm9ybWFuY2VSZXNwb25zZRIWCg5jYXB0dXJlX251bWJlchgBIAEoAxIrCgdzYW1wbGVzGAIgASgLMhoudGFwLnYxLlBlcmZvcm1hbmNlQ2FwdHVyZSIjChFXYXRjaFZpZGVvUmVxdWVzdBIOCgZzZXJpYWwYASABKAkiaAoLVmlkZW9IZWFkZXISEQoJc3RyZWFtX2lkGAEgASgJEhAKCGNsb2NrX2lkGAIgASgJEg0KBXdpZHRoGAMgASgNEg4KBmhlaWdodBgEIAEoDRIVCg1jb25maWd1cmF0aW9uGAUgASgMIoQBCgpWaWRlb0ZyYW1lEgsKA3NlcRgBIAEoBBIOCgZwdHNfdXMYAiABKAMSEQoJa2V5X2ZyYW1lGAMgASgIEgwKBGRhdGEYBCABKAwSHQoVcmVjZWl2ZWRfbW9ub3RvbmljX25zGAUgASgDEhkKEXJlY2VpdmVkX2Vwb2NoX21zGAYgASgDImoKEldhdGNoVmlkZW9SZXNwb25zZRIlCgZoZWFkZXIYASABKAsyEy50YXAudjEuVmlkZW9IZWFkZXJIABIjCgVmcmFtZRgCIAEoCzISLnRhcC52MS5WaWRlb0ZyYW1lSABCCAoGdXBkYXRlIjMKFVdhdGNoSGllcmFyY2h5UmVxdWVzdBIaChJhdHRhY2hlZF9kZXZpY2VfaWQYASABKAkitgEKFldhdGNoSGllcmFyY2h5UmVzcG9uc2USEAoIY2xvY2tfaWQYASABKAkSGQoRaG9zdF9tb25vdG9uaWNfbnMYAiABKAMSGAoQZHVtcF9kdXJhdGlvbl9ucxgDIAEoAxINCgV3aWR0aBgEIAEoDRIOCgZoZWlnaHQYBSABKA0SEAoIcm90YXRpb24YBiABKA0SJAoFbm9kZXMYByADKAsyFS50YXAudjEuSGllcmFyY2h5Tm9kZSIvCg1IaWVyYXJjaHlOb2RlEg4KBnBhcmVudBgBIAEoBRIOCgZib3VuZHMYAiADKAUy+gIKDFdhdGNoU2VydmljZRI2CgVXYXRjaBIULnRhcC52MS5XYXRjaFJlcXVlc3QaFS50YXAudjEuV2F0Y2hSZXNwb25zZTABEkUKCldhdGNoVmlkZW8SGS50YXAudjEuV2F0Y2hWaWRlb1JlcXVlc3QaGi50YXAudjEuV2F0Y2hWaWRlb1Jlc3BvbnNlMAESUQoOV2F0Y2hIaWVyYXJjaHkSHS50YXAudjEuV2F0Y2hIaWVyYXJjaHlSZXF1ZXN0Gh4udGFwLnYxLldhdGNoSGllcmFyY2h5UmVzcG9uc2UwARI/CghXYXRjaExvZxIXLnRhcC52MS5XYXRjaExvZ1JlcXVlc3QaGC50YXAudjEuV2F0Y2hMb2dSZXNwb25zZTABElcKEFdhdGNoUGVyZm9ybWFuY2USHy50YXAudjEuV2F0Y2hQZXJmb3JtYW5jZVJlcXVlc3QaIC50YXAudjEuV2F0Y2hQZXJmb3JtYW5jZVJlc3BvbnNlMAFCMAogaW8uZ2l0aHViLm5vYW1jb2hlbjQ4LnRhcC5hcGkudjFCCldhdGNoUHJvdG9QAWIGcHJvdG8z", [file_client_connection, file_device_log, file_event_log, file_performance]);
+  fileDesc("Cgt3YXRjaC5wcm90bxIGdGFwLnYxIiEKDFdhdGNoUmVxdWVzdBIRCglhZnRlcl9zZXEYASABKAMidAoNV2F0Y2hSZXNwb25zZRIsCgtjb25uZWN0aW9ucxgBIAMoCzIXLnRhcC52MS5Db25uZWN0aW9uRW50cnkSJAoKYWN0aXZpdGllcxgCIAMoCzIQLnRhcC52MS5BY3Rpdml0eRIPCgdkcm9wcGVkGAMgASgDItUDCghBY3Rpdml0eRILCgNzZXEYASABKAMSEwoLYXRfZXBvY2hfbXMYAiABKAMSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYAyABKAkSNQoRY29ubmVjdGlvbl9vcGVuZWQYBCABKAsyGC50YXAudjEuQ29ubmVjdGlvbk9wZW5lZEgAEjUKEWNvbm5lY3Rpb25fY2xvc2VkGAUgASgLMhgudGFwLnYxLkNvbm5lY3Rpb25DbG9zZWRIABIxCg9kZXZpY2VfYXR0YWNoZWQYBiABKAsyFi50YXAudjEuRGV2aWNlQXR0YWNoZWRIABIxCg9kZXZpY2VfZGV0YWNoZWQYByABKAsyFi50YXAudjEuRGV2aWNlRGV0YWNoZWRIABIkCgVldmVudBgIIAEoCzITLnRhcC52MS5Mb2dnZWRFdmVudEgAEisKDGNhbGxfc3RhcnRlZBgJIAEoCzITLnRhcC52MS5DYWxsU3RhcnRlZEgAEisKDHRlc3Rfc3RhcnRlZBgKIAEoCzITLnRhcC52MS5UZXN0U3RhcnRlZEgAEi0KDXRlc3RfZmluaXNoZWQYCyABKAsyFC50YXAudjEuVGVzdEZpbmlzaGVkSABCBgoEa2luZCJ4CgtUZXN0U3RhcnRlZBIXCg90ZXN0X2F0dGVtcHRfaWQYASABKAkSIgoEdGVzdBgCIAEoCzIULnRhcC52MS5UZXN0SWRlbnRpdHkSGwoTYXR0YWNoZWRfZGV2aWNlX2lkcxgDIAMoCRIPCgdzZXJpYWxzGAQgAygJIpcBCgxUZXN0RmluaXNoZWQSFwoPdGVzdF9hdHRlbXB0X2lkGAEgASgJEiIKBHRlc3QYAiABKAsyFC50YXAudjEuVGVzdElkZW50aXR5EiQKB291dGNvbWUYAyABKA4yEy50YXAudjEuVGVzdE91dGNvbWUSJAoHZmFpbHVyZRgEIAEoCzITLnRhcC52MS5UZXN0RmFpbHVyZSIwCgtDYWxsU3RhcnRlZBIhCgRjYWxsGAEgASgLMhMudGFwLnYxLkxvZ2dlZEV2ZW50Ii4KEENvbm5lY3Rpb25PcGVuZWQSDAoEbmFtZRgBIAEoCRIMCgRoZWxkGAIgASgIIiIKEENvbm5lY3Rpb25DbG9zZWQSDgoGcmVhc29uGAEgASgJIlAKDkRldmljZUF0dGFjaGVkEhoKEmF0dGFjaGVkX2RldmljZV9pZBgBIAEoCRIOCgZzZXJpYWwYAiABKAkSEgoKZ2VuZXJhdGlvbhgDIAEoAyJMCg5EZXZpY2VEZXRhY2hlZBIaChJhdHRhY2hlZF9kZXZpY2VfaWQYASABKAkSDgoGc2VyaWFsGAIgASgJEg4KBnJlYXNvbhgDIAEoCSJDCg9XYXRjaExvZ1JlcXVlc3QSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAEgASgJEhQKDGFmdGVyX2N1cnNvchgCIAEoBCJYChBXYXRjaExvZ1Jlc3BvbnNlEiEKB2VudHJpZXMYASADKAsyEC50YXAudjEuTG9nRW50cnkSDwoHZHJvcHBlZBgCIAEoBBIQCghjbG9ja19pZBgDIAEoCSI1ChdXYXRjaFBlcmZvcm1hbmNlUmVxdWVzdBIaChJhdHRhY2hlZF9kZXZpY2VfaWQYASABKAkiXwoYV2F0Y2hQZXJmb3JtYW5jZVJlc3BvbnNlEhYKDmNhcHR1cmVfbnVtYmVyGAEgASgDEisKB3NhbXBsZXMYAiABKAsyGi50YXAudjEuUGVyZm9ybWFuY2VDYXB0dXJlIiMKEVdhdGNoVmlkZW9SZXF1ZXN0Eg4KBnNlcmlhbBgBIAEoCSJoCgtWaWRlb0hlYWRlchIRCglzdHJlYW1faWQYASABKAkSEAoIY2xvY2tfaWQYAiABKAkSDQoFd2lkdGgYAyABKA0SDgoGaGVpZ2h0GAQgASgNEhUKDWNvbmZpZ3VyYXRpb24YBSABKAwihAEKClZpZGVvRnJhbWUSCwoDc2VxGAEgASgEEg4KBnB0c191cxgCIAEoAxIRCglrZXlfZnJhbWUYAyABKAgSDAoEZGF0YRgEIAEoDBIdChVyZWNlaXZlZF9tb25vdG9uaWNfbnMYBSABKAMSGQoRcmVjZWl2ZWRfZXBvY2hfbXMYBiABKAMiagoSV2F0Y2hWaWRlb1Jlc3BvbnNlEiUKBmhlYWRlchgBIAEoCzITLnRhcC52MS5WaWRlb0hlYWRlckgAEiMKBWZyYW1lGAIgASgLMhIudGFwLnYxLlZpZGVvRnJhbWVIAEIICgZ1cGRhdGUiMwoVV2F0Y2hIaWVyYXJjaHlSZXF1ZXN0EhoKEmF0dGFjaGVkX2RldmljZV9pZBgBIAEoCSK2AQoWV2F0Y2hIaWVyYXJjaHlSZXNwb25zZRIQCghjbG9ja19pZBgBIAEoCRIZChFob3N0X21vbm90b25pY19ucxgCIAEoAxIYChBkdW1wX2R1cmF0aW9uX25zGAMgASgDEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDRIQCghyb3RhdGlvbhgGIAEoDRIkCgVub2RlcxgHIAMoCzIVLnRhcC52MS5IaWVyYXJjaHlOb2RlIi8KDUhpZXJhcmNoeU5vZGUSDgoGcGFyZW50GAEgASgFEg4KBmJvdW5kcxgCIAMoBTL6AgoMV2F0Y2hTZXJ2aWNlEjYKBVdhdGNoEhQudGFwLnYxLldhdGNoUmVxdWVzdBoVLnRhcC52MS5XYXRjaFJlc3BvbnNlMAESRQoKV2F0Y2hWaWRlbxIZLnRhcC52MS5XYXRjaFZpZGVvUmVxdWVzdBoaLnRhcC52MS5XYXRjaFZpZGVvUmVzcG9uc2UwARJRCg5XYXRjaEhpZXJhcmNoeRIdLnRhcC52MS5XYXRjaEhpZXJhcmNoeVJlcXVlc3QaHi50YXAudjEuV2F0Y2hIaWVyYXJjaHlSZXNwb25zZTABEj8KCFdhdGNoTG9nEhcudGFwLnYxLldhdGNoTG9nUmVxdWVzdBoYLnRhcC52MS5XYXRjaExvZ1Jlc3BvbnNlMAESVwoQV2F0Y2hQZXJmb3JtYW5jZRIfLnRhcC52MS5XYXRjaFBlcmZvcm1hbmNlUmVxdWVzdBogLnRhcC52MS5XYXRjaFBlcmZvcm1hbmNlUmVzcG9uc2UwAUIwCiBpby5naXRodWIubm9hbWNvaGVuNDgudGFwLmFwaS52MUIKV2F0Y2hQcm90b1ABYgZwcm90bzM", [file_client_connection, file_device_log, file_event_log, file_performance, file_test]);
 
 /**
  * @generated from message tap.v1.WatchRequest
@@ -141,6 +143,20 @@ export type Activity = Message<"tap.v1.Activity"> & {
      */
     value: CallStarted;
     case: "callStarted";
+  } | {
+    /**
+     * A test took its devices, and how it ended (`test.proto`). Its calls carry the attempt's id.
+     *
+     * @generated from field: tap.v1.TestStarted test_started = 10;
+     */
+    value: TestStarted;
+    case: "testStarted";
+  } | {
+    /**
+     * @generated from field: tap.v1.TestFinished test_finished = 11;
+     */
+    value: TestFinished;
+    case: "testFinished";
   } | { case: undefined; value?: undefined };
 };
 
@@ -150,6 +166,70 @@ export type Activity = Message<"tap.v1.Activity"> & {
  */
 export const ActivitySchema: GenMessage<Activity> = /*@__PURE__*/
   messageDesc(file_watch, 2);
+
+/**
+ * @generated from message tap.v1.TestStarted
+ */
+export type TestStarted = Message<"tap.v1.TestStarted"> & {
+  /**
+   * @generated from field: string test_attempt_id = 1;
+   */
+  testAttemptId: string;
+
+  /**
+   * @generated from field: tap.v1.TestIdentity test = 2;
+   */
+  test?: TestIdentity | undefined;
+
+  /**
+   * @generated from field: repeated string attached_device_ids = 3;
+   */
+  attachedDeviceIds: string[];
+
+  /**
+   * @generated from field: repeated string serials = 4;
+   */
+  serials: string[];
+};
+
+/**
+ * Describes the message tap.v1.TestStarted.
+ * Use `create(TestStartedSchema)` to create a new message.
+ */
+export const TestStartedSchema: GenMessage<TestStarted> = /*@__PURE__*/
+  messageDesc(file_watch, 3);
+
+/**
+ * @generated from message tap.v1.TestFinished
+ */
+export type TestFinished = Message<"tap.v1.TestFinished"> & {
+  /**
+   * @generated from field: string test_attempt_id = 1;
+   */
+  testAttemptId: string;
+
+  /**
+   * @generated from field: tap.v1.TestIdentity test = 2;
+   */
+  test?: TestIdentity | undefined;
+
+  /**
+   * @generated from field: tap.v1.TestOutcome outcome = 3;
+   */
+  outcome: TestOutcome;
+
+  /**
+   * @generated from field: tap.v1.TestFailure failure = 4;
+   */
+  failure?: TestFailure | undefined;
+};
+
+/**
+ * Describes the message tap.v1.TestFinished.
+ * Use `create(TestFinishedSchema)` to create a new message.
+ */
+export const TestFinishedSchema: GenMessage<TestFinished> = /*@__PURE__*/
+  messageDesc(file_watch, 4);
 
 /**
  * A device call as it begins, so a watcher can show what runs now. `call` is the event the log
@@ -173,7 +253,7 @@ export type CallStarted = Message<"tap.v1.CallStarted"> & {
  * Use `create(CallStartedSchema)` to create a new message.
  */
 export const CallStartedSchema: GenMessage<CallStarted> = /*@__PURE__*/
-  messageDesc(file_watch, 3);
+  messageDesc(file_watch, 5);
 
 /**
  * @generated from message tap.v1.ConnectionOpened
@@ -197,7 +277,7 @@ export type ConnectionOpened = Message<"tap.v1.ConnectionOpened"> & {
  * Use `create(ConnectionOpenedSchema)` to create a new message.
  */
 export const ConnectionOpenedSchema: GenMessage<ConnectionOpened> = /*@__PURE__*/
-  messageDesc(file_watch, 4);
+  messageDesc(file_watch, 6);
 
 /**
  * @generated from message tap.v1.ConnectionClosed
@@ -214,7 +294,7 @@ export type ConnectionClosed = Message<"tap.v1.ConnectionClosed"> & {
  * Use `create(ConnectionClosedSchema)` to create a new message.
  */
 export const ConnectionClosedSchema: GenMessage<ConnectionClosed> = /*@__PURE__*/
-  messageDesc(file_watch, 5);
+  messageDesc(file_watch, 7);
 
 /**
  * @generated from message tap.v1.DeviceAttached
@@ -241,7 +321,7 @@ export type DeviceAttached = Message<"tap.v1.DeviceAttached"> & {
  * Use `create(DeviceAttachedSchema)` to create a new message.
  */
 export const DeviceAttachedSchema: GenMessage<DeviceAttached> = /*@__PURE__*/
-  messageDesc(file_watch, 6);
+  messageDesc(file_watch, 8);
 
 /**
  * @generated from message tap.v1.DeviceDetached
@@ -270,7 +350,7 @@ export type DeviceDetached = Message<"tap.v1.DeviceDetached"> & {
  * Use `create(DeviceDetachedSchema)` to create a new message.
  */
 export const DeviceDetachedSchema: GenMessage<DeviceDetached> = /*@__PURE__*/
-  messageDesc(file_watch, 7);
+  messageDesc(file_watch, 9);
 
 /**
  * @generated from message tap.v1.WatchLogRequest
@@ -296,7 +376,7 @@ export type WatchLogRequest = Message<"tap.v1.WatchLogRequest"> & {
  * Use `create(WatchLogRequestSchema)` to create a new message.
  */
 export const WatchLogRequestSchema: GenMessage<WatchLogRequest> = /*@__PURE__*/
-  messageDesc(file_watch, 8);
+  messageDesc(file_watch, 10);
 
 /**
  * @generated from message tap.v1.WatchLogResponse
@@ -327,7 +407,7 @@ export type WatchLogResponse = Message<"tap.v1.WatchLogResponse"> & {
  * Use `create(WatchLogResponseSchema)` to create a new message.
  */
 export const WatchLogResponseSchema: GenMessage<WatchLogResponse> = /*@__PURE__*/
-  messageDesc(file_watch, 9);
+  messageDesc(file_watch, 11);
 
 /**
  * @generated from message tap.v1.WatchPerformanceRequest
@@ -346,7 +426,7 @@ export type WatchPerformanceRequest = Message<"tap.v1.WatchPerformanceRequest"> 
  * Use `create(WatchPerformanceRequestSchema)` to create a new message.
  */
 export const WatchPerformanceRequestSchema: GenMessage<WatchPerformanceRequest> = /*@__PURE__*/
-  messageDesc(file_watch, 10);
+  messageDesc(file_watch, 12);
 
 /**
  * @generated from message tap.v1.WatchPerformanceResponse
@@ -377,7 +457,7 @@ export type WatchPerformanceResponse = Message<"tap.v1.WatchPerformanceResponse"
  * Use `create(WatchPerformanceResponseSchema)` to create a new message.
  */
 export const WatchPerformanceResponseSchema: GenMessage<WatchPerformanceResponse> = /*@__PURE__*/
-  messageDesc(file_watch, 11);
+  messageDesc(file_watch, 13);
 
 /**
  * @generated from message tap.v1.WatchVideoRequest
@@ -394,7 +474,7 @@ export type WatchVideoRequest = Message<"tap.v1.WatchVideoRequest"> & {
  * Use `create(WatchVideoRequestSchema)` to create a new message.
  */
 export const WatchVideoRequestSchema: GenMessage<WatchVideoRequest> = /*@__PURE__*/
-  messageDesc(file_watch, 12);
+  messageDesc(file_watch, 14);
 
 /**
  * @generated from message tap.v1.VideoHeader
@@ -433,7 +513,7 @@ export type VideoHeader = Message<"tap.v1.VideoHeader"> & {
  * Use `create(VideoHeaderSchema)` to create a new message.
  */
 export const VideoHeaderSchema: GenMessage<VideoHeader> = /*@__PURE__*/
-  messageDesc(file_watch, 13);
+  messageDesc(file_watch, 15);
 
 /**
  * @generated from message tap.v1.VideoFrame
@@ -480,7 +560,7 @@ export type VideoFrame = Message<"tap.v1.VideoFrame"> & {
  * Use `create(VideoFrameSchema)` to create a new message.
  */
 export const VideoFrameSchema: GenMessage<VideoFrame> = /*@__PURE__*/
-  messageDesc(file_watch, 14);
+  messageDesc(file_watch, 16);
 
 /**
  * @generated from message tap.v1.WatchVideoResponse
@@ -514,7 +594,7 @@ export type WatchVideoResponse = Message<"tap.v1.WatchVideoResponse"> & {
  * Use `create(WatchVideoResponseSchema)` to create a new message.
  */
 export const WatchVideoResponseSchema: GenMessage<WatchVideoResponse> = /*@__PURE__*/
-  messageDesc(file_watch, 15);
+  messageDesc(file_watch, 17);
 
 /**
  * @generated from message tap.v1.WatchHierarchyRequest
@@ -531,7 +611,7 @@ export type WatchHierarchyRequest = Message<"tap.v1.WatchHierarchyRequest"> & {
  * Use `create(WatchHierarchyRequestSchema)` to create a new message.
  */
 export const WatchHierarchyRequestSchema: GenMessage<WatchHierarchyRequest> = /*@__PURE__*/
-  messageDesc(file_watch, 16);
+  messageDesc(file_watch, 18);
 
 /**
  * @generated from message tap.v1.WatchHierarchyResponse
@@ -580,7 +660,7 @@ export type WatchHierarchyResponse = Message<"tap.v1.WatchHierarchyResponse"> & 
  * Use `create(WatchHierarchyResponseSchema)` to create a new message.
  */
 export const WatchHierarchyResponseSchema: GenMessage<WatchHierarchyResponse> = /*@__PURE__*/
-  messageDesc(file_watch, 17);
+  messageDesc(file_watch, 19);
 
 /**
  * In pre-order, with parents indexed into the same sample (-1 for roots).
@@ -606,7 +686,7 @@ export type HierarchyNode = Message<"tap.v1.HierarchyNode"> & {
  * Use `create(HierarchyNodeSchema)` to create a new message.
  */
 export const HierarchyNodeSchema: GenMessage<HierarchyNode> = /*@__PURE__*/
-  messageDesc(file_watch, 18);
+  messageDesc(file_watch, 20);
 
 /**
  * @generated from service tap.v1.WatchService

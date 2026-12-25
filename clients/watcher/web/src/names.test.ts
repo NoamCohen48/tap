@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { testName } from "./names";
+import { testName } from "@parts/names";
 
 it("puts what tells tests apart first", () => {
   expect(testName("com.outpost.shop.checkout.CheckoutTest.buys_one_item")).toEqual({ name: "buys_one_item", group: "CheckoutTest" });

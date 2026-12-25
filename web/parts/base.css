@@ -1,0 +1,194 @@
+/* Colours, type and resets of the tap-watcher and tap-test pages, by day or by night: neutral
+   surfaces so the phones' own screens carry the colour, red kept for failures, and the brand's
+   coral only for "you are here" and the logo. No web fonts: the pages are served from loopback and
+   must work offline. */
+:root {
+  color-scheme: light;
+  --bg: oklch(0.968 0.003 255);
+  --surface: oklch(1 0 0);
+  --raised: oklch(0.948 0.004 255);
+  --pressed: oklch(0.912 0.006 255);
+  --ink: oklch(0.235 0.015 260);
+  --muted: oklch(0.46 0.016 260);
+  --line: oklch(0.898 0.006 255);
+  --line-strong: oklch(0.81 0.01 255);
+  --head: oklch(0.64 0.2 38);
+  --focus: oklch(0.55 0.17 255);
+  --run: oklch(0.5 0.16 255);
+  --ok: oklch(0.5 0.12 155);
+  --warn: oklch(0.52 0.11 70);
+  --bad: oklch(0.52 0.2 20);
+  --bad-soft: oklch(0.955 0.022 15);
+  --on-bad: oklch(1 0 0);
+  --run-soft: oklch(0.955 0.02 255);
+  --screen: oklch(0.2 0.01 260);
+  --screen-ink: oklch(0.78 0.012 260);
+  --bezel: oklch(0.27 0.012 260);
+  --aim: #4fd3fc;
+  --shade: oklch(0.25 0.03 260 / 0.16);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: oklch(0.168 0.007 260);
+    --surface: oklch(0.205 0.009 260);
+    --raised: oklch(0.25 0.011 260);
+    --pressed: oklch(0.3 0.013 260);
+    --ink: oklch(0.945 0.005 255);
+    --muted: oklch(0.735 0.013 258);
+    --line: oklch(0.285 0.011 260);
+    --line-strong: oklch(0.4 0.014 260);
+    --head: oklch(0.74 0.17 42);
+    --focus: oklch(0.74 0.12 250);
+    --run: oklch(0.77 0.11 250);
+    --ok: oklch(0.78 0.13 158);
+    --warn: oklch(0.82 0.12 82);
+    --bad: oklch(0.74 0.15 20);
+    --bad-soft: oklch(0.285 0.055 18);
+    --on-bad: oklch(0.2 0.04 18);
+    --run-soft: oklch(0.275 0.04 255);
+    --screen: oklch(0.125 0.006 260);
+    --screen-ink: oklch(0.72 0.012 260);
+    --bezel: oklch(0.36 0.012 260);
+    --shade: oklch(0 0 0 / 0.5);
+  }
+}
+
+/* base */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--run);
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+  -webkit-tap-highlight-color: transparent;
+}
+::selection {
+  background: color-mix(in oklch, var(--run) 28%, transparent);
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+input {
+  caret-color: var(--run);
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+button,
+summary,
+select,
+label:has(input) {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+figure,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+ol,
+ul {
+  list-style: none;
+}
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+code,
+pre,
+.target {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  font: 12px/18px var(--sans);
+  text-align: center;
+}
+svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+[hidden] {
+  display: none !important;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.spacer {
+  flex: 1;
+}
+.bad {
+  color: var(--bad);
+}
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.outcome {
+  color: var(--bad);
+  font-weight: 600;
+}
+.empty {
+  padding: 24px 16px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.note {
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}

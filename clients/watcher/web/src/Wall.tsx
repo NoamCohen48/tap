@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { DeviceTile, tileSig } from "./DeviceTile";
 import { idleOffline, readout, type FleetDevice } from "./fleet";
-import { plural } from "./format";
+import { plural } from "@parts/format";
 import { store } from "./hooks";
 import * as Icon from "./icons";
 

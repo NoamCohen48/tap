@@ -12,7 +12,7 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-PYTHON_PROJECTS = ("python", "agent", "studio", "watcher", "explorer")
+PYTHON_PROJECTS = ("python", "agent", "studio", "watcher", "explorer", "test")
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?")
 
 

@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { Action, Running, SessionMark } from "./activity";
-import { duration } from "./format";
+import { duration } from "@parts/format";
 import { tickLabel, ticks, type LogRow } from "./log";
 import type { PerfStore } from "./perf";
 import { LANE_PX, PerfLanes, TRACK_PX } from "./PerfLanes";

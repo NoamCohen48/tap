@@ -663,6 +663,7 @@ class DeviceService(
                     rules = rules,
                     videoTaps = { taps },
                     targetOf = { if (it.hasInputTarget()) it.inputTarget else null },
+                    resultOf = { it.readInWords(command) },
                 ) {
                     if (keepEvent) {
                         if (command.opCase in NOTIFICATION_OPS) attachedDevice.deviceSession.conditions.allowNotificationListener()

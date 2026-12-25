@@ -1,0 +1,81 @@
+// tap.v1 — tests: which calls belong to which test. A test runner's plugin says when a test has its
+// devices and when it gives them back; the server marks the calls between with the test
+// (`LoggedEvent.test_attempt_id`) and tells everyone who watches (`WatchService.Watch`). It runs no
+// tests and decides no results: the outcome is the runner's.
+//
+// Reporting is optional and best effort. A client that never calls this works the same, and a
+// runner's plugin must never fail a test because a report failed.
+
+syntax = "proto3";
+
+package tap.v1;
+
+import "event_log.proto";
+
+option java_package = "io.github.noamcohen48.tap.api.v1";
+option java_multiple_files = true;
+option java_outer_classname = "TestProto";
+
+service TestService {
+  // Every call on the named devices from now on belongs to this test. A device that is still in
+  // another test of the connection leaves it: that test ends as INCOMPLETE.
+  rpc BeginTest(BeginTestRequest) returns (BeginTestResponse);
+  // Ends the test. A test whose connection ends first is ended by the server, as INCOMPLETE.
+  rpc EndTest(EndTestRequest) returns (EndTestResponse);
+}
+
+message BeginTestRequest {
+  string client_connection_id = 1;
+  // At least one, all attached by this connection.
+  repeated string attached_device_ids = 2;
+  TestIdentity test = 3;
+}
+
+message TestIdentity {
+  // The runner's own name for the test, the same in every run: a pytest node id, a JUnit unique id.
+  // 1 to 2048 characters.
+  string id = 1;
+  // For people. Empty: the id.
+  string display_name = 2;
+  // The absolute directory the runner works in; tests of two projects can have the same id.
+  // `SourceLocation.file` is relative to it.
+  string project = 3;
+  // The run it is part of, as the runner's plugin names it (`run.json`). May be empty.
+  string run_id = 4;
+}
+
+message BeginTestResponse {
+  // This one execution of the test; a retry gets another.
+  string test_attempt_id = 1;
+}
+
+enum TestOutcome {
+  TEST_OUTCOME_UNSPECIFIED = 0;
+  TEST_OUTCOME_PASSED = 1;
+  TEST_OUTCOME_FAILED = 2;
+  TEST_OUTCOME_SKIPPED = 3;
+  // Nobody said how it ended: its process or connection is gone, or its device went to another test.
+  TEST_OUTCOME_INCOMPLETE = 4;
+}
+
+message EndTestRequest {
+  string client_connection_id = 1;
+  string test_attempt_id = 2;
+  // As known when the devices are given back; a later cleanup of the runner can still fail the test.
+  // PASSED, FAILED or SKIPPED.
+  TestOutcome outcome = 3;
+  TestFailure failure = 4;
+}
+
+message TestFailure {
+  // The error's type and text. The server keeps the first 8192 characters.
+  string type = 1;
+  string message = 2;
+  // Where it was raised, as `LoggedEvent.source`: innermost first, project files only.
+  repeated SourceLocation source = 3;
+}
+
+message EndTestResponse {
+  // False: the test had ended already.
+  bool ended = 1;
+}

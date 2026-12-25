@@ -1,7 +1,7 @@
 // Beside a failed action's pictures: why it failed, and what the device logged around it.
 
 import type { Action } from "./activity";
-import { clockMs, plural } from "./format";
+import { clockMs, plural } from "@parts/format";
 import * as Icon from "./icons";
 import type { Problem } from "./failure";
 import type { LogRow } from "./log";

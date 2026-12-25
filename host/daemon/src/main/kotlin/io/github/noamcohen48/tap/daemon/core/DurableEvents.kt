@@ -27,6 +27,8 @@ internal fun durableEvent(
             .setClockId(event.clockId)
             .setAttachedDeviceId(event.attachedDeviceId)
     if (event.hasStep()) safe.step = event.step
+    safe.testAttemptId = event.testAttemptId
+    safe.clearSource().addAllSource(event.sourceList)
     if (event.hasEvidence()) {
         safe.evidence = safe.evidence.toBuilder()
             .setClockId(event.evidence.clockId)
