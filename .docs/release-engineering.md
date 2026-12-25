@@ -98,6 +98,14 @@ Jobs after the resolver:
   Maven/POM versions and internal dependency versions, then construct bundles and checksums.
   No newest-family lookup or downloading from partially published releases. The complete
   asset directory is uploaded as `release-complete` before any external publication.
+- **Smoke:** `.github/scripts/bundle-smoke/run.sh` unpacks the Linux bundle from
+  `release-complete` on an API 34 emulator, installs it with `install.sh`, runs one test against
+  the fixture app, and checks that a failing copy leaves a screenshot and a hierarchy. The fixture
+  app and the test are not in the bundles (owner's decision, 2026-12-25). Publication needs this
+  job, so a failure leaves no draft, no Maven or PyPI upload and no public release. The tag already
+  exists by then: re-run the failed job after a runner problem, or bump the version after a fix.
+  Its artifacts, server log and logcat are uploaded as `bundle-smoke-failure`. The macOS and JVM
+  bundles are not run.
 - **Publication:** create/resume a **draft** release, upload all assets, publish those exact
   staged Maven bytes (no rebuild), optionally publish Python distributions, then make the
   release public and verify every public asset URL. A published release is never clobbered.

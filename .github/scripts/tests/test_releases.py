@@ -271,6 +271,22 @@ class BundleTests(unittest.TestCase):
                     self.assertEqual(tag, f"v{version}")
                     self.assertTrue((self.out / asset.replace(version, "0.1.0")).is_file())
 
+    def test_nothing_is_published_before_the_bundle_smoke_passes(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        jobs = dict(re.findall(r"(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", workflow.split("\njobs:\n", 1)[1]))
+        self.assertIn("needs: [resolve, assemble, smoke]", jobs["publish"])
+        # A job-level condition such as always() would run publish after a failed smoke.
+        self.assertNotRegex(jobs["publish"], r"(?m)^    if:")
+        self.assertIn(".github/scripts/bundle-smoke/run.sh", jobs["smoke"])
+        self.assertNotIn("continue-on-error", jobs["smoke"])
+        # The fixture app is for the smoke only, never a published asset.
+        self.assertNotIn("smoke-fixture-app", jobs["assemble"] + jobs["publish"])
+        for name, job in jobs.items():
+            if name != "publish":
+                for command in ("stage_release.py", "publish_maven.py", "gh-action-pypi-publish", "gh release"):
+                    with self.subTest(job=name, command=command):
+                        self.assertNotIn(command, job)
+
     def test_missing_components_fail_before_output_is_created(self):
         (self.assets / "tap_watcher-0.1.0-py3-none-any.whl").unlink()
         with self.assertRaisesRegex(ValueError, "missing"):
