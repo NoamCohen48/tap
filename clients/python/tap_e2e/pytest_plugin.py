@@ -11,8 +11,6 @@ Configuration (ini option, or environment variable):
     tap_artifacts / TAP_ARTIFACTS  run records and failure artifact root (default tap-artifacts)
     tap_report    / TAP_REPORT     on (default) writes structured run records; off keeps legacy
                                    failure-artifact paths only
-    tap_visual_report / TAP_VISUAL_REPORT
-                                   on = save the screens around every step in the run records (default off)
     tap_capture   / TAP_CAPTURE    onFailure (default) = Device.capture() every device of a
                                    failed test into that directory, with the evidence of the
                                    failed step; off = capture nothing, on the server either
@@ -92,7 +90,6 @@ from .models import DeviceEntry
 from ._gen import test_pb2
 from ._source import SourceRoot
 from ._run_records import RunRecords
-from ._visual_report import VisualReport
 
 DEFAULT_ROLE = "device"
 
@@ -110,7 +107,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--tap-execution", choices=("distribute", "matrix"), default=None,
         help="distribute tests once (default), or run each device test on every configured serial",
     )
-    parser.addini("tap_visual_report", "on or off: save the screens around every step to a ZIP archive", default="off")
     parser.addini("tap_report", "on or off: write structured run records", default="on")
     parser.addini(
         "tap_artifacts", "failure artifact directory", default="tap-artifacts"
@@ -197,7 +193,6 @@ class TapConfig:
     execution: str = "distribute"
     app_deaths: bool = True
     """Run the end-of-test app death check (tap_app_deaths / TAP_APP_DEATHS)."""
-    visual_report: bool = False
     screens: tuple[str, ...] = ()
     """Apps whose screen is kept before every input (tap_screens / TAP_SCREENS)."""
 
@@ -227,7 +222,6 @@ class TapConfig:
             serials=serials,
             execution=execution,
             report=_report_mode(option("tap_report", "TAP_REPORT", "on")),
-            visual_report=_report_mode(option("tap_visual_report", "TAP_VISUAL_REPORT", "off"), "tap_visual_report"),
             artifacts=pathlib.Path(
                 option("tap_artifacts", "TAP_ARTIFACTS", "tap-artifacts")
             ),
@@ -461,14 +455,13 @@ _RUN_KEY = pytest.StashKey[str]()
 _OUTCOMES = pytest.StashKey[list[str]]()
 _ATTEMPT_FINISHED = pytest.StashKey[bool]()
 _ERROR_TYPE = pytest.StashKey[str | None]()
-_VISUAL = pytest.StashKey[VisualReport]()
 # pytest-xdist controller: whether its `tap start` created the daemon its workers share.
 _MANAGED = pytest.StashKey[bool]()
 
 
-def _report_mode(value: str, setting: str = "tap_report") -> bool:
+def _report_mode(value: str) -> bool:
     if value.strip().lower() not in ("on", "off"):
-        raise pytest.UsageError(f"{setting} must be on or off")
+        raise pytest.UsageError("tap_report must be on or off")
     return value.strip().lower() == "on"
 
 
@@ -497,15 +490,9 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
                 item.stash[_OUTCOMES] = []
                 item.stash[_ATTEMPT_FINISHED] = False
                 item.stash[_ERROR_TYPE] = None
-                if config.visual_report:
-                    item.stash[_VISUAL] = VisualReport()
             _record(item.config, start)
-    try:
-        yield
-        _finish_attempt(item, incomplete=True)
-    finally:
-        if _VISUAL in item.stash:
-            del item.stash[_VISUAL]
+    yield
+    _finish_attempt(item, incomplete=True)
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -517,20 +504,7 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
             item.stash[_OUTCOMES] = []
             item.stash[_ATTEMPT_FINISHED] = False
             item.stash[_ERROR_TYPE] = None
-            if _VISUAL in item.stash:
-                item.stash[_VISUAL] = VisualReport()
         _record(item.config, start)
-
-
-def _visual(item: pytest.Item, action: Callable[[VisualReport], None]) -> None:
-    """``action`` on the attempt's visual report, if it has one. What fails goes to the manifest."""
-    report = item.stash.get(_VISUAL, None)
-    if report is None:
-        return
-    try:
-        action(report)
-    except Exception as error:  # noqa: BLE001 - a report never fails a test
-        _record(item.config, lambda error=error: item.config.stash[_RUN].error(item.stash[_RUN_KEY], "visual-report", error))
 
 
 def _finish_attempt(item: pytest.Item, incomplete: bool = False) -> None:
@@ -539,13 +513,6 @@ def _finish_attempt(item: pytest.Item, incomplete: bool = False) -> None:
         outcomes = item.stash.get(_OUTCOMES, [])
         status = "incomplete" if incomplete else "failed" if "failed" in outcomes else "skipped" if "skipped" in outcomes else "passed" if "passed" in outcomes else "incomplete"
         _record(item.config, lambda: item.config.stash[_RUN].finish_test(key, status, item.stash.get(_ERROR_TYPE, None)))
-        visual = item.stash.get(_VISUAL, None)
-        if visual is not None:
-            def save_visual() -> None:
-                data = visual.archive(item.nodeid, status)
-                if data is not None:
-                    item.config.stash[_RUN].artifact(key, "visual-report", data, "zip", "application/zip")
-            _record(item.config, save_visual)
         item.stash[_ATTEMPT_FINISHED] = True
 
 
@@ -870,7 +837,6 @@ def tap_devices(
         for role, device in devices.items():
             _record(request.config, lambda role=role, device=device: request.config.stash[_RUN].device(run_key, role, device.serial, device.generation))
     _mark_logs(devices, f"test {request.node.nodeid}")
-    _visual(request.node, lambda report: report.start(tap_connection, devices))
     attempt = _begin_test(tap_connection, request.node, devices)
     yield devices
     failed = any(report.failed for report in state.reports.values())
@@ -882,7 +848,6 @@ def tap_devices(
     if attempt is not None:
         _end_test(tap_connection, request.config, attempt, outcome, died or (state.failure if failed else None))
     try:
-        _visual(request.node, lambda report: report.collect(devices))
         if failed and tap_config.capture_on_failure:
             _capture_artifacts(request.node, tap_config, state)
     finally:

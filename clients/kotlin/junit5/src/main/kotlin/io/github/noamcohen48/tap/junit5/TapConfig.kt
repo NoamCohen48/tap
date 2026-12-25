@@ -33,11 +33,6 @@ data class TapConfig(
         /** The environment variable for a `tap.*` property: camelCase and dots become `_`, upper-cased. */
         internal fun envName(key: String): String = key.replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").replace('.', '_').uppercase()
 
-        internal fun visualReportEnabled(): Boolean {
-            val key = "tap.visualReport"
-            return (System.getProperty(key) ?: System.getenv(envName(key)))?.trim().equals("on", ignoreCase = true)
-        }
-
         internal fun load(
             property: (String) -> String? = { key -> System.getProperty(key) ?: System.getenv(envName(key)) },
             allProperties: () -> Map<String, String> = {

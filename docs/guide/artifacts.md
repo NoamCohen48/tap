@@ -319,54 +319,6 @@ The scrcpy-executable fallback does not return video clock anchors. Detach still
 discards a recording that was never finalized. The consumer decides when to
 record, where to store the media, and how to use or display it.
 
-## Visual reports for JUnit and pytest
-
-Set `TAP_VISUAL_REPORT=on` to save `visual-report.zip` with the artifacts of every
-test attempt, passed or failed: its steps, with the screen every input was made on
-and the one that ended every wait. You can also set `tap.visualReport=on` as a JUnit JVM property or
-`tap_visual_report = on` in `pytest.ini`. Run records must be enabled. Extract
-`timeline.json` and the JPEGs under `frames/`; both runners write the same format.
-
-The runner builds the report from the server's history. It switches `before_input`
-and `after_wait` on for the devices of the test ([the screen around every input](#the-screen-around-every-input))
-and puts their policy back when the test ends, so the steps of helper threads and
-child coroutines are in it without any setup.
-
-`steps` in the `tap-visual/2` timeline lists, in order, the calls that have a screen,
-the waits, and the calls that failed:
-
-- `operation` and `call` say what ran, redacted as in the history; `seq` is its number there.
-- `ok` and `error` hold the outcome; `at_epoch_ms`, `duration_ms`, `serial` and `step` the rest.
-- `frames` holds the screens kept for it: `before_input` for an input, `after_wait` for a
-  wait that succeeded, and `after_failure` for either when it failed.
-- A frame has the `path` of its picture in the ZIP, or null with the reason in `missing`.
-  Equal screens share one picture.
-- `targets` and `touch` say what the input aimed at, in pixels of `display`. Scale them to the
-  size of the JPEG when you draw them. An ambiguous tap has several targets and no touch.
-
-`closing` holds the last screen of each device, the one its last input led to.
-
-A report has the newest 100 steps; `omitted_steps` counts the older ones. It is off by
-default because every input, and the command after every wait, waits for a screen to be read, which takes longer the more
-the screen holds. If a report cannot be completed, the manifest says so and the test's
-outcome stays what it was. Like failure artifacts, the pictures are not redacted and can
-contain app data.
-
-Try it with the fixture sample:
-
-```bash
-./gradlew :samples:fixture-tests:test -Ptap.serials=emulator-5554 \
-  -Ptap.visualReport=on --tests '*MainScreenTest.tapsViewAndComposeButtons' \
-  --tests '*MainScreenTest.ambiguousTapFailsBeforeAnyInput'
-```
-
-For the Python fixture suite with a running Tap daemon:
-
-```bash
-TAP_SERIALS=emulator-5554 TAP_VISUAL_REPORT=on pytest clients/python/tests/test_main_screen.py \
-  -k 'taps_view_and_compose_buttons or ambiguous_tap_fails_before_any_input'
-```
-
 ## Failure artifacts
 
 When a test fails, the pytest plugin and the JUnit extension call `device.capture()` for each
