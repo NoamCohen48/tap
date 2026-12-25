@@ -9,7 +9,8 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
 - `daemon-architecture.md` — names and roles of daemon, clients and driver.
 - `server-api.md` — the daemon contract (`tap.v1`). Update with any proto change.
 - `protocol-contract.md` — the implemented device wire contract. Update with any protocol change.
-- `framework-gaps.md` — what is still missing from the original plan.
+- `framework-gaps.md` — what is missing, ranked, and the limits that stay.
+- `competitor-comparison.md` — Tap next to 11 other tools, and what they do that Tap leaves out by decision.
 - `feature-todo.md` — ideas for later; not approved work.
 - `code-review.md`, `code-review-status.md` — the full review, each item's status and the decisions.
 - `upstream-reference-audit.md` — what to adopt, adapt or not copy from other tools, with pinned commits.

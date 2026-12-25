@@ -1,9 +1,8 @@
 # Device actions: roadmap and decisions
 
-Status: phases A–D and groups 1–4 implemented (groups 1–2 on `feat/device-actions`, group 3 on
-`feat/device-actions-3`). Groups 1–2 proven on emulator-5554 (API 34) and the Samsung (API 29);
-group 3 proven on the Samsung (2026-10-02), its emulator run pending. Group 4 on
-`feat/device-actions-4`: proven on the Samsung (2026-10-02), its emulator run pending.
+Status: phases A–D and groups 1–4 are implemented. Their fixture tests passed on the Samsung (API 29)
+and pass on an API 34 emulator in CI (`DeviceActionsTest`, `test_device_actions.py`). CI does not run the
+`:host:validation` tests named below.
 Started from the pi session report (`.docs/pi-session-…html`, not committed) and continued on
 2026-09-30.
 
@@ -95,8 +94,9 @@ was copied.
 Verification: protocol validation/dispatch and SDK fake-daemon regression tests; host
 `TimedTouchTest`, existing `GestureTest` and `AutLifecycleTest` passed on API 34. The raw-touch
 fixture observed all 3 + 7 taps and a 1206 ms press for a requested 1200 ms; insufficient
-budgets, missing and ambiguous targets sent no input and left the session usable. API 29
-verification is pending because the Samsung is disconnected. An initial restored-emulator
+budgets, missing and ambiguous targets sent no input and left the session usable. On
+API 29 they passed with the whole non-reboot validation suite on 2026-11-20
+(`release-engineering.md`). An initial restored-emulator
 startup failed before a readiness marker, without input; the failed journal was archived only
 after checking no driver process or listener remained, and all four device checks then passed.
 The Kotlin client timed-touch/lifecycle checks passed too. A broader 19-test SDK run had one
@@ -402,8 +402,9 @@ clients, agent). Device tests: `clients/python/tests/test_device_actions.py`,
 receiver, media scan (API 34) and the location-mode switch were probed by hand on the local
 devices. On the Samsung (85e49002, API 29) all three device suites pass (2026-10-02), after two
 fixes the first run found: API 29's media scan (the broadcast, polled) and the leaked mock
-location test providers (now removed on detach), plus `DEVICE_FILE` for an unreadable pull. The
-run on emulator-5554 (API 34) is pending.
+location test providers (now removed on detach), plus `DEVICE_FILE` for an unreadable pull.
+On API 34, `DeviceActionsTest` and `test_device_actions.py` pass in CI. The four `:host:validation`
+tests have no recorded API 34 run.
 
 ## Group 4: notifications, stay awake, accessibility display, foreground activity (implemented)
 
@@ -488,8 +489,8 @@ Notify button posting a message with a "Mark as read" action and an ongoing "Syn
 notification), and Python `test_device_actions.py`. On the Samsung (85e49002, API 29) the full
 validation suite, `DeviceActionsTest` and the Python device-action tests pass (2026-10-02), after
 the listener fix above; opening a notification's activity intent from the driver works there
-without background-start options. The run on emulator-5554 (API 34, where the options apply) is
-pending.
+without background-start options. On API 34, where the options apply, `DeviceActionsTest` and
+`test_device_actions.py` pass in CI. `NotificationListenerTest` has no recorded API 34 run.
 
 ## Waits on an element's state, and why a selector matched nothing (implemented)
 
@@ -505,47 +506,19 @@ pending.
   deadline and the watchdog poisons a session 10 s past it. The rules are
   `SelectorNarrowingRules` (`SelectorNarrowingRulesTest`).
 - Device checks: `ObservationTest` (both), and the Kotlin and Python fixture suites (the
-  shortcuts and `type_text`). They passed on emulator-5554 on 2026-11-09. The SM-J810G run is
-  pending.
+  shortcuts and `type_text`). They passed on emulator-5554 on 2026-11-09 and, with the full
+  suites, on the SM-J810G on 2026-11-20.
 
-## Later (backlog, rough priority)
+## Later
 
-**Fixed on the CI device lane (API 34 emulator)**: three `DeviceActionsTest` failures that only a
-freshly created AVD showed, found from the lane's `device-test-artifacts` (logcat and per-test
-evidence) and the Android 14 sources.
-- *Launch right after `clearData` raced.* `pm clear` on a running app removes its task while
-  the top activity is still finishing; `ActivityTaskSupervisor.cleanUpRemovedTask` then defers
-  killing the package's processes until that activity is destroyed or
-  `KILL_TASK_PROCESSES_TIMEOUT_MS` (1 s) passes (`Destroy timeout of remove-task … Killing <pid>:
-  remove task`). The task leaves `dumpsys activity activities` before that, so waiting for it
-  to go (`Adb.hasTaskOrActivity`) was not enough: the kill took the process a following launch
-  had just started, which then waited ~40 s (`Displayed … +39s`) and `am start -W` timed out.
-  `clearData` now force-stops the app and waits for no process, task or activity first; `pm
-  clear` then finds no top activity and nothing is deferred.
-- *Bold text read on after it was restored to absent.* `ActivityTaskManagerService` hands a
-  deleted `secure/font_weight_adjustment` to the configuration as
-  `FONT_WEIGHT_ADJUSTMENT_UNDEFINED`, which `Configuration.updateFrom` skips, so the weight the
-  test set stayed in effect. Restoring it as absent now writes `0` first, then deletes it
-  (`StateKey.NEUTRAL_BEFORE_DELETE`). Local devices had the setting already, at `0`.
-- *Added media missing from the app's gallery query.* MediaProvider's `scan_file` picks the
-  volume from the path, and `/sdcard/…` is not under `/storage`, so every scan went to the
-  internal volume and failed in the provider's log only; `addMedia` passed on the bare row that
-  writing the file adds to `content://media/external/file`. `scanMedia` now passes the
-  canonical path (`readlink -f`), and `mediaIndexed` looks in the images or video collection,
-  where gallery apps look.
+- `canScrollMore` for `RecyclerView`, which stays unknown (`bounded-scanning.md`), and a run of the
+  existing answers on API 29.
+- The device's time zone, ranked in `framework-gaps.md`. Changing the clock is excluded
+  (`system-controls.md`).
+- WebView content (`framework-gaps.md`).
 
-**Element extras**
-- Fling and scroll `canScrollMore`: implemented (`bounded-scanning.md`), from positions and the offered
-  scroll actions: `ScrollView`, `ListView` and Compose lists answer, RecyclerView stays unknown.
-  Not run on API 29.
-
-**Out, or separate projects**
-- Taps at coordinates: element-only by design. Touch points are placed relative to matched
-  elements and their windows (`tap_outside_panel`, `.docs/tap-outside-panel.md`); a test never
-  gives screen coordinates.
-- WebView content (`framework-gaps.md`, plan §17).
-- Crash/ANR as error codes (`framework-gaps.md`).
-- Fingerprint (emulator only), time/timezone.
+Out: taps at coordinates. Touch points are placed relative to matched elements and their windows
+(`tap_outside_panel`, `.docs/tap-outside-panel.md`); a test never gives screen coordinates.
 
 ## Action latency measurements
 

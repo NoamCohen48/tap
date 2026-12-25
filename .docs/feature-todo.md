@@ -1,22 +1,10 @@
 # Feature TODO
 
-Ideas recorded during the device-actions/private-data work. These are future work, not
-requirements for the current API improvements. Do not expand the current implementation to
-include them without approval.
-
-## Recommended order
-
-1. Private-data recovery tooling.
-2. Scroll-end feedback.
-3. SQLite bundle manifests.
-4. WebView accessibility boundaries.
-5. Emulator biometric simulation.
+Ideas for later, not approved work, in no order. The ranked list of what is missing is
+[Framework gaps](framework-gaps.md). Remove an item in the change that builds it.
 
 ## Backlog
 
-- [x] **Kotlin SDK: `client.history`.** Typed reads, time and marker bounds, log filtering,
-  cursor pagination, source discovery and recording controls are available through
-  `TapClient.history`. The SDK guide includes a retained-history example.
 - [ ] **Kotlin history export.** Add a page-level `tap-history/2` artifact renderer for
   interchange with Python and tap-agent. Individual calls already expose proto3 JSON.
 - [ ] **Live audio in tap-watcher / Tap Studio.** `ListenAudio` streams PCM, or raw Opus with
@@ -50,11 +38,6 @@ include them without approval.
   filtering, ordering, runtime reuse, loss/recovery and representative transient UI on the
   device matrix before claiming support. This is future work, not scope for the toast feature.
 
-- [x] **History and daemon logging policy.** Automatic redacted log persistence with global
-  rolling limits and `tap config logging-policy`; named ranges protect steps and logs from
-  ordinary eviction and retain explicit gaps across release/restart. See
-  [History, recordings and daemon logging policy](history-and-logging-policy.md) for the
-  implemented boundaries, privacy choices, safeguards and verification scope.
 - [ ] **Private-data recovery tooling.** Add a read-only status API for interrupted database
   imports, then explicit restore/discard commands. Preserve retained recovery data; never
   silently repair, discard, restart, clear or replay a mutation. Today repair is manual or
@@ -63,23 +46,14 @@ include them without approval.
   privacy-scoped source metadata with exported directories. Detect missing sidecars, corrupt
   files and accidentally mixed bundles before import. Preserve database/WAL/journal together;
   exclude SHM. No SQL execution or decryption.
-- [ ] **Scroll-end feedback.** Expose whether content can move further after a fling, so
-  scroll-until loops can terminate with useful diagnostics. Define what the feedback proves
-  and exercise it on both device families rather than inferring app-specific behavior.
-  Partial: ordinary scrolls now expose optional source-attributed offset/movement evidence,
-  and SDKs provide explicitly bounded collection scans (`bounded-scanning.md`, JVM/Python
-  regression tests). Flings report the same evidence once the content stops, and the SDKs and
-  tap-agent state it as a tri-state (`canScrollMore`, JVM/Python regression tests). Positions
-  and offered scroll actions answer for `ScrollView`, `ListView` and Compose lists
-  (`bounded-scanning.md`); RecyclerView stays unknown and API 29 has not run, so this item
-  stays open.
+- [ ] **Scroll-end feedback for `RecyclerView`.** `canScrollMore` answers for `ScrollView`, `ListView`
+  and Compose lists, and is unknown for `RecyclerView`, which reports item numbers without a
+  position or direction (`bounded-scanning.md`). Define what an answer would prove before adding
+  one. The existing answers have not run on API 29.
 - [ ] **WebView accessibility boundaries.** Document and test accessibility-visible HTML
   controls and provide clear limitations for inaccessible content. Keep the accessibility-only
   boundary: no WebDriver surface, XPath hot path or persistent element handles. Follow the
   existing decision records; seek approval for any departure.
-- [ ] **Biometric simulation.** Support emulator fingerprint success/failure for authentication
-  tests, with capability detection and explicit unsupported-device errors. Do not imply
-  physical-device biometric injection or bypass Android security.
 - [ ] **Recover a lost command response.** Today a connection lost after a mutation was sent
   fails the command `INDETERMINATE` (the session goes `BROKEN`, and the next attach recovers it;
   it does not quarantine). The driver could keep each request's terminal response so that,
@@ -105,13 +79,6 @@ include them without approval.
   "transport loss after acceptance is `INDETERMINATE`" invariant to "unless the same driver
   instance confirms the outcome", so it needs a decision record. Revisit if `INDETERMINATE`
   failures appear in CI or real use.
-
-## References
-
-- [Private app data](app-data.md)
-- [Device actions](device-actions.md)
-- [Framework gaps](framework-gaps.md)
-- [History, recordings and daemon logging policy](history-and-logging-policy.md)
 - [ ] **Log parser pipeline.** The device log (`app-logs.md`) is lines of text; a test that
   wants "the HTTP calls the app made during this step" has to grep them. Add a pipeline of
   parsers over log entries that turn a library's own log format into typed records, starting
@@ -123,3 +90,10 @@ include them without approval.
   the app chose to log, after redaction). Open questions: where parsers run (daemon, so every
   client gets them, or client-side plug-ins), how an app's own format is registered, and how
   multi-line records interleaved across threads are grouped (tid + tag).
+
+## References
+
+- [Private app data](app-data.md)
+- [Device actions](device-actions.md)
+- [Framework gaps](framework-gaps.md)
+- [History, recordings and daemon logging policy](history-and-logging-policy.md)
