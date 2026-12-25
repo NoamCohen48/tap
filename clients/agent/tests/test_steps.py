@@ -1,0 +1,145 @@
+"""Several steps in one call: what runs, what stops it, and what is reported."""
+# pyright: reportMissingImports=false
+
+from __future__ import annotations
+
+import pytest  # type: ignore[import-not-found]
+
+from tap_agent import AgentError, cli, steps
+from tap_e2e import proto as pb
+
+from .test_agent import _node, _screen
+
+
+def _inputs(fake, *ops):
+    return [c.WhichOneof("op") for c in fake.devices.commands if c.WhichOneof("op") in (ops or ("tap", "set_text", "press_key"))]
+
+
+@pytest.fixture
+def pages(fake, agent):
+    """A device that goes to the next page on every tap."""
+    agent.attach("emulator-5554")
+    shown = [
+        (_node("e1", "Apps"),),
+        (_node("e2", "Default apps"),),
+        (_node("e3", "Browser"),),
+    ]
+    _screen(fake, *shown[0])
+
+    def respond(command):
+        if command.WhichOneof("op") == "tap":
+            shown.append(shown.pop(0))
+            _screen(fake, *shown[0])
+        return None
+
+    fake.devices.responder = respond
+    return shown
+
+
+def test_steps_run_in_order_and_end_with_the_screen(fake, agent, pages):
+    output = steps.run(agent, ["tap text=Apps", 'tap "text=Default apps"'])
+    assert output.splitlines()[:2] == ["1. tapped text=Apps", "2. tapped text=Default apps"]
+    assert "Browser" in output and "+ " not in output
+    assert _inputs(fake) == ["tap", "tap"]
+
+
+def test_each_step_is_recorded_as_its_own(agent, pages):
+    steps.run(agent, ["tap text=Apps", 'tap "text=Default apps"'])
+    assert agent.history(last="1m").count("tap") >= 2
+
+
+def test_a_step_that_cannot_be_read_stops_all_of_them_before_any_runs(fake, agent, pages):
+    for bad in ("tap", "snapshot", "tapp text=OK", 'tap "text=OK', "tap nokey=1", "tap text=OK --device other", "tap --help", ""):
+        with pytest.raises(AgentError, match="step 2") as failure:
+            steps.run(agent, ["tap text=Apps", bad])
+        assert failure.value.exit_code == 2
+    assert _inputs(fake) == []
+
+
+def test_a_target_without_quotes_is_one_target():
+    read = steps.parse(["tap text=Dark theme", "wait text=Save as --timeout 5s", 'fill hint="First name" Ada', "tap @e3"])
+    assert [step.args.target for step in read] == ["text=Dark theme", "text=Save as", "hint=First name", "@e3"]
+    assert read[1].args.timeout == 5 and read[2].args.text == "Ada"
+    read = steps.parse(["fill hint=First name Ada", "fill @e3 Ada Lovelace", 'fill text=Search settings "dark theme"', "fill id=q a b"])
+    assert [(step.args.target, step.args.text) for step in read] == [
+        ("hint=First name", "Ada"), ("@e3", "Ada Lovelace"), ("text=Search settings", "dark theme"), ("id=q", "a b"),
+    ]
+
+
+def test_the_screen_tells_an_unquoted_field_from_its_text(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "Phone"), _node("e2", "Address"), _node("e3", "Address line 1"))
+    steps.run(agent, ["fill text=Phone 555 0100 --sensitive", "fill text~=Address line 1 Main St", "type Dark theme"])
+    sent = [c for c in fake.devices.commands if c.WhichOneof("op") in ("set_text", "type_text")]
+    assert [getattr(c, c.WhichOneof("op")).text for c in sent] == ["555 0100", "Main St", "Dark theme"]
+    assert steps.parse(["fill text=Phone 555 0100 --sensitive"])[0].args.sensitive
+
+
+def test_a_tap_that_changes_nothing_stops_the_rest(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "Apps"), _node("e2", "More"))
+    with pytest.raises(AgentError) as failure:
+        steps.run(agent, ["tap text=Apps", "tap text=More"])
+    text = str(failure.value)
+    assert "stopped: it changed nothing on the screen; not run:\n   2. tap text=More" in text
+    assert text.rstrip().endswith('accepts=tap') and _inputs(fake) == ["tap"]
+
+
+def test_filling_what_is_there_already_goes_on(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "Ada"))
+    assert "2. pressed" in steps.run(agent, ["fill text=Ada Ada", "key back"])
+
+
+def test_a_missing_target_is_waited_for_once_and_then_reported(fake, agent, pages):
+    advance, missing = fake.devices.responder, [2]
+
+    def respond(command):
+        if command.WhichOneof("op") == "tap" and command.tap.selector.node.match.value == "Late" and missing[0]:
+            missing[0] -= 1
+            return pb.CommandResult(error=pb.Error(code=pb.ERR_NOT_FOUND, message="no node matches"))
+        return advance(command)
+
+    fake.devices.responder = respond
+    with pytest.raises(AgentError, match="2. ! tap text=Late") as failure:
+        steps.run(agent, ["tap text=Apps", "tap text=Late", "key back"])
+    assert "3. key back" in str(failure.value) and "Default apps" in str(failure.value)
+    missing[0] = 1
+    assert "2. tapped text=Late" in steps.run(agent, ["tap text=Default", "tap text=Late"])
+
+
+def test_the_first_target_is_not_waited_for(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "Apps"))
+    fake.devices.responder = lambda c: pb.CommandResult(error=pb.Error(code=pb.ERR_NOT_FOUND)) if c.HasField("tap") else None
+    with pytest.raises(AgentError, match="1. ! tap text=Gone"):
+        steps.run(agent, ["tap text=Gone"])
+    assert not any(c.HasField("wait_visible") for c in fake.devices.commands)
+
+
+def test_a_ref_by_place_does_not_carry_over_to_another_page(fake, agent, pages):
+    first, second = _node("e7", ""), _node("e7", "")
+    for node, label in ((first, "Network"), (second, "Internet")):
+        node.by_index = True
+        node.content_description = label
+    pages[0] = (_node("e1", "Apps"), first)
+    pages[1] = (_node("e2", "Default apps"), second)
+    _screen(fake, *pages[0])
+    with pytest.raises(AgentError, match="@e7 is not what it was"):
+        steps.run(agent, ["tap text=Apps", "tap @e7"])
+    assert _inputs(fake) == ["tap"]
+
+
+def test_a_secret_is_not_repeated_in_the_report(fake, agent):
+    agent.attach("emulator-5554")
+    _screen(fake, _node("e1", "Apps"))
+    with pytest.raises(AgentError) as failure:
+        steps.run(agent, ["tap text=Apps", "fill id=password hunter2 --sensitive"])
+    assert "hunter2" not in str(failure.value)
+
+
+def test_the_command_line_runs_steps(fake, monkeypatch, capsys, agent, pages):
+    monkeypatch.setattr(cli, "Agent", lambda session: agent)
+    monkeypatch.setattr(agent, "close", lambda: None)
+    assert cli.main(["do", "tap text=Apps", 'tap "text=Default apps"']) == 0
+    assert "2. tapped text=Default apps" in capsys.readouterr().out

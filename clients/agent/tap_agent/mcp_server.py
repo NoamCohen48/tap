@@ -24,7 +24,7 @@ from mcp_types import (  # pyright: ignore[reportMissingImports]
 )
 from pydantic import Field, StrictInt
 
-from . import render
+from . import render, steps as step_lines
 from .script import DEFAULT_RUN_TIMEOUT, run_python as execute_python
 from .core import (
     APP_SETTLES,
@@ -49,7 +49,9 @@ snapshot prints one line per node: `@e3  [Button] "Log in"  id=login_button  acc
 action returns what it changed as soon as the screen can be read (+ added, - removed), or the
 whole new screen when it opened one, so do not call snapshot or settle after it; it says when
 nothing changed or when the page is still loading. app launch, cold-launch, foreground and
-open-link do the same. A screen that could not be read after an action is
+open-link do the same. When you know the next steps, give them to `do` in one call,
+each a command line (`do(steps=['fill id=name "Ada Lovelace"', 'tap text=Save'])`): it runs them
+in order and stops at the first surprise. A screen that could not be read after an action is
 reported, and the action still ran. An action needs exactly one matching node.
 elements reads all current selector matches, one line each (or texts=true for raw text),
 including checkbox state, in one bulk read without a diagnostic snapshot. It accepts written
@@ -747,6 +749,21 @@ def create_server(
         implicit wait or atomic-UI guarantee. Staleness/overflow (1000 matches / 1 MiB) fails
         the whole read, never partial results. Text may be a hint, as in SDK element reads."""
         return await call(session, lambda a: a.elements(target, device or None, timeout_seconds, texts=texts, as_json=as_json))
+
+    @mcp.tool(name="do")
+    async def do(
+        steps: Annotated[list[str], Field(min_length=1, max_length=step_lines.MAX_STEPS, description=step_lines.STEP_HELP)],
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Run the next 2 to 5 steps you already know in one call, instead of one call each: a form's
+        fields and its button, or a path through menus. Each step is one string, a command line:
+        do(steps=['tap "text=Apps"', 'fill id=name "Ada Lovelace"', 'key back']). A later step's target may still be coming
+        up. Stops at the first step that fails, changes nothing on screen or meets something
+        unexpected, and says which steps ran. Returns the screen it ended on, with refs. For a screen
+        you have not seen, aim by text or id, not by ref. End at the point where you must read the
+        screen to decide, and before anything that cannot be undone."""
+        return await call(session, lambda a: step_lines.run(a, steps, device or None), report=False)
 
     @mcp.tool(name="tap")
     async def tap(

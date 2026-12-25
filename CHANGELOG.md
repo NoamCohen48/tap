@@ -88,6 +88,9 @@ name the components affected. Earlier releases used independent version lines. T
   page is still loading. A page, dialog or menu that replaced the screen is printed whole. CLI inputs
   now print the screen by default, as the MCP tools did; `--no-settle` returns at once. A step is
   recorded without waiting for the disk, so a power loss can drop the last ones.
+- **tap-agent** `do` (CLI and MCP) runs several known steps in one call and prints a line per step and
+  the screen they led to. It stops at the first step that fails, changes nothing, finds the app dead or
+  meets a permission dialog, and says which steps did not run.
 
 ## 0.4.0 — 2026-12-23
 

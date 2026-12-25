@@ -61,7 +61,7 @@ from tap_e2e.device import _responsive_device_commands
 from . import deaths as deaths_output
 from . import events as device_events
 from . import render
-from .after_input import Look, watch
+from .after_input import SHOWN, Look, Shown, watch
 from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
 from .evidence import EvidenceExport
@@ -81,7 +81,7 @@ from .targets import (
 from .toast_inbox import ToastInbox
 
 if TYPE_CHECKING:
-    from tap_e2e import CommandEvidence, MicrophoneStatus, RecordingInfo
+    from tap_e2e import CommandEvidence, MicrophoneStatus, RecordingInfo, ScreenSnapshot
 
 DEFAULT_SESSION = "agent"
 DEFAULT_IDLE = 15 * 60.0
@@ -722,6 +722,10 @@ class Agent:
         note = self._wait_to_settle(device, timeout, package=package, stable_for=stable_for, signal=signal)
         # The wait already saw the screen stand still; a second idle wait would only repeat it.
         snapshot = device.screen_snapshot(responsive=True)
+        shown = SHOWN.get()
+        if shown is not None:
+            shown.append(Shown(snapshot))
+            return note.strip()
         return self._with_toasts(device, note + (render.diff_text(snapshot, level, full) if full else render.changes_text(snapshot, level)))
 
     @staticmethod
@@ -791,6 +795,10 @@ class Agent:
                 notes.append("(nothing on the screen changed after this input)")
             if effect.spinner and effect.kind != "loading":
                 notes.append("(a progress bar appeared; if the page is still loading, `wait` for what you need)")
+            shown = SHOWN.get()
+            if shown is not None:
+                shown.append(Shown(snapshot, effect.kind))
+                return "\n".join(notes)
             changes = render.changes_text(snapshot)
             if effect.kind == "none":
                 if changes == "(no change)":
@@ -800,6 +808,18 @@ class Agent:
             return self._with_toasts(device, "\n".join([*notes, *([changes] if changes else [])]))
         except (AgentError, TapError) as error:
             return f"! not read ({error}); the input was sent: use snapshot, do not repeat the step"
+
+    def _screen_text(self, device_serial: str | None, snapshot: ScreenSnapshot | None = None) -> str:
+        """The whole screen (``snapshot`` when it was just taken), for a step that ends a series."""
+
+        def step() -> str:
+            device = self._device(device_serial)
+            return self._with_toasts(device, render.snapshot_text(snapshot or device.screen_snapshot(responsive=True)))
+
+        return self._run(step)
+
+    def _screen_now(self, device_serial: str | None) -> ScreenSnapshot:
+        return self._run(lambda: self._device(device_serial).screen_snapshot(responsive=True))
 
     def _act(self, device_serial: str | None, target: str, verb: str, action: Callable, settle: bool) -> str:
         def step() -> str:

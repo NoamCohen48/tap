@@ -10,6 +10,7 @@ tap-agent attach emulator-5554
 tap-agent app cold-launch com.example.app
 tap-agent snapshot
 tap-agent tap @e3                  # prints what changed on the screen
+tap-agent do 'fill id=name Ada' 'tap text=Save'   # several steps, stopping at the first surprise
 tap-agent release
 ```
 
