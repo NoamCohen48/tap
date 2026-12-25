@@ -350,6 +350,22 @@ def diff_text(snapshot: ScreenSnapshot, level: str = DEFAULT, full: bool = False
     return "\n".join(lines) if lines else "(no change)"
 
 
+# A step that leaves less than this share of the screen as it was has opened another screen.
+_KEPT = 0.25
+
+
+def changes_text(snapshot: ScreenSnapshot, level: str = DEFAULT) -> str:
+    """What a step changed: the diff, or, when little of the previous screen is left (a page, a
+    dialog or a menu opened), the whole new screen. A diff then says the same with every line
+    marked, plus the previous screen's lines, which nothing can be done with any more."""
+    now = [n for n in snapshot.nodes if shown(n, level) and n.window_kind not in _BARS and n.window_kind is not WindowKind.INPUT_METHOD]
+    kept = sum(n.change is NodeChange.UNCHANGED for n in now)
+    gone = sum(shown(n, level) and not _in_bar(n) and n.window_kind is not WindowKind.INPUT_METHOD for n in snapshot.removed)
+    if not now or not gone or kept > _KEPT * min(len(now), kept + gone):
+        return diff_text(snapshot, level)
+    return "(new screen)\n" + snapshot_text(snapshot, level)
+
+
 def _in_bar(node: ScreenNode) -> bool:
     """A node of a status or navigation bar (a removed one carries its window's kind too)."""
     return node.window_kind in _BARS

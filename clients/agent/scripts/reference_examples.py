@@ -241,8 +241,8 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     ],
     # Acting on elements
     "tap": [
-        ("tap-agent tap @e4", "tapped @e4"),
-        ("tap-agent tap id=pay --settle",
+        ("tap-agent tap @e4 --no-settle", "tapped @e4"),
+        ("tap-agent tap id=pay",
          "tapped id=pay\n"
          "# com.shop · window 1\n"
          '+ @e6  [TextView]  "Paid. Receipt #4471"\n'
@@ -407,8 +407,8 @@ NOTES: dict[str, list[str]] = {
         "shows one window in full.",
     ],
     "tap": [
-        "With `--settle` the step waits for the screen to stop changing and prints the difference: "
-        "`+` added, `-` removed.",
+        "Prints what the tap changed as soon as the screen can be read: `+` added, `-` removed, or the "
+        "whole new screen when it opened one. `--no-settle` returns at once.",
         "A refusal says what to do next, for example `several nodes match; use a ref from snapshot or a "
         "narrower selector`. Nothing is sent to the device.",
     ],

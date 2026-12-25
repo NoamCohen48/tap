@@ -305,7 +305,7 @@ def _wrap(method: Callable[..., str]) -> Callable[..., str]:
         if failure is None:
             if name == "settle" and result.startswith("(screen still changing after "):
                 status = "wait_timeout"
-            elif parameters.get("settle") and "\n(screen still changing after " in result:
+            elif parameters.get("settle") and ("\n(screen still changing after " in result or "\n(screen still loading after " in result):
                 status = "post_settle_timeout"
         warnings = []
         try:

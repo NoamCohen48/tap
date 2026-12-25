@@ -16,9 +16,8 @@ tap-agent devices                                   # serials and whether they a
 tap-agent attach emulator-5554
 tap-agent app cold-launch com.example.app            # force-stop, then start the app
 tap-agent snapshot                                  # read the screen
-tap-agent tap @e12 --settle                         # act; --settle prints what changed
-tap-agent fill id=email me@example.com
-tap-agent wait text=Welcome
+tap-agent tap @e12                                  # act; prints what changed on the screen
+tap-agent wait text=Welcome                         # only for something slow, such as the network
 tap-agent release                                   # when done: frees the device
 ```
 
@@ -79,7 +78,7 @@ A keyboard window is one header line (`· keyboard (24 nodes, collapsed)`) unles
 `--keyboard show` (MCP `keyboard="show"`) or `--window N` asks for its keys; it means the keyboard
 is up and covers the screen's bottom; `--keyboard omit` drops even the header. The status and
 navigation bars are one header line each too (`· status bar (6 nodes, collapsed)`;
-`--system-bars show|omit`, MCP `system_bars`) and never appear in `--settle` diffs. The notification shade, quick
+`--system-bars show|omit`, MCP `system_bars`) and never appear in an action's diff. The notification shade, quick
 settings, the volume panel and system dialogs ("isn't responding") always show in full.
 Suppression uses the window kind the server reports, never package guesses; Settings and
 permission dialogs remain application windows. Unknown kinds remain visible. Filters affect presentation only,
@@ -169,7 +168,7 @@ to the device and app; as for `tap`, `--long` long-presses, `--duration 2s` hold
 `--count N [--interval 300ms]` presses again),
 `panel notifications|quick-settings` (the status bar's panels: their nodes are in
 `pkg=com.android.systemui`; `key back` closes them, twice from quick settings on newer
-Android; use `--settle` before opening another), and
+Android), and
 `app launch|cold-launch|foreground|background|open-link|stop|clear|install|uninstall|grant|revoke|granted|running|locale|launch-times <package> [activity|URI|APK|PERMISSION|TAGS]`
 (`foreground` returns to the app as it was left; `app open-link <package> myapp://x` opens a
 deep link in the app, `--any-app` lets Android pick the handler; `--extra KEY[:TYPE]=VALUE`,
@@ -224,7 +223,7 @@ release/reuse or driver loss. Use `--after CURSOR`, the cursor it printed after 
 read, and `--json` for structured data. Gaps, resets and truncated text are explicit.
 The cursor advances over filtered-out observations too; these are history, not current UI.
 
-`snapshot`, `settle` and `--settle` responses deliver and acknowledge unread toasts. CLI/MCP
+`snapshot`, `settle` and an action's screen report deliver and acknowledge unread toasts. CLI/MCP
 share the cursor under the same `TAP_AGENT_DIR` or output directory, per attachment.
 `toast` reads, including explicit `--after CURSOR` ones, never consume them.
 `snapshot --json` adds `toast_events`. Screen filters do
@@ -257,13 +256,15 @@ need new owner-only outputs; export requires a new directory. Keep database plus
 files together, never SHM. Remote replacement requires `--overwrite`. After an interrupted
 import, inspect/repair or explicitly clear fixture data before launching; do not retry blindly.
 
-Add `--settle` to an action to wait until the screen stops changing and print the difference:
-`+` added nodes, `-` removed ones. That is usually enough to decide the next step without a
-new `snapshot`. `settle` alone does the same without acting. The settle after an action stops
-after 3 s (`settle` waits up to 10 s, `--timeout` more); `app launch|cold-launch|foreground|
-open-link` take `--settle` too. When the settle after an action
-fails, the action still succeeded: the output says `! not settled (...)`; take a `snapshot`
-instead of repeating the action.
+An action prints what it changed as soon as the screen can be read: `+` added nodes, `-` removed
+ones, or `(new screen)` and all of it when it opened a page, a dialog or a menu. Decide the next
+step from that; a `snapshot`, `settle` or screenshot after an action only repeats it. It also says
+`(nothing on the screen changed after this input)`, when the page is still loading (then `wait` for
+what you need) and when a progress bar appeared. `--no-settle` returns at once, without looking.
+`app launch|cold-launch|foreground|open-link`, `rotate` and `screen` wait for the screen to stand
+still, at most 3 s. When the screen could not be read after an action, the action still ran: the
+output says `! not read (...)` or `! not settled (...)`; take a `snapshot` instead of repeating it.
+`settle` waits for the screen to stop changing without acting (up to 10 s, `--timeout` more).
 
 `wait <target>` waits for a node (`--gone`: until it disappears; `--timeout 30s`).
 

@@ -1,0 +1,131 @@
+"""What an input did to the screen: watched from before it until the result can be read.
+
+Waiting for a screen to go quiet costs about a second on every action, and a screen with a clock
+or a video never does. This looks at the screen instead (reads that do not wait for UiAutomator's
+idle state, and that leave the refs and the diff baseline alone) and stops as soon as the controls
+differ from before the input and have held still. It is evidence for an agent, never the action's
+outcome: ``settle`` and ``wait`` are the waits for a stated condition."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from tap_e2e import NodeFlag, ScreenNode, ScreenSnapshot, WindowKind
+
+POLL = 0.06
+"""Between two looks; a look itself takes about 50 ms."""
+CONTROLS_STILL = 0.15
+"""Changed controls count once they have not moved for this long: a transition has ended."""
+TEXT_STILL = 0.25
+SPINNER_STILL = 0.6
+"""The same with a progress bar that was not there before. It may be a page still loading or a
+meter that belongs to it (storage used); the hierarchy does not say which, so ``Effect.spinner``
+does the telling and the watch does not wait for it to go."""
+UNCHANGED = 0.8
+"""How long an input may take to show anything before the screen counts as unchanged. Text that
+changed on its own does not end the watch sooner: a clock ticks whether or not a page opens."""
+CHANGING = 1.6
+LOADING = 3.0
+"""A page with no controls yet is worth waiting for."""
+
+_BARS = (WindowKind.STATUS_BAR, WindowKind.NAVIGATION_BAR)
+_STATE = frozenset({NodeFlag.ENABLED, NodeFlag.CHECKED, NodeFlag.SELECTED})
+
+
+@dataclass(frozen=True)
+class Look:
+    """One look at the screen, reduced to what decides whether an input has shown its effect."""
+
+    controls: tuple
+    text: tuple
+    """What can be read besides the controls, the focus, and whether a keyboard is up."""
+    spinners: int = 0
+    still: bool = field(default=False, compare=False)
+    """Two looks in a row found the controls in the same places."""
+
+    @property
+    def places(self) -> list[tuple]:
+        """Which controls there are and where, whatever they say (a ticking button stays put)."""
+        return [(*control[:3], control[-1]) for control in self.controls]
+
+    @staticmethod
+    def of(snapshot: ScreenSnapshot) -> Look:
+        controls, text, spinners = [], [], 0
+        for node in snapshot.nodes:
+            if node.window_kind in _BARS:
+                continue
+            if node.window_kind is WindowKind.INPUT_METHOD:
+                if not text or text[-1] != "keyboard":
+                    text.append("keyboard")
+                continue
+            name = (node.window_kind, node.window_package, node.resource_name)
+            says = (node.text, node.content_description, node.hint, node.error)
+            if node.interactive:
+                controls.append((*name, *says, node.flags & _STATE, node.bounds))
+            elif any(says):
+                text.append((*name, *says))
+            if NodeFlag.FOCUSED in node.flags:
+                text.append(("focused", *name, node.bounds))
+            spinners += _spinner(node)
+        return Look(tuple(controls), tuple(text), spinners)
+
+
+def _spinner(node: ScreenNode) -> bool:
+    return bool(node.class_name) and node.class_name.endswith("ProgressBar") and not node.interactive
+
+
+@dataclass(frozen=True)
+class Effect:
+    kind: str
+    """``changed``, ``text`` (only text or focus), ``none``, or, when the watch ran out of time,
+    ``changing`` or ``loading``."""
+    seconds: float
+    spinner: bool = False
+    """A progress bar that was not there before the input is showing."""
+
+
+def watch(
+    before: Look, look: Callable[[], Look | None], *,
+    clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+) -> Effect:
+    """Looks until the input's effect can be read. ``look`` returns None for a read that failed
+    (the hierarchy went away under it), which counts as a screen that is changing."""
+    started = clock()
+    last: Look | None = None
+    controls_since = text_since = started
+    longest = CHANGING
+    while True:
+        seen = look()
+        now = clock()
+        elapsed = now - started
+        if seen is None:
+            last = None
+            if elapsed >= longest:
+                return Effect("changing", elapsed)
+            sleep(POLL)
+            continue
+        if last is None or seen.controls != last.controls:
+            controls_since = now
+        if last is None or seen.text != last.text:
+            text_since = now
+        last = seen
+        moved = seen.controls != before.controls
+        spinner = seen.spinners > before.spinners
+        loading = not seen.controls and bool(before.controls)
+        if loading:
+            longest = LOADING  # and what it loads gets the rest of it to hold still
+            if elapsed >= LOADING:
+                return Effect("loading", elapsed, spinner)
+        elif moved:
+            if now - controls_since >= (SPINNER_STILL if spinner else CONTROLS_STILL):
+                return Effect("changed", elapsed, spinner)
+            if elapsed >= longest:
+                return Effect("changing", elapsed, spinner)
+        elif elapsed >= UNCHANGED:
+            if seen.text == before.text:
+                return Effect("none", elapsed, spinner)
+            if now - text_since >= TEXT_STILL or elapsed >= longest:
+                return Effect("text", elapsed, spinner)
+        sleep(POLL)

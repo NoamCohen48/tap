@@ -9,7 +9,7 @@ pip install -e clients/python -e clients/agent
 tap-agent attach emulator-5554
 tap-agent app cold-launch com.example.app
 tap-agent snapshot
-tap-agent tap @e3 --settle
+tap-agent tap @e3                  # prints what changed on the screen
 tap-agent release
 ```
 

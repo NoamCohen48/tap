@@ -84,6 +84,10 @@ name the components affected. Earlier releases used independent version lines. T
   send an input or read the screen without first waiting for UiAutomator's idle state, which a screen
   with a running clock never reaches. `screen_snapshot(peek=True)` only looks: refs and the next
   comparison stay as they were. Off by default.
+- **tap-agent** shows what an action did in about half the time, and says when nothing changed or the
+  page is still loading. A page, dialog or menu that replaced the screen is printed whole. CLI inputs
+  now print the screen by default, as the MCP tools did; `--no-settle` returns at once. A step is
+  recorded without waiting for the disk, so a power loss can drop the last ones.
 
 ## 0.4.0 — 2026-12-23
 

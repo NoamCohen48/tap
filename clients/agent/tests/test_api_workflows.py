@@ -211,7 +211,7 @@ def test_targeted_typing_does_not_type_after_failed_focus(fake, agent):
 ])
 def test_element_input_budgets_are_forwarded(fake, agent, verb, arguments):
     agent.attach("first")
-    cli.run(cli.parser().parse_args([verb, *arguments, "--timeout", "2s"]), agent)
+    cli.run(cli.parser().parse_args([verb, *arguments, "--timeout", "2s", "--no-settle"]), agent)
     assert fake.devices.commands[-1].timeout_ms == 2000
 
 
@@ -289,14 +289,14 @@ def test_cli_forwards_new_parameters(fake, agent):
     agent.attach("first")
     def run(args):
         return cli.run(cli.parser().parse_args(args), agent)
-    run(["scroll", "id=list", "down", "--percent", "40", "--timeout", "4s"])
+    run(["scroll", "id=list", "down", "--percent", "40", "--timeout", "4s", "--no-settle"])
     assert fake.devices.commands[-1].scroll.distance_percent == 40
     assert fake.devices.commands[-1].timeout_ms == 4000
-    run(["type", "id=input", "hello", "--no-await-focus", "--sensitive"])  # target first, as for fill
+    run(["type", "id=input", "hello", "--no-await-focus", "--sensitive", "--no-settle"])  # target first, as for fill
     assert fake.devices.commands[-1].type_text.text == "hello"
     assert fake.devices.commands[-1].type_text.sensitive
     assert [c.WhichOneof("op") for c in fake.devices.commands[-2:]] == ["tap", "type_text"]
-    run(["type", "id=input"])  # one word is the text, typed into the focused field
+    run(["type", "id=input", "--no-settle"])  # one word is the text, typed into the focused field
     assert fake.devices.commands[-1].type_text.text == "id=input"
     assert fake.devices.commands[-2].WhichOneof("op") != "tap"
     with pytest.raises(SystemExit):

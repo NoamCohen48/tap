@@ -176,7 +176,7 @@ def test_settle_timeouts_are_explicit_without_recording_internal_calls(fake, age
         if command.WhichOneof("op") == "wait_screen_stable":
             return pb.CommandResult(error=pb.Error(code=pb.ERR_WAIT_TIMEOUT))
     fake.devices.responder = respond
-    agent.tap("id=save", settle=True)
+    agent.app("launch", "com.example", settle=True)
     agent.settle()
     assert _statuses(agent) == ["post_settle_timeout", "wait_timeout"]
 
