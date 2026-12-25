@@ -641,5 +641,5 @@ def screen_snapshot(response: pb.ScreenSnapshotResponse) -> ScreenSnapshot:
         display_width=response.display_width,
         display_height=response.display_height,
         density_dpi=response.density_dpi,
-        front=FrontWindow(front.package_name, front.popup, front.title or None, front.text or None) if response.HasField("front") else None,
+        front=FrontWindow(front.package_name, front.popup, front.title or None, front.text or None, front.moving) if response.HasField("front") else None,
     )

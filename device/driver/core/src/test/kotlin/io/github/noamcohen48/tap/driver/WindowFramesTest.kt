@@ -32,4 +32,21 @@ class WindowFramesTest {
         val reported = Box(10, 10, 20, 20)
         assertEquals(reported, WindowFrames.correctedFrame(reported, Box(30, 30, 30, 30)))
     }
+
+    @Test
+    fun onlyAWindowThatIsOutsideTheDisplayWithItsRootIsPastIt() {
+        val display = Box(0, 0, 1080, 2400)
+        // Pages of Settings (API 35) as they slide in and as they are uncovered again.
+        for (page in listOf(Box(184, 0, 1264, 2400), Box(-251, 0, 829, 2400))) {
+            assertEquals(page, WindowFrames.pastDisplay(page, page, display))
+        }
+        val dialog = Box(120, 629, 960, 1770)
+        assertEquals(null, WindowFrames.pastDisplay(display, display, display))
+        assertEquals(null, WindowFrames.pastDisplay(dialog, dialog, display))
+        // Moved up for the keyboard: the root only. Surface insets: the window only.
+        assertEquals(null, WindowFrames.pastDisplay(display, Box(0, -400, 1080, 2000), display))
+        assertEquals(null, WindowFrames.pastDisplay(Box(-38, 489, 645, 837), Box(18, 545, 701, 893), display))
+        // A window of another display has no area in a paired screenshot.
+        assertEquals(null, WindowFrames.pastDisplay(dialog, dialog, Box(0, 0, 0, 0)))
+    }
 }

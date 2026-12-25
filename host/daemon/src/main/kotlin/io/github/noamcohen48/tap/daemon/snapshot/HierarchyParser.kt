@@ -42,6 +42,8 @@ internal class DumpNode(
     val actions: List<String> = emptyList(),
     /** `custom-actions`: the node's custom action labels. */
     val customActions: List<String> = emptyList(),
+    /** `full-bounds`: of a window root that lies partly outside the display, before [bounds] was cut to it. */
+    val fullBounds: IntArray? = null,
 ) {
     var subtreeEnd: Int = index + 1
         internal set
@@ -195,8 +197,7 @@ internal object HierarchyParser {
                     text = attributes.present("text"),
                     contentDescription = attributes.present("content-desc"),
                     hint = attributes.present("hint"),
-                    bounds =
-                        attributes["bounds"]?.let { BOUNDS.matchEntire(it) }?.groupValues?.drop(1)?.map { it.toInt() }?.toIntArray(),
+                    bounds = attributes.bounds("bounds"),
                     checkable = attributes.flag("checkable"),
                     checked = attributes.flag("checked"),
                     clickable = attributes.flag("clickable"),
@@ -213,10 +214,14 @@ internal object HierarchyParser {
                     editable = attributes.flag("editable"),
                     actions = attributes.present("actions")?.split(' ')?.filter { it.isNotEmpty() }.orEmpty(),
                     customActions = attributes.present("custom-actions")?.split('\n').orEmpty(),
+                    fullBounds = if (parent == null) attributes.bounds("full-bounds") else null,
                 )
             nodes += node
             open += OpenElement(name, node)
         }
+
+        private fun Map<String, String>.bounds(name: String): IntArray? =
+            this[name]?.let { BOUNDS.matchEntire(it) }?.groupValues?.drop(1)?.map { it.toInt() }?.toIntArray()
 
         private fun close(name: String) {
             val top = open.removeLastOrNull() ?: fail("unexpected </$name>")

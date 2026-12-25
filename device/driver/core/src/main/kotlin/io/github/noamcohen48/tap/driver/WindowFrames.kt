@@ -67,6 +67,20 @@ internal object WindowFrames {
         return if (sameSize && moved && root.width > 0 && root.height > 0) root else reported
     }
 
+    /**
+     * The [root] of a window that lies partly outside the [display], or null: a page that slides in
+     * or out. Android gives one position for much of the slide, so two looks do not show it moving.
+     * Both must be outside: a page moved up for the keyboard moves its root and not its window, and
+     * surface insets (see above) move the window and not its root.
+     */
+    fun pastDisplay(
+        window: Box,
+        root: Box,
+        display: Box,
+    ): Box? = root.takeIf { display.width > 0 && !display.holds(window) && !display.holds(root) }
+
+    private fun Box.holds(other: Box) = other.left >= left && other.top >= top && other.right <= right && other.bottom <= bottom
+
     data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
         val width get() = right - left
         val height get() = bottom - top

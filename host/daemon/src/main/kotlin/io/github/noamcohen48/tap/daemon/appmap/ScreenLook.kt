@@ -39,6 +39,9 @@ internal class StepScreen(
         return area(bounds).toDouble() / display
     }
 
+    /** The size of a [window], given by its nodes. A page that slides in is as big as the display before all of it shows. */
+    fun share(window: List<ScreenNode>): Double = window.first().let { share(if (it.hasFullBounds()) it.fullBounds else it.bounds) }
+
     companion object {
         fun otherApp(
             evidenceId: String,
@@ -137,7 +140,7 @@ internal class ScreenLook(
             val front = WindowTree(windows.last())
             return ScreenLook(
                 hash = "look/$RULE:" + sha256(parts.joinToString("\n")).take(16),
-                smallWindow = screen.share(windows.last().first().bounds) < FULL_WINDOW_SHARE,
+                smallWindow = screen.share(windows.last()) < FULL_WINDOW_SHARE,
                 elements = front.structure().mapNotNullTo(LinkedHashSet()) { node -> node.resourceName.ifEmpty { null }?.let(::shortName) },
                 words = front.words(),
                 frame = front.frame(),
@@ -198,17 +201,17 @@ internal class ScreenLook(
         ): List<List<ScreenNode>> =
             appWindows(screen)
                 .filter { it.first().windowPackage == packageName }
-                .sortedByDescending { screen.share(it.first().bounds) }
+                .sortedByDescending { screen.share(it) }
 
         /** The package of the largest application or system window that is not a bar, or null. */
         fun frontPackage(screen: StepScreen): String? =
             screen.otherPackage ?: appWindows(screen)
                 .ifEmpty {
                     windows(screen).filter {
-                        it.first().windowKind == WindowKind.WINDOW_KIND_SYSTEM && screen.share(it.first().bounds) >= MIN_WINDOW_SHARE
+                        it.first().windowKind == WindowKind.WINDOW_KIND_SYSTEM && screen.share(it) >= MIN_WINDOW_SHARE
                     }
                 }
-                .maxByOrNull { screen.share(it.first().bounds) }
+                .maxByOrNull { screen.share(it) }
                 ?.first()
                 ?.windowPackage
                 ?.ifEmpty { null }
@@ -223,11 +226,11 @@ internal class ScreenLook(
                 windows(screen).filter {
                     val root = it.first()
                     val least = if (root.windowPackage == SYSTEM_UI) FULL_WINDOW_SHARE else MIN_WINDOW_SHARE
-                    root.windowKind == WindowKind.WINDOW_KIND_SYSTEM && screen.share(root.bounds) >= least
+                    root.windowKind == WindowKind.WINDOW_KIND_SYSTEM && screen.share(it) >= least
                 }
             // Of two windows of one size the last counts, and the system's is over the app's.
-            val window = (appWindows(screen) + system).sortedByDescending { screen.share(it.first().bounds) }.lastOrNull() ?: return null
-            val popup = screen.share(window.first().bounds) < FULL_WINDOW_SHARE
+            val window = (appWindows(screen) + system).sortedByDescending { screen.share(it) }.lastOrNull() ?: return null
+            val popup = screen.share(window) < FULL_WINDOW_SHARE
             val tree = WindowTree(window)
             return FrontWindow
                 .newBuilder()
@@ -236,6 +239,7 @@ internal class ScreenLook(
                 // A menu is named by its entries; what a page without a heading shows first is only its content.
                 .setTitle((if (popup) tree.title() else tree.heading()).orEmpty())
                 .setText(if (popup) tree.message().take(MAX_MESSAGE) else "")
+                .setMoving(window.first().hasFullBounds())
                 .build()
         }
 
@@ -251,7 +255,7 @@ internal class ScreenLook(
                 windows(screen).filter {
                     it.first().windowKind == WindowKind.WINDOW_KIND_APPLICATION || it.first().windowKind == WindowKind.WINDOW_KIND_UNSPECIFIED
                 }
-            return windows.filter { screen.share(it.first().bounds) >= MIN_WINDOW_SHARE }.ifEmpty { windows.takeIf { it.size == 1 }.orEmpty() }
+            return windows.filter { screen.share(it) >= MIN_WINDOW_SHARE }.ifEmpty { windows.takeIf { it.size == 1 }.orEmpty() }
         }
 
         /** `android:id/button1` stays whole; the app's own names lose their package, which a build variant changes. */

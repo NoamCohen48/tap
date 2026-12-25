@@ -57,7 +57,8 @@ internal object ScreenSnapshots {
                 node.text?.let { text = it }
                 node.contentDescription?.let { contentDescription = it }
                 node.hint?.let { hint = it }
-                node.bounds?.let { (l, t, r, b) -> bounds = Bounds.newBuilder().setLeft(l).setTop(t).setRight(r).setBottom(b).build() }
+                node.bounds?.let { bounds = bounds(it) }
+                node.fullBounds?.let { fullBounds = bounds(it) }
                 addAllFlags(flags(node))
                 password = node.password
                 showingHint = node.showingHint
@@ -76,6 +77,11 @@ internal object ScreenSnapshots {
                     synthesised.forEach { addCandidates(SelectorCandidate.newBuilder().setSelector(it.selector).setKind(it.kind.proto)) }
                 }
             }.build()
+
+    private fun bounds(edges: IntArray): Bounds {
+        val (left, top, right, bottom) = edges
+        return Bounds.newBuilder().setLeft(left).setTop(top).setRight(right).setBottom(bottom).build()
+    }
 
     private val SelectorKind.proto: io.github.noamcohen48.tap.api.v1.SelectorKind
         get() =

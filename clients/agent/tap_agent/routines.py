@@ -22,11 +22,11 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from tap_e2e import ElementSnapshot, NodeFlag, ScreenNode, ScreenSnapshot
+from tap_e2e import ElementSnapshot, ErrorCode, NodeFlag, ScreenNode, ScreenSnapshot
 from tap_e2e.device import _responsive_device_commands
 
 from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep
-from .steps import FIND_TIMEOUT, IN_PLACE, INPUTS, PERMISSION_BUTTON, Report, Step, execute, parse
+from .steps import FIND_TIMEOUT, IN_PLACE, INPUTS, PERMISSION_BUTTON, Report, Step, _code, execute, parse
 from .targets import UsageError, _split, parse_key, parse_target
 
 FORMAT = "tap-routine/1"
@@ -381,6 +381,8 @@ class _Guard:
     def __init__(self, agent: Agent, steps: Sequence[Step], device: str | None, saved: Sequence[Facts | None] | None = None):
         self.agent, self.steps, self.device, self.saved = agent, steps, device, saved
         self.facts: list[Facts | None] = [None] * len(steps)
+        self.aims: dict[int, dict[str, str]] = {}
+        """What each step was written with, for a second check after the first one's facts went in."""
         self.unclear: str | None = None
         """Why a step that ran could not be described."""
 
@@ -396,12 +398,20 @@ class _Guard:
         if not _guarded(step):
             return None
         saved = self.saved[index] if self.saved is not None else None
+        for slot, spec in self.aims.setdefault(index, _aims(step)).items():
+            setattr(step.args, slot, spec)
         until = time.monotonic() + FIND_TIMEOUT
         while True:
-            facts, pins, problem = self._look(step, screen)
+            try:
+                facts, pins, problem = self._look(step, screen)
+            except AgentError as error:
+                if _code(error) is not ErrorCode.STALE_BEFORE_INPUT:
+                    raise
+                facts, pins, problem = None, {}, "the screen is still changing"  # under the read
             if saved is not None and facts is not None:
                 problem = _other_window(facts, saved) or problem or _other_target(step, facts, saved)
-            if problem is None or time.monotonic() >= until:
+            moving = screen.front is not None and screen.front.moving  # for good, it is no reason to stop
+            if problem is None and not moving or time.monotonic() >= until:
                 break
             time.sleep(0.1)
             screen = self.agent._screen_now(self.device)
@@ -411,7 +421,7 @@ class _Guard:
                 self.unclear = self.unclear or f"what step {index + 1} was aimed at could not be read: {problem}"
             if self._shows_secret(step, screen):
                 return "this is a password field: fill it in a --sensitive step, with the text as a value, so that it is not written to the file"
-            return None
+            return screen
         if problem is None:
             for slot, terms in pins.items():
                 spec = getattr(step.args, slot)

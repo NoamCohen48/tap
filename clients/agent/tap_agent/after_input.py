@@ -49,6 +49,8 @@ class Look:
     spinners: int = 0
     still: bool = field(default=False, compare=False)
     """Two looks in a row found the controls in the same places."""
+    moving: bool = field(default=False, compare=False)
+    """The window in front is sliding in or out (``FrontWindow.moving``)."""
 
     @property
     def places(self) -> list[tuple]:
@@ -74,7 +76,7 @@ class Look:
             if NodeFlag.FOCUSED in node.flags:
                 text.append(("focused", *name, node.bounds))
             spinners += _spinner(node)
-        return Look(tuple(controls), tuple(text), spinners)
+        return Look(tuple(controls), tuple(text), spinners, moving=snapshot.front is not None and snapshot.front.moving)
 
 
 def _spinner(node: ScreenNode) -> bool:
@@ -144,7 +146,7 @@ def watch(
                 return Effect("changing", elapsed)
             sleep(POLL)
             continue
-        if last is None or seen.controls != last.controls:
+        if last is None or seen.controls != last.controls or seen.moving:
             controls_since = now
         if last is None or seen.text != last.text:
             text_since = now

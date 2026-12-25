@@ -481,6 +481,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenNode): Json
     if (value.getWindowKindValue() != 0) put("window_kind", if (value.getWindowKind().name == "UNRECOGNIZED") JsonPrimitive(value.getWindowKindValue()) else JsonPrimitive(value.getWindowKind().name))
     if (value.getActionsList().isNotEmpty()) put("actions", JsonArray(value.getActionsList().mapIndexed { index, item -> if (item.name == "UNRECOGNIZED") JsonPrimitive(value.getActionsValueList()[index]) else JsonPrimitive(item.name) }))
     if (value.getCustomActionsList().isNotEmpty()) put("custom_actions", JsonArray(value.getCustomActionsList().mapIndexed { index, item -> JsonPrimitive(item) }))
+    if (value.hasFullBounds()) put("full_bounds", eventJson(value.getFullBounds()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Scroll): JsonObject = buildJsonObject {

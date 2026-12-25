@@ -90,3 +90,11 @@ def test_a_caller_that_checks_the_next_screen_itself_gets_the_first_change():
 def test_a_switch_that_moves_late_is_a_change_and_not_nothing():
     effect = Screen((0, PAGE), (1.9, Look(("saved", "cancel"), ("title",)))).effect()
     assert effect.kind == "changed" and 1.9 < effect.seconds < 2.3
+
+
+def test_a_page_that_slides_in_is_not_still_though_it_is_reported_in_one_place():
+    sliding = Look(("done",), (), moving=True)
+    effect = Screen((0, PAGE), (0.2, sliding), (0.7, Look(("done",), ()))).effect()
+    assert effect.kind == "changed" and 0.8 <= effect.seconds < 1.1
+    page = screen_snapshot(pb.ScreenSnapshotResponse(front=pb.FrontWindow(package_name="p", moving=True)))
+    assert Look.of(page).moving and not Look.of(screen_snapshot(pb.ScreenSnapshotResponse())).moving
