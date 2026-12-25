@@ -2189,15 +2189,19 @@ open class Adb internal constructor(
 
     /**
      * `am start -W -n component`, with [extras] as `--es/--ez/--ei/--el/--ef` arguments; returns
-     * the raw output (`AmStartOutput` reads its `Status:`/`Error:` lines).
+     * the raw output (`AmStartOutput` reads its `Status:`/`Error:` lines). [clearTask] finishes
+     * whatever the app's task still holds first: a force-stopped app's task survives, on top, when
+     * another package's activity is in it.
      */
     open suspend fun startActivity(
         serial: String,
         component: String,
         timeoutMs: Long,
         extras: List<IntentExtra> = emptyList(),
+        clearTask: Boolean = false,
     ): String {
-        val args = listOf("shell", "am", "start", "-W") + extras.flatMap(::extraArguments).map(::shellQuote) + listOf("-n", shellQuote(component))
+        val clear = if (clearTask) listOf("--activity-clear-task") else emptyList()
+        val args = listOf("shell", "am", "start", "-W") + clear + extras.flatMap(::extraArguments).map(::shellQuote) + listOf("-n", shellQuote(component))
         return exec(serial, *args.toTypedArray(), timeoutMs = timeoutMs)
     }
 

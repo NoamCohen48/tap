@@ -77,6 +77,9 @@ name the components affected. Earlier releases used independent version lines. T
   (`evidence.screen.toasts`), so the history of a run tells what a toast said.
 - **Daemon and SDKs**: a screen kept in history says which version of the app it shows
   (`evidence.app_version` / `appVersion`).
+- **Daemon**: a cold launch starts the app in an emptied task (`am start --activity-clear-task`). When
+  another package's activity was on top of the app's task, such as the Settings search page, the app
+  was never started and the launch failed after 30 s.
 
 ## 0.4.0 — 2026-12-23
 

@@ -291,6 +291,7 @@ class AdbTest {
             val commands = mutableListOf<List<String>>()
             val adb = scriptedAdb("Status: ok", commands = commands)
             adb.startActivity(serial, "com.example/.Outer\$Inner", 5_000)
+            adb.startActivity(serial, "com.example/.Main", 5_000, clearTask = true)
             adb.forceStop(serial, "com.example;reboot")
             adb.grantPermission(serial, "com.example", "android.permission.CAMERA && id")
             adb.clearData(serial, "com.example")
@@ -332,6 +333,7 @@ class AdbTest {
             assertEquals(
                 listOf(
                     listOf("shell", "am", "start", "-W", "-n", "'com.example/.Outer\$Inner'"),
+                    listOf("shell", "am", "start", "-W", "--activity-clear-task", "-n", "com.example/.Main"),
                     listOf("shell", "am", "force-stop", "'com.example;reboot'"),
                     listOf("shell", "pm", "grant", "com.example", "'android.permission.CAMERA && id'"),
                     listOf("shell", "pm", "clear", "com.example"),

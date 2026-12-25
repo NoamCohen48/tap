@@ -166,8 +166,8 @@ class AppLifecycle internal constructor(
     }
 
     /**
-     * Verified force-stop (bounded by [stopTimeoutMs]), launch, then the *new* process
-     * identity. Launch and the process observation share the one [timeoutMs] deadline.
+     * Verified force-stop (bounded by [stopTimeoutMs]), launch in an emptied task, then the *new*
+     * process identity. Launch and the process observation share the one [timeoutMs] deadline.
      */
     suspend fun coldLaunch(
         activity: String?,
@@ -179,7 +179,7 @@ class AppLifecycle internal constructor(
             session.checkUsable()
             forceStopUnlocked(stopTimeoutMs)
             val deadline = deadlineAfter(timeoutMs)
-            val timing = launchUntil(activity, extras, deadline, timeoutMs)
+            val timing = launchUntil(activity, extras, deadline, timeoutMs, clearTask = true)
             val remaining = remainingOrTimeout(deadline, timeoutMs, "a $packageName process after launch")
             ColdLaunch(session.guardAdb { observeProcess(adb, serial, packageName, remaining) }, timing)
         }
@@ -189,11 +189,12 @@ class AppLifecycle internal constructor(
         extras: List<IntentExtra>,
         deadline: Long,
         timeoutMs: Long,
+        clearTask: Boolean = false,
     ): LaunchTiming {
         session.checkUsable()
         val component = "$packageName/${activity ?: launcherActivity()}"
         val startBudget = remainingOrTimeout(deadline, timeoutMs, "am start $component")
-        return timed { session.guardAdb { adb.startActivity(serial, component, startBudget, extras) } }.also { (output, _) ->
+        return timed { session.guardAdb { adb.startActivity(serial, component, startBudget, extras, clearTask) } }.also { (output, _) ->
             AmStartOutput.failure(output)?.let { failure ->
                 throw AppLifecycleException("am start $component failed on $serial: $failure\n$output")
             }
