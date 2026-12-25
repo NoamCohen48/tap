@@ -1079,8 +1079,9 @@ class ImageFormat(enum.Enum):
     """The encoding of a ``Screenshot``'s bytes."""
 
     PNG = "PNG"
+    """Exact pixels: for comparing images."""
     JPEG = "JPEG"
-    """Only the picture of a ``ScreenEvidence``."""
+    """Faster to take, but lossy: for looking at."""
 
     @property
     def media_type(self) -> str:

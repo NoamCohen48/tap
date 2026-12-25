@@ -11,6 +11,7 @@ import pytest  # type: ignore[import-not-found]
 
 from tap_e2e import (
     AppVersion,
+    ImageFormat,
     DeviceQuarantinedError,
     AppNotInstalledError,
     CommandError,
@@ -203,6 +204,17 @@ def test_permission_denied_names_the_foreign_connection(fake, device):
         assert info.value.code == "PERMISSION_DENIED"
     finally:
         fake.devices.deny = False
+
+
+def test_a_jpeg_screenshot_is_asked_for_and_says_what_the_driver_encoded(fake, device):
+    assert device.screenshot().format is ImageFormat.PNG
+    shot = device.screenshot(format=ImageFormat.JPEG)
+    assert (shot.format, shot.width, shot.height, shot.extension) == (ImageFormat.JPEG, 1080, 2400, "jpg")
+    assert [request.format for request in fake.devices.screenshot_requests] == [pb.IMAGE_FORMAT_PNG, pb.IMAGE_FORMAT_JPEG]
+    # A driver that knows no image format encodes a PNG whatever is asked.
+    png = fake.devices.png
+    fake.devices.screenshot_responder = lambda request, context: pb.ScreenshotResponse(image=png)
+    assert device.screenshot(format=ImageFormat.JPEG).format is ImageFormat.PNG
 
 
 def test_screenshot_is_checked_client_side_and_saves(fake, device, tmp_path):

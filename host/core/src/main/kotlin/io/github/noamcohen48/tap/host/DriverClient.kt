@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.api.v1.ImageFormat
 import io.github.noamcohen48.tap.api.v1.Selector
 import io.github.noamcohen48.tap.protocol.CommandValidation
 import io.github.noamcohen48.tap.protocol.DRIVER_APK_BUILD_ID
@@ -16,6 +17,7 @@ import io.github.noamcohen48.tap.protocol.FrameType
 import io.github.noamcohen48.tap.protocol.HOST_BUILD_ID
 import io.github.noamcohen48.tap.protocol.HOST_RESPONSE_PADDING_MS
 import io.github.noamcohen48.tap.protocol.InvalidCommandException
+import io.github.noamcohen48.tap.protocol.JPEG_MEDIA_TYPE
 import io.github.noamcohen48.tap.protocol.MAX_REQUEST_TIMEOUT_MS
 import io.github.noamcohen48.tap.protocol.ProtocolAuthentication
 import io.github.noamcohen48.tap.protocol.ProtocolNegotiation
@@ -565,11 +567,12 @@ class DriverClient private constructor(
         }
     }
 
-    /** PNG screenshot: the verified bytes plus the driver's artifact metadata. */
+    /** A screenshot: the verified bytes plus the driver's artifact metadata. */
     suspend fun screenshot(
         timeoutMs: Long = 30_000,
         element: Selector? = null,
         includeSnapshot: Boolean = false,
+        format: ImageFormat = ImageFormat.IMAGE_FORMAT_UNSPECIFIED,
     ): Screenshot {
         if ((element != null || includeSnapshot) &&
             SCREENSHOT_GEOMETRY_CAPABILITY !in enabledCapabilities
@@ -578,7 +581,7 @@ class DriverClient private constructor(
                 ErrorCode.ERR_UNSUPPORTED, null, "Driver does not support cropped or paired screenshots",
             )
         }
-        val command = submit(Requests.screenshot(element, includeSnapshot), timeoutMs = timeoutMs)
+        val command = submit(Requests.screenshot(element, includeSnapshot, format), timeoutMs = timeoutMs)
         val response = command.awaitOrThrow()
         return Screenshot(requireNotNull(command.artifact()), response.artifact)
     }
@@ -821,9 +824,13 @@ class DriverBuildMismatchException(
     )
 
 class Screenshot(
-    val png: ByteArray,
+    val image: ByteArray,
     val info: ArtifactInfo,
-)
+) {
+    /** What the driver encoded, which an older one does not take from the request. */
+    val format: ImageFormat
+        get() = if (info.mediaType == JPEG_MEDIA_TYPE) ImageFormat.IMAGE_FORMAT_JPEG else ImageFormat.IMAGE_FORMAT_PNG
+}
 
 /** Well under the driver's default 30 s heartbeat timeout. */
 const val DEFAULT_HEARTBEAT_INTERVAL_MS = 5_000L

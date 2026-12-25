@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.sdk
 
+import io.github.noamcohen48.tap.api.v1.ScreenshotResponse
 import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -7,6 +8,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.nio.file.Files
 import java.nio.file.Path
+import io.github.noamcohen48.tap.api.v1.ImageFormat as WireImageFormat
 
 /**
  * Something the device produced that a test may keep: a [Screenshot], a [Hierarchy], a
@@ -103,9 +105,10 @@ enum class ImageFormat(
     val mediaType: String,
     val extension: String,
 ) {
+    /** Exact pixels: for comparing images. */
     PNG("image/png", "png"),
 
-    /** Only the pictures of [ScreenEvidence]. */
+    /** Faster to take, but lossy: for looking at. */
     JPEG("image/jpeg", "jpg"),
 }
 
@@ -137,6 +140,16 @@ class Screenshot(
 
             fun int(at: Int) = (0 until 4).fold(0) { acc, i -> (acc shl 8) or (bytes[at + i].toInt() and 0xFF) }
             return Screenshot(bytes, ImageFormat.PNG, if (isPng) int(16) else 0, if (isPng) int(20) else 0)
+        }
+
+        fun of(response: ScreenshotResponse): Screenshot {
+            val bytes = response.image.toByteArray()
+            // The daemon says what the driver encoded: an older driver answers any request with a PNG.
+            return if (response.format == WireImageFormat.IMAGE_FORMAT_JPEG) {
+                Screenshot(bytes, ImageFormat.JPEG, response.width, response.height)
+            } else {
+                png(bytes)
+            }
         }
     }
 }

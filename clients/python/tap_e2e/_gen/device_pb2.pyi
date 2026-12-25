@@ -28,6 +28,12 @@ class DriverStartPolicy(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     DRIVER_START_AUTO: _ClassVar[DriverStartPolicy]
     DRIVER_START_COLD: _ClassVar[DriverStartPolicy]
 
+class ImageFormat(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    IMAGE_FORMAT_UNSPECIFIED: _ClassVar[ImageFormat]
+    IMAGE_FORMAT_PNG: _ClassVar[ImageFormat]
+    IMAGE_FORMAT_JPEG: _ClassVar[ImageFormat]
+
 class AudioSource(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     AUDIO_SOURCE_UNSPECIFIED: _ClassVar[AudioSource]
@@ -116,6 +122,9 @@ DEVICE_UNAUTHORIZED: DeviceState
 DRIVER_START_POLICY_UNSPECIFIED: DriverStartPolicy
 DRIVER_START_AUTO: DriverStartPolicy
 DRIVER_START_COLD: DriverStartPolicy
+IMAGE_FORMAT_UNSPECIFIED: ImageFormat
+IMAGE_FORMAT_PNG: ImageFormat
+IMAGE_FORMAT_JPEG: ImageFormat
 AUDIO_SOURCE_UNSPECIFIED: AudioSource
 AUDIO_SOURCE_AUTO: AudioSource
 AUDIO_SOURCE_OUTPUT: AudioSource
@@ -308,34 +317,38 @@ class ExecuteResponse(_message.Message):
     def __init__(self, result: _Optional[_Union[_command_pb2.CommandResult, _Mapping]] = ...) -> None: ...
 
 class ScreenshotRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "timeout_ms", "element", "include_snapshot")
+    __slots__ = ("client_connection_id", "attached_device_id", "timeout_ms", "element", "include_snapshot", "format")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
     ELEMENT_FIELD_NUMBER: _ClassVar[int]
     INCLUDE_SNAPSHOT_FIELD_NUMBER: _ClassVar[int]
+    FORMAT_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
     timeout_ms: int
     element: _selector_pb2.Selector
     include_snapshot: bool
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., element: _Optional[_Union[_selector_pb2.Selector, _Mapping]] = ..., include_snapshot: _Optional[bool] = ...) -> None: ...
+    format: ImageFormat
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., element: _Optional[_Union[_selector_pb2.Selector, _Mapping]] = ..., include_snapshot: _Optional[bool] = ..., format: _Optional[_Union[ImageFormat, str]] = ...) -> None: ...
 
 class ScreenshotResponse(_message.Message):
-    __slots__ = ("png", "sha256", "width", "height", "geometry", "snapshot")
-    PNG_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("image", "sha256", "width", "height", "geometry", "snapshot", "format")
+    IMAGE_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
     WIDTH_FIELD_NUMBER: _ClassVar[int]
     HEIGHT_FIELD_NUMBER: _ClassVar[int]
     GEOMETRY_FIELD_NUMBER: _ClassVar[int]
     SNAPSHOT_FIELD_NUMBER: _ClassVar[int]
-    png: bytes
+    FORMAT_FIELD_NUMBER: _ClassVar[int]
+    image: bytes
     sha256: str
     width: int
     height: int
     geometry: ScreenshotGeometry
     snapshot: ScreenSnapshotResponse
-    def __init__(self, png: _Optional[bytes] = ..., sha256: _Optional[str] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., geometry: _Optional[_Union[ScreenshotGeometry, _Mapping]] = ..., snapshot: _Optional[_Union[ScreenSnapshotResponse, _Mapping]] = ...) -> None: ...
+    format: ImageFormat
+    def __init__(self, image: _Optional[bytes] = ..., sha256: _Optional[str] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., geometry: _Optional[_Union[ScreenshotGeometry, _Mapping]] = ..., snapshot: _Optional[_Union[ScreenSnapshotResponse, _Mapping]] = ..., format: _Optional[_Union[ImageFormat, str]] = ...) -> None: ...
 
 class ScreenshotGeometry(_message.Message):
     __slots__ = ("display_width", "display_height", "rotation", "region", "target_bounds")

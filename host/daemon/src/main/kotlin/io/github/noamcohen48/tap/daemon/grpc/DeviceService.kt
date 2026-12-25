@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
+import io.github.noamcohen48.tap.api.v1.ImageFormat
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
@@ -797,8 +798,9 @@ class DeviceService(
             val attachedDevice = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
             val timeout = if (request.hasTimeoutMs()) positive(request.timeoutMs, "timeout_ms") else Defaults.LIFECYCLE_TIMEOUT_MS
             argument(!request.hasElement() || !request.includeSnapshot) { "element and include_snapshot are mutually exclusive" }
+            argument(request.format != ImageFormat.UNRECOGNIZED) { "unknown image format ${request.formatValue}" }
             val shot = attachedDevice.deviceSession.client.screenshot(
-                timeout, request.element.takeIf { request.hasElement() }, request.includeSnapshot,
+                timeout, request.element.takeIf { request.hasElement() }, request.includeSnapshot, request.format,
             )
             val frame = shot.info.geometry
             val snapshot =
@@ -820,7 +822,8 @@ class DeviceService(
                 }
             ScreenshotResponse
                 .newBuilder()
-                .setPng(ByteString.copyFrom(shot.png))
+                .setImage(ByteString.copyFrom(shot.image))
+                .setFormat(shot.format)
                 .setSha256(shot.info.sha256)
                 .apply {
                     if (shot.info.hasWidth()) width = shot.info.width

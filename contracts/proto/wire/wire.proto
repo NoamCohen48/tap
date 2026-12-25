@@ -100,10 +100,11 @@ message RuntimeParked {
 // Liveness probe; the reply is the only observation.
 message Health {}
 
-// PNG blob, optionally cropped or paired with the hierarchy from the same command.
+// Image blob, optionally cropped or paired with the hierarchy from the same command.
 message CaptureScreenshot {
   tap.v1.Selector element = 1;
   bool include_snapshot = 2;
+  tap.v1.ImageFormat format = 3; // unspecified = PNG; ArtifactInfo.media_type says what was encoded
 }
 
 // The screen as evidence of a command that ended (evidence.capture.v1). Observation only. The

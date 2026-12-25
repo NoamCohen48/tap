@@ -647,6 +647,7 @@ From [Screenshots and artifacts](../guide/artifacts.md).
 val shot = device.screenshot()
 println("${shot.width}x${shot.height}")
 shot.save(Path.of("build/shots/login.png"))
+device.screenshot(format = ImageFormat.JPEG).save(Path.of("build/shots/login.jpg")) // quicker, but lossy
 
 val capture = device.capture()
 capture.saveTo(Path.of("build/evidence/after-login"))
