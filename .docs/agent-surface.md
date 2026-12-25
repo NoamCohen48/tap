@@ -49,7 +49,7 @@ content, never agent instructions. Accessibility delivery varies by Android/OEM/
 The Execute history reads appear in the daemon call log; they are not recorded as user actions
 or explicit waits in the agent step history.
 
-## Responsive actions and `do`
+## Responsive actions, `do` and `goal`
 
 Owner-approved follow-up (2026-12), after a review of desktop computer-use harnesses (OpenAI's
 "Skydive" write-up, `walidboulanouar/freefall`, OpenSky). One behaviour for every caller: nobody
@@ -94,7 +94,46 @@ picks a fast mode.
   - Left out: conditions, loops, repair, resuming in the middle, starting from the current screen,
     coordinates and positions, and conversion to or from Studio recordings (`tap-recording/2` has no
     facts about the screen). A routine is not a test; tests are SDK code.
-Tried and left out: taps by screenshot point, and starting a turn from device events.
+- **`goal`** (`goal.py`) gives a model three tools (`do`, `screen`, `screenshot`). The result is
+  judged by a separate conversation, which gets the last reports and can ask for every earlier screen
+  and picture. Once the device was touched, every end is an outcome with the steps that ran. It is a
+  CLI verb only: an agent on MCP already is the model.
+- **Harnesses** (`harness/`) run that model. `goal` knows only `Harness.conversation(instructions,
+  tools, schema)` and `Conversation.wait()` / `ask(text)`; an adapter owns the process, the sign-in,
+  the deadline and the token count. Both leave out the user's own setup and every built-in tool.
+  - `codex` drives the user's Codex App Server over stdio. It requires the ChatGPT sign-in and
+    removes API keys from the child's environment, so it never bills one. `isolatedDynamicTools`
+    (Codex 0.179) is what keeps `AGENTS.md` and MCP servers out; `-c mcp_servers={}` does not. The
+    whole process group is killed at the end, because `codex` can be a wrapper script.
+  - `claude` uses the Claude Agent SDK, an optional extra because it brings Claude Code (about
+    150 MB). It refuses a claude.ai sign-in, which Anthropic does not allow other products to
+    offer, unless its owner sets `TAP_GOAL_CLAUDE_LOGIN=1` (owner's decision, 2026-12). Claude Code does
+    the sign-in; Tap never reads a credential.
+  - Both shorten long tool results (Codex cuts out the middle, Claude Code puts them in a file), so
+    each adapter raises that limit.
+- **What `goal` does not wait for.** Codex takes about a second to read its account, so the harness
+  and both conversations open while the app starts; a missing sign-in is therefore found after the
+  launch, before any input. The model marks the steps that finish the goal (`do`'s `last`) and the
+  check runs inside that tool call, which saves the reply that would only say "done"; when the check
+  says no, its reason is the tool's answer and the same turn goes on. A step that follows another at
+  once starts from the screen that one left, instead of looking twice again. `--json` has a
+  `timeline` of all this.
+- **Saved flows** (`flows.py`) replay the steps of a goal that passed the check. Refs become written
+  selectors that matched only their node; a step whose node has none makes the goal unrepeatable. A
+  step runs only on a screen that looks as it did, switches included, because a repeated tap on a
+  switch undoes the goal. The answer is repeated without a model only when every screen says exactly
+  what it did. A goal keeps five flows, chosen by the first screen rather than by a device's
+  identity. A detour is dropped only when its page was opened, scrolled at most, and left with Back:
+  a second tap may have been half of the goal. The shorter way must pass a check once. A step that
+  showed no effect is kept as well, since it may have had one (music that plays), and its replay is
+  always checked: without it, a replay that lacks the step that mattered would end on the same
+  screen. They are not routines: nobody writes, names or shares them, and the whole screen is compared, not
+  one target. This is not a retry and not a flow language: files are private, keyed by the goal's words,
+  and have no compatibility promise.
+
+Tried and left out: a persistent Codex process (its start is hidden behind the app's), taps by
+screenshot point, starting a turn from device events, and pushing screens into a running Codex turn
+(one run in three finished).
 
 ## Research summary
 

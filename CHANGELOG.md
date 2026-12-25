@@ -117,6 +117,12 @@ name the components affected. Earlier releases used independent version lines. T
 - **Daemon and SDKs**: `App.version()` (Kotlin and Python) reads the installed app's version name and code,
   and Python's `ScreenSnapshot.front` says which window is in front, whether it is a dialog or menu over
   another screen, and its title.
+- **tap-agent** `goal 'Turn on dark theme' --app com.android.settings` (CLI) does a whole
+  task with a model and has the result checked separately. `--harness codex` (the default) uses the
+  installed Codex CLI, 0.179 or newer, with its ChatGPT sign-in; `--harness claude` uses the Claude
+  Agent SDK (`pip install 'claude-agent-sdk>=0.2.205,<0.3'`) with an API key or a
+  cloud provider, or your own claude.ai plan when you set `TAP_GOAL_CLAUDE_LOGIN=1`. Steps that worked
+  are kept and run again without a model while the screens say the same.
 
 ## 0.4.0 — 2026-12-23
 

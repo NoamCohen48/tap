@@ -262,6 +262,20 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
          "# com.shop · window 1\n"
          '@e41  [TextView]  "Orders"'),
     ],
+    "goal": [
+        ("tap-agent goal --app com.android.settings 'Which app is the default browser?'",
+         "· tap text=Apps\n"
+         '· tap "text=Default apps"\n'
+         "· check\n"
+         "done: Chrome is the default browser.\n"
+         "(2 steps, 3 model replies, 6.6 s)"),
+        ("tap-agent goal --app com.android.settings 'Which app is the default browser?'",
+         "replaying the saved steps\n"
+         "· tap text=Apps\n"
+         '· tap "text=Default apps"\n'
+         "done: Chrome is the default browser.\n"
+         "(saved steps, no model, 2 steps, 3.1 s)"),
+    ],
     "tap": [
         ("tap-agent tap @e4 --no-settle", "tapped @e4"),
         ("tap-agent tap id=pay",
@@ -446,6 +460,14 @@ NOTES: dict[str, list[str]] = {
         "Acts for real each time: a routine that creates something creates another one.",
         "Stops before an input whose window, target or switch is not as it was when it was saved. Go on from the "
         "screen it prints; a replay from the start would repeat the steps that ran.",
+    ],
+    "goal": [
+        "`codex` needs the Codex CLI 0.179 or newer, signed in with ChatGPT. `claude` needs `pip install 'claude-agent-sdk>=0.2.205,<0.3'` "
+        "and `ANTHROPIC_API_KEY` or a cloud provider; a claude.ai subscription is used only with `TAP_GOAL_CLAUDE_LOGIN=1`.",
+        "The goal, the screens and any screenshot it takes go to that model.",
+        "The steps are kept in the agent directory once the check passes, unless one typed a `--sensitive` text or anything "
+        "on a screen with a password field. They run again only on screens that look the same, with every switch in the same position.",
+        "Exit code 1 when the goal was not reached; the steps that ran are printed all the same. It never installs apps or clears their data.",
     ],
     "type": ["The target comes first, as for `fill`: `type [TARGET] TEXT`; alone, TEXT goes to the focused field. `fill TARGET TEXT` replaces the field's text instead."],
     "keyboard": ["`hide` sends one Back key only when a keyboard shows, then waits up to 2 s for it to go."],

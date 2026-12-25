@@ -366,6 +366,11 @@ def changes_text(snapshot: ScreenSnapshot, level: str = DEFAULT) -> str:
     return "(new screen)\n" + snapshot_text(snapshot, level)
 
 
+def contexts(snapshot: ScreenSnapshot) -> dict[str, str]:
+    """What each control's own words leave out and its row says, by ref (``context=`` in an outline)."""
+    return {row.node.ref: row.context for row in _rows(snapshot.nodes, ALL, SnapshotFilter(), {})}
+
+
 def positional(snapshot: ScreenSnapshot) -> dict[str, tuple]:
     """What the refs found only by their place in the screen stand for, by ref: another screen
     can have something else in that place. A field's own text is left out, since a step fills it."""

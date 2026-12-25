@@ -284,6 +284,9 @@ prints and do not repeat the steps that ran. Aim at a screen you have not seen b
 found by its position is refused once something else is in its place. Stop the list where you have
 to read the screen to decide, and before anything that cannot be undone.
 
+`tap-agent goal` hands a whole goal to another model (Codex, or Claude with `--harness claude`). Use it only when the
+user asks for that; you already decide the steps yourself.
+
 `wait <target>` waits for a node (`--gone`: until it disappears; `--timeout 30s`).
 
 ## Saved routines

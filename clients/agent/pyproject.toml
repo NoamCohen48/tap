@@ -20,7 +20,9 @@ Homepage = "https://github.com/NoamCohen48/tap"
 Documentation = "https://noamcohen48.github.io/tap/"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "anyio>=4"]
+# `goal --harness claude`. Not a plain dependency: it brings Claude Code itself, about 150 MB.
+claude = ["claude-agent-sdk>=0.2.205,<0.3"]
+dev = ["pytest>=8", "anyio>=4", "claude-agent-sdk>=0.2.205,<0.3"]
 
 [project.scripts]
 tap-agent = "tap_agent.cli:main"
