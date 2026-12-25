@@ -97,7 +97,7 @@ TAP_SERIALS=emulator-5554 pytest
 
 `tap_device` is a device attached for this test and detached after it. When the test fails, the
 plugin saves a screenshot, the hierarchy dump, the device info and the driver log under
-`tap-artifacts/<nodeid>/`.
+`tap-artifacts/`. See [Artifacts](artifacts.md) for the directory layout.
 
 ## Next
 

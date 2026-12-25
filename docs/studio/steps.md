@@ -98,8 +98,9 @@ was made on, but it replays on any device. It never contains a secret's value, o
 
 ## Turning a recording into a test
 
-The studio does not generate code. A recording maps one to one onto the client APIs, so you,
-or a coding agent ([Tap agent](../agent/index.md)), write the test from it:
+Studio can [export a pytest file](#export-a-pytest-file). It has no Kotlin export: a recording maps
+one to one onto the client APIs, so you, or a coding agent ([Tap agent](../agent/index.md)), can write
+a Kotlin test, or adapt a Python one, from this table:
 
 | Step | Kotlin | Python |
 |---|---|---|
