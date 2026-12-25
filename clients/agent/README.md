@@ -12,6 +12,7 @@ tap-agent snapshot
 tap-agent tap @e3                  # prints what changed on the screen
 tap-agent do 'fill id=name Ada' 'tap text=Save'   # several steps, stopping at the first surprise
 tap-agent replay log-in            # steps saved earlier with `do --save log-in …`
+tap-agent goal 'Turn on dark theme' --app com.android.settings   # let Codex do it, or Claude with --harness claude
 tap-agent release
 ```
 
@@ -57,6 +58,11 @@ tap-agent release
   `--expect-death` makes a step require one, `deaths` lists the server's record, and
   `deaths --wait` blocks until the next one, for an agent to run in the background (it keeps no
   idle session alive). An exported step lists the deaths it reported. Design: `.docs/app-deaths.md`.
+- `goal` reaches one goal with a model, checks the result in a second conversation and keeps the
+  steps that worked under `TAP_AGENT_DIR/flows`, so the next run needs no model while the screens say
+  the same. The model runs in a harness (`tap_agent/harness/`): `codex`, the installed Codex CLI with
+  its ChatGPT sign-in, or `claude`, the Claude Agent SDK (`pip install 'claude-agent-sdk>=0.2.205,<0.3'`) with an
+  API key. Design: `.docs/agent-surface.md`.
 - `tap-agent skill` prints `SKILL.md`, the instructions to give an agent that uses the CLI.
 - `tap-agent mcp` serves the same steps as MCP tools over stdio, e.g. for Claude Code:
   `claude mcp add tap -- tap-agent mcp`.

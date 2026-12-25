@@ -56,8 +56,9 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "several is `AMBIGUOUS`, and both fail before anything touches the device. A tap whose "
         "point another window covers (a dialog, the shade) fails as `NOT_INTERACTABLE` / "
         "`OBSCURED`. An action prints what it changed on the screen, which is usually enough to pick "
-        "the next step. `do` runs several steps in one call, and `replay` runs saved ones again.",
-        ["do", "replay", "tap", "fill", "type", "clear", "submit", "action", "progress", "keyboard"],
+        "the next step. `do` runs several steps in one call, `replay` runs saved ones again, and "
+        "`goal` has a model choose them.",
+        ["do", "replay", "goal", "tap", "fill", "type", "clear", "submit", "action", "progress", "keyboard"],
     ),
     (
         "Gestures",
@@ -210,6 +211,7 @@ MCP_NAMES: dict[str, str | None] = {
     "emulator-camera": "emulator_camera",
     "emulator-action": "emulator_action",
     "wifi": None,
+    "goal": None,
     "mcp": None,
     "run": "run_python",
     "skill": None,

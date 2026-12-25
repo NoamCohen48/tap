@@ -61,7 +61,7 @@ from tap_e2e.device import _responsive_device_commands
 from . import deaths as deaths_output
 from . import events as device_events
 from . import render
-from .after_input import BETWEEN, CONTROLS_STILL, Look, Shown, watch
+from .after_input import AT_ONCE, BETWEEN, CONTROLS_STILL, Look, Shown, watch
 from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
 from .evidence import EvidenceExport
@@ -758,6 +758,9 @@ class Agent:
         if not settle:
             return None
         between = BETWEEN.get()
+        left = between.left if between is not None and between.judged is None else None
+        if left is not None and left.look is not None and time.monotonic() - left.at < AT_ONCE:
+            return left.look
         try:
             if between is not None and between.judged is not None:
                 snapshot = between.judged
@@ -811,7 +814,9 @@ class Agent:
             if effect.spinner and effect.kind != "loading":
                 notes.append("(a progress bar appeared; if the page is still loading, `wait` for what you need)")
             if between is not None:
-                between.shown = Shown(snapshot, effect.kind)
+                now = Look.of(snapshot)
+                still = not expected and last is not None and Look.of(last).places == now.places
+                between.shown = Shown(snapshot, effect.kind, replace(now, still=True) if still else None)
                 return "\n".join(notes)
             changes = render.changes_text(snapshot)
             if effect.kind == "none":

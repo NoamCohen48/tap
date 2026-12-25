@@ -94,6 +94,9 @@ class Shown:
     snapshot: ScreenSnapshot
     effect: str = ""
     """``Effect.kind``; empty for a step that waited for the screen to settle."""
+    look: Look | None = None
+    """``snapshot`` as a look, when the watch before it makes it one to start the next input from."""
+    at: float = field(default_factory=time.monotonic)
 
 
 @dataclass
@@ -105,11 +108,16 @@ class Between:
     expected: bool = False
     """The next step is checked against the screen it needs, and waits for it. This step's result
     then need not hold still first."""
+    left: Shown | None = None
+    """What the step before left. An input that follows ``AT_ONCE``, with no check in between, starts
+    from it and does not look again."""
     shown: Shown | None = None
     """Left here by the step instead of being printed."""
 
 
 BETWEEN: ContextVar[Between | None] = ContextVar("tap_agent_between", default=None)
+AT_ONCE = 0.2
+"""How old the screen that the step before left may be."""
 
 
 def watch(

@@ -19,12 +19,13 @@ from tap_e2e import CommandError, ErrorCode, ScreenSnapshot
 from . import render
 from .after_input import BETWEEN, Between, Shown
 from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep
+from .deadline import Deadline, OutOfTime
 from .targets import UsageError, parse_target
 
 MAX_STEPS = 20
 STEP_HELP = (
     "Steps in order, each one line: `tap TARGET`, `fill TARGET TEXT`, `type TEXT`, `key back|enter|home`, "
-    "`scroll TARGET up|down`, `scroll-until LIST TARGET`, `submit TARGET`, `wait TARGET`, `wait TARGET --state gone`, "
+    "`scroll TARGET up|down`, `scroll-until LIST TARGET --direction down`, `submit TARGET`, `wait TARGET`, `wait TARGET --state gone`, "
     "`app cold-launch PACKAGE`, `permission allow`, also swipe, fling, drag, clear, panel, keyboard hide. "
     'Quote what has spaces: `tap "text=Network & internet"`, `fill id=name "Ada Lovelace"`.'
 )
@@ -240,6 +241,17 @@ def _moved(step: Step, places: dict[str, tuple], screen: ScreenSnapshot) -> str 
     return None
 
 
+@dataclass(frozen=True)
+class Ran:
+    """A step that ran: what a later replay needs of it (``flows``)."""
+
+    step: Step
+    before: ScreenSnapshot | None
+    """The screen it was run on, when that was read."""
+    idle: bool = False
+    """The screen showed no effect of it. It may have had one all the same, such as music that plays."""
+
+
 @dataclass
 class Report:
     steps: str = ""
@@ -249,6 +261,8 @@ class Report:
     started: int = 0
     ran: int = 0
     """How many steps ran through: the one that failed was started, and its input may have been sent."""
+    passed: list[Ran] = field(default_factory=list)
+    """Those ``ran`` steps."""
     failure: AgentError | None = None
     """Why it stopped before the end; None when every step ran."""
     screen: ScreenSnapshot | None = None
@@ -271,6 +285,7 @@ class Report:
 def execute(
     agent: Agent, steps: Sequence[Step], device: str | None = None, *, screen: ScreenSnapshot | None = None,
     check: Callable[[int, Step, ScreenSnapshot], str | ScreenSnapshot | None] | None = None, expected: Container[int] = (),
+    deadline: Deadline | None = None, past_idle: bool = False,
 ) -> Report:
     """Runs ``steps`` in order and says how far it came; ``run`` is the same for a caller that wants
     an error for a stop. ``screen`` is the device's current one when the caller has just read it.
@@ -278,7 +293,10 @@ def execute(
     and may change what the step is sent with. It does the waiting for a target too: an input is never
     sent, nor tried again, on a screen it has not seen. When it read a newer screen it returns that.
     ``expected`` are the steps whose check knows the screen they need: the step before one of them
-    does not wait for its own result to hold still."""
+    does not wait for its own result to hold still. At the ``deadline`` no further step starts, and a
+    step's own ``--timeout`` is cut to the time left. ``past_idle`` goes on after an input that changed
+    nothing: for a ``check`` that compares the whole next screen, when the step may have shown nothing
+    then too."""
     for step in steps:
         step.args.device = device
     steps = list(steps)
@@ -291,7 +309,11 @@ def execute(
     stopped = ""
     unsent = False
     done = 0
+    shown: Shown | None = None
     for index, step in enumerate(steps):
+        if deadline is not None and not deadline.left:
+            result.failure, stopped, unsent = OutOfTime(), "the time is over", True
+            break
         if screen is None and (check is not None or step.unquoted or (index and step.refs)):
             try:
                 screen = agent._screen_now(device)
@@ -314,7 +336,9 @@ def execute(
         if stopped:
             result.failure, unsent = AgentError(stopped), True
             break
-        between = Between(judged if isinstance(judged, ScreenSnapshot) else None, index + 1 in expected)
+        between = Between(judged if isinstance(judged, ScreenSnapshot) else None, index + 1 in expected, shown)
+        if deadline is not None and getattr(step.args, "timeout", None) is not None:
+            step.args.timeout = min(step.args.timeout, max(0.1, deadline.left))
 
         def look_ahead() -> None:
             nonlocal ahead
@@ -325,7 +349,7 @@ def execute(
                 ahead = _judge(check, index + 1, following, shown.snapshot)
 
         token = BETWEEN.set(between)
-        screen, done = None, index + 1
+        before, screen, done = between.judged or screen, None, index + 1
         connected = agent._client is not None
         try:
             output = _run_step(agent, step, waits=index > 0 and check is None, then=look_ahead if between.expected else None)
@@ -347,8 +371,10 @@ def execute(
         screen = shown.snapshot if shown is not None else None
         lines.append(f"{done}. " + step.told(output))
         result.ran = done
+        idle = _idle(step, shown)
+        result.passed.append(Ran(step, before, idle))
         if done < len(steps):
-            stopped = "it changed nothing on the screen" if _idle(step, shown) else _asks(steps[done], screen) or ""
+            stopped = "it changed nothing on the screen" if idle and not past_idle else _asks(steps[done], screen) or ""
             if stopped:
                 result.failure = AgentError(stopped)
                 break

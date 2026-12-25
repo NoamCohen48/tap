@@ -34,6 +34,8 @@ from .core import (
     AppDiedStep,
     command_timeout,
 )
+from . import goal as goals
+from . import harness
 from .events import KIND_NAMES as EVENT_KINDS
 from .maps import ACTIONS as MAP_ACTIONS
 from .output import json_text
@@ -331,6 +333,17 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p.add_argument("name", nargs="?", default="", help="the routine (`do --save NAME`), a file in tap-routines/")
     p.add_argument("--value", dest="values", action="append", default=[], metavar="NAME=TEXT",
                    help="another value than the saved one (repeatable); a secret comes from here or from TAP_SECRET_NAME in the environment")
+
+    p = verb("goal", "reach a goal on the device with Codex or Claude: the model picks the steps, a second look checks the result, and the way is kept so that the next run needs no model", on_device)
+    p.add_argument("goal", help="what to do or find out, in words; name exact values")
+    p.add_argument("--app", metavar="PACKAGE", help="cold-launch this app first, so that every run starts from the same screen")
+    p.add_argument("--no-saved", dest="saved", action="store_false", help="neither use nor keep the steps of an earlier run")
+    p.add_argument("--harness", default=harness.DEFAULT, choices=tuple(harness.HARNESSES),
+                   help="what runs the model: codex (the installed Codex CLI, ChatGPT sign-in; the default) or claude (the Claude Agent SDK, an API key)")
+    p.add_argument("--model", help="the harness's model (default " + ", ".join(f"{name}: {entry.model}" for name, entry in harness.HARNESSES.items()) + ")")
+    p.add_argument("--effort", default="low", choices=harness.EFFORTS, help="its reasoning effort (default low)")
+    p.add_argument("--timeout", type=parse_duration, default=300.0, help="for the whole goal (default 5m)")
+    p.add_argument("--json", dest="as_json", action="store_true", help="the outcome as JSON")
 
     p = verb("tap", "tap a node", on_device, settle)
     p.add_argument("target", help=TARGET_HELP)
@@ -1020,6 +1033,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             print(result.summary, file=sys.stderr)
             return result.exit_code
+        if args.verb == "goal":
+            outcome = goals.run(
+                agent, args.goal, app=args.app, device=args.device, saved=args.saved, harness=args.harness, model=args.model,
+                effort=args.effort, timeout=args.timeout, say=lambda line: print(line, file=sys.stderr, flush=True),
+            )
+            print(json_text(outcome) if args.as_json else outcome.text())
+            return outcome.exit_code
         if args.verb == "key" and args.list_keys:
             # A table, not a step: no server, device or death report, so it works without `tap start`.
             print(run(args, agent))

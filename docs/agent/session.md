@@ -411,6 +411,60 @@ outside one. They hold the step lines, the plain values, and the titles and labe
 aimed at. Rename or delete them as any file. The format is experimental: a later version reads a file as
 it was meant, or refuses it before any input and says to save it again.
 
+### A whole goal in one command
+
+`tap-agent goal` is for you rather than for an agent: say what you want, and Codex or Claude does it.
+
+| `--harness` | Needs | Default model | Paid by |
+|---|---|---|---|
+| `codex` (default) | the [Codex CLI](https://developers.openai.com/codex/cli) 0.179 or newer, after `codex login` with ChatGPT | `gpt-6-luna` | your ChatGPT plan |
+| `claude` | `pip install 'claude-agent-sdk>=0.2.205,<0.3'` and `ANTHROPIC_API_KEY`, or Claude Code's settings for Amazon Bedrock, Google Cloud or Microsoft Foundry | `claude-sonnet-5-5` | that API key or cloud account |
+
+Anthropic does not let other products
+[offer the claude.ai sign-in](https://code.claude.com/docs/en/legal-and-compliance), so `--harness claude`
+does not use a claude.ai subscription by itself. To run goals for yourself on your own plan, sign in to
+Claude Code and set `TAP_GOAL_CLAUDE_LOGIN=1`; they count against that plan's limits. Whether your use
+fits Anthropic's terms is yours to check. An `ANTHROPIC_API_KEY` that is set is used, and billed, first.
+
+`--model` and `--effort` change the model and how long it thinks. Neither harness reads your own setup
+for it (`AGENTS.md`, `CLAUDE.md`, MCP servers, skills).
+
+```console
+$ tap-agent goal --app com.android.settings 'Which app is the default browser?'
+· tap text=Apps
+· tap "text=Default apps"
+· check
+done: Chrome is the default browser.
+(2 steps, 3 model replies, 6.6 s)
+```
+
+With `--app` the app is started afresh first; without it the goal starts on the current screen. The
+model only sees the screen and chooses steps (`do`); it cannot install apps, clear their data or run
+commands on your computer. When it says it is finished, a second conversation that sees the goal and
+the device, not the first one's reasoning, checks that. `--json` adds the time each part took. What
+does not pass goes back to the model twice; after that the command says `not done`, with the reason
+and the steps that ran, and exits with 1. It also ends after 40 device calls, and after `--timeout`
+(5 minutes): no step starts once the time is over, but an input that is being sent is finished.
+
+The steps of a goal that passed are kept by themselves, apart from saved routines, in the agent directory (`flows/`, private files that hold
+the typed text and what the screens said). The same goal then runs from them for as long as each
+screen looks as it did, with every switch in the same position. Anything else hands the device over
+to the model where it stands, and tells it what already ran. The model is left out altogether only
+when every screen says exactly the same as before; otherwise the check reads the answer again. An
+answer that was read from a screenshot is always checked again. So is one after a step
+that showed no effect.
+
+The check can only judge what the screen shows. If an app marks a song as current without playing it,
+`goal` takes that for playing.
+
+A goal keeps up to five ways, told apart by the screen they start on, so that another device or
+language does not replace yours. A page that was only opened and left again is taken out. Nothing is
+kept when a step typed a `--sensitive` text, which the model is told to use for secrets, or typed
+anything on a screen with a password field. `--no-saved` neither uses nor keeps steps.
+
+The goal, the screens and any screenshot the model asks for are sent to OpenAI or Anthropic under
+your account. That includes what was typed, `--sensitive` or not, when it is part of the goal.
+
 ## Check the result
 
 ```console

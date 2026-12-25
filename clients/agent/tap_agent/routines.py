@@ -464,6 +464,15 @@ def _aims(step: Step) -> dict[str, str]:
     return {slot: spec for slot in slots if (spec := getattr(step.args, slot, None)) is not None}
 
 
+def absent(agent: Agent, step: Step, device: str | None) -> str | None:
+    """Which target of an input is not on the screen, for a caller that waits for it."""
+    if _guarded(step):
+        for spec in _aims(step).values():
+            if not _elements(agent, device, spec):
+                return f"no {spec} here"
+    return None
+
+
 def _other_window(now: Facts, then: Facts) -> str | None:
     """A dialog says all it said, amounts included. A page's title may have another number, and any
     title when it had none as it was saved, or one that is data (``_settled_titles``)."""
