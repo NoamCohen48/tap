@@ -22,6 +22,7 @@ import java.util.regex.Pattern
  */
 internal class PermissionCommands(
     private val device: UiDevice,
+    private val displays: TouchDisplays,
 ) {
     /** Polls until a permission dialog offers at least one known choice; `WAIT_TIMEOUT` otherwise. */
     fun waitPrompt(context: CommandContext): PermissionPrompt {
@@ -64,6 +65,8 @@ internal class PermissionCommands(
                 throw error
             }
         try {
+            radio?.let(displays::of)
+            displays.of(button)
             context.markMutationStarted()
             radio?.click()
             button.click()

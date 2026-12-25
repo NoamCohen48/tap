@@ -42,7 +42,7 @@ decision, see the [last table](#done-by-other-tools-but-excluded-by-decision).
 | Gestures with several fingers | Pinch only | agent-device (tap, pan, rotate, transform), androidx (`performMultiPointerGesture`) | **Gap** |
 | Drag into empty space | An element is needed as the target | agent-device (coordinates) | **Gap** |
 | Unicode text | `set_text` takes all text, `type_text` only the key map | agent-device and uiautomator2, through their own keyboard | **Partial** |
-| Gestures on another display | Tap and long tap; double tap and drag use the main one | androidx (`displayId`) | **Partial** |
+| Gestures on another display | From API 30, every element gesture except a tap outside a panel; covers are not checked there | androidx (`displayId`) | Have |
 
 ### See the screen
 

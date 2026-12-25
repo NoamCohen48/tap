@@ -31,7 +31,7 @@ Size: **S** is one small change in one or two modules, **M** crosses the server 
 
 | Gap | Impact | Notes |
 |---|---|---|
-| Secondary-display pointer gestures | `double_tap` and `drag` inject on the default display even when their selector resolves on another display, so they can touch an unrelated view. Tap and long tap use `UiObject2` on secondary displays; a refresh failure after the mutation gate is conservatively `STALE_DURING_COMMAND`, even if no touch was sent. | Follow-up: route pointer events with the node's display id (as AndroidX `GestureController` does), validate drag endpoints are on the same display, and add secondary-display device coverage. Until then use these pointer gestures only on the default display. |
+| Secondary-display pointer gestures | From API 30 every element gesture touches the element's own display or is refused with `UNSUPPORTED` before input, as is a drag between displays (`TouchDisplays`; `SecondDisplayGestureTest` on API 35). Left: `tap_outside_panel` is refused on another display, and recordings show no contact there. Below API 30 Android does not name a window's display: with several displays connected, a node without a listed window is refused (rule unit-tested, not checked on a device). Tap and long tap use `UiObject2` on secondary displays; a refresh failure after the mutation gate is conservatively `STALE_DURING_COMMAND`, even if no touch was sent. | Move tap and long tap to `PointerGestures` there too, which now can name a display. Check API 29 with a second display. |
 
 **On hold: `App.awaitIdle`.** On API 30+ it works only with the fixture app. The driver's manifest
 names the fixture's sync provider in `<queries>`, so Android hides the provider of any other app.

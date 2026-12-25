@@ -230,7 +230,7 @@ completeness. See `bounded-scanning.md` and the public gesture guide.
 additive mutations returning `done`. Multi-tap count is 1..100, release-to-press interval
 40..1000 ms (default 100), including 50 ms per tap; total at most 30000 ms. Timed press
 holds for 1..30000 ms. Both resolve one selector once, check reachability and the remaining
-deadline before the mutation gate, and require the default display. They never replay input.
+deadline before the mutation gate, and touch the element's own display. They never replay input.
 New operations (not fields on old tap messages) ensure an old implementation rejects the
 request rather than silently injecting a single/default-duration tap. See `protocol-contract.md`.
 

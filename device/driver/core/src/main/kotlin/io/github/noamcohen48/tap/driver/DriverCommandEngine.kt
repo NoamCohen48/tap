@@ -107,6 +107,7 @@ internal class DriverCommandEngine(
     private val visibleBounds = VisibleBounds(instrumentation.context)
     private val reachability = TouchReachability { instrumentation.uiAutomation }
     private val aim = InputAim()
+    private val displays = TouchDisplays(instrumentation.context)
     val events = AccessibilityEvents()
     private val toasts = ToastWatcher(instrumentation, events::onEvent)
     private val gestures =
@@ -119,11 +120,12 @@ internal class DriverCommandEngine(
             faults,
             toasts,
             aim,
+            displays,
         )
     private val textInput = TextInputCommands(instrumentation, objects, aim)
     private val rotation = RotationCommands(instrumentation, device)
     private val screen = ScreenCommands(instrumentation)
-    private val permissions = PermissionCommands(device)
+    private val permissions = PermissionCommands(device, displays)
     private val waits = WaitCommands(device, objects)
     private val narrowing = SelectorNarrowingReader(compiler, objects)
     private val keyboard = KeyboardCommands(instrumentation, objects, aim)

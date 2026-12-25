@@ -593,6 +593,7 @@ against the `validation` driver flavor, whose instrumentation wires the fault co
 | `AutLifecycleTest` | sync busy/idle; the driver survives AUT force-stop/clear-data; restart detected |
 | `ScreenshotTest`, `InputTest`, `ScrollTest`, `SelectorsTest`, `ObservationTest`, `PermissionTest` | blob reassembly, text input, Compose/View scrolling, `AMBIGUOUS`/limits/relations/regex, count/snapshot/keys, permission-dialog scoping and choices |
 | `GestureTest`, `ScreenTest`, `RotationTest` | double tap, drag (`NOT_FOUND` before input), pinch, fling; sleep/wake/keyguard state; orientation and exact rotations |
+| `SecondDisplayGestureTest` | from API 30, every gesture on a virtual second display reaches the app there and not the default display; a drag between displays is `UNSUPPORTED` before input |
 | `KeyboardTest`, `ClipboardTest`, `ToastTest` | keyboard state + hide, IME action (refused before input on an unfocused field, `REQUIRES_API_30` below API 30); clipboard round trip through the app's paste/copy; the fixture's toast text/package, lookback, `NO_TOAST` |
 | `AccessibilityActionTest`, `SystemLocaleTest`, `MockLocationTest`, `DeviceFilesTest` | standard/custom actions and `set_progress` reach the app (`ACTION_NOT_OFFERED`, `OUT_OF_RANGE`); device locale through the driver receiver, read back and restored; a mocked fix reaches the fixture and moves; push/pull round trip, media scanned and indexed, both removed by the restore |
 | `BenchmarkTest` | lookup and dump timings (`TAP_VALIDATION` lines) |
