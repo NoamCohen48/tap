@@ -181,7 +181,7 @@ jobs:
         run: |
           ./gradlew :contracts:protocol:test :host:core:test :host:daemon:test \
             :clients:kotlin:sdk:test :clients:kotlin:junit5:test \
-            :host:daemon:distZip :contracts:schema:publishToMavenLocal \
+            :fixture-app:assembleDebug :host:daemon:distZip :contracts:schema:publishToMavenLocal \
             :contracts:api:publishToMavenLocal \
             :clients:kotlin:sdk:publishToMavenLocal \
             :clients:kotlin:junit5:publishToMavenLocal \
@@ -202,6 +202,12 @@ jobs:
         with:
           name: release-maven
           path: build/release-maven
+          if-no-files-found: error
+      # For the bundle smoke only: kept apart from the assets that are published.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: smoke-fixture-app
+          path: fixture-app/build/outputs/apk/debug/fixture-app-debug.apk
           if-no-files-found: error
 
   python:
@@ -332,9 +338,57 @@ jobs:
           path: build/release/*
           if-no-files-found: error
 
+  smoke:
+    name: Install the Linux bundle and drive an emulator
+    needs: [resolve, assemble]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-complete
+          path: build/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: smoke-fixture-app
+          path: build/smoke-app
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disk-size: 2G
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+            -camera-back none
+          script: .github/scripts/bundle-smoke/run.sh "build/release/tap-$VERSION-linux-x86_64.zip" build/smoke-app/fixture-app-debug.apk emulator-5554
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: bundle-smoke-failure
+          path: |
+            build/bundle-smoke/tap-*/tap-artifacts
+            build/bundle-smoke/tap-*/smoke-logs
+
   publish:
     name: Publish one complete release
-    needs: [resolve, assemble]
+    needs: [resolve, assemble, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
