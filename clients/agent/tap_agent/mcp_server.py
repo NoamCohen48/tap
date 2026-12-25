@@ -24,7 +24,7 @@ from mcp_types import (  # pyright: ignore[reportMissingImports]
 )
 from pydantic import Field, StrictInt
 
-from . import render, steps as step_lines
+from . import render, routines, steps as step_lines
 from .script import DEFAULT_RUN_TIMEOUT, run_python as execute_python
 from .core import (
     APP_SETTLES,
@@ -51,7 +51,9 @@ whole new screen when it opened one, so do not call snapshot or settle after it;
 nothing changed or when the page is still loading. app launch, cold-launch, foreground and
 open-link do the same. When you know the next steps, give them to `do` in one call,
 each a command line (`do(steps=['fill id=name "Ada Lovelace"', 'tap text=Save'])`): it runs them
-in order and stops at the first surprise. A screen that could not be read after an action is
+in order and stops at the first surprise. attach lists the project's saved routines: replay(name=...)
+runs one again in one call, so look there before you work a task out, and keep one that is likely to
+come up again with do(save=...). A screen that could not be read after an action is
 reported, and the action still ran. An action needs exactly one matching node.
 elements reads all current selector matches, one line each (or texts=true for raw text),
 including checkbox state, in one bulk read without a diagnostic snapshot. It accepts written
@@ -753,6 +755,9 @@ def create_server(
     @mcp.tool(name="do")
     async def do(
         steps: Annotated[list[str], Field(min_length=1, max_length=step_lines.MAX_STEPS, description=step_lines.STEP_HELP)],
+        save: Annotated[str, Field(description="Keep the steps as a routine of this name (a-z, 0-9, -) for `replay`, when every one ran. They run for real.")] = "",
+        about: Annotated[str, Field(description="With save: what the routine does, for the list.")] = "",
+        values: Annotated[dict[str, str] | None, Field(description="With save: what {name} in the steps stands for, and its default later. Used in a --sensitive step it is a secret: only its name is kept.")] = None,
         session: Session = "",
         device: Device = "",
     ) -> CallToolResult:
@@ -762,8 +767,31 @@ def create_server(
         up. Stops at the first step that fails, changes nothing on screen or meets something
         unexpected, and says which steps ran. Returns the screen it ended on, with refs. For a screen
         you have not seen, aim by text or id, not by ref. End at the point where you must read the
-        screen to decide, and before anything that cannot be undone."""
-        return await call(session, lambda a: step_lines.run(a, steps, device or None), report=False)
+        screen to decide, and before anything that cannot be undone.
+        With save, a task you have worked out becomes one `replay` call later: give all of it, from
+        'app cold-launch PACKAGE' to a 'wait' for what shows that it worked, with written selectors."""
+        def run(a: Agent) -> str:
+            if save:
+                return routines.save(a, save, steps, about=about, values=values, device=device or None)
+            if about or values:
+                raise AgentError("about and values go with save", EXIT_USAGE)
+            return step_lines.run(a, steps, device or None)
+
+        return await call(session, run, report=False)
+
+    @mcp.tool(name="replay")
+    async def replay(
+        name: Annotated[str, Field(description="The routine; empty lists them all.")] = "",
+        values: Annotated[dict[str, str] | None, Field(description="Other values than the saved ones. A secret may come from TAP_SECRET_NAME in the server's environment instead.")] = None,
+        session: Session = "",
+        device: Device = "",
+    ) -> CallToolResult:
+        """Run a routine saved with do(save=...) again in one call: attach lists what there is.
+        It starts the app afresh and acts for real each time, so a routine that creates something creates
+        another one. It stops before an input whose window, target or switch is not as it was,
+        says which steps ran and returns the screen to go on from. A complete run means that its steps
+        ran and its last wait held: judge the goal by the screen it returns."""
+        return await call(session, lambda a: routines.replay(a, name, values=values, device=device or None), report=False)
 
     @mcp.tool(name="tap")
     async def tap(

@@ -11,6 +11,7 @@ import io.github.noamcohen48.tap.api.v1.InstallRequest
 import io.github.noamcohen48.tap.api.v1.IntentExtra
 import io.github.noamcohen48.tap.api.v1.LaunchRequest
 import io.github.noamcohen48.tap.api.v1.OpenLinkRequest
+import io.github.noamcohen48.tap.api.v1.GetVersionRequest
 import io.github.noamcohen48.tap.api.v1.IsPermissionGrantedRequest
 import io.github.noamcohen48.tap.api.v1.RevokePermissionRequest
 import io.github.noamcohen48.tap.api.v1.SetLocalesRequest
@@ -64,6 +65,29 @@ class AppServiceTest {
 
     private fun rejected(vararg parts: InstallRequest): Status.Code =
         runBlocking { assertFailsWith<StatusException> { stub.install(flowOf(*parts)) }.status.code }
+
+    @Test
+    fun `the version is what the installed app says, and absent without one`(): Unit =
+        runBlocking {
+            val adb =
+                object : Adb("fake-adb") {
+                    override suspend fun appVersion(
+                        serial: String,
+                        packageName: String,
+                    ): Pair<String, Long>? = if (packageName == "com.test") "4.2" to 420L else null
+                }
+            AttachedHarness.with(adb) {
+                suspend fun version(packageName: String) =
+                    apps.getVersion(
+                        GetVersionRequest
+                            .newBuilder()
+                            .setApp(AppTarget.newBuilder().setClientConnectionId(connectionId).setAttachedDeviceId(attached.id).setPackageName(packageName))
+                            .build(),
+                    )
+                assertEquals("4.2" to 420L, version("com.test").version.run { name to code })
+                assertEquals(false, version("com.absent").hasVersion())
+            }
+        }
 
     @Test
     fun `malformed uploads are INVALID_ARGUMENT and leave no spool file`() {

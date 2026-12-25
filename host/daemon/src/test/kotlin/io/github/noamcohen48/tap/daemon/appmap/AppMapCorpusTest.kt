@@ -47,7 +47,11 @@ class AppMapCorpusTest {
             val nodes = state.jsonObject.getValue("nodes").jsonArray.map { node(it.jsonArray, strings, packageName) }
             val screen =
                 StepScreen("", nodes, corpus.getValue("width").jsonPrimitive.int, corpus.getValue("height").jsonPrimitive.int)
-            val card = cards.place(checkNotNull(ScreenLook.of(screen, packageName)), null, "", screen)
+            val look = checkNotNull(ScreenLook.of(screen, packageName))
+            val front = checkNotNull(ScreenLook.front(screen))
+            assertEquals(packageName to look.smallWindow, front.packageName to front.popup)
+            if (front.popup) assertEquals(look.title.orEmpty(), front.title)
+            val card = cards.place(look, null, "", screen)
             val name = state.jsonObject.getValue("screen").jsonPrimitive.content
             if (name != "?") found.getOrPut(name, ::HashSet) += card.index
         }

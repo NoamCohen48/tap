@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.daemon.grpc
 import io.github.noamcohen48.tap.api.v1.AppCall
 import io.github.noamcohen48.tap.api.v1.AppServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppTarget
+import io.github.noamcohen48.tap.api.v1.AppVersion
 import io.github.noamcohen48.tap.api.v1.AwaitIdleRequest
 import io.github.noamcohen48.tap.api.v1.AwaitIdleResponse
 import io.github.noamcohen48.tap.api.v1.ClearDataRequest
@@ -21,6 +22,8 @@ import io.github.noamcohen48.tap.api.v1.InstallRequest
 import io.github.noamcohen48.tap.api.v1.InstallResponse
 import io.github.noamcohen48.tap.api.v1.GetLocalesRequest
 import io.github.noamcohen48.tap.api.v1.GetLocalesResponse
+import io.github.noamcohen48.tap.api.v1.GetVersionRequest
+import io.github.noamcohen48.tap.api.v1.GetVersionResponse
 import io.github.noamcohen48.tap.api.v1.IsInstalledRequest
 import io.github.noamcohen48.tap.api.v1.IsInstalledResponse
 import io.github.noamcohen48.tap.api.v1.IsPermissionGrantedRequest
@@ -171,6 +174,15 @@ class AppService(
     override suspend fun isInstalled(request: IsInstalledRequest) =
         reply {
             IsInstalledResponse.newBuilder().setInstalled(app(request.app).isInstalled()).build()
+        }
+
+    override suspend fun getVersion(request: GetVersionRequest) =
+        reply {
+            checkTarget(request.app)
+            val session = daemon.attachedDevice(request.app.attachedDeviceId, request.app.clientConnectionId).deviceSession
+            val response = GetVersionResponse.newBuilder()
+            session.appVersion(request.app.packageName)?.let { (name, code) -> response.setVersion(AppVersion.newBuilder().setName(name).setCode(code)) }
+            response.build()
         }
 
     override suspend fun forceStop(request: ForceStopRequest) =

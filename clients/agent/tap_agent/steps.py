@@ -11,13 +11,13 @@ import argparse
 import functools
 import re
 import shlex
-from collections.abc import Sequence
+from collections.abc import Callable, Container, Sequence
 from dataclasses import dataclass, field
 
 from tap_e2e import CommandError, ErrorCode, ScreenSnapshot
 
 from . import render
-from .after_input import SHOWN, Shown
+from .after_input import BETWEEN, Between, Shown
 from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep
 from .targets import UsageError, parse_target
 
@@ -42,12 +42,14 @@ VERBS = INPUTS | {"wait", "settle", "scroll-until"}
 # A lone tap that changed nothing has probably missed, and what was planned after it is off. These
 # may rightly change nothing: the text is there already, the keyboard is down already.
 _MAY_CHANGE_NOTHING = frozenset({"fill", "clear", "type", "keyboard", "progress", "rotate", "app"})
+IN_PLACE = "in place"
+"""The target is chosen already, such as the tab an app came back to: a tap may rightly change nothing."""
 _TARGET_ONLY = frozenset({"tap", "clear", "submit", "wait"})
 # Verbs that send one input and refuse it before sending when nothing matches: safe to try again.
 _ONE_INPUT = frozenset({"tap", "fill", "clear", "submit", "action", "progress", "scroll", "swipe", "fling", "pinch"})
 _WORDED = re.compile(r"(text|desc|hint)~?=")
 # Settings pages such as "Default apps" belong to the same package: only the dialog has these.
-_PERMISSION_BUTTON = re.compile(r":id/permission_(allow|deny)")
+PERMISSION_BUTTON = re.compile(r":id/permission_(allow|deny)")
 
 
 class _LineParser(argparse.ArgumentParser):
@@ -71,6 +73,10 @@ class Step:
     args: argparse.Namespace
     unquoted: tuple[str, ...] = ()
     """The words of a ``fill`` whose target and text nobody told apart; see ``_fitted``."""
+    written: dict[str, str] = field(default_factory=dict, compare=False)
+    """What to call a target that was made longer than it was written, in what is reported."""
+    notes: set[str] = field(default_factory=set, compare=False)
+    """What a ``check`` found out about it: ``IN_PLACE``."""
 
     @property
     def refs(self) -> list[str]:
@@ -88,6 +94,11 @@ class Step:
     def said(self) -> str:
         """The line, without a text marked secret."""
         return f"{self.args.verb} … (sensitive)" if getattr(self.args, "sensitive", False) else self.line
+
+    def told(self, output: str) -> str:
+        for made, written in sorted(self.written.items(), key=lambda one: -len(one[0])):  # one can hold another
+            output = output.replace(made, written)
+        return output.strip().replace("\n", "\n   ")
 
 
 def _joined(words: list[str]) -> list[str]:
@@ -155,29 +166,39 @@ def parse(lines: Sequence[str]) -> list[Step]:
     return steps
 
 
-def _not_found(error: BaseException | None) -> bool:
+def _code(error: BaseException | None) -> ErrorCode | str | None:
+    """The driver's error code behind an agent's error."""
     while error is not None:
         if isinstance(error, CommandError):
-            return error.code is ErrorCode.NOT_FOUND
+            return error.code
         error = error.__cause__
-    return False
+    return None
 
 
-def _run_step(agent: Agent, step: Step, *, first: bool) -> str:
+def _run_step(agent: Agent, step: Step, *, waits: bool, then: Callable[[], None] | None = None) -> str:
+    """``waits``: give a target that is not there yet some time to come up. ``then`` runs after the
+    step and before it is asked whether an app died: a crash takes a moment to be logged, and that
+    moment is best spent on something useful."""
     from .cli import _observed
 
     def once() -> str:
-        return agent.reporting_deaths(lambda: _observed(step.args, agent), expect=getattr(step.args, "expect_death", False))
+        def act() -> str:
+            said = _observed(step.args, agent)
+            if then is not None:
+                then()
+            return said
+
+        return agent.reporting_deaths(act, expect=getattr(step.args, "expect_death", False))
 
     target = getattr(step.args, "target", None)
-    waits = not first and target is not None and step.args.verb in INPUTS
+    waits = waits and target is not None and step.args.verb in INPUTS
     if waits and step.args.verb not in _ONE_INPUT:
         agent.wait(target, step.args.device, timeout=FIND_TIMEOUT)
         waits = False
     try:
         return once()
     except AgentError as error:
-        if not waits or isinstance(error, AppDiedStep) or not _not_found(error):
+        if not waits or isinstance(error, AppDiedStep) or _code(error) is not ErrorCode.NOT_FOUND:
             raise
         try:
             agent.wait(target, step.args.device, timeout=FIND_TIMEOUT)
@@ -190,7 +211,23 @@ def _asks(following: Step, screen: ScreenSnapshot | None) -> str | None:
     """A permission dialog that came up in the middle, unless the next step is for one."""
     if screen is None or following.args.verb == "permission" or following.refs:
         return None
-    return "a permission dialog is showing" if any(_PERMISSION_BUTTON.search(node.resource_name or "") for node in screen.nodes) else None
+    return "a permission dialog is showing" if any(PERMISSION_BUTTON.search(node.resource_name or "") for node in screen.nodes) else None
+
+
+def _idle(step: Step, shown: Shown | None) -> bool:
+    """An input that should have changed the screen and did not."""
+    return (shown is not None and shown.effect == "none" and step.args.verb in INPUTS - _MAY_CHANGE_NOTHING
+            and IN_PLACE not in step.notes)
+
+
+def _judge(
+    check: Callable[[int, Step, ScreenSnapshot], str | ScreenSnapshot | None], index: int, step: Step, screen: ScreenSnapshot,
+) -> ScreenSnapshot | AgentError | str:
+    """The screen the step may run on, why it may not, or why that could not be read."""
+    try:
+        return check(index, step, screen) or screen
+    except AgentError as error:
+        return error
 
 
 def _moved(step: Step, places: dict[str, tuple], screen: ScreenSnapshot) -> str | None:
@@ -205,71 +242,129 @@ def _moved(step: Step, places: dict[str, tuple], screen: ScreenSnapshot) -> str 
 
 @dataclass
 class Report:
-    text: str = ""
+    steps: str = ""
+    """One line per step that ran, and why it stopped with what did not run."""
+    ending: str = ""
+    """The screen it ended on, or why that is not known."""
+    started: int = 0
+    ran: int = 0
+    """How many steps ran through: the one that failed was started, and its input may have been sent."""
     failure: AgentError | None = None
     """Why it stopped before the end; None when every step ran."""
     screen: ScreenSnapshot | None = None
     """The screen it ended on; None when that could not be read."""
 
+    @property
+    def text(self) -> str:
+        return f"{self.steps}\n{self.ending}" if self.ending else self.steps
+
+    def result(self, text: str | None = None) -> str:
+        """``text`` (default: the report's own), raised as an error when not every step ran."""
+        text = self.text if text is None else text
+        if self.failure is None:
+            return text
+        if isinstance(self.failure, AppDiedStep):
+            raise AppDiedStep(text) from self.failure
+        raise AgentError(text, EXIT_NO_DAEMON if self.failure.exit_code == EXIT_NO_DAEMON else EXIT_FAILED) from self.failure
+
 
 def execute(
     agent: Agent, steps: Sequence[Step], device: str | None = None, *, screen: ScreenSnapshot | None = None,
+    check: Callable[[int, Step, ScreenSnapshot], str | ScreenSnapshot | None] | None = None, expected: Container[int] = (),
 ) -> Report:
     """Runs ``steps`` in order and says how far it came; ``run`` is the same for a caller that wants
-    an error for a stop. ``screen`` is the device's current one when the caller has just read it."""
+    an error for a stop. ``screen`` is the device's current one when the caller has just read it.
+    ``check(index, step, screen)`` may name a reason not to run a step on the screen it would run on,
+    and may change what the step is sent with. It does the waiting for a target too: an input is never
+    sent, nor tried again, on a screen it has not seen. When it read a newer screen it returns that.
+    ``expected`` are the steps whose check knows the screen they need: the step before one of them
+    does not wait for its own result to hold still."""
     for step in steps:
         step.args.device = device
     steps = list(steps)
-    if screen is None and (steps[0].unquoted or any(step.refs for step in steps[1:])):
+    if screen is None and (check is not None or steps[0].unquoted or any(step.refs for step in steps[1:])):
         screen = agent._screen_now(device)
     places = render.positional(screen) if screen is not None else {}
+    ahead: ScreenSnapshot | AgentError | str | None = None
     result = Report()
     lines: list[str] = []
     stopped = ""
+    unsent = False
     done = 0
     for index, step in enumerate(steps):
-        if screen is None and (step.unquoted or (index and step.refs)):
-            screen = agent._screen_now(device)
+        if screen is None and (check is not None or step.unquoted or (index and step.refs)):
+            try:
+                screen = agent._screen_now(device)
+            except AgentError as error:  # said like any other stop, so that what ran is not lost
+                result.failure, stopped, unsent = error, f"the screen could not be read ({error})", True
+                break
         if step.unquoted:
             step = steps[index] = _fitted(step, screen)
             step.args.device = device
         if index and step.refs and screen is not None:
             stopped = _moved(step, places, screen) or ""
-        if stopped:
-            result.failure = AgentError(stopped)
+        judged, ahead = ahead, None
+        if not stopped and judged is None and check is not None and screen is not None:
+            judged = _judge(check, index, step, screen)
+        if isinstance(judged, AgentError):
+            result.failure, stopped, unsent = judged, f"the screen could not be read ({judged})", True
             break
-        seen: list[Shown] = []
-        token = SHOWN.set(seen)
+        if isinstance(judged, str):
+            stopped = judged
+        if stopped:
+            result.failure, unsent = AgentError(stopped), True
+            break
+        between = Between(judged if isinstance(judged, ScreenSnapshot) else None, index + 1 in expected)
+
+        def look_ahead() -> None:
+            nonlocal ahead
+            following, shown = steps[index + 1], between.shown
+            if check is not None and shown is not None and not (
+                following.unquoted or following.refs or _idle(step, shown) or _asks(following, shown.snapshot)
+            ):
+                ahead = _judge(check, index + 1, following, shown.snapshot)
+
+        token = BETWEEN.set(between)
         screen, done = None, index + 1
+        connected = agent._client is not None
         try:
-            output = _run_step(agent, step, first=index == 0)
+            output = _run_step(agent, step, waits=index > 0 and check is None, then=look_ahead if between.expected else None)
         except AgentError as error:
             result.failure = error
-            lines.append(f"{done}. ! {step.said}\n   " + str(error).strip().replace("\n", "\n   "))
-            stopped = "a watched app died" if isinstance(error, AppDiedStep) else "it failed"
+            lines.append(f"{done}. ! {step.said}\n   " + step.told(str(error)))
+            if isinstance(error, AppDiedStep):
+                stopped = "a watched app died"
+            elif _code(error) is ErrorCode.INDETERMINATE or (
+                connected and error.exit_code == EXIT_NO_DAEMON and step.args.verb in INPUTS | {"scroll-until"}  # lost during the call
+            ):
+                stopped = f"step {done} may or may not have reached the device. Look at the screen; do not repeat it"
+            else:
+                stopped = "it failed"
             break
         finally:
-            SHOWN.reset(token)
-        shown = seen[-1] if seen else None
+            BETWEEN.reset(token)
+        shown = between.shown
         screen = shown.snapshot if shown is not None else None
-        lines.append(f"{done}. " + output.strip().replace("\n", "\n   "))
-        idle = shown is not None and shown.effect == "none" and step.args.verb in INPUTS - _MAY_CHANGE_NOTHING
+        lines.append(f"{done}. " + step.told(output))
+        result.ran = done
         if done < len(steps):
-            stopped = "it changed nothing on the screen" if idle else _asks(steps[done], screen) or ""
+            stopped = "it changed nothing on the screen" if _idle(step, shown) else _asks(steps[done], screen) or ""
             if stopped:
                 result.failure = AgentError(stopped)
                 break
     if result.failure is not None:
         left = [f"{number}. {step.said}" for number, step in enumerate(steps[done:], done + 1)]
-        lines.append(f"stopped: {stopped}" + ("; not run:\n   " + "\n   ".join(left) if left else ""))
+        place = f"stopped before step {done + 1}, which was not sent" if unsent else "stopped"
+        lines.append(f"{place}: {stopped}" + ("; not run:\n   " + "\n   ".join(left) if left else ""))
     if result.failure is None or result.failure.exit_code != EXIT_NO_DAEMON:
         try:
-            screen = screen or agent._screen_now(device)
-            lines.append("\n" + agent._screen_text(device, screen))
+            if screen is None or not screen.snapshot_id:  # a peek has no refs
+                screen = agent._screen_now(device)
+            result.ending = "\n" + agent._screen_text(device, screen)
             result.screen = screen
         except AgentError as error:
-            lines.append(f"! the screen could not be read ({error}); use snapshot, do not repeat the steps")
-    result.text = "\n".join(lines)
+            result.ending = f"! the screen could not be read ({error}); use snapshot, do not repeat the steps"
+    result.steps, result.started = "\n".join(lines), done
     return result
 
 
@@ -281,9 +376,4 @@ def run(agent: Agent, lines: Sequence[str], device: str | None = None) -> str:
         steps = parse(lines)
     except UsageError as error:
         raise AgentError(str(error), EXIT_USAGE) from error
-    report = execute(agent, steps, device)
-    if report.failure is None:
-        return report.text
-    if isinstance(report.failure, AppDiedStep):
-        raise AppDiedStep(report.text) from report.failure
-    raise AgentError(report.text, EXIT_NO_DAEMON if report.failure.exit_code == EXIT_NO_DAEMON else EXIT_FAILED) from report.failure
+    return execute(agent, steps, device).result()

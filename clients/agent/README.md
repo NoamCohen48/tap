@@ -11,6 +11,7 @@ tap-agent app cold-launch com.example.app
 tap-agent snapshot
 tap-agent tap @e3                  # prints what changed on the screen
 tap-agent do 'fill id=name Ada' 'tap text=Save'   # several steps, stopping at the first surprise
+tap-agent replay log-in            # steps saved earlier with `do --save log-in …`
 tap-agent release
 ```
 

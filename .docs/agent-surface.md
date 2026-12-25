@@ -68,6 +68,32 @@ picks a fast mode.
   unexpected permission dialog. A by-index ref is refused in a later step once its place holds
   something else. Nothing that ran is ever repeated; only a target that is not there yet is looked
   for again, once, after up to 3 s, for steps made of one input.
+- **`do --save` and `replay` keep steps that worked** (`routines.py`, owner-approved 2026-12). The model's
+  replies are most of the time of a known task, so a second run of it needs one call. Saving runs the
+  steps: a recording made from the step history holds the wandering too and proves nothing.
+  - A routine starts with a cold launch and ends with a `wait`, so that it has a known start and a check
+    that is quoted word for word. A replay claims the check, never the goal.
+  - Before each input the window in front (`ScreenSnapshotResponse.front`) and the target are compared
+    with the saved ones. The target's facts are then added to its selector, so that the driver checks
+    them again as it sends the input. An input that then finds nothing is not tried again: the retry of
+    `do` would send it to the next screen that has such a target. A page's heading counts too: without
+    it, a page with the same controls got the input (benchmark, 2026-12-25). A heading that is data is
+    learned by saving the same steps twice in one version and language of the app. A dialog has to say
+    all it said, as many share a title and an OK button. Two pages without a heading and with the same
+    target are a known limit.
+  - The check of the next step does the waiting. When the save says which screen and target that step
+    needs, the step before it does not wait for its own result to hold still, and the check runs while
+    a crash of the app would be logged; no input is sent before both are known. The reads of the check
+    skip UiAutomator's idle wait: a target has to be in the same place in two reads instead.
+    The last look before the input must still show the checked window in front, for a dialog that comes late.
+  - Not stopped by a position that a tap cannot undo: a tab beside the selected one, a radio button, a
+    drop-down entry (`CheckedTextView` without a button to confirm). A lone button that is `selected`,
+    such as a heart, and a row that is checkable itself count as switches.
+  - It lives in the client, unlike other features: a routine is a list of `tap-agent` lines, and the
+    parser, the effect watch and the stop rules of `do` are here. If `do` moves to the daemon, it goes too.
+  - Left out: conditions, loops, repair, resuming in the middle, starting from the current screen,
+    coordinates and positions, and conversion to or from Studio recordings (`tap-recording/2` has no
+    facts about the screen). A routine is not a test; tests are SDK code.
 Tried and left out: taps by screenshot point, and starting a turn from device events.
 
 ## Research summary

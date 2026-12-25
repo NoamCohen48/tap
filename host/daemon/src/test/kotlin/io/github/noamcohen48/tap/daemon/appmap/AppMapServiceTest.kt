@@ -41,6 +41,8 @@ import io.grpc.Status
 import io.grpc.StatusException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.toList
@@ -114,9 +116,10 @@ class AppMapServiceTest {
         )
 
     /** A driver on which every tap shows the next of [screens]. */
-    private fun AttachedHarness.serve(screens: List<String>) {
+    private suspend fun AttachedHarness.serve(screens: List<String>) {
         var at = 0
         while (at >= 0) {
+            currentCoroutineContext().ensureActive()
             val (frame, request) = runCatching { driver.nextRequest(300) }.getOrNull() ?: if (at == screens.lastIndex) return else continue
             if (request.hasCommand() && request.command.hasDumpHierarchy()) {
                 respond(frame.requestId, CommandResult.newBuilder().setText(screens[at]))

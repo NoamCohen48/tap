@@ -5,6 +5,8 @@ several processes. Guide: [Held connections and screen snapshots](../../sdk/pyth
 
 ::: tap_e2e.models.ScreenSnapshot
 
+::: tap_e2e.models.FrontWindow
+
 ::: tap_e2e.models.ScreenNode
 
 ::: tap_e2e.models.NodeChange

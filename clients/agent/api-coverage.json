@@ -58,7 +58,7 @@
       "StartHistoryRecording": ["history_keep"], "StopHistoryRecording": ["history_keep", "release"], "ListHistoryRecordings": ["history_keep"], "DeleteHistoryRecording": ["history_keep"]
     },
     "tap.v1.AppService": {
-      "Install": ["app"], "Uninstall": ["app"], "IsInstalled": ["app"], "ForceStop": ["app"], "ClearData": ["app"], "GrantPermission": ["app"], "RevokePermission": ["app"], "IsPermissionGranted": ["app"], "SetLocales": ["app"], "GetLocales": ["app"], "Launch": ["app"], "ColdLaunch": ["app"], "Foreground": ["app"], "OpenLink": ["app"], "Process": ["app"], "IsRunning": ["app"], "LaunchReports": ["app"]
+      "Install": ["app"], "Uninstall": ["app"], "IsInstalled": ["app"], "GetVersion": ["replay"], "ForceStop": ["app"], "ClearData": ["app"], "GrantPermission": ["app"], "RevokePermission": ["app"], "IsPermissionGranted": ["app"], "SetLocales": ["app"], "GetLocales": ["app"], "Launch": ["app"], "ColdLaunch": ["app"], "Foreground": ["app"], "OpenLink": ["app"], "Process": ["app"], "IsRunning": ["app"], "LaunchReports": ["app"]
     },
     "tap.v1.AppDataService": {
       "GetCapabilities": ["app_data"], "ListFiles": ["app_data"], "ReadFile": ["app_data"], "WriteFile": ["app_data"], "DeleteFile": ["app_data"], "ExportDatabase": ["app_data"], "ImportDatabase": ["app_data"]
@@ -130,7 +130,7 @@
       {"methods": ["elements"], "tools": ["elements"], "reason": "pkg restricts bulk reads to this app's nodes."},
       {"methods": ["deaths", "guard", "allow_deaths"], "tools": ["deaths"], "reason": "A session is always guarded: every step reports and takes the watched deaths since the previous one; deaths looks back."},
       {"methods": ["expect_death"], "tools": ["tap", "app"], "reason": "--expect-death / expect_death on any step that can send input."},
-      {"methods": ["element", "wait", "is_installed", "install", "uninstall", "force_stop", "clear_data", "grant_permission", "is_permission_granted", "set_locales", "locales", "revoke_permission", "launch", "await_visible", "foreground", "background", "open_link", "cold_launch", "process", "is_running", "launch_reports", "await_fully_drawn"], "tools": ["app", "tap", "wait_for"]},
+      {"methods": ["element", "wait", "is_installed", "version", "install", "uninstall", "force_stop", "clear_data", "grant_permission", "is_permission_granted", "set_locales", "locales", "revoke_permission", "launch", "await_visible", "foreground", "background", "open_link", "cold_launch", "process", "is_running", "launch_reports", "await_fully_drawn"], "tools": ["app", "tap", "wait_for"]},
       {"methods": ["dump_heap"], "tools": ["heap"]},
       {"methods": ["cpu_profile", "method_trace"], "tools": ["profile"]},
       {"methods": ["await_toast", "await_notification"], "tools": ["toast", "notification"], "reason": "Package filter supplies app scope."},

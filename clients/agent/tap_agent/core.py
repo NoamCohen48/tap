@@ -61,7 +61,7 @@ from tap_e2e.device import _responsive_device_commands
 from . import deaths as deaths_output
 from . import events as device_events
 from . import render
-from .after_input import SHOWN, Look, Shown, watch
+from .after_input import BETWEEN, CONTROLS_STILL, Look, Shown, watch
 from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
 from .evidence import EvidenceExport
@@ -722,9 +722,9 @@ class Agent:
         note = self._wait_to_settle(device, timeout, package=package, stable_for=stable_for, signal=signal)
         # The wait already saw the screen stand still; a second idle wait would only repeat it.
         snapshot = device.screen_snapshot(responsive=True)
-        shown = SHOWN.get()
-        if shown is not None:
-            shown.append(Shown(snapshot))
+        between = BETWEEN.get()
+        if between is not None:
+            between.shown = Shown(snapshot)
             return note.strip()
         return self._with_toasts(device, note + (render.diff_text(snapshot, level, full) if full else render.changes_text(snapshot, level)))
 
@@ -757,14 +757,21 @@ class Agent:
         reported or the screen could not be read (the input then falls back to a full settle)."""
         if not settle:
             return None
+        between = BETWEEN.get()
         try:
-            snapshot = device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True)
-            if snapshot.snapshot_id:
-                return None  # a server from before peeks answers with an ordinary snapshot
+            if between is not None and between.judged is not None:
+                snapshot = between.judged
+            else:
+                snapshot = device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True)
+                if snapshot.snapshot_id:
+                    return None  # a server from before peeks answers with an ordinary snapshot
             first = Look.of(snapshot)
-            second = Look.of(device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True))
+            now = device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True)
+            second = Look.of(now)
         except TapError:
             return None
+        if between is not None and between.judged is not None and _window(now) != _window(between.judged):
+            raise AgentError("another window came to the front after the check, so nothing was sent")
         return replace(second, still=second.places == first.places)
 
     @staticmethod
@@ -779,15 +786,23 @@ class Agent:
         if before is None:
             return self._settled_after_input(device)
 
+        between = BETWEEN.get()
+        expected = between is not None and between.expected
+        last: ScreenSnapshot | None = None
+
         def look() -> Look | None:
+            nonlocal last
             try:
-                return Look.of(device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True))
+                last = device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True)
+                return Look.of(last)
             except TapError:
+                last = None
                 return None
 
         try:
-            effect = watch(before, look)
-            snapshot = device.screen_snapshot(responsive=True)
+            effect = watch(before, look, controls_still=0 if expected else CONTROLS_STILL)
+            # The next step's check starts from what the watch saw last; nobody else reads it.
+            snapshot = last if expected and last is not None else device.screen_snapshot(responsive=True)
             notes = []
             if effect.kind in ("changing", "loading"):
                 notes.append(f"(screen still {effect.kind} after {format_duration(round(effect.seconds, 1))}; `settle` waits longer)")
@@ -795,9 +810,8 @@ class Agent:
                 notes.append("(nothing on the screen changed after this input)")
             if effect.spinner and effect.kind != "loading":
                 notes.append("(a progress bar appeared; if the page is still loading, `wait` for what you need)")
-            shown = SHOWN.get()
-            if shown is not None:
-                shown.append(Shown(snapshot, effect.kind))
+            if between is not None:
+                between.shown = Shown(snapshot, effect.kind)
                 return "\n".join(notes)
             changes = render.changes_text(snapshot)
             if effect.kind == "none":
@@ -976,7 +990,9 @@ class Agent:
                 text += f"\nlearning {', '.join(device.learned_packages)}: what is done there goes into the app's saved map"
             return text
 
-        return self._run(step)
+        from . import routines
+
+        return self._run(step) + routines.known()
 
     def unquarantine(self, serial: str) -> str:
         """Puts a quarantined device back in service once it was checked: the server retries the
@@ -3008,6 +3024,12 @@ def _text_filter(text: str, mode: MatchMode, ignore_case: bool) -> Callable[[str
         MatchMode.ENDS_WITH: str.endswith,
     }[mode]
     return lambda seen: compare(fold(seen), wanted)
+
+
+def _window(snapshot: ScreenSnapshot) -> tuple[str, bool, str] | None:
+    """Which window is in front; a number in its title may count up."""
+    front = snapshot.front
+    return None if front is None else (front.package_name, front.popup, re.sub(r"\d+", "#", front.title or ""))
 
 
 def _device_action(command: str, action: str | None, actions: tuple[str, ...], settle: bool, as_json: bool = False) -> str | None:

@@ -96,12 +96,24 @@ class Shown:
     """``Effect.kind``; empty for a step that waited for the screen to settle."""
 
 
-# Set by a caller that runs several steps: each then leaves its screen here instead of printing it.
-SHOWN: ContextVar[list[Shown] | None] = ContextVar("tap_agent_shown", default=None)
+@dataclass
+class Between:
+    """What a caller that runs several steps (``steps``) tells the one it runs, and gets from it."""
+
+    judged: ScreenSnapshot | None = None
+    """The screen the step was just checked against: the first of the two looks before its input."""
+    expected: bool = False
+    """The next step is checked against the screen it needs, and waits for it. This step's result
+    then need not hold still first."""
+    shown: Shown | None = None
+    """Left here by the step instead of being printed."""
+
+
+BETWEEN: ContextVar[Between | None] = ContextVar("tap_agent_between", default=None)
 
 
 def watch(
-    before: Look, look: Callable[[], Look | None], *,
+    before: Look, look: Callable[[], Look | None], *, controls_still: float = CONTROLS_STILL,
     clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
 ) -> Effect:
     """Looks until the input's effect can be read. ``look`` returns None for a read that failed
@@ -133,7 +145,7 @@ def watch(
             if elapsed >= LOADING:
                 return Effect("loading", elapsed, spinner)
         elif moved:
-            if now - controls_since >= (SPINNER_STILL if spinner else CONTROLS_STILL):
+            if now - controls_since >= (SPINNER_STILL if spinner else controls_still):
                 return Effect("changed", elapsed, spinner)
             if elapsed >= longest:
                 return Effect("changing", elapsed, spinner)

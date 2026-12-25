@@ -49,6 +49,11 @@ class AppServiceStub:
                 request_serializer=app__pb2.IsInstalledRequest.SerializeToString,
                 response_deserializer=app__pb2.IsInstalledResponse.FromString,
                 _registered_method=True)
+        self.GetVersion = channel.unary_unary(
+                '/tap.v1.AppService/GetVersion',
+                request_serializer=app__pb2.GetVersionRequest.SerializeToString,
+                response_deserializer=app__pb2.GetVersionResponse.FromString,
+                _registered_method=True)
         self.ForceStop = channel.unary_unary(
                 '/tap.v1.AppService/ForceStop',
                 request_serializer=app__pb2.ForceStopRequest.SerializeToString,
@@ -146,6 +151,13 @@ class AppServiceServicer:
 
     def IsInstalled(self, request, context):
         """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetVersion(self, request, context):
+        """What the installed app is, from `dumpsys package` (a read; not logged).
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -276,6 +288,11 @@ def add_AppServiceServicer_to_server(servicer, server):
                     servicer.IsInstalled,
                     request_deserializer=app__pb2.IsInstalledRequest.FromString,
                     response_serializer=app__pb2.IsInstalledResponse.SerializeToString,
+            ),
+            'GetVersion': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetVersion,
+                    request_deserializer=app__pb2.GetVersionRequest.FromString,
+                    response_serializer=app__pb2.GetVersionResponse.SerializeToString,
             ),
             'ForceStop': grpc.unary_unary_rpc_method_handler(
                     servicer.ForceStop,
@@ -434,6 +451,33 @@ class AppService:
             '/tap.v1.AppService/IsInstalled',
             app__pb2.IsInstalledRequest.SerializeToString,
             app__pb2.IsInstalledResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetVersion(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.AppService/GetVersion',
+            app__pb2.GetVersionRequest.SerializeToString,
+            app__pb2.GetVersionResponse.FromString,
             options,
             channel_credentials,
             insecure,

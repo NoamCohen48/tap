@@ -35,6 +35,7 @@ from .models import (
     ErrorCode,
     EventLog,
     FailureReason,
+    FrontWindow,
     InputOutcome,
     LoggedEvent,
     Long,
@@ -631,6 +632,7 @@ def screen_node(node: pb.ScreenNode) -> ScreenNode:
 
 
 def screen_snapshot(response: pb.ScreenSnapshotResponse) -> ScreenSnapshot:
+    front = response.front
     return ScreenSnapshot(
         snapshot_id=response.snapshot_id,
         nodes=tuple(map(screen_node, response.nodes)),
@@ -639,4 +641,5 @@ def screen_snapshot(response: pb.ScreenSnapshotResponse) -> ScreenSnapshot:
         display_width=response.display_width,
         display_height=response.display_height,
         density_dpi=response.density_dpi,
+        front=FrontWindow(front.package_name, front.popup, front.title or None, front.text or None) if response.HasField("front") else None,
     )

@@ -9,6 +9,7 @@ import pytest  # type: ignore[import-not-found]
 
 from tap_e2e import (
     FailureReason,
+    FrontWindow,
     NodeChange,
     NodeFlag,
     SelectorKind,
@@ -122,10 +123,12 @@ def test_screen_snapshot_maps_nodes_and_changes(fake, client):
                       flags=[pb.FLAG_EDITABLE], actions=[pb.A11Y_FOCUS, pb.A11Y_PASTE], custom_actions=["Clear"]),
             ],
             removed=[_node("e1", text="Gone", change=pb.NODE_REMOVED)],
+            front=pb.FrontWindow(package_name="com.example", popup=True, title="Log in?"),
         )
         snapshot = device.screen_snapshot(timeout=5)
         assert fake.devices.snapshot_requests[-1].timeout_ms == 5000
         assert (snapshot.snapshot_id, snapshot.rotation) == (4, 1)
+        assert snapshot.front == FrontWindow("com.example", True, "Log in?")
         assert (snapshot.display_width, snapshot.display_height, snapshot.density_dpi) == (0, 0, 0)
         login = snapshot.node("@e3")
         assert login is not None

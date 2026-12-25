@@ -9,6 +9,8 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { AppVersion } from "./evidence_pb";
+import { file_evidence } from "./evidence_pb";
 import type { DeviceClockMapping, LaunchReport, LaunchTiming } from "./performance_pb";
 import { file_performance } from "./performance_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -17,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app.proto.
  */
 export const file_app: GenFile = /*@__PURE__*/
-  fileDesc("CglhcHAucHJvdG8SBnRhcC52MSJbCglBcHBUYXJnZXQSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYASABKAkSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAIgASgJEhQKDHBhY2thZ2VfbmFtZRgDIAEoCSIzCg9Qcm9jZXNzSWRlbnRpdHkSCwoDcGlkGAEgASgFEhMKC3N0YXJ0X3Rva2VuGAIgASgJImsKDUluc3RhbGxIZWFkZXISHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQESEgoKc2l6ZV9ieXRlcxgDIAEoA0INCgtfdGltZW91dF9tcyJSCg5JbnN0YWxsUmVxdWVzdBInCgZoZWFkZXIYASABKAsyFS50YXAudjEuSW5zdGFsbEhlYWRlckgAEg8KBWNodW5rGAIgASgMSABCBgoEcGFydCIRCg9JbnN0YWxsUmVzcG9uc2UiMgoQVW5pbnN0YWxsUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IhMKEVVuaW5zdGFsbFJlc3BvbnNlIjQKEklzSW5zdGFsbGVkUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IigKE0lzSW5zdGFsbGVkUmVzcG9uc2USEQoJaW5zdGFsbGVkGAEgASgIIloKEEZvcmNlU3RvcFJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiEwoRRm9yY2VTdG9wUmVzcG9uc2UiWgoQQ2xlYXJEYXRhUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBAUINCgtfdGltZW91dF9tcyITChFDbGVhckRhdGFSZXNwb25zZSJMChZHcmFudFBlcm1pc3Npb25SZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSEgoKcGVybWlzc2lvbhgCIAEoCSIZChdHcmFudFBlcm1pc3Npb25SZXNwb25zZSJNChdSZXZva2VQZXJtaXNzaW9uUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhIKCnBlcm1pc3Npb24YAiABKAkiGgoYUmV2b2tlUGVybWlzc2lvblJlc3BvbnNlIlAKGklzUGVybWlzc2lvbkdyYW50ZWRSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSEgoKcGVybWlzc2lvbhgCIAEoCSIuChtJc1Blcm1pc3Npb25HcmFudGVkUmVzcG9uc2USDwoHZ3JhbnRlZBgBIAEoCCJEChFTZXRMb2NhbGVzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0Eg8KB2xvY2FsZXMYAiADKAkiFAoSU2V0TG9jYWxlc1Jlc3BvbnNlIjMKEUdldExvY2FsZXNSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQiJQoSR2V0TG9jYWxlc1Jlc3BvbnNlEg8KB2xvY2FsZXMYASADKAkiqAEKC0ludGVudEV4dHJhEgsKA2tleRgBIAEoCRIWCgxzdHJpbmdfdmFsdWUYAiABKAlIABIUCgpib29sX3ZhbHVlGAMgASgISAASEwoJaW50X3ZhbHVlGAQgASgFSAASFAoKbG9uZ192YWx1ZRgFIAEoA0gAEhUKC2Zsb2F0X3ZhbHVlGAYgASgCSAASEwoJdXJpX3ZhbHVlGAcgASgJSABCBwoFdmFsdWUioAEKDUxhdW5jaFJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIVCghhY3Rpdml0eRgCIAEoCUgAiAEBEhcKCnRpbWVvdXRfbXMYAyABKANIAYgBARIjCgZleHRyYXMYBCADKAsyEy50YXAudjEuSW50ZW50RXh0cmFCCwoJX2FjdGl2aXR5Qg0KC190aW1lb3V0X21zIjYKDkxhdW5jaFJlc3BvbnNlEiQKBnRpbWluZxgBIAEoCzIULnRhcC52MS5MYXVuY2hUaW1pbmcipAEKEUNvbGRMYXVuY2hSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSFQoIYWN0aXZpdHkYAiABKAlIAIgBARIXCgp0aW1lb3V0X21zGAMgASgDSAGIAQESIwoGZXh0cmFzGAQgAygLMhMudGFwLnYxLkludGVudEV4dHJhQgsKCV9hY3Rpdml0eUINCgtfdGltZW91dF9tcyJkChJDb2xkTGF1bmNoUmVzcG9uc2USKAoHcHJvY2VzcxgBIAEoCzIXLnRhcC52MS5Qcm9jZXNzSWRlbnRpdHkSJAoGdGltaW5nGAIgASgLMhQudGFwLnYxLkxhdW5jaFRpbWluZyJbChFGb3JlZ3JvdW5kUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBAUINCgtfdGltZW91dF9tcyI6ChJGb3JlZ3JvdW5kUmVzcG9uc2USJAoGdGltaW5nGAEgASgLMhQudGFwLnYxLkxhdW5jaFRpbWluZyJ3Cg9PcGVuTGlua1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBILCgN1cmkYAiABKAkSDwoHYW55X2FwcBgDIAEoCBIXCgp0aW1lb3V0X21zGAQgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiNgoQT3BlbkxpbmtSZXNwb25zZRIVCghhY3Rpdml0eRgBIAEoCUgAiAEBQgsKCV9hY3Rpdml0eSJYCg5Qcm9jZXNzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBAUINCgtfdGltZW91dF9tcyI7Cg9Qcm9jZXNzUmVzcG9uc2USKAoHcHJvY2VzcxgBIAEoCzIXLnRhcC52MS5Qcm9jZXNzSWRlbnRpdHkiMgoQSXNSdW5uaW5nUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IiQKEUlzUnVubmluZ1Jlc3BvbnNlEg8KB3J1bm5pbmcYASABKAgicAoUTGF1bmNoUmVwb3J0c1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIaChJzaW5jZV9tb25vdG9uaWNfbnMYAiABKAMSHAoUYXdhaXRfZnVsbHlfZHJhd25fbXMYAyABKA0iggEKFUxhdW5jaFJlcG9ydHNSZXNwb25zZRIQCghjbG9ja19pZBgBIAEoCRIlCgdyZXBvcnRzGAIgAygLMhQudGFwLnYxLkxhdW5jaFJlcG9ydBIwCgxkZXZpY2VfY2xvY2sYAyABKAsyGi50YXAudjEuRGV2aWNlQ2xvY2tNYXBwaW5nIogBChBBd2FpdElkbGVSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSFwoKdGltZW91dF9tcxgCIAEoA0gAiAEBEhoKDXN0YWJsZV9mb3JfbXMYAyABKANIAYgBAUINCgtfdGltZW91dF9tc0IQCg5fc3RhYmxlX2Zvcl9tcyITChFBd2FpdElkbGVSZXNwb25zZTL9CQoKQXBwU2VydmljZRI8CgdJbnN0YWxsEhYudGFwLnYxLkluc3RhbGxSZXF1ZXN0GhcudGFwLnYxLkluc3RhbGxSZXNwb25zZSgBEkAKCVVuaW5zdGFsbBIYLnRhcC52MS5Vbmluc3RhbGxSZXF1ZXN0GhkudGFwLnYxLlVuaW5zdGFsbFJlc3BvbnNlEkYKC0lzSW5zdGFsbGVkEhoudGFwLnYxLklzSW5zdGFsbGVkUmVxdWVzdBobLnRhcC52MS5Jc0luc3RhbGxlZFJlc3BvbnNlEkAKCUZvcmNlU3RvcBIYLnRhcC52MS5Gb3JjZVN0b3BSZXF1ZXN0GhkudGFwLnYxLkZvcmNlU3RvcFJlc3BvbnNlEkAKCUNsZWFyRGF0YRIYLnRhcC52MS5DbGVhckRhdGFSZXF1ZXN0GhkudGFwLnYxLkNsZWFyRGF0YVJlc3BvbnNlElIKD0dyYW50UGVybWlzc2lvbhIeLnRhcC52MS5HcmFudFBlcm1pc3Npb25SZXF1ZXN0Gh8udGFwLnYxLkdyYW50UGVybWlzc2lvblJlc3BvbnNlElUKEFJldm9rZVBlcm1pc3Npb24SHy50YXAudjEuUmV2b2tlUGVybWlzc2lvblJlcXVlc3QaIC50YXAudjEuUmV2b2tlUGVybWlzc2lvblJlc3BvbnNlEl4KE0lzUGVybWlzc2lvbkdyYW50ZWQSIi50YXAudjEuSXNQZXJtaXNzaW9uR3JhbnRlZFJlcXVlc3QaIy50YXAudjEuSXNQZXJtaXNzaW9uR3JhbnRlZFJlc3BvbnNlEkMKClNldExvY2FsZXMSGS50YXAudjEuU2V0TG9jYWxlc1JlcXVlc3QaGi50YXAudjEuU2V0TG9jYWxlc1Jlc3BvbnNlEkMKCkdldExvY2FsZXMSGS50YXAudjEuR2V0TG9jYWxlc1JlcXVlc3QaGi50YXAudjEuR2V0TG9jYWxlc1Jlc3BvbnNlEjcKBkxhdW5jaBIVLnRhcC52MS5MYXVuY2hSZXF1ZXN0GhYudGFwLnYxLkxhdW5jaFJlc3BvbnNlEkMKCkNvbGRMYXVuY2gSGS50YXAudjEuQ29sZExhdW5jaFJlcXVlc3QaGi50YXAudjEuQ29sZExhdW5jaFJlc3BvbnNlEkMKCkZvcmVncm91bmQSGS50YXAudjEuRm9yZWdyb3VuZFJlcXVlc3QaGi50YXAudjEuRm9yZWdyb3VuZFJlc3BvbnNlEj0KCE9wZW5MaW5rEhcudGFwLnYxLk9wZW5MaW5rUmVxdWVzdBoYLnRhcC52MS5PcGVuTGlua1Jlc3BvbnNlEjoKB1Byb2Nlc3MSFi50YXAudjEuUHJvY2Vzc1JlcXVlc3QaFy50YXAudjEuUHJvY2Vzc1Jlc3BvbnNlEkAKCUlzUnVubmluZxIYLnRhcC52MS5Jc1J1bm5pbmdSZXF1ZXN0GhkudGFwLnYxLklzUnVubmluZ1Jlc3BvbnNlEkwKDUxhdW5jaFJlcG9ydHMSHC50YXAudjEuTGF1bmNoUmVwb3J0c1JlcXVlc3QaHS50YXAudjEuTGF1bmNoUmVwb3J0c1Jlc3BvbnNlEkAKCUF3YWl0SWRsZRIYLnRhcC52MS5Bd2FpdElkbGVSZXF1ZXN0GhkudGFwLnYxLkF3YWl0SWRsZVJlc3BvbnNlQi4KIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQghBcHBQcm90b1ABYgZwcm90bzM", [file_performance]);
+  fileDesc("CglhcHAucHJvdG8SBnRhcC52MSJbCglBcHBUYXJnZXQSHAoUY2xpZW50X2Nvbm5lY3Rpb25faWQYASABKAkSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAIgASgJEhQKDHBhY2thZ2VfbmFtZRgDIAEoCSIzCg9Qcm9jZXNzSWRlbnRpdHkSCwoDcGlkGAEgASgFEhMKC3N0YXJ0X3Rva2VuGAIgASgJImsKDUluc3RhbGxIZWFkZXISHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQESEgoKc2l6ZV9ieXRlcxgDIAEoA0INCgtfdGltZW91dF9tcyJSCg5JbnN0YWxsUmVxdWVzdBInCgZoZWFkZXIYASABKAsyFS50YXAudjEuSW5zdGFsbEhlYWRlckgAEg8KBWNodW5rGAIgASgMSABCBgoEcGFydCIRCg9JbnN0YWxsUmVzcG9uc2UiMgoQVW5pbnN0YWxsUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IhMKEVVuaW5zdGFsbFJlc3BvbnNlIjQKEklzSW5zdGFsbGVkUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IigKE0lzSW5zdGFsbGVkUmVzcG9uc2USEQoJaW5zdGFsbGVkGAEgASgIIjMKEUdldFZlcnNpb25SZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQiOQoSR2V0VmVyc2lvblJlc3BvbnNlEiMKB3ZlcnNpb24YASABKAsyEi50YXAudjEuQXBwVmVyc2lvbiJaChBGb3JjZVN0b3BSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSFwoKdGltZW91dF9tcxgCIAEoA0gAiAEBQg0KC190aW1lb3V0X21zIhMKEUZvcmNlU3RvcFJlc3BvbnNlIloKEENsZWFyRGF0YVJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiEwoRQ2xlYXJEYXRhUmVzcG9uc2UiTAoWR3JhbnRQZXJtaXNzaW9uUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhIKCnBlcm1pc3Npb24YAiABKAkiGQoXR3JhbnRQZXJtaXNzaW9uUmVzcG9uc2UiTQoXUmV2b2tlUGVybWlzc2lvblJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBISCgpwZXJtaXNzaW9uGAIgASgJIhoKGFJldm9rZVBlcm1pc3Npb25SZXNwb25zZSJQChpJc1Blcm1pc3Npb25HcmFudGVkUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhIKCnBlcm1pc3Npb24YAiABKAkiLgobSXNQZXJtaXNzaW9uR3JhbnRlZFJlc3BvbnNlEg8KB2dyYW50ZWQYASABKAgiRAoRU2V0TG9jYWxlc1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIPCgdsb2NhbGVzGAIgAygJIhQKElNldExvY2FsZXNSZXNwb25zZSIzChFHZXRMb2NhbGVzUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0IiUKEkdldExvY2FsZXNSZXNwb25zZRIPCgdsb2NhbGVzGAEgAygJIqgBCgtJbnRlbnRFeHRyYRILCgNrZXkYASABKAkSFgoMc3RyaW5nX3ZhbHVlGAIgASgJSAASFAoKYm9vbF92YWx1ZRgDIAEoCEgAEhMKCWludF92YWx1ZRgEIAEoBUgAEhQKCmxvbmdfdmFsdWUYBSABKANIABIVCgtmbG9hdF92YWx1ZRgGIAEoAkgAEhMKCXVyaV92YWx1ZRgHIAEoCUgAQgcKBXZhbHVlIqABCg1MYXVuY2hSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSFQoIYWN0aXZpdHkYAiABKAlIAIgBARIXCgp0aW1lb3V0X21zGAMgASgDSAGIAQESIwoGZXh0cmFzGAQgAygLMhMudGFwLnYxLkludGVudEV4dHJhQgsKCV9hY3Rpdml0eUINCgtfdGltZW91dF9tcyI2Cg5MYXVuY2hSZXNwb25zZRIkCgZ0aW1pbmcYASABKAsyFC50YXAudjEuTGF1bmNoVGltaW5nIqQBChFDb2xkTGF1bmNoUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhUKCGFjdGl2aXR5GAIgASgJSACIAQESFwoKdGltZW91dF9tcxgDIAEoA0gBiAEBEiMKBmV4dHJhcxgEIAMoCzITLnRhcC52MS5JbnRlbnRFeHRyYUILCglfYWN0aXZpdHlCDQoLX3RpbWVvdXRfbXMiZAoSQ29sZExhdW5jaFJlc3BvbnNlEigKB3Byb2Nlc3MYASABKAsyFy50YXAudjEuUHJvY2Vzc0lkZW50aXR5EiQKBnRpbWluZxgCIAEoCzIULnRhcC52MS5MYXVuY2hUaW1pbmciWwoRRm9yZWdyb3VuZFJlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiOgoSRm9yZWdyb3VuZFJlc3BvbnNlEiQKBnRpbWluZxgBIAEoCzIULnRhcC52MS5MYXVuY2hUaW1pbmcidwoPT3BlbkxpbmtSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSCwoDdXJpGAIgASgJEg8KB2FueV9hcHAYAyABKAgSFwoKdGltZW91dF9tcxgEIAEoA0gAiAEBQg0KC190aW1lb3V0X21zIjYKEE9wZW5MaW5rUmVzcG9uc2USFQoIYWN0aXZpdHkYASABKAlIAIgBAUILCglfYWN0aXZpdHkiWAoOUHJvY2Vzc1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldBIXCgp0aW1lb3V0X21zGAIgASgDSACIAQFCDQoLX3RpbWVvdXRfbXMiOwoPUHJvY2Vzc1Jlc3BvbnNlEigKB3Byb2Nlc3MYASABKAsyFy50YXAudjEuUHJvY2Vzc0lkZW50aXR5IjIKEElzUnVubmluZ1JlcXVlc3QSHgoDYXBwGAEgASgLMhEudGFwLnYxLkFwcFRhcmdldCIkChFJc1J1bm5pbmdSZXNwb25zZRIPCgdydW5uaW5nGAEgASgIInAKFExhdW5jaFJlcG9ydHNSZXF1ZXN0Eh4KA2FwcBgBIAEoCzIRLnRhcC52MS5BcHBUYXJnZXQSGgoSc2luY2VfbW9ub3RvbmljX25zGAIgASgDEhwKFGF3YWl0X2Z1bGx5X2RyYXduX21zGAMgASgNIoIBChVMYXVuY2hSZXBvcnRzUmVzcG9uc2USEAoIY2xvY2tfaWQYASABKAkSJQoHcmVwb3J0cxgCIAMoCzIULnRhcC52MS5MYXVuY2hSZXBvcnQSMAoMZGV2aWNlX2Nsb2NrGAMgASgLMhoudGFwLnYxLkRldmljZUNsb2NrTWFwcGluZyKIAQoQQXdhaXRJZGxlUmVxdWVzdBIeCgNhcHAYASABKAsyES50YXAudjEuQXBwVGFyZ2V0EhcKCnRpbWVvdXRfbXMYAiABKANIAIgBARIaCg1zdGFibGVfZm9yX21zGAMgASgDSAGIAQFCDQoLX3RpbWVvdXRfbXNCEAoOX3N0YWJsZV9mb3JfbXMiEwoRQXdhaXRJZGxlUmVzcG9uc2UywgoKCkFwcFNlcnZpY2USPAoHSW5zdGFsbBIWLnRhcC52MS5JbnN0YWxsUmVxdWVzdBoXLnRhcC52MS5JbnN0YWxsUmVzcG9uc2UoARJACglVbmluc3RhbGwSGC50YXAudjEuVW5pbnN0YWxsUmVxdWVzdBoZLnRhcC52MS5Vbmluc3RhbGxSZXNwb25zZRJGCgtJc0luc3RhbGxlZBIaLnRhcC52MS5Jc0luc3RhbGxlZFJlcXVlc3QaGy50YXAudjEuSXNJbnN0YWxsZWRSZXNwb25zZRJDCgpHZXRWZXJzaW9uEhkudGFwLnYxLkdldFZlcnNpb25SZXF1ZXN0GhoudGFwLnYxLkdldFZlcnNpb25SZXNwb25zZRJACglGb3JjZVN0b3ASGC50YXAudjEuRm9yY2VTdG9wUmVxdWVzdBoZLnRhcC52MS5Gb3JjZVN0b3BSZXNwb25zZRJACglDbGVhckRhdGESGC50YXAudjEuQ2xlYXJEYXRhUmVxdWVzdBoZLnRhcC52MS5DbGVhckRhdGFSZXNwb25zZRJSCg9HcmFudFBlcm1pc3Npb24SHi50YXAudjEuR3JhbnRQZXJtaXNzaW9uUmVxdWVzdBofLnRhcC52MS5HcmFudFBlcm1pc3Npb25SZXNwb25zZRJVChBSZXZva2VQZXJtaXNzaW9uEh8udGFwLnYxLlJldm9rZVBlcm1pc3Npb25SZXF1ZXN0GiAudGFwLnYxLlJldm9rZVBlcm1pc3Npb25SZXNwb25zZRJeChNJc1Blcm1pc3Npb25HcmFudGVkEiIudGFwLnYxLklzUGVybWlzc2lvbkdyYW50ZWRSZXF1ZXN0GiMudGFwLnYxLklzUGVybWlzc2lvbkdyYW50ZWRSZXNwb25zZRJDCgpTZXRMb2NhbGVzEhkudGFwLnYxLlNldExvY2FsZXNSZXF1ZXN0GhoudGFwLnYxLlNldExvY2FsZXNSZXNwb25zZRJDCgpHZXRMb2NhbGVzEhkudGFwLnYxLkdldExvY2FsZXNSZXF1ZXN0GhoudGFwLnYxLkdldExvY2FsZXNSZXNwb25zZRI3CgZMYXVuY2gSFS50YXAudjEuTGF1bmNoUmVxdWVzdBoWLnRhcC52MS5MYXVuY2hSZXNwb25zZRJDCgpDb2xkTGF1bmNoEhkudGFwLnYxLkNvbGRMYXVuY2hSZXF1ZXN0GhoudGFwLnYxLkNvbGRMYXVuY2hSZXNwb25zZRJDCgpGb3JlZ3JvdW5kEhkudGFwLnYxLkZvcmVncm91bmRSZXF1ZXN0GhoudGFwLnYxLkZvcmVncm91bmRSZXNwb25zZRI9CghPcGVuTGluaxIXLnRhcC52MS5PcGVuTGlua1JlcXVlc3QaGC50YXAudjEuT3BlbkxpbmtSZXNwb25zZRI6CgdQcm9jZXNzEhYudGFwLnYxLlByb2Nlc3NSZXF1ZXN0GhcudGFwLnYxLlByb2Nlc3NSZXNwb25zZRJACglJc1J1bm5pbmcSGC50YXAudjEuSXNSdW5uaW5nUmVxdWVzdBoZLnRhcC52MS5Jc1J1bm5pbmdSZXNwb25zZRJMCg1MYXVuY2hSZXBvcnRzEhwudGFwLnYxLkxhdW5jaFJlcG9ydHNSZXF1ZXN0Gh0udGFwLnYxLkxhdW5jaFJlcG9ydHNSZXNwb25zZRJACglBd2FpdElkbGUSGC50YXAudjEuQXdhaXRJZGxlUmVxdWVzdBoZLnRhcC52MS5Bd2FpdElkbGVSZXNwb25zZUIuCiBpby5naXRodWIubm9hbWNvaGVuNDgudGFwLmFwaS52MUIIQXBwUHJvdG9QAWIGcHJvdG8z", [file_evidence, file_performance]);
 
 /**
  * The package an App call acts on, on a device the calling connection has attached.
@@ -214,6 +216,42 @@ export const IsInstalledResponseSchema: GenMessage<IsInstalledResponse> = /*@__P
   messageDesc(file_app, 8);
 
 /**
+ * @generated from message tap.v1.GetVersionRequest
+ */
+export type GetVersionRequest = Message<"tap.v1.GetVersionRequest"> & {
+  /**
+   * @generated from field: tap.v1.AppTarget app = 1;
+   */
+  app?: AppTarget | undefined;
+};
+
+/**
+ * Describes the message tap.v1.GetVersionRequest.
+ * Use `create(GetVersionRequestSchema)` to create a new message.
+ */
+export const GetVersionRequestSchema: GenMessage<GetVersionRequest> = /*@__PURE__*/
+  messageDesc(file_app, 9);
+
+/**
+ * @generated from message tap.v1.GetVersionResponse
+ */
+export type GetVersionResponse = Message<"tap.v1.GetVersionResponse"> & {
+  /**
+   * Absent when the app is not installed.
+   *
+   * @generated from field: tap.v1.AppVersion version = 1;
+   */
+  version?: AppVersion | undefined;
+};
+
+/**
+ * Describes the message tap.v1.GetVersionResponse.
+ * Use `create(GetVersionResponseSchema)` to create a new message.
+ */
+export const GetVersionResponseSchema: GenMessage<GetVersionResponse> = /*@__PURE__*/
+  messageDesc(file_app, 10);
+
+/**
  * @generated from message tap.v1.ForceStopRequest
  */
 export type ForceStopRequest = Message<"tap.v1.ForceStopRequest"> & {
@@ -233,7 +271,7 @@ export type ForceStopRequest = Message<"tap.v1.ForceStopRequest"> & {
  * Use `create(ForceStopRequestSchema)` to create a new message.
  */
 export const ForceStopRequestSchema: GenMessage<ForceStopRequest> = /*@__PURE__*/
-  messageDesc(file_app, 9);
+  messageDesc(file_app, 11);
 
 /**
  * @generated from message tap.v1.ForceStopResponse
@@ -246,7 +284,7 @@ export type ForceStopResponse = Message<"tap.v1.ForceStopResponse"> & {
  * Use `create(ForceStopResponseSchema)` to create a new message.
  */
 export const ForceStopResponseSchema: GenMessage<ForceStopResponse> = /*@__PURE__*/
-  messageDesc(file_app, 10);
+  messageDesc(file_app, 12);
 
 /**
  * @generated from message tap.v1.ClearDataRequest
@@ -268,7 +306,7 @@ export type ClearDataRequest = Message<"tap.v1.ClearDataRequest"> & {
  * Use `create(ClearDataRequestSchema)` to create a new message.
  */
 export const ClearDataRequestSchema: GenMessage<ClearDataRequest> = /*@__PURE__*/
-  messageDesc(file_app, 11);
+  messageDesc(file_app, 13);
 
 /**
  * @generated from message tap.v1.ClearDataResponse
@@ -281,7 +319,7 @@ export type ClearDataResponse = Message<"tap.v1.ClearDataResponse"> & {
  * Use `create(ClearDataResponseSchema)` to create a new message.
  */
 export const ClearDataResponseSchema: GenMessage<ClearDataResponse> = /*@__PURE__*/
-  messageDesc(file_app, 12);
+  messageDesc(file_app, 14);
 
 /**
  * @generated from message tap.v1.GrantPermissionRequest
@@ -303,7 +341,7 @@ export type GrantPermissionRequest = Message<"tap.v1.GrantPermissionRequest"> & 
  * Use `create(GrantPermissionRequestSchema)` to create a new message.
  */
 export const GrantPermissionRequestSchema: GenMessage<GrantPermissionRequest> = /*@__PURE__*/
-  messageDesc(file_app, 13);
+  messageDesc(file_app, 15);
 
 /**
  * @generated from message tap.v1.GrantPermissionResponse
@@ -316,7 +354,7 @@ export type GrantPermissionResponse = Message<"tap.v1.GrantPermissionResponse"> 
  * Use `create(GrantPermissionResponseSchema)` to create a new message.
  */
 export const GrantPermissionResponseSchema: GenMessage<GrantPermissionResponse> = /*@__PURE__*/
-  messageDesc(file_app, 14);
+  messageDesc(file_app, 16);
 
 /**
  * @generated from message tap.v1.RevokePermissionRequest
@@ -338,7 +376,7 @@ export type RevokePermissionRequest = Message<"tap.v1.RevokePermissionRequest"> 
  * Use `create(RevokePermissionRequestSchema)` to create a new message.
  */
 export const RevokePermissionRequestSchema: GenMessage<RevokePermissionRequest> = /*@__PURE__*/
-  messageDesc(file_app, 15);
+  messageDesc(file_app, 17);
 
 /**
  * @generated from message tap.v1.RevokePermissionResponse
@@ -351,7 +389,7 @@ export type RevokePermissionResponse = Message<"tap.v1.RevokePermissionResponse"
  * Use `create(RevokePermissionResponseSchema)` to create a new message.
  */
 export const RevokePermissionResponseSchema: GenMessage<RevokePermissionResponse> = /*@__PURE__*/
-  messageDesc(file_app, 16);
+  messageDesc(file_app, 18);
 
 /**
  * @generated from message tap.v1.IsPermissionGrantedRequest
@@ -373,7 +411,7 @@ export type IsPermissionGrantedRequest = Message<"tap.v1.IsPermissionGrantedRequ
  * Use `create(IsPermissionGrantedRequestSchema)` to create a new message.
  */
 export const IsPermissionGrantedRequestSchema: GenMessage<IsPermissionGrantedRequest> = /*@__PURE__*/
-  messageDesc(file_app, 17);
+  messageDesc(file_app, 19);
 
 /**
  * @generated from message tap.v1.IsPermissionGrantedResponse
@@ -390,7 +428,7 @@ export type IsPermissionGrantedResponse = Message<"tap.v1.IsPermissionGrantedRes
  * Use `create(IsPermissionGrantedResponseSchema)` to create a new message.
  */
 export const IsPermissionGrantedResponseSchema: GenMessage<IsPermissionGrantedResponse> = /*@__PURE__*/
-  messageDesc(file_app, 18);
+  messageDesc(file_app, 20);
 
 /**
  * @generated from message tap.v1.SetLocalesRequest
@@ -414,7 +452,7 @@ export type SetLocalesRequest = Message<"tap.v1.SetLocalesRequest"> & {
  * Use `create(SetLocalesRequestSchema)` to create a new message.
  */
 export const SetLocalesRequestSchema: GenMessage<SetLocalesRequest> = /*@__PURE__*/
-  messageDesc(file_app, 19);
+  messageDesc(file_app, 21);
 
 /**
  * @generated from message tap.v1.SetLocalesResponse
@@ -427,7 +465,7 @@ export type SetLocalesResponse = Message<"tap.v1.SetLocalesResponse"> & {
  * Use `create(SetLocalesResponseSchema)` to create a new message.
  */
 export const SetLocalesResponseSchema: GenMessage<SetLocalesResponse> = /*@__PURE__*/
-  messageDesc(file_app, 20);
+  messageDesc(file_app, 22);
 
 /**
  * @generated from message tap.v1.GetLocalesRequest
@@ -444,7 +482,7 @@ export type GetLocalesRequest = Message<"tap.v1.GetLocalesRequest"> & {
  * Use `create(GetLocalesRequestSchema)` to create a new message.
  */
 export const GetLocalesRequestSchema: GenMessage<GetLocalesRequest> = /*@__PURE__*/
-  messageDesc(file_app, 21);
+  messageDesc(file_app, 23);
 
 /**
  * @generated from message tap.v1.GetLocalesResponse
@@ -461,7 +499,7 @@ export type GetLocalesResponse = Message<"tap.v1.GetLocalesResponse"> & {
  * Use `create(GetLocalesResponseSchema)` to create a new message.
  */
 export const GetLocalesResponseSchema: GenMessage<GetLocalesResponse> = /*@__PURE__*/
-  messageDesc(file_app, 22);
+  messageDesc(file_app, 24);
 
 /**
  * One `am start` extra. `key`: 1..256 chars, no whitespace or control characters.
@@ -533,7 +571,7 @@ export type IntentExtra = Message<"tap.v1.IntentExtra"> & {
  * Use `create(IntentExtraSchema)` to create a new message.
  */
 export const IntentExtraSchema: GenMessage<IntentExtra> = /*@__PURE__*/
-  messageDesc(file_app, 23);
+  messageDesc(file_app, 25);
 
 /**
  * @generated from message tap.v1.LaunchRequest
@@ -569,7 +607,7 @@ export type LaunchRequest = Message<"tap.v1.LaunchRequest"> & {
  * Use `create(LaunchRequestSchema)` to create a new message.
  */
 export const LaunchRequestSchema: GenMessage<LaunchRequest> = /*@__PURE__*/
-  messageDesc(file_app, 24);
+  messageDesc(file_app, 26);
 
 /**
  * @generated from message tap.v1.LaunchResponse
@@ -588,7 +626,7 @@ export type LaunchResponse = Message<"tap.v1.LaunchResponse"> & {
  * Use `create(LaunchResponseSchema)` to create a new message.
  */
 export const LaunchResponseSchema: GenMessage<LaunchResponse> = /*@__PURE__*/
-  messageDesc(file_app, 25);
+  messageDesc(file_app, 27);
 
 /**
  * @generated from message tap.v1.ColdLaunchRequest
@@ -624,7 +662,7 @@ export type ColdLaunchRequest = Message<"tap.v1.ColdLaunchRequest"> & {
  * Use `create(ColdLaunchRequestSchema)` to create a new message.
  */
 export const ColdLaunchRequestSchema: GenMessage<ColdLaunchRequest> = /*@__PURE__*/
-  messageDesc(file_app, 26);
+  messageDesc(file_app, 28);
 
 /**
  * @generated from message tap.v1.ColdLaunchResponse
@@ -648,7 +686,7 @@ export type ColdLaunchResponse = Message<"tap.v1.ColdLaunchResponse"> & {
  * Use `create(ColdLaunchResponseSchema)` to create a new message.
  */
 export const ColdLaunchResponseSchema: GenMessage<ColdLaunchResponse> = /*@__PURE__*/
-  messageDesc(file_app, 27);
+  messageDesc(file_app, 29);
 
 /**
  * @generated from message tap.v1.ForegroundRequest
@@ -670,7 +708,7 @@ export type ForegroundRequest = Message<"tap.v1.ForegroundRequest"> & {
  * Use `create(ForegroundRequestSchema)` to create a new message.
  */
 export const ForegroundRequestSchema: GenMessage<ForegroundRequest> = /*@__PURE__*/
-  messageDesc(file_app, 28);
+  messageDesc(file_app, 30);
 
 /**
  * @generated from message tap.v1.ForegroundResponse
@@ -689,7 +727,7 @@ export type ForegroundResponse = Message<"tap.v1.ForegroundResponse"> & {
  * Use `create(ForegroundResponseSchema)` to create a new message.
  */
 export const ForegroundResponseSchema: GenMessage<ForegroundResponse> = /*@__PURE__*/
-  messageDesc(file_app, 29);
+  messageDesc(file_app, 31);
 
 /**
  * @generated from message tap.v1.OpenLinkRequest
@@ -726,7 +764,7 @@ export type OpenLinkRequest = Message<"tap.v1.OpenLinkRequest"> & {
  * Use `create(OpenLinkRequestSchema)` to create a new message.
  */
 export const OpenLinkRequestSchema: GenMessage<OpenLinkRequest> = /*@__PURE__*/
-  messageDesc(file_app, 30);
+  messageDesc(file_app, 32);
 
 /**
  * @generated from message tap.v1.OpenLinkResponse
@@ -746,7 +784,7 @@ export type OpenLinkResponse = Message<"tap.v1.OpenLinkResponse"> & {
  * Use `create(OpenLinkResponseSchema)` to create a new message.
  */
 export const OpenLinkResponseSchema: GenMessage<OpenLinkResponse> = /*@__PURE__*/
-  messageDesc(file_app, 31);
+  messageDesc(file_app, 33);
 
 /**
  * @generated from message tap.v1.ProcessRequest
@@ -768,7 +806,7 @@ export type ProcessRequest = Message<"tap.v1.ProcessRequest"> & {
  * Use `create(ProcessRequestSchema)` to create a new message.
  */
 export const ProcessRequestSchema: GenMessage<ProcessRequest> = /*@__PURE__*/
-  messageDesc(file_app, 32);
+  messageDesc(file_app, 34);
 
 /**
  * @generated from message tap.v1.ProcessResponse
@@ -785,7 +823,7 @@ export type ProcessResponse = Message<"tap.v1.ProcessResponse"> & {
  * Use `create(ProcessResponseSchema)` to create a new message.
  */
 export const ProcessResponseSchema: GenMessage<ProcessResponse> = /*@__PURE__*/
-  messageDesc(file_app, 33);
+  messageDesc(file_app, 35);
 
 /**
  * @generated from message tap.v1.IsRunningRequest
@@ -802,7 +840,7 @@ export type IsRunningRequest = Message<"tap.v1.IsRunningRequest"> & {
  * Use `create(IsRunningRequestSchema)` to create a new message.
  */
 export const IsRunningRequestSchema: GenMessage<IsRunningRequest> = /*@__PURE__*/
-  messageDesc(file_app, 34);
+  messageDesc(file_app, 36);
 
 /**
  * @generated from message tap.v1.IsRunningResponse
@@ -819,7 +857,7 @@ export type IsRunningResponse = Message<"tap.v1.IsRunningResponse"> & {
  * Use `create(IsRunningResponseSchema)` to create a new message.
  */
 export const IsRunningResponseSchema: GenMessage<IsRunningResponse> = /*@__PURE__*/
-  messageDesc(file_app, 35);
+  messageDesc(file_app, 37);
 
 /**
  * `AppService.LaunchReports`: the launch times Android writes to its log for a package, the
@@ -858,7 +896,7 @@ export type LaunchReportsRequest = Message<"tap.v1.LaunchReportsRequest"> & {
  * Use `create(LaunchReportsRequestSchema)` to create a new message.
  */
 export const LaunchReportsRequestSchema: GenMessage<LaunchReportsRequest> = /*@__PURE__*/
-  messageDesc(file_app, 36);
+  messageDesc(file_app, 38);
 
 /**
  * @generated from message tap.v1.LaunchReportsResponse
@@ -890,7 +928,7 @@ export type LaunchReportsResponse = Message<"tap.v1.LaunchReportsResponse"> & {
  * Use `create(LaunchReportsResponseSchema)` to create a new message.
  */
 export const LaunchReportsResponseSchema: GenMessage<LaunchReportsResponse> = /*@__PURE__*/
-  messageDesc(file_app, 37);
+  messageDesc(file_app, 39);
 
 /**
  * @generated from message tap.v1.AwaitIdleRequest
@@ -919,7 +957,7 @@ export type AwaitIdleRequest = Message<"tap.v1.AwaitIdleRequest"> & {
  * Use `create(AwaitIdleRequestSchema)` to create a new message.
  */
 export const AwaitIdleRequestSchema: GenMessage<AwaitIdleRequest> = /*@__PURE__*/
-  messageDesc(file_app, 38);
+  messageDesc(file_app, 40);
 
 /**
  * @generated from message tap.v1.AwaitIdleResponse
@@ -932,7 +970,7 @@ export type AwaitIdleResponse = Message<"tap.v1.AwaitIdleResponse"> & {
  * Use `create(AwaitIdleResponseSchema)` to create a new message.
  */
 export const AwaitIdleResponseSchema: GenMessage<AwaitIdleResponse> = /*@__PURE__*/
-  messageDesc(file_app, 39);
+  messageDesc(file_app, 41);
 
 /**
  * @generated from service tap.v1.AppService
@@ -966,6 +1004,16 @@ export const AppService: GenService<{
     methodKind: "unary";
     input: typeof IsInstalledRequestSchema;
     output: typeof IsInstalledResponseSchema;
+  },
+  /**
+   * What the installed app is, from `dumpsys package` (a read; not logged).
+   *
+   * @generated from rpc tap.v1.AppService.GetVersion
+   */
+  getVersion: {
+    methodKind: "unary";
+    input: typeof GetVersionRequestSchema;
+    output: typeof GetVersionResponseSchema;
   },
   /**
    * `am force-stop` plus proof that no process and no activity of the package remain.

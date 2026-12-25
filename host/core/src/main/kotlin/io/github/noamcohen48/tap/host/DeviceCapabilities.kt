@@ -155,6 +155,7 @@ object DeviceCapabilities {
             "Install" to setOf(CAPABILITY_APP_INSTALL),
             "Uninstall" to setOf(CAPABILITY_APP_UNINSTALL),
             "IsInstalled" to setOf(CAPABILITY_APP_IS_INSTALLED),
+            "GetVersion" to setOf(CAPABILITY_APP_IS_INSTALLED),
             "ForceStop" to setOf(CAPABILITY_APP_FORCE_STOP),
             "ClearData" to setOf(CAPABILITY_APP_CLEAR_DATA),
             "GrantPermission" to setOf(CAPABILITY_APP_GRANT_PERMISSION),

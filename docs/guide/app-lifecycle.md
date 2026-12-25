@@ -20,6 +20,7 @@ need. Lifecycle failures raise `AppLifecycleError`.
 | Method | Does | Verified by |
 |---|---|---|
 | `is_installed()` | | `pm` query |
+| `version()` | the installed version's name and code; `None` when it is not installed | a read of `dumpsys package` |
 | `install(apk)` | uploads the local APK file (streamed in 1 MiB chunks, so the server may run on another machine), then `adb install -r -t` | package visible afterwards |
 | `uninstall()` | `pm uninstall` | package gone |
 | `launch(activity=None, *, extras=None)` | `am start -W` the given or the launcher activity, with typed intent extras | Android reports the launch complete (nothing about the UI: wait for it yourself) |
