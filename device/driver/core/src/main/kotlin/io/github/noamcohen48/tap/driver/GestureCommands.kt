@@ -53,15 +53,16 @@ internal class GestureCommands(
     private val faults: FaultHooks,
     private val events: ToastWatcher,
     private val aim: InputAim,
+    private val displays: TouchDisplays,
 ) {
     private val keys = KeyPresses { instrumentation.uiAutomation }
-    private val pointer = PointerGestures({ instrumentation.uiAutomation }, instrumentation.context.resources.displayMetrics.density)
+    private val pointer = PointerGestures(FingerInjector { instrumentation.uiAutomation }, displays::density)
 
     /**
      * Taps the one matching node's visible centre, whatever its state: what the app does with it
      * is for the test. On the default display the touch goes to the point the occlusion check
      * passed, not through `UiObject2.click`, which would refresh the node again after the
-     * mutation gate; [PointerGestures] cannot target another display, so a node there keeps it.
+     * mutation gate; a node on another display keeps it, which touches that display.
      */
     fun tap(
         context: CommandContext,
@@ -70,7 +71,7 @@ internal class GestureCommands(
         observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center) { element, point ->
         faults.beforeTapClick(command, context.requestId)
-        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.tap(point, onContact(point, observe)) else element.click()
+        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.tap(point, element.displayId, onContact(element, point, observe)) else element.click()
         faults.afterTapClick(command, context.requestId)
     }
 
@@ -80,13 +81,13 @@ internal class GestureCommands(
         target: CompiledSelector,
         observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center) { element, point ->
-        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.longTap(point, onContact(point, observe)) else element.longClick()
+        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.longTap(point, element.displayId, onContact(element, point, observe)) else element.longClick()
     }
 
     fun multiTap(context: CommandContext, command: MultiTap, target: CompiledSelector, observe: (ObservedTap) -> Unit) {
         val interval = if (command.hasIntervalMs()) command.intervalMs else DEFAULT_TAP_INTERVAL_MS
-        gesture(context, target, ::center, multiTapDurationMs(command.count, interval), true) { _, point ->
-            pointer.multiTap(point, command.count, interval, onContact(point, observe))
+        gesture(context, target, ::center, multiTapDurationMs(command.count, interval)) { element, point ->
+            pointer.multiTap(point, element.displayId, command.count, interval, onContact(element, point, observe))
         }
     }
 
@@ -95,8 +96,8 @@ internal class GestureCommands(
         command: TimedPress,
         target: CompiledSelector,
         observe: (ObservedTap) -> Unit,
-    ) = gesture(context, target, ::center, command.durationMs, true) { _, point ->
-        pointer.hold(point, command.durationMs, onContact(point, observe))
+    ) = gesture(context, target, ::center, command.durationMs) { element, point ->
+        pointer.hold(point, element.displayId, command.durationMs, onContact(element, point, observe))
     }
 
     /**
@@ -113,12 +114,12 @@ internal class GestureCommands(
         val element = objects.resolveTarget(target, aim)
         try {
             aim.at(element) { element.visibleBounds }
-            if (element.displayId != Display.DEFAULT_DISPLAY) {
+            if (displays.of(element) != Display.DEFAULT_DISPLAY) {
                 throw CommandFailure(ErrorCode.ERR_UNSUPPORTED, message = "A tap outside a panel requires the default display")
             }
             val placement = outsidePanel.place(element.accessibilityNodeInfo, command.allowReachBelow)
             context.markMutationStarted()
-            pointer.tap(placement.point, onContact(placement.point, observe))
+            pointer.tap(placement.point, element.displayId, onContact(element, placement.point, observe))
             aim.touched(element, placement.point)
             return OutsideTouch
                 .newBuilder()
@@ -136,11 +137,13 @@ internal class GestureCommands(
         context: CommandContext,
         target: CompiledSelector,
         observe: (ObservedTap) -> Unit,
-    ) = gesture(context, target, ::center) { _, point ->
-        pointer.doubleTap(point, onContact(point, observe))
+    ) = gesture(context, target, ::center) { element, point ->
+        pointer.doubleTap(point, element.displayId, onContact(element, point, observe))
     }
 
-    private fun onContact(point: Point, observe: (ObservedTap) -> Unit): (Long) -> Unit {
+    /** Reports the contact for recordings, which show the default display: a touch elsewhere has no place in them. */
+    private fun onContact(element: UiObject2, point: Point, observe: (ObservedTap) -> Unit): (Long) -> Unit {
+        if (element.displayId != Display.DEFAULT_DISPLAY) return {}
         val display = try {
             visibleBounds.display(Display.DEFAULT_DISPLAY)
         } catch (_: RuntimeException) {
@@ -159,7 +162,8 @@ internal class GestureCommands(
     /**
      * Long-presses the source element's centre, moves to the destination element's centre, holds
      * and releases. Both elements resolve to exactly one match before any input; the destination
-     * is only needed for its centre, so it is released before the gesture starts.
+     * is only needed for its centre and display, so it is released before the gesture starts. The
+     * two must be on the same display.
      */
     fun drag(
         context: CommandContext,
@@ -167,15 +171,18 @@ internal class GestureCommands(
         destination: CompiledSelector,
     ) {
         context.checkpoint()
-        val to =
+        val (to, toDisplay) =
             objects.resolveTarget(destination).let { element ->
                 try {
-                    visibleBounds.center(element.accessibilityNodeInfo)
+                    visibleBounds.center(element.accessibilityNodeInfo) to displays.of(element)
                 } finally {
                     element.recycle()
                 }
             }
-        gesture(context, source, ::center) { _, from -> pointer.drag(from, to) }
+        gesture(context, source, { element ->
+            requireSameDisplay(element.displayId, toDisplay)
+            center(element)
+        }) { element, from -> pointer.drag(from, to, element.displayId) }
     }
 
     /**
@@ -271,9 +278,9 @@ internal class GestureCommands(
             val node = element.accessibilityNodeInfo
             observed(node, command.direction, evidence) {
                 // UiObject2.scroll waits up to a second for an edge result we discard.
-                // Tap already observes this target. Only AndroidX can route to other displays.
+                // Tap already observes this target. Other displays keep the AndroidX path.
                 if (element.displayId == Display.DEFAULT_DISPLAY) {
-                    pointer.scroll(start, end)
+                    pointer.scroll(start, end, element.displayId)
                 } else {
                     element.scroll(direction, distance)
                 }
@@ -424,11 +431,11 @@ internal class GestureCommands(
 
     /**
      * Shared shape of every single-target gesture: checkpoint, resolve exactly one target, check
-     * the finger would land in its window ([touchDown], [TouchReachability]), pass the mutation
-     * gate, act, recycle. Everything before the gate promises no input; everything after it is
-     * definitive. [action] gets the checked touch point. [PointerGestures] injects there without
-     * reading the node again; it targets the default display only, so tap and long tap on another
-     * display use `UiObject2` (double tap and drag do not check). The `UiObject2` gestures (swipe,
+     * a touch can reach its display ([TouchDisplays]) and would land in its window ([touchDown],
+     * [TouchReachability]), pass the mutation gate, act, recycle. Everything before the gate
+     * promises no input; everything after it is definitive. [action] gets the checked touch point.
+     * [PointerGestures] injects there, on the element's display, without reading the node again;
+     * tap, long tap and scroll on another display use `UiObject2`. The `UiObject2` gestures (swipe,
      * scroll, fling, pinch) refresh the node once more, so a node that goes stale in between is
      * `STALE_DURING_COMMAND`.
      */
@@ -458,18 +465,15 @@ internal class GestureCommands(
         target: CompiledSelector,
         touchDown: (UiObject2) -> Point,
         minimumDurationMs: Long = 0,
-        defaultDisplayOnly: Boolean = false,
         action: (UiObject2, Point) -> Unit,
     ) {
         context.checkpoint()
         val resolved = objects.resolve(target, aim::ambiguous)
         val element = resolved.element ?: throw CommandFailure(requireNotNull(resolved.errorCode))
         try {
+            displays.of(element)
             val point = touchDown(element)
             reachability.requireReachable(element, point)
-            if (defaultDisplayOnly && element.displayId != Display.DEFAULT_DISPLAY) {
-                throw CommandFailure(ErrorCode.ERR_UNSUPPORTED, message = "Timed presses and counted taps require the default display")
-            }
             if (minimumDurationMs > context.remainingMs()) {
                 throw CommandFailure(
                     ErrorCode.ERR_DEADLINE_EXCEEDED,

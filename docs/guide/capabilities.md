@@ -47,6 +47,8 @@ not inspect the current screen or probe an operation by executing it.
 - `KEYBOARD_IME_ACTION` requires API 30 and a target offering the keyboard action.
 - `ACCESSIBILITY_PAGE_DOWN` requires API 29 and a target offering that action. Read the
   element snapshot's `actions` to check the target itself.
+- Gestures on another display than the main one require API 30; see
+  [More than one display](gestures.md#more-than-one-display). Discovery does not report this.
 - `APP_SET_LOCALES` and `APP_GET_LOCALES` require API 33.
 - `DEVICE_SET_ACCESSIBILITY_DISPLAY` covers high-contrast text and color inversion;
   `DEVICE_SET_BOLD_TEXT` is separate because it requires API 31.

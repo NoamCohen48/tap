@@ -21,6 +21,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // PointerGestures' timing and points use SystemClock and Point, which only throw in JVM tests otherwise.
+    testOptions { unitTests.isReturnDefaultValues = true }
+
     lint {
         abortOnError = true
         warningsAsErrors = false

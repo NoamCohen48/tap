@@ -105,7 +105,7 @@ class Element:
         ``interval`` is the release-to-press gap in seconds (0.04..1, default 0.1).
         Each press lasts 50 ms. The whole sequence must fit in 30 seconds and the remaining
         timeout, or no input is sent. Resolves once, never retries. Does not promise that an
-        app recognizes a multi-click gesture. Counted taps require the default display.
+        app recognizes a multi-click gesture.
         """
         self._run(timeout, **_tap_command(self._target, count, interval))
 
@@ -119,7 +119,7 @@ class Element:
         Without ``duration``, uses Android's default long-press timing. Otherwise holds a
         physical finger for ``duration`` seconds (0.001..30); a short duration may not trigger
         the app's long-click handler. Must fit in the remaining timeout before any input.
-        Explicit-duration presses require the default display. Tap never retries the input.
+        Tap never retries the input.
         """
         if duration is None:
             self._run(timeout, long_tap=pb.LongTap(selector=self._target))
@@ -198,7 +198,8 @@ class Element:
     def drag_to(self, destination: Selector, timeout: float | None = None) -> None:
         """Press the one matching node until it is a long press, move the finger to the centre of
         the one node matching ``destination`` (resolved on the same screen, before any input),
-        hold there briefly and lift. Nothing is reported about what the app did with the drop."""
+        hold there briefly and lift. Both must be on the same display. Nothing is
+        reported about what the app did with the drop."""
         self._run(timeout, drag=pb.Drag(selector=self._target, target=destination._proto))
 
     def pinch_open(self, percent: int = DEFAULT_GESTURE_PERCENT, timeout: float | None = None) -> None:

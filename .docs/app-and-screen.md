@@ -116,7 +116,18 @@ after a cold boot), and until then the target was reachable.
   touches without exposing itself as actionable (a custom `onTouchEvent`, a custom scrim) is not
   seen. A Compose `ModalNavigationDrawer` leaves the content out of the tree while open, so
   it is `NOT_FOUND`.
-- Only the default display is checked. A momentarily stale window list, or no window at the
+- Another display's windows are not checked for covers, though gestures there do touch that
+  display: tap, long tap, scroll, swipe, fling and pinch through `UiObject2`, double tap,
+  multi-tap, hold and drag through `PointerGestures`. Both name the display with the test API
+  `MotionEvent.setDisplayId`, as AndroidX `GestureController` (uiautomator 2.4.0) does; it is
+  tried on an unsent event first, because AndroidX only logs a failure and then touches the
+  default display. When it does not work, when a drag's ends are on different displays, or when
+  several displays are connected and the node has no window to say which one it is on, the
+  gesture is `UNSUPPORTED` before input (`TouchDisplays`). API 30 is the first that names a
+  window's display and lists other displays' windows. Accessibility never lists private virtual
+  displays or the simulated ones of `overlay_display_devices`, so their elements are not found;
+  `SecondDisplayGestureTest` (API 35, 2026-12-25) uses a public virtual display of the fixture.
+- On the default display, a momentarily stale window list, or no window at the
   point, is not refused.
 - Below API 33 a window's touch area is its bounds. Some devices report a window with surface
   insets (a dialog, an elevated popup) moved up and left by that margin (SM-J810G, API 29: 56 px;

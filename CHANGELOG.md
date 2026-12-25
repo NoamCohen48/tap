@@ -28,6 +28,11 @@ name the components affected. Earlier releases used independent version lines. T
   detach by default. Each attachment still has fresh credentials and a fresh session.
   Use `--driver-idle-timeout-ms 0` to stop instrumentation after every attachment.
 
+- **Driver**: a double tap or a drag on an element of another display no longer touches the main
+  display. Every gesture now touches the display its element is on (Android 11 and later), counted taps
+  and timed presses included, or fails with `UNSUPPORTED` before any input. A drag between two
+  displays is refused the same way.
+
 - **Driver** scrolls on the default display no longer wait up to an extra second
   for AndroidX to report the end of a list. Tap still reports movement and edge evidence.
 

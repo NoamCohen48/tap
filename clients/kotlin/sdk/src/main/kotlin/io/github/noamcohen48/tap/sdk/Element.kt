@@ -135,9 +135,9 @@ class Element internal constructor(
 
     /**
      * Holds a physical finger for [duration] (1..30000 ms); short presses may not trigger a
-     * long-click handler. Must fit the remaining [timeout], before any input. Requires the
-     * default display. Use the overload without [duration] for Android's default long press.
-     * The existing positional [timeout] argument keeps its meaning.
+     * long-click handler. Must fit the remaining [timeout], before any input.
+     * Use the overload without [duration] for Android's default long press. The existing
+     * positional [timeout] argument keeps its meaning.
      */
     suspend fun longTap(
         timeout: Duration? = null,
@@ -270,7 +270,8 @@ class Element internal constructor(
     /**
      * Presses the one matching node until it is a long press, moves the finger to the centre of
      * the one node matching [destination] (resolved on the same screen, before any input), holds
-     * there briefly and lifts. Nothing is reported about what the app did with the drop.
+     * there briefly and lifts. Both must be on the same display. Nothing is reported about
+     * what the app did with the drop.
      */
     suspend fun dragTo(
         destination: Selector,

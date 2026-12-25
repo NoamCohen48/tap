@@ -17,7 +17,7 @@ window covers its touch point (the centre; a swipe's, scroll's or fling's start)
 | `scroll(direction, distance_percent=80)` | one scroll gesture on the node towards `direction`'s content edge (`DOWN` reveals content below). The node need not report itself scrollable |
 | `fling(direction)` | one fast swipe across the whole node towards `direction`'s content edge, as `scroll`. Returns once the content stops moving, at most 5 s later, with the same [evidence](#evidence-from-one-scroll) |
 | `scroll_until(target, direction=DOWN, max_scrolls=20, distance_percent=80, timeout=None)` | a client-side loop: while `target` does not exist inside the container, `scroll` once more; returns `target` as an `Element`. Gives up with `WaitTimeoutError` after `max_scrolls` scrolls or the timeout (default: the wait timeout). A failing scroll step propagates unchanged |
-| `drag_to(destination)` | press on the node until it is a long press, move to the centre of `destination` (a selector, exactly one match), hold briefly so drop targets see the finger arrive, release. Both nodes are found before the finger goes down: a missing or ambiguous destination fails with no input |
+| `drag_to(destination)` | press on the node until it is a long press, move to the centre of `destination` (a selector, exactly one match), hold briefly so drop targets see the finger arrive, release. Both nodes are found before the finger goes down: a missing or ambiguous destination, or one on [another display](#more-than-one-display), fails with no input |
 | `pinch_open(percent=80)`, `pinch_close(percent=80)` | two fingers moving apart (zoom in) or together (zoom out) across `percent` of the node's size |
 | `tap_outside_panel(allow_reach_below=False)` | one tap outside the dialog, popup, menu, drawer or bottom sheet that holds the node; see [Outside a dialog, menu or sheet](#outside-a-dialog-menu-or-sheet) |
 
@@ -31,6 +31,21 @@ results = app.element(res("results"))
 results.scroll_until(text("Wool socks"), timeout=30).tap()
 app.element(res("carousel")).swipe(UP)
 ```
+
+## More than one display
+
+On Android 11 (API 30) and later, a gesture touches the display its element is on. When Android
+does not allow that, it fails with `UNSUPPORTED` before any input; it never touches the main display
+instead. Three limits:
+
+- `drag_to` needs both elements on the same display.
+- `tap_outside_panel` works on the main display only.
+- Tap does not check whether something covers an element on another display, so there is no
+  `OBSCURED` there for another window or control on top.
+
+Android 10 and earlier do not say which display an element is on: use only the main display there.
+On any version, Android hides private virtual displays and the developer option "Simulate secondary
+displays" from Tap, so elements on them are not found.
 
 ## Read a scrollable collection
 
@@ -158,7 +173,7 @@ reach the app's long-press threshold.
 
 Counted sequences are limited to 30 seconds, including each 50 ms press. Explicit-duration
 presses and counted sequences must fit the remaining command timeout or fail before input.
-They currently require the default display. Durations have millisecond precision. A failed
+Durations have millisecond precision. A failed
 injection after input started reports `ACTION_REJECTED` with `PARTIAL_INPUT`; never retry the
 whole sequence automatically.
 

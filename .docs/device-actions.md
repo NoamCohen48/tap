@@ -81,9 +81,9 @@ bump is needed for an unsupported new operation.
 Count 1..100, release-to-press interval 40..1000 ms (default 100), hold 1..30000 ms. Each tap
 press lasts 50 ms; the whole sequence is limited to 30 seconds and must fit the remaining
 command budget before input. Resolve once, check occlusion once, never re-resolve or retry
-between taps. Default display only; refuse other displays before input instead of touching the
-wrong screen. Timing does not promise an app recognizes triple-clicks, and a short explicit
-press need not trigger a long-click handler. Existing defaults are unchanged.
+between taps. The touch goes to the element's own display, or is refused before input when it
+cannot (`app-and-screen.md`, Limits). Timing does not promise an app recognizes triple-clicks,
+and a short explicit press need not trigger a long-click handler. Existing defaults are unchanged.
 
 Current AndroidX `UiObject2.click(long)` delegates to `Gestures.click(point, duration)`; it
 refreshes the node again, so Tap keeps its already-checked-point `PointerGestures` path rather

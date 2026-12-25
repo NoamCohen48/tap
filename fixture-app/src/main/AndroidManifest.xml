@@ -119,6 +119,9 @@
             android:name=".TimedTouchActivity"
             android:exported="true" />
         <activity
+            android:name=".SecondDisplayActivity"
+            android:exported="true" />
+        <activity
             android:name=".ControlsActivity"
             android:exported="true" />
         <activity
