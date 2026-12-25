@@ -82,5 +82,5 @@ callbacks: wait for the app's own offline or online state. On some devices turni
 also shows Google Play services' "improve location accuracy" prompt.
 
 Animations stay as the device has them unless a test changes them. With them on,
-`await_animation_end` takes longer; turning them off for the session is the usual first line of
-a test that does not test animations.
+every wait on a new screen lasts until its transition is over and `await_animation_end` takes longer;
+turning them off for the session is the usual first line of a test that does not test animations.

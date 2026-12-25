@@ -33,6 +33,11 @@ name the components affected. Earlier releases used independent version lines. T
   and timed presses included, or fails with `UNSUPPORTED` before any input. A drag between two
   displays is refused the same way.
 
+- **Driver**: waits for an element return sooner on Android 11 and newer, and so does an input right
+  after one. A wait no longer needs half a second without accessibility events: it ends when window
+  animations are over and the controls stand still. On Android 15 a tap, a wait, back and
+  a wait took 10 to 18 % less time with animations on and 34 to 42 % less with them off.
+
 - **Driver** scrolls on the default display no longer wait up to an extra second
   for AndroidX to report the end of a list. Tap still reports movement and edge evidence.
 

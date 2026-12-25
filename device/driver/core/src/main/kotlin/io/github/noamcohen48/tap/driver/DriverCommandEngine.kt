@@ -109,7 +109,11 @@ internal class DriverCommandEngine(
     private val aim = InputAim()
     private val displays = TouchDisplays(instrumentation.context)
     val events = AccessibilityEvents()
-    private val toasts = ToastWatcher(instrumentation, events::onEvent)
+    private val settling = ScreenSettling(instrumentation, VisibleBounds(instrumentation.context))
+    private val toasts = ToastWatcher(instrumentation) { event ->
+        settling.onEvent(event)
+        events.onEvent(event)
+    }
     private val gestures =
         GestureCommands(
             instrumentation,
@@ -126,7 +130,7 @@ internal class DriverCommandEngine(
     private val rotation = RotationCommands(instrumentation, device)
     private val screen = ScreenCommands(instrumentation)
     private val permissions = PermissionCommands(device, displays)
-    private val waits = WaitCommands(device, objects)
+    private val waits = WaitCommands(device, objects, settling)
     private val narrowing = SelectorNarrowingReader(compiler, objects)
     private val keyboard = KeyboardCommands(instrumentation, objects, aim)
     private val accessibilityActions = AccessibilityActionCommands(objects, aim)
@@ -174,19 +178,41 @@ internal class DriverCommandEngine(
         if (request.hasSyncBootstrap() || request.hasSyncPoll()) syncUsed = true
         val configurator = Configurator.getInstance()
         val idleTimeout = configurator.waitForIdleTimeout
+        val input = request.hasCommand() && request.command.isMutation
         try {
+            if (input) settling.beforeInput()
             if (request.command.responsiveUi) configurator.waitForIdleTimeout = 0
-            return run(context, request, generation)
+            return inputWithoutIdleWait(context, request, generation) ?: run(context, request, generation)
         } finally {
             configurator.waitForIdleTimeout = idleTimeout
+            if (input) settling.afterInput()
             if (request.hasCommand()) commandEnds.ended(context.requestId, context.nowMs())
         }
+    }
+
+    /**
+     * An input to a node on a screen that a wait just left at rest needs no idle wait to find it.
+     * Null when it was not tried, or when it was refused before anything was sent (no match,
+     * several, covered): only the ordinary lookup, after the idle wait, may say so.
+     */
+    private fun inputWithoutIdleWait(
+        context: CommandContext,
+        request: Request,
+        generation: Long,
+    ): Response? {
+        if (!request.hasCommand() || !request.command.isMutation || request.command.selectors.isEmpty()) return null
+        if (!settling.available || !settling.isSettled) return null
+        val response = settling.withoutIdleWait { run(context, request, generation, explain = false) }
+        if (!response.result.hasError() || context.mutationStarted) return response
+        settling.forgetUnsettled()
+        return null
     }
 
     private fun run(
         context: CommandContext,
         request: Request,
         generation: Long,
+        explain: Boolean = true,
     ): Response {
         var compiledOk = false
         aim.take()
@@ -206,7 +232,7 @@ internal class DriverCommandEngine(
                     matchCount = failure.matchCount,
                     lastState = failure.lastState,
                     conditionHolds = failure.conditionHolds,
-                    narrowing = if (compiledOk) explainMiss(context, request, failure) else null,
+                    narrowing = if (compiledOk && explain) explainMiss(context, request, failure) else null,
                 )
             }
         val stamped = response.stamped(context.elapsed(), context.requestId, generation)

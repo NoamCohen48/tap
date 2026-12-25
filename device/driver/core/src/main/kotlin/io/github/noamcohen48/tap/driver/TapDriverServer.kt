@@ -53,7 +53,7 @@ class TapDriverServer(
                 // Every UiAutomator lookup first waits for the accessibility event stream to go quiet
                 // (default: up to 10 s). On a screen that never settles — a ticker, an indeterminate
                 // spinner — that turns each command into a 10 s stall and a watchdog poison. Bound it
-                // (Maestro uses 0, Appium's default is 10 s); stability is an explicit wait in Tap.
+                // (Maestro uses 0, Appium's default is 10 s). Waits mostly do without it: [ConditionWait].
                 Configurator.getInstance().waitForIdleTimeout = UI_AUTOMATOR_IDLE_TIMEOUT_MS
             }
         return DriverCommandEngine(

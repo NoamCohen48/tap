@@ -19,8 +19,8 @@ import java.util.concurrent.TimeoutException
  * `wait_screen_stable`: succeeds once the package's focused window has been quiet for
  * `stable_for_ms` (default [DEFAULT_STABLE_FOR_MS]) over `signal` (default ALL) — no
  * `WINDOW_CONTENT_CHANGED` events from it, an unchanged accessibility tree fingerprint and
- * (down-sampled) pixels. This is an explicit wait a test asks for; no other command settles
- * implicitly. Reads raw accessibility windows so a running animation cannot stall the sampler
+ * (down-sampled) pixels. This is an explicit wait a test asks for, for as long as it asks; how the
+ * other waits end on a screen at rest is [ScreenSettling]. Reads raw accessibility windows so a running animation cannot stall the sampler
  * in UiAutomator's idle wait.
  */
 internal class ScreenStability(
