@@ -11,6 +11,8 @@ name the components affected. Earlier releases used independent version lines. T
   of code that made the call, the elements with their selectors, and the device log. A `tap-test.toml` names
   the command that lists and runs the tests of any other framework. A ready-made runner for JUnit, live
   video and a file to share are not there yet.
+- **Python SDK, JUnit** (breaking): `visual-report.zip` and its settings `tap_visual_report` and
+  `tap.visualReport` are gone; nothing read the file.
 - **Daemon**: `TestService` lets a test runner's plugin say which test each call belongs to, and `Watch`
   reports when a test starts and ends. A logged call also names the source line that made it, when the
   client sends it, and what a read returned.

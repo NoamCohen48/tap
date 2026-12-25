@@ -39,7 +39,7 @@ tasks.test {
             .asFile.absolutePath,
     )
     // Optional overrides: -Ptap.acquireTimeoutSeconds=…, -Ptap.server=host:port (+ -Ptap.token=…)
-    listOf("tap.acquireTimeoutSeconds", "tap.server", "tap.token", "tap.visualReport").forEach { name ->
+    listOf("tap.acquireTimeoutSeconds", "tap.server", "tap.token").forEach { name ->
         providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
     }
     // -Ptap.traceProcessor=PATH, -Ptap.simpleperf=PATH: the tools a managed server runs for

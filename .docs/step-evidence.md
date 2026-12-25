@@ -156,10 +156,8 @@ screen and the aim of a tap; the checkpoint had no tree, was lost unless the cal
 taken only when the command had time left, and covered taps and waits, not swipes, text or keys. A
 caller that wants its own sink reads the connection's history.
 
-`visual-report.zip` stays and is now built from the history when the test ends (`tap-visual/2`).
-The runner switches `before_input` and `after_wait` on for the test and off after it, which captures the closing
-screen and returns once the history has everything before it. The format has the pictures and the
-steps, not the trees, which are one `page.save_evidence` away while the history lasts.
+The runners' `visual-report.zip` (`timeline.json` and pictures, for a program to read) is gone too: nothing read
+it.
 
 ### Cost
 
@@ -208,4 +206,3 @@ Unverified:
 - API 29: nothing here has run on it. Detecting `FLAG_SECURE` (black pixels, then the flags in
   `dumpsys window windows`) is tested there only on hand-written samples of its format.
 - What an input waits for `before_input`, and the size of kept screens, are estimates.
-- `visual-report.zip` has not been produced from a real device.
