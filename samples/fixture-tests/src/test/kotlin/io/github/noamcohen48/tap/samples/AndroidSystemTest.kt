@@ -72,8 +72,13 @@ class AndroidSystemTest {
             }
         }
         assertTrue(system.stopIntentService(service))
+    }
 
-        system.setStandbyBucket(Fixture.PACKAGE, StandbyBucket.WORKING_SET)
+    /** Needs a device with app standby on: images with power management off, such as redroid, exempt every app. */
+    @Test
+    fun standbyBucketCanBeSet(device: Device): Unit = tapTest {
+        Fixture.launch(device)
+        device.android.setStandbyBucket(Fixture.PACKAGE, StandbyBucket.WORKING_SET)
     }
 
     @Test
