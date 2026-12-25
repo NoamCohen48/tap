@@ -588,7 +588,8 @@ device is looked up: stopping, clearing or uninstalling them would end the sessi
   --es/--ez/--ei/--el/--ef` (shell-quoted). At most 64, distinct keys of 1..256 characters
   without whitespace or control characters, a value set, strings ≤ 4 096 characters without
   NUL, floats finite; anything else is `INVALID_ARGUMENT` before the device is looked up.
-  `ColdLaunch` returns `ProcessIdentity{pid, start_token}`, a verified new process. Both
+  `ColdLaunch` returns `ProcessIdentity{pid, start_token}`, a verified new process, started in an
+  emptied task (a stopped app's task survives while another package's activity is in it). Both
   return once `am start -W` does, with `timing: LaunchTiming` (what `am start -W` printed:
   `status`, `launch_state` (API 29+), `total_time_ms`, `wait_time_ms`, `this_time_ms` (before
   API 29), each absent when not printed, and the server-clock start and end of the call); they do not wait for the app's window (a client that needs
