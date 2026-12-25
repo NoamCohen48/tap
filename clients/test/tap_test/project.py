@@ -14,6 +14,8 @@ import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
+from tap_e2e import run_files
+from tap_e2e.proto import event_log_pb2 as event_log
 from tap_e2e.proto import history_pb2 as history
 from tap_e2e.proto import test_pb2 as test
 from tap_e2e.proto import watch_pb2 as watch
@@ -192,6 +194,25 @@ class Project:
         if text is None:
             raise Unknown(f"No source file {file} in the project")
         return pb.GetSourceResponse(text=text, changed=text != current)
+
+    async def save(self, attempt_id: str) -> tuple[str, bytes]:
+        """A run as one HTML file, and a name for it."""
+        attempt = next((a for a in self.attempts.values() if a.id == attempt_id), None)
+        if attempt is None:
+            raise Unknown("This run is no longer shown: a newer one took its place")
+        if not attempt.savable:
+            raise Refused("The daemon has no finished run of this test")
+        item = self.items.get(attempt.test_id)
+        places = [event_log.SourceLocation(file=item.file, line=attempt.line)] if item else []
+        if attempt.failure is not None:
+            places += attempt.failure.source
+        for call in attempt.calls:
+            places += call.source
+        html = await self.daemon.save_test(test.SaveTestRequest(
+            test_attempt_id=attempt.tap_id, outcome=attempt.outcome, failure=attempt.failure,
+            failure_text=attempt.failure_text, sources=run_files.excerpts(attempt.sources, places),
+        ))
+        return run_files.file_name(item.name if item else attempt.test_id), html
 
     def _item(self, item: Item) -> pb.TestItem:
         attempt = self.attempts.get(item.id)
@@ -392,6 +413,9 @@ class Project:
         if before is not None:
             self._forget(before)
         self.attempts[attempt.test_id] = attempt
+        item = self.items[attempt.test_id]
+        attempt.line = item.line
+        self._keep_sources(attempt, filter(None, [item.file]), named=True)
 
     def _forget(self, attempt: Attempt) -> None:
         self._by_tap_id.pop(attempt.tap_id, None)

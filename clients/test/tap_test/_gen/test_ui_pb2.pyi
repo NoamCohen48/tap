@@ -1,6 +1,7 @@
 # ruff: noqa
 from tap_e2e.proto import event_log_pb2 as _event_log_pb2
 from tap_e2e.proto import evidence_pb2 as _evidence_pb2
+from tap_e2e.proto import history_pb2 as _history_pb2
 from tap_e2e.proto import test_pb2 as _test_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
@@ -126,7 +127,7 @@ class WatchAttemptRequest(_message.Message):
     def __init__(self, test_id: _Optional[str] = ...) -> None: ...
 
 class Attempt(_message.Message):
-    __slots__ = ("id", "test_id", "running", "outcome", "started_at_epoch_ms", "duration_ms", "external", "serials", "steps", "failure", "failure_text", "latest")
+    __slots__ = ("id", "test_id", "running", "outcome", "started_at_epoch_ms", "duration_ms", "external", "serials", "calls", "running_calls", "screens", "failure", "failure_text", "savable")
     ID_FIELD_NUMBER: _ClassVar[int]
     TEST_ID_FIELD_NUMBER: _ClassVar[int]
     RUNNING_FIELD_NUMBER: _ClassVar[int]
@@ -135,10 +136,12 @@ class Attempt(_message.Message):
     DURATION_MS_FIELD_NUMBER: _ClassVar[int]
     EXTERNAL_FIELD_NUMBER: _ClassVar[int]
     SERIALS_FIELD_NUMBER: _ClassVar[int]
-    STEPS_FIELD_NUMBER: _ClassVar[int]
+    CALLS_FIELD_NUMBER: _ClassVar[int]
+    RUNNING_CALLS_FIELD_NUMBER: _ClassVar[int]
+    SCREENS_FIELD_NUMBER: _ClassVar[int]
     FAILURE_FIELD_NUMBER: _ClassVar[int]
     FAILURE_TEXT_FIELD_NUMBER: _ClassVar[int]
-    LATEST_FIELD_NUMBER: _ClassVar[int]
+    SAVABLE_FIELD_NUMBER: _ClassVar[int]
     id: str
     test_id: str
     running: bool
@@ -147,45 +150,25 @@ class Attempt(_message.Message):
     duration_ms: int
     external: bool
     serials: _containers.RepeatedScalarFieldContainer[str]
-    steps: _containers.RepeatedCompositeFieldContainer[Step]
+    calls: _containers.RepeatedCompositeFieldContainer[_event_log_pb2.LoggedEvent]
+    running_calls: _containers.RepeatedScalarFieldContainer[int]
+    screens: _containers.RepeatedCompositeFieldContainer[KeptScreen]
     failure: _test_pb2.TestFailure
     failure_text: str
-    latest: _containers.RepeatedCompositeFieldContainer[Screen]
-    def __init__(self, id: _Optional[str] = ..., test_id: _Optional[str] = ..., running: _Optional[bool] = ..., outcome: _Optional[_Union[_test_pb2.TestOutcome, str]] = ..., started_at_epoch_ms: _Optional[int] = ..., duration_ms: _Optional[int] = ..., external: _Optional[bool] = ..., serials: _Optional[_Iterable[str]] = ..., steps: _Optional[_Iterable[_Union[Step, _Mapping]]] = ..., failure: _Optional[_Union[_test_pb2.TestFailure, _Mapping]] = ..., failure_text: _Optional[str] = ..., latest: _Optional[_Iterable[_Union[Screen, _Mapping]]] = ...) -> None: ...
+    savable: bool
+    def __init__(self, id: _Optional[str] = ..., test_id: _Optional[str] = ..., running: _Optional[bool] = ..., outcome: _Optional[_Union[_test_pb2.TestOutcome, str]] = ..., started_at_epoch_ms: _Optional[int] = ..., duration_ms: _Optional[int] = ..., external: _Optional[bool] = ..., serials: _Optional[_Iterable[str]] = ..., calls: _Optional[_Iterable[_Union[_event_log_pb2.LoggedEvent, _Mapping]]] = ..., running_calls: _Optional[_Iterable[int]] = ..., screens: _Optional[_Iterable[_Union[KeptScreen, _Mapping]]] = ..., failure: _Optional[_Union[_test_pb2.TestFailure, _Mapping]] = ..., failure_text: _Optional[str] = ..., savable: _Optional[bool] = ...) -> None: ...
 
-class Step(_message.Message):
-    __slots__ = ("event", "running", "before", "after")
-    EVENT_FIELD_NUMBER: _ClassVar[int]
-    RUNNING_FIELD_NUMBER: _ClassVar[int]
-    BEFORE_FIELD_NUMBER: _ClassVar[int]
-    AFTER_FIELD_NUMBER: _ClassVar[int]
-    event: _event_log_pb2.LoggedEvent
-    running: bool
-    before: Screen
-    after: Screen
-    def __init__(self, event: _Optional[_Union[_event_log_pb2.LoggedEvent, _Mapping]] = ..., running: _Optional[bool] = ..., before: _Optional[_Union[Screen, _Mapping]] = ..., after: _Optional[_Union[Screen, _Mapping]] = ...) -> None: ...
-
-class Screen(_message.Message):
-    __slots__ = ("evidence_id", "serial", "at_epoch_ms", "width", "height", "display_width", "display_height", "missing", "borrowed")
-    EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
-    SERIAL_FIELD_NUMBER: _ClassVar[int]
-    AT_EPOCH_MS_FIELD_NUMBER: _ClassVar[int]
-    WIDTH_FIELD_NUMBER: _ClassVar[int]
-    HEIGHT_FIELD_NUMBER: _ClassVar[int]
+class KeptScreen(_message.Message):
+    __slots__ = ("info", "display_width", "display_height", "gone")
+    INFO_FIELD_NUMBER: _ClassVar[int]
     DISPLAY_WIDTH_FIELD_NUMBER: _ClassVar[int]
     DISPLAY_HEIGHT_FIELD_NUMBER: _ClassVar[int]
-    MISSING_FIELD_NUMBER: _ClassVar[int]
-    BORROWED_FIELD_NUMBER: _ClassVar[int]
-    evidence_id: str
-    serial: str
-    at_epoch_ms: int
-    width: int
-    height: int
+    GONE_FIELD_NUMBER: _ClassVar[int]
+    info: _evidence_pb2.ScreenEvidence
     display_width: int
     display_height: int
-    missing: str
-    borrowed: bool
-    def __init__(self, evidence_id: _Optional[str] = ..., serial: _Optional[str] = ..., at_epoch_ms: _Optional[int] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., missing: _Optional[str] = ..., borrowed: _Optional[bool] = ...) -> None: ...
+    gone: bool
+    def __init__(self, info: _Optional[_Union[_evidence_pb2.ScreenEvidence, _Mapping]] = ..., display_width: _Optional[int] = ..., display_height: _Optional[int] = ..., gone: _Optional[bool] = ...) -> None: ...
 
 class RunRequest(_message.Message):
     __slots__ = ("test_ids",)
@@ -270,30 +253,23 @@ class GetLogRequest(_message.Message):
     def __init__(self, test_id: _Optional[str] = ..., from_epoch_ms: _Optional[int] = ..., until_epoch_ms: _Optional[int] = ..., only_apps: _Optional[bool] = ...) -> None: ...
 
 class GetLogResponse(_message.Message):
-    __slots__ = ("rows", "issues", "cut")
-    ROWS_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("entries", "serials", "issues", "cut")
+    class SerialsEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
+    ENTRIES_FIELD_NUMBER: _ClassVar[int]
+    SERIALS_FIELD_NUMBER: _ClassVar[int]
     ISSUES_FIELD_NUMBER: _ClassVar[int]
     CUT_FIELD_NUMBER: _ClassVar[int]
-    rows: _containers.RepeatedCompositeFieldContainer[LogRow]
+    entries: _containers.RepeatedCompositeFieldContainer[_history_pb2.HistoryEntry]
+    serials: _containers.ScalarMap[str, str]
     issues: _containers.RepeatedScalarFieldContainer[str]
     cut: bool
-    def __init__(self, rows: _Optional[_Iterable[_Union[LogRow, _Mapping]]] = ..., issues: _Optional[_Iterable[str]] = ..., cut: _Optional[bool] = ...) -> None: ...
-
-class LogRow(_message.Message):
-    __slots__ = ("at_epoch_ms", "serial", "priority", "tag", "message", "packages")
-    AT_EPOCH_MS_FIELD_NUMBER: _ClassVar[int]
-    SERIAL_FIELD_NUMBER: _ClassVar[int]
-    PRIORITY_FIELD_NUMBER: _ClassVar[int]
-    TAG_FIELD_NUMBER: _ClassVar[int]
-    MESSAGE_FIELD_NUMBER: _ClassVar[int]
-    PACKAGES_FIELD_NUMBER: _ClassVar[int]
-    at_epoch_ms: int
-    serial: str
-    priority: str
-    tag: str
-    message: str
-    packages: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, at_epoch_ms: _Optional[int] = ..., serial: _Optional[str] = ..., priority: _Optional[str] = ..., tag: _Optional[str] = ..., message: _Optional[str] = ..., packages: _Optional[_Iterable[str]] = ...) -> None: ...
+    def __init__(self, entries: _Optional[_Iterable[_Union[_history_pb2.HistoryEntry, _Mapping]]] = ..., serials: _Optional[_Mapping[str, str]] = ..., issues: _Optional[_Iterable[str]] = ..., cut: _Optional[bool] = ...) -> None: ...
 
 class GetOutputRequest(_message.Message):
     __slots__ = ()

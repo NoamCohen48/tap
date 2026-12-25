@@ -1,16 +1,23 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
-import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppMapServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.BeginTestRequest
+import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.DeviceLogServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.EndTestRequest
 import io.github.noamcohen48.tap.api.v1.EvidenceServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
 import io.github.noamcohen48.tap.api.v1.HistoryServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.SaveTestRequest
 import io.github.noamcohen48.tap.api.v1.SourceStack
+import io.github.noamcohen48.tap.api.v1.TestFailure
+import io.github.noamcohen48.tap.api.v1.TestIdentity
+import io.github.noamcohen48.tap.api.v1.TestOutcome
+import io.github.noamcohen48.tap.api.v1.TestRecord
 import io.github.noamcohen48.tap.api.v1.TestServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.WatchServiceGrpcKt
 import io.github.noamcohen48.tap.daemon.appmap.AppLearner
@@ -20,6 +27,7 @@ import io.github.noamcohen48.tap.daemon.core.DaemonDeviceSession
 import io.github.noamcohen48.tap.daemon.core.DeviceSessionOpener
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
+import io.github.noamcohen48.tap.daemon.core.TestFile
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
@@ -35,13 +43,16 @@ import io.grpc.Server
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
 import io.grpc.stub.MetadataUtils
+import java.nio.file.Files
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.nio.file.Files
-import java.security.SecureRandom
 
 /** One attached device on a fake driver, behind in-process Device and App services. */
 internal class AttachedHarness private constructor(
@@ -93,6 +104,46 @@ internal class AttachedHarness private constructor(
             respond(frame.requestId, result)
             withTimeout(5_000) { call.await() }.result
         }
+
+    /** Says that the test [id] has the device from here on. */
+    suspend fun begin(id: String): String =
+        tests
+            .beginTest(
+                BeginTestRequest
+                    .newBuilder()
+                    .setClientConnectionId(connectionId)
+                    .addAttachedDeviceIds(attached.id)
+                    .setTest(TestIdentity.newBuilder().setId(id).setProject("/work/shop"))
+                    .build(),
+            ).testAttemptId
+
+    suspend fun end(
+        attempt: String,
+        outcome: TestOutcome,
+        failure: TestFailure? = null,
+    ): Boolean =
+        tests
+            .endTest(
+                EndTestRequest
+                    .newBuilder()
+                    .setClientConnectionId(connectionId)
+                    .setTestAttemptId(attempt)
+                    .setOutcome(outcome)
+                    .apply { failure?.let(::setFailure) }
+                    .build(),
+            ).ended
+
+    /** The record in the file of the test [attempt], read as the viewer reads it. */
+    suspend fun save(
+        attempt: String,
+        build: SaveTestRequest.Builder.() -> Unit = {},
+    ): TestRecord {
+        val parts = tests.saveTest(SaveTestRequest.newBuilder().setTestAttemptId(attempt).apply(build).build()).toList()
+        val html = parts.joinToString("") { it.html.toStringUtf8() }
+        check(html.startsWith("<html>") && html.endsWith("</html>")) { html }
+        val packed = Base64.getDecoder().decode(html.removeSurrounding("<html>", "</html>"))
+        return TestRecord.parseFrom(GZIPInputStream(packed.inputStream()))
+    }
 
     /** Answers the driver request [requestId] with [result], as the driver would. */
     fun respond(
@@ -218,7 +269,7 @@ internal class AttachedHarness private constructor(
                         .addService(EvidenceService(daemon))
                         .addService(AppMapService(daemon))
                         .addService(WatchService(daemon))
-                        .addService(TestService(daemon))
+                        .addService(TestService(daemon) { TestFile("<html>${TestFile.PLACE}</html>") })
                         .intercept(StepInterceptor())
                         .intercept(SourceInterceptor())
                         .build()

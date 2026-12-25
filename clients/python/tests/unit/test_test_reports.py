@@ -84,3 +84,102 @@ def test_a_stack_is_cut_to_what_the_server_takes_and_names_only_project_files(tm
     assert len(frames) == MAX_FRAMES and {frame.file for frame in frames} == {"deep.py"}
     exec(compile("def installed(root): return root.stack()", str(installed), "exec"), names)
     assert names["installed"](SourceRoot(tmp_path)) == []
+
+
+FILE = b"<!doctype html><p>the run</p>"
+
+TESTS = '''
+import pytest
+
+def test_ok(tap_device):
+    tap_device.press_back()
+
+def test_bad(tap_device):
+    tap_device.press_back()
+    assert 1 == 2, "wrong total"
+
+def test_no_device():
+    assert False
+
+@pytest.fixture
+def broken_cleanup():
+    yield
+    raise RuntimeError("cleanup")
+
+def test_cleanup(broken_cleanup, tap_device):
+    pass
+'''
+
+
+def run_files(project):
+    return {path.name: path.read_bytes() for path in project.path.rglob("test_*.html")}
+
+
+def test_no_file_is_made_unless_it_is_asked_for(fake, project):
+    project.makepyfile(TESTS)
+    project.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q")
+    assert fake.tests.saved == [] and run_files(project) == {} and fake.evidence.policies == []
+
+
+def test_a_failed_test_is_saved_as_one_file(fake, project, monkeypatch):
+    monkeypatch.setenv("TAP_RUN_FILE", "failed")
+    path = project.makepyfile(TESTS)
+    project.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q")
+    # The test without a device has nothing to show; a cleanup that fails makes its test a failed one,
+    # also when it is the last of the run and the connection closes with it.
+    assert run_files(project) == {"test_bad.html": FILE, "test_cleanup.html": FILE}
+    bad, cleanup = fake.tests.saved
+    assert (bad.test_attempt_id, bad.outcome) == ("attempt-2", test_pb2.TEST_OUTCOME_FAILED)
+    assert bad.failure.type == "AssertionError" and "wrong total" in bad.failure_text
+    assert bad.sources[0].file == path.name and bad.sources[0].text.startswith("def test_bad(tap_device):")
+    assert "RuntimeError: cleanup" in cleanup.failure_text
+    # The screens around the steps are kept for the time of each test, then no longer.
+    assert [p.policy.before_input for p in fake.evidence.policies] == [True, False] * 3
+
+
+def test_every_test_can_be_saved(fake, project, monkeypatch):
+    monkeypatch.setenv("TAP_RUN_FILE", "all")
+    monkeypatch.setenv("TAP_REPORT", "off")
+    project.makepyfile("def test_ok(tap_device): tap_device.press_back()")
+    project.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q").assert_outcomes(passed=1)
+    assert run_files(project) == {"test_ok.html": FILE}
+    assert fake.tests.saved[0].outcome == test_pb2.TEST_OUTCOME_PASSED
+
+
+def test_a_server_the_run_started_is_stopped_after_the_last_file(fake, project, monkeypatch):
+    monkeypatch.setenv("TAP_RUN_FILE", "all")
+    monkeypatch.setenv("TAP_MANAGE_DAEMON", "true")
+    monkeypatch.delenv("TAP_SERVER")
+    project.makeconftest(f"""
+import os, pathlib
+from types import SimpleNamespace
+from tap_e2e import pytest_plugin
+
+def start():
+    os.environ["TAP_SERVER"] = {fake.address!r}
+    return SimpleNamespace(started=True)
+
+def stop():
+    files = sorted(path.name for path in pathlib.Path().rglob("test_*.html"))
+    pathlib.Path("stopped.txt").write_text(" ".join(files))
+
+pytest_plugin.start_daemon, pytest_plugin.stop_daemon = start, stop
+""")
+    project.makepyfile("def test_one(tap_device): pass\ndef test_two(tap_device): pass")
+    project.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q").assert_outcomes(passed=2)
+    assert (project.path / "stopped.txt").read_text() == "test_one.html test_two.html"
+
+
+def test_a_file_that_cannot_be_made_fails_no_test(fake, project, monkeypatch):
+    monkeypatch.setenv("TAP_RUN_FILE", "all")
+    fake.tests.unsavable = True
+    project.makepyfile("def test_ok(tap_device): tap_device.press_back()")
+    project.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q").assert_outcomes(passed=1)
+    assert run_files(project) == {}
+
+
+def test_an_unknown_run_file_setting_is_refused(project, monkeypatch):
+    monkeypatch.setenv("TAP_RUN_FILE", "sometimes")
+    project.makepyfile("def test_ok(tap_device): pass")
+    result = project.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q")
+    assert result.ret != 0 and "tap_run_file must be" in result.stdout.str() + result.stderr.str()

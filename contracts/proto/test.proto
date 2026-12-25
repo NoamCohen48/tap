@@ -11,6 +11,8 @@ syntax = "proto3";
 package tap.v1;
 
 import "event_log.proto";
+import "evidence.proto";
+import "history.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
 option java_multiple_files = true;
@@ -22,6 +24,16 @@ service TestService {
   rpc BeginTest(BeginTestRequest) returns (BeginTestResponse);
   // Ends the test. A test whose connection ends first is ended by the server, as INCOMPLETE.
   rpc EndTest(EndTestRequest) returns (EndTestResponse);
+  // One HTML file that shows an ended test: its calls, the screens kept around them, the log of its
+  // apps, the failure and the code. It opens in a browser without Tap, a server or a network. At most
+  // 25 MB: the pictures of the oldest calls are left out first, and the file says so.
+  //
+  // Pictures are NOT redacted, here as anywhere (`evidence.proto`): the file can show a password that
+  // was on the screen. Texts are masked as in the history.
+  //
+  // NOT_FOUND when this daemon does not know the test: it remembers the newest 500 it ended.
+  // FAILED_PRECONDITION while the test runs, and when the daemon was built without the viewer.
+  rpc SaveTest(SaveTestRequest) returns (stream SaveTestResponse);
 }
 
 message BeginTestRequest {
@@ -78,4 +90,71 @@ message TestFailure {
 message EndTestResponse {
   // False: the test had ended already.
   bool ended = 1;
+}
+
+message SaveTestRequest {
+  string test_attempt_id = 1;
+  // How the test ended, when the runner knows more by now than EndTest said, as after its cleanup.
+  // UNSPECIFIED, and an absent failure: as EndTest said.
+  TestOutcome outcome = 2;
+  TestFailure failure = 3;
+  // The runner's own text of the failure. The server keeps the last 200000 characters.
+  string failure_text = 4;
+  // The code to show around `LoggedEvent.source` and `TestFailure.source`; the server has none of its own.
+  // At most 500, and 1 MiB together. The first one is the test's own: a run without a step shows it.
+  repeated SourceExcerpt sources = 5;
+}
+
+// A piece of a source file as it was when the test ran.
+message SourceExcerpt {
+  // As `SourceLocation.file`.
+  string file = 1;
+  // The line `text` starts with, from 1.
+  int32 first_line = 2;
+  string text = 3;
+}
+
+message SaveTestResponse {
+  // The next part of the file.
+  bytes html = 1;
+}
+
+// What the file holds, read by the viewer in the same file.
+message TestRecord {
+  string test_attempt_id = 1;
+  TestIdentity test = 2;
+  TestOutcome outcome = 3;
+  int64 started_at_epoch_ms = 4;
+  int64 duration_ms = 5;
+  repeated TestDevice devices = 6;
+  repeated LoggedEvent calls = 7;
+  // Every screen kept for the test; `jpeg` is empty, see `pictures`.
+  repeated GetEvidenceResponse screens = 8;
+  // Equal pictures once.
+  repeated TestPicture pictures = 9;
+  TestFailure failure = 10;
+  string failure_text = 11;
+  repeated SourceExcerpt sources = 12;
+  // The lines of the test's apps, and crashes and ANRs.
+  repeated HistoryEntry log = 13;
+  // The serial of each device log in `log`, by `HistoryEntry.source_id`.
+  map<string, string> log_serials = 14;
+  // What was left out, in words.
+  repeated string omitted = 15;
+  string tap_version = 16;
+  int64 saved_at_epoch_ms = 17;
+}
+
+message TestDevice {
+  string serial = 1;
+  // Empty and 0 when the device was gone when the file was made.
+  string manufacturer = 2;
+  string model = 3;
+  int32 api_level = 4;
+}
+
+message TestPicture {
+  // As `ScreenEvidence.image_sha256`.
+  string sha256 = 1;
+  bytes jpeg = 2;
 }

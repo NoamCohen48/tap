@@ -22,9 +22,12 @@ import io.github.noamcohen48.tap.api.v1.ScreenEvidence
 import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
 import io.github.noamcohen48.tap.api.v1.StartHistoryRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StopHistoryRecordingRequest
+import io.github.noamcohen48.tap.api.v1.TestOutcome
+import io.github.noamcohen48.tap.api.v1.TestRecord
 import io.github.noamcohen48.tap.api.v1.Toast
 import io.github.noamcohen48.tap.api.v1.ToastEvent
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
+import io.github.noamcohen48.tap.daemon.core.TestRecords
 import io.github.noamcohen48.tap.daemon.snapshot.Dumps
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.protocol.Commands
@@ -36,18 +39,18 @@ import io.github.noamcohen48.tap.wire.v1.CapturedPart
 import io.github.noamcohen48.tap.wire.v1.Request
 import io.grpc.Status
 import io.grpc.StatusException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import io.github.noamcohen48.tap.api.v1.Error as CommandError
 
 /** The screens kept in history around every input (`EvidencePolicy.before_input`, `after_input`) and after every wait (`after_wait`). */
@@ -442,5 +445,65 @@ class StepEvidenceTest {
                 assertEquals(Status.Code.INVALID_ARGUMENT, refused.status.code)
             }
             assertEquals(before, harness.attached.evidenceRules)
+        }
+
+    @Test
+    fun `a saved test holds the screens around its calls, each picture once, and those of no other test`() =
+        phoneTest {
+            tap("before the test")
+            val attempt = harness.begin("test_pay")
+            tap("Cart")
+            tap("Pay")
+            tap("Pay")
+            harness.end(attempt, TestOutcome.TEST_OUTCOME_PASSED)
+            tap("after the test")
+            val record = harness.save(attempt)
+            assertEquals(3, record.callsCount)
+            assertEquals(listOf(listOf("after before the test"), listOf("after Cart"), listOf("after Pay")), record.screensList.map { it.texts() })
+            assertTrue(record.screensList.all { it.jpeg.isEmpty })
+            assertEquals(
+                setOf("picture of after before the test", "picture of after Cart", "picture of after Pay"),
+                record.picturesList.map { it.jpeg.toStringUtf8() }.toSet(),
+            )
+            assertEquals(record.screensList.map { it.evidence.imageSha256 }.toSet(), record.picturesList.map { it.sha256 }.toSet())
+        }
+
+    @Test
+    fun `the screen of a failure is saved although no screens are kept around calls`() =
+        phoneTest(EvidenceRules.DEFAULT) {
+            val attempt = harness.begin("test_pay")
+            results = { CommandResult.newBuilder().setError(CommandError.newBuilder().setCode(ErrorCode.ERR_WAIT_TIMEOUT)) }
+            tap("Pay")
+            harness.end(attempt, TestOutcome.TEST_OUTCOME_FAILED)
+            val record = harness.save(attempt)
+            assertEquals(listOf(EvidenceMoment.EVIDENCE_MOMENT_AFTER_FAILURE), record.screensList.map { it.evidence.moment })
+            assertEquals("picture of home", record.getPictures(0).jpeg.toStringUtf8())
+        }
+
+    @Test
+    fun `a file that would be too large loses its log first, and of the pictures the oldest`() =
+        phoneTest {
+            val attempt = harness.begin("test_pay")
+            repeat(4) { tap("step $it") }
+            harness.end(attempt, TestOutcome.TEST_OUTCOME_PASSED)
+            val whole = harness.save(attempt).toBuilder().clearPictures()
+            whole.addLog(HistoryEntry.newBuilder().setGap("x".repeat(100)))
+            val daemon = harness.daemon
+            val records = TestRecords(daemon.evidence, { error("nothing is read") }, daemon.config.adb)
+
+            suspend fun fit(limit: Int) = records.fit(whole.clone(), limit.toLong()) { it.serializedSize.toLong() }
+            val size = whole.build().serializedSize
+            fun pictures(record: TestRecord) = record.picturesList.map { it.jpeg.toStringUtf8() }
+
+            assertEquals(4, fit(size + 1_000).picturesCount)
+            val two = fit(size + 220)
+            assertEquals(listOf("picture of after step 2", "picture of after step 1"), pictures(two))
+            assertEquals(listOf("2 pictures of the oldest steps are left out: the file would be too large"), two.omittedList - whole.omittedList.toSet())
+            val logless = fit(size - 10)
+            assertEquals(0, logless.logCount)
+            assertEquals(4, logless.screensList.count { it.screen.nodesCount > 0 })
+            val bare = fit(10)
+            assertEquals(0, bare.screensList.count { it.screen.nodesCount > 0 } + bare.picturesCount)
+            assertEquals(4, bare.callsCount)
         }
 }

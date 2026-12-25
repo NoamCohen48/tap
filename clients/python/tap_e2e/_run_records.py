@@ -99,7 +99,7 @@ class RunRecords:
     def artifact(
         self, key: str, part: str, data: bytes, extension: str,
         media_type: str, *, role: str | None = None, serial: str | None = None,
-        generation: int | None = None,
+        generation: int | None = None, name: str | None = None,
     ) -> pathlib.Path:
         with self._lock:
             directory = self.directory / "tests" / key
@@ -108,7 +108,7 @@ class RunRecords:
                 device_id = hashlib.sha256(json.dumps([role, serial]).encode()).hexdigest()
                 directory = directory / device_id / str(generation)
             directory.mkdir(parents=True, exist_ok=True)
-            path = directory / f"{part}.{extension}"
+            path = directory / (name or f"{part}.{extension}")
             path.write_bytes(data)
             entry = {
                 "test": key, "part": part, "path": path.relative_to(self.directory).as_posix(),

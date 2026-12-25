@@ -76,7 +76,7 @@ SDKs call `CaptureEvidence` when it gives up.
 | Command that fails | the failure is returned after one more frame is written to the driver, well under a millisecond |
 | The next command after a failure | waits for the capture: *estimated* 100–300 ms on an ordinary screen, at most 4.5 s when the app hangs |
 | Memory | newest 16 captures of a connection, at most 16 MiB, dropped with the connection |
-| Disk | none, unless the attachment keeps its screens in history (below) |
+| Disk | none, unless the attachment keeps its screens in history (below) or a runner's test has the device: then failures and asked-for captures are kept there too, for `SaveTest` |
 
 A failure nobody foresaw is the one that needs evidence, so opt-in would miss exactly those.
 Success costs nothing, and a test that failed usually sends no next command but teardown. Loops
@@ -157,7 +157,7 @@ taken only when the command had time left, and covered taps and waits, not swipe
 caller that wants its own sink reads the connection's history.
 
 The runners' `visual-report.zip` (`timeline.json` and pictures, for a program to read) is gone too: nothing read
-it.
+it, and `TestService.SaveTest` gives people the same as one page.
 
 ### Cost
 

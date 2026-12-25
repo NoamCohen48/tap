@@ -172,6 +172,8 @@ was made on. It is off by default, because each input then waits while its scree
   returns the screen. It outlives the connection and a server restart.
 - **Toasts are in it.** `evidence.screen.toasts` has those shown since the screen before the previous
   input, at most the newest 10. A toast is often gone from the picture by then.
+- **A pytest test keeps its failures there too.** While a test reports to the server, the screens of its failed
+  steps go into the history even with these settings off, so that its run can be shown and [saved](#a-test-as-one-page).
 - **It obeys the history's limits.** Equal screens are stored once. Screens use at most half of the
   history's size; an older one then says `EXPIRED`. A recording keeps those inside it.
 - `TAP_SCREENS=com.shop` switches it on for a whole pytest or JUnit run, for the apps it names.
@@ -292,6 +294,13 @@ exception types, not their potentially sensitive messages.
 `TAP_REPORT=off` (`tap_report=off` in pytest, `tap.report=off` in JUnit) disables run records.
 Automatic failure capture still uses the legacy test directory layout in that mode.
 `TAP_CAPTURE=off` disables capture but keeps run metadata and outcomes.
+
+### A test as one page
+
+With `tap_run_file = failed` (`TAP_RUN_FILE=failed`) pytest also puts one HTML file, such as `test_pay.html`, into the
+folder of each failed test. It shows the test step by step, with its screens, code and log, in any browser and
+without Tap. The pictures can show passwords: see [A run as one file](../test/index.md#one-file). JUnit has no
+such setting yet.
 
 ## Correlate commands, recordings and logs
 

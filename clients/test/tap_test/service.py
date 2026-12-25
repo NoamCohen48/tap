@@ -9,8 +9,6 @@ from collections.abc import AsyncGenerator, Iterator
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
-from tap_e2e.proto import command_pb2 as command
-from tap_e2e.proto import device_log_pb2 as device_log
 from tap_e2e.proto import evidence_pb2 as evidence
 from tap_e2e.proto import history_pb2 as history
 
@@ -19,6 +17,8 @@ from .daemon import DaemonError
 from .project import Project, Refused, Unknown
 
 LOG_ROWS = 5_000
+# What a log shows of the history; calls and screens are steps.
+_LOGGED = ("line", "marker", "gap", "death")
 
 
 @contextlib.contextmanager
@@ -118,36 +118,12 @@ class Service:
         with _answers():
             while True:
                 page = await self.project.daemon.history(ask)
-                serials = {source.id: source.device_log.serial for source in page.sources}
-                for entry in page.entries:
-                    row = _row(entry, serials.get(entry.source_id, ""))
-                    if row is not None:
-                        response.rows.append(row)
+                for source in page.sources:
+                    if source.HasField("device_log"):
+                        response.serials[source.id] = source.device_log.serial
+                response.entries.extend(e for e in page.entries if e.WhichOneof("kind") in _LOGGED)
                 response.issues.extend(i.message for i in page.issues if i.message not in response.issues)
-                if not page.page.next_cursor or len(response.rows) >= LOG_ROWS:
+                if not page.page.next_cursor or len(response.entries) >= LOG_ROWS:
                     response.cut = bool(page.page.next_cursor)
                     return response
                 ask = history.ReadHistoryRequest(cursor=page.page.next_cursor, limit=LOG_ROWS)
-
-
-def _row(entry: history.HistoryEntry, serial: str) -> pb.LogRow | None:
-    row = pb.LogRow(at_epoch_ms=entry.received_at_ms, serial=serial)
-    kind = entry.WhichOneof("kind")
-    if kind == "line":
-        name = device_log.LogPriority.Name(entry.line.priority).removeprefix("LOG_PRIORITY_")
-        row.priority = "" if name == "UNSPECIFIED" else name[0]
-        row.tag, row.message = entry.line.tag, entry.line.message
-        row.packages.extend(entry.line.packages)
-    elif kind == "marker":
-        row.message = f"— {entry.marker} —"
-    elif kind == "gap":
-        row.message = f"Lines may be missing here: {entry.gap}"
-    elif kind == "death":
-        death = entry.death.death
-        row.serial, row.priority, row.tag = entry.death.serial, "F", death.process_name
-        what = "stopped answering" if death.kind == command.AppDeath.KIND_ANR else "crashed"
-        row.message = f"{death.package_name} {what}: {death.stack_trace or f'{death.exception_class} {death.message}'.strip()}"
-        row.packages.append(death.package_name)
-    else:
-        return None
-    return row

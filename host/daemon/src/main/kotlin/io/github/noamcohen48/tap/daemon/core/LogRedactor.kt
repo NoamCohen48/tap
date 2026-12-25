@@ -68,6 +68,15 @@ internal class LogRedactor {
         changed()
     }
 
+    /** What it knows now, on its own: without [changed], and so without the log it belongs to. */
+    fun copy(): LogRedactor =
+        LogRedactor().also { copy ->
+            synchronized(lock) {
+                copy.literals = literals
+                copy.patterns = patterns
+            }
+        }
+
     /** [text] with every secret replaced. */
     fun redact(text: String): String {
         if (text.isEmpty()) return text

@@ -8,6 +8,7 @@ import hmac
 import pathlib
 from collections.abc import AsyncIterator
 from http.cookies import CookieError, SimpleCookie
+from urllib.parse import quote
 
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
@@ -18,7 +19,8 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ._gen.test_ui_connect import TestUiServiceASGIApplication
-from .project import Project
+from .daemon import DaemonError
+from .project import Project, Refused, Unknown
 from .service import Service
 
 STATIC = pathlib.Path(__file__).parent / "static"
@@ -35,7 +37,7 @@ def cookie_name(token: str) -> str:
 
 
 def create_app(token: str, project: Project, static_dir: pathlib.Path = STATIC) -> Starlette:
-    """The Connect service, the pictures and the built page."""
+    """The Connect service, the pictures, runs saved as files and the built page."""
 
     @contextlib.asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
@@ -61,9 +63,21 @@ def create_app(token: str, project: Project, static_dir: pathlib.Path = STATIC) 
             jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
         )
 
+    async def saved(request: Request) -> Response:
+        try:
+            name, html = await project.save(request.path_params["id"])
+        except (Unknown, Refused, DaemonError) as error:
+            return PlainTextResponse(str(error), status_code=404 if isinstance(error, Unknown) else 409)
+        # Never opened here: it has a script of its own, and this origin can start programs.
+        return Response(html, media_type="text/html", headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+        })
+
     connect = TestUiServiceASGIApplication(Service(project))
     routes: list[Route | Mount] = [
-        Route("/login", login), Route("/pictures/{id}", picture), Mount(connect.path, app=connect),
+        Route("/login", login), Route("/pictures/{id}", picture), Route("/files/{id}", saved),
+        Mount(connect.path, app=connect),
     ]
     if (static_dir / "index.html").is_file():
         routes.append(Mount("/", _Page(directory=static_dir, html=True)))

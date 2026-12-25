@@ -23,9 +23,11 @@ _sym_db = _symbol_database.Default()
 
 
 from . import event_log_pb2 as event__log__pb2
+from . import evidence_pb2 as evidence__pb2
+from . import history_pb2 as history__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\ntest.proto\x12\x06tap.v1\x1a\x0f\x65vent_log.proto\"q\n\x10\x42\x65ginTestRequest\x12\x1c\n\x14\x63lient_connection_id\x18\x01 \x01(\t\x12\x1b\n\x13\x61ttached_device_ids\x18\x02 \x03(\t\x12\"\n\x04test\x18\x03 \x01(\x0b\x32\x14.tap.v1.TestIdentity\"Q\n\x0cTestIdentity\x12\n\n\x02id\x18\x01 \x01(\t\x12\x14\n\x0c\x64isplay_name\x18\x02 \x01(\t\x12\x0f\n\x07project\x18\x03 \x01(\t\x12\x0e\n\x06run_id\x18\x04 \x01(\t\",\n\x11\x42\x65ginTestResponse\x12\x17\n\x0ftest_attempt_id\x18\x01 \x01(\t\"\x93\x01\n\x0e\x45ndTestRequest\x12\x1c\n\x14\x63lient_connection_id\x18\x01 \x01(\t\x12\x17\n\x0ftest_attempt_id\x18\x02 \x01(\t\x12$\n\x07outcome\x18\x03 \x01(\x0e\x32\x13.tap.v1.TestOutcome\x12$\n\x07\x66\x61ilure\x18\x04 \x01(\x0b\x32\x13.tap.v1.TestFailure\"T\n\x0bTestFailure\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07message\x18\x02 \x01(\t\x12&\n\x06source\x18\x03 \x03(\x0b\x32\x16.tap.v1.SourceLocation\" \n\x0f\x45ndTestResponse\x12\r\n\x05\x65nded\x18\x01 \x01(\x08*\x94\x01\n\x0bTestOutcome\x12\x1c\n\x18TEST_OUTCOME_UNSPECIFIED\x10\x00\x12\x17\n\x13TEST_OUTCOME_PASSED\x10\x01\x12\x17\n\x13TEST_OUTCOME_FAILED\x10\x02\x12\x18\n\x14TEST_OUTCOME_SKIPPED\x10\x03\x12\x1b\n\x17TEST_OUTCOME_INCOMPLETE\x10\x04\x32\x8b\x01\n\x0bTestService\x12@\n\tBeginTest\x12\x18.tap.v1.BeginTestRequest\x1a\x19.tap.v1.BeginTestResponse\x12:\n\x07\x45ndTest\x12\x16.tap.v1.EndTestRequest\x1a\x17.tap.v1.EndTestResponseB/\n io.github.noamcohen48.tap.api.v1B\tTestProtoP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\ntest.proto\x12\x06tap.v1\x1a\x0f\x65vent_log.proto\x1a\x0e\x65vidence.proto\x1a\rhistory.proto\"q\n\x10\x42\x65ginTestRequest\x12\x1c\n\x14\x63lient_connection_id\x18\x01 \x01(\t\x12\x1b\n\x13\x61ttached_device_ids\x18\x02 \x03(\t\x12\"\n\x04test\x18\x03 \x01(\x0b\x32\x14.tap.v1.TestIdentity\"Q\n\x0cTestIdentity\x12\n\n\x02id\x18\x01 \x01(\t\x12\x14\n\x0c\x64isplay_name\x18\x02 \x01(\t\x12\x0f\n\x07project\x18\x03 \x01(\t\x12\x0e\n\x06run_id\x18\x04 \x01(\t\",\n\x11\x42\x65ginTestResponse\x12\x17\n\x0ftest_attempt_id\x18\x01 \x01(\t\"\x93\x01\n\x0e\x45ndTestRequest\x12\x1c\n\x14\x63lient_connection_id\x18\x01 \x01(\t\x12\x17\n\x0ftest_attempt_id\x18\x02 \x01(\t\x12$\n\x07outcome\x18\x03 \x01(\x0e\x32\x13.tap.v1.TestOutcome\x12$\n\x07\x66\x61ilure\x18\x04 \x01(\x0b\x32\x13.tap.v1.TestFailure\"T\n\x0bTestFailure\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07message\x18\x02 \x01(\t\x12&\n\x06source\x18\x03 \x03(\x0b\x32\x16.tap.v1.SourceLocation\" \n\x0f\x45ndTestResponse\x12\r\n\x05\x65nded\x18\x01 \x01(\x08\"\xb4\x01\n\x0fSaveTestRequest\x12\x17\n\x0ftest_attempt_id\x18\x01 \x01(\t\x12$\n\x07outcome\x18\x02 \x01(\x0e\x32\x13.tap.v1.TestOutcome\x12$\n\x07\x66\x61ilure\x18\x03 \x01(\x0b\x32\x13.tap.v1.TestFailure\x12\x14\n\x0c\x66\x61ilure_text\x18\x04 \x01(\t\x12&\n\x07sources\x18\x05 \x03(\x0b\x32\x15.tap.v1.SourceExcerpt\"?\n\rSourceExcerpt\x12\x0c\n\x04\x66ile\x18\x01 \x01(\t\x12\x12\n\nfirst_line\x18\x02 \x01(\x05\x12\x0c\n\x04text\x18\x03 \x01(\t\" \n\x10SaveTestResponse\x12\x0c\n\x04html\x18\x01 \x01(\x0c\"\xf3\x04\n\nTestRecord\x12\x17\n\x0ftest_attempt_id\x18\x01 \x01(\t\x12\"\n\x04test\x18\x02 \x01(\x0b\x32\x14.tap.v1.TestIdentity\x12$\n\x07outcome\x18\x03 \x01(\x0e\x32\x13.tap.v1.TestOutcome\x12\x1b\n\x13started_at_epoch_ms\x18\x04 \x01(\x03\x12\x13\n\x0b\x64uration_ms\x18\x05 \x01(\x03\x12#\n\x07\x64\x65vices\x18\x06 \x03(\x0b\x32\x12.tap.v1.TestDevice\x12\"\n\x05\x63\x61lls\x18\x07 \x03(\x0b\x32\x13.tap.v1.LoggedEvent\x12,\n\x07screens\x18\x08 \x03(\x0b\x32\x1b.tap.v1.GetEvidenceResponse\x12%\n\x08pictures\x18\t \x03(\x0b\x32\x13.tap.v1.TestPicture\x12$\n\x07\x66\x61ilure\x18\n \x01(\x0b\x32\x13.tap.v1.TestFailure\x12\x14\n\x0c\x66\x61ilure_text\x18\x0b \x01(\t\x12&\n\x07sources\x18\x0c \x03(\x0b\x32\x15.tap.v1.SourceExcerpt\x12!\n\x03log\x18\r \x03(\x0b\x32\x14.tap.v1.HistoryEntry\x12\x37\n\x0blog_serials\x18\x0e \x03(\x0b\x32\".tap.v1.TestRecord.LogSerialsEntry\x12\x0f\n\x07omitted\x18\x0f \x03(\t\x12\x13\n\x0btap_version\x18\x10 \x01(\t\x12\x19\n\x11saved_at_epoch_ms\x18\x11 \x01(\x03\x1a\x31\n\x0fLogSerialsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"T\n\nTestDevice\x12\x0e\n\x06serial\x18\x01 \x01(\t\x12\x14\n\x0cmanufacturer\x18\x02 \x01(\t\x12\r\n\x05model\x18\x03 \x01(\t\x12\x11\n\tapi_level\x18\x04 \x01(\x05\"+\n\x0bTestPicture\x12\x0e\n\x06sha256\x18\x01 \x01(\t\x12\x0c\n\x04jpeg\x18\x02 \x01(\x0c*\x94\x01\n\x0bTestOutcome\x12\x1c\n\x18TEST_OUTCOME_UNSPECIFIED\x10\x00\x12\x17\n\x13TEST_OUTCOME_PASSED\x10\x01\x12\x17\n\x13TEST_OUTCOME_FAILED\x10\x02\x12\x18\n\x14TEST_OUTCOME_SKIPPED\x10\x03\x12\x1b\n\x17TEST_OUTCOME_INCOMPLETE\x10\x04\x32\xcc\x01\n\x0bTestService\x12@\n\tBeginTest\x12\x18.tap.v1.BeginTestRequest\x1a\x19.tap.v1.BeginTestResponse\x12:\n\x07\x45ndTest\x12\x16.tap.v1.EndTestRequest\x1a\x17.tap.v1.EndTestResponse\x12?\n\x08SaveTest\x12\x17.tap.v1.SaveTestRequest\x1a\x18.tap.v1.SaveTestResponse0\x01\x42/\n io.github.noamcohen48.tap.api.v1B\tTestProtoP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -33,20 +35,36 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'test_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'\n io.github.noamcohen48.tap.api.v1B\tTestProtoP\001'
-  _globals['_TESTOUTCOME']._serialized_start=554
-  _globals['_TESTOUTCOME']._serialized_end=702
-  _globals['_BEGINTESTREQUEST']._serialized_start=39
-  _globals['_BEGINTESTREQUEST']._serialized_end=152
-  _globals['_TESTIDENTITY']._serialized_start=154
-  _globals['_TESTIDENTITY']._serialized_end=235
-  _globals['_BEGINTESTRESPONSE']._serialized_start=237
-  _globals['_BEGINTESTRESPONSE']._serialized_end=281
-  _globals['_ENDTESTREQUEST']._serialized_start=284
-  _globals['_ENDTESTREQUEST']._serialized_end=431
-  _globals['_TESTFAILURE']._serialized_start=433
-  _globals['_TESTFAILURE']._serialized_end=517
-  _globals['_ENDTESTRESPONSE']._serialized_start=519
-  _globals['_ENDTESTRESPONSE']._serialized_end=551
-  _globals['_TESTSERVICE']._serialized_start=705
-  _globals['_TESTSERVICE']._serialized_end=844
+  _globals['_TESTRECORD_LOGSERIALSENTRY']._loaded_options = None
+  _globals['_TESTRECORD_LOGSERIALSENTRY']._serialized_options = b'8\001'
+  _globals['_TESTOUTCOME']._serialized_start=1628
+  _globals['_TESTOUTCOME']._serialized_end=1776
+  _globals['_BEGINTESTREQUEST']._serialized_start=70
+  _globals['_BEGINTESTREQUEST']._serialized_end=183
+  _globals['_TESTIDENTITY']._serialized_start=185
+  _globals['_TESTIDENTITY']._serialized_end=266
+  _globals['_BEGINTESTRESPONSE']._serialized_start=268
+  _globals['_BEGINTESTRESPONSE']._serialized_end=312
+  _globals['_ENDTESTREQUEST']._serialized_start=315
+  _globals['_ENDTESTREQUEST']._serialized_end=462
+  _globals['_TESTFAILURE']._serialized_start=464
+  _globals['_TESTFAILURE']._serialized_end=548
+  _globals['_ENDTESTRESPONSE']._serialized_start=550
+  _globals['_ENDTESTRESPONSE']._serialized_end=582
+  _globals['_SAVETESTREQUEST']._serialized_start=585
+  _globals['_SAVETESTREQUEST']._serialized_end=765
+  _globals['_SOURCEEXCERPT']._serialized_start=767
+  _globals['_SOURCEEXCERPT']._serialized_end=830
+  _globals['_SAVETESTRESPONSE']._serialized_start=832
+  _globals['_SAVETESTRESPONSE']._serialized_end=864
+  _globals['_TESTRECORD']._serialized_start=867
+  _globals['_TESTRECORD']._serialized_end=1494
+  _globals['_TESTRECORD_LOGSERIALSENTRY']._serialized_start=1445
+  _globals['_TESTRECORD_LOGSERIALSENTRY']._serialized_end=1494
+  _globals['_TESTDEVICE']._serialized_start=1496
+  _globals['_TESTDEVICE']._serialized_end=1580
+  _globals['_TESTPICTURE']._serialized_start=1582
+  _globals['_TESTPICTURE']._serialized_end=1625
+  _globals['_TESTSERVICE']._serialized_start=1779
+  _globals['_TESTSERVICE']._serialized_end=1983
 # @@protoc_insertion_point(module_scope)

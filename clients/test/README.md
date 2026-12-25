@@ -20,7 +20,8 @@ which only reads from the daemon; the test runner it starts connects by itself.
   `_plugin/tap_test_reporter.py` is pytest; `config.py` is the command `tap-test.toml` names.
 - `project.py`: the list, the run, file watching. `attempts.py`: the steps of a test and their screens.
 - `service.py`, `server.py`, `daemon.py`: the page's RPCs, access, the daemon channel.
-- `web/`: the page. It shares colours and the words for a call with the watcher (`web/parts`).
+- `web/`: the page. It shares colours and the words for a call with the watcher (`web/parts`), and the view of a
+  run with the file that **Save as file** downloads (`web/run`; the daemon makes the file).
 
 Tests need no device: `tests/fakes.py` is a daemon with a toy app, and the real pytest plugin runs against it.
 

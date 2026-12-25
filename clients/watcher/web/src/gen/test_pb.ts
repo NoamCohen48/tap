@@ -12,15 +12,19 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { SourceLocation } from "./event_log_pb";
+import type { LoggedEvent, SourceLocation } from "./event_log_pb";
 import { file_event_log } from "./event_log_pb";
+import type { GetEvidenceResponse } from "./evidence_pb";
+import { file_evidence } from "./evidence_pb";
+import type { HistoryEntry } from "./history_pb";
+import { file_history } from "./history_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file test.proto.
  */
 export const file_test: GenFile = /*@__PURE__*/
-  fileDesc("Cgp0ZXN0LnByb3RvEgZ0YXAudjEicQoQQmVnaW5UZXN0UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIbChNhdHRhY2hlZF9kZXZpY2VfaWRzGAIgAygJEiIKBHRlc3QYAyABKAsyFC50YXAudjEuVGVzdElkZW50aXR5IlEKDFRlc3RJZGVudGl0eRIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDwoHcHJvamVjdBgDIAEoCRIOCgZydW5faWQYBCABKAkiLAoRQmVnaW5UZXN0UmVzcG9uc2USFwoPdGVzdF9hdHRlbXB0X2lkGAEgASgJIpMBCg5FbmRUZXN0UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIXCg90ZXN0X2F0dGVtcHRfaWQYAiABKAkSJAoHb3V0Y29tZRgDIAEoDjITLnRhcC52MS5UZXN0T3V0Y29tZRIkCgdmYWlsdXJlGAQgASgLMhMudGFwLnYxLlRlc3RGYWlsdXJlIlQKC1Rlc3RGYWlsdXJlEgwKBHR5cGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCRImCgZzb3VyY2UYAyADKAsyFi50YXAudjEuU291cmNlTG9jYXRpb24iIAoPRW5kVGVzdFJlc3BvbnNlEg0KBWVuZGVkGAEgASgIKpQBCgtUZXN0T3V0Y29tZRIcChhURVNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIXChNURVNUX09VVENPTUVfUEFTU0VEEAESFwoTVEVTVF9PVVRDT01FX0ZBSUxFRBACEhgKFFRFU1RfT1VUQ09NRV9TS0lQUEVEEAMSGwoXVEVTVF9PVVRDT01FX0lOQ09NUExFVEUQBDKLAQoLVGVzdFNlcnZpY2USQAoJQmVnaW5UZXN0EhgudGFwLnYxLkJlZ2luVGVzdFJlcXVlc3QaGS50YXAudjEuQmVnaW5UZXN0UmVzcG9uc2USOgoHRW5kVGVzdBIWLnRhcC52MS5FbmRUZXN0UmVxdWVzdBoXLnRhcC52MS5FbmRUZXN0UmVzcG9uc2VCLwogaW8uZ2l0aHViLm5vYW1jb2hlbjQ4LnRhcC5hcGkudjFCCVRlc3RQcm90b1ABYgZwcm90bzM", [file_event_log]);
+  fileDesc("Cgp0ZXN0LnByb3RvEgZ0YXAudjEicQoQQmVnaW5UZXN0UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIbChNhdHRhY2hlZF9kZXZpY2VfaWRzGAIgAygJEiIKBHRlc3QYAyABKAsyFC50YXAudjEuVGVzdElkZW50aXR5IlEKDFRlc3RJZGVudGl0eRIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDwoHcHJvamVjdBgDIAEoCRIOCgZydW5faWQYBCABKAkiLAoRQmVnaW5UZXN0UmVzcG9uc2USFwoPdGVzdF9hdHRlbXB0X2lkGAEgASgJIpMBCg5FbmRUZXN0UmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIXCg90ZXN0X2F0dGVtcHRfaWQYAiABKAkSJAoHb3V0Y29tZRgDIAEoDjITLnRhcC52MS5UZXN0T3V0Y29tZRIkCgdmYWlsdXJlGAQgASgLMhMudGFwLnYxLlRlc3RGYWlsdXJlIlQKC1Rlc3RGYWlsdXJlEgwKBHR5cGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCRImCgZzb3VyY2UYAyADKAsyFi50YXAudjEuU291cmNlTG9jYXRpb24iIAoPRW5kVGVzdFJlc3BvbnNlEg0KBWVuZGVkGAEgASgIIrQBCg9TYXZlVGVzdFJlcXVlc3QSFwoPdGVzdF9hdHRlbXB0X2lkGAEgASgJEiQKB291dGNvbWUYAiABKA4yEy50YXAudjEuVGVzdE91dGNvbWUSJAoHZmFpbHVyZRgDIAEoCzITLnRhcC52MS5UZXN0RmFpbHVyZRIUCgxmYWlsdXJlX3RleHQYBCABKAkSJgoHc291cmNlcxgFIAMoCzIVLnRhcC52MS5Tb3VyY2VFeGNlcnB0Ij8KDVNvdXJjZUV4Y2VycHQSDAoEZmlsZRgBIAEoCRISCgpmaXJzdF9saW5lGAIgASgFEgwKBHRleHQYAyABKAkiIAoQU2F2ZVRlc3RSZXNwb25zZRIMCgRodG1sGAEgASgMIvMECgpUZXN0UmVjb3JkEhcKD3Rlc3RfYXR0ZW1wdF9pZBgBIAEoCRIiCgR0ZXN0GAIgASgLMhQudGFwLnYxLlRlc3RJZGVudGl0eRIkCgdvdXRjb21lGAMgASgOMhMudGFwLnYxLlRlc3RPdXRjb21lEhsKE3N0YXJ0ZWRfYXRfZXBvY2hfbXMYBCABKAMSEwoLZHVyYXRpb25fbXMYBSABKAMSIwoHZGV2aWNlcxgGIAMoCzISLnRhcC52MS5UZXN0RGV2aWNlEiIKBWNhbGxzGAcgAygLMhMudGFwLnYxLkxvZ2dlZEV2ZW50EiwKB3NjcmVlbnMYCCADKAsyGy50YXAudjEuR2V0RXZpZGVuY2VSZXNwb25zZRIlCghwaWN0dXJlcxgJIAMoCzITLnRhcC52MS5UZXN0UGljdHVyZRIkCgdmYWlsdXJlGAogASgLMhMudGFwLnYxLlRlc3RGYWlsdXJlEhQKDGZhaWx1cmVfdGV4dBgLIAEoCRImCgdzb3VyY2VzGAwgAygLMhUudGFwLnYxLlNvdXJjZUV4Y2VycHQSIQoDbG9nGA0gAygLMhQudGFwLnYxLkhpc3RvcnlFbnRyeRI3Cgtsb2dfc2VyaWFscxgOIAMoCzIiLnRhcC52MS5UZXN0UmVjb3JkLkxvZ1NlcmlhbHNFbnRyeRIPCgdvbWl0dGVkGA8gAygJEhMKC3RhcF92ZXJzaW9uGBAgASgJEhkKEXNhdmVkX2F0X2Vwb2NoX21zGBEgASgDGjEKD0xvZ1NlcmlhbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIlQKClRlc3REZXZpY2USDgoGc2VyaWFsGAEgASgJEhQKDG1hbnVmYWN0dXJlchgCIAEoCRINCgVtb2RlbBgDIAEoCRIRCglhcGlfbGV2ZWwYBCABKAUiKwoLVGVzdFBpY3R1cmUSDgoGc2hhMjU2GAEgASgJEgwKBGpwZWcYAiABKAwqlAEKC1Rlc3RPdXRjb21lEhwKGFRFU1RfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhcKE1RFU1RfT1VUQ09NRV9QQVNTRUQQARIXChNURVNUX09VVENPTUVfRkFJTEVEEAISGAoUVEVTVF9PVVRDT01FX1NLSVBQRUQQAxIbChdURVNUX09VVENPTUVfSU5DT01QTEVURRAEMswBCgtUZXN0U2VydmljZRJACglCZWdpblRlc3QSGC50YXAudjEuQmVnaW5UZXN0UmVxdWVzdBoZLnRhcC52MS5CZWdpblRlc3RSZXNwb25zZRI6CgdFbmRUZXN0EhYudGFwLnYxLkVuZFRlc3RSZXF1ZXN0GhcudGFwLnYxLkVuZFRlc3RSZXNwb25zZRI/CghTYXZlVGVzdBIXLnRhcC52MS5TYXZlVGVzdFJlcXVlc3QaGC50YXAudjEuU2F2ZVRlc3RSZXNwb25zZTABQi8KIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQglUZXN0UHJvdG9QAWIGcHJvdG8z", [file_event_log, file_evidence, file_history]);
 
 /**
  * @generated from message tap.v1.BeginTestRequest
@@ -198,6 +202,270 @@ export const EndTestResponseSchema: GenMessage<EndTestResponse> = /*@__PURE__*/
   messageDesc(file_test, 5);
 
 /**
+ * @generated from message tap.v1.SaveTestRequest
+ */
+export type SaveTestRequest = Message<"tap.v1.SaveTestRequest"> & {
+  /**
+   * @generated from field: string test_attempt_id = 1;
+   */
+  testAttemptId: string;
+
+  /**
+   * How the test ended, when the runner knows more by now than EndTest said, as after its cleanup.
+   * UNSPECIFIED, and an absent failure: as EndTest said.
+   *
+   * @generated from field: tap.v1.TestOutcome outcome = 2;
+   */
+  outcome: TestOutcome;
+
+  /**
+   * @generated from field: tap.v1.TestFailure failure = 3;
+   */
+  failure?: TestFailure | undefined;
+
+  /**
+   * The runner's own text of the failure. The server keeps the last 200000 characters.
+   *
+   * @generated from field: string failure_text = 4;
+   */
+  failureText: string;
+
+  /**
+   * The code to show around `LoggedEvent.source` and `TestFailure.source`; the server has none of its own.
+   * At most 500, and 1 MiB together. The first one is the test's own: a run without a step shows it.
+   *
+   * @generated from field: repeated tap.v1.SourceExcerpt sources = 5;
+   */
+  sources: SourceExcerpt[];
+};
+
+/**
+ * Describes the message tap.v1.SaveTestRequest.
+ * Use `create(SaveTestRequestSchema)` to create a new message.
+ */
+export const SaveTestRequestSchema: GenMessage<SaveTestRequest> = /*@__PURE__*/
+  messageDesc(file_test, 6);
+
+/**
+ * A piece of a source file as it was when the test ran.
+ *
+ * @generated from message tap.v1.SourceExcerpt
+ */
+export type SourceExcerpt = Message<"tap.v1.SourceExcerpt"> & {
+  /**
+   * As `SourceLocation.file`.
+   *
+   * @generated from field: string file = 1;
+   */
+  file: string;
+
+  /**
+   * The line `text` starts with, from 1.
+   *
+   * @generated from field: int32 first_line = 2;
+   */
+  firstLine: number;
+
+  /**
+   * @generated from field: string text = 3;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message tap.v1.SourceExcerpt.
+ * Use `create(SourceExcerptSchema)` to create a new message.
+ */
+export const SourceExcerptSchema: GenMessage<SourceExcerpt> = /*@__PURE__*/
+  messageDesc(file_test, 7);
+
+/**
+ * @generated from message tap.v1.SaveTestResponse
+ */
+export type SaveTestResponse = Message<"tap.v1.SaveTestResponse"> & {
+  /**
+   * The next part of the file.
+   *
+   * @generated from field: bytes html = 1;
+   */
+  html: Uint8Array;
+};
+
+/**
+ * Describes the message tap.v1.SaveTestResponse.
+ * Use `create(SaveTestResponseSchema)` to create a new message.
+ */
+export const SaveTestResponseSchema: GenMessage<SaveTestResponse> = /*@__PURE__*/
+  messageDesc(file_test, 8);
+
+/**
+ * What the file holds, read by the viewer in the same file.
+ *
+ * @generated from message tap.v1.TestRecord
+ */
+export type TestRecord = Message<"tap.v1.TestRecord"> & {
+  /**
+   * @generated from field: string test_attempt_id = 1;
+   */
+  testAttemptId: string;
+
+  /**
+   * @generated from field: tap.v1.TestIdentity test = 2;
+   */
+  test?: TestIdentity | undefined;
+
+  /**
+   * @generated from field: tap.v1.TestOutcome outcome = 3;
+   */
+  outcome: TestOutcome;
+
+  /**
+   * @generated from field: int64 started_at_epoch_ms = 4;
+   */
+  startedAtEpochMs: bigint;
+
+  /**
+   * @generated from field: int64 duration_ms = 5;
+   */
+  durationMs: bigint;
+
+  /**
+   * @generated from field: repeated tap.v1.TestDevice devices = 6;
+   */
+  devices: TestDevice[];
+
+  /**
+   * @generated from field: repeated tap.v1.LoggedEvent calls = 7;
+   */
+  calls: LoggedEvent[];
+
+  /**
+   * Every screen kept for the test; `jpeg` is empty, see `pictures`.
+   *
+   * @generated from field: repeated tap.v1.GetEvidenceResponse screens = 8;
+   */
+  screens: GetEvidenceResponse[];
+
+  /**
+   * Equal pictures once.
+   *
+   * @generated from field: repeated tap.v1.TestPicture pictures = 9;
+   */
+  pictures: TestPicture[];
+
+  /**
+   * @generated from field: tap.v1.TestFailure failure = 10;
+   */
+  failure?: TestFailure | undefined;
+
+  /**
+   * @generated from field: string failure_text = 11;
+   */
+  failureText: string;
+
+  /**
+   * @generated from field: repeated tap.v1.SourceExcerpt sources = 12;
+   */
+  sources: SourceExcerpt[];
+
+  /**
+   * The lines of the test's apps, and crashes and ANRs.
+   *
+   * @generated from field: repeated tap.v1.HistoryEntry log = 13;
+   */
+  log: HistoryEntry[];
+
+  /**
+   * The serial of each device log in `log`, by `HistoryEntry.source_id`.
+   *
+   * @generated from field: map<string, string> log_serials = 14;
+   */
+  logSerials: { [key: string]: string };
+
+  /**
+   * What was left out, in words.
+   *
+   * @generated from field: repeated string omitted = 15;
+   */
+  omitted: string[];
+
+  /**
+   * @generated from field: string tap_version = 16;
+   */
+  tapVersion: string;
+
+  /**
+   * @generated from field: int64 saved_at_epoch_ms = 17;
+   */
+  savedAtEpochMs: bigint;
+};
+
+/**
+ * Describes the message tap.v1.TestRecord.
+ * Use `create(TestRecordSchema)` to create a new message.
+ */
+export const TestRecordSchema: GenMessage<TestRecord> = /*@__PURE__*/
+  messageDesc(file_test, 9);
+
+/**
+ * @generated from message tap.v1.TestDevice
+ */
+export type TestDevice = Message<"tap.v1.TestDevice"> & {
+  /**
+   * @generated from field: string serial = 1;
+   */
+  serial: string;
+
+  /**
+   * Empty and 0 when the device was gone when the file was made.
+   *
+   * @generated from field: string manufacturer = 2;
+   */
+  manufacturer: string;
+
+  /**
+   * @generated from field: string model = 3;
+   */
+  model: string;
+
+  /**
+   * @generated from field: int32 api_level = 4;
+   */
+  apiLevel: number;
+};
+
+/**
+ * Describes the message tap.v1.TestDevice.
+ * Use `create(TestDeviceSchema)` to create a new message.
+ */
+export const TestDeviceSchema: GenMessage<TestDevice> = /*@__PURE__*/
+  messageDesc(file_test, 10);
+
+/**
+ * @generated from message tap.v1.TestPicture
+ */
+export type TestPicture = Message<"tap.v1.TestPicture"> & {
+  /**
+   * As `ScreenEvidence.image_sha256`.
+   *
+   * @generated from field: string sha256 = 1;
+   */
+  sha256: string;
+
+  /**
+   * @generated from field: bytes jpeg = 2;
+   */
+  jpeg: Uint8Array;
+};
+
+/**
+ * Describes the message tap.v1.TestPicture.
+ * Use `create(TestPictureSchema)` to create a new message.
+ */
+export const TestPictureSchema: GenMessage<TestPicture> = /*@__PURE__*/
+  messageDesc(file_test, 11);
+
+/**
  * @generated from enum tap.v1.TestOutcome
  */
 export enum TestOutcome {
@@ -259,6 +527,24 @@ export const TestService: GenService<{
     methodKind: "unary";
     input: typeof EndTestRequestSchema;
     output: typeof EndTestResponseSchema;
+  },
+  /**
+   * One HTML file that shows an ended test: its calls, the screens kept around them, the log of its
+   * apps, the failure and the code. It opens in a browser without Tap, a server or a network. At most
+   * 25 MB: the pictures of the oldest calls are left out first, and the file says so.
+   *
+   * Pictures are NOT redacted, here as anywhere (`evidence.proto`): the file can show a password that
+   * was on the screen. Texts are masked as in the history.
+   *
+   * NOT_FOUND when this daemon does not know the test: it remembers the newest 500 it ended.
+   * FAILED_PRECONDITION while the test runs, and when the daemon was built without the viewer.
+   *
+   * @generated from rpc tap.v1.TestService.SaveTest
+   */
+  saveTest: {
+    methodKind: "server_streaming";
+    input: typeof SaveTestRequestSchema;
+    output: typeof SaveTestResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_test, 0);

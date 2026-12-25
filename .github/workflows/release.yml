@@ -108,6 +108,14 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.3.11"
+      - name: Build the page of a saved test, which the daemon bundles
+        working-directory: web/run
+        run: |
+          bun install --frozen-lockfile
+          bun run build
       - run: ./gradlew :host:daemon:nativeCompile
         env:
           GRAALVM_HOME: ${{ steps.graal.outputs.home }}
@@ -158,6 +166,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           cache-disabled: true
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.3.11"
+      - name: Build the page of a saved test, which the daemon bundles
+        working-directory: web/run
+        run: |
+          bun install --frozen-lockfile
+          bun run test
+          bun run build
       - name: Test and stage, without publishing
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
@@ -170,6 +187,9 @@ jobs:
             :clients:kotlin:junit5:publishToMavenLocal \
             :device:sync-sdk:publishToMavenLocal :device:bounds-sdk:publishToMavenLocal \
             -Dmaven.repo.local="$PWD/build/release-maven"
+          unzip -p "host/daemon/build/distributions/tap-$VERSION.zip" \
+            "*/lib/daemon*.jar" > build/daemon.jar
+          unzip -l build/daemon.jar | grep "viewer/run.html"
           mkdir -p build/assets
           cp "host/daemon/build/distributions/tap-$VERSION.zip" \
             "build/assets/tap-$VERSION-server-jvm.zip"

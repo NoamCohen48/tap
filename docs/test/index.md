@@ -11,9 +11,8 @@ screen and the device log at that moment.
 
 It runs **pytest** projects that use the [Python client](../sdk/python.md) by itself. For another framework, a
 small file names the command that lists and runs the tests: see [Other test runners](runners.md). There is
-no ready-made one for JUnit yet, and Kotlin tests show no steps. Also not there yet: the device's live
-video during a run, and one file to share per failed test. To watch many devices, or a run
-on video, use [Tap watcher](../watcher/index.md).
+no ready-made one for JUnit yet, and Kotlin tests show no steps. The device's live video during a run is not
+there yet either. To watch many devices, or a run on video, use [Tap watcher](../watcher/index.md).
 
 ## Install
 
@@ -54,6 +53,31 @@ Ctrl-C stops `tap-test`, and a running test with it.
     Tap keeps the screen before each input only for the apps you name, with `--app` or in
     **Keep screens of** at the top of the page. Each input then waits while its screen is read, so a run is
     slower than in the terminal.
+
+## A run as one file { #one-file }
+
+**Save as file**, above the steps of a test, downloads the run you are looking at as one HTML file, such as
+`test_pay.html`. It opens in any browser by a double click, without Tap, a device or a network, and shows what
+the page shows: the steps, the screen before and after each, the elements, the code, the device log and
+the error.
+
+To get such a file for every test that fails, also in CI, set it in the project's pytest configuration:
+
+```ini
+[pytest]
+tap_run_file = failed
+```
+
+or for one run: `TAP_RUN_FILE=failed pytest`. `all` saves the tests that pass too. The file goes into the test's
+folder of the [run records](../guide/artifacts.md#run-records), and `tap-test` need not be installed. While the
+setting is on, the server keeps the screen around every step, so the tests run slower.
+
+!!! warning "Look through a file before you give it to someone"
+    The pictures show the screens as they were, **passwords included**. Text typed with `sensitive=True` is
+    masked in the file's text, but not in its pictures. The file also holds your test code and the app's log.
+
+A file is at most 25 MB; the oldest pictures of a longer run are left out, and the file says so. It has no video.
+The server must still know the run: it remembers the last 500 tests, until it stops.
 
 ## The page
 

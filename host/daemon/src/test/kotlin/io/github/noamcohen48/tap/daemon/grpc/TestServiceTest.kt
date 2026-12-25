@@ -1,59 +1,37 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
 import io.github.noamcohen48.tap.api.v1.Activity
-import io.github.noamcohen48.tap.api.v1.BeginTestRequest
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.Done
 import io.github.noamcohen48.tap.api.v1.EndTestRequest
 import io.github.noamcohen48.tap.api.v1.EventsRequest
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
+import io.github.noamcohen48.tap.api.v1.SaveTestRequest
+import io.github.noamcohen48.tap.api.v1.SourceExcerpt
 import io.github.noamcohen48.tap.api.v1.SourceLocation
 import io.github.noamcohen48.tap.api.v1.SourceStack
 import io.github.noamcohen48.tap.api.v1.TestFailure
-import io.github.noamcohen48.tap.api.v1.TestIdentity
 import io.github.noamcohen48.tap.api.v1.TestOutcome
 import io.github.noamcohen48.tap.api.v1.WatchRequest
+import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.FakeProcess
+import io.github.noamcohen48.tap.host.LogcatLine
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Selectors
 import io.grpc.Status
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 
 class TestServiceTest {
     private val login = Selectors.resource("login")
-
-    private suspend fun AttachedHarness.begin(id: String): String =
-        tests
-            .beginTest(
-                BeginTestRequest
-                    .newBuilder()
-                    .setClientConnectionId(connectionId)
-                    .addAttachedDeviceIds(attached.id)
-                    .setTest(TestIdentity.newBuilder().setId(id).setProject("/work/shop"))
-                    .build(),
-            ).testAttemptId
-
-    private suspend fun AttachedHarness.end(
-        attempt: String,
-        outcome: TestOutcome,
-        failure: TestFailure? = null,
-    ): Boolean =
-        tests
-            .endTest(
-                EndTestRequest
-                    .newBuilder()
-                    .setClientConnectionId(connectionId)
-                    .setTestAttemptId(attempt)
-                    .setOutcome(outcome)
-                    .apply { failure?.let(::setFailure) }
-                    .build(),
-            ).ended
 
     private suspend fun AttachedHarness.activities(): List<Activity> = watch.watch(WatchRequest.getDefaultInstance()).first().activitiesList
 
@@ -139,4 +117,88 @@ class TestServiceTest {
                 }
             }
         }
+
+    private fun line(
+        message: String,
+        uid: Int = SHOP,
+    ) = LogcatLine(System.currentTimeMillis(), uid, 10, 11, 'D', "Shop", message)
+
+    @Test
+    fun `a saved test holds its own calls, its apps' log and what the runner knows, without secrets`(): Unit =
+        runBlocking {
+            val adb =
+                object : Adb("fake-adb") {
+                    override fun startLogcat(
+                        serial: String,
+                        since: String?,
+                    ): Process = FakeProcess(exitDelayMs = FakeProcess.NEVER, blockingStdout = true, stdoutEndsOnDestroy = true)
+
+                    override suspend fun packageUids(serial: String): Map<String, Int> = mapOf("com.shop" to SHOP, "com.bank" to OTHER)
+                }
+            AttachedHarness.with(adb, captureLogs = true, evidence = EvidenceRules.OFF.copy(packages = setOf("com.shop"))) {
+                val log = attached.logs!!
+                execute(Commands.exists(login), CommandResult.newBuilder().setBool(true))
+                log.line(line("too early"))
+                delay(5)
+                val attempt = begin("tests/test_pay.py::test_pay")
+                attached.eventRedactor.literal("hunter2-pin")
+                execute(Commands.tap(login), CommandResult.newBuilder().setDone(Done.getDefaultInstance()))
+                log.line(line("pays with hunter2-pin"))
+                log.line(line("balance 12", uid = OTHER))
+                val failure = TestFailure.newBuilder().setType("AssertionError").setMessage("not paid")
+                assertEquals(Status.Code.FAILED_PRECONDITION, code { save(attempt) })
+                end(attempt, TestOutcome.TEST_OUTCOME_FAILED, failure.build())
+                delay(5)
+                execute(Commands.count(login), CommandResult.newBuilder().setCount(3))
+                log.line(line("too late"))
+
+                val asKnown = save(attempt)
+                assertEquals("tests/test_pay.py::test_pay", asKnown.test.id)
+                assertEquals(TestOutcome.TEST_OUTCOME_FAILED to "not paid", asKnown.outcome to asKnown.failure.message)
+                assertEquals(listOf(attempt), asKnown.callsList.map { it.testAttemptId })
+                assertEquals(listOf(AttachedHarness.SERIAL), asKnown.devicesList.map { it.serial })
+                assertEquals(listOf("pays with <redacted>"), asKnown.logList.filter { it.hasLine() }.map { it.line.message })
+                assertEquals(AttachedHarness.SERIAL, asKnown.logSerialsMap[asKnown.logList.first { it.hasLine() }.sourceId])
+
+                val told =
+                    save(attempt) {
+                        outcome = TestOutcome.TEST_OUTCOME_FAILED
+                        setFailure(TestFailure.newBuilder().setType("CleanupError").setMessage("hunter2-pin is left"))
+                        failureText = "Traceback: hunter2-pin"
+                        addSources(SourceExcerpt.newBuilder().setFile("tests/test_pay.py").setFirstLine(3).setText("pay(\"hunter2-pin\")"))
+                    }
+                assertEquals("<redacted> is left", told.failure.message)
+                assertEquals("Traceback: <redacted>", told.failureText)
+                assertEquals("pay(\"<redacted>\")", told.getSources(0).text)
+
+                assertFalse(save(attempt) { outcome = TestOutcome.TEST_OUTCOME_PASSED }.hasFailure())
+                // The history outlives the connection, and so does the file.
+                daemon.disconnectClient(connectionId, "done")
+                assertEquals(1, save(attempt).callsCount)
+            }
+        }
+
+    @Test
+    fun `a file is saved only of a known test, by a daemon that has the viewer`(): Unit =
+        runBlocking {
+            AttachedHarness.with(Adb("fake-adb")) {
+                assertEquals(Status.Code.NOT_FOUND, code { save("absent") })
+                val attempt = begin("a")
+                end(attempt, TestOutcome.TEST_OUTCOME_PASSED)
+                assertEquals(Status.Code.INVALID_ARGUMENT, code { save(attempt) { addSources(SourceExcerpt.newBuilder().setFile("a.py")) } })
+                assertTrue("The device log is left out: the test named no app" in save(attempt).omittedList)
+                val without = TestService(daemon) { null }
+                val request = SaveTestRequest.newBuilder().setTestAttemptId(attempt).build()
+                val refused = Status.fromThrowable(assertFails { without.saveTest(request).toList() })
+                assertEquals(Status.Code.FAILED_PRECONDITION, refused.code)
+                assertTrue("web/run" in refused.description!!)
+            }
+        }
+
+    private suspend fun code(block: suspend () -> Unit): Status.Code = Status.fromThrowable(assertFails { block() }).code
+
+    private companion object {
+        const val SHOP = 10_100
+        const val OTHER = 10_200
+    }
 }

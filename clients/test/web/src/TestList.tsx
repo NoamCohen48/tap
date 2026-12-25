@@ -1,10 +1,12 @@
-import { Fragment, type KeyboardEvent, type RefObject } from "react";
+import { Fragment, type RefObject } from "react";
 import { duration, plural } from "@parts/format";
 import { api } from "./api";
 import type { Act } from "./App";
 import { Phase, type State, type TestItem } from "./gen/test_ui_pb";
-import * as Icon from "./icons";
-import { mark, WORDS, type Filter, type Group } from "./logic";
+import { arrows } from "@run/arrows";
+import * as Icon from "@run/icons";
+import { WORDS } from "@run/logic";
+import { mark, type Filter, type Group } from "./logic";
 
 const FILTERS: [Filter, string][] = [
   ["all", "All"],
@@ -26,19 +28,6 @@ type Props = {
   onFilter: (filter: Filter) => void;
   search: RefObject<HTMLInputElement | null>;
 };
-
-/** Moves the focus along the rows of a list with the arrow keys. */
-export function arrows(event: KeyboardEvent<HTMLElement>, rows: string): void {
-  const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-  if (!step) return;
-  const all = [...event.currentTarget.querySelectorAll<HTMLElement>(rows)];
-  const at = all.indexOf(document.activeElement as HTMLElement);
-  if (at < 0) return;
-  event.preventDefault();
-  const next = all[at + step];
-  next?.focus();
-  next?.click();
-}
 
 export function TestList({ state, groups, counts, picked, onPick, act, text, onText, filter, onFilter, search }: Props) {
   const idle = state.phase === Phase.IDLE;

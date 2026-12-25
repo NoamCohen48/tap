@@ -1,6 +1,6 @@
 """The back end's channel to the Tap daemon: what the project's tests did, never a call of its own.
 
-Only `Info`, `Watch`, `GetEvidence` and `ReadHistory`: nothing here connects, attaches, executes or
+Only `Info`, `Watch`, `GetEvidence`, `ReadHistory` and `SaveTest`: nothing here connects, attaches, executes or
 renews a connection. The token stays in this process.
 """
 
@@ -12,9 +12,10 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 import grpc
 from tap_e2e.client import Endpoint, resolve_endpoint
 from tap_e2e.proto import client_connection_pb2 as connection
-from tap_e2e.proto import client_connection_pb2_grpc, evidence_pb2_grpc, history_pb2_grpc, watch_pb2_grpc
+from tap_e2e.proto import client_connection_pb2_grpc, evidence_pb2_grpc, history_pb2_grpc, test_pb2_grpc, watch_pb2_grpc
 from tap_e2e.proto import evidence_pb2 as evidence
 from tap_e2e.proto import history_pb2 as history
+from tap_e2e.proto import test_pb2 as test
 from tap_e2e.proto import watch_pb2 as watch
 
 
@@ -89,6 +90,14 @@ class Daemon:
                 request, metadata=self._metadata, timeout=30
             )
         )
+
+    async def save_test(self, request: test.SaveTestRequest) -> bytes:
+        """One HTML file that shows the run without Tap."""
+        async def read(channel: grpc.aio.Channel) -> bytes:
+            call = test_pb2_grpc.TestServiceStub(channel).SaveTest(request, metadata=self._metadata, timeout=60)
+            return b"".join([part.html async for part in call])
+
+        return await self._call(read)
 
     async def watch(self, after_seq: int) -> AsyncGenerator[watch.WatchResponse, None]:
         channel = await self._open()

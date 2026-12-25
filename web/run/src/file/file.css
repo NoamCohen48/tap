@@ -1,0 +1,58 @@
+@import "@parts/base.css";
+@import "../run.css";
+
+/* A saved run fills the window. */
+#root > .view {
+  height: 100%;
+}
+.title h1 {
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.about {
+  position: relative;
+  flex: none;
+}
+.about summary {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  font-weight: 500;
+  line-height: 30px;
+  cursor: pointer;
+}
+.about summary:hover {
+  background: var(--raised);
+}
+.about > div {
+  position: absolute;
+  z-index: 2;
+  top: 38px;
+  right: 0;
+  overflow: auto;
+  width: min(420px, calc(100vw - 32px));
+  max-height: 70vh;
+  padding: 4px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.about p {
+  margin: 10px 0;
+  color: var(--ink);
+}
+.about ul {
+  margin: 0;
+  padding-left: 18px;
+}
+@media (max-width: 760px) {
+  .about > div {
+    right: auto;
+    left: 0;
+  }
+}

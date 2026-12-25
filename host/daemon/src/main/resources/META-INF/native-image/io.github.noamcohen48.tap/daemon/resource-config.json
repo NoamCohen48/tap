@@ -22,6 +22,8 @@
     "pattern":"\\Qio/github/noamcohen48/tap/daemon/driver/driver-test.apk\\E"
   }, {
     "pattern":"\\Qio/github/noamcohen48/tap/daemon/driver/driver.apk\\E"
+  }, {
+    "pattern":"\\Qio/github/noamcohen48/tap/daemon/viewer/run.html\\E"
   }]},
   "bundles":[]
 }

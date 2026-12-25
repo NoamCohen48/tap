@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { describe, selector as selectorText } from "@parts/describe";
 import { clockMs, duration } from "@parts/format";
-import { api } from "./api";
-import { NodeFlag } from "./gen/selector_pb";
-import { Phase, type Attempt, type State, type TestItem } from "./gen/test_ui_pb";
-import { useLoaded, useNow } from "./hooks";
+import { NodeFlag } from "@gen/selector_pb";
+import { useAccess } from "./access";
+import { useLoaded } from "./hooks";
 import * as Icon from "./icons";
 import { failedCall, pythonSelector, sourceOf, stepWindow } from "./logic";
 import { useScreen } from "./Screens";
-import type { Chosen } from "./TestView";
+import type { Run } from "./run";
+import type { Chosen } from "./RunView";
 
 export type Tab = "code" | "call" | "elements" | "log" | "error" | "output";
 const TABS: [Tab, string][] = [
@@ -20,10 +20,10 @@ const TABS: [Tab, string][] = [
   ["output", "Runner output"],
 ];
 
-type Props = { state: State; item: TestItem; attempt?: Attempt; at: number; tab: Tab; onTab: (tab: Tab) => void; chosen?: Chosen; onChoose: (chosen: Chosen) => void };
+type Props = { run?: Run; at: number; place: { file: string; line: number }; apps: string[]; output?: ReactNode; tab: Tab; onTab: (tab: Tab) => void; chosen?: Chosen; onChoose: (chosen: Chosen) => void };
 
-export function Details({ state, item, attempt, at, tab, onTab, chosen, onChoose }: Props) {
-  const tabs = TABS.filter(([key]) => key !== "error" || attempt?.failure || attempt?.failureText);
+export function Details({ run, at, place, apps, output, tab, onTab, chosen, onChoose }: Props) {
+  const tabs = TABS.filter(([key]) => (key !== "error" || run?.failure || run?.failureText) && (key !== "output" || output));
   const open = tabs.some(([key]) => key === tab) ? tab : "code";
   const onKey = (event: KeyboardEvent<HTMLElement>) => {
     const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -42,31 +42,32 @@ export function Details({ state, item, attempt, at, tab, onTab, chosen, onChoose
         ))}
       </div>
       <div role="tabpanel" id="panel" className="panel" aria-labelledby={`tab-${open}`}>
-        {open === "code" && <Code item={item} attempt={attempt} at={at} />}
-        {open === "call" && <Call attempt={attempt} at={at} />}
-        {open === "elements" && <Elements attempt={attempt} at={at} chosen={chosen} onChoose={onChoose} />}
-        {open === "log" && <Log attempt={attempt} at={at} apps={state.apps} />}
-        {open === "error" && <ErrorText attempt={attempt} />}
-        {open === "output" && <Output state={state} />}
+        {open === "code" && <Code place={place} run={run} at={at} />}
+        {open === "call" && <Call run={run} at={at} />}
+        {open === "elements" && <Elements run={run} at={at} chosen={chosen} onChoose={onChoose} />}
+        {open === "log" && <Log run={run} at={at} apps={apps} />}
+        {open === "error" && <ErrorText run={run} />}
+        {open === "output" && output}
       </div>
     </section>
   );
 }
 
 /** The line that made the call, in the file as it was when the test ran. */
-function Code({ item, attempt, at }: { item: TestItem; attempt?: Attempt; at: number }) {
-  const step = attempt?.steps[at];
+function Code({ place, run, at }: { place: Props["place"]; run?: Run; at: number }) {
+  const step = run?.steps[at];
+  const access = useAccess();
   const [frame, setFrame] = useState(0);
-  const place = `${attempt?.id}/${at}`;
-  useEffect(() => setFrame(0), [place]);
+  const current = `${run?.id}/${at}`;
+  useEffect(() => setFrame(0), [current]);
   // What failed the test, when it was no call to Tap: its line comes after the last step.
-  const broke = attempt?.failure && !failedCall(attempt) ? attempt.failure.source : [];
-  const failedHere = broke.length > 0 && at === (attempt?.steps.length ?? 0) - 1;
-  const frames = failedHere ? broke : (step?.event?.source ?? []);
+  const broke = run?.failure && !failedCall(run) ? run.failure.source : [];
+  const failedHere = broke.length > 0 && at === (run?.steps.length ?? 0) - 1;
+  const frames = failedHere ? broke : (step?.event.source ?? []);
   const source = failedHere ? broke[frame] : sourceOf(step, frame);
-  const file = source?.file ?? item.file;
-  const line = source?.line ?? item.line;
-  const { value, error } = useLoaded(file && `${item.id}\n${attempt?.id}\n${file}`, (signal) => api.getSource({ testId: item.id, file }, { signal }));
+  const file = source?.file ?? place.file;
+  const line = source?.line ?? place.line;
+  const { value, error } = useLoaded(file && run ? `${run.testId}\n${run.id}\n${file}` : "", (signal) => access.source(file, signal));
   const marked = useRef<HTMLLIElement>(null);
   useEffect(() => {
     // In braces: newer browsers return a promise here, which React would take for a clean-up.
@@ -94,22 +95,26 @@ function Code({ item, attempt, at }: { item: TestItem; attempt?: Attempt; at: nu
       {value?.changed && <p className="note">This is the code that ran. The file has changed since.</p>}
       {!file && <p className="empty">The runner did not say which file this test is in.</p>}
       {error && <p className="empty">{error}</p>}
-      {value && (
-        <ol className="lines">
-          {value.text.split("\n").map((text, index) => (
-            <li key={index} ref={index + 1 === line ? marked : undefined} className={broke.some((each) => each.file === file && each.line === index + 1) ? "here broke" : index + 1 === line ? "here" : undefined}>
-              <code>{text || " "}</code>
-            </li>
-          ))}
+      {value?.parts.map((part) => (
+        <ol key={part.firstLine} className="lines" style={{ counterReset: `line ${part.firstLine - 1}` }}>
+          {part.text.split("\n").map((text, index) => {
+            const number = part.firstLine + index;
+            const broken = broke.some((each) => each.file === file && each.line === number);
+            return (
+              <li key={number} ref={number === line ? marked : undefined} className={broken ? "here broke" : number === line ? "here" : undefined}>
+                <code>{text || " "}</code>
+              </li>
+            );
+          })}
         </ol>
-      )}
+      ))}
     </div>
   );
 }
 
-function Call({ attempt, at }: { attempt?: Attempt; at: number }) {
-  const step = attempt?.steps[at];
-  if (!step?.event) return <p className="empty">Choose a step to see its call.</p>;
+function Call({ run, at }: { run?: Run; at: number }) {
+  const step = run?.steps[at];
+  if (!step) return <p className="empty">Choose a step to see its call.</p>;
   const event = step.event;
   const said = describe(event);
   const facts: [string, string][] = [
@@ -146,10 +151,10 @@ const Facts = ({ facts }: { facts: [string, string][] }) => (
   </dl>
 );
 
-function Elements({ attempt, at, chosen, onChoose }: { attempt?: Attempt; at: number; chosen?: Chosen; onChoose: (chosen: Chosen) => void }) {
-  const step = attempt?.steps[at];
+function Elements({ run, at, chosen, onChoose }: { run?: Run; at: number; chosen?: Chosen; onChoose: (chosen: Chosen) => void }) {
+  const step = run?.steps[at];
   const screens = [step?.before, step?.after].filter((screen) => screen !== undefined);
-  const shown = screens.find((screen) => screen.evidenceId === chosen?.evidenceId) ?? screens[0] ?? attempt?.latest[0];
+  const shown = screens.find((screen) => screen.evidenceId === chosen?.evidenceId) ?? screens[0] ?? run?.latest[0];
   const { value, error } = useScreen(shown?.evidenceId ?? "");
   const current = useRef<HTMLButtonElement>(null);
   const at2 = chosen?.evidenceId === shown?.evidenceId ? (chosen?.node ?? -1) : -1;
@@ -160,7 +165,7 @@ function Elements({ attempt, at, chosen, onChoose }: { attempt?: Attempt; at: nu
   if (!shown) return <p className="empty">No screen was kept around this call.</p>;
   if (error) return <p className="empty">{error}</p>;
   if (!value) return null;
-  const nodes = value.screen?.nodes ?? [];
+  const nodes = value;
   if (!nodes.length) return <p className="empty">The elements of this screen were not kept.</p>;
   const node = nodes[at2];
   return (
@@ -224,13 +229,14 @@ function Selector({ code, text, byIndex }: { code?: string; text: string; byInde
   );
 }
 
-function Log({ attempt, at, apps }: { attempt?: Attempt; at: number; apps: string[] }) {
+function Log({ run, at, apps }: { run?: Run; at: number; apps: string[] }) {
+  const access = useAccess();
   const [whole, setWhole] = useState(false);
   const [onlyApps, setOnlyApps] = useState(true);
   const only = onlyApps && apps.length > 0;
-  const span = attempt && !whole ? stepWindow(attempt, at) : { from: 0n, until: 0n };
-  const key = attempt?.id ? [attempt.id, attempt.running, attempt.running && attempt.steps.length, span.from, span.until, only].join() : "";
-  const { value, error } = useLoaded(key, (signal) => api.getLog({ testId: attempt!.testId, fromEpochMs: span.from, untilEpochMs: span.until, onlyApps: only }, { signal }));
+  const span = run && !whole ? stepWindow(run, at) : { from: 0n, until: 0n };
+  const key = run?.id ? [run.id, run.running, run.running && run.steps.length, span.from, span.until, only].join() : "";
+  const { value, error } = useLoaded(key, (signal) => access.log(span, only, signal));
   return (
     <div className="log">
       <div className="frames">
@@ -265,27 +271,4 @@ function Log({ attempt, at, apps }: { attempt?: Attempt; at: number; apps: strin
   );
 }
 
-const ErrorText = ({ attempt }: { attempt?: Attempt }) => <pre className="output">{attempt?.failureText || `${attempt?.failure?.type}: ${attempt?.failure?.message}`}</pre>;
-
-function Output({ state }: { state: State }) {
-  const going = state.phase === Phase.RUNNING || state.phase === Phase.STOPPING || state.phase === Phase.COLLECTING;
-  const second = Math.floor(useNow(going) / 1000);
-  const { value, error } = useLoaded(`${state.run?.startedAtEpochMs}/${state.phase}/${going ? second : ""}`, (signal) => api.getOutput({}, { signal }));
-  const last = useRef(value);
-  if (value) last.current = value;
-  const shown = last.current;
-  const end = useRef<HTMLPreElement>(null);
-  useEffect(() => {
-    if (going) end.current?.scrollIntoView({ block: "end" });
-  }, [going, shown?.text]);
-  if (error) return <p className="empty">{error}</p>;
-  if (!shown?.text) return <p className="empty">The runner has printed nothing yet.</p>;
-  return (
-    <>
-      {shown.cut && <p className="note">The beginning is no longer kept.</p>}
-      <pre ref={end} className="output">
-        {shown.text}
-      </pre>
-    </>
-  );
-}
+const ErrorText = ({ run }: { run?: Run }) => <pre className="output">{run?.failureText || `${run?.failure?.type}: ${run?.failure?.message}`}</pre>;

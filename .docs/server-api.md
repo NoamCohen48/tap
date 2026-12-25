@@ -379,6 +379,14 @@ these devices that start in between carry `LoggedEvent.test_attempt_id`, and `Wa
 whose connection ends is ended by the server; both end as `INCOMPLETE`. The outcome is the runner's.
 Reporting is best effort: a plugin never fails a test over it.
 
+`SaveTest(test_attempt_id, outcome?, failure?, failure_text, sources)` streams an ended test as one HTML file: the
+calls, the kept screens and their trees, the log of its apps, the failure, and the code the runner sends,
+since the daemon reads no project files. The page (`web/run`) is bundled in the daemon like the driver, and the
+file is that page with a gzipped `TestRecord` in it. Its content security policy allows no request. At most
+25 MB: the pictures of the oldest calls go first, and `TestRecord.omitted` says so. Pictures are not redacted, so the file warns
+about passwords; texts are masked as in the history. `NOT_FOUND`: the daemon does not know the test (it
+remembers the newest 500 until it stops). `FAILED_PRECONDITION`: the test still runs, or the daemon was built without the page.
+
 **Source lines.** A client may send the header `tap-source-bin`, a serialized `SourceStack`: up to 8
 lines of the caller's project that made the call, innermost first, relative to the project. The daemon
 copies it to `LoggedEvent.source`. `LoggedEvent.result` is what a read returned, in one line; `LoggedEvent.target` is what an input aimed at,

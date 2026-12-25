@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import sys
 
+import grpc
+
 from tap_e2e import TapClient
+from tap_e2e._gen import test_pb2
 
 
 def main() -> int:
@@ -27,6 +30,13 @@ def main() -> int:
         with client.connect("daemon-smoke-observed") as observed:
             assert observed.usable
         print("observed connection: ok")
+        try:
+            list(client._tests.SaveTest(test_pb2.SaveTestRequest(test_attempt_id="none")))
+            raise AssertionError("a test nobody ran was saved")
+        except grpc.RpcError as error:
+            # FAILED_PRECONDITION: this daemon was built without the page of a saved test (web/run).
+            assert error.code() == grpc.StatusCode.NOT_FOUND, error
+        print("the page of a saved test is there: ok")
     return 0
 
 

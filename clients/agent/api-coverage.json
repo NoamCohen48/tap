@@ -84,6 +84,7 @@
     "tap.v1.AppMapService.ImportMap": "Saved maps are kept and corrected by people in tap-explorer.",
     "tap.v1.TestService.BeginTest": "A test runner's plugin reports its tests; an agent runs none.",
     "tap.v1.TestService.EndTest": "A test runner's plugin reports its tests; an agent runs none.",
+    "tap.v1.TestService.SaveTest": "It saves a test that a runner reported; tap-test and the runner's plugin ask for it.",
     "tap.v1.WatchService.Watch": "Passive shared observation belongs to tap-watcher, not an agent-owned recording.",
     "tap.v1.WatchService.WatchVideo": "Passive shared observation belongs to tap-watcher, not an agent-owned recording.",
     "tap.v1.WatchService.WatchHierarchy": "Passive shared hierarchy observation belongs to tap-watcher.",

@@ -9,7 +9,7 @@ from tap_e2e.client import Endpoint
 from tap_test import __version__
 from tap_test.cli import main, parser
 from tap_test.daemon import Daemon
-from tap_test.project import Project
+from tap_test.project import Project, Unknown
 from tap_test.pytest_runner import PytestRunner
 from tap_test.server import cookie_name, create_app
 
@@ -38,6 +38,22 @@ def test_the_login_link_opens_the_page_and_nothing_else_does(client):
     assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
     assert client.get("/pictures/none").status_code == 404
+
+
+def test_a_saved_run_is_a_download_and_never_a_page_of_this_origin(client, monkeypatch):
+    async def save(self, attempt_id):
+        if attempt_id != "one":
+            raise Unknown("no such run")
+        return "test_é.html", b"<!doctype html>"
+
+    monkeypatch.setattr(Project, "save", save)
+    assert client.get("/files/one").status_code == 401
+    client.cookies.set(cookie_name("secret"), "secret")
+    response = client.get("/files/one")
+    assert response.content == b"<!doctype html>" and response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"] == "attachment; filename*=UTF-8''test_%C3%A9.html"
+    absent = client.get("/files/two")
+    assert absent.status_code == 404 and absent.headers["content-type"].startswith("text/plain")
 
 
 def test_another_site_cannot_start_a_run_even_with_the_cookie(client):
