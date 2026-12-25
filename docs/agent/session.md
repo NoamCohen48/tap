@@ -391,7 +391,7 @@ password field without `--sensitive`.
   its switch, on it or in its row, in the same position. A tab, a radio button or an entry of a drop-down
   list may be chosen already.
 
-If one differs for 3 s, the input is not sent. More rows, a banner or an unrelated switch change nothing. A
+If one differs for 3 s, the input is not sent. A page that is still sliding in is waited for. More rows, a banner or an unrelated switch change nothing. A
 replay also stops where `do` does. The output says which steps ran, why it stopped and what is on the
 screen now (exit code 1; 2 when nothing was sent because of the name, a value or the file; 3 when the daemon
 is gone). Go on from that screen: a replay never repeats an input, repairs itself or starts in the middle.

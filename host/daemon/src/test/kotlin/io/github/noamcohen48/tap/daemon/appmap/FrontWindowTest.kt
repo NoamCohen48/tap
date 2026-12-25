@@ -120,6 +120,27 @@ class FrontWindowTest {
     }
 
     @Test
+    fun `a page that is sliding in is a page, and is moving`() {
+        val page: ScreenBuilder.() -> Unit = { node("Button", description = "Navigate up", click = true).also { node("TextView", text = "Apps") } }
+        val moving = window(APP, false, "Apps").toBuilder().setMoving(true).build()
+        assertEquals(moving, front { window(bounds(174, 0, 1000, 2000), full = bounds(174, 0, 1174, 2000), content = page) })
+        assertEquals(moving, front { window(bounds(0, 0, 767, 2000), full = bounds(-233, 0, 767, 2000), content = page) })
+        assertEquals(window(APP, false, "Apps"), front { window(content = page) })
+    }
+
+    @Test
+    fun `a sheet that is sliding in is over the page`() {
+        val sheet = bounds(0, 1800, 1000, 2000)
+        assertEquals(
+            window(APP, true, "Share").toBuilder().setMoving(true).build(),
+            front {
+                orders()
+                window(sheet, full = bounds(0, 1800, 1000, 2600)) { node("TextView", text = "Share") }
+            },
+        )
+    }
+
+    @Test
     fun `only bars and a keyboard leave nothing in front`() {
         assertNull(front { window(bounds(0, 0, 1000, 60), systemUi, WindowKind.WINDOW_KIND_STATUS_BAR) })
     }

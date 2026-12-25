@@ -11,6 +11,7 @@ import pytest  # type: ignore[import-not-found]
 
 from tap_agent import AgentError, cli, routines
 from tap_agent.core import AppDiedStep
+from tap_agent.steps import execute, parse
 from tap_e2e import proto as pb
 
 PACKAGE = "com.shop"
@@ -858,6 +859,7 @@ def test_a_step_that_aims_where_the_last_one_did_waits_for_its_result():
 def test_a_dialog_that_comes_up_after_the_check_gets_no_input(agent, shop, monkeypatch):
     saved(agent, shop)
     shop.page("rate", "Rate this app", button("Later", "button2"), popup=True)
+    monkeypatch.setattr("tap_agent.steps.FIND_TIMEOUT", 3.0)
     check = routines._Guard.check
 
     def late(guard, index, step, screen):
@@ -867,5 +869,105 @@ def test_a_dialog_that_comes_up_after_the_check_gets_no_input(agent, shop, monke
         return answer
 
     monkeypatch.setattr(routines._Guard, "check", late)
-    assert "another window came to the front after the check, so nothing was sent" in stop(agent)
+    output = stop(agent)
+    assert "stopped before step 3, which was not sent: " in output and "Steps 1 to 2 have run" in output
+    assert 'a dialog or menu "Rate this app" of com.shop is in front' in output
     assert shop.sent == [("tap", "Log in")]
+
+
+def slid(shop, name: str) -> None:
+    """The page ``name`` as it slides in: Android reports it in one place, partly outside the display."""
+    shop.show(name)
+    shop.fake.devices.snapshot.front.moving = True
+
+
+def test_a_page_that_changes_between_the_check_and_the_input_is_checked_again(agent, shop, monkeypatch):
+    saved(agent, shop)
+    monkeypatch.setattr(routines, "FIND_TIMEOUT", 3.0)
+    monkeypatch.setattr("tap_agent.steps.FIND_TIMEOUT", 3.0)
+    monkeypatch.setattr(routines.time, "sleep", lambda _: shop.show("form"))
+    check, checked = routines._Guard.check, []
+
+    def late(guard, index, step, screen):
+        answer = check(guard, index, step, screen)
+        checked.append(index)
+        if index in (2, 3) and checked.count(index) == 1:
+            slid(shop, "form") if index == 2 else setattr(shop.fake.devices.snapshot.front, "title", "Welcome")
+        return answer
+
+    monkeypatch.setattr(routines._Guard, "check", late)
+    monkeypatch.setattr("tap_agent.core.Agent._screen_now", screen_after(shop, "form", agent))
+    assert "its check held" in routines.replay(agent, "log-in", values={"password": "x"})
+    assert checked.count(2) == 2 and checked.count(3) == 2
+    assert [name for _, name in shop.sent] == ["Log in", "ada@example.com", "x", "submit", "button1"]
+
+
+def screen_after(shop, name, agent):
+    """Reads the screen after the page ``name``, when it is the one in front, has come to rest."""
+    read = type(agent)._screen_now
+
+    def now(self, device):
+        if shop.at == name:
+            shop.show(name)
+        return read(self, device)
+
+    return now
+
+
+@pytest.mark.parametrize("saving", [True, False])
+def test_nothing_is_saved_from_or_sent_to_a_page_that_is_sliding_in(agent, shop, project, monkeypatch, saving):
+    if not saving:
+        saved(agent, shop)
+    monkeypatch.setattr(routines, "FIND_TIMEOUT", 3.0)
+    shop.leads["welcome", "Log in"] = lambda: slid(shop, "form")
+    rested = []
+    monkeypatch.setattr(routines.time, "sleep", lambda _: (rested.append(list(shop.sent)), shop.show("form")))
+    if saving:
+        routines.save(agent, "log-in", LOG_IN, values=SECRET)
+        assert json.loads(file(project).read_text())["steps"][2]["screen"] == "Sign in"
+    else:
+        routines.replay(agent, "log-in", values={"password": "x"})
+    assert rested == [[("tap", "Log in")]]
+
+
+def test_a_window_that_never_comes_to_rest_does_not_stop_a_replay(agent, shop):
+    saved(agent, shop)
+    show = shop.show
+
+    def outside(name):
+        show(name)
+        shop.fake.devices.snapshot.front.moving = True
+
+    shop.show = outside
+    assert "its check held" in routines.replay(agent, "log-in", values={"password": "x"})
+
+
+def test_a_screen_that_changes_under_a_read_is_read_again(agent, shop, monkeypatch):
+    saved(agent, shop)
+    monkeypatch.setattr(routines, "FIND_TIMEOUT", 3.0)
+    respond, stale = shop.respond, []
+
+    def once(command):
+        if command.HasField("snapshots") and shop.at == "form" and not stale:
+            stale.append(command)
+            return pb.CommandResult(error=pb.Error(code=pb.ERR_STALE_BEFORE_INPUT, message="went stale"))
+        return respond(command)
+
+    shop.fake.devices.responder = once
+    assert "its check held" in routines.replay(agent, "log-in", values={"password": "x"}) and stale
+
+
+def test_a_step_that_was_checked_again_ran_on_the_screen_it_was_sent_on(agent, shop, monkeypatch):
+    monkeypatch.setattr("tap_agent.steps.FIND_TIMEOUT", 3.0)
+    steps = parse(['tap "text=Log in"'])
+    seen = []
+
+    def check(index, step, screen):
+        seen.append(screen)
+        if len(seen) == 1:
+            shop.fake.devices.snapshot.front.title = "Hello"
+        return screen
+
+    report = execute(agent, steps, check=check)
+    assert report.failure is None and len(seen) == 2
+    assert report.passed[0].before is seen[1] and seen[1].front.title == "Hello"

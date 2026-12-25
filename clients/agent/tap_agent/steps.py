@@ -11,6 +11,7 @@ import argparse
 import functools
 import re
 import shlex
+import time
 from collections.abc import Callable, Container, Sequence
 from dataclasses import dataclass, field
 
@@ -18,7 +19,7 @@ from tap_e2e import CommandError, ErrorCode, ScreenSnapshot
 
 from . import render
 from .after_input import BETWEEN, Between, Shown
-from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep
+from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep, NotSent
 from .deadline import Deadline, OutOfTime
 from .targets import UsageError, parse_target
 
@@ -174,6 +175,13 @@ def _code(error: BaseException | None) -> ErrorCode | str | None:
             return error.code
         error = error.__cause__
     return None
+
+
+def _not_sent(error: BaseException | None) -> NotSent | None:
+    """The reason in an agent's error why the input was not sent, when that is what it says."""
+    while error is not None and not isinstance(error, NotSent):
+        error = error.__cause__
+    return error
 
 
 def _run_step(agent: Agent, step: Step, *, waits: bool, then: Callable[[], None] | None = None) -> str:
@@ -336,7 +344,7 @@ def execute(
         if stopped:
             result.failure, unsent = AgentError(stopped), True
             break
-        between = Between(judged if isinstance(judged, ScreenSnapshot) else None, index + 1 in expected, shown)
+        between = Between()
         if deadline is not None and getattr(step.args, "timeout", None) is not None:
             step.args.timeout = min(step.args.timeout, max(0.1, deadline.left))
 
@@ -348,13 +356,41 @@ def execute(
             ):
                 ahead = _judge(check, index + 1, following, shown.snapshot)
 
-        token = BETWEEN.set(between)
-        before, screen, done = between.judged or screen, None, index + 1
+        def send(screen: ScreenSnapshot | None) -> str:
+            """The step. When the window changed between the check and the input, nothing was sent,
+            and the step is checked again: a page may still have been on its way."""
+            nonlocal between
+            until = time.monotonic() + (FIND_TIMEOUT if deadline is None else min(FIND_TIMEOUT, deadline.left))
+            while True:
+                between = Between(screen, index + 1 in expected, shown)
+                token = BETWEEN.set(between)
+                try:
+                    return _run_step(agent, step, waits=index > 0 and check is None, then=look_ahead if between.expected else None)
+                except AgentError as error:
+                    if check is None or isinstance(error, AppDiedStep) or _not_sent(error) is None or time.monotonic() >= until:
+                        raise
+                finally:
+                    BETWEEN.reset(token)
+                try:
+                    again = _judge(check, index, step, agent._screen_now(device))
+                except AgentError as error:
+                    again = error
+                if isinstance(again, AgentError):
+                    raise NotSent(f"the screen could not be read ({again})", again.exit_code) from again
+                if isinstance(again, str):
+                    raise NotSent(again)
+                screen = again
+
+        before, screen, done = screen, None, index + 1
         connected = agent._client is not None
         try:
-            output = _run_step(agent, step, waits=index > 0 and check is None, then=look_ahead if between.expected else None)
+            output = send(judged if isinstance(judged, ScreenSnapshot) else None)
         except AgentError as error:
             result.failure = error
+            reason = None if isinstance(error, AppDiedStep) else _not_sent(error)
+            if reason is not None:
+                stopped, unsent, done = str(reason), True, index
+                break
             lines.append(f"{done}. ! {step.said}\n   " + step.told(str(error)))
             if isinstance(error, AppDiedStep):
                 stopped = "a watched app died"
@@ -365,14 +401,12 @@ def execute(
             else:
                 stopped = "it failed"
             break
-        finally:
-            BETWEEN.reset(token)
         shown = between.shown
         screen = shown.snapshot if shown is not None else None
         lines.append(f"{done}. " + step.told(output))
         result.ran = done
         idle = _idle(step, shown)
-        result.passed.append(Ran(step, before, idle))
+        result.passed.append(Ran(step, between.judged or before, idle))
         if done < len(steps):
             stopped = "it changed nothing on the screen" if idle and not past_idle else _asks(steps[done], screen) or ""
             if stopped:

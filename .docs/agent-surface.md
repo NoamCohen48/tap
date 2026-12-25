@@ -57,7 +57,8 @@ picks a fast mode.
 
 - **After an input the screen is watched, not waited out.** `after_input.py` polls with
   `ScreenSnapshot(peek, responsive_ui)` until the input's effect is there and the controls stand
-  still, then takes one ordinary snapshot for refs and the diff. UiAutomator's idle wait never ends
+  still, then takes one ordinary snapshot for refs and the diff. A window that is partly outside the
+  display counts as moving (`FrontWindow.moving`). UiAutomator's idle wait never ends
   on a screen with a running clock and costs 500 ms at best. Two peeks that show the controls
   standing still also let the next input skip its own idle wait (`Command.responsive_ui`).
 - **CLI actions report the screen by default**, as MCP ones did; `--no-settle` opts out. A page, a
@@ -85,7 +86,13 @@ picks a fast mode.
     needs, the step before it does not wait for its own result to hold still, and the check runs while
     a crash of the app would be logged; no input is sent before both are known. The reads of the check
     skip UiAutomator's idle wait: a target has to be in the same place in two reads instead.
-    The last look before the input must still show the checked window in front, for a dialog that comes late.
+    The last look before the input must still show the checked window in front, for a dialog that comes
+    late. If it does not, the step is checked again for up to 3 s; it stops only when it is still wrong.
+  - Nothing is saved from or sent to a page that is sliding in (`FrontWindow.moving`). Android 15 reports
+    such a page at one place for about 0.4 s of the slide (Settings: 184 of 1080 px to the right), so two
+    looks in the same place do not show that it moves, and what was left of it on the display was once
+    taken for a dialog. The driver now says when a window and its root are both partly outside the
+    display. A window that stays there is no reason to stop: it only costs the 3 s.
   - Not stopped by a position that a tap cannot undo: a tab beside the selected one, a radio button, a
     drop-down entry (`CheckedTextView` without a button to confirm). A lone button that is `selected`,
     such as a heart, and a row that is checkable itself count as switches.

@@ -659,6 +659,9 @@ message ScreenNode {
   repeated StandardAction actions = 23;
   // The labels of the custom actions the node offers (`Element.perform_custom_action`).
   repeated string custom_actions = 24;
+  // Only on the root of a window that lies partly outside the display, usually because it is
+  // sliding in or out: where all of it is. `bounds` is the part on the display.
+  optional Bounds full_bounds = 25;
 }
 
 // What a window is. 1..6 are Android's AccessibilityWindowInfo types; STATUS_BAR and
@@ -703,7 +706,7 @@ message ScreenSnapshotResponse {
 // and a picture-in-picture window count as a popup.
 message FrontWindow {
   string package_name = 1;
-  // It covers less than nine tenths of the display: a dialog, a menu or a sheet.
+  // It is smaller than nine tenths of the display: a dialog, a menu or a sheet.
   bool popup = 2;
   // The text that names it on the screen, at most 50 characters: a dialog's or page's heading, or a
   // menu's first entries. Empty when none stands out, such as on a page with only tabs and a list.
@@ -712,6 +715,10 @@ message FrontWindow {
   // 1000 characters, and the title in full when it was cut: two dialogs can have one title and the
   // same buttons.
   string text = 4;
+  // It lies partly outside the display, as a page does while it slides in or out: its nodes are not
+  // where they will be. Android can report one position for much of a slide, so a second look at the
+  // same place does not mean that it stands still.
+  bool moving = 5;
 }
 
 message ResolveRefRequest {

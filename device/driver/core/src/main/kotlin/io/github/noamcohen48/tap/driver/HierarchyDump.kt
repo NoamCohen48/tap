@@ -44,8 +44,11 @@ internal object HierarchyDump {
                 (root.window?.displayId ?: Display.DEFAULT_DISPLAY) != Display.DEFAULT_DISPLAY
             val display = if (otherDisplay) Rect() else Rect(0, 0, width, height)
             // Every node of a root is in the root's window: one frame for all of them.
-            val frame = root.window?.let { WindowFrames.frame(Rect().also(it::getBoundsInScreen), Rect().also(root::getBoundsInScreen)) }
-            dumpNode(root, xml, 0, display, frame, forScreenshot)
+            val window = root.window?.let { Rect().also(it::getBoundsInScreen) }
+            val rootBounds = Rect().also(root::getBoundsInScreen)
+            val frame = window?.let { WindowFrames.frame(it, rootBounds) }
+            val beyond = window?.let { WindowFrames.pastDisplay(it.toBox(), rootBounds.toBox(), display.toBox()) }
+            dumpNode(root, xml, 0, display, frame, forScreenshot, beyond)
         }
         xml.endHierarchy()
     }
@@ -57,8 +60,10 @@ internal object HierarchyDump {
         display: Rect,
         frame: Rect?,
         strict: Boolean,
+        pastDisplay: WindowFrames.Box? = null,
     ) {
-        xml.startNode(attributes(node, index, display, frame, strict))
+        val extra = pastDisplay?.let { listOf("full-bounds" to Rect(it.left, it.top, it.right, it.bottom).toShortString()) }.orEmpty()
+        xml.startNode(attributes(node, index, display, frame, strict) + extra)
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             if (child.isVisibleToUser) dumpNode(child, xml, i, display, frame, strict)

@@ -73,7 +73,7 @@ class HierarchyDumpTest {
 
     private companion object {
         const val PACKAGE = "io.github.noamcohen48.tap.fixture"
-        val EXTRA_ATTRIBUTES = setOf("showing-hint", "content-invalid", "error", "window-type", "editable", "actions", "custom-actions")
+        val EXTRA_ATTRIBUTES = setOf("showing-hint", "content-invalid", "error", "window-type", "editable", "actions", "custom-actions", "full-bounds")
         const val STILL_ATTEMPTS = 5
     }
 }

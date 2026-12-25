@@ -120,6 +120,14 @@ class HierarchyParserTest {
     }
 
     @Test
+    fun `a window past the display says where all of it is`() {
+        val xml = wrap("<node package=\"p\" bounds=\"[184,0][1080,2400]\" full-bounds=\"[184,0][1264,2400]\"><node text=\"Apps\" bounds=\"[1,2][3,4]\"/></node>")
+        val (root, inside) = ScreenSnapshots.screen(xml).nodes
+        assertEquals(listOf(1080, 1264), listOf(root.bounds.right, root.fullBounds.right))
+        assertEquals(false, inside.hasFullBounds())
+    }
+
+    @Test
     fun `invisible nodes are dropped with their subtree`() {
         val xml =
             wrap(

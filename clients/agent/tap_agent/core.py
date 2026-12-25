@@ -205,6 +205,10 @@ class AgentError(Exception):
         return command_evidence(self)
 
 
+class NotSent(AgentError):
+    """The step stopped before its input: the screen is no longer the one it was checked against."""
+
+
 class AppDiedStep(AgentError):
     """A step that ran, but reported an unexpected watched app death: the message is the step's
     whole output, deaths included; exit code ``EXIT_APP_DIED``."""
@@ -773,9 +777,11 @@ class Agent:
             second = Look.of(now)
         except TapError:
             return None
-        if between is not None and between.judged is not None and _window(now) != _window(between.judged):
-            raise AgentError("another window came to the front after the check, so nothing was sent")
-        return replace(second, still=second.places == first.places)
+        if between is not None and between.judged is not None and (
+            _window(now) != _window(between.judged) or second.moving and not first.moving
+        ):
+            raise NotSent("the window in front changed after the check")
+        return replace(second, still=second.places == first.places and not second.moving)
 
     @staticmethod
     def _input(before: Look | None) -> contextlib.AbstractContextManager[None]:

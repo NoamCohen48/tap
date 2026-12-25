@@ -42,13 +42,16 @@ internal class ScreenBuilder {
         bounds: Bounds = FULL,
         packageName: String = APP,
         kind: WindowKind = WindowKind.WINDOW_KIND_APPLICATION,
+        full: Bounds? = null,
         content: ScreenBuilder.() -> Unit = {},
     ) {
         window++
         depth = 0
         this.kind = kind
         this.packageName = packageName
+        val root = nodes.size
         node("FrameLayout", bounds = bounds, content = content)
+        if (full != null) nodes[root] = nodes[root].toBuilder().setFullBounds(full).build()
     }
 
     private var kind = WindowKind.WINDOW_KIND_APPLICATION

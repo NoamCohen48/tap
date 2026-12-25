@@ -940,7 +940,7 @@ class FrontWindow:
 
     package_name: str
     popup: bool
-    """It covers less than nine tenths of the display: a dialog, a menu or a sheet."""
+    """It is smaller than nine tenths of the display: a dialog, a menu or a sheet."""
     title: str | None = None
     """The text that names it on the screen, at most 50 characters: a dialog's or page's heading, or
     a menu's first entries. None when none stands out, such as on a page with only tabs and a list."""
@@ -948,6 +948,10 @@ class FrontWindow:
     """Of a popup, its other texts that are not a control, a field or a list row, one per line, at most
     1000 characters, and the title in full when it was cut: two dialogs can have one title and the
     same buttons."""
+    moving: bool = False
+    """It lies partly outside the display, as a page does while it slides in or out: its nodes are
+    not where they will be. Android can report one position for much of a slide, so a second look
+    at the same place does not mean that it stands still."""
 
 
 @dataclass(frozen=True)
