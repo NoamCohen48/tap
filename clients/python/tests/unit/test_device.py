@@ -1162,11 +1162,19 @@ def test_a_microphone_recording_runs_alongside_an_open_microphone(fake, device):
 
 
 def test_open_microphone_aborts_on_an_exception_and_reports_a_failed_call(fake, device):
-    with pytest.raises(RuntimeError):
-        with device.microphone() as mic:
-            mic.write(bytes(400))
-            raise RuntimeError("producer failed")
-    assert fake.devices.microphone_finished == []  # cancelled, never played out
+    import threading
+
+    gate = fake.devices.microphone_gate = threading.Event()
+    try:
+        with pytest.raises(RuntimeError):
+            with device.microphone() as mic:
+                mic.write(bytes(400))
+                assert fake.devices.microphone_received.wait(5)
+                raise RuntimeError("producer failed")
+        assert fake.devices.microphone_ended.wait(5)  # cancelled, never played out
+    finally:
+        gate.set()
+    assert fake.devices.microphone_finished == []
     with device.microphone() as mic:
         mic.abort()  # on purpose: leaving the block is quiet
     assert mic.frames is None
@@ -1284,6 +1292,8 @@ def test_ctrl_c_while_audio_plays_out_stops_it(fake, device, monkeypatch):
     gate = fake.devices.microphone_gate = threading.Event()
     mic = device.microphone()
     mic.write(bytes(4_000))
+    # Cancelled while it waits for audio, the server may take the call for one that ended normally.
+    assert fake.devices.microphone_received.wait(5)
     wait_for = mic._changed.wait_for
 
     def interrupted(*args):  # Ctrl-C reaches the main thread, never the one sending the audio
@@ -1292,9 +1302,12 @@ def test_ctrl_c_while_audio_plays_out_stops_it(fake, device, monkeypatch):
         return wait_for(*args)
 
     monkeypatch.setattr(mic._changed, "wait_for", interrupted)
-    with pytest.raises(KeyboardInterrupt):
-        mic.close()
-    gate.set()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            mic.close()
+        assert fake.devices.microphone_ended.wait(5)
+    finally:
+        gate.set()
     assert mic._call.cancelled() and fake.devices.microphone_finished == []
 
 

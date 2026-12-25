@@ -239,6 +239,8 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.recordings: list = []  # StartRecording requests
         self.recording: list = []  # those not stopped yet
         self.microphone_finished: list = []  # frames of each injection that was played out
+        self.microphone_received = threading.Event()  # a chunk arrived; it plays once the gate opens
+        self.microphone_ended = threading.Event()  # a call is over; behind a closed gate, only a cancel does that
         self.playback = pb.MicrophoneStatus(state=pb.MICROPHONE_STATE_IDLE)
         self.audio_sample = 8_192  # every PCM sample ListenAudio sends: -12 dBFS
         self.audio_failure = ""
@@ -582,9 +584,11 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         if self.microphone_refused:
             fail(context, grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_MICROPHONE_INJECTION, "policy refused")
         self.microphone.append((header.preset, chunks))
+        context.add_callback(self.microphone_ended.set)
         yield pb.InjectMicrophoneResponse(started=pb.MicrophoneStarted(clock_id="clock-1", started_monotonic_ns=1_000))
         for part in request_iterator:
             chunks.append(bytes(part.pcm))
+            self.microphone_received.set()
             if self.microphone_gate is not None:
                 self.microphone_gate.wait()
             frames += len(part.pcm) // 4
