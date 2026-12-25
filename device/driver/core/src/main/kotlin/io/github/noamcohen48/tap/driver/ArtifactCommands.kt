@@ -13,11 +13,13 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import io.github.noamcohen48.tap.api.v1.Bounds
 import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.api.v1.ImageFormat
 import io.github.noamcohen48.tap.api.v1.ScreenshotGeometry
 import io.github.noamcohen48.tap.driver.engine.BlobTransfer
 import io.github.noamcohen48.tap.driver.engine.CommandContext
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.ErrorDetail
+import io.github.noamcohen48.tap.protocol.JPEG_MEDIA_TYPE
 import io.github.noamcohen48.tap.protocol.MAX_ARTIFACT_BYTES
 import io.github.noamcohen48.tap.protocol.MAX_CONTROL_PAYLOAD
 import io.github.noamcohen48.tap.wire.v1.ArtifactInfo
@@ -45,10 +47,10 @@ internal class ArtifactCommands(
         }
 
     /**
-     * PNG screenshot streamed as a blob ahead of the response. Pure query: an aborted transfer
+     * Screenshot streamed as a blob ahead of the response. Pure query: an aborted transfer
      * reports `CANCELLED`/`DEADLINE_EXCEEDED`, never a partial artifact.
      */
-    fun screenshot(context: CommandContext, target: CompiledSelector?, includeSnapshot: Boolean): ArtifactInfo {
+    fun screenshot(context: CommandContext, target: CompiledSelector?, includeSnapshot: Boolean, format: ImageFormat): ArtifactInfo {
         context.checkpoint()
         val display = if (target != null || includeSnapshot) displayFrame() else null
         val hierarchy = if (includeSnapshot) dumpHierarchy(forScreenshot = true) else null
@@ -57,7 +59,7 @@ internal class ArtifactCommands(
         var image: Bitmap? = null
         val width: Int
         val height: Int
-        val png =
+        val encoded =
             try {
                 context.checkpoint()
                 val captured = bitmap()
@@ -88,7 +90,13 @@ internal class ArtifactCommands(
                 width = output.width
                 height = output.height
                 ByteArrayOutputStream().also {
-                    if (!output.compress(Bitmap.CompressFormat.PNG, 100, it)) {
+                    val written =
+                        if (format == ImageFormat.IMAGE_FORMAT_JPEG) {
+                            output.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)
+                        } else {
+                            output.compress(Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                    if (!written) {
                         throw CommandFailure(ErrorCode.ERR_ARTIFACT_TRANSFER_FAILED, detail = ErrorDetail.CAPTURE_FAILED)
                     }
                 }.toByteArray()
@@ -97,11 +105,11 @@ internal class ArtifactCommands(
                 bitmap?.recycle()
                 crop?.recycle()
             }
-        if (png.size > MAX_ARTIFACT_BYTES) {
+        if (encoded.size > MAX_ARTIFACT_BYTES) {
             throw CommandFailure(ErrorCode.ERR_ARTIFACT_TRANSFER_FAILED, detail = ErrorDetail.ARTIFACT_TOO_LARGE)
         }
         context.checkpoint()
-        val (blob, outcome) = context.transferBlob("image/png", png)
+        val (blob, outcome) = context.transferBlob(if (format == ImageFormat.IMAGE_FORMAT_JPEG) JPEG_MEDIA_TYPE else "image/png", encoded)
         return when (outcome) {
             BlobTransfer.Outcome.COMPLETED -> blob.artifactInfo(width, height).toBuilder().apply {
                 if (display != null) {
@@ -175,6 +183,9 @@ internal class ArtifactCommands(
         throw CommandFailure(ErrorCode.ERR_ARTIFACT_TRANSFER_FAILED, detail = ErrorDetail.INVALID_SCREENSHOT_FRAME, message = message)
 
     private companion object {
+        /** Small text stays readable; see `docs/guide/artifacts.md`. */
+        const val JPEG_QUALITY = 90
+
         /** The dump travels as a UTF-8 string inside one control frame, with headroom for the envelope. */
         const val MAX_HIERARCHY_BYTES = (MAX_CONTROL_PAYLOAD - 1_024) / 2
     }

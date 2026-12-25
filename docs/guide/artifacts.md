@@ -13,7 +13,7 @@ or write it where you like. They share one artifact shape: `bytes` (the serializ
 
 | Call | Returns |
 |---|---|
-| `device.screenshot()` | `Screenshot`: the PNG `bytes` (checked against the server's SHA-256), its `format`, `width` and `height` |
+| `device.screenshot(format=PNG)` | `Screenshot`: the image `bytes` (checked against the server's SHA-256), its `format`, `width` and `height` |
 | `device.dump_hierarchy()` | `Hierarchy`: the accessibility tree as `xml` (a string) and as UTF-8 `bytes`. Diagnostic only; lookups never use it |
 | `device.driver_log()` | `DriverLog`: the driver's recent `lines` for the session, `text` joined with newlines |
 | `device.info()` | `DeviceInfo`: API level, manufacturer, model, display size and rotation, the package owning the focused window, and the [device conditions](device-conditions.md); `bytes` is JSON |
@@ -28,6 +28,16 @@ print(shot.width, shot.height)
 shot.save("build/shots/login.png")
 ```
 
+A PNG has the exact pixels: use it to compare images. `format=ImageFormat.JPEG` (Kotlin
+`device.screenshot(format = ImageFormat.JPEG)`) is quicker to take (about
+100 ms instead of 170 ms on an emulator) and good enough to look at:
+
+```python
+from tap_e2e import ImageFormat
+
+device.screenshot(format=ImageFormat.JPEG).save("build/shots/login.jpg")
+```
+
 In the Python SDK, pass `element` to crop to one selector's visible bounds, or
 `include_snapshot=True` to get the full image and its paired ref snapshot.
 
@@ -39,7 +49,7 @@ paired = device.screenshot(include_snapshot=True)
 print(cropped.geometry.region, paired.snapshot.snapshot_id)
 ```
 
-`geometry.region` gives the display area covered by the PNG. Subtract its left and top
+`geometry.region` gives the display area covered by the image. Subtract its left and top
 from display coordinates to get image coordinates. Both use the current display orientation.
 
 `device.capture()` takes all four at once, in parallel, each within a timeout (default 30 s),

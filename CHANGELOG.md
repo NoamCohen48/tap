@@ -38,6 +38,10 @@ name the components affected. Earlier releases used independent version lines. T
   animations are over and the controls stand still. On Android 15 a tap, a wait, back and
   a wait took 10 to 18 % less time with animations on and 34 to 42 % less with them off.
 
+- **Daemon, driver, Kotlin and Python SDKs**: `device.screenshot(format=ImageFormat.JPEG)` takes a
+  lossy picture in less time. PNG stays the default. On the wire `ScreenshotResponse.png`
+  is now `image`, next to its `format`.
+
 - **Driver** scrolls on the default display no longer wait up to an extra second
   for AndroidX to report the end of a list. Tap still reports movement and edge evidence.
 

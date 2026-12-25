@@ -127,6 +127,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import io.github.noamcohen48.tap.api.v1.ErrorCode as ErrorCodeProto
+import io.github.noamcohen48.tap.api.v1.ImageFormat as WireImageFormat
 
 /**
  * A long press is the device's long-press timeout: 400-500 ms by default, up to 1500 ms with the
@@ -2120,12 +2121,16 @@ class Device internal constructor(
     }
 
     /**
-     * A PNG [Screenshot] of the screen, with its size. The server verifies the bytes against the
+     * A [Screenshot] of the screen, with its size: a PNG, or with [ImageFormat.JPEG] a picture that is
+     * faster to take but lossy, so not for comparing pixels. The server verifies the bytes against the
      * driver's checksum and the client checks the returned `sha256` again, so a corrupted
      * transfer fails instead of producing a broken file. Keep it with [Screenshot.save] or use
      * [Screenshot.bytes] directly.
      */
-    suspend fun screenshot(timeout: Duration = timeouts.lifecycle): Screenshot {
+    suspend fun screenshot(
+        timeout: Duration = timeouts.lifecycle,
+        format: ImageFormat = ImageFormat.PNG,
+    ): Screenshot {
         ensureTapBound("Device.screenshot")
         return admitted("Device.screenshot") {
             val response =
@@ -2138,17 +2143,21 @@ class Device internal constructor(
                                 .setClientConnectionId(ownerConnection.id)
                                 .setAttachedDeviceId(attachedDeviceId)
                                 .setTimeoutMs(timeout.inWholeMilliseconds)
-                                .build(),
+                                .setFormat(
+                                    when (format) {
+                                        ImageFormat.PNG -> WireImageFormat.IMAGE_FORMAT_PNG
+                                        ImageFormat.JPEG -> WireImageFormat.IMAGE_FORMAT_JPEG
+                                    },
+                                ).build(),
                         )
                 }
-            val png = response.png.toByteArray()
             if (response.sha256.isNotEmpty()) {
-                val actual = sha256Hex(png)
+                val actual = sha256Hex(response.image.toByteArray())
                 if (!actual.equals(response.sha256, ignoreCase = true)) {
                     throw TapException("screenshot of $serial failed its checksum: sha256 $actual, server said ${response.sha256}")
                 }
             }
-            Screenshot.png(png)
+            Screenshot.of(response)
         }
     }
 

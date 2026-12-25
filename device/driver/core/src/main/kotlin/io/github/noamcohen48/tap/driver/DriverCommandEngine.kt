@@ -314,7 +314,7 @@ internal class DriverCommandEngine(
         override fun health() = Unit
 
         override fun screenshot(command: CaptureScreenshot): ArtifactInfo =
-            artifacts.screenshot(context, if (command.hasElement()) selectors[command.element] else null, command.includeSnapshot)
+            artifacts.screenshot(context, if (command.hasElement()) selectors[command.element] else null, command.includeSnapshot, command.format)
 
         override fun captureEvidence(command: CaptureEvidence): CapturedEvidence = evidence.capture(context, command)
 

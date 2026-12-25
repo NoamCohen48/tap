@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.protocol
 
 import io.github.noamcohen48.tap.api.v1.AwaitNotification
 import io.github.noamcohen48.tap.api.v1.AwaitToast
+import io.github.noamcohen48.tap.api.v1.ImageFormat
 import io.github.noamcohen48.tap.api.v1.Reachable
 import io.github.noamcohen48.tap.api.v1.ReadToastHistory
 import io.github.noamcohen48.tap.api.v1.ToastHistory
@@ -527,9 +528,13 @@ object Requests {
 
     fun health(): Request = Request.newBuilder().setHealth(Health.getDefaultInstance()).build()
 
-    fun screenshot(element: Selector? = null, includeSnapshot: Boolean = false): Request =
+    fun screenshot(
+        element: Selector? = null,
+        includeSnapshot: Boolean = false,
+        format: ImageFormat = ImageFormat.IMAGE_FORMAT_UNSPECIFIED,
+    ): Request =
         Request.newBuilder().setScreenshot(
-            CaptureScreenshot.newBuilder().setIncludeSnapshot(includeSnapshot).apply { element?.let(::setElement) },
+            CaptureScreenshot.newBuilder().setIncludeSnapshot(includeSnapshot).setFormat(format).apply { element?.let(::setElement) },
         ).build()
 
     fun captureEvidence(

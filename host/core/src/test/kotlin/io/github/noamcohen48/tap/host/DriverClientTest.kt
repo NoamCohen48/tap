@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.host
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.Direction
 import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.api.v1.ImageFormat
 import io.github.noamcohen48.tap.api.v1.Selector
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.DRIVER_APK_BUILD_ID
@@ -468,8 +469,11 @@ class DriverClientTest {
             assertEquals(Request.BodyCase.SCREENSHOT, Request.parseFrom(request.payload).bodyCase)
             val info = driver.sendArtifact(request.requestId, bytes)
             val screenshot = pending.await()
-            assertTrue(bytes.contentEquals(screenshot.png))
+            assertTrue(bytes.contentEquals(screenshot.image))
             assertEquals(info, screenshot.info)
+            // What the driver says it encoded, not what was asked for.
+            assertEquals(ImageFormat.IMAGE_FORMAT_PNG, screenshot.format)
+            assertEquals(ImageFormat.IMAGE_FORMAT_JPEG, Screenshot(bytes, info.toBuilder().setMediaType("image/jpeg").build()).format)
         }
 
     @Test

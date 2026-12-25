@@ -45,6 +45,9 @@ const val RUNTIME_PARK_CAPABILITY = "runtime.park.v1"
 
 /** Accessibility events (`EVENT_FILTER` / `DEVICE_EVENTS`); used only when 5.3 is negotiated too. */
 const val DEVICE_EVENTS_CAPABILITY = "events.accessibility.v1"
+/** `ArtifactInfo.media_type` of a JPEG screenshot. */
+const val JPEG_MEDIA_TYPE = "image/jpeg"
+
 const val SCREENSHOT_GEOMETRY_CAPABILITY = "artifact.screenshot.geometry.v1"
 
 /** `CaptureEvidence`: the screen and a picture after a command, within a budget of their own. */

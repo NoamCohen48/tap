@@ -401,7 +401,9 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         if self.screenshot_responder is not None:
             return self.screenshot_responder(request, context)
         sent = self.png + b"!" if self.corrupt_png else self.png
-        return pb.ScreenshotResponse(png=sent, sha256=hashlib.sha256(self.png).hexdigest())
+        return pb.ScreenshotResponse(
+            image=sent, sha256=hashlib.sha256(self.png).hexdigest(), format=request.format, width=1080, height=2400,
+        )
 
     def ScreenSnapshot(self, request, context):
         self._own("screen_snapshot", request, context)

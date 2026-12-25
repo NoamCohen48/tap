@@ -40,6 +40,7 @@ from .models import (
     ForegroundActivity,
     Hierarchy,
     Orientation,
+    ImageFormat,
     MatchMode,
     LocationAccuracy,
     Notification,
@@ -1231,13 +1232,17 @@ class Device:
 
     def screenshot(
         self, timeout: float | None = None, *, element: Selector | None = None, include_snapshot: bool = False,
+        format: ImageFormat = ImageFormat.PNG,  # noqa: A002
     ) -> Screenshot:
-        """A PNG ``Screenshot`` of the screen, with its size. The server verifies the bytes
+        """A ``Screenshot`` of the screen, with its size. The server verifies the bytes
         against the driver's checksum and the client checks the returned sha256 again. Keep it
         with ``Screenshot.save(path)`` or use ``Screenshot.bytes`` directly.
 
+        It is a PNG by default. ``format=ImageFormat.JPEG`` is faster to take but lossy, so not for
+        comparing pixels.
+
         Pass ``element`` to crop to a selector's visible rectangle, or ``include_snapshot`` to
-        obtain the full PNG and its paired ref snapshot. These options are mutually exclusive and
+        obtain the full image and its paired ref snapshot. These options are mutually exclusive and
         return ``Screenshot.geometry`` in current-orientation display pixels."""
         self._ensure_usable("screenshot")
         request = pb.ScreenshotRequest(
@@ -1246,6 +1251,7 @@ class Device:
             timeout_ms=int(_or(timeout, self.timeouts.lifecycle) * 1000),
             element=element.to_proto() if element is not None else None,
             include_snapshot=include_snapshot,
+            format=_proto.image_format(format),
         )
         with mapped_errors(self.serial):
             response = self.client.device_stub.Screenshot(

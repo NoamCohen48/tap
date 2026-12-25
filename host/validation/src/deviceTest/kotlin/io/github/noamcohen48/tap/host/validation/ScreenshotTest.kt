@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.host.validation
 
 import io.github.noamcohen48.tap.api.v1.DisplayRotation
 import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.api.v1.ImageFormat
 import io.github.noamcohen48.tap.host.RemoteCommandException
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Selectors
@@ -17,11 +18,23 @@ class ScreenshotTest {
                 device.openFixtureMain(session.client)
                 val screenshot = session.client.screenshot()
                 val pngSignature = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
-                check(screenshot.png.copyOf(4).contentEquals(pngSignature)) { "Screenshot is not a PNG" }
-                check(screenshot.info.byteCount == screenshot.png.size.toLong() && screenshot.info.width > 0) {
+                check(screenshot.image.copyOf(4).contentEquals(pngSignature)) { "Screenshot is not a PNG" }
+                check(screenshot.info.byteCount == screenshot.image.size.toLong() && screenshot.info.width > 0) {
                     "Screenshot metadata does not match its bytes: ${screenshot.info}"
                 }
-                report("screenshot", serial, "bytes" to screenshot.png.size, "size" to "${screenshot.info.width}x${screenshot.info.height}")
+                report("screenshot", serial, "bytes" to screenshot.image.size, "size" to "${screenshot.info.width}x${screenshot.info.height}")
+            }
+        }
+
+    @OnEachDevice
+    fun `a JPEG screenshot shows the same screen`(serial: String) =
+        deviceTest(serial) { device ->
+            device.withSession { session ->
+                device.openFixtureMain(session.client)
+                val jpeg = session.client.screenshot(format = ImageFormat.IMAGE_FORMAT_JPEG)
+                check(jpeg.format == ImageFormat.IMAGE_FORMAT_JPEG && jpeg.info.mediaType == "image/jpeg")
+                val image = ImageIO.read(jpeg.image.inputStream())
+                check(image.width == jpeg.info.width && image.height == jpeg.info.height)
             }
         }
 
@@ -39,8 +52,8 @@ class ScreenshotTest {
                 val paired = client.screenshot(includeSnapshot = true)
                 val frame = cropped.info.geometry
                 val region = frame.region
-                val full = ImageIO.read(paired.png.inputStream())
-                val crop = ImageIO.read(cropped.png.inputStream())
+                val full = ImageIO.read(paired.image.inputStream())
+                val crop = ImageIO.read(cropped.image.inputStream())
                 check(frame.rotation == 3 && frame.rotation == paired.info.geometry.rotation)
                 check(frame.displayWidth == full.width && frame.displayHeight == full.height)
                 check(crop.width == region.right - region.left && crop.height == region.bottom - region.top)

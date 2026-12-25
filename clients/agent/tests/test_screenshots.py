@@ -29,7 +29,7 @@ def response(image, *, region=(0, 0, 120, 70), target=None, snapshot=None):
         return pb.Bounds(**dict(zip(("left", "top", "right", "bottom"), box)))
 
     return pb.ScreenshotResponse(
-        png=data, sha256=hashlib.sha256(data).hexdigest(),
+        image=data, sha256=hashlib.sha256(data).hexdigest(),
         geometry=pb.ScreenshotGeometry(
             display_width=120, display_height=70, rotation=3, region=bounds(region),
             target_bounds=bounds(target) if target is not None else None,

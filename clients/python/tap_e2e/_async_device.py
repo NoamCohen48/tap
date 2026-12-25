@@ -27,7 +27,7 @@ from .evidence import CAPTURE_TIMEOUT, GET_TIMEOUT, EvidenceInfo, EvidencePolicy
 from .events import READY_TIMEOUT, DeviceEvent, _decode, _kind, _package, _TYPES
 from .keys import Key
 from ._microphone import AsyncMicrophone
-from .models import AppProcess, DeviceInfo, Long, MicrophonePreset, MicrophoneStatus, Recording, RecordingInfo, Screenshot
+from .models import AppProcess, DeviceInfo, ImageFormat, Long, MicrophonePreset, MicrophoneStatus, Recording, RecordingInfo, Screenshot
 from .performance import LaunchTiming
 from .selectors import Selector
 
@@ -154,12 +154,13 @@ class AsyncDevice:
 
     async def screenshot(
         self, timeout: float | None = None, *, element: Selector | None = None, include_snapshot: bool = False,
+        format: ImageFormat = ImageFormat.PNG,  # noqa: A002
     ) -> Screenshot:
-        """Capture a PNG, optionally cropped or paired with its snapshot, as in Device.screenshot."""
+        """Capture a PNG or JPEG, optionally cropped or paired with its snapshot, as in Device.screenshot."""
         seconds = _or(timeout, self.timeouts.lifecycle)
         request = pb.ScreenshotRequest(
             timeout_ms=int(seconds * 1000), element=element.to_proto() if element is not None else None,
-            include_snapshot=include_snapshot, **self._identity(),
+            include_snapshot=include_snapshot, format=_proto.image_format(format), **self._identity(),
         )
         response = await self._call("screenshot", self.client._device_stub.Screenshot, request, seconds + RPC_DEADLINE_SLACK)
         return await asyncio.to_thread(_proto.screenshot, response, self.serial, request)

@@ -36,6 +36,7 @@ from .models import (
     EventLog,
     FailureReason,
     FrontWindow,
+    ImageFormat,
     InputOutcome,
     LoggedEvent,
     Long,
@@ -70,15 +71,19 @@ from .models import (
 )
 
 
+def image_format(value: ImageFormat) -> int:
+    return pb.ImageFormat.Value(f"IMAGE_FORMAT_{value.name}")
+
+
 def screenshot(response: pb.ScreenshotResponse, serial: str, request: pb.ScreenshotRequest) -> Screenshot:
     from .errors import TapError
 
     if response.sha256:
-        actual = hashlib.sha256(response.png).hexdigest()
+        actual = hashlib.sha256(response.image).hexdigest()
         if actual != response.sha256.lower():
             raise TapError(f"screenshot of {serial} failed its checksum: sha256 {actual}, server said {response.sha256}")
     if not request.HasField("element") and not request.include_snapshot:
-        return Screenshot._png(response.png)
+        return _image(response)
     if not response.HasField("geometry"):
         raise TapError("screenshot geometry is missing; use a daemon that supports cropped and paired screenshots")
 
@@ -90,8 +95,8 @@ def screenshot(response: pb.ScreenshotResponse, serial: str, request: pb.Screens
     full = Bounds(0, 0, frame.display_width, frame.display_height)
     target = bounds(frame.target_bounds) if frame.HasField("target_bounds") else None
     snapshot = screen_snapshot(response.snapshot) if response.HasField("snapshot") else None
-    shot = Screenshot._png(
-        response.png,
+    shot = _image(
+        response,
         geometry=ScreenshotGeometry(full.width, full.height, frame.rotation, region, target),
         snapshot=snapshot,
     )
@@ -112,6 +117,13 @@ def screenshot(response: pb.ScreenshotResponse, serial: str, request: pb.Screens
     ):
         raise TapError("invalid screenshot frame: image, region and display geometry disagree")
     return shot
+
+
+def _image(response: pb.ScreenshotResponse, **frame) -> Screenshot:
+    # The daemon says what the driver encoded: an older driver answers any request with a PNG.
+    if response.format == pb.IMAGE_FORMAT_JPEG:
+        return Screenshot(response.image, ImageFormat.JPEG, response.width, response.height, **frame)
+    return Screenshot._png(response.image, **frame)
 
 
 def _named(enum_type, proto_enum, number: int, prefix: str, fallback):

@@ -62,6 +62,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import io.github.noamcohen48.tap.api.v1.ImageFormat as WireImageFormat
 
 /**
  * The tap.v1 wire contract as the Kotlin client speaks it: ownership on every device call,
@@ -206,6 +207,27 @@ class WireContractTest {
             } finally {
                 connection.close()
                 Files.deleteIfExists(apk)
+            }
+        }
+
+    @Test
+    fun `a JPEG screenshot is asked for and says what the driver encoded`() =
+        runBlocking {
+            val connection = client().connect("test")
+            try {
+                tapScope {
+                    val device = connection.attachDevice("emulator-5554")
+                    assertEquals(ImageFormat.PNG, device.screenshot().format)
+                    val jpeg = device.screenshot(format = ImageFormat.JPEG)
+                    assertEquals(ImageFormat.JPEG, jpeg.format)
+                    assertEquals(1080 to 2400, jpeg.width to jpeg.height)
+                    assertEquals("jpg", jpeg.extension)
+                    devices.oldDriver = true
+                    assertEquals(ImageFormat.PNG, device.screenshot(format = ImageFormat.JPEG).format)
+                    device.detach()
+                }
+            } finally {
+                connection.close()
             }
         }
 
@@ -500,6 +522,9 @@ class WireContractTest {
         @Volatile var denyExecute = false
 
         @Volatile var corruptScreenshot = false
+
+        /** A driver that knows no image format encodes a PNG whatever is asked. */
+        @Volatile var oldDriver = false
         @Volatile var corruptMedia = false
         @Volatile var mediaStart: io.github.noamcohen48.tap.api.v1.StartRecordingRequest? = null
         @Volatile var mediaStop: StopRecordingStreamRequest? = null
@@ -638,9 +663,13 @@ class WireContractTest {
             owners.add("screenshot" to request.clientConnectionId)
             val png = byteArrayOf(1, 2, 3)
             val sent = if (corruptScreenshot) byteArrayOf(1, 2, 4) else png
+            val jpeg = request.format == WireImageFormat.IMAGE_FORMAT_JPEG && !oldDriver
             return ScreenshotResponse
                 .newBuilder()
-                .setPng(ByteString.copyFrom(sent))
+                .setFormat(if (jpeg) WireImageFormat.IMAGE_FORMAT_JPEG else WireImageFormat.IMAGE_FORMAT_PNG)
+                .setWidth(1080)
+                .setHeight(2400)
+                .setImage(ByteString.copyFrom(sent))
                 .setSha256(sha256Hex(png))
                 .build()
         }
