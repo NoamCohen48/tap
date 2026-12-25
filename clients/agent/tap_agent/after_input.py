@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from tap_e2e import NodeFlag, ScreenNode, ScreenSnapshot, WindowKind
@@ -84,6 +85,19 @@ class Effect:
     seconds: float
     spinner: bool = False
     """A progress bar that was not there before the input is showing."""
+
+
+@dataclass(frozen=True)
+class Shown:
+    """The screen a step left, for a caller that runs several steps and reports once (``steps``)."""
+
+    snapshot: ScreenSnapshot
+    effect: str = ""
+    """``Effect.kind``; empty for a step that waited for the screen to settle."""
+
+
+# Set by a caller that runs several steps: each then leaves its screen here instead of printing it.
+SHOWN: ContextVar[list[Shown] | None] = ContextVar("tap_agent_shown", default=None)
 
 
 def watch(

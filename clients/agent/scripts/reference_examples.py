@@ -240,6 +240,14 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
          "  ..."),
     ],
     # Acting on elements
+    "do": [
+        ("tap-agent do 'fill id=card 4242' 'tap id=pay'",
+         "1. filled id=card\n"
+         "2. tapped id=pay\n"
+         "\n"
+         "# com.shop · window 1\n"
+         '@e6  [TextView]  "Paid. Receipt #4471"'),
+    ],
     "tap": [
         ("tap-agent tap @e4 --no-settle", "tapped @e4"),
         ("tap-agent tap id=pay",
@@ -411,6 +419,12 @@ NOTES: dict[str, list[str]] = {
         "whole new screen when it opened one. `--no-settle` returns at once.",
         "A refusal says what to do next, for example `several nodes match; use a ref from snapshot or a "
         "narrower selector`. Nothing is sent to the device.",
+    ],
+    "do": [
+        "Each step is a tap-agent command line in one argument, so quote what has spaces inside it: "
+        "`'tap \"text=Default apps\"'`.",
+        "Stops at the first step that fails, changes nothing on the screen or meets a permission dialog, "
+        "and prints which steps did not run.",
     ],
     "type": ["The target comes first, as for `fill`: `type [TARGET] TEXT`; alone, TEXT goes to the focused field. `fill TARGET TEXT` replaces the field's text instead."],
     "keyboard": ["`hide` sends one Back key only when a keyboard shows, then waits up to 2 s for it to go."],

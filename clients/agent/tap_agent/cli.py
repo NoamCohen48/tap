@@ -50,6 +50,7 @@ Drive an Android device through a running Tap daemon (`tap start`), one step per
   tap-agent snapshot                 # one line per node: @e3  [Button] "Log in"  id=login
   tap-agent tap @e3                  # act on a ref; prints what changed on screen
   tap-agent fill id=email me@example.com
+  tap-agent do 'fill id=email me@example.com' 'fill id=password secret' 'tap id=login'   # in one call
   tap-agent tap @e7 --expect toast:saved   # the tap must show a toast containing "saved"
   tap-agent wait text=Welcome
   tap-agent release
@@ -86,7 +87,7 @@ def _command_duration(value: str) -> float:
         raise argparse.ArgumentTypeError(str(error)) from None
 
 
-def parser() -> argparse.ArgumentParser:
+def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("-s", "--session", help="session name (default: $TAP_AGENT_SESSION or 'agent')")
     on_device = argparse.ArgumentParser(add_help=False, parents=[common])
@@ -118,7 +119,7 @@ def parser() -> argparse.ArgumentParser:
     budget = argparse.ArgumentParser(add_help=False)
     budget.add_argument("--timeout", type=_command_duration, help="command budget, at most 120s")
 
-    root = argparse.ArgumentParser(
+    root = kind(
         prog="tap-agent", description=DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     verbs = root.add_subparsers(dest="verb", required=True, metavar="<verb>")
@@ -315,6 +316,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--json", dest="as_json", action="store_true", help="the SDK snapshots (or texts) as a JSON array")
     p.add_argument("target", help="written selector with optional pkg and relations; no refs, first or index")
     p.add_argument("--texts", action="store_true", help="return raw text values instead of element state; preserve nulls and empty strings")
+
+    p = verb("do", "run several steps in one call, stopping at the first surprise; prints a line per step and the screen they led to", on_device)
+    p.add_argument("steps", nargs="+", metavar="STEP",
+                   help="a tap-agent command line as one argument, e.g. 'tap text=Apps' 'fill id=search maps' 'key enter': input verbs, wait, settle and scroll-until")
 
     p = verb("tap", "tap a node", on_device, settle)
     p.add_argument("target", help=TARGET_HELP)
@@ -674,8 +679,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 # Verbs after which no app deaths are reported: they need no device or session (record, export
-# and the inventory work without one), end the session, or list deaths themselves.
-UNREPORTED = frozenset({"watch", "attach", "sessions", "release", "devices", "server-info", "history", "map", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
+# and the inventory work without one), end the session, or report deaths themselves.
+UNREPORTED = frozenset({"do", "watch", "attach", "sessions", "release", "devices", "server-info", "history", "map", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
 
 
 def _reports_screen(args: argparse.Namespace) -> bool:
@@ -698,6 +703,10 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     v = args.verb
     device = getattr(args, "device", None)
     settle = _reports_screen(args)
+    if v == "do":
+        from . import steps
+
+        return steps.run(agent, args.steps, device)
     if v == "attach":
         return agent.attach(
             args.serial, idle=args.idle, wait_for_device=args.wait_for_device, inspect_quarantined=args.inspect_quarantined,

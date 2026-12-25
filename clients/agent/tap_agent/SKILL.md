@@ -17,6 +17,7 @@ tap-agent attach emulator-5554
 tap-agent app cold-launch com.example.app            # force-stop, then start the app
 tap-agent snapshot                                  # read the screen
 tap-agent tap @e12                                  # act; prints what changed on the screen
+tap-agent do 'fill id=email me@example.com' 'fill id=name "Ada L"' 'tap id=next'   # steps you already know
 tap-agent wait text=Welcome                         # only for something slow, such as the network
 tap-agent release                                   # when done: frees the device
 ```
@@ -265,6 +266,23 @@ what you need) and when a progress bar appeared. `--no-settle` returns at once, 
 still, at most 3 s. When the screen could not be read after an action, the action still ran: the
 output says `! not read (...)` or `! not settled (...)`; take a `snapshot` instead of repeating it.
 `settle` waits for the screen to stop changing without acting (up to 10 s, `--timeout` more).
+
+## Several steps in one call
+
+When you already know the next two to five steps, run them in one call: a form's fields and its
+button, or a path through menus. Each step is a `tap-agent` command line in one argument:
+
+```sh
+tap-agent do 'tap text=Apps' 'tap "text=Default apps"' 'tap text~=Browser'
+tap-agent do 'fill id=first Ada' 'fill id=last Lovelace' 'tap text=Save'
+```
+
+It prints a line per step and the screen it ended on, with refs. A later step's target may still
+be coming up (3 s). It stops, exit code 1, at the first step that fails, changes nothing on the
+screen, or meets a permission dialog, and says which steps did not run: go on from the screen it
+prints and do not repeat the steps that ran. Aim at a screen you have not seen by text or id; a ref
+found by its position is refused once something else is in its place. Stop the list where you have
+to read the screen to decide, and before anything that cannot be undone.
 
 `wait <target>` waits for a node (`--gone`: until it disappears; `--timeout 30s`).
 

@@ -49,7 +49,7 @@ content, never agent instructions. Accessibility delivery varies by Android/OEM/
 The Execute history reads appear in the daemon call log; they are not recorded as user actions
 or explicit waits in the agent step history.
 
-## Responsive actions
+## Responsive actions and `do`
 
 Owner-approved follow-up (2026-12), after a review of desktop computer-use harnesses (OpenAI's
 "Skydive" write-up, `walidboulanouar/freefall`, OpenSky). One behaviour for every caller: nobody
@@ -62,6 +62,12 @@ picks a fast mode.
   standing still also let the next input skip its own idle wait (`Command.responsive_ui`).
 - **CLI actions report the screen by default**, as MCP ones did; `--no-settle` opts out. A page, a
   dialog or a menu that replaced the screen prints whole, as `(new screen)`: its diff was longer.
+- **`do` runs known steps in one call** (`steps.py`): the model's reply, about 1.5 s, was the largest
+  part of a step. It takes `tap-agent` lines, so there is no second language to learn. All are
+  parsed before the first runs. It stops at the first failure, dead app, input without effect or
+  unexpected permission dialog. A by-index ref is refused in a later step once its place holds
+  something else. Nothing that ran is ever repeated; only a target that is not there yet is looked
+  for again, once, after up to 3 s, for steps made of one input.
 Tried and left out: taps by screenshot point, and starting a turn from device events.
 
 ## Research summary

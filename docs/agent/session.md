@@ -318,6 +318,29 @@ stands still instead, at most 3 s. If Android reports no focused app, settling f
 actionable error instead of sending an empty package name. Use `snapshot` to inspect that state; do
 not repeat an action just because the screen could not be read after it.
 
+### Several steps in one call
+
+`tap-agent do` (MCP `do`) runs steps that are already known without a call for each. Every step is a
+`tap-agent` command line in one argument: an action, or `wait`, `settle` or `scroll-until`.
+
+```console
+$ tap-agent do 'tap text=Apps' 'tap "text=Default apps"'
+1. tapped text=Apps
+2. tapped text=Default apps
+
+# com.android.permissioncontroller · window 1
+@e41  [FrameLayout]  desc="Default apps"  id=com.android.permissioncontroller:id/collapsing_toolbar
+@e44  [LinearLayout]  context="Browser app · Chrome"  accepts=tap  (by index)
+…
+```
+
+All lines are checked before the first one runs. A later step waits up to 3 s for its target. The
+list stops at the first step that fails, finds a watched app dead, changes nothing on the screen or
+meets a permission dialog it has no step for; the output says why, which steps did not run, and
+shows the screen (exit code 1, or 4 for a dead app). A ref found by its position in the screen is
+refused in a later step once something else is in that place. Each step is recorded in `history` as
+if it had been called alone.
+
 ## Check the result
 
 ```console
