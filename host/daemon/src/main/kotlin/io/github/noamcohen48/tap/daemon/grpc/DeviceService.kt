@@ -840,10 +840,10 @@ class DeviceService(
             val timeoutMs = if (request.hasTimeoutMs()) positive(request.timeoutMs, "timeout_ms") else attachedDevice.defaultTimeoutMs
             val xml =
                 attachedDevice.deviceSession.client
-                    .execute(Commands.dumpHierarchy(), timeoutMs)
+                    .execute(Commands.dumpHierarchy().toBuilder().setResponsiveUi(request.responsiveUi).build(), timeoutMs)
                     .text
             val screen = withContext(Dispatchers.Default) { ScreenSnapshots.screen(xml, request.selectorCandidates) }
-            attachedDevice.screen.record(screen)
+            if (request.peek) attachedDevice.screen.peek(screen) else attachedDevice.screen.record(screen)
         }
 
     override suspend fun resolveRef(request: ResolveRefRequest): ResolveRefResponse =

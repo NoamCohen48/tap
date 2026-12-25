@@ -147,6 +147,17 @@ def test_screen_snapshot_maps_nodes_and_changes(fake, client):
         assert not fake.devices.snapshot_requests[-1].selector_candidates and login.candidates == ()
 
 
+def test_a_peek_reads_at_once_and_leaves_the_refs_alone(fake, client):
+    with client.connect("t") as connection, connection.attach_device("emulator-5554") as device:
+        fake.devices.snapshot = pb.ScreenSnapshotResponse(snapshot_id=1, nodes=[_node("e1", text="Name")])
+        seen = device.screen_snapshot(responsive=True, peek=True)
+        request = fake.devices.peek_requests[-1]
+        assert request.responsive_ui and request.peek
+        assert (seen.snapshot_id, seen.nodes[0].ref, seen.nodes[0].text) == (0, "", "Name")
+        device.screen_snapshot()
+        assert not fake.devices.snapshot_requests[-1].responsive_ui
+
+
 def test_screen_snapshot_asks_for_and_maps_selector_candidates(fake, client):
     with client.connect("t") as connection, connection.attach_device("emulator-5554") as device:
         candidates = [

@@ -204,6 +204,7 @@ A request is an envelope around one operation:
 Request {
   session_id, generation     the authenticated identity
   timeout_ms                 0..120 000, from acceptance (a Command.timeout_ms is ignored)
+                             (Command.responsive_ui: do not wait for UiAutomator idle first)
   body: command (tap.v1.Command, `oneof op`) | health | screenshot | capture_evidence
         | sync_bootstrap | sync_poll
 }
@@ -218,6 +219,12 @@ predicate, and a sync request its package and authority. In Kotlin, `contracts/p
 (`Command.op`, `isMutation`, `targetSelector`, the `Commands`/`Requests` factories) and the
 driver's exhaustive `Request.dispatch(CommandHandler)`, which gives each operation its own
 result type.
+
+`Command.responsive_ui` runs a lookup, input or hierarchy read with UiAutomator's wait-for-idle
+timeout at zero for that command only. It weakens nothing else: exactly one match, the obscured
+check and every other precondition still hold. It is an additive field without a capability: a
+driver that does not know it waits for idle, which is only slower. Operations that never wait for
+idle ignore it.
 
 | `op` | Message | Fields | Result (`CommandResult.outcome`) |
 |---|---|---|---|

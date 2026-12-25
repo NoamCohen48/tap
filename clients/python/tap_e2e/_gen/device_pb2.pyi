@@ -594,16 +594,20 @@ class DeviceLogsResponse(_message.Message):
     def __init__(self, logcat: _Optional[str] = ..., logcat_truncated: _Optional[bool] = ..., crashes: _Optional[str] = ..., activities: _Optional[str] = ..., windows: _Optional[str] = ...) -> None: ...
 
 class ScreenSnapshotRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "timeout_ms", "selector_candidates")
+    __slots__ = ("client_connection_id", "attached_device_id", "timeout_ms", "selector_candidates", "responsive_ui", "peek")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
     SELECTOR_CANDIDATES_FIELD_NUMBER: _ClassVar[int]
+    RESPONSIVE_UI_FIELD_NUMBER: _ClassVar[int]
+    PEEK_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
     timeout_ms: int
     selector_candidates: bool
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., selector_candidates: _Optional[bool] = ...) -> None: ...
+    responsive_ui: bool
+    peek: bool
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., timeout_ms: _Optional[int] = ..., selector_candidates: _Optional[bool] = ..., responsive_ui: _Optional[bool] = ..., peek: _Optional[bool] = ...) -> None: ...
 
 class SelectorCandidate(_message.Message):
     __slots__ = ("selector", "kind")
