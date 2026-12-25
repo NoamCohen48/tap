@@ -24,9 +24,13 @@ SPINNER_STILL = 0.6
 """The same with a progress bar that was not there before. It may be a page still loading or a
 meter that belongs to it (storage used); the hierarchy does not say which, so ``Effect.spinner``
 does the telling and the watch does not wait for it to go."""
-UNCHANGED = 0.8
-"""How long an input may take to show anything before the screen counts as unchanged. Text that
-changed on its own does not end the watch sooner: a clock ticks whether or not a page opens."""
+TEXT_ONLY = 0.8
+"""How long the controls may take to follow when only text changed. Such text does not end the watch
+sooner: a clock ticks whether or not a page opens."""
+UNCHANGED = 2.5
+"""How long an input may take to show anything before the screen counts as unchanged. An app that
+saves a setting before it moves the switch was seen to take up to 1.9 s, and who is told too soon
+that nothing happened taps again and undoes it."""
 CHANGING = 1.6
 LOADING = 3.0
 """A page with no controls yet is worth waiting for."""
@@ -129,7 +133,7 @@ def watch(
     started = clock()
     last: Look | None = None
     controls_since = text_since = started
-    longest = CHANGING
+    longest, begun = CHANGING, False
     while True:
         seen = look()
         now = clock()
@@ -146,6 +150,8 @@ def watch(
             text_since = now
         last = seen
         moved = seen.controls != before.controls
+        if moved and not begun:
+            begun, longest = True, max(longest, elapsed + CHANGING)  # a late effect gets its time to end too
         spinner = seen.spinners > before.spinners
         loading = not seen.controls and bool(before.controls)
         if loading:
@@ -157,9 +163,9 @@ def watch(
                 return Effect("changed", elapsed, spinner)
             if elapsed >= longest:
                 return Effect("changing", elapsed, spinner)
-        elif elapsed >= UNCHANGED:
-            if seen.text == before.text:
+        elif seen.text == before.text:
+            if elapsed >= UNCHANGED:
                 return Effect("none", elapsed, spinner)
-            if now - text_since >= TEXT_STILL or elapsed >= longest:
-                return Effect("text", elapsed, spinner)
+        elif elapsed >= TEXT_ONLY and (now - text_since >= TEXT_STILL or elapsed >= longest):
+            return Effect("text", elapsed, spinner)
         sleep(POLL)
