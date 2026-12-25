@@ -392,6 +392,21 @@ class EvidenceServiceTest {
         }
 
     @Test
+    fun `the value that a password field draws while it says dots is masked`() =
+        evidenceTest {
+            val id = execute(wait, timedOut).evidence.afterEvidenceId
+            val children = Dumps.node(text = "Password") + Dumps.node(text = "Milk") + Dumps.node(text = "Too weak")
+            answer(
+                nextRequest().first,
+                screenOf(
+                    Dumps.node(text = "••••", children = children).replaceFirst("password=\"false\"", "password=\"true\""),
+                    Dumps.node(text = "Next"),
+                ),
+            )
+            assertEquals(listOf("<redacted>", "Password", "<redacted>", "Too weak", "Next"), get(id).screen.nodesList.map { it.text })
+        }
+
+    @Test
     fun `a client captures for a failure of its own`() =
         evidenceTest(EvidenceRules.OFF) {
             val request =

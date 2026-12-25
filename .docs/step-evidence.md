@@ -175,7 +175,9 @@ steps, not the trees, which are one `page.save_evidence` away while the history 
 
 - The tree passes through the same redactor as the event log: text typed as sensitive and text a
   redaction pattern names is masked, in every text field and in the selectors. The text of a password field is
-  removed.
+  removed, also where Compose draws it: a text inside the field that is as long as the field's own, since around
+  "show password" the two can be of different moments. When their lengths differ too, the drawn value stays: type
+  secrets as `sensitive`, which masks them everywhere.
 - Kept screens are redacted before they are written, and rewritten when a rule is added later. If
   that fails they are withheld.
 - **Pictures are not redacted**, in memory or in history, also not by a rule added later. `image:
