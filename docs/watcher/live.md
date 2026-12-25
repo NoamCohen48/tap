@@ -196,8 +196,8 @@ action times are when the server sent the call and got its reply; a log entry's 
 the server read the line from the device. Before / After frames
 and action markers are therefore approximate (encoding, transport and frame rate add delay).
 A still screen sends no new frames, so a recording's media time can be shorter than the
-wall time it covered; no frames are invented. The watcher does not show test names or outcomes yet,
-only connections and their actions.
+wall time it covered; no frames are invented. The watcher does not show test names or outcomes,
+only connections and their actions; [Tap test](../test/index.md) does.
 
 A reader that falls behind the video is disconnected instead of slowing the device down, and
 reconnects.

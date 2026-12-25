@@ -11,6 +11,7 @@ import "client_connection.proto";
 import "device_log.proto";
 import "event_log.proto";
 import "performance.proto";
+import "test.proto";
 
 option java_package = "io.github.noamcohen48.tap.api.v1";
 option java_multiple_files = true;
@@ -71,7 +72,24 @@ message Activity {
     LoggedEvent event = 8;
     // A call the connection started; its `event` follows when it finishes.
     CallStarted call_started = 9;
+    // A test took its devices, and how it ended (`test.proto`). Its calls carry the attempt's id.
+    TestStarted test_started = 10;
+    TestFinished test_finished = 11;
   }
+}
+
+message TestStarted {
+  string test_attempt_id = 1;
+  TestIdentity test = 2;
+  repeated string attached_device_ids = 3;
+  repeated string serials = 4;
+}
+
+message TestFinished {
+  string test_attempt_id = 1;
+  TestIdentity test = 2;
+  TestOutcome outcome = 3;
+  TestFailure failure = 4;
 }
 
 // A device call as it begins, so a watcher can show what runs now. `call` is the event the log

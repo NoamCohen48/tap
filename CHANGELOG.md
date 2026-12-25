@@ -6,6 +6,17 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+- **Tap test** (`tap-test`, new and experimental): your pytest tests in the browser. Run all, some or one, or
+  have a test run again when you save a file. Each step shows the screen before and after it, the line
+  of code that made the call, the elements with their selectors, and the device log. A `tap-test.toml` names
+  the command that lists and runs the tests of any other framework. A ready-made runner for JUnit, live
+  video and a file to share are not there yet.
+- **Daemon**: `TestService` lets a test runner's plugin say which test each call belongs to, and `Watch`
+  reports when a test starts and ends. A logged call also names the source line that made it, when the
+  client sends it, and what a read returned.
+- **Python SDK**: the pytest plugin reports each test and the lines behind each call. It never fails a
+  test over this.
+
 - **Daemon** now keeps clean instrumentation available for up to 60 seconds after
   detach by default. Each attachment still has fresh credentials and a fresh session.
   Use `--driver-idle-timeout-ms 0` to stop instrumentation after every attachment.

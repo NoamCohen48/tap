@@ -24,7 +24,8 @@ import io.github.noamcohen48.tap.api.v1.Error as CommandError
  * indeterminate: its effect is unknown, never proof that no input occurred. An app or device call is also written to the device's
  * log when it starts and when it ends ([io.github.noamcohen48.tap.daemon.core.DeviceLog.hostAction]). Its start/finish boundaries are on [MediaClock], the
  * clock video frames are received on, so a viewer can line the two up. The step the call carried
- * ([STEP]) is copied to the event and to those log entries. Watchers also see a kept call when it
+ * ([STEP]) is copied to the event and to those log entries; the lines that made it ([SOURCE]), the test
+ * the device is in and what a read returned ([resultOf]) to the event. Watchers also see a kept call when it
  * starts ([io.github.noamcohen48.tap.daemon.core.EventLog.started]).
  *
  * An input ([changesTheScreen]) gets the screens [rules] ask for around it, and the one before it when
@@ -39,6 +40,7 @@ internal suspend fun <T> AttachedDevice.recorded(
     rules: EvidenceRules = evidenceRules,
     targetOf: (T) -> InputTarget? = { null },
     videoTaps: () -> List<VideoTap> = { emptyList() },
+    resultOf: (T) -> String? = { null },
     block: suspend () -> T,
 ): T {
     val step = STEP.get()
@@ -70,7 +72,11 @@ internal suspend fun <T> AttachedDevice.recorded(
             .setStartedMonotonicNs(started)
             .setClockId(MediaClock.id)
             .apply(call)
-            .apply { step?.let(::setStep) }
+            .apply {
+                step?.let(::setStep)
+                SOURCE.get()?.let(::addAllSource)
+                this@recorded.testAttemptId?.let(::setTestAttemptId)
+            }
     // A call the host runs itself goes into the device log here. A driver command does not: the
     // driver writes its own lines, in order with the app's.
     val operation =
@@ -102,6 +108,7 @@ internal suspend fun <T> AttachedDevice.recorded(
             event.evidence = evidence.build()
         }
         if (keepEvent) {
+            aimed?.let(event::setTarget)
             val seq = events.appendRedacted(event.setFinishedMonotonicNs(finished).setDurationMs(durationMs).addAllVideoTaps(videoTaps()), eventRedactor)
             if (evidence?.hasAfterEvidenceId() == true) captures += evidence.afterEvidenceId
             if (event.failure.hasEvidenceId()) captures += event.failure.evidenceId
@@ -157,6 +164,7 @@ internal suspend fun <T> AttachedDevice.recorded(
         event.error = it
         if (it.code == io.github.noamcohen48.tap.api.v1.ErrorCode.ERR_INDETERMINATE) event.indeterminate = true
     }
+    if (!event.hasError()) resultOf(result)?.let { event.result = eventRedactor.redact(it) }
     try {
         val after =
             when {

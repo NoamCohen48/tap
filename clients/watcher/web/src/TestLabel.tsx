@@ -1,5 +1,5 @@
-import { connectionLabel } from "./describe";
-import { testName } from "./names";
+import { connectionLabel } from "@parts/describe";
+import { testName } from "@parts/names";
 
 /** A connection by the test it runs: the method, then its class muted. The full name is the title. */
 export function TestLabel({ label }: { label: string }) {

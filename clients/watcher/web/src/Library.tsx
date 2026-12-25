@@ -4,8 +4,8 @@
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api, errorText } from "./api";
-import { connectionLabel, describe, failed, summary } from "./describe";
-import { bytes, dateTime, duration, plural } from "./format";
+import { connectionLabel, describe, failed, summary } from "@parts/describe";
+import { bytes, dateTime, duration, plural } from "@parts/format";
 import { LoggedEventSchema } from "./gen/event_log_pb";
 import { RecordingKind, type ListRecordingsResponse, type Recording } from "./gen/watcher_pb";
 import * as Icon from "./icons";

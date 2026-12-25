@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { ActionHead, BeforeAfter, ratioStyle, Storyboard } from "./ActionPictures";
 import type { Action, Running, SessionMark } from "./activity";
 import { api, errorText } from "./api";
-import { summary } from "./describe";
-import { bytes, clock, duration } from "./format";
+import { summary } from "@parts/describe";
+import { bytes, clock, duration } from "@parts/format";
 import type { ActiveRecording, Recording } from "./gen/watcher_pb";
 import type { Lost } from "./DeviceView";
 import { during } from "./perf";

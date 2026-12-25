@@ -17,7 +17,7 @@ import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { IntentExtra } from "./app_pb";
 import { file_app } from "./app_pb";
-import type { Command, CommandEvidence, Error } from "./command_pb";
+import type { Command, CommandEvidence, Error, InputTarget } from "./command_pb";
 import { file_command } from "./command_pb";
 import type { Failure } from "./failure_pb";
 import { file_failure } from "./failure_pb";
@@ -27,7 +27,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file event_log.proto.
  */
 export const file_event_log: GenFile = /*@__PURE__*/
-  fileDesc("Cg9ldmVudF9sb2cucHJvdG8SBnRhcC52MSLSBAoLTG9nZ2VkRXZlbnQSCwoDc2VxGAEgASgDEhMKC2F0X2Vwb2NoX21zGAIgASgDEhMKC2R1cmF0aW9uX21zGAMgASgDEg4KBnNlcmlhbBgEIAEoCRIiCgdjb21tYW5kGAYgASgLMg8udGFwLnYxLkNvbW1hbmRIABIeCgNhcHAYByABKAsyDy50YXAudjEuQXBwQ2FsbEgAEiQKBmRldmljZRgKIAEoCzISLnRhcC52MS5EZXZpY2VDYWxsSAASIQoFZXJyb3IYCCABKAsyDS50YXAudjEuRXJyb3JIAYgBARIlCgdmYWlsdXJlGAkgASgLMg8udGFwLnYxLkZhaWx1cmVIAogBARIhChRzdGFydGVkX21vbm90b25pY19ucxgLIAEoA0gDiAEBEiIKFWZpbmlzaGVkX21vbm90b25pY19ucxgMIAEoA0gEiAEBEhAKCGNsb2NrX2lkGA0gASgJEhEKBHN0ZXAYDiABKAlIBYgBARIVCg1pbmRldGVybWluYXRlGA8gASgIEhoKEmF0dGFjaGVkX2RldmljZV9pZBgQIAEoCRIpCghldmlkZW5jZRgRIAEoCzIXLnRhcC52MS5Db21tYW5kRXZpZGVuY2USJAoKdmlkZW9fdGFwcxgSIAMoCzIQLnRhcC52MS5WaWRlb1RhcEIGCgRjYWxsQggKBl9lcnJvckIKCghfZmFpbHVyZUIXChVfc3RhcnRlZF9tb25vdG9uaWNfbnNCGAoWX2ZpbmlzaGVkX21vbm90b25pY19uc0IHCgVfc3RlcCJ3CghWaWRlb1RhcBISCgp4X2ZyYWN0aW9uGAEgASgCEhIKCnlfZnJhY3Rpb24YAiABKAISFQoNZGlzcGxheV93aWR0aBgDIAEoDRIWCg5kaXNwbGF5X2hlaWdodBgEIAEoDRIUCgxtb25vdG9uaWNfbnMYBSABKAMimAIKB0FwcENhbGwSEQoJb3BlcmF0aW9uGAEgASgJEhQKDHBhY2thZ2VfbmFtZRgCIAEoCRIVCghhY3Rpdml0eRgDIAEoCUgAiAEBEhcKCnBlcm1pc3Npb24YBCABKAlIAYgBARIXCgp0aW1lb3V0X21zGAUgASgDSAKIAQESEAoDdXJpGAYgASgJSAOIAQESFAoHYW55X2FwcBgHIAEoCEgEiAEBEiMKBmV4dHJhcxgIIAMoCzITLnRhcC52MS5JbnRlbnRFeHRyYRIPCgdsb2NhbGVzGAkgAygJQgsKCV9hY3Rpdml0eUINCgtfcGVybWlzc2lvbkINCgtfdGltZW91dF9tc0IGCgRfdXJpQgoKCF9hbnlfYXBwIsoFCgpEZXZpY2VDYWxsEhEKCW9wZXJhdGlvbhgBIAEoCRIUCgdlbmFibGVkGAIgASgISACIAQESFwoKZm9udF9zY2FsZRgDIAEoAkgBiAEBEhgKC2RlbnNpdHlfZHBpGAQgASgFSAKIAQESGgoNYWlycGxhbmVfbW9kZRgFIAEoCEgDiAEBEhEKBHdpZmkYBiABKAhIBIgBARIYCgttb2JpbGVfZGF0YRgHIAEoCEgFiAEBEg8KB2xvY2FsZXMYCCADKAkSFQoIbGF0aXR1ZGUYCSABKAFIBogBARIWCglsb25naXR1ZGUYCiABKAFIB4gBARIYCgtkZXZpY2VfcGF0aBgLIAEoCUgIiAEBEhcKCnNpemVfYnl0ZXMYDCABKANICYgBARIfChJoaWdoX2NvbnRyYXN0X3RleHQYDSABKAhICogBARIcCg9jb2xvcl9pbnZlcnNpb24YDiABKAhIC4gBARIWCglib2xkX3RleHQYDyABKAhIDIgBARIXCgphY2N1cmFjeV9tGBAgASgCSA2IAQESFwoKYWx0aXR1ZGVfbRgRIAEoAUgOiAEBEh4KEW1pY3JvcGhvbmVfcHJlc2V0GBIgASgJSA+IAQFCCgoIX2VuYWJsZWRCDQoLX2ZvbnRfc2NhbGVCDgoMX2RlbnNpdHlfZHBpQhAKDl9haXJwbGFuZV9tb2RlQgcKBV93aWZpQg4KDF9tb2JpbGVfZGF0YUILCglfbGF0aXR1ZGVCDAoKX2xvbmdpdHVkZUIOCgxfZGV2aWNlX3BhdGhCDQoLX3NpemVfYnl0ZXNCFQoTX2hpZ2hfY29udHJhc3RfdGV4dEISChBfY29sb3JfaW52ZXJzaW9uQgwKCl9ib2xkX3RleHRCDQoLX2FjY3VyYWN5X21CDQoLX2FsdGl0dWRlX21CFAoSX21pY3JvcGhvbmVfcHJlc2V0QjMKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQg1FdmVudExvZ1Byb3RvUAFiBnByb3RvMw", [file_app, file_command, file_failure]);
+  fileDesc("Cg9ldmVudF9sb2cucHJvdG8SBnRhcC52MSLYBQoLTG9nZ2VkRXZlbnQSCwoDc2VxGAEgASgDEhMKC2F0X2Vwb2NoX21zGAIgASgDEhMKC2R1cmF0aW9uX21zGAMgASgDEg4KBnNlcmlhbBgEIAEoCRIiCgdjb21tYW5kGAYgASgLMg8udGFwLnYxLkNvbW1hbmRIABIeCgNhcHAYByABKAsyDy50YXAudjEuQXBwQ2FsbEgAEiQKBmRldmljZRgKIAEoCzISLnRhcC52MS5EZXZpY2VDYWxsSAASIQoFZXJyb3IYCCABKAsyDS50YXAudjEuRXJyb3JIAYgBARIlCgdmYWlsdXJlGAkgASgLMg8udGFwLnYxLkZhaWx1cmVIAogBARIhChRzdGFydGVkX21vbm90b25pY19ucxgLIAEoA0gDiAEBEiIKFWZpbmlzaGVkX21vbm90b25pY19ucxgMIAEoA0gEiAEBEhAKCGNsb2NrX2lkGA0gASgJEhEKBHN0ZXAYDiABKAlIBYgBARIVCg1pbmRldGVybWluYXRlGA8gASgIEhoKEmF0dGFjaGVkX2RldmljZV9pZBgQIAEoCRIpCghldmlkZW5jZRgRIAEoCzIXLnRhcC52MS5Db21tYW5kRXZpZGVuY2USJAoKdmlkZW9fdGFwcxgSIAMoCzIQLnRhcC52MS5WaWRlb1RhcBImCgZzb3VyY2UYEyADKAsyFi50YXAudjEuU291cmNlTG9jYXRpb24SFwoPdGVzdF9hdHRlbXB0X2lkGBQgASgJEhMKBnJlc3VsdBgVIAEoCUgGiAEBEiMKBnRhcmdldBgWIAEoCzITLnRhcC52MS5JbnB1dFRhcmdldEIGCgRjYWxsQggKBl9lcnJvckIKCghfZmFpbHVyZUIXChVfc3RhcnRlZF9tb25vdG9uaWNfbnNCGAoWX2ZpbmlzaGVkX21vbm90b25pY19uc0IHCgVfc3RlcEIJCgdfcmVzdWx0Ij4KDlNvdXJjZUxvY2F0aW9uEgwKBGZpbGUYASABKAkSDAoEbGluZRgCIAEoBRIQCghmdW5jdGlvbhgDIAEoCSI1CgtTb3VyY2VTdGFjaxImCgZmcmFtZXMYASADKAsyFi50YXAudjEuU291cmNlTG9jYXRpb24idwoIVmlkZW9UYXASEgoKeF9mcmFjdGlvbhgBIAEoAhISCgp5X2ZyYWN0aW9uGAIgASgCEhUKDWRpc3BsYXlfd2lkdGgYAyABKA0SFgoOZGlzcGxheV9oZWlnaHQYBCABKA0SFAoMbW9ub3RvbmljX25zGAUgASgDIpgCCgdBcHBDYWxsEhEKCW9wZXJhdGlvbhgBIAEoCRIUCgxwYWNrYWdlX25hbWUYAiABKAkSFQoIYWN0aXZpdHkYAyABKAlIAIgBARIXCgpwZXJtaXNzaW9uGAQgASgJSAGIAQESFwoKdGltZW91dF9tcxgFIAEoA0gCiAEBEhAKA3VyaRgGIAEoCUgDiAEBEhQKB2FueV9hcHAYByABKAhIBIgBARIjCgZleHRyYXMYCCADKAsyEy50YXAudjEuSW50ZW50RXh0cmESDwoHbG9jYWxlcxgJIAMoCUILCglfYWN0aXZpdHlCDQoLX3Blcm1pc3Npb25CDQoLX3RpbWVvdXRfbXNCBgoEX3VyaUIKCghfYW55X2FwcCLKBQoKRGV2aWNlQ2FsbBIRCglvcGVyYXRpb24YASABKAkSFAoHZW5hYmxlZBgCIAEoCEgAiAEBEhcKCmZvbnRfc2NhbGUYAyABKAJIAYgBARIYCgtkZW5zaXR5X2RwaRgEIAEoBUgCiAEBEhoKDWFpcnBsYW5lX21vZGUYBSABKAhIA4gBARIRCgR3aWZpGAYgASgISASIAQESGAoLbW9iaWxlX2RhdGEYByABKAhIBYgBARIPCgdsb2NhbGVzGAggAygJEhUKCGxhdGl0dWRlGAkgASgBSAaIAQESFgoJbG9uZ2l0dWRlGAogASgBSAeIAQESGAoLZGV2aWNlX3BhdGgYCyABKAlICIgBARIXCgpzaXplX2J5dGVzGAwgASgDSAmIAQESHwoSaGlnaF9jb250cmFzdF90ZXh0GA0gASgISAqIAQESHAoPY29sb3JfaW52ZXJzaW9uGA4gASgISAuIAQESFgoJYm9sZF90ZXh0GA8gASgISAyIAQESFwoKYWNjdXJhY3lfbRgQIAEoAkgNiAEBEhcKCmFsdGl0dWRlX20YESABKAFIDogBARIeChFtaWNyb3Bob25lX3ByZXNldBgSIAEoCUgPiAEBQgoKCF9lbmFibGVkQg0KC19mb250X3NjYWxlQg4KDF9kZW5zaXR5X2RwaUIQCg5fYWlycGxhbmVfbW9kZUIHCgVfd2lmaUIOCgxfbW9iaWxlX2RhdGFCCwoJX2xhdGl0dWRlQgwKCl9sb25naXR1ZGVCDgoMX2RldmljZV9wYXRoQg0KC19zaXplX2J5dGVzQhUKE19oaWdoX2NvbnRyYXN0X3RleHRCEgoQX2NvbG9yX2ludmVyc2lvbkIMCgpfYm9sZF90ZXh0Qg0KC19hY2N1cmFjeV9tQg0KC19hbHRpdHVkZV9tQhQKEl9taWNyb3Bob25lX3ByZXNldEIzCiBpby5naXRodWIubm9hbWNvaGVuNDgudGFwLmFwaS52MUINRXZlbnRMb2dQcm90b1ABYgZwcm90bzM", [file_app, file_command, file_failure]);
 
 /**
  * @generated from message tap.v1.LoggedEvent
@@ -147,6 +147,37 @@ export type LoggedEvent = Message<"tap.v1.LoggedEvent"> & {
    * @generated from field: repeated tap.v1.VideoTap video_taps = 18;
    */
   videoTaps: VideoTap[];
+
+  /**
+   * The lines of the caller's project that made the call, innermost first, when the client sent them
+   * (the `tap-source-bin` header, a serialized SourceStack). A helper comes before the test that used it.
+   *
+   * @generated from field: repeated tap.v1.SourceLocation source = 19;
+   */
+  source: SourceLocation[];
+
+  /**
+   * The test the device was in when the call started (`TestService.BeginTest`); empty for none.
+   *
+   * @generated from field: string test_attempt_id = 20;
+   */
+  testAttemptId: string;
+
+  /**
+   * What a read returned, in one short line: true, 3, a text (at most 200 characters). Absent for
+   * other calls and for a failure.
+   *
+   * @generated from field: optional string result = 21;
+   */
+  result?: string | undefined;
+
+  /**
+   * What an input aimed at and where the finger went down (`CommandResult.input_target`); absent for
+   * other calls and while it runs.
+   *
+   * @generated from field: tap.v1.InputTarget target = 22;
+   */
+  target?: InputTarget | undefined;
 };
 
 /**
@@ -155,6 +186,56 @@ export type LoggedEvent = Message<"tap.v1.LoggedEvent"> & {
  */
 export const LoggedEventSchema: GenMessage<LoggedEvent> = /*@__PURE__*/
   messageDesc(file_event_log, 0);
+
+/**
+ * @generated from message tap.v1.SourceLocation
+ */
+export type SourceLocation = Message<"tap.v1.SourceLocation"> & {
+  /**
+   * Relative to the project the test runs in, with forward slashes.
+   *
+   * @generated from field: string file = 1;
+   */
+  file: string;
+
+  /**
+   * From 1.
+   *
+   * @generated from field: int32 line = 2;
+   */
+  line: number;
+
+  /**
+   * @generated from field: string function = 3;
+   */
+  function: string;
+};
+
+/**
+ * Describes the message tap.v1.SourceLocation.
+ * Use `create(SourceLocationSchema)` to create a new message.
+ */
+export const SourceLocationSchema: GenMessage<SourceLocation> = /*@__PURE__*/
+  messageDesc(file_event_log, 1);
+
+/**
+ * The value of the `tap-source-bin` header: at most 8 frames.
+ *
+ * @generated from message tap.v1.SourceStack
+ */
+export type SourceStack = Message<"tap.v1.SourceStack"> & {
+  /**
+   * @generated from field: repeated tap.v1.SourceLocation frames = 1;
+   */
+  frames: SourceLocation[];
+};
+
+/**
+ * Describes the message tap.v1.SourceStack.
+ * Use `create(SourceStackSchema)` to create a new message.
+ */
+export const SourceStackSchema: GenMessage<SourceStack> = /*@__PURE__*/
+  messageDesc(file_event_log, 2);
 
 /**
  * @generated from message tap.v1.VideoTap
@@ -193,7 +274,7 @@ export type VideoTap = Message<"tap.v1.VideoTap"> & {
  * Use `create(VideoTapSchema)` to create a new message.
  */
 export const VideoTapSchema: GenMessage<VideoTap> = /*@__PURE__*/
-  messageDesc(file_event_log, 1);
+  messageDesc(file_event_log, 3);
 
 /**
  * An AppService call. `operation` is the RPC in snake_case: install, uninstall, force_stop,
@@ -266,7 +347,7 @@ export type AppCall = Message<"tap.v1.AppCall"> & {
  * Use `create(AppCallSchema)` to create a new message.
  */
 export const AppCallSchema: GenMessage<AppCall> = /*@__PURE__*/
-  messageDesc(file_event_log, 2);
+  messageDesc(file_event_log, 4);
 
 /**
  * A DeviceService condition call. `operation` is the RPC in snake_case: set_animations,
@@ -395,5 +476,5 @@ export type DeviceCall = Message<"tap.v1.DeviceCall"> & {
  * Use `create(DeviceCallSchema)` to create a new message.
  */
 export const DeviceCallSchema: GenMessage<DeviceCall> = /*@__PURE__*/
-  messageDesc(file_event_log, 3);
+  messageDesc(file_event_log, 5);
 

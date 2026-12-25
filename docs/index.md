@@ -112,6 +112,14 @@ and emulators. Your app stays as it is: Tap drives it from the outside.
 
     [Tap Studio](studio/index.md){ .md-button }
 
+=== "Run your tests"
+
+    Tap test lists a project's tests in your browser: pytest by itself, others through a small script. Run one, or have it run again
+    whenever you save a file. For each step it shows the screen before and after, the line of code
+    that made the call and the device log at that moment.
+
+    [Tap test](test/index.md){ .md-button }
+
 === "Watch a run"
 
     Tap watcher shows every device in your browser while your tests run: which test process
@@ -151,7 +159,7 @@ and emulators. Your app stays as it is: Tap drives it from the outside.
 <div class="tap-flow" role="list" aria-label="How a Tap command reaches the device">
   <div class="tap-flow__box" role="listitem">
     <strong>Your tests and tools</strong>
-    <span>JUnit 5, pytest, Tap agent, Tap Studio, Tap watcher, Tap explorer</span>
+    <span>JUnit 5, pytest, Tap agent, Tap Studio, Tap watcher, Tap explorer, Tap test</span>
   </div>
   <div class="tap-flow__arrow" aria-hidden="true">gRPC</div>
   <div class="tap-flow__box tap-flow__box--accent" role="listitem">

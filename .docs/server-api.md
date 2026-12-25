@@ -371,6 +371,19 @@ is in `contracts/api/README.md`. Every RPC has its own `<Rpc>Request`/`<Rpc>Resp
 | `ListConnections()` → `repeated ConnectionEntry` | Every live connection: id, name, `hold` when held, `idle_ms` since the last call naming it, and its attached devices (id, serial, generation, evidence policy). How a later process (`tap` CLI) finds a held connection by name. |
 | `Events(client_connection_id, after_seq)` → `{repeated LoggedEvent events, dropped}` | The connection's event log (`event_log.proto`), events with `seq > after_seq`, oldest first. Kept for every connection while it lives, the last 2000 (`dropped` counts evictions). Logged: every `Execute` except `device_info` / `dump_hierarchy` (the command as sent, except that a `sensitive` `SetText` / `TypeText` is logged without its `text`), and install / uninstall / force-stop / clear-data / grant / revoke / launch / cold launch / foreground / open link (`AppCall{operation, package_name, activity?, permission?, timeout_ms?, uri?, any_app?, extras}`), each with serial, start, duration, and `error` (driver `Error`) or `failure` (the RPC's `Failure`). Calls rejected before admission (invalid argument, unknown or foreign device) are not logged. Admitted cancelled calls remain indeterminate. Renews a held connection. Unknown connection: `NOT_FOUND`. |
 
+**Tests** (`test.proto`, `TestService`). A runner's plugin calls `BeginTest(client_connection_id,
+attached_device_ids, test{id, display_name, project, run_id})` when a test has its devices and gets a
+`test_attempt_id`; `EndTest(…, test_attempt_id, outcome, failure?)` when it gives them back. Calls on
+these devices that start in between carry `LoggedEvent.test_attempt_id`, and `Watch` reports
+`test_started` and `test_finished`. A device that begins another test leaves the first, and a test
+whose connection ends is ended by the server; both end as `INCOMPLETE`. The outcome is the runner's.
+Reporting is best effort: a plugin never fails a test over it.
+
+**Source lines.** A client may send the header `tap-source-bin`, a serialized `SourceStack`: up to 8
+lines of the caller's project that made the call, innermost first, relative to the project. The daemon
+copies it to `LoggedEvent.source`. `LoggedEvent.result` is what a read returned, in one line; `LoggedEvent.target` is what an input aimed at,
+for clients that follow a run live (`ScreenEvidence.target` is set only in history).
+
 **Steps.** A client may send the header `tap-step: <id>` (1 to 64 of `A-Z a-z 0-9 . _ -`; a
 malformed one is `INVALID_ARGUMENT` before anything runs) with any call. The daemon copies it to
 `LoggedEvent.step` and to the `LogAction.step` of the device log entries the call caused, so a
@@ -876,7 +889,7 @@ for every RPC).
 
 | RPC | Semantics |
 |---|---|
-| `Watch(after_seq)` → stream `WatchResponse{connections, activities, dropped}` | The daemon-wide activity log (`ActivityLog`, last 10000): `connection_opened{name, held}`, `connection_closed{reason}`, `device_attached{attached_device_id, serial, generation}`, `device_detached{…, reason}`, every logged call as it starts (`call_started{call}`: the `LoggedEvent` before it ran, without seq, duration, outcome or finish) and when it ends (`event`, the same `LoggedEvent` as `Events`), each with a daemon-lifetime `seq`. A watcher pairs the two by connection, serial and `started_monotonic_ns`; a cancelled call ends with an `event` marked `indeterminate`. The first response carries the live connections (sorted by name) and the backlog after `after_seq`; later ones carry live activity. Backlog and live registration are atomic (no gap, no repeat). `dropped` counts evictions since the daemon started. Each reader has a bounded queue (1024); a slow reader gets `RESOURCE_EXHAUSTED` and resumes after its last seq. Negative cursor: `INVALID_ARGUMENT`. |
+| `Watch(after_seq)` → stream `WatchResponse{connections, activities, dropped}` | The daemon-wide activity log (`ActivityLog`, last 10000): `connection_opened{name, held}`, `connection_closed{reason}`, `device_attached{attached_device_id, serial, generation}`, `device_detached{…, reason}`, every logged call as it starts (`call_started{call}`: the `LoggedEvent` before it ran, without seq, duration, outcome or finish) and when it ends (`event`, the same `LoggedEvent` as `Events`), `test_started` and `test_finished` (Tests, above), each with a daemon-lifetime `seq`. A watcher pairs the two by connection, serial and `started_monotonic_ns`; a cancelled call ends with an `event` marked `indeterminate`. The first response carries the live connections (sorted by name) and the backlog after `after_seq`; later ones carry live activity. Backlog and live registration are atomic (no gap, no repeat). `dropped` counts evictions since the daemon started. Each reader has a bounded queue (1024); a slow reader gets `RESOURCE_EXHAUSTED` and resumes after its last seq. Negative cursor: `INVALID_ARGUMENT`. |
 | `WatchVideo(serial)` → stream `{header | frame}` | One device's screen as H.264 (below). |
 | `WatchLog(attached_device_id, after_cursor)` → stream `WatchLogResponse{entries, dropped, clock_id}` | One attachment's device log (`LogEntry`, as `ReadLog` with `follow` and no filter, redacted the same way): what the daemon still has after `after_cursor`, then live. The first response carries `dropped` and the `clock_id` of `LogEntry.host_monotonic_ns`. The stream ends normally when the device is detached. Unknown attachment: `NOT_FOUND`; capture off: `FAILED_PRECONDITION`; a reader that falls too far behind: `RESOURCE_EXHAUSTED` (read again after the last cursor). The attachment id comes from `Watch` (`device_attached`, or the snapshot). |
 | `WatchPerformance(attached_device_id)` → stream `WatchPerformanceResponse{capture_number, samples}` | The performance capture a test runs on the attachment (`StartPerformanceCapture`), polled from the sampler every 250 ms (`DevicePerformance.watch`); it starts none. `capture_number` counts captures per attachment from 1; a first response with 0 says none has run. A stream starts at the first sample of the running (or last) capture, at most 2 000 samples of a kind per response, each once: responses of one number are concatenated. `windows` is always the whole list, `finished_monotonic_ns` is 0 until everything of an ended capture is sent. Without the stop-time parts: `frame_counters`, the clock drift, and the exact cut at start and stop. Later captures follow; the stream ends normally at detach. Unknown attachment: `NOT_FOUND`. |
@@ -1040,7 +1053,6 @@ A conforming client:
 ## 6. Not implemented
 
 - No remote (non-loopback) mode.
-- No test markers in the activity stream (deferred: `.docs/test-watcher-test-markers.md`).
 
 ## AndroidSystemService
 

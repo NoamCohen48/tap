@@ -2,10 +2,10 @@
 // the step it runs (or ran last) and how that went. Pure, so the wall and the device pane agree.
 
 import { endedMs, type Action, type DeviceActivity } from "./activity";
-import { summary } from "./describe";
-import { ago, clock, duration } from "./format";
+import { summary } from "@parts/describe";
+import { ago, clock, duration } from "@parts/format";
 import type { ConnectionEntry } from "./gen/client_connection_pb";
-import { testName } from "./names";
+import { testName } from "@parts/names";
 import { DeviceState, type DeviceEntry } from "./gen/device_pb";
 
 export type Tone = "run" | "idle" | "free" | "warn";

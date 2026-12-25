@@ -6,7 +6,7 @@ import { memo, useContext, useEffect, useRef, useState, type RefObject } from "r
 import type { Action } from "./activity";
 import { errorText } from "./api";
 import { failureLine, readout, recent, type FleetDevice } from "./fleet";
-import { plural } from "./format";
+import { plural } from "@parts/format";
 import { store, usePageVisible } from "./hooks";
 import * as Icon from "./icons";
 import { ratioStyle } from "./ActionPictures";

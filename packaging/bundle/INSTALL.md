@@ -11,6 +11,7 @@ This bundle holds everything Tap ships, so you can install it from one download:
 | Tap Studio, inspector + recorder (`tap-studio`, experimental) | @STUDIO@ | `python/tap_studio-@STUDIO@-py3-none-any.whl` |
 | Watcher, read-only view of device actions and video (`tap-watcher`, experimental) | @WATCHER@ | `python/tap_watcher-@WATCHER@-py3-none-any.whl` |
 | Explorer, a map of an app's screens (`tap-explorer`, experimental) | @EXPLORER@ | `python/tap_explorer-@EXPLORER@-py3-none-any.whl` |
+| Tap test, runs and shows your tests in the browser (`tap-test`, experimental) | @TEST@ | `python/tap_test-@TEST@-py3-none-any.whl` |
 | App synchronization SDK (`tap-sync-sdk`, experimental, optional) | @ENGINE@ | `maven/` (AAR) |
 | In-app bounds SDK (`tap-bounds-sdk`, experimental, optional) | @ENGINE@ | `maven/` (AAR) |
 | Documentation (guide and Kotlin, Python, gRPC references) | @BUNDLE@ | `docs/` |
@@ -41,7 +42,7 @@ cd tap-@BUNDLE@-@PLATFORM@
 It checks the checksums, then installs under `~/.local`:
 
 - `~/.local/bin/tap`: the server;
-- `~/.local/bin/tap-agent`, `~/.local/bin/tap-studio`, `~/.local/bin/tap-watcher`, `~/.local/bin/tap-explorer`, and `~/.local/bin/tap-record-bounds` are the Python tools, in their own virtual
+- `~/.local/bin/tap-agent`, `~/.local/bin/tap-studio`, `~/.local/bin/tap-watcher`, `~/.local/bin/tap-explorer`, `~/.local/bin/tap-test`, and `~/.local/bin/tap-record-bounds` are the Python tools, in their own virtual
   environment at `~/.local/share/tap/venv`;
 - `~/.local/share/tap/maven`: the Kotlin artifacts as a local Maven repository;
 - `~/.local/share/tap/python`: the wheels, to install `tap-e2e` into your test project;
@@ -80,6 +81,7 @@ pip install python/tap_agent-@AGENT@-py3-none-any.whl     # optional: agents
 pip install python/tap_studio-@STUDIO@-py3-none-any.whl   # optional: Studio
 pip install python/tap_watcher-@WATCHER@-py3-none-any.whl # optional: the watcher
 pip install python/tap_explorer-@EXPLORER@-py3-none-any.whl # optional: the explorer
+pip install python/tap_test-@TEST@-py3-none-any.whl # optional: tap-test
 ```
 
 ## First run

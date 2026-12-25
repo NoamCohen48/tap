@@ -8,7 +8,7 @@ import { FleetPane } from "./FleetPane";
 import { fleet } from "./fleet";
 import { RecordingKind, type Recording } from "./gen/watcher_pb";
 import { store, useActivity, useDevices, useLostAt, useNow, usePageVisible, usePoll, useScreens, useStatus, useStore } from "./hooks";
-import { clock } from "./format";
+import { clock } from "@parts/format";
 import * as Icon from "./icons";
 import { Library } from "./Library";
 import { parseHash, type View } from "./route";

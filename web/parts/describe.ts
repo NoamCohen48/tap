@@ -1,10 +1,10 @@
 // Human words for what a connection did: "Tap res("email")", "Set text res("email") ← "ada@…"".
 // A lean describer of tap.v1 messages; it never invents what the event does not carry.
 
-import type { LoggedEvent } from "./gen/event_log_pb";
-import { ErrorCode, type Command, type ElementSnapshot, type Error as CommandError } from "./gen/command_pb";
-import { FailureReason } from "./gen/failure_pb";
-import { MatchMode, NodeFlag, Relation, TextProperty, type Node, type Selector } from "./gen/selector_pb";
+import type { LoggedEvent } from "@gen/event_log_pb";
+import { ErrorCode, type Command, type ElementSnapshot, type Error as CommandError } from "@gen/command_pb";
+import { FailureReason } from "@gen/failure_pb";
+import { MatchMode, NodeFlag, Relation, TextProperty, type Node, type Selector } from "@gen/selector_pb";
 
 // A sensitive set/type text: the daemon logged it without the text.
 const HIDDEN = "(hidden)";

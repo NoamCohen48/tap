@@ -3,7 +3,7 @@
 // the head or fit. Shared by the Live scrubber and the Library player.
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { duration } from "./format";
+import { duration } from "@parts/format";
 import * as Icon from "./icons";
 
 /** A window over the track, in seconds from its start. */

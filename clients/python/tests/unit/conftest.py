@@ -26,8 +26,11 @@ from tap_e2e._gen import (
     client_connection_pb2_grpc,
     device_log_pb2_grpc,
     device_pb2_grpc,
+    event_log_pb2,
     evidence_pb2_grpc,
     history_pb2_grpc,
+    test_pb2,
+    test_pb2_grpc,
 )
 from tap_e2e._gen.engine_version import API_COMPATIBILITY
 
@@ -1117,9 +1120,13 @@ class _TokenCheck(grpc.ServerInterceptor):
     def __init__(self, fake: FakeConnections) -> None:
         self.fake = fake
         self.required = True
+        self.sources: list[tuple[str, event_log_pb2.SourceStack]] = []
 
     def intercept_service(self, continuation, handler_call_details):
         metadata = dict(handler_call_details.invocation_metadata or ())
+        if (source := metadata.get("tap-source-bin")) is not None:
+            method = handler_call_details.method.rpartition("/")[2]
+            self.sources.append((method, event_log_pb2.SourceStack.FromString(source)))
         header = metadata.get("authorization")
         self.fake.seen_tokens.append(header)
         if self.required and header != f"Bearer {TOKEN}":
@@ -1282,8 +1289,26 @@ class FakeAppMaps(app_map_pb2_grpc.AppMapServiceServicer):
         return app_map_pb2.AddToMapResponse(map=saved, added_visits=2)
 
 
+class FakeTests(test_pb2_grpc.TestServiceServicer):
+    """Keeps what a runner reported; ``broken`` answers INTERNAL instead."""
+
+    def __init__(self):
+        self.began, self.ended, self.broken = [], [], False
+
+    def BeginTest(self, request, context):
+        if self.broken:
+            context.abort(grpc.StatusCode.INTERNAL, "broken")
+        self.began.append(request)
+        return test_pb2.BeginTestResponse(test_attempt_id=f"attempt-{len(self.began)}")
+
+    def EndTest(self, request, context):
+        self.ended.append(request)
+        return test_pb2.EndTestResponse(ended=True)
+
+
 class Fake:
     def __init__(self) -> None:
+        self.tests = FakeTests()
         self.evidence = FakeEvidence()
         self.app_maps = FakeAppMaps()
         self.connections = FakeConnections()
@@ -1314,6 +1339,7 @@ class Fake:
         analysis_pb2_grpc.add_AnalysisServiceServicer_to_server(self.analysis, self.server)
         evidence_pb2_grpc.add_EvidenceServiceServicer_to_server(self.evidence, self.server)
         app_map_pb2_grpc.add_AppMapServiceServicer_to_server(self.app_maps, self.server)
+        test_pb2_grpc.add_TestServiceServicer_to_server(self.tests, self.server)
         self.port = self.server.add_insecure_port("127.0.0.1:0")
         self.address = f"127.0.0.1:{self.port}"
         self.server.start()

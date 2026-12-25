@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe as suite, expect, it } from "vitest";
-import { connectionLabel, describe, failed, summary } from "./describe";
+import { connectionLabel, describe, failed, summary } from "@parts/describe";
 import { ErrorCode } from "./gen/command_pb";
 import { LoggedEventSchema, type LoggedEvent } from "./gen/event_log_pb";
 import { MatchMode, NodeFlag, TextProperty } from "./gen/selector_pb";

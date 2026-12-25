@@ -10,7 +10,8 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": { "@parts/*": ["../../../web/parts/*"], "@gen/*": ["./src/gen/*"] }
   },
   "include": ["src", "vite.config.ts"]
 }

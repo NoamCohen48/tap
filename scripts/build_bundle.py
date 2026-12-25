@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 python_version = runpy.run_path(str(ROOT / ".github/scripts/release_version.py"))["python_version"]
 
 PLATFORMS = ("linux-x86_64", "macos-aarch64", "jvm")
-PACKAGES = ("tap_e2e", "tap_agent", "tap_studio", "tap_watcher", "tap_explorer")
+PACKAGES = ("tap_e2e", "tap_agent", "tap_studio", "tap_watcher", "tap_explorer", "tap_test")
 MAVEN = ("tap-schema", "tap-api", "tap-client", "tap-junit5", "tap-sync-sdk", "tap-bounds-sdk")
 GROUP = pathlib.Path("io/github/noamcohen48/tap")
 
@@ -61,7 +61,7 @@ def assemble(version: str, assets: pathlib.Path, maven: pathlib.Path, docs: path
             metadata = BytesParser().parsebytes(zipped.read(f"{package}-{py_version}.dist-info/METADATA"))
             if metadata["Version"] != py_version:
                 raise ValueError(f"{wheel.name}: metadata version does not match {py_version}")
-            if package in ("tap_studio", "tap_watcher", "tap_explorer") and f"{package}/static/index.html" not in zipped.namelist():
+            if package in ("tap_studio", "tap_watcher", "tap_explorer", "tap_test") and f"{package}/static/index.html" not in zipped.namelist():
                 raise ValueError(f"{wheel.name}: built browser page is missing")
     for name in expected:
         require(assets / name)
@@ -109,12 +109,12 @@ def assemble(version: str, assets: pathlib.Path, maven: pathlib.Path, docs: path
             shutil.copy2(root / "packaging/bundle/install.sh", bundle / "install.sh")
             (bundle / "install.sh").chmod(0o755)
             fields = {"bundle": version, "platform": platform, "engine": version,
-                      **{f"client-{part}": version for part in ("kotlin", "python", "agent", "studio", "watcher", "explorer")},
+                      **{f"client-{part}": version for part in ("kotlin", "python", "agent", "studio", "watcher", "explorer", "test")},
                       "sync-sdk": version, "bounds-sdk": version}
             (bundle / "VERSIONS").write_text("".join(f"{key}={value}\n" for key, value in fields.items()))
             install = (root / "packaging/bundle/INSTALL.md").read_text()
-            for token in ("BUNDLE", "ENGINE", "KOTLIN", "PYTHON", "AGENT", "STUDIO", "WATCHER", "EXPLORER"):
-                install = install.replace(f"@{token}@", py_version if token in ("PYTHON", "AGENT", "STUDIO", "WATCHER", "EXPLORER") else version)
+            for token in ("BUNDLE", "ENGINE", "KOTLIN", "PYTHON", "AGENT", "STUDIO", "WATCHER", "EXPLORER", "TEST"):
+                install = install.replace(f"@{token}@", py_version if token in ("PYTHON", "AGENT", "STUDIO", "WATCHER", "EXPLORER", "TEST") else version)
             install = install.replace("@PLATFORM@", platform)
             (bundle / "INSTALL.md").write_text(install)
             checksums(bundle)

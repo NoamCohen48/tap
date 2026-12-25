@@ -229,6 +229,7 @@ class StepEvidenceTest {
             val calls = history().filter { it.hasCall() }.map { it.call }
             assertEquals(calls.map { it.seq }, listOf(one.callSeq, two.callSeq))
             assertEquals(one.evidenceId, calls.first().evidence.beforeEvidenceId)
+            assertEquals(target, calls.first().target)
             // Read before the call began, so the call's own time does not include it.
             assertTrue(one.screen.capturedMonotonicNs <= calls.first().startedMonotonicNs)
 

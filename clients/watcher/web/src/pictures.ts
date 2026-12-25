@@ -2,7 +2,7 @@
 // Pure helpers, so the pair view and the storyboard agree.
 
 import type { Action } from "./activity";
-import { frameOffset } from "./format";
+import { frameOffset } from "@parts/format";
 import { PictureSource, type ActionPictures, type ScreenPicture } from "./gen/watcher_pb";
 
 /** How long after a call ends its "after" picture may still arrive (it is taken up to 1 s later). */

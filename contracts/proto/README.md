@@ -23,6 +23,7 @@ top-level files only.
 | `failure.proto` | `FailureReason`, `Failure` — the `tap-failure-bin` trailer on every non-OK status |
 | `client_connection.proto` | `ClientConnectionService` — Connect / Observe / Disconnect / Info (with the daemon's `Defaults`) / ListConnections / Events |
 | `evidence.proto` | `EvidenceService` — the screen when a command failed or around every input: GetEvidence / CaptureEvidence / SetEvidencePolicy |
+| `test.proto` | `TestService` — which calls belong to which test, and how it ended: BeginTest / EndTest |
 | `app_map.proto` | `AppMapService` — an app's screens and the actions between them, drawn from kept history or kept as saved maps: GetMap / AddToMap / ListMaps / EditMap / DeleteMap / GetMapPicture / ExportMap / ImportMap |
 | `event_log.proto` | `LoggedEvent`, `AppCall` — a connection's device calls as `Events` returns them |
 | `device.proto` | `DeviceService` — ListDevices / Attach / Detach / Execute / Screenshot / DriverLog / ScreenSnapshot / ResolveRef / StartRecording / StopRecording |

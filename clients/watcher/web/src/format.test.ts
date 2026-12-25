@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameOffset } from "./format";
+import { frameOffset } from "@parts/format";
 
 describe("comparison frame offsets", () => {
   it("rounds sub-50 ms offsets to the call boundary", () => {

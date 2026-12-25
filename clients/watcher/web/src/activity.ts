@@ -5,7 +5,7 @@ import { create } from "@bufbuild/protobuf";
 import { AttachedDeviceEntrySchema, ConnectionEntrySchema, type ConnectionEntry } from "./gen/client_connection_pb";
 import type { LoggedEvent } from "./gen/event_log_pb";
 import type { Activity, WatchResponse } from "./gen/watch_pb";
-import { connectionLabel, describe, failed, summary, type Described } from "./describe";
+import { connectionLabel, describe, failed, summary, type Described } from "@parts/describe";
 
 /** Actions kept per device; older ones leave the page (the back end keeps its own history). */
 export const MAX_ACTIONS = 2000;

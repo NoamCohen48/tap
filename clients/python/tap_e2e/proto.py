@@ -32,6 +32,8 @@ from ._gen import (  # noqa: F401
     history_pb2,
     history_pb2_grpc,
     selector_pb2,
+    test_pb2,
+    test_pb2_grpc,
     watch_pb2,
     watch_pb2_grpc,
 )

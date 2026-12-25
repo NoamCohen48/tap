@@ -1,6 +1,7 @@
 # Optional test markers — deferred proposal
 
-Status: **Deferred by the owner during watcher UI exploration. Not implemented.**
+Status: **Superseded.** `TestService` (`contracts/proto/test.proto`, `.docs/server-api.md`) now reports tests, for
+`tap-test`. The watcher does not show them. What follows is the earlier proposal.
 
 The first watcher client displays connections, attached devices and their action logs.
 It does not infer tests from connection names, commands, SDK usage, or process names.

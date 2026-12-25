@@ -278,6 +278,13 @@ internal fun redactHideKeyboard(value: io.github.noamcohen48.tap.api.v1.HideKeyb
     io.github.noamcohen48.tap.api.v1.HideKeyboard.newBuilder().apply {
     }.build()
 
+internal fun redactInputTarget(value: io.github.noamcohen48.tap.api.v1.InputTarget, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.InputTarget =
+    io.github.noamcohen48.tap.api.v1.InputTarget.newBuilder().apply {
+        addAllBounds(value.getBoundsList().map { redactBounds(it, redact) })
+        if (value.hasTouchX()) setTouchX(value.getTouchX())
+        if (value.hasTouchY()) setTouchY(value.getTouchY())
+    }.build()
+
 internal fun redactIntentExtra(value: io.github.noamcohen48.tap.api.v1.IntentExtra, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.IntentExtra =
     io.github.noamcohen48.tap.api.v1.IntentExtra.newBuilder().apply {
         setKey(redactedString(value.getKey(), redact))
@@ -312,6 +319,10 @@ internal fun redactLoggedEvent(value: io.github.noamcohen48.tap.api.v1.LoggedEve
         setAttachedDeviceId(redactedString(value.getAttachedDeviceId(), redact))
         if (value.hasEvidence()) setEvidence(redactCommandEvidence(value.getEvidence(), redact))
         addAllVideoTaps(value.getVideoTapsList().map { redactVideoTap(it, redact) })
+        addAllSource(value.getSourceList().map { redactSourceLocation(it, redact) })
+        setTestAttemptId(redactedString(value.getTestAttemptId(), redact))
+        if (value.hasResult()) setResult(redactedString(value.getResult(), redact))
+        if (value.hasTarget()) setTarget(redactInputTarget(value.getTarget(), redact))
     }.build()
 
 internal fun redactLongTap(value: io.github.noamcohen48.tap.api.v1.LongTap, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.LongTap =
@@ -496,6 +507,13 @@ internal fun redactSnapshot(value: io.github.noamcohen48.tap.api.v1.Snapshot, re
 internal fun redactSnapshots(value: io.github.noamcohen48.tap.api.v1.Snapshots, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Snapshots =
     io.github.noamcohen48.tap.api.v1.Snapshots.newBuilder().apply {
         if (value.hasSelector()) setSelector(redactSelector(value.getSelector(), redact))
+    }.build()
+
+internal fun redactSourceLocation(value: io.github.noamcohen48.tap.api.v1.SourceLocation, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.SourceLocation =
+    io.github.noamcohen48.tap.api.v1.SourceLocation.newBuilder().apply {
+        setFile(redactedString(value.getFile(), redact))
+        setLine(value.getLine())
+        setFunction(redactedString(value.getFunction(), redact))
     }.build()
 
 internal fun redactSwipe(value: io.github.noamcohen48.tap.api.v1.Swipe, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Swipe =
