@@ -66,7 +66,7 @@ from .output import json_text, json_value, save_private
 from .records import RecordError, RecordStore
 from .evidence import EvidenceExport
 from .screenshots import ScreenshotExport, overlay
-from .step_capture import CURRENT, FINISHED, command_evidence, instrument, sending
+from .step_capture import CURRENT, FINISHED, command_evidence, instrument, lost_answer, may_have_run, sending, sent_nothing
 from .targets import (
     Target,
     UsageError,
@@ -359,6 +359,9 @@ APP_ACTIONS = (
 )
 
 
+MAY_HAVE_RUN = "\nthe step may have been carried out all the same: check before you repeat it"
+
+
 def _hint(error: TapError) -> str:
     """The error's message, plus what the agent can do about it when that is clear."""
     message = str(error)
@@ -371,8 +374,10 @@ def _hint(error: TapError) -> str:
             return f"{message}\nseveral nodes match; use a ref from `snapshot` or a narrower selector"
         if error.code is ErrorCode.AUT_NOT_INSTALLED:
             return f"{message}\ninstall the app (`app install PATH`) or check the package name"
-        if error.code in (ErrorCode.AUT_CRASHED, ErrorCode.AUT_ANR):
+        if error.code is ErrorCode.AUT_CRASHED:
             return f"{message}\nthe app died, so nothing on its screen is there any more; launch it again"
+        if error.code is ErrorCode.AUT_ANR:
+            return f"{message}\nthe app hangs; stop it (`app stop PACKAGE`), then launch it again"
         if error.code is ErrorCode.NOT_INTERACTABLE and error.detail == "OBSCURED":
             return f"{message}\nanother window covers the node; close it (often `key back`) or scroll the node clear"
         if error.code is ErrorCode.NOT_INTERACTABLE and error.detail == "NO_OUTSIDE_POINT":
@@ -450,10 +455,10 @@ class Agent:
         except RecordError as error:
             raise AgentError(str(error)) from error
         except ServerError as error:
-            if error.code in ("UNAVAILABLE", "DEADLINE_EXCEEDED") and error.reason is FailureReason.UNSPECIFIED:
+            if lost_answer(error):
                 self._forget_client()
                 raise AgentError(
-                    f"tap daemon unreachable ({error.code}); is it running? `tap start`",
+                    f"no answer from the tap daemon ({error.code}); is it running? `tap start`" + (MAY_HAVE_RUN if may_have_run(error) else ""),
                     EXIT_NO_DAEMON,
                 ) from error
             if error.reason is FailureReason.UNAUTHENTICATED:
@@ -462,7 +467,7 @@ class Agent:
         except TapError as error:
             evidence_id = getattr(error, "evidence_id", None)
             seen = f"\n`evidence {evidence_id}` shows the screen as it was when this failed" if evidence_id else ""
-            raise AgentError(_hint(error) + seen) from error
+            raise AgentError(_hint(error) + (MAY_HAVE_RUN if may_have_run(error) else "") + seen) from error
         except OSError as error:
             raise AgentError(str(error)) from error
 
@@ -1120,7 +1125,9 @@ class Agent:
                     fields["intent"] = ParseDict(fields["intent"], AndroidIntent())
                 except (ParseError, TypeError):
                     raise UsageError("Invalid Android intent fields or value types") from None
-            result = method(**fields)
+            reads = operation.startswith("list_") or operation in ("activity_stack", "fragment_stack", "audio_usage")
+            with contextlib.nullcontext() if reads else sending():
+                result = method(**fields)
             if result is None:
                 return "{}"
             if isinstance(result, list):
@@ -1416,12 +1423,26 @@ class Agent:
             return f"saved recording to {saved}{_sound(info)}{clock}"
         return self._run(step)
 
-    @staticmethod
-    def _start_recording(d: Device, **options: Any) -> str | None:
+    def _start_recording(self, d: Device, **options: Any) -> str | None:
         try:
             return d.start_recording(**options)
         except TapError as error:
-            raise AgentError(f"recording start failed: {_hint(error)}; do not repeat start automatically") from error
+            name = options.get("name")
+            raise self._control_failed("listen" if name else "media-record", "start", error, stops=name in (None, LISTENING)) from error
+
+    def _control_failed(self, verb: str, action: str, error: Exception, *, stops: bool = True) -> AgentError:
+        """A failed start or stop of something that runs on the device. Unlike an input, it can be
+        looked at only by its other half, so the error names that (``stops``: a stop reaches it)."""
+        if lost_answer(error):
+            self._forget_client()
+            if action == "stop":
+                unknown = "it may have stopped already: do not repeat it blindly"
+            else:
+                unknown = "it may be running: " + (f"`{verb} stop` ends it" if stops else "it ends by itself")
+            return AgentError(f"no answer from the tap daemon to {verb} {action}; does the daemon run? `tap start`\n{unknown}", EXIT_NO_DAEMON)
+        detail = _hint(error) if isinstance(error, TapError) else str(error)
+        refused = sent_nothing(error)
+        return AgentError(f"{verb} {action} failed: {detail}" + ("" if refused else f"; do not repeat {action} automatically"))
 
     def _stop_recording(self, d: Device, name: str, out: str | os.PathLike[str] | None) -> tuple[str, RecordingInfo]:
         """Where the recording was saved, described, and what is known of it."""
@@ -1438,8 +1459,7 @@ class Agent:
         except (TapError, ValueError, OSError) as error:
             with contextlib.suppress(OSError):
                 directory.rmdir()
-            detail = _hint(error) if isinstance(error, TapError) else str(error)
-            raise AgentError(f"recording stop failed: {detail}; do not repeat stop automatically") from error
+            raise self._control_failed("listen" if name else "media-record", "stop", error) from error
         canonical = directory / f"recording.{info.format}"
         try:
             pending.rename(canonical)
@@ -1489,7 +1509,7 @@ class Agent:
                         max_seconds=max_seconds or 600,
                     )
                 except TapError as error:
-                    raise AgentError(f"perf start failed: {_hint(error)}; do not repeat start automatically") from error
+                    raise self._control_failed("perf", "start", error) from error
                 sources = [f"frames every {frame_interval or .5:g}s"] if frames else []
                 sources += [f"memory every {memory_interval:g}s"] if memory_interval is not None else []
                 sources += [f"process every {process_interval:g}s"] if process_interval is not None else []
@@ -1500,7 +1520,7 @@ class Agent:
             try:
                 capture = d.stop_performance_capture()
             except TapError as error:
-                raise AgentError(f"perf stop failed: {_hint(error)}; do not repeat stop automatically") from error
+                raise self._control_failed("perf", "stop", error) from error
             # The capture exists only in this process now: save it privately before anything else.
             directory = self.out_dir / f"perf-{d.serial}-{uuid.uuid4().hex}"
             canonical = directory / "capture.json"
@@ -1570,7 +1590,7 @@ class Agent:
                         native_heap_sampling_bytes=heap_sampling_bytes or 4096,
                     )
                 except TapError as error:
-                    raise AgentError(f"trace start failed: {_hint(error)}; do not repeat start automatically") from error
+                    raise self._control_failed("trace", "start", error) from error
                 return f"system trace started; perfetto ends it by itself after {max_seconds or 60}s"
             target = pathlib.Path(out) if out is not None else None
             if target is not None and os.path.lexists(target):
@@ -1583,8 +1603,7 @@ class Agent:
             try:
                 trace = d.stop_system_trace(canonical)
             except (TapError, ValueError, OSError) as error:
-                detail = _hint(error) if isinstance(error, TapError) else str(error)
-                raise AgentError(f"trace stop failed: {detail}; do not repeat stop automatically") from error
+                raise self._control_failed("trace", "stop", error) from error
             ended = "; perfetto had already ended it at its time limit" if trace.ended_before_stop else ""
             summary = f"{trace.size_bytes} bytes{ended}; open it in https://ui.perfetto.dev"
             if target is not None:
@@ -1636,7 +1655,7 @@ class Agent:
                         call_graph=call_graph or "dwarf", max_seconds=max_seconds or 60,
                     )
                 except TapError as error:
-                    raise AgentError(f"profile start failed: {_hint(error)}; do not repeat start automatically") from error
+                    raise self._control_failed("profile", "start", error) from error
                 return f"CPU profile of {package} started; simpleperf ends it by itself after {max_seconds or 60}s"
             target = pathlib.Path(out) if out is not None else None
             if target is not None and os.path.lexists(target):
@@ -1647,8 +1666,7 @@ class Agent:
             try:
                 profile = d.stop_app_profile(partial)
             except (TapError, ValueError, OSError) as error:
-                detail = _hint(error) if isinstance(error, TapError) else str(error)
-                raise AgentError(f"profile stop failed: {detail}; do not repeat stop automatically") from error
+                raise self._control_failed("profile", "stop", error) from error
             perf = profile.format == "simpleperf-perf-data"
             canonical = partial.with_name("profile.perf.data" if perf else "profile.trace")
             partial.rename(canonical)
@@ -2245,8 +2263,10 @@ class Agent:
         password: str | None = None, timeout: float = 30.0,
     ) -> str:
         def step() -> str:
+            d = self._device(device)
             try:
-                self._device(device).connect_wifi(ssid, security=security, password=password, timeout=timeout)
+                with sending():
+                    d.connect_wifi(ssid, security=security, password=password, timeout=timeout)
             except ValueError as error:
                 raise UsageError(str(error)) from error
             return f"connected to Wi-Fi {ssid!r}"
