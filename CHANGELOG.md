@@ -26,6 +26,8 @@ name the components affected. Earlier releases used independent version lines. T
   `tap` does. `count` still counts all matches.
 - **Driver**: `is_reachable` and gestures see what covers an element on another display (Android 11 and later).
   A location permission's accuracy and choice must be in the same dialog.
+- **SDKs**: `AttachedDevice` tells whether learning is allowed on it (`learn`), also while no app is learned.
+  `tap-agent attach --no-learn` refuses a device that is already attached with learning on.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
   they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
   (MCP `settle=false`) leaves it out.

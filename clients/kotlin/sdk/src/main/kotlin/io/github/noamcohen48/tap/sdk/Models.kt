@@ -596,6 +596,8 @@ data class AttachedDeviceEntry(
     val evidence: EvidencePolicy? = null,
     /** The apps that are learned from it now ([Device.learnedPackages]). */
     val learnedPackages: List<String> = emptyList(),
+    /** Whether it may be learned from (the attachment's `learn`), also while no app is. */
+    val learn: Boolean = true,
 )
 
 /**

@@ -128,6 +128,7 @@ class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer
                     generation=1,
                     evidence=attach.evidence if attach.HasField("evidence") else None,
                     learned_packages=self.devices.learned_on(attach),
+                    learn=attach.learn or not attach.HasField("learn"),
                 )
                 for sent in self.evidence.policies if self.evidence else []:
                     if (sent.client_connection_id, sent.attached_device_id) == (cid, device.attached_device_id):

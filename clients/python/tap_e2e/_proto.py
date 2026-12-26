@@ -531,7 +531,7 @@ def connection_entry(entry: pb.ConnectionEntry) -> ConnectionEntry:
         attached_devices=tuple(
             AttachedDeviceEntry(
                 d.attached_device_id, d.serial, d.generation, evidence_policy(d.evidence) if d.HasField("evidence") else None,
-                tuple(d.learned_packages),
+                tuple(d.learned_packages), d.learn,
             )
             for d in entry.attached_devices
         ),

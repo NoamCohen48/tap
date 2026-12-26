@@ -272,6 +272,7 @@ class LearningTest {
             learn()
             tap("Cart")
             assertEquals(emptyList(), entry().learnedPackagesList)
+            assertFalse(entry().learn)
             detach()
             delay(200)
             assertEquals(emptyList(), captures)
