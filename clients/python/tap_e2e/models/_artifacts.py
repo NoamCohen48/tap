@@ -1,0 +1,431 @@
+"""What the device produced that a test may keep."""
+
+from __future__ import annotations
+
+import builtins
+import enum
+import json
+import os
+import pathlib
+from dataclasses import asdict, dataclass, fields
+
+from ._elements import Bounds
+from ._input import DisplayRotation, Orientation
+from ._snapshots import ScreenSnapshot
+
+
+class Artifact:
+    """Something the device produced that a test may keep: a ``Screenshot``, a ``Hierarchy``, a
+    ``DeviceInfo`` or a ``DriverLog``. Every artifact is plain data with its serialized ``bytes``
+    and ``media_type``, so it can go to a file (``save``), a report, an upload or an assertion
+    without touching the device again."""
+
+    media_type: str
+    """The IANA media type of ``bytes``, e.g. ``image/png``."""
+    extension: str
+    """The usual file extension for ``bytes``, without the dot, e.g. ``png``."""
+
+    @property
+    def bytes(self) -> builtins.bytes:
+        """The serialized form: PNG, UTF-8 XML, UTF-8 JSON or UTF-8 text."""
+        raise NotImplementedError
+
+    def save(self, path: str | os.PathLike[str]) -> pathlib.Path:
+        """Writes ``bytes`` to ``path`` (parent directories are created) and returns it."""
+        target = pathlib.Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(self.bytes)
+        return target
+
+
+@dataclass(frozen=True)
+class RecordingAnchor:
+    host_monotonic_ns: int
+    video_time_us: int
+
+
+@dataclass(frozen=True)
+class RecordingTimeline:
+    """Clock anchors for host-muxed media. Interpolation between anchors is approximate."""
+
+    clock_id: str
+    attached_device_id: str
+    started_monotonic_ns: int
+    finished_monotonic_ns: int
+    video_anchors: tuple[RecordingAnchor, ...]
+    video_interruptions: int
+    audio_interruptions: int
+
+
+@dataclass(frozen=True)
+class AudioLevel:
+    """How loud audio was, in dB relative to full scale: 0 is the loudest there is, -100 digital
+    silence. A quiet room through a microphone is around -60, speech -30 to -10."""
+
+    peak_dbfs: float
+    rms_dbfs: float
+    """The average loudness."""
+
+    def is_silent(self, threshold_dbfs: float = -60.0) -> bool:
+        """Nothing in it was as loud as ``threshold_dbfs``."""
+        return self.peak_dbfs < threshold_dbfs
+
+
+@dataclass(frozen=True)
+class RecordingInfo:
+    """A finished recording: its format (``mp4``, ``mkv`` or ``opus``) and what is known of it."""
+
+    format: str
+    sha256: str
+    timeline: RecordingTimeline | None
+    """When it ran and how its time maps to the event log's; None when the scrcpy executable
+    recorded."""
+    audio_level: AudioLevel | None = None
+    """How loud its audio was; None without audio or when the scrcpy executable recorded."""
+    path: pathlib.Path | None = None
+    """The file it was saved to; None when the bytes were returned instead."""
+
+
+class Recording(Artifact):
+    """An opt-in device recording: MP4 video, Matroska video+audio, or Opus audio.
+
+    ``Device.stop_recording()`` without a path returns these verified bytes, ``info`` has the
+    rest. A recording is never started implicitly on failure.
+    """
+
+    def __init__(self, data: builtins.bytes, format: str, info: RecordingInfo | None = None):  # noqa: A002
+        if format not in ("mp4", "mkv", "opus"):
+            raise ValueError(f"Unknown recording format: {format}")
+        self._data = data
+        self.extension = format
+        self.info = info
+        self.media_type = {"mp4": "video/mp4", "mkv": "video/x-matroska", "opus": "audio/ogg"}[format]
+
+    @property
+    def bytes(self) -> builtins.bytes:
+        """Encoded recording bytes."""
+        return self._data
+
+
+class ImageFormat(enum.Enum):
+    """The encoding of a ``Screenshot``'s bytes."""
+
+    PNG = "PNG"
+    """Exact pixels: for comparing images."""
+    JPEG = "JPEG"
+    """Faster to take, but lossy: for looking at."""
+
+    @property
+    def media_type(self) -> str:
+        return {"PNG": "image/png", "JPEG": "image/jpeg"}[self.value]
+
+    @property
+    def extension(self) -> str:
+        return {"PNG": "png", "JPEG": "jpg"}[self.value]
+
+
+@dataclass(frozen=True)
+class ScreenshotGeometry:
+    """Mapping from current-orientation display pixels to image pixels.
+
+    Subtract the region's left and top to get image coordinates. Right and bottom are
+    exclusive. For an element crop, target_bounds is the original accessibility rectangle.
+    """
+
+    display_width: int
+    display_height: int
+    rotation: int
+    region: Bounds
+    target_bounds: Bounds | None = None
+
+
+class Screenshot(Artifact):
+    """A screen capture (``Device.screenshot()``): the encoded image in ``format`` and its size
+    in pixels."""
+
+    def __init__(
+        self, data: builtins.bytes, format: ImageFormat, width: int, height: int, *,  # noqa: A002
+        geometry: ScreenshotGeometry | None = None, snapshot: ScreenSnapshot | None = None,
+    ):
+        self._data = data
+        self.format = format
+        self.width = width
+        self.height = height
+        self.geometry = geometry
+        self.snapshot = snapshot
+
+    @classmethod
+    def _png(
+        cls, data: builtins.bytes, *, geometry: ScreenshotGeometry | None = None,
+        snapshot: ScreenSnapshot | None = None,
+    ) -> Screenshot:
+        """A PNG with its size read from the ``IHDR`` chunk (0 x 0 when the header is not a PNG's)."""
+        width, height = 0, 0
+        if len(data) >= 24 and data[:4] == b"\x89PNG":
+            width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        return cls(data, ImageFormat.PNG, width, height, geometry=geometry, snapshot=snapshot)
+
+    @property
+    def bytes(self) -> builtins.bytes:
+        return self._data
+
+    @property
+    def media_type(self) -> str:  # type: ignore[override]
+        return self.format.media_type
+
+    @property
+    def extension(self) -> str:  # type: ignore[override]
+        return self.format.extension
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Screenshot) and (self.format, self.width, self.height, self._data) == (
+            other.format,
+            other.width,
+            other.height,
+            other._data,
+        )
+
+    def __hash__(self) -> int:
+        return hash(self._data)
+
+    def __repr__(self) -> str:
+        return f"Screenshot({self.format.name} {self.width}x{self.height}, {len(self._data)} bytes)"
+
+
+class Hierarchy(Artifact):
+    """The accessibility hierarchy as XML (``Device.dump_hierarchy()``). Diagnostic only:
+    selectors never use it, so keep it out of assertions."""
+
+    media_type = "application/xml"
+    extension = "xml"
+
+    def __init__(self, xml: str):
+        self.xml = xml
+
+    @property
+    def bytes(self) -> builtins.bytes:
+        return self.xml.encode()
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Hierarchy) and other.xml == self.xml
+
+    def __hash__(self) -> int:
+        return hash(self.xml)
+
+    def __repr__(self) -> str:
+        return f"Hierarchy({len(self.xml)} chars)"
+
+
+@dataclass(frozen=True)
+class DeviceInfo(Artifact):
+    """Snapshot of device facts, display, screen and focus state (``Device.info()``).
+    Does not wait for UI idle. Serialized as JSON."""
+
+    api_level: int
+    manufacturer: str
+    model: str
+    product: str
+    display_width: int
+    display_height: int
+    display_rotation: DisplayRotation
+    current_package: str | None
+    """The active accessibility root's package; None when no root/package is available."""
+    screen_on: bool
+    """The screen is on (interactive)."""
+    keyguard_locked: bool
+    """The keyguard (lock screen) is showing."""
+    keyguard_secure: bool
+    """A PIN, pattern or password is set: Tap cannot dismiss this keyguard."""
+    keyboard_shown: bool
+    """A soft keyboard (any input method's window) is on screen."""
+    auto_rotate: bool
+    """Auto-rotate is on: the sensor turns the display (off while a rotation is frozen)."""
+    animations_enabled: bool
+    """Window, transition or animator animations run (any of the three scales is not 0)."""
+    dark_mode: bool
+    """The UI is in night mode (dark theme)."""
+    font_scale: float
+    """The font scale apps see (1.0 = the default size)."""
+    density_dpi: int
+    """The display density apps see, in dpi."""
+    airplane_mode: bool
+    """Airplane mode is on."""
+    wifi_enabled: bool
+    """Wi-Fi is switched on (also while airplane mode is on); says nothing about a connection."""
+    mobile_data_enabled: bool
+    """Mobile data is switched on; ``False`` on a device without telephony."""
+    system_locales: tuple[str, ...] = ()
+    """The device's languages, BCP-47 tags in preference order (``Device.set_system_locales``)."""
+    stay_awake: bool = False
+    """The screen stays on while the device is plugged in (``Device.set_stay_awake``)."""
+    high_contrast_text: bool | None = None
+    """High-contrast text is on; ``None`` when the driver cannot read it."""
+    color_inversion: bool | None = None
+    """Colour inversion is on; ``None`` when the driver cannot read it."""
+    bold_text: bool = False
+    """The system font is bold (API 31+; always ``False`` below)."""
+    show_ime_with_hard_keyboard: bool | None = None
+    """The soft keyboard shows while a hardware keyboard is connected (``Device.set_show_ime_with_hard_keyboard``);
+    ``None`` when the driver cannot read it."""
+
+    media_type = "application/json"
+    extension = "json"
+
+    @property
+    def orientation(self) -> Orientation:
+        """``PORTRAIT`` when the display is at least as tall as it is wide."""
+        return Orientation.PORTRAIT if self.display_height >= self.display_width else Orientation.LANDSCAPE
+
+    @property
+    def bytes(self) -> builtins.bytes:
+        fields = asdict(self)
+        fields["display_rotation"] = self.display_rotation.value
+        return json.dumps(fields).encode()
+
+
+class DriverLog(Artifact):
+    """The driver instrumentation's recent output (``Device.driver_log()``), one entry per line."""
+
+    media_type = "text/plain"
+    extension = "txt"
+
+    def __init__(self, lines: list[str]):
+        self.lines = list(lines)
+
+    @property
+    def text(self) -> str:
+        """The lines joined with ``\\n``."""
+        return "\n".join(self.lines)
+
+    @property
+    def bytes(self) -> builtins.bytes:
+        return self.text.encode()
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, DriverLog) and other.lines == self.lines
+
+    def __hash__(self) -> int:
+        return hash(tuple(self.lines))
+
+    def __repr__(self) -> str:
+        return f"DriverLog({len(self.lines)} lines)"
+
+
+class TextLog(Artifact):
+    """A plain-text record from the device (a ``DeviceLogs`` part)."""
+
+    media_type = "text/plain"
+    extension = "txt"
+
+    def __init__(self, text: str):
+        self.text = text
+
+    @property
+    def bytes(self) -> builtins.bytes:
+        return self.text.encode()
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, TextLog) and other.text == self.text
+
+    def __hash__(self) -> int:
+        return hash(self.text)
+
+    def __repr__(self) -> str:
+        return f"TextLog({len(self.text)} chars)"
+
+
+@dataclass(frozen=True)
+class DeviceLogs:
+    """What the device itself recorded since the attachment opened (``Device.device_logs()``):
+    the evidence the driver cannot see. A part the server could not read holds one
+    ``<unavailable: …>`` line."""
+
+    logcat: str
+    """The device log since the attachment (``Device.logs``): logcat lines of the main, system
+    and crash buffers, with ``──`` lines for the markers and for the actions Tap ran, secrets
+    redacted. When the attachment turned log capture off: ``logcat -v threadtime`` of what the
+    device's ring buffers still hold."""
+    logcat_truncated: bool
+    """The log was longer than the server keeps or returns, and has its newest lines."""
+    crashes: str
+    """Crashes (``FATAL EXCEPTION``, native) and ANRs since the attachment; empty when none."""
+    activities: str
+    """``dumpsys activity activities`` at the time of the call."""
+    windows: str
+    """``dumpsys window windows`` at the time of the call."""
+
+    @property
+    def artifacts(self) -> dict[str, TextLog]:
+        """``logcat``, ``crashes`` (only when something crashed), ``activities``, ``windows``."""
+        parts = {
+            Capture.LOGCAT: self.logcat,
+            Capture.CRASHES: self.crashes,
+            Capture.ACTIVITIES: self.activities,
+            Capture.WINDOWS: self.windows,
+        }
+        return {name: TextLog(text) for name, text in parts.items() if name != Capture.CRASHES or text}
+
+
+class Capture:
+    """The diagnostics of one device at one moment (``Device.capture()``): a ``Screenshot``, the
+    ``Hierarchy``, the ``DeviceInfo``, the ``DriverLog`` and the ``DeviceLogs``. A part is None
+    when it could not be produced; ``failures`` says why, by part name (``logs`` for the
+    ``DeviceLogs``)."""
+
+    SCREENSHOT = "screenshot"
+    HIERARCHY = "hierarchy"
+    DEVICE_INFO = "device-info"
+    DRIVER_LOG = "driver-log"
+    LOGS = "logs"
+    LOGCAT = "logcat"
+    CRASHES = "crashes"
+    ACTIVITIES = "activities"
+    WINDOWS = "windows"
+
+    def __init__(
+        self,
+        serial: str,
+        screenshot: Screenshot | None,
+        hierarchy: Hierarchy | None,
+        info: DeviceInfo | None,
+        driver_log: DriverLog | None,
+        failures: dict[str, BaseException],
+        logs: DeviceLogs | None = None,
+    ):
+        self.serial = serial
+        self.screenshot = screenshot
+        self.hierarchy = hierarchy
+        self.info = info
+        self.driver_log = driver_log
+        self.logs = logs
+        self.failures = dict(failures)
+        """Why each missing part is missing: ``screenshot``, ``hierarchy``, ``device-info``,
+        ``driver-log`` or ``logs``."""
+
+    @property
+    def artifacts(self) -> dict[str, Artifact]:
+        """The parts that were produced, by name: ``screenshot``, ``hierarchy``,
+        ``device-info``, ``driver-log``, then the ``DeviceLogs`` parts (``logcat``, ``crashes``
+        when something crashed, ``activities``, ``windows``), in that order."""
+        parts: list[tuple[str, Artifact | None]] = [
+            (self.SCREENSHOT, self.screenshot),
+            (self.HIERARCHY, self.hierarchy),
+            (self.DEVICE_INFO, self.info),
+            (self.DRIVER_LOG, self.driver_log),
+        ]
+        produced: dict[str, Artifact] = {name: part for name, part in parts if part is not None}
+        if self.logs is not None:
+            produced.update(self.logs.artifacts)
+        return produced
+
+    def save_to(self, directory: str | os.PathLike[str], prefix: str | None = None) -> list[pathlib.Path]:
+        """Writes every produced part to ``directory`` as ``<prefix>.<name>.<extension>`` (for
+        example ``emulator-5554.screenshot.png``; ``prefix`` defaults to the serial), creating
+        ``directory``, and returns the written paths."""
+        root = pathlib.Path(directory)
+        stem = self.serial if prefix is None else prefix
+        return [a.save(root / f"{stem}.{name}.{a.extension}") for name, a in self.artifacts.items()]
+
+    def __repr__(self) -> str:
+        missing = f", missing {list(self.failures)}" if self.failures else ""
+        return f"Capture({self.serial}: {list(self.artifacts)}{missing})"
