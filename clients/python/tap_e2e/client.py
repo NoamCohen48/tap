@@ -280,9 +280,10 @@ def start_daemon(
 def stop_daemon(
     binary: str | None = None,
     directory: pathlib.Path | None = None,
-    timeout: float = 30.0,
+    timeout: float = 45.0,
 ) -> None:
-    """``tap stop``: stops the daemon recorded in the state dir; a no-op when none is running."""
+    """``tap stop``: stops the daemon recorded in the state dir; a no-op when none is running.
+    ``tap stop`` itself waits up to 35 s for the daemon to close its sessions."""
     _tap(binary, ["stop", "--state-dir", str(directory or state_dir())], timeout)
 
 
