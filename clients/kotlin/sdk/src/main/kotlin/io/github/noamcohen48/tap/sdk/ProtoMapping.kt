@@ -15,6 +15,7 @@ import io.github.noamcohen48.tap.api.v1.InfoResponse
 import io.github.noamcohen48.tap.api.v1.IntentExtra as IntentExtraProto
 import io.github.noamcohen48.tap.api.v1.LocationAccuracy as LocationAccuracyProto
 import io.github.noamcohen48.tap.api.v1.MatchMode as MatchModeProto
+import io.github.noamcohen48.tap.api.v1.NotificationMatch
 import io.github.noamcohen48.tap.api.v1.Orientation as OrientationProto
 import io.github.noamcohen48.tap.api.v1.PermissionChoice as PermissionChoiceProto
 import io.github.noamcohen48.tap.api.v1.PermissionPrompt as PermissionPromptProto
@@ -213,3 +214,19 @@ private fun DefaultsProto.toModel(): ServerDefaults =
         idleStable = idleStableMs.milliseconds,
         acquire = acquireTimeoutMs.milliseconds,
     )
+
+internal fun notificationMatch(
+    title: String?,
+    text: String?,
+    mode: MatchMode,
+    packageName: String?,
+    ignoreCase: Boolean,
+): NotificationMatch =
+    NotificationMatch
+        .newBuilder()
+        .apply {
+            title?.let(::setTitle)
+            text?.let(::setText)
+            if (title != null || text != null) setMode(mode.toProto()).setIgnoreCase(ignoreCase)
+            packageName?.let(::setPackageName)
+        }.build()

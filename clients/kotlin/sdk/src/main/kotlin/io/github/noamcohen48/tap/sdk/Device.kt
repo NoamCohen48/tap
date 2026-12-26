@@ -1,7 +1,6 @@
 package io.github.noamcohen48.tap.sdk
 
 import com.google.protobuf.ByteString
-import io.github.noamcohen48.tap.api.v1.BuiltInTraceConfig
 import io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.GetEmulatorNetworkRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkSpeedRequest
@@ -11,8 +10,6 @@ import io.github.noamcohen48.tap.api.v1.SetEmulatorCameraImageRequest
 import io.github.noamcohen48.tap.api.v1.ClearEmulatorCameraImageRequest
 import io.github.noamcohen48.tap.api.v1.EmulatorActionRequest
 import io.github.noamcohen48.tap.api.v1.EmulatorActionKind
-import io.github.noamcohen48.tap.api.v1.AddMediaHeader
-import io.github.noamcohen48.tap.api.v1.AddMediaRequest
 import io.github.noamcohen48.tap.api.v1.AttachRequest
 import io.github.noamcohen48.tap.api.v1.AwaitNotification
 import io.github.noamcohen48.tap.api.v1.AwaitToast
@@ -20,7 +17,6 @@ import io.github.noamcohen48.tap.api.v1.ChoosePermission
 import io.github.noamcohen48.tap.api.v1.CaptureEvidenceRequest
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
-import io.github.noamcohen48.tap.api.v1.DetachRequest
 import io.github.noamcohen48.tap.api.v1.DeviceInfoQuery
 import io.github.noamcohen48.tap.api.v1.DeviceLogsRequest
 import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpcKt
@@ -34,19 +30,9 @@ import io.github.noamcohen48.tap.api.v1.GetDeviceCapabilitiesRequest
 import io.github.noamcohen48.tap.api.v1.GetForegroundActivityRequest
 import io.github.noamcohen48.tap.api.v1.HideKeyboard
 import io.github.noamcohen48.tap.api.v1.ListNotifications
-import io.github.noamcohen48.tap.api.v1.NotificationMatch
 import io.github.noamcohen48.tap.api.v1.OpenNotification
 import io.github.noamcohen48.tap.api.v1.OpenSystemPanel
 import io.github.noamcohen48.tap.api.v1.PressKey
-import io.github.noamcohen48.tap.api.v1.PullFileRequest
-import io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader
-import io.github.noamcohen48.tap.api.v1.GetMicrophoneStatusRequest
-import io.github.noamcohen48.tap.api.v1.PcmFormat
-import io.github.noamcohen48.tap.api.v1.PlayMicrophoneRequest
-import io.github.noamcohen48.tap.api.v1.StopMicrophoneRequest
-import io.github.noamcohen48.tap.api.v1.ListenAudioRequest
-import io.github.noamcohen48.tap.api.v1.PushFileHeader
-import io.github.noamcohen48.tap.api.v1.PushFileRequest
 import io.github.noamcohen48.tap.api.v1.ScreenshotRequest
 import io.github.noamcohen48.tap.api.v1.SetAccessibilityDisplayRequest
 import io.github.noamcohen48.tap.api.v1.SetAnimationsRequest
@@ -61,22 +47,7 @@ import io.github.noamcohen48.tap.api.v1.SetOrientation
 import io.github.noamcohen48.tap.api.v1.SetShowImeWithHardKeyboardRequest
 import io.github.noamcohen48.tap.api.v1.SetStayAwakeRequest
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesRequest
-import io.github.noamcohen48.tap.api.v1.StartPerformanceCaptureRequest
-import io.github.noamcohen48.tap.api.v1.StartRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StartSystemTraceRequest
-import io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureRequest
-import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
-import io.github.noamcohen48.tap.api.v1.StopSystemTraceRequest
-import io.github.noamcohen48.tap.api.v1.DumpHeapRequest
-import io.github.noamcohen48.tap.api.v1.AppProfileResult
-import io.github.noamcohen48.tap.api.v1.CpuSamplingConfig
-import io.github.noamcohen48.tap.api.v1.HeapDumpResult
-import io.github.noamcohen48.tap.api.v1.MethodTraceConfig
-import io.github.noamcohen48.tap.api.v1.StartAppProfileRequest
-import io.github.noamcohen48.tap.api.v1.StartAppProfileResponse
-import io.github.noamcohen48.tap.api.v1.StopAppProfileRequest
-import io.github.noamcohen48.tap.api.v1.SystemTraceResult
 import io.github.noamcohen48.tap.api.v1.SystemPanel
 import io.github.noamcohen48.tap.api.v1.TypeText
 import io.github.noamcohen48.tap.api.v1.UnfreezeRotation
@@ -84,45 +55,21 @@ import io.github.noamcohen48.tap.api.v1.WaitAppVisible
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.buffer
-import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
-import java.io.InputStream
-import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -138,13 +85,6 @@ private val LONG_PRESS_WORST_CASE: Duration = 1500.milliseconds
 /** Largest file [Device.pushFile], [Device.pullFile] and [Device.addMedia] move (512 MiB). */
 const val MAX_FILE_BYTES = 512L shl 20
 
-/** Size of each chunk the file uploads stream. */
-private const val FILE_CHUNK_BYTES = 1 shl 20
-
-/** A file transfer's whole-call deadline: the server's 5-minute adb transfer plus the upload. */
-private val RECORDING_FORMATS = setOf("mp4", "mkv", "opus")
-private const val FILE_DEADLINE_MS = 10 * 60_000L
-
 const val DEFAULT_GESTURE_PERCENT = 80
 
 /**
@@ -154,77 +94,6 @@ const val DEFAULT_GESTURE_PERCENT = 80
  * result rather than as a client-side `DEADLINE_EXCEEDED`.
  */
 internal const val RPC_DEADLINE_SLACK_MS = 60_000L
-
-/**
- * Immutable per-device close bounds. Injected at construction; tests create isolated [Device]
- * instances (via an isolated [TapConnection] carrying these bounds) with short bounds instead of
- * mutating shared state, so parallel test runs stay deterministic. Defaults cover production
- * (admitted-operation drain + 120 s DetachDevice deadline + margin).
- */
-internal data class DeviceBounds(
-    val drainMs: Long = 130_000L,
-    val detachOuterMs: Long = 130_000L,
-)
-
-/** Per-device defaults. Every call also accepts an explicit timeout. */
-data class Timeouts(
-    /** Deadline for a single action or query (tap, setText, exists...). */
-    val action: Duration = 10.seconds,
-    /** Default for `await(...)` conditions. */
-    val wait: Duration = 10.seconds,
-    /** Default for app launches and screenshots. */
-    val lifecycle: Duration = 30.seconds,
-    val pollInterval: Duration = 100.milliseconds,
-) {
-    companion object {
-        /** Default quiet period for `App.awaitIdle`. */
-        val IDLE_STABLE_FOR: Duration = 200.milliseconds
-
-        /** Default wait for a device another session holds (the JUnit `tap.acquireTimeoutSeconds`). */
-        val ACQUIRE: Duration = 300.seconds
-    }
-}
-
-/** Whether an attachment may reuse clean instrumentation; every session is still fresh. */
-enum class DriverStart {
-    /** Reuse only when the daemon enables it and verifies a clean runtime; otherwise start cold. */
-    AUTO,
-
-    /** Start fresh instrumentation and stop it on detach, independently of APK installation. */
-    COLD,
-}
-
-/**
- * Device-attachment options. The driver is always the daemon's (bundled, or the APKs given to
- * `tap serve --driver-apk X --driver-test-apk Y`); [skipDriverInstall] only skips reinstalling it.
- */
-data class DeviceOptions(
-    /** Skip installing the daemon's driver: the device already has the right one. */
-    val skipDriverInstall: Boolean = false,
-    /** How long to wait for a device another session holds before failing; zero fails at once. */
-    val waitForDevice: Duration = Duration.ZERO,
-    /**
-     * Attach a quarantined device to inspect and fix it before [TapClient.unquarantine] (a person
-     * or an agent deciding whether it can go back into service). It works as usual; after
-     * [Device.detach] it is still quarantined, for the same reason ([Device.quarantineReason]).
-     * Not for tests: a test should never run on a quarantined device.
-     */
-    val inspectQuarantined: Boolean = false,
-    /**
-     * Capture the device log for this attachment ([Device.logs]). False runs no `logcat` on the
-     * server; failure artifacts then hold what the device's own ring buffers still have.
-     */
-    val captureLogs: Boolean = true,
-    /** Instrumentation startup policy, independent of [skipDriverInstall]. */
-    val driverStart: DriverStart = DriverStart.AUTO,
-    /** What the server captures when a command of this device fails; [withEvidencePolicy] overrides it for a block. */
-    val evidence: EvidencePolicy = EvidencePolicy(),
-    /**
-     * Whether what is done here may go into the saved maps of the apps the server learns
-     * ([Device.learnedPackages]). False for a run that would only bring junk into them.
-     */
-    val learn: Boolean = true,
-)
 
 /**
  * One attached device backed by one live driver session, proxied by the host server. All calls are
@@ -257,7 +126,7 @@ class Device internal constructor(
     val serial: String,
     val generation: Long,
     val timeouts: Timeouts,
-    private val bounds: DeviceBounds = DeviceBounds(),
+    bounds: DeviceBounds = DeviceBounds(),
     /**
      * Why the device is quarantined, when it was attached with [DeviceOptions.inspectQuarantined]
      * and is; null otherwise.
@@ -288,33 +157,23 @@ class Device internal constructor(
     }
 
     private val client get() = ownerConnection.client
-    private val stateMutex = Mutex()
-    private var activeOps = 0
-    private var drain: CompletableDeferred<Unit>? = null
-    private val detachStarted = AtomicBoolean(false)
-    private var detachDeferred: CompletableDeferred<String?>? = null
-    private val connectionInvalid = AtomicBoolean(false)
-    private val connectionInvalidCause = AtomicReference<Throwable?>(null)
-    private val audioCalls: MutableSet<Job> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    // Explicitly owned fail-closed scope: SupervisorJob + IO, one per Device, never GlobalScope.
-    // It hosts at most one fail-closed job (drain-timeout path only) and is cancelled after
-    // every terminal close path, so no background work outlives the handle.
-    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    @Volatile private var failClosedJob: Job? = null
+    private val lifecycle = DeviceLifecycle(this, bounds)
+    private val files = DeviceFiles(this)
+    private val audio = DeviceAudio(this, lifecycle)
+    private val recordings = DeviceRecordings(this)
+    private val profiling = DeviceProfiling(this)
 
     /** True once the drain-timeout path launched its fail-closed job. Test-observable. */
-    internal val failClosedStarted: Boolean get() = failClosedJob != null
+    internal val failClosedStarted: Boolean get() = lifecycle.failClosedStarted
 
     /** The fail-closed job, if launched. Test-observable (must be terminal after fail-closed). */
-    internal val failClosedHandle: Job? get() = failClosedJob
+    internal val failClosedHandle: Job? get() = lifecycle.failClosedHandle
 
     /** True once the owned cleanup scope terminated. Test-observable. */
-    internal val cleanupTerminated: Boolean get() = cleanupScope.coroutineContext[Job]?.isCompleted == true
+    internal val cleanupTerminated: Boolean get() = lifecycle.cleanupTerminated
 
     /** True once [detachAndReport] started (new operations are rejected locally). */
-    val isDetached: Boolean get() = detachStarted.get()
+    val isDetached: Boolean get() = lifecycle.isDetached
 
     // --- Protocol commands (internal: the public API is the typed methods) ------------------------
 
@@ -856,7 +715,7 @@ class Device internal constructor(
     suspend fun pushFile(
         devicePath: String,
         bytes: ByteArray,
-    ) = pushFile(devicePath, bytes.size.toLong()) { bytes.inputStream() }
+    ) = files.pushFile(devicePath, bytes.size.toLong()) { bytes.inputStream() }
 
     /** [pushFile] with the bytes of the local file [source], streamed. */
     suspend fun pushFile(
@@ -864,73 +723,18 @@ class Device internal constructor(
         source: Path,
     ) {
         require(Files.isRegularFile(source)) { "$source is not a readable file" }
-        pushFile(devicePath, Files.size(source)) { Files.newInputStream(source) }
-    }
-
-    private suspend fun pushFile(
-        devicePath: String,
-        size: Long,
-        open: () -> InputStream,
-    ) {
-        require(size <= MAX_FILE_BYTES) { "at most $MAX_FILE_BYTES bytes are pushed, not $size" }
-        val header =
-            PushFileHeader
-                .newBuilder()
-                .setClientConnectionId(ownerConnection.id)
-                .setAttachedDeviceId(attachedDeviceId)
-                .setDevicePath(devicePath)
-                .setSizeBytes(size)
-                .build()
-        fileCall("Device.pushFile") {
-            pushFile(
-                uploadParts(
-                    PushFileRequest.newBuilder().setHeader(header).build(),
-                    { PushFileRequest.newBuilder().setChunk(it).build() },
-                    open,
-                ),
-            )
-        }
+        files.pushFile(devicePath, Files.size(source)) { Files.newInputStream(source) }
     }
 
     /** The bytes of the regular file at [devicePath] on the device (at most 512 MiB). */
-    suspend fun pullFile(devicePath: String): ByteArray = ByteArrayOutputStream().also { pullFile(devicePath, it) }.toByteArray()
+    suspend fun pullFile(devicePath: String): ByteArray = ByteArrayOutputStream().also { files.pullFile(devicePath, it) }.toByteArray()
 
     /** [pullFile] into the local file [target], replaced only once the whole file has arrived. */
     suspend fun pullFile(
         devicePath: String,
         target: Path,
     ) {
-        val absolute = target.toAbsolutePath()
-        val partial = withContext(Dispatchers.IO) { Files.createTempFile(absolute.parent, absolute.fileName.toString(), ".part") }
-        try {
-            withContext(Dispatchers.IO) { Files.newOutputStream(partial) }.use { pullFile(devicePath, it) }
-            withContext(Dispatchers.IO) { Files.move(partial, absolute, StandardCopyOption.REPLACE_EXISTING) }
-        } finally {
-            withContext(Dispatchers.IO) { Files.deleteIfExists(partial) }
-        }
-    }
-
-    private suspend fun pullFile(
-        devicePath: String,
-        out: OutputStream,
-    ) {
-        val request =
-            PullFileRequest
-                .newBuilder()
-                .setClientConnectionId(ownerConnection.id)
-                .setAttachedDeviceId(attachedDeviceId)
-                .setDevicePath(devicePath)
-                .build()
-        fileCall("Device.pullFile") {
-            var expected = -1L
-            var received = 0L
-            pullFile(request).collect { part ->
-                if (expected < 0) expected = part.sizeBytes
-                received += part.chunk.size()
-                withContext(Dispatchers.IO) { part.chunk.writeTo(out) }
-            }
-            check(received == expected) { "pulled $received of $expected bytes of $devicePath" }
-        }
+        files.pullFile(devicePath, target)
     }
 
     /**
@@ -945,7 +749,7 @@ class Device internal constructor(
     suspend fun addMedia(
         fileName: String,
         bytes: ByteArray,
-    ): String = addMedia(fileName, bytes.size.toLong()) { bytes.inputStream() }
+    ): String = files.addMedia(fileName, bytes.size.toLong()) { bytes.inputStream() }
 
     /** [addMedia] with the bytes of the local file [source], named [fileName] (its own name by default). */
     suspend fun addMedia(
@@ -953,53 +757,8 @@ class Device internal constructor(
         fileName: String = source.fileName.toString(),
     ): String {
         require(Files.isRegularFile(source)) { "$source is not a readable file" }
-        return addMedia(fileName, Files.size(source)) { Files.newInputStream(source) }
+        return files.addMedia(fileName, Files.size(source)) { Files.newInputStream(source) }
     }
-
-    private suspend fun addMedia(
-        fileName: String,
-        size: Long,
-        open: () -> InputStream,
-    ): String {
-        require(size <= MAX_FILE_BYTES) { "at most $MAX_FILE_BYTES bytes are added, not $size" }
-        val header =
-            AddMediaHeader
-                .newBuilder()
-                .setClientConnectionId(ownerConnection.id)
-                .setAttachedDeviceId(attachedDeviceId)
-                .setFileName(fileName)
-                .setSizeBytes(size)
-                .build()
-        var path = ""
-        fileCall("Device.addMedia") {
-            path =
-                addMedia(
-                    uploadParts(
-                        AddMediaRequest.newBuilder().setHeader(header).build(),
-                        { AddMediaRequest.newBuilder().setChunk(it).build() },
-                        open,
-                    ),
-                ).devicePath
-        }
-        return path
-    }
-
-    private fun <R> uploadParts(
-        header: R,
-        chunk: (ByteString) -> R,
-        open: () -> InputStream,
-    ): Flow<R> =
-        flow {
-            emit(header)
-            open().use { input ->
-                val buffer = ByteArray(FILE_CHUNK_BYTES)
-                while (true) {
-                    val read = input.readNBytes(buffer, 0, buffer.size)
-                    if (read <= 0) break
-                    emit(chunk(ByteString.copyFrom(buffer, 0, read)))
-                }
-            }
-        }.flowOn(Dispatchers.IO)
 
     /**
      * Replaces the microphone apps hear while [block] runs; experimental, Android 13+ (10+ with
@@ -1026,22 +785,7 @@ class Device internal constructor(
     suspend fun <T> microphone(
         preset: MicrophonePreset = MicrophonePreset.MIC,
         block: suspend Microphone.() -> T,
-    ): T {
-        ensureTapBound("Device.microphone")
-        return admitted("Device.microphone") {
-            stoppedByDetach("microphone injection") {
-                mapped(serial) {
-                    coroutineScope {
-                        val microphone = Microphone(serial, this)
-                        microphone.open(microphoneHeader(preset)) { client.devices.injectMicrophone(it) }
-                        val result = microphone.block()
-                        microphone.close()
-                        result
-                    }
-                }
-            }
-        }
-    }
+    ): T = audio.microphone(preset, block)
 
     /**
      * Plays the local 16-bit PCM WAV file [wav] (mono or stereo, any sample rate, any length)
@@ -1053,13 +797,13 @@ class Device internal constructor(
     suspend fun injectMicrophone(
         wav: Path,
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): Long = injectMicrophone(MicrophoneAudio.of(wav), preset)
+    ): Long = audio.injectMicrophone(MicrophoneAudio.of(wav), preset)
 
     /** [injectMicrophone] with 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]), of any length. */
     suspend fun injectMicrophone(
         pcm: ByteArray,
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): Long = injectMicrophone(MicrophoneAudio.of(pcm), preset)
+    ): Long = audio.injectMicrophone(MicrophoneAudio.of(pcm), preset)
 
     /**
      * [injectMicrophone] with [chunks] of PCM (each 4 to 32768 bytes of whole frames), for example
@@ -1069,21 +813,7 @@ class Device internal constructor(
     suspend fun injectMicrophone(
         chunks: Flow<ByteArray>,
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): Long = injectMicrophone(MicrophoneAudio(chunks), preset)
-
-    private suspend fun injectMicrophone(
-        audio: MicrophoneAudio,
-        preset: MicrophonePreset,
-    ): Long =
-        try {
-            microphone(preset) {
-                play(audio)
-                awaitPlayed()
-                framesPlayed
-            }
-        } finally {
-            audio.close()
-        }
+    ): Long = audio.injectMicrophone(MicrophoneAudio(chunks), preset)
 
     /**
      * Hands all of the WAV file [wav] to the server, which plays it into the microphone while
@@ -1094,56 +824,19 @@ class Device internal constructor(
     suspend fun startMicrophone(
         wav: Path,
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): MicrophoneStatus = startMicrophone(MicrophoneAudio.of(wav, MicrophonePcm.MAX_CHUNK_BYTES), preset)
+    ): MicrophoneStatus = audio.startMicrophone(MicrophoneAudio.of(wav, MicrophonePcm.MAX_CHUNK_BYTES), preset)
 
     /** [startMicrophone] with 48 kHz stereo signed 16-bit little-endian PCM ([MicrophonePcm]). */
     suspend fun startMicrophone(
         pcm: ByteArray,
         preset: MicrophonePreset = MicrophonePreset.MIC,
-    ): MicrophoneStatus = startMicrophone(MicrophoneAudio.of(pcm), preset)
-
-    private suspend fun startMicrophone(
-        audio: MicrophoneAudio,
-        preset: MicrophonePreset,
-    ): MicrophoneStatus {
-        val parts =
-            flow {
-                emit(PlayMicrophoneRequest.newBuilder().setHeader(microphoneHeader(preset)).build())
-                audio.chunks.collect { emit(PlayMicrophoneRequest.newBuilder().setPcm(ByteString.copyFrom(it)).build()) }
-            }
-        return try {
-            ensureTapBound("Device.startMicrophone")
-            admitted("Device.startMicrophone") { mapped(serial) { client.devices.playMicrophone(parts).status.toModel() } }
-        } finally {
-            audio.close()
-        }
-    }
+    ): MicrophoneStatus = audio.startMicrophone(MicrophoneAudio.of(pcm), preset)
 
     /** Stops [startMicrophone]'s playback at once and returns how far it got; harmless when none runs. */
-    suspend fun stopMicrophone(): MicrophoneStatus {
-        ensureTapBound("Device.stopMicrophone")
-        val request = StopMicrophoneRequest.newBuilder().setClientConnectionId(ownerConnection.id).setAttachedDeviceId(attachedDeviceId).build()
-        return admitted("Device.stopMicrophone") {
-            mapped(serial) { client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).stopMicrophone(request).status.toModel() }
-        }
-    }
+    suspend fun stopMicrophone(): MicrophoneStatus = audio.stopMicrophone()
 
     /** How [startMicrophone]'s running, or else last, playback is doing. */
-    suspend fun microphoneStatus(): MicrophoneStatus {
-        ensureTapBound("Device.microphoneStatus")
-        val request = GetMicrophoneStatusRequest.newBuilder().setClientConnectionId(ownerConnection.id).setAttachedDeviceId(attachedDeviceId).build()
-        return admitted("Device.microphoneStatus") {
-            mapped(serial) { client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).getMicrophoneStatus(request).status.toModel() }
-        }
-    }
-
-    private fun microphoneHeader(preset: MicrophonePreset) =
-        InjectMicrophoneHeader
-            .newBuilder()
-            .setClientConnectionId(ownerConnection.id)
-            .setAttachedDeviceId(attachedDeviceId)
-            .setPreset(preset.toProto())
-            .build()
+    suspend fun microphoneStatus(): MicrophoneStatus = audio.microphoneStatus()
 
     /**
      * Listens for [duration] and returns what was heard, as PCM:
@@ -1191,70 +884,7 @@ class Device internal constructor(
         duration: Duration? = null,
         format: AudioFormat = AudioFormat.Pcm(),
         block: suspend AudioListener.() -> T,
-    ): T {
-        ensureTapBound("Device.listenAudio")
-        val request =
-            ListenAudioRequest
-                .newBuilder()
-                .setClientConnectionId(ownerConnection.id)
-                .setAttachedDeviceId(attachedDeviceId)
-                .setSource(source.toProto())
-                .setMaxDurationMs(limitMs(duration))
-                .apply { if (format is AudioFormat.Pcm) setPcm(PcmFormat.newBuilder().setSampleRate(format.sampleRate).setChannels(format.channels)) }
-                .build()
-        return admitted("Device.listenAudio") {
-            stoppedByDetach("listening to audio") {
-                mapped(serial) {
-                    coroutineScope {
-                        val responses = client.devices.listenAudio(request).buffer(Channel.RENDEZVOUS).produceIn(this)
-                        try {
-                            val first = responses.receiveCatching()
-                            val header =
-                                AudioListener.header(
-                                    first.getOrNull()
-                                        ?: throw first.exceptionOrNull() ?: TapException("audio from $serial ended before it started"),
-                                )
-                            AudioListener(header, responses).block()
-                        } finally {
-                            responses.cancel()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /** Runs a microphone or listening call so that [detach] can stop it: open-ended, it would never drain. */
-    private suspend fun <T> stoppedByDetach(
-        what: String,
-        block: suspend () -> T,
-    ): T =
-        coroutineScope {
-            val call = async { block() }
-            audioCalls += call
-            if (detachStarted.get()) call.cancel()
-            try {
-                call.await()
-            } catch (cancelled: CancellationException) {
-                ensureActive()
-                if (!detachStarted.get()) throw cancelled
-                throw TapException("$what on $serial was stopped: the device was detached")
-            } finally {
-                audioCalls -= call
-            }
-        }
-
-    private suspend fun fileCall(
-        operation: String,
-        block: suspend DeviceServiceGrpcKt.DeviceServiceCoroutineStub.() -> Unit,
-    ) {
-        ensureTapBound(operation)
-        admitted(operation) {
-            mapped(serial) {
-                client.devices.withDeadlineAfter(FILE_DEADLINE_MS, TimeUnit.MILLISECONDS).block()
-            }
-        }
-    }
+    ): T = audio.listenAudio(source, duration, format, block)
 
     /** Read emulator Ethernet/cellular shaping settings. */
     suspend fun getEmulatorNetwork(): EmulatorNetwork =
@@ -1329,12 +959,6 @@ class Device internal constructor(
                     .build(),
             ).output
         }
-
-    private fun io.github.noamcohen48.tap.api.v1.EmulatorNetwork.toNetwork(): EmulatorNetwork =
-        EmulatorNetwork(uploadBps, downloadBps, minLatencyMs, maxLatencyMs)
-
-    private fun EmulatorPosterSlot.toProto(): io.github.noamcohen48.tap.api.v1.EmulatorPosterSlot =
-        io.github.noamcohen48.tap.api.v1.EmulatorPosterSlot.valueOf("EMULATOR_POSTER_SLOT_$name")
 
     private suspend fun <T> emulatorCall(
         operation: String,
@@ -1486,22 +1110,6 @@ class Device internal constructor(
         }
     }
 
-    private fun notificationMatch(
-        title: String?,
-        text: String?,
-        mode: MatchMode,
-        packageName: String?,
-        ignoreCase: Boolean,
-    ): NotificationMatch =
-        NotificationMatch
-            .newBuilder()
-            .apply {
-                title?.let(::setTitle)
-                text?.let(::setText)
-                if (title != null || text != null) setMode(mode.toProto()).setIgnoreCase(ignoreCase)
-                packageName?.let(::setPackageName)
-            }.build()
-
     /**
      * Types [value] as real key events into whatever has input focus now: no target and no
      * click (see [Element.typeText] for tap-then-type). Unsupported characters are rejected
@@ -1545,50 +1153,14 @@ class Device internal constructor(
         processInterval: Duration? = null,
         maxDuration: Duration = 10.minutes,
     ) {
-        ensureTapBound("Device.startPerformanceCapture")
-        require(frames || memoryInterval != null || processInterval != null) { "Sample frames, memory or process" }
-        require(frameInterval in 100.milliseconds..2.seconds) { "frameInterval must be 100 ms to 2 s" }
-        require(memoryInterval == null || memoryInterval in 250.milliseconds..1.minutes) { "memoryInterval must be 250 ms to 1 min" }
-        require(processInterval == null || processInterval in 50.milliseconds..1.minutes) { "processInterval must be 50 ms to 1 min" }
-        require(maxDuration in 1.seconds..60.minutes) { "maxDuration must be 1 s to 60 min" }
-        admitted("Device.startPerformanceCapture") {
-            mapped(serial) {
-                client.devices.withDeadlineAfter(60, TimeUnit.SECONDS).startPerformanceCapture(
-                    StartPerformanceCaptureRequest
-                        .newBuilder()
-                        .setClientConnectionId(ownerConnection.id)
-                        .setAttachedDeviceId(attachedDeviceId)
-                        .setPackageName(packageName)
-                        .setFrames(frames)
-                        .setFrameIntervalMs(frameInterval.inWholeMilliseconds.toInt())
-                        .setMemoryIntervalMs(memoryInterval?.inWholeMilliseconds?.toInt() ?: 0)
-                        .setProcessIntervalMs(processInterval?.inWholeMilliseconds?.toInt() ?: 0)
-                        .setMaxSeconds(maxDuration.inWholeSeconds.toInt())
-                        .build(),
-                )
-            }
-        }
+        profiling.startPerformanceCapture(packageName, frames, frameInterval, memoryInterval, processInterval, maxDuration)
     }
 
     /**
      * Ends the running performance capture after one last frame read, and returns everything it
      * collected. Fails when no capture is running on this attachment.
      */
-    suspend fun stopPerformanceCapture(): PerformanceCapture =
-        admitted("Device.stopPerformanceCapture") {
-            mapped(serial) {
-                client.devices
-                    .withDeadlineAfter(60, TimeUnit.SECONDS)
-                    .stopPerformanceCapture(
-                        StopPerformanceCaptureRequest
-                            .newBuilder()
-                            .setClientConnectionId(ownerConnection.id)
-                            .setAttachedDeviceId(attachedDeviceId)
-                            .build(),
-                    ).capture
-                    .toModel()
-            }
-        }
+    suspend fun stopPerformanceCapture(): PerformanceCapture = profiling.stopPerformanceCapture()
 
     /**
      * Starts a Perfetto system trace of the whole device with Tap's config (Android 10+): CPU
@@ -1617,96 +1189,20 @@ class Device internal constructor(
         nativeHeapPackages: List<String> = emptyList(),
         nativeHeapSamplingBytes: Int = 4_096,
         javaHeapPackages: List<String> = emptyList(),
-    ): String {
-        require(bufferSizeKb in 1_024..524_288) { "bufferSizeKb must be 1024 to 524288" }
-        require(nativeHeapSamplingBytes in 1..16_777_216) { "nativeHeapSamplingBytes must be 1 to 16777216" }
-        require(maxDuration in 1.seconds..60.minutes) { "maxDuration must be 1 s to 60 min" }
-        return startSystemTrace(
-            StartSystemTraceRequest.newBuilder().setBuiltIn(
-                BuiltInTraceConfig
-                    .newBuilder()
-                    .addAllAppPackages(appPackages)
-                    .addAllAtraceCategories(categories)
-                    .setBufferSizeKb(bufferSizeKb)
-                    .setMaxSeconds(maxDuration.inWholeSeconds.toInt())
-                    .addAllNativeHeapPackages(nativeHeapPackages)
-                    .setNativeHeapSamplingBytes(nativeHeapSamplingBytes)
-                    .addAllJavaHeapPackages(javaHeapPackages),
-            ),
-        )
-    }
+    ): String = profiling.startSystemTrace(appPackages, categories, bufferSizeKb, maxDuration, nativeHeapPackages, nativeHeapSamplingBytes, javaHeapPackages)
 
     /**
      * Starts a Perfetto system trace with [configText], a Perfetto `TraceConfig` in text format
      * passed to `perfetto --txt` unchanged. It must set a top-level `duration_ms` (at most one
      * hour), so the trace ends on the device even if the server is lost. Android 10+.
      */
-    suspend fun startSystemTrace(configText: String): String = startSystemTrace(StartSystemTraceRequest.newBuilder().setConfigText(configText))
-
-    private suspend fun startSystemTrace(request: StartSystemTraceRequest.Builder): String {
-        ensureTapBound("Device.startSystemTrace")
-        return admitted("Device.startSystemTrace") {
-            mapped(serial) {
-                client.devices
-                    .withDeadlineAfter(60, TimeUnit.SECONDS)
-                    .startSystemTrace(
-                        request
-                            .setClientConnectionId(ownerConnection.id)
-                            .setAttachedDeviceId(attachedDeviceId)
-                            .build(),
-                    ).configText
-            }
-        }
-    }
+    suspend fun startSystemTrace(configText: String): String = profiling.startSystemTrace(StartSystemTraceRequest.newBuilder().setConfigText(configText))
 
     /**
      * Ends the running system trace, waits for perfetto to write it and saves it to [target]
      * (replaced once the checksum matches). Fails when no trace is running on this attachment.
      */
-    suspend fun stopSystemTrace(target: Path): SystemTrace {
-        ensureTapBound("Device.stopSystemTrace")
-        val absolute = target.toAbsolutePath()
-        var partial: Path? = null
-        try {
-            withContext(Dispatchers.IO) {
-                Files.createDirectories(absolute.parent)
-                partial = Files.createTempFile(absolute.parent, ".tap-trace-", ".part")
-            }
-            val temporary = checkNotNull(partial)
-            val result =
-                Files.newOutputStream(temporary).use { out ->
-                    admitted("Device.stopSystemTrace") {
-                        val digest = MessageDigest.getInstance("SHA-256")
-                        val destination = DigestOutputStream(out, digest)
-                        var result: SystemTraceResult? = null
-                        mapped(serial) {
-                            val request =
-                                StopSystemTraceRequest
-                                    .newBuilder()
-                                    .setClientConnectionId(ownerConnection.id)
-                                    .setAttachedDeviceId(attachedDeviceId)
-                                    .build()
-                            client.devices.stopSystemTrace(request).collect { part ->
-                                check(result == null) { "Unexpected data after the system trace checksum for $serial" }
-                                if (part.hasResult()) {
-                                    result = part.result
-                                } else {
-                                    withContext(Dispatchers.IO) { part.chunk.writeTo(destination) }
-                                }
-                            }
-                        }
-                        val response = checkNotNull(result) { "Missing system trace checksum for $serial" }
-                        val hash = digest.digest().joinToString("") { "%02x".format(it) }
-                        check(hash == response.sha256) { "System trace checksum mismatch for $serial" }
-                        response
-                    }
-                }
-            withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
-            return result.toModel(absolute)
-        } finally {
-            partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
-        }
-    }
+    suspend fun stopSystemTrace(target: Path): SystemTrace = profiling.stopSystemTrace(target)
 
     /**
      * Dumps the Java heap of [packageName]'s main process (`am dumpheap`, Android 10+) and saves it
@@ -1719,52 +1215,7 @@ class Device internal constructor(
         packageName: String,
         target: Path,
         collectGarbage: Boolean = false,
-    ): HeapDump {
-        ensureTapBound("Device.dumpHeap")
-        val absolute = target.toAbsolutePath()
-        var partial: Path? = null
-        try {
-            withContext(Dispatchers.IO) {
-                Files.createDirectories(absolute.parent)
-                partial = Files.createTempFile(absolute.parent, ".tap-heap-", ".part")
-            }
-            val temporary = checkNotNull(partial)
-            val result =
-                Files.newOutputStream(temporary).use { out ->
-                    admitted("Device.dumpHeap") {
-                        val digest = MessageDigest.getInstance("SHA-256")
-                        val destination = DigestOutputStream(out, digest)
-                        var result: HeapDumpResult? = null
-                        mapped(serial) {
-                            val request =
-                                DumpHeapRequest
-                                    .newBuilder()
-                                    .setClientConnectionId(ownerConnection.id)
-                                    .setAttachedDeviceId(attachedDeviceId)
-                                    .setPackageName(packageName)
-                                    .setCollectGarbage(collectGarbage)
-                                    .build()
-                            client.devices.dumpHeap(request).collect { part ->
-                                check(result == null) { "Unexpected data after the heap dump checksum for $serial" }
-                                if (part.hasResult()) {
-                                    result = part.result
-                                } else {
-                                    withContext(Dispatchers.IO) { part.chunk.writeTo(destination) }
-                                }
-                            }
-                        }
-                        val response = checkNotNull(result) { "Missing heap dump checksum for $serial" }
-                        val hash = digest.digest().joinToString("") { "%02x".format(it) }
-                        check(hash == response.sha256) { "Heap dump checksum mismatch for $serial" }
-                        response
-                    }
-                }
-            withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
-            return result.toModel(absolute)
-        } finally {
-            partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
-        }
-    }
+    ): HeapDump = profiling.dumpHeap(packageName, target, collectGarbage)
 
     /**
      * Starts sampling [packageName]'s CPU with simpleperf (`simpleperf record --app`, Android 10+):
@@ -1784,18 +1235,7 @@ class Device internal constructor(
         callGraph: CallGraph = CallGraph.DWARF,
         maxDuration: Duration = 1.minutes,
     ) {
-        require(frequencyHz in 1..20_000) { "frequencyHz must be 1 to 20000" }
-        require(maxDuration in 1.seconds..60.minutes) { "maxDuration must be 1 s to 60 min" }
-        startAppProfile(
-            StartAppProfileRequest.newBuilder().setPackageName(packageName).setCpuSampling(
-                CpuSamplingConfig
-                    .newBuilder()
-                    .setFrequencyHz(frequencyHz)
-                    .setEvent(event)
-                    .setCallGraph(callGraph.wire)
-                    .setMaxSeconds(maxDuration.inWholeSeconds.toInt()),
-            ),
-        )
+        profiling.startCpuProfile(packageName, frequencyHz, event, callGraph, maxDuration)
     }
 
     /**
@@ -1810,83 +1250,14 @@ class Device internal constructor(
         packageName: String,
         samplingInterval: Duration = 1.milliseconds,
         everyCall: Boolean = false,
-    ): Int {
-        require(samplingInterval in 100.microseconds..1.seconds) { "samplingInterval must be 100 µs to 1 s" }
-        return startAppProfile(
-            StartAppProfileRequest.newBuilder().setPackageName(packageName).setMethodTrace(
-                MethodTraceConfig
-                    .newBuilder()
-                    .setSamplingIntervalUs(samplingInterval.inWholeMicroseconds.toInt())
-                    .setEveryCall(everyCall),
-            ),
-        ).pid
-    }
-
-    private suspend fun startAppProfile(request: StartAppProfileRequest.Builder): StartAppProfileResponse {
-        ensureTapBound("Device.startAppProfile")
-        return admitted("Device.startAppProfile") {
-            mapped(serial) {
-                client.devices
-                    .withDeadlineAfter(60, TimeUnit.SECONDS)
-                    .startAppProfile(
-                        request
-                            .setClientConnectionId(ownerConnection.id)
-                            .setAttachedDeviceId(attachedDeviceId)
-                            .build(),
-                    )
-            }
-        }
-    }
+    ): Int = profiling.startMethodTrace(packageName, samplingInterval, everyCall)
 
     /**
      * Ends the running app profile ([startCpuProfile] or [startMethodTrace]), waits for it to be
      * written and saves it to [target] (replaced once the checksum matches). Fails when no
      * profile is running on this attachment.
      */
-    suspend fun stopAppProfile(target: Path): AppProfile {
-        ensureTapBound("Device.stopAppProfile")
-        val absolute = target.toAbsolutePath()
-        var partial: Path? = null
-        try {
-            withContext(Dispatchers.IO) {
-                Files.createDirectories(absolute.parent)
-                partial = Files.createTempFile(absolute.parent, ".tap-profile-", ".part")
-            }
-            val temporary = checkNotNull(partial)
-            val result =
-                Files.newOutputStream(temporary).use { out ->
-                    admitted("Device.stopAppProfile") {
-                        val digest = MessageDigest.getInstance("SHA-256")
-                        val destination = DigestOutputStream(out, digest)
-                        var result: AppProfileResult? = null
-                        mapped(serial) {
-                            val request =
-                                StopAppProfileRequest
-                                    .newBuilder()
-                                    .setClientConnectionId(ownerConnection.id)
-                                    .setAttachedDeviceId(attachedDeviceId)
-                                    .build()
-                            client.devices.stopAppProfile(request).collect { part ->
-                                check(result == null) { "Unexpected data after the app profile checksum for $serial" }
-                                if (part.hasResult()) {
-                                    result = part.result
-                                } else {
-                                    withContext(Dispatchers.IO) { part.chunk.writeTo(destination) }
-                                }
-                            }
-                        }
-                        val response = checkNotNull(result) { "Missing app profile checksum for $serial" }
-                        val hash = digest.digest().joinToString("") { "%02x".format(it) }
-                        check(hash == response.sha256) { "App profile checksum mismatch for $serial" }
-                        response
-                    }
-                }
-            withContext(Dispatchers.IO) { Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING) }
-            return result.toModel(absolute)
-        } finally {
-            partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
-        }
-    }
+    suspend fun stopAppProfile(target: Path): AppProfile = profiling.stopAppProfile(target)
 
     /**
      * Samples [packageName]'s CPU with simpleperf around [block] and saves the profile to
@@ -1903,7 +1274,7 @@ class Device internal constructor(
         block: suspend () -> Unit,
     ): AppProfile {
         startCpuProfile(packageName, frequencyHz, event, callGraph, maxDuration)
-        return profiled(target, block)
+        return profiling.profiled(target, block)
     }
 
     /**
@@ -1918,20 +1289,7 @@ class Device internal constructor(
         block: suspend () -> Unit,
     ): AppProfile {
         startMethodTrace(packageName, samplingInterval, everyCall)
-        return profiled(target, block)
-    }
-
-    private suspend fun profiled(
-        target: Path,
-        block: suspend () -> Unit,
-    ): AppProfile {
-        try {
-            block()
-        } catch (failure: Throwable) {
-            runCatching { stopAppProfile(target) }.exceptionOrNull()?.let(failure::addSuppressed)
-            throw failure
-        }
-        return stopAppProfile(target)
+        return profiling.profiled(target, block)
     }
 
     /**
@@ -1981,19 +1339,7 @@ class Device internal constructor(
         maxDuration: Duration? = null,
         maxSize: Int? = null,
         block: suspend () -> Unit,
-    ): RecordingInfo {
-        val name = "record-${java.util.UUID.randomUUID()}"
-        startRecording(video, audio, maxDuration, maxSize, name)
-        try {
-            block()
-        } catch (failure: Throwable) {
-            withContext(NonCancellable) {
-                runCatching { saveRecording(path, name, fitName = true) }.onFailure(failure::addSuppressed)
-            }
-            throw failure
-        }
-        return saveRecording(path, name, fitName = true)
-    }
+    ): RecordingInfo = recordings.record(path, video, audio, maxDuration, maxSize, block)
 
     /**
      * Begins recording this device on the server host, until [stopRecording]; [record] does both
@@ -2020,33 +1366,12 @@ class Device internal constructor(
         maxDuration: Duration? = null,
         maxSize: Int? = null,
         name: String = "",
-    ): AudioSource? {
-        ensureTapBound("Device.startRecording")
-        require(video || audio != null) { "nothing to record: keep video or choose an audio source" }
-        require(maxSize == null || (video && maxSize >= 0)) { "maxSize must be nonnegative and requires video" }
-        val request =
-            StartRecordingRequest
-                .newBuilder()
-                .setClientConnectionId(ownerConnection.id)
-                .setAttachedDeviceId(attachedDeviceId)
-                .setVideo(video)
-                .setMaxDurationMs(limitMs(maxDuration))
-                .setName(name)
-                .apply {
-                    if (audio != null) setAudioSource(audio.toProto())
-                    if (maxSize != null) setMaxSize(maxSize)
-                }.build()
-        return admitted("Device.startRecording") {
-            mapped(serial) {
-                client.devices.withDeadlineAfter(30, TimeUnit.SECONDS).startRecording(request).audioSource.toModel()
-            }
-        }
-    }
+    ): AudioSource? = recordings.startRecording(video, audio, maxDuration, maxSize, name)
 
     /** Stops the recording [startRecording] began (under [name]) and returns its verified bytes: MP4, Matroska or Opus. */
     suspend fun stopRecording(name: String = ""): Recording {
         val out = ByteArrayOutputStream()
-        val info = downloadRecording(out, name)
+        val info = recordings.downloadRecording(out, name)
         return Recording(out.toByteArray(), info.format, info)
     }
 
@@ -2057,68 +1382,7 @@ class Device internal constructor(
     suspend fun stopRecording(
         target: Path,
         name: String = "",
-    ): RecordingInfo = saveRecording(target, name, fitName = false)
-
-    /** [fitName]: the file gets the recording's own extension, whatever format the server recorded. */
-    private suspend fun saveRecording(
-        target: Path,
-        name: String,
-        fitName: Boolean,
-    ): RecordingInfo {
-        val absolute = target.toAbsolutePath()
-        var partial: Path? = null
-        try {
-            withContext(Dispatchers.IO) {
-                Files.createDirectories(absolute.parent)
-                partial = Files.createTempFile(absolute.parent, ".tap-recording-", ".part")
-            }
-            val temporary = checkNotNull(partial)
-            val info = Files.newOutputStream(temporary).use { downloadRecording(it, name) }
-            val file = if (fitName) absolute.withRecordingExtension(info.format) else absolute
-            withContext(Dispatchers.IO) { Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING) }
-            return info.copy(path = file)
-        } finally {
-            partial?.let { withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(it) } }
-        }
-    }
-
-    private fun Path.withRecordingExtension(format: String): Path {
-        val name = fileName.toString()
-        val known = name.contains('.') && name.substringAfterLast('.').lowercase() in RECORDING_FORMATS
-        return resolveSibling("${if (known) name.substringBeforeLast('.') else name}.$format")
-    }
-
-    private suspend fun downloadRecording(
-        out: OutputStream,
-        name: String,
-    ): RecordingInfo {
-        ensureTapBound("Device.stopRecording")
-        return admitted("Device.stopRecording") {
-            val digest = MessageDigest.getInstance("SHA-256")
-            val destination = DigestOutputStream(out, digest)
-            var result: StopRecordingResponse? = null
-            mapped(serial) {
-                val request = StopRecordingStreamRequest.newBuilder()
-                    .setClientConnectionId(ownerConnection.id)
-                    .setAttachedDeviceId(attachedDeviceId)
-                    .setName(name)
-                    .build()
-                client.devices.stopRecordingStream(request).collect { part ->
-                    check(result == null) { "Unexpected data after recording checksum for $serial" }
-                    if (part.hasResult()) {
-                        result = part.result
-                    } else {
-                        withContext(Dispatchers.IO) { part.chunk.writeTo(destination) }
-                    }
-                }
-            }
-            val response = checkNotNull(result) { "Missing recording checksum for $serial" }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            check(hash == response.sha256) { "Recording checksum mismatch for $serial" }
-            check(response.format in RECORDING_FORMATS) { "Unknown recording format: ${response.format}" }
-            response.recordingInfo()
-        }
-    }
+    ): RecordingInfo = recordings.saveRecording(target, name, fitName = false)
 
     /**
      * A [Screenshot] of the screen, with its size: a PNG, or with [ImageFormat.JPEG] a picture that is
@@ -2494,7 +1758,7 @@ class Device internal constructor(
      * still in flight past the per-instance drain bound, the first caller throws
      * `DEADLINE_EXCEEDED` immediately. The handle is already poisoned (detach started, so every
      * new operation is rejected locally) and exactly one fail-closed job is launched on the
-     * explicitly owned per-Device [cleanupScope] (never `GlobalScope`). That job sends one
+     * explicitly owned per-Device scope (never `GlobalScope`). That job sends one
      * best-effort, bounded `Detach` for this device — the server tears the session down
      * even with the stuck command in flight — then unregisters the handle and publishes the
      * shared terminal failure. The owner [TapConnection] and every other device attached
@@ -2505,65 +1769,7 @@ class Device internal constructor(
      * completion and receive the same terminal failure instance. The normal path (drain
      * succeeds) issues one bounded `Detach` and returns its quarantine result.
      */
-    suspend fun detachAndReport(): String? {
-        ensureTapBound("Device.detach")
-        if (DeviceAdmission.holds(this)) {
-            throw TapUsageException("Device($serial).detach invoked from its own admitted operation; refusing to self-wait")
-        }
-        val deferred: CompletableDeferred<String?>
-        val isOwner: Boolean
-        withContext(NonCancellable) {
-            stateMutex.withLock {
-                val existing = detachDeferred
-                if (existing != null) {
-                    deferred = existing
-                    isOwner = false
-                } else {
-                    deferred = CompletableDeferred()
-                    detachDeferred = deferred
-                    detachStarted.set(true)
-                    if (activeOps > 0) drain = CompletableDeferred()
-                    isOwner = true
-                }
-            }
-            // An injection lasts until its input ends; detach stops it instead of draining it.
-            audioCalls.forEach { it.cancel() }
-        }
-        if (!isOwner) {
-            return withContext(NonCancellable) { deferred.await() }
-        }
-        return withContext(NonCancellable) {
-            val toDrain = stateMutex.withLock { drain }
-            if (toDrain != null) {
-                val drained = withTimeoutOrNull(bounds.drainMs) { toDrain.await() }
-                if (drained == null) {
-                    // Fail closed: report the drain timeout immediately and let exactly one
-                    // owned job tear the connection down. The shared completion stays pending
-                    // until registry removal, so duplicates share the same terminal failure.
-                    val failClosed =
-                        ServerException(
-                            "DEADLINE_EXCEEDED",
-                            "device $serial detach drain timed out after ${bounds.drainMs}ms " +
-                                "with admitted operations still in flight; fail-closed: best-effort DetachDevice " +
-                                "for this device only (the client connection and other devices stay attached)",
-                        )
-                    launchFailClosed(failClosed, deferred)
-                    throw failClosed
-                }
-            }
-            try {
-                val detail = boundedDetach()
-                deferred.complete(detail)
-                detail
-            } catch (primary: Throwable) {
-                deferred.completeExceptionally(primary)
-                throw primary
-            } finally {
-                runCatching { ownerConnection.unregister(this@Device) }
-                runCatching { cleanupScope.cancel() }
-            }
-        }
-    }
+    suspend fun detachAndReport(): String? = lifecycle.detachAndReport()
 
     /** [detachAndReport] that fails when the device was quarantined. */
     suspend fun detach() {
@@ -2572,120 +1778,14 @@ class Device internal constructor(
 
     override fun toString(): String = "Device($serial, generation=$generation)"
 
-    /**
-     * Admits one operation: rejects locally when detach started ([TapUsageException]) or the
-     * connection liveness stream ended ([ServerException] `UNAVAILABLE`), then counts the
-     * operation until [block] finishes. Admission carries a coroutine-context token
-     * ([DeviceAdmission]): a nested call for the same device runs inline without double
-     * counting, so compound helpers ([awaitUntil] conditions, `Element`/`ElementWait` terminal
-     * calls, [App] calls) never deadlock and close-drain accounting stays exact. Release is
-     * cancellation-safe and wakes a closing waiter when the last admitted operation leaves.
-     */
+    /** Runs [block] as an operation that [detach] waits for; see [DeviceLifecycle.admitted]. */
     internal suspend fun <T> admitted(
         operation: String,
         block: suspend () -> T,
-    ): T {
-        if (DeviceAdmission.holds(this)) {
-            return block()
-        }
-        stateMutex.withLock {
-            if (detachStarted.get()) {
-                throw TapUsageException("Device($serial) is closed; $operation rejected")
-            }
-            connectionInvalidCause.get()?.let { cause ->
-                throw ServerException(
-                    "UNAVAILABLE",
-                    "client connection ${ownerConnection.id} liveness stream ended; $operation on $serial rejected (${cause.message})",
-                    cause,
-                )
-            }
-            if (connectionInvalid.get()) {
-                throw ServerException(
-                    "UNAVAILABLE",
-                    "client connection ${ownerConnection.id} liveness stream ended; $operation on $serial rejected",
-                )
-            }
-            try {
-                ownerConnection.ensureUsable(operation)
-            } catch (invalid: ServerException) {
-                markConnectionInvalid(invalid.cause ?: invalid)
-                throw invalid
-            }
-            activeOps++
-        }
-        try {
-            return withContext(DeviceAdmission.including(this)) { block() }
-        } finally {
-            withContext(NonCancellable) {
-                stateMutex.withLock {
-                    activeOps--
-                    if (detachStarted.get() && activeOps == 0) {
-                        drain?.complete(Unit)
-                    }
-                }
-            }
-        }
-    }
+    ): T = lifecycle.admitted(operation, block)
 
     /** Marks this handle invalid after the connection liveness stream ended unexpectedly. */
-    internal fun markConnectionInvalid(cause: Throwable) {
-        connectionInvalid.set(true)
-        connectionInvalidCause.compareAndSet(null, cause)
-    }
-
-    /** One bounded AttachedDevice Detach RPC (120 s gRPC deadline under the per-instance outer bound). */
-    private suspend fun boundedDetach(): String? {
-        val response =
-            try {
-                withTimeout(bounds.detachOuterMs) {
-                    mapped(serial) {
-                        client.devices
-                            .withDeadlineAfter(120, TimeUnit.SECONDS)
-                            .detach(
-                                DetachRequest
-                                    .newBuilder()
-                                    .setClientConnectionId(ownerConnection.id)
-                                    .setAttachedDeviceId(attachedDeviceId)
-                                    .build(),
-                            )
-                    }
-                }
-            } catch (bound: TimeoutCancellationException) {
-                throw ServerException(
-                    "DEADLINE_EXCEEDED",
-                    "device $serial detach timed out after ${bounds.detachOuterMs}ms " +
-                        "(outer bound past the 120s DetachDevice deadline)",
-                    bound,
-                )
-            }
-        return if (response.clean) null else response.detail
-    }
-
-    /**
-     * Launches the exactly-once fail-closed teardown on the owned [cleanupScope]: one bounded,
-     * best-effort `Detach` for this device, then registry removal, then the shared
-     * terminal [failure]. A detach failure (or quarantine detail) is suppressed into [failure]
-     * without stranding removal or scope cancellation; nothing escapes as an unhandled
-     * exception, and the owner connection is never closed from here.
-     */
-    private fun launchFailClosed(
-        failure: ServerException,
-        deferred: CompletableDeferred<String?>,
-    ) {
-        failClosedJob =
-            cleanupScope.launch {
-                try {
-                    boundedDetach()?.let { detail ->
-                        failure.addSuppressed(TapException("$serial quarantined on fail-closed detach: $detail"))
-                    }
-                } catch (failed: Throwable) {
-                    if (failed !== failure) runCatching { failure.addSuppressed(failed) }
-                }
-                runCatching { ownerConnection.unregister(this@Device) }
-                runCatching { deferred.completeExceptionally(failure) }
-                runCatching { cleanupScope.cancel() }
-            }
-    }
+    internal fun markConnectionInvalid(cause: Throwable) = lifecycle.markConnectionInvalid(cause)
 
     /** `info()` without re-entering admission (for use inside an already-admitted block). */
     private suspend fun infoInner(): DeviceInfo {
@@ -2804,22 +1904,3 @@ internal fun sha256Hex(bytes: ByteArray): String =
                 .getInstance("SHA-256")
                 .digest(bytes),
         )
-
-/**
- * Coroutine-context token marking the body of admitted [Device] operations: every device whose
- * operation encloses the current coroutine, so an operation on B nested inside one on A keeps
- * A admitted. Nested helpers for an admitted device observe it and run inline (no double
- * count, no deadlock); [Device] close observes it and fails immediately instead of waiting
- * for itself.
- */
-internal class DeviceAdmission private constructor(
-    val devices: Set<Device>,
-) : CoroutineContext.Element {
-    companion object Key : CoroutineContext.Key<DeviceAdmission> {
-        suspend fun holds(device: Device): Boolean = currentCoroutineContext()[Key]?.devices?.contains(device) == true
-
-        suspend fun including(device: Device): DeviceAdmission = DeviceAdmission(currentCoroutineContext()[Key]?.devices.orEmpty() + device)
-    }
-
-    override val key: CoroutineContext.Key<*> get() = Key
-}

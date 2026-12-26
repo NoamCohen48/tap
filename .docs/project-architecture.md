@@ -243,6 +243,11 @@ device work runs inside `tapScope` or `tapTest`. Both find the server from `TAP_
 `tap.server`) or `<state dir>/daemon.json`, and never start one unless the test runner is told to
 manage it. `tap-agent` is in `agent-surface.md`, Tap Studio in `recorder.md`.
 
+`Device` is the one class users call, so it holds the public methods and their documentation. The work
+behind them is in internal collaborators: in Kotlin `DeviceLifecycle` (which calls may run, and detach),
+`DeviceFiles`, `DeviceAudio`, `DeviceRecordings` and `DeviceProfiling`; in Python the private modules
+of `tap_e2e` (`_files.py`, `_profiling.py`, `_settings.py`, …).
+
 ### Standalone watcher (`clients/watcher/`)
 
 Python/Connect loopback back end and React/Bun page, talking `tap.watcher.v1`
