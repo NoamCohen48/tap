@@ -148,12 +148,12 @@ internal class ScrcpyServerSession(
             var primaryFailure: Throwable? = null
             try {
                 alive()
-                adb.pushVideoServer(serial, server, scid)
+                adb.video.pushServer(serial, server, scid)
                 withContext(NonCancellable) {
                     alive()
-                    port = adb.forwardVideoSocket(serial, scid)
+                    port = adb.video.forwardSocket(serial, scid)
                     alive()
-                    process = adb.startVideoServer(serial, scid, version, capture)
+                    process = adb.video.startServer(serial, scid, version, capture)
                     val child = process
                     listOf(child.inputStream, child.errorStream).forEach { stream ->
                         drains +=
@@ -251,8 +251,8 @@ internal class ScrcpyServerSession(
                 if (!stopped) {
                     val remotePid = pid.get().takeIf { it > 0 } ?: withTimeoutOrNull(1000) { reportedPid.await() }
                     // Without its JAR, a server the device has yet to start ends by itself.
-                    if (remotePid == null) adb.deleteVideoServer(serial, scid)
-                    adb.stopVideoServer(serial, scid, remotePid)
+                    if (remotePid == null) adb.video.deleteServer(serial, scid)
+                    adb.video.stopServer(serial, scid, remotePid)
                     stopped = true
                 }
             } finally {
@@ -261,7 +261,7 @@ internal class ScrcpyServerSession(
                     port?.let { adb.removeForward(serial, it) }
                     port = null
                 } finally {
-                    adb.deleteVideoServer(serial, scid)
+                    adb.video.deleteServer(serial, scid)
                 }
             }
         }

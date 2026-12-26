@@ -28,7 +28,7 @@ class DeviceFiles internal constructor(
         val path = checkDevicePath(devicePath)
         val parent = path.substringBeforeLast('/').ifEmpty { "/" }
         session.guardAdb {
-            if (!adb.isDirectory(serial, parent)) throw DeviceFileException(serial, "$parent is not a directory on $serial")
+            if (!adb.files.isDirectory(serial, parent)) throw DeviceFileException(serial, "$parent is not a directory on $serial")
         }
         write(source, path, StateKey.DeviceFile(path))
     }
@@ -40,11 +40,11 @@ class DeviceFiles internal constructor(
     ) {
         val path = checkDevicePath(devicePath)
         session.guardAdb {
-            val info = adb.fileInfo(serial, path) ?: throw DeviceFileException(serial, "No file at $path on $serial")
+            val info = adb.files.fileInfo(serial, path) ?: throw DeviceFileException(serial, "No file at $path on $serial")
             if (!info.regular) throw DeviceFileException(serial, "$path on $serial is not a regular file")
-            if (!adb.isReadable(serial, path)) throw DeviceFileException(serial, "$path on $serial is not readable by the adb shell")
+            if (!adb.files.isReadable(serial, path)) throw DeviceFileException(serial, "$path on $serial is not readable by the adb shell")
             if (info.sizeBytes > MAX_FILE_BYTES) throw DeviceFileException(serial, "$path on $serial is ${info.sizeBytes} bytes; at most $MAX_FILE_BYTES are pulled")
-            adb.pull(serial, path, target)
+            adb.files.pull(serial, path, target)
             val pulled = Files.size(target)
             if (pulled != info.sizeBytes) throw DeviceFileException(serial, "Pulled $pulled of ${info.sizeBytes} bytes of $path from $serial")
         }
@@ -63,10 +63,10 @@ class DeviceFiles internal constructor(
         val folder = mediaFolder(fileName)
         val directory = "$SHARED_STORAGE/$folder"
         val path = "$directory/$fileName"
-        session.guardAdb { adb.makeDirectories(serial, directory) }
+        session.guardAdb { adb.files.makeDirectories(serial, directory) }
         write(source, path, StateKey.DeviceFile(path, media = true))
         session.guardAdb {
-            adb.scanMedia(serial, path)
+            adb.files.scanMedia(serial, path)
             if (!indexed(folder, fileName)) throw DeviceFileException(serial, "The media scanner did not index $path on $serial")
         }
         return path
@@ -79,7 +79,7 @@ class DeviceFiles internal constructor(
     ): Boolean {
         val deadline = System.nanoTime() + SCAN_TIMEOUT_MS * 1_000_000
         while (true) {
-            if (adb.mediaIndexed(serial, folder, fileName)) return true
+            if (adb.files.mediaIndexed(serial, folder, fileName)) return true
             if (System.nanoTime() >= deadline) return false
             delay(SCAN_POLL_MS)
         }
@@ -93,7 +93,7 @@ class DeviceFiles internal constructor(
         val size = Files.size(source)
         require(size <= MAX_FILE_BYTES) { "at most $MAX_FILE_BYTES bytes, not $size" }
         session.guardAdb {
-            val existing = adb.fileInfo(serial, path)
+            val existing = adb.files.fileInfo(serial, path)
             if (existing != null && !session.hasCaptured(key.id)) {
                 throw DeviceFileException(serial, "$path already exists on $serial; Tap writes only files it creates, and removes them on detach")
             }
@@ -101,8 +101,8 @@ class DeviceFiles internal constructor(
         // Journaled as absent before anything is written: a dead server's next attach removes it.
         session.captureBeforeChange(listOf(key.id))
         session.guardAdb {
-            adb.push(serial, source, path)
-            val info = adb.fileInfo(serial, path)
+            adb.files.push(serial, source, path)
+            val info = adb.files.fileInfo(serial, path)
             if (info?.sizeBytes != size) throw DeviceFileException(serial, "$path on $serial reads back ${info?.sizeBytes} bytes; $size were pushed")
         }
     }

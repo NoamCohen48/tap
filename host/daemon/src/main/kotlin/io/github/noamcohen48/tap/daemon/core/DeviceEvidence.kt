@@ -57,13 +57,13 @@ internal data class DeviceEvidence(
                             captured(captured)
                         } else {
                             logPart {
-                                adb.logcat(serial, listOf("main", "system", "crash"), sinceEpochSeconds)
+                                adb.log.dump(serial, listOf("main", "system", "crash"), sinceEpochSeconds)
                             } to false
                         }
                     }
-                val crashBuffer = async { logPart { adb.logcat(serial, listOf("crash"), sinceEpochSeconds) } }
+                val crashBuffer = async { logPart { adb.log.dump(serial, listOf("crash"), sinceEpochSeconds) } }
                 val events =
-                    async { logPart { adb.logcat(serial, listOf("events"), sinceEpochSeconds, tags = listOf("am_crash", "am_anr")) } }
+                    async { logPart { adb.log.dump(serial, listOf("events"), sinceEpochSeconds, tags = listOf("am_crash", "am_anr")) } }
                 val activities = async { part { adb.dumpsys(serial, "activity", "activities") } }
                 val windows = async { part { adb.dumpsys(serial, "window", "windows") } }
                 val (full, forgotten) = logcat.await()

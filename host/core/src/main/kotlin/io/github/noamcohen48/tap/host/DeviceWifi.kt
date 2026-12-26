@@ -21,20 +21,20 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
 
     suspend fun listNetworks(saved: Boolean): String = session.guardAdb {
         session.requireApi(WIFI_API, "Wi-Fi networks")
-        adb.wifiNetworks(serial, saved, ADB_TIMEOUT_MS)
+        adb.wifi.networks(serial, saved, ADB_TIMEOUT_MS)
     }
 
     suspend fun scan(waitTimeoutMs: Long?): String? = session.guardAdb {
         require(waitTimeoutMs == null || waitTimeoutMs in 1..MAX_WAIT_MS) { "Wi-Fi scan wait must be 1 to $MAX_WAIT_MS milliseconds" }
         session.requireApi(WIFI_API, "Wi-Fi scans")
         val requestedAt = TimeSource.Monotonic.markNow()
-        adb.startWifiScan(serial)
+        adb.wifi.startScan(serial)
         if (waitTimeoutMs == null) return@guardAdb null
 
         awaitWifi(waitTimeoutMs, "Android did not report fresh Wi-Fi scan results within ${waitTimeoutMs / 1000.0}s") { timeoutMs ->
             // Before the read is a conservative lower bound for when Android calculated the ages.
             val maxAge = requestedAt.elapsedNow().inWholeMilliseconds / 1000.0 - 0.002
-            freshWifiNetworks(adb.wifiNetworks(serial, saved = false, timeoutMs = timeoutMs), maxAge)
+            freshWifiNetworks(adb.wifi.networks(serial, saved = false, timeoutMs = timeoutMs), maxAge)
         }
     }
 
@@ -69,7 +69,7 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
                 }
                 if (security == null) {
                     selectSaved(ssid)
-                } else if (!adb.requestWifiConnection(serial, ssid, security, password)) {
+                } else if (!adb.wifi.requestConnection(serial, ssid, security, password)) {
                     if (!serial.startsWith("emulator-")) {
                         throw DeviceSettingException(serial, "Android did not permit the Wi-Fi shell join command")
                     }
@@ -83,7 +83,7 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
     }
 
     private suspend fun selectSaved(ssid: String) {
-        val networks = adb.wifiNetworks(serial, saved = true, timeoutMs = ADB_TIMEOUT_MS)
+        val networks = adb.wifi.networks(serial, saved = true, timeoutMs = ADB_TIMEOUT_MS)
         // AOSP pads the network ID to 12 columns and places the security type last.
         val saved = networks.lineSequence().filter { it.take(12).trim().toIntOrNull() != null }
             .map { it.drop(13).trimEnd().substringBeforeLast(' ').trimEnd(' ') }
@@ -104,7 +104,7 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
     }
 
     private suspend fun tapWifiRow(ssid: String): String {
-        val settingsPackage = adb.openWifiSettings(serial)
+        val settingsPackage = adb.wifi.openSettings(serial)
         val selector = Selectors.of(Nodes.allOf(Nodes.text(ssid), Nodes.packageName(settingsPackage)))
         waitForOne(selector)
         session.client.execute(Commands.tap(selector), timeoutMs = ADB_TIMEOUT_MS)
@@ -117,7 +117,7 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
     }
 
     private suspend fun status(timeoutMs: Long): String {
-        val output = adb.wifiStatus(serial, timeoutMs)
+        val output = adb.wifi.status(serial, timeoutMs)
         if (output.lineSequence().none { it == WIFI_ENABLED || it == WIFI_DISABLED }) {
             throw DeviceSettingException(serial, "Android did not return a recognized Wi-Fi status")
         }

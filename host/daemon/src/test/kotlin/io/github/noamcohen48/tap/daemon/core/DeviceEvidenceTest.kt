@@ -2,13 +2,14 @@ package io.github.noamcohen48.tap.daemon.core
 
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbCommandException
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
+import io.github.noamcohen48.tap.host.AdbLogcat
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 
 class DeviceEvidenceTest {
     private val banner = "--------- beginning of crash\n"
@@ -19,19 +20,22 @@ class DeviceEvidenceTest {
             val calls = CopyOnWriteArrayList<String>()
             val adb =
                 object : Adb("fake-adb") {
-                    override suspend fun logcat(
-                        serial: String,
-                        buffers: List<String>,
-                        sinceEpochSeconds: Long?,
-                        tags: List<String>,
-                    ): String {
-                        calls += "logcat $buffers since=$sinceEpochSeconds tags=$tags"
-                        return when (buffers) {
-                            listOf("crash") -> banner + "E AndroidRuntime: FATAL EXCEPTION: main\n"
-                            listOf("events") -> "--------- beginning of events\n"
-                            else -> "I ActivityManager: Start proc com.example\n"
+                    override val log =
+                        object : AdbLogcat(this) {
+                            override suspend fun dump(
+                                serial: String,
+                                buffers: List<String>,
+                                sinceEpochSeconds: Long?,
+                                tags: List<String>,
+                            ): String {
+                                calls += "logcat $buffers since=$sinceEpochSeconds tags=$tags"
+                                return when (buffers) {
+                                    listOf("crash") -> banner + "E AndroidRuntime: FATAL EXCEPTION: main\n"
+                                    listOf("events") -> "--------- beginning of events\n"
+                                    else -> "I ActivityManager: Start proc com.example\n"
+                                }
+                            }
                         }
-                    }
 
                     override suspend fun dumpsys(
                         serial: String,
@@ -58,12 +62,15 @@ class DeviceEvidenceTest {
         runBlocking {
             val adb =
                 object : Adb("fake-adb") {
-                    override suspend fun logcat(
-                        serial: String,
-                        buffers: List<String>,
-                        sinceEpochSeconds: Long?,
-                        tags: List<String>,
-                    ): String = "line\n"
+                    override val log =
+                        object : AdbLogcat(this) {
+                            override suspend fun dump(
+                                serial: String,
+                                buffers: List<String>,
+                                sinceEpochSeconds: Long?,
+                                tags: List<String>,
+                            ): String = "line\n"
+                        }
 
                     override suspend fun dumpsys(
                         serial: String,

@@ -23,15 +23,18 @@ class FakeAdb(
     /** Answers a Wi-Fi shell join: true when Android accepted the command, false when it refused shell access. */
     var wifiJoin: ((serial: String, ssid: String, security: String, password: String?) -> Boolean)? = null
 
-    internal override suspend fun requestWifiConnection(
-        serial: String,
-        ssid: String,
-        security: String,
-        password: String?,
-    ): Boolean {
-        synchronized(recorded) { recorded += "$serial: wifi connect-network $ssid $security" }
-        return wifiJoin?.invoke(serial, ssid, security, password) ?: error("unexpected Wi-Fi join on $serial")
-    }
+    override val wifi =
+        object : AdbWifi(this) {
+            internal override suspend fun requestConnection(
+                serial: String,
+                ssid: String,
+                security: String,
+                password: String?,
+            ): Boolean {
+                synchronized(recorded) { recorded += "$serial: wifi connect-network $ssid $security" }
+                return wifiJoin?.invoke(serial, ssid, security, password) ?: error("unexpected Wi-Fi join on $serial")
+            }
+        }
 
     internal override suspend fun systemShell(
         serial: String,
@@ -39,16 +42,19 @@ class FakeAdb(
         mutation: Boolean,
     ): Result = execResult(serial, "shell", *arguments.map(::shellQuote).toTypedArray(), timeoutMs = 30_000)
 
-    internal override suspend fun readRotationSettings(
-        serial: String,
-        keys: List<String>,
-    ) = keys.associateWith { readState(serial, it) }
+    override val state =
+        object : DeviceStateCommands(this) {
+            internal override suspend fun readRotationSettings(
+                serial: String,
+                keys: List<String>,
+            ): Map<String, String?> = keys.associateWith { read(serial, it) }
+        }
 
     internal override suspend fun runtimeObservation(
         serial: String,
         pid: Int,
         rotationKeys: List<String>,
-    ) = RuntimeObservation(rotationKeys.map { SavedState(it, readState(serial, it)) }, processStat(serial, pid))
+    ) = RuntimeObservation(rotationKeys.map { SavedState(it, state.read(serial, it)) }, processStat(serial, pid))
 
     internal override suspend fun processObservation(
         serial: String,

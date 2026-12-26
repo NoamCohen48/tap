@@ -2,12 +2,13 @@ package io.github.noamcohen48.tap.daemon.grpc
 
 import io.github.noamcohen48.tap.api.v1.DeviceLogsRequest
 import io.github.noamcohen48.tap.host.Adb
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
+import io.github.noamcohen48.tap.host.AdbLogcat
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 
 class DeviceLogsServiceTest {
     @Test
@@ -15,12 +16,15 @@ class DeviceLogsServiceTest {
         runBlocking {
             val adb =
                 object : Adb("fake-adb") {
-                    override suspend fun logcat(
-                        serial: String,
-                        buffers: List<String>,
-                        sinceEpochSeconds: Long?,
-                        tags: List<String>,
-                    ): String = "line\n"
+                    override val log =
+                        object : AdbLogcat(this) {
+                            override suspend fun dump(
+                                serial: String,
+                                buffers: List<String>,
+                                sinceEpochSeconds: Long?,
+                                tags: List<String>,
+                            ): String = "line\n"
+                        }
 
                     override suspend fun dumpsys(
                         serial: String,

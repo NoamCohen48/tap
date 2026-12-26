@@ -45,52 +45,55 @@ class ScrcpyVideoSourceTest {
                     }
                 val adb =
                     object : Adb() {
-                        override suspend fun pushVideoServer(
-                            serial: String,
-                            server: Path,
-                            scid: String,
-                        ) {
-                            calls += "push:$serial:$scid"
-                        }
+                        override val video =
+                            object : AdbVideo(this) {
+                                override suspend fun pushServer(
+                                    serial: String,
+                                    server: Path,
+                                    scid: String,
+                                ) {
+                                    calls += "push:$serial:$scid"
+                                }
 
-                        override suspend fun forwardVideoSocket(
-                            serial: String,
-                            scid: String,
-                        ): Int {
-                            calls += "forward:$serial:$scid"
-                            return listener.localPort
-                        }
+                                override suspend fun forwardSocket(
+                                    serial: String,
+                                    scid: String,
+                                ): Int {
+                                    calls += "forward:$serial:$scid"
+                                    return listener.localPort
+                                }
 
-                        override suspend fun startVideoServer(
-                            serial: String,
-                            scid: String,
-                            version: String,
-                            capture: ScrcpyCapture,
-                        ): Process {
-                            calls += "start:$serial:$scid"
-                            return child
-                        }
+                                override suspend fun startServer(
+                                    serial: String,
+                                    scid: String,
+                                    version: String,
+                                    capture: ScrcpyCapture,
+                                ): Process {
+                                    calls += "start:$serial:$scid"
+                                    return child
+                                }
 
-                        override suspend fun stopVideoServer(
-                            serial: String,
-                            scid: String,
-                            pid: Int?,
-                        ) {
-                            calls += "stop:$serial:$scid:$pid"
-                        }
+                                override suspend fun stopServer(
+                                    serial: String,
+                                    scid: String,
+                                    pid: Int?,
+                                ) {
+                                    calls += "stop:$serial:$scid:$pid"
+                                }
+
+                                override suspend fun deleteServer(
+                                    serial: String,
+                                    scid: String,
+                                ) {
+                                    calls += "delete:$serial:$scid"
+                                }
+                            }
 
                         override suspend fun removeForward(
                             serial: String,
                             hostPort: Int,
                         ) {
                             calls += "remove:$serial:$hostPort"
-                        }
-
-                        override suspend fun deleteVideoServer(
-                            serial: String,
-                            scid: String,
-                        ) {
-                            calls += "delete:$serial:$scid"
                         }
                     }
                 val source = ScrcpyVideoSource(adb, "one-serial", Files.createFile(temp.resolve("server")))
@@ -150,50 +153,53 @@ class ScrcpyVideoSourceTest {
                     }
                 val adb =
                     object : Adb() {
-                        override suspend fun pushVideoServer(
-                            serial: String,
-                            server: Path,
-                            scid: String,
-                        ) {}
+                        override val video =
+                            object : AdbVideo(this) {
+                                override suspend fun pushServer(
+                                    serial: String,
+                                    server: Path,
+                                    scid: String,
+                                ) {}
 
-                        override suspend fun forwardVideoSocket(
-                            serial: String,
-                            scid: String,
-                        ): Int = if (versions.isEmpty()) closed else listener.localPort
+                                override suspend fun forwardSocket(
+                                    serial: String,
+                                    scid: String,
+                                ): Int = if (versions.isEmpty()) closed else listener.localPort
 
-                        override suspend fun startVideoServer(
-                            serial: String,
-                            scid: String,
-                            version: String,
-                            capture: ScrcpyCapture,
-                        ): Process {
-                            versions += version
-                            return if (versions.size == 1) {
-                                FakeProcess(
-                                    stdout =
-                                        "TAP_VIDEO_PID=1234\nERROR: The server version (5.0.1) does not match the client (4.1)\n",
-                                    exitCode = 1,
-                                    exitDelayMs = 200,
-                                )
-                            } else {
-                                FakeProcess(stdout = "TAP_VIDEO_PID=1235\n", exitDelayMs = FakeProcess.NEVER)
+                                override suspend fun startServer(
+                                    serial: String,
+                                    scid: String,
+                                    version: String,
+                                    capture: ScrcpyCapture,
+                                ): Process {
+                                    versions += version
+                                    return if (versions.size == 1) {
+                                        FakeProcess(
+                                            stdout =
+                                                "TAP_VIDEO_PID=1234\nERROR: The server version (5.0.1) does not match the client (4.1)\n",
+                                            exitCode = 1,
+                                            exitDelayMs = 200,
+                                        )
+                                    } else {
+                                        FakeProcess(stdout = "TAP_VIDEO_PID=1235\n", exitDelayMs = FakeProcess.NEVER)
+                                    }
+                                }
+
+                                override suspend fun stopServer(
+                                    serial: String,
+                                    scid: String,
+                                    pid: Int?,
+                                ) {}
+
+                                override suspend fun deleteServer(
+                                    serial: String,
+                                    scid: String,
+                                ) {}
                             }
-                        }
-
-                        override suspend fun stopVideoServer(
-                            serial: String,
-                            scid: String,
-                            pid: Int?,
-                        ) {}
 
                         override suspend fun removeForward(
                             serial: String,
                             hostPort: Int,
-                        ) {}
-
-                        override suspend fun deleteVideoServer(
-                            serial: String,
-                            scid: String,
                         ) {}
                     }
                 val server = Files.createFile(temp.resolve("server"))
@@ -214,45 +220,48 @@ class ScrcpyVideoSourceTest {
             val calls = CopyOnWriteArrayList<String>()
             val adb =
                 object : Adb() {
-                    override suspend fun pushVideoServer(
-                        serial: String,
-                        server: Path,
-                        scid: String,
-                    ) {}
+                    override val video =
+                        object : AdbVideo(this) {
+                            override suspend fun pushServer(
+                                serial: String,
+                                server: Path,
+                                scid: String,
+                            ) {}
 
-                    override suspend fun forwardVideoSocket(
-                        serial: String,
-                        scid: String,
-                    ): Int = 1
+                            override suspend fun forwardSocket(
+                                serial: String,
+                                scid: String,
+                            ): Int = 1
 
-                    override suspend fun startVideoServer(
-                        serial: String,
-                        scid: String,
-                        version: String,
-                        capture: ScrcpyCapture,
-                    ): Process = FakeProcess(stdout = "TAP_VIDEO_PID=1234\n", exitCode = 1, exitDelayMs = 100)
+                            override suspend fun startServer(
+                                serial: String,
+                                scid: String,
+                                version: String,
+                                capture: ScrcpyCapture,
+                            ): Process = FakeProcess(stdout = "TAP_VIDEO_PID=1234\n", exitCode = 1, exitDelayMs = 100)
 
-                    override suspend fun stopVideoServer(
-                        serial: String,
-                        scid: String,
-                        pid: Int?,
-                    ) {
-                        calls += "stop:$pid"
-                        if (calls.count { it.startsWith("stop") } == 1) throw VideoException("device is busy")
-                    }
+                            override suspend fun stopServer(
+                                serial: String,
+                                scid: String,
+                                pid: Int?,
+                            ) {
+                                calls += "stop:$pid"
+                                if (calls.count { it.startsWith("stop") } == 1) throw VideoException("device is busy")
+                            }
+
+                            override suspend fun deleteServer(
+                                serial: String,
+                                scid: String,
+                            ) {
+                                calls += "delete"
+                            }
+                        }
 
                     override suspend fun removeForward(
                         serial: String,
                         hostPort: Int,
                     ) {
                         calls += "remove"
-                    }
-
-                    override suspend fun deleteVideoServer(
-                        serial: String,
-                        scid: String,
-                    ) {
-                        calls += "delete"
                     }
                 }
             val source = ScrcpyVideoSource(adb, "serial", Files.createFile(temp.resolve("server")))

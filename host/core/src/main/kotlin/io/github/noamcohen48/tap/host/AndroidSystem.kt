@@ -75,7 +75,7 @@ class AndroidSystem internal constructor(
     suspend fun listAppOps(pkg: String): List<AndroidAppOp> {
         packageArgument(pkg)
         session.requireApi(SYSTEM_DUMP_API, "app operations")
-        val user = session.guardAdb { adb.appDataUser(serial) }
+        val user = session.guardAdb { adb.privateData.currentUser(serial) }
         packageUid(pkg, user) // A missing package fails the same way as in the other reads.
         val api = session.apiLevel()
         return read(SYSTEM_DUMP_API, "app operations", listOf("cmd", "appops", "get", "--user", user.toString(), pkg)) {
@@ -87,7 +87,7 @@ class AndroidSystem internal constructor(
     private suspend fun <T> appDump(pkg: String, name: String, service: String, parse: (String, Int) -> T): T {
         packageArgument(pkg)
         session.requireApi(SYSTEM_DUMP_API, name)
-        val uid = packageUid(pkg, session.guardAdb { adb.appDataUser(serial) })
+        val uid = packageUid(pkg, session.guardAdb { adb.privateData.currentUser(serial) })
         return dump(SYSTEM_DUMP_API, name, service) { parse(it, uid) }
     }
 
@@ -108,7 +108,7 @@ class AndroidSystem internal constructor(
 
     suspend fun killBackgroundApp(pkg: String): KillBackgroundAppResponse = mutate {
         val packageName = mutationPackage(pkg)
-        val user = adb.appDataUser(serial)
+        val user = adb.privateData.currentUser(serial)
         val before = packageProcesses(user, packageName)
         adb.androidMutation(serial, "background kill", listOf("am", "kill", "--user", user.toString(), packageName))
         var surviving = before
@@ -155,7 +155,7 @@ class AndroidSystem internal constructor(
             require(namespace.length in 1..128 && namespace.none(Char::isISOControl)) { "Invalid job namespace" }
             session.requireApi(JOB_NAMESPACE_API, "Job namespace")
         }
-        val user = adb.appDataUser(serial)
+        val user = adb.privateData.currentUser(serial)
         val args = buildList {
             addAll(listOf("cmd", "jobscheduler", "run", "--user", user.toString()))
             if (force) add("--force")
@@ -193,7 +193,7 @@ class AndroidSystem internal constructor(
             }
             else -> throw IllegalArgumentException("A known standby bucket is required")
         }
-        val key = StateKey.AppStandby(adb.appDataUser(serial), packageName).id
+        val key = StateKey.AppStandby(adb.privateData.currentUser(serial), packageName).id
         conditions.withLock {
             session.captureBeforeChange(listOf(key)) {
                 // Android rejects writes to some system-owned buckets, including EXEMPTED.

@@ -31,6 +31,7 @@ import io.github.noamcohen48.tap.daemon.grpc.AttachedHarness
 import io.github.noamcohen48.tap.daemon.grpc.FAILURE_TRAILER
 import io.github.noamcohen48.tap.daemon.snapshot.Dumps
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbPackages
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Responses
 import io.github.noamcohen48.tap.protocol.Selectors
@@ -39,21 +40,21 @@ import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
 import io.github.noamcohen48.tap.wire.v1.CapturedPart
 import io.grpc.Status
 import io.grpc.StatusException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /** `AppMapService` on the history of a daemon with one attached device. */
 class AppMapServiceTest {
@@ -101,10 +102,13 @@ class AppMapServiceTest {
 
     private val adb =
         object : Adb("fake-adb") {
-            override suspend fun appVersion(
-                serial: String,
-                packageName: String,
-            ) = "7.1" to 71L
+            override val packages =
+                object : AdbPackages(this) {
+                    override suspend fun appVersion(
+                        serial: String,
+                        packageName: String,
+                    ) = "7.1" to 71L
+                }
         }
 
     private fun dump(

@@ -156,7 +156,7 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
             }
         }
 
-    suspend fun network(): EmulatorNetworkState = operation { adb.emulatorNetwork(serial) }
+    suspend fun network(): EmulatorNetworkState = operation { adb.emulator.network(serial) }
 
     suspend fun setSpeed(uploadBps: Long, downloadBps: Long): EmulatorNetworkState {
         require((uploadBps == 0L && downloadBps == 0L) || (uploadBps in 1..Int.MAX_VALUE && downloadBps in 1..Int.MAX_VALUE)) {
@@ -164,13 +164,13 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
         }
         return operation {
             val key = StateKey.Emulator("speed").id
-            val baseline = checkNotNull(adb.readState(serial, key))
+            val baseline = checkNotNull(adb.state.read(serial, key))
             val radio = baseline.substringAfter('|')
             if (!session.hasCaptured(key) && radio.isNotEmpty() && emulatorSpeedRestorePreset(baseline) == null) {
                 throw EmulatorUnavailableException("The emulator cannot independently restore the current speed and radio type")
             }
             session.change(mapOf(key to "$uploadBps:$downloadBps|$radio"))
-            adb.emulatorNetwork(serial)
+            adb.emulator.network(serial)
         }
     }
 
@@ -178,7 +178,7 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
         require(minMs >= 0 && maxMs in minMs..60_000) { "latency must satisfy 0 <= min_ms <= max_ms <= 60000" }
         return operation {
             session.change(mapOf(StateKey.Emulator("latency").id to "$minMs:$maxMs"))
-            adb.emulatorNetwork(serial)
+            adb.emulator.network(serial)
         }
     }
 
@@ -186,7 +186,7 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
         require(defaultBaseline) { "camera injection requires a caller-owned AVD with the slot at its default poster" }
         withContext(Dispatchers.IO) { validateEmulatorPng(png) }
         operation {
-            val hardware = adb.emulatorHardware(serial)
+            val hardware = adb.emulator.hardware(serial)
             if (!withContext(Dispatchers.IO) { runningCameraHasVirtualScene(hardware) }) {
                 throw EmulatorUnavailableException("Configure an app-facing camera on $serial as virtualscene")
             }
@@ -204,7 +204,7 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
                     }
                     Files.createTempFile(directory, "fixture-", ".png").also { Files.write(it, png) }
                 }
-            adb.emulatorCommand(serial, true, "virtualscene-image", slot.name.lowercase(), target.toString())
+            adb.emulator.command(serial, true, "virtualscene-image", slot.name.lowercase(), target.toString())
             withContext(Dispatchers.IO) {
                 Files.newDirectoryStream(directory).use { files ->
                     files.filter { it != target }.forEach { Files.deleteIfExists(it) }
@@ -216,7 +216,7 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
     suspend fun clearCameraImage(slot: EmulatorPosterSlot) {
         operation {
             val id = posters[slot] ?: throw EmulatorUnavailableException("This attachment has no fixture in that poster slot")
-            adb.writeState(serial, StateKey.Emulator("poster/${slot.name.lowercase()}/$id").id, null)
+            adb.state.write(serial, StateKey.Emulator("poster/${slot.name.lowercase()}/$id").id, null)
         }
     }
 
@@ -232,8 +232,8 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
         postureId: Int = 0,
     ): String =
         operation {
-            suspend fun send(vararg args: String) = adb.emulatorCommand(serial, true, *args)
-            suspend fun read(vararg args: String) = adb.emulatorCommand(serial, false, *args)
+            suspend fun send(vararg args: String) = adb.emulator.command(serial, true, *args)
+            suspend fun read(vararg args: String) = adb.emulator.command(serial, false, *args)
             when (kind) {
                 EmulatorAction.FOLD -> send("fold")
                 EmulatorAction.UNFOLD -> send("unfold")
@@ -252,8 +252,8 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
                     require(axes.size in 1..3 && axes.all { it.isFinite() && it.toFloat().isFinite() }) { "specify one to three finite sensor values" }
                     val key = StateKey.Emulator("sensor/$sensor").id
                     session.captureBeforeChange(listOf(key))
-                    adb.writeState(serial, key, axes.joinToString(":"))
-                    adb.readState(serial, key).orEmpty()
+                    adb.state.write(serial, key, axes.joinToString(":"))
+                    adb.state.read(serial, key).orEmpty()
                 }
 
                 EmulatorAction.BATTERY_GET -> read("power", "display")
@@ -294,13 +294,13 @@ class EmulatorControls internal constructor(private val session: DeviceSession) 
                     when (kind) {
                         EmulatorAction.CALL_INCOMING -> {
                             val key = StateKey.Emulator("call/$phoneNumber").id
-                            if (adb.readState(serial, key) != null) {
+                            if (adb.state.read(serial, key) != null) {
                                 throw DeviceSettingException(serial, "A call already exists for this number")
                             }
                             session.captureBeforeChange(listOf(key))
                             val response = send("gsm", "call", phoneNumber)
                             val visible = withTimeoutOrNull(3_000) {
-                                while (adb.readState(serial, key) == null) delay(125)
+                                while (adb.state.read(serial, key) == null) delay(125)
                                 true
                             }
                             if (visible != true) {

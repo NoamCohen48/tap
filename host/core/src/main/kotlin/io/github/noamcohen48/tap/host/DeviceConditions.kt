@@ -28,7 +28,7 @@ class DeviceConditions internal constructor(
         try {
             change(mapOf(StateKey.NightMode.id to if (enabled) "yes" else "no"))
         } catch (error: DeviceSettingException) {
-            val locked = runCatching { session.guardAdb { adb.nightModeLocked(serial) } }.getOrDefault(false)
+            val locked = runCatching { session.guardAdb { adb.state.nightModeLocked(serial) } }.getOrDefault(false)
             if (!locked) throw error
             throw DeviceSettingException(serial, "${error.message}; $serial locks the day/night mode (dumpsys uimode: mNightModeLocked=true)")
         }
@@ -77,7 +77,7 @@ class DeviceConditions internal constructor(
         require(altitudeM == null || altitudeM.isFinite()) { "altitude must be finite, not $altitudeM" }
         // Newest first on restore: the test providers go while the driver still has the app-op.
         session.captureBeforeChange(listOf(StateKey.LOCATION_MODE, StateKey.DRIVER_MOCK_LOCATION, StateKey.MockLocationProviders.id))
-        val locationOff = session.guardAdb { adb.readState(serial, StateKey.LOCATION_MODE) }.let { it == null || it == "0" }
+        val locationOff = session.guardAdb { adb.state.read(serial, StateKey.LOCATION_MODE) }.let { it == null || it == "0" }
         change(mapOfNotNull(StateKey.DRIVER_MOCK_LOCATION to "allow", (StateKey.LOCATION_MODE to LOCATION_ON).takeIf { locationOff }))
         session.checkUsable()
         session.client.execute(Commands.setLocation(latitude, longitude, accuracyM, altitudeM), timeoutMs = LOCATION_TIMEOUT_MS)

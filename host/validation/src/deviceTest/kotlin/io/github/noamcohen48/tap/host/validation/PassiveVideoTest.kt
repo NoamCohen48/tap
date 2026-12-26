@@ -1,8 +1,12 @@
 package io.github.noamcohen48.tap.host.validation
 
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbVideo
 import io.github.noamcohen48.tap.host.ScrcpyVideoSource
 import io.github.noamcohen48.tap.host.VideoPacket
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -14,9 +18,6 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.concurrent.TimeUnit
 
 /** Explicitly opted-in passive capture only: no attach, driver commands, AUT changes, input, wake or reboot. */
 @Tag("passive-video")
@@ -38,22 +39,25 @@ class PassiveVideoTest {
                 var port = 0
                 val adb =
                     object : Adb() {
-                        override suspend fun pushVideoServer(
-                            serial: String,
-                            server: Path,
-                            scid: String,
-                        ) {
-                            namespace = scid
-                            super.pushVideoServer(serial, server, scid)
-                        }
+                        override val video =
+                            object : AdbVideo(this) {
+                                override suspend fun pushServer(
+                                    serial: String,
+                                    server: Path,
+                                    scid: String,
+                                ) {
+                                    namespace = scid
+                                    super.pushServer(serial, server, scid)
+                                }
 
-                        override suspend fun forwardVideoSocket(
-                            serial: String,
-                            scid: String,
-                        ): Int {
-                            port = super.forwardVideoSocket(serial, scid)
-                            return port
-                        }
+                                override suspend fun forwardSocket(
+                                    serial: String,
+                                    scid: String,
+                                ): Int {
+                                    port = super.forwardSocket(serial, scid)
+                                    return port
+                                }
+                            }
                     }
                 val source = ScrcpyVideoSource(adb, serial, Path.of(System.getenv("TAP_SCRCPY_SERVER") ?: "/usr/share/scrcpy/scrcpy-server"))
                 val ready = CompletableDeferred<Unit>()

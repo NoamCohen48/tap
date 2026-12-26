@@ -760,7 +760,7 @@ class TapDaemon internal constructor(
                         val arrived = logs.barrier(token)
                         val caughtUp =
                             try {
-                                config.adb.logLine(device.deviceSession.serial, BARRIER_TAG, token)
+                                config.adb.log.write(device.deviceSession.serial, BARRIER_TAG, token)
                                 withTimeoutOrNull(LOG_CATCH_UP_MS) { arrived.await() } != null
                             } catch (error: CancellationException) {
                                 throw error
@@ -1302,7 +1302,7 @@ class TapDaemon internal constructor(
     ): String? =
         try {
             val (driverSha256, testSha256) = withContext(Dispatchers.IO) { driver.sha256() }
-            val installedDigests = config.adb.installedApksSha256(serial, listOf(DRIVER_PACKAGE, DRIVER_TEST_PACKAGE))
+            val installedDigests = config.adb.packages.installedApksSha256(serial, listOf(DRIVER_PACKAGE, DRIVER_TEST_PACKAGE))
             listOf(DRIVER_PACKAGE to driverSha256, DRIVER_TEST_PACKAGE to testSha256).firstNotNullOfOrNull { (packageName, expected) ->
                 val installed = installedDigests.getValue(packageName)
                 when {
@@ -1415,7 +1415,7 @@ class TapDaemon internal constructor(
                                     AppDeaths(config.adb, serial, attachedAt, config.log),
                                     if (options.captureLogs) {
                                         DeviceLog(installedPackages = {
-                                            config.adb.packageUids(serial)
+                                            config.adb.packages.packageUids(serial)
                                         }, retained = retainedLogs, archive = logArchive)
                                     } else {
                                         null

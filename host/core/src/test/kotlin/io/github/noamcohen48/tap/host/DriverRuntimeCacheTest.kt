@@ -56,10 +56,15 @@ class DriverRuntimeCacheTest {
         var failStop: Exception? = null
         val rotation = StateKey.ROTATION.zip(listOf("1", "0", null)).toMap().toMutableMap()
 
-        override suspend fun readState(serial: String, key: String): String? = rotation.getValue(key)
+        override val state =
+            object : DeviceStateCommands(this) {
+                override suspend fun read(serial: String, key: String): String? = rotation.getValue(key)
+
+                override suspend fun releaseDriverNotificationListener(serial: String) = Unit
+            }
 
         internal override suspend fun runtimeObservation(serial: String, pid: Int, rotationKeys: List<String>) =
-            RuntimeObservation(rotationKeys.map { SavedState(it, readState(serial, it)) }, processStat(serial, pid))
+            RuntimeObservation(rotationKeys.map { SavedState(it, state.read(serial, it)) }, processStat(serial, pid))
 
         override suspend fun bootId(serial: String) = "boot"
 
@@ -83,16 +88,17 @@ class DriverRuntimeCacheTest {
             forward = false
         }
 
-        override suspend fun releaseDriverNotificationListener(serial: String) = Unit
-
-        override suspend fun forceStop(
-            serial: String,
-            packageName: String,
-        ) {
-            stopped++
-            failStop?.let { throw it }
-            present = false
-        }
+        override val activities =
+            object : AdbActivities(this) {
+                override suspend fun forceStop(
+                    serial: String,
+                    packageName: String,
+                ) {
+                    stopped++
+                    failStop?.let { throw it }
+                    present = false
+                }
+            }
     }
 
     @Test

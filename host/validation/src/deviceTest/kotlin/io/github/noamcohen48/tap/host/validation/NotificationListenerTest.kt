@@ -27,11 +27,11 @@ class NotificationListenerTest {
     fun `the listener sees, lists and dismisses the app's notifications`(serial: String) =
         deviceTest(serial) { device ->
             val key = StateKey.DriverNotificationListener.id
-            val before = listOf(SavedState(key, device.adb.readState(serial, key)))
+            val before = listOf(SavedState(key, device.adb.state.read(serial, key)))
             var listed = 0
             try {
-                device.adb.writeState(serial, key, "allowed")
-                check(device.adb.readState(serial, key) == "allowed") { "allow_listener did not read back" }
+                device.adb.state.write(serial, key, "allowed")
+                check(device.adb.state.read(serial, key) == "allowed") { "allow_listener did not read back" }
                 if (device.apiLevel >= 33) device.shell("pm", "grant", FIXTURE_PACKAGE, "android.permission.POST_NOTIFICATIONS")
                 device.withSession { session ->
                     val client = session.client
@@ -62,13 +62,13 @@ class NotificationListenerTest {
                     check(gone.ok && gone.result.notifications.notificationsList.none { it.packageName == FIXTURE_PACKAGE && it.title == "New message" }) {
                         "The dismissed notification is still listed: $gone"
                     }
-                    device.adb.restoreState(serial, before)
+                    device.adb.state.restore(serial, before)
                 }
             } finally {
                 device.forceStopFixture()
-                device.adb.restoreState(serial, before)
+                device.adb.state.restore(serial, before)
             }
-            check(device.adb.readState(serial, key) == before.single().value) { "The listener access was not put back" }
+            check(device.adb.state.read(serial, key) == before.single().value) { "The listener access was not put back" }
             // Android's rebind of a listener killed while bound comes ~10 s after the kill.
             delay(12_000)
             val left = device.adb.processIds(serial, DRIVER_PACKAGE)

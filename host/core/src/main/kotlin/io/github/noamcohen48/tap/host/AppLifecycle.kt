@@ -57,10 +57,10 @@ class AppLifecycle internal constructor(
     @Volatile
     private var syncIdentity: SyncState? = null
 
-    suspend fun isInstalled(): Boolean = session.guardAdb { adb.isInstalled(serial, packageName) }
+    suspend fun isInstalled(): Boolean = session.guardAdb { adb.packages.isInstalled(serial, packageName) }
 
     /** The installed version's name and code; null when the app is not installed. */
-    suspend fun version(): Pair<String, Long>? = session.guardAdb { adb.appVersion(serial, packageName) }
+    suspend fun version(): Pair<String, Long>? = session.guardAdb { adb.packages.appVersion(serial, packageName) }
 
     /**
      * The app's own languages (`cmd locale`, API 33+), BCP-47 tags in preference order; empty =
@@ -77,7 +77,7 @@ class AppLifecycle internal constructor(
     /** The app's own languages now; empty = it follows the system. API 33+. */
     suspend fun locales(): List<String> {
         session.requireApi(APP_LOCALES_API, "Per-app languages")
-        val value = session.guardAdb { adb.readState(serial, StateKey.AppLocales(packageName).id) }
+        val value = session.guardAdb { adb.state.read(serial, StateKey.AppLocales(packageName).id) }
         return value.orEmpty().split(',').filter { it.isNotEmpty() }
     }
 
@@ -85,14 +85,14 @@ class AppLifecycle internal constructor(
         apk: Path,
         timeoutMs: Long,
     ) = session.appDataMutex.withLock {
-        session.guardAdb { adb.install(serial, apk, timeoutMs) }
+        session.guardAdb { adb.packages.install(serial, apk, timeoutMs) }
         if (!isInstalled()) throw AppLifecycleException("$packageName is not installed after install on $serial")
         syncIdentity = null
     }
 
     suspend fun uninstall() =
         session.appDataMutex.withLock {
-            val output = session.guardAdb { adb.uninstall(serial, packageName) }
+            val output = session.guardAdb { adb.packages.uninstall(serial, packageName) }
             if (isInstalled()) throw AppLifecycleException("$packageName still installed after uninstall on $serial: $output")
             syncIdentity = null
         }
@@ -105,7 +105,7 @@ class AppLifecycle internal constructor(
 
     private suspend fun forceStopUnlocked(timeoutMs: Long) {
         val deadline = deadlineAfter(timeoutMs)
-        session.guardAdb { adb.forceStop(serial, packageName) }
+        session.guardAdb { adb.activities.forceStop(serial, packageName) }
         awaitStopped(timeoutMs, "force-stop")
         syncIdentity = null
         awaitStopDelivered(deadline)
@@ -121,7 +121,7 @@ class AppLifecycle internal constructor(
     private suspend fun awaitStopDelivered(deadline: Long) {
         if (session.apiLevel() < BROADCAST_BARRIER_API) return
         val seconds = (remainingMs(deadline) / 1_000).coerceIn(1, MAX_BARRIER_SECONDS)
-        session.guardAdb { adb.awaitBroadcastBarrier(serial, seconds) }
+        session.guardAdb { adb.activities.awaitBroadcastBarrier(serial, seconds) }
     }
 
     /**
@@ -135,9 +135,9 @@ class AppLifecycle internal constructor(
     suspend fun clearData(timeoutMs: Long) =
         session.appDataMutex.withLock {
             val deadline = deadlineAfter(timeoutMs)
-            session.guardAdb { adb.forceStop(serial, packageName) }
+            session.guardAdb { adb.activities.forceStop(serial, packageName) }
             awaitStopped(remainingMs(deadline), "force-stop")
-            val output = session.guardAdb { adb.clearData(serial, packageName) }
+            val output = session.guardAdb { adb.packages.clearData(serial, packageName) }
             if ("Success" !in output) throw AppLifecycleException("pm clear $packageName failed on $serial: $output")
             awaitStopped(remainingMs(deadline), "pm clear")
             syncIdentity = null
@@ -147,15 +147,15 @@ class AppLifecycle internal constructor(
     /** `pm grant`, then proof from `dumpsys package` that the permission reads as granted. */
     suspend fun grantPermission(permission: String) =
         session.appDataMutex.withLock {
-            session.guardAdb { adb.grantPermission(serial, packageName, permission) }
-            if (!session.guardAdb { adb.isPermissionGranted(serial, packageName, permission) }) {
+            session.guardAdb { adb.packages.grantPermission(serial, packageName, permission) }
+            if (!session.guardAdb { adb.packages.isPermissionGranted(serial, packageName, permission) }) {
                 throw AppLifecycleException("$permission is not granted to $packageName on $serial after pm grant")
             }
         }
 
     /** Whether `dumpsys package` lists [permission] as granted to the package. */
     suspend fun isPermissionGranted(permission: String): Boolean =
-        session.guardAdb { adb.isPermissionGranted(serial, packageName, permission) }
+        session.guardAdb { adb.packages.isPermissionGranted(serial, packageName, permission) }
 
     /**
      * `pm revoke`, then proof from `dumpsys package` that the permission no longer reads as
@@ -163,8 +163,8 @@ class AppLifecycle internal constructor(
      */
     suspend fun revokePermission(permission: String) =
         session.appDataMutex.withLock {
-            session.guardAdb { adb.revokePermission(serial, packageName, permission) }
-            if (session.guardAdb { adb.isPermissionGranted(serial, packageName, permission) }) {
+            session.guardAdb { adb.packages.revokePermission(serial, packageName, permission) }
+            if (session.guardAdb { adb.packages.isPermissionGranted(serial, packageName, permission) }) {
                 throw AppLifecycleException("$permission is still granted to $packageName on $serial after pm revoke")
             }
         }
@@ -213,7 +213,7 @@ class AppLifecycle internal constructor(
         session.checkUsable()
         val component = "$packageName/${activity ?: launcherActivity()}"
         val startBudget = remainingOrTimeout(deadline, timeoutMs, "am start $component")
-        return timed { session.guardAdb { adb.startActivity(serial, component, startBudget, extras, clearTask) } }.also { (output, _) ->
+        return timed { session.guardAdb { adb.activities.startActivity(serial, component, startBudget, extras, clearTask) } }.also { (output, _) ->
             AmStartOutput.failure(output)?.let { failure ->
                 throw AppLifecycleException("am start $component failed on $serial: $failure\n$output")
             }
@@ -246,7 +246,7 @@ class AppLifecycle internal constructor(
             val deadline = deadlineAfter(timeoutMs)
             val component = "$packageName/${launcherActivity()}"
             val budget = remainingOrTimeout(deadline, timeoutMs, "am start $component")
-            val (output, timing) = timed { session.guardAdb { adb.startLauncherIntent(serial, component, budget) } }
+            val (output, timing) = timed { session.guardAdb { adb.activities.startLauncherIntent(serial, component, budget) } }
             AmStartOutput.failure(output)?.let { failure ->
                 throw AppLifecycleException("am start $component failed on $serial: $failure\n$output")
             }
@@ -266,7 +266,7 @@ class AppLifecycle internal constructor(
     ): String? =
         session.appDataMutex.withLock {
             session.checkUsable()
-            val output = session.guardAdb { adb.startView(serial, uri, packageName.takeUnless { anyApp }, timeoutMs) }
+            val output = session.guardAdb { adb.activities.startView(serial, uri, packageName.takeUnless { anyApp }, timeoutMs) }
             AmStartOutput.failure(output)?.let { failure ->
                 throw AppLifecycleException("Opening $uri failed on $serial: $failure\n$output")
             }
@@ -381,7 +381,7 @@ class AppLifecycle internal constructor(
 
     private suspend fun launcherActivity(): String {
         val component =
-            session.guardAdb { adb.launcherActivity(serial, packageName) }
+            session.guardAdb { adb.activities.launcherActivity(serial, packageName) }
                 ?: throw AppLifecycleException("No launcher activity for $packageName on $serial")
         return component.substringAfter('/')
     }
@@ -402,7 +402,7 @@ class AppLifecycle internal constructor(
         while (true) {
             polls++
             val pids = session.guardAdb { adb.processIds(serial, packageName) }
-            val activities = pids.isEmpty() && session.guardAdb { adb.hasTaskOrActivity(serial, packageName) }
+            val activities = pids.isEmpty() && session.guardAdb { adb.activities.hasTaskOrActivity(serial, packageName) }
             if (pids.isEmpty() && !activities) return
             if (System.nanoTime() >= deadline) {
                 throw HostWaitTimeoutException(

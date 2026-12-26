@@ -15,6 +15,8 @@ import io.github.noamcohen48.tap.api.v1.TestOutcome
 import io.github.noamcohen48.tap.api.v1.WatchRequest
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbLogcat
+import io.github.noamcohen48.tap.host.AdbPackages
 import io.github.noamcohen48.tap.host.FakeProcess
 import io.github.noamcohen48.tap.host.LogcatLine
 import io.github.noamcohen48.tap.protocol.Commands
@@ -128,12 +130,18 @@ class TestServiceTest {
         runBlocking {
             val adb =
                 object : Adb("fake-adb") {
-                    override fun startLogcat(
-                        serial: String,
-                        since: String?,
-                    ): Process = FakeProcess(exitDelayMs = FakeProcess.NEVER, blockingStdout = true, stdoutEndsOnDestroy = true)
+                    override val log =
+                        object : AdbLogcat(this) {
+                            override fun start(
+                                serial: String,
+                                since: String?,
+                            ): Process = FakeProcess(exitDelayMs = FakeProcess.NEVER, blockingStdout = true, stdoutEndsOnDestroy = true)
+                        }
 
-                    override suspend fun packageUids(serial: String): Map<String, Int> = mapOf("com.shop" to SHOP, "com.bank" to OTHER)
+                    override val packages =
+                        object : AdbPackages(this) {
+                            override suspend fun packageUids(serial: String): Map<String, Int> = mapOf("com.shop" to SHOP, "com.bank" to OTHER)
+                        }
                 }
             AttachedHarness.with(adb, captureLogs = true, evidence = EvidenceRules.OFF.copy(packages = setOf("com.shop"))) {
                 val log = attached.logs!!

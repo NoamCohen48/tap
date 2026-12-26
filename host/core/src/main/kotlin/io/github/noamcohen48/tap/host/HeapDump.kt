@@ -62,17 +62,17 @@ internal suspend fun takeHeapDump(
     host.captureBeforeChange(listOf(fileKey))
     try {
         val started = now()
-        val result = host.guard { adb.dumpHeap(serial, pid, path, collectGarbage) }
+        val result = host.guard { adb.profiling.dumpHeap(serial, pid, path, collectGarbage) }
         val refusal = HeapDumps.failure(result.output)
         if (result.exitCode != 0 || refusal != null) {
             throw HeapDumpException("Android did not dump the heap of $packageName (pid $pid) on $serial: ${refusal ?: result.output.take(500)}")
         }
-        val size = host.guard { adb.fileInfo(serial, path) }?.sizeBytes ?: 0L
+        val size = host.guard { adb.files.fileInfo(serial, path) }?.sizeBytes ?: 0L
         if (size <= 0) throw HeapDumpException("Android wrote no heap dump of $packageName (pid $pid) on $serial: ${result.output.take(500)}")
         val finished = now()
-        host.guard { adb.pull(serial, path, target) }
+        host.guard { adb.files.pull(serial, path, target) }
         return HeapDumpFile(pid, started, finished, size)
     } finally {
-        runCatching { host.guard { adb.writeState(serial, fileKey, null) } }
+        runCatching { host.guard { adb.state.write(serial, fileKey, null) } }
     }
 }

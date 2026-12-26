@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The device state [Adb.readState] / [Adb.writeState] reach, keyed by [StateKey] id (null =
+ * The device state [DeviceStateCommands.read] / [DeviceStateCommands.write] reach, keyed by [StateKey] id (null =
  * absent), answering the shell commands as the local devices print them. Writes to a key in
  * [stuck] are accepted and ignored, as a device that does not take a value would.
  */

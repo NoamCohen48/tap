@@ -256,7 +256,7 @@ display density. All are restored on detach, which needed one generic mechanism.
   emulator. So: the copy is a third rotation key (captured with the other two, written last so it
   already matches when SystemUI reconciles; absent elsewhere, so restored as absent); restoring
   auto-rotate *on* no longer writes the transient lock (SystemUI mirrored it and could re-apply
-  it), which is kept only when the restored lock is itself *locked*; and `Adb.restoreState`
+  it), which is kept only when the restored lock is itself *locked*; and `DeviceStateCommands.restore`
   settles rotation: the keys must read back unchanged for `ROTATION_SETTLE_STABLE_MS` (1 s), are
   written again whenever one changed back (idempotent settings writes, no input replayed), and
   past `ROTATION_SETTLE_TIMEOUT_MS` (5 s) the read-back fails the restore and quarantines as
@@ -442,7 +442,7 @@ change.
   "survived" (quarantine). Taking the access back while the listener is connected unbinds it
   cleanly (`disallow_listener` unbinds on the change only; a listener bound while already
   disallowed needs allow then disallow). So: detach unbinds the listener before it closes the
-  driver connection (`Adb.releaseDriverNotificationListener`, then the saved access is restored),
+  driver connection (`DeviceStateCommands.releaseDriverNotificationListener`, then the saved access is restored),
   taking the access back waits for the unbind (`Live notification listeners` in `dumpsys
   notification`), and every driver force-stop first unbinds a listener Android holds bound. Shell
   cannot disable the component instead (`pm disable`: "Shell cannot change component state").
@@ -469,7 +469,7 @@ change.
 While adding these, the read-back in `DeviceSession.change` (group 2 code) turned out to accept a
 setting the device reported absent: `takeIf { it != value }` on a null read gave null, so the
 mismatch was dropped. It now compares the values, so an absent setting is a `DEVICE_SETTING`
-failure too; `Adb.restoreState` had the same pattern and the same fix.
+failure too; `DeviceStateCommands.restore` had the same pattern and the same fix.
 
 ### Foreground activity (host)
 

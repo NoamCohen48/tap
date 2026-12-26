@@ -18,10 +18,10 @@ class MockLocationTest {
     fun `a mocked fix reaches the app and moves`(serial: String) =
         deviceTest(serial) { device ->
             val keys = listOf(StateKey.LOCATION_MODE, StateKey.DRIVER_MOCK_LOCATION, StateKey.MockLocationProviders.id)
-            val before = keys.map { SavedState(it, device.adb.readState(serial, it)) }
+            val before = keys.map { SavedState(it, device.adb.state.read(serial, it)) }
             try {
-                device.adb.writeState(serial, StateKey.DRIVER_MOCK_LOCATION, "allow")
-                if (device.adb.readState(serial, StateKey.LOCATION_MODE) == "0") device.adb.writeState(serial, StateKey.LOCATION_MODE, "3")
+                device.adb.state.write(serial, StateKey.DRIVER_MOCK_LOCATION, "allow")
+                if (device.adb.state.read(serial, StateKey.LOCATION_MODE) == "0") device.adb.state.write(serial, StateKey.LOCATION_MODE, "3")
                 device.shell("pm", "grant", FIXTURE_PACKAGE, "android.permission.ACCESS_FINE_LOCATION")
                 device.withSession { session ->
                     val client = session.client
@@ -40,7 +40,7 @@ class MockLocationTest {
                     }
                 }
             } finally {
-                device.adb.restoreState(serial, before)
+                device.adb.state.restore(serial, before)
             }
             val mocks = device.shell("dumpsys", "location").lineSequence().filter { "provider [mock]" in it }.map(String::trim).toList()
             check(mocks.isEmpty()) { "Test providers left after restore: $mocks" }

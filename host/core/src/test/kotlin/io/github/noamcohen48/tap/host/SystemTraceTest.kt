@@ -221,7 +221,7 @@ class SystemTraceTest {
 
         override suspend fun change(values: Map<String, String?>) {
             changes += values
-            values.forEach { (key, value) -> adb.state[key] = value }
+            values.forEach { (key, value) -> adb.values[key] = value }
         }
 
         override suspend fun captureBeforeChange(keys: List<String>) {
@@ -235,22 +235,25 @@ class SystemTraceTest {
         traced: String?,
         private val traceBytes: String?,
     ) : Adb("fake-adb") {
-        val state = mutableMapOf<String, String?>("prop:persist.traced.enable" to traced)
+        val values = mutableMapOf<String, String?>("prop:persist.traced.enable" to traced)
         val signals = mutableListOf<Pair<Int, String>>()
         val written = mutableListOf<Pair<String, String?>>()
         var config = ""
         var onStart: (TraceProcess) -> Unit = {}
         lateinit var process: TraceProcess
 
-        override fun startPerfetto(
-            serial: String,
-            configText: String,
-        ): Process {
-            this.config = configText
-            process = TraceProcess(traceBytes)
-            onStart(process)
-            return process
-        }
+        override val profiling =
+            object : AdbProfiling(this) {
+                override fun startPerfetto(
+                    serial: String,
+                    configText: String,
+                ): Process {
+                    config = configText
+                    process = TraceProcess(traceBytes)
+                    onStart(process)
+                    return process
+                }
+            }
 
         override suspend fun signal(
             serial: String,
@@ -266,20 +269,23 @@ class SystemTraceTest {
             serial: String,
             name: String,
         ): Boolean =
-            if (name == "heapprofd") state["prop:persist.heapprofd.enable"] == "1" else state["prop:persist.traced.enable"] == "1"
+            if (name == "heapprofd") values["prop:persist.heapprofd.enable"] == "1" else values["prop:persist.traced.enable"] == "1"
 
-        override suspend fun readState(
-            serial: String,
-            key: String,
-        ): String? = state[key]
+        override val state =
+            object : DeviceStateCommands(this) {
+                override suspend fun read(
+                    serial: String,
+                    key: String,
+                ): String? = values[key]
 
-        override suspend fun writeState(
-            serial: String,
-            key: String,
-            value: String?,
-        ) {
-            written += key to value
-        }
+                override suspend fun write(
+                    serial: String,
+                    key: String,
+                    value: String?,
+                ) {
+                    written += key to value
+                }
+            }
 
     }
 

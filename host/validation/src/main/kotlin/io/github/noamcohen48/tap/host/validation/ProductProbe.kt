@@ -47,9 +47,9 @@ internal suspend fun runProductProbe(arguments: List<String>) = withContext(Disp
     store.acquireLease().use {
         val bootId = adb.run(serial, "shell", "cat", "/proc/sys/kernel/random/boot_id")
         val prior = recoverJournal(adb, serial, bootId, store)
-        adb.install(serial, autApk)
-        adb.install(serial, driverApk)
-        adb.install(serial, driverTestApk)
+        adb.packages.install(serial, autApk)
+        adb.packages.install(serial, driverApk)
+        adb.packages.install(serial, driverTestApk)
 
         val generation = Math.addExact(prior?.generation ?: 0L, 1L)
         val sessionId = UUID.randomUUID().toString()

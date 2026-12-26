@@ -71,7 +71,7 @@ class DeviceLogService(
                 if (request.packagesCount == 0) {
                     null
                 } else {
-                    val installed = daemon.config.adb.packageUids(attached.deviceSession.serial)
+                    val installed = daemon.config.adb.packages.packageUids(attached.deviceSession.serial)
                     request.packagesList
                         .map { name ->
                             argumentNotNull(installed[name]) { "$name is not installed on ${attached.deviceSession.serial}" }

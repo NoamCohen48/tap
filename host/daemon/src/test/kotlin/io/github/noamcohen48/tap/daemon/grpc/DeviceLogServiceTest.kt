@@ -17,14 +17,16 @@ import io.github.noamcohen48.tap.api.v1.ListHistoryRecordingsRequest
 import io.github.noamcohen48.tap.api.v1.LogEntry
 import io.github.noamcohen48.tap.api.v1.LogPriority
 import io.github.noamcohen48.tap.api.v1.MarkLogRequest
-import io.github.noamcohen48.tap.api.v1.StartHistoryRecordingRequest
 import io.github.noamcohen48.tap.api.v1.ReadHistoryRequest
 import io.github.noamcohen48.tap.api.v1.ReadLogRequest
 import io.github.noamcohen48.tap.api.v1.RedactLogRequest
+import io.github.noamcohen48.tap.api.v1.StartHistoryRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StopHistoryRecordingRequest
 import io.github.noamcohen48.tap.api.v1.TypeText
 import io.github.noamcohen48.tap.api.v1.WatchLogRequest
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbLogcat
+import io.github.noamcohen48.tap.host.AdbPackages
 import io.github.noamcohen48.tap.host.FakeProcess
 import io.github.noamcohen48.tap.host.LogcatCapture
 import io.github.noamcohen48.tap.host.LogcatLine
@@ -39,6 +41,12 @@ import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
 import io.grpc.kotlin.GrpcContextElement
 import io.grpc.stub.MetadataUtils
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -50,12 +58,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class DeviceLogServiceTest {
     @Test
@@ -216,36 +218,42 @@ class DeviceLogServiceTest {
         /** Lines the device logged before the daemon's, still on their way to the capture. */
         val lagging = mutableListOf<LogcatLine>()
 
-        override suspend fun logLine(
-            serial: String,
-            tag: String,
-            message: String,
-        ) {
-            val sink = echo ?: throw java.io.IOException("device offline")
-            lagging.forEach(sink::line)
-            lagging.clear()
-            sink.line(LogcatLine(1_700_000_000_000, 2000, 10, 11, 'I', tag, message))
-        }
+        override val log =
+            object : AdbLogcat(this) {
+                override suspend fun write(
+                    serial: String,
+                    tag: String,
+                    message: String,
+                ) {
+                    val sink = echo ?: throw java.io.IOException("device offline")
+                    lagging.forEach(sink::line)
+                    lagging.clear()
+                    sink.line(LogcatLine(1_700_000_000_000, 2000, 10, 11, 'I', tag, message))
+                }
 
-        override fun startLogcat(
-            serial: String,
-            since: String?,
-        ): Process = FakeProcess(exitDelayMs = FakeProcess.NEVER, blockingStdout = true, stdoutEndsOnDestroy = true).also { children += it }
+                override fun start(
+                    serial: String,
+                    since: String?,
+                ): Process = FakeProcess(exitDelayMs = FakeProcess.NEVER, blockingStdout = true, stdoutEndsOnDestroy = true).also { children += it }
+
+                override suspend fun dump(
+                    serial: String,
+                    buffers: List<String>,
+                    sinceEpochSeconds: Long?,
+                    tags: List<String>,
+                ): String = "ring buffer token=abc\n"
+            }
 
         val installed = mutableMapOf("com.shop" to SHOP, "com.other" to OTHER, "com.other.plugin" to OTHER)
         var packageReads = 0
 
-        override suspend fun packageUids(serial: String): Map<String, Int> {
-            packageReads++
-            return installed.toMap()
-        }
-
-        override suspend fun logcat(
-            serial: String,
-            buffers: List<String>,
-            sinceEpochSeconds: Long?,
-            tags: List<String>,
-        ): String = "ring buffer token=abc\n"
+        override val packages =
+            object : AdbPackages(this) {
+                override suspend fun packageUids(serial: String): Map<String, Int> {
+                    packageReads++
+                    return installed.toMap()
+                }
+            }
 
         override suspend fun dumpsys(
             serial: String,

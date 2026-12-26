@@ -312,60 +312,105 @@ class AppPrivateDataTest {
             timeoutMs: Long,
         ): Result = delegate.runResult(serial, *arguments, timeoutMs = timeoutMs)
 
-        override suspend fun appDataUser(serial: String) = 0
+        override val privateData =
+            object : AdbPrivateData(this) {
+                override suspend fun currentUser(serial: String) = 0
 
-        override suspend fun appDataProcesses(
-            serial: String,
-            uid: Int,
-        ) = running
+                override suspend fun processes(
+                    serial: String,
+                    uid: Int,
+                ) = running
 
-        override suspend fun fileInfo(
-            serial: String,
-            path: String,
-        ): DeviceFileInfo? =
-            remote(path)
-                .takeIf {
-                    Files.exists(it)
-                }?.let { DeviceFileInfo(Files.isRegularFile(it), Files.size(it)) }
+                override suspend fun createTransfer(
+                    serial: String,
+                    path: String,
+                ) {
+                    Files.createFile(remote(path))
+                }
 
-        override suspend fun createAppDataTransfer(
-            serial: String,
-            path: String,
-        ) {
-            Files.createFile(remote(path))
-        }
+                override suspend fun removeTransfer(
+                    serial: String,
+                    path: String,
+                ) {
+                    Files.deleteIfExists(remote(path))
+                }
 
-        override suspend fun removeAppDataTransfer(
-            serial: String,
-            path: String,
-        ) {
-            Files.deleteIfExists(remote(path))
-        }
+                override suspend fun runAs(
+                    serial: String,
+                    packageName: String,
+                    userId: Int,
+                    script: String,
+                    arguments: List<String>,
+                    inputFile: String?,
+                    outputFile: String?,
+                ): Result {
+                    if (script == "id -u") return if (runAsAvailable) ok("10123") else Result(1, "raw private error")
+                    if (blockRead && outputFile != null) {
+                        readStarted.complete(Unit)
+                        allowRead.await()
+                    }
+                    if (dropStageBeforeCommit && "committed=0" in script) {
+                        Files.walk(root.resolve(arguments[1])).use { paths ->
+                            paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists)
+                        }
+                    }
+                    val text = if (failCommit) script.replace("committed=1", "exit 70") else script
+                    return withContext(Dispatchers.IO) {
+                        val builder = ProcessBuilder(listOf("sh", "-c", text, "tap-private-data") + arguments).directory(root.toFile())
+                        inputFile?.let { builder.redirectInput(remote(it).toFile()) }
+                        outputFile?.let { builder.redirectOutput(remote(it).toFile()) }
+                        builder.redirectError(ProcessBuilder.Redirect.DISCARD)
+                        val process = builder.start()
+                        val output = if (outputFile == null) process.inputStream.bufferedReader().readText() else ""
+                        Result(process.waitFor(), output.trim())
+                    }
+                }
+            }
 
-        override suspend fun push(
-            serial: String,
-            local: Path,
-            devicePath: String,
-            timeoutMs: Long,
-        ) {
-            Files.copy(local, remote(devicePath), StandardCopyOption.REPLACE_EXISTING)
-        }
+        override val files =
+            object : AdbFiles(this) {
+                override suspend fun fileInfo(
+                    serial: String,
+                    path: String,
+                ): DeviceFileInfo? =
+                    remote(path)
+                        .takeIf {
+                            Files.exists(it)
+                        }?.let { DeviceFileInfo(Files.isRegularFile(it), Files.size(it)) }
 
-        override suspend fun pull(
-            serial: String,
-            devicePath: String,
-            local: Path,
-            timeoutMs: Long,
-        ) {
-            Files.copy(remote(devicePath), local, StandardCopyOption.REPLACE_EXISTING)
-        }
+                override suspend fun push(
+                    serial: String,
+                    local: Path,
+                    devicePath: String,
+                    timeoutMs: Long,
+                ) {
+                    Files.copy(local, remote(devicePath), StandardCopyOption.REPLACE_EXISTING)
+                }
 
-        override suspend fun forceStop(
-            serial: String,
-            packageName: String,
-        ) {
-            if (packageName == "com.example.fixture") appStops++ else super.forceStop(serial, packageName)
-        }
+                override suspend fun pull(
+                    serial: String,
+                    devicePath: String,
+                    local: Path,
+                    timeoutMs: Long,
+                ) {
+                    Files.copy(remote(devicePath), local, StandardCopyOption.REPLACE_EXISTING)
+                }
+            }
+
+        override val activities =
+            object : AdbActivities(this) {
+                override suspend fun forceStop(
+                    serial: String,
+                    packageName: String,
+                ) {
+                    if (packageName == "com.example.fixture") appStops++ else super.forceStop(serial, packageName)
+                }
+
+                override suspend fun hasTaskOrActivity(
+                    serial: String,
+                    packageName: String,
+                ) = false
+            }
 
         override suspend fun processIds(
             serial: String,
@@ -378,41 +423,5 @@ class AppPrivateDataTest {
             } else {
                 super.processIds(serial, packageName)
             }
-
-        override suspend fun hasTaskOrActivity(
-            serial: String,
-            packageName: String,
-        ) = false
-
-        override suspend fun runAs(
-            serial: String,
-            packageName: String,
-            userId: Int,
-            script: String,
-            arguments: List<String>,
-            inputFile: String?,
-            outputFile: String?,
-        ): Result {
-            if (script == "id -u") return if (runAsAvailable) ok("10123") else Result(1, "raw private error")
-            if (blockRead && outputFile != null) {
-                readStarted.complete(Unit)
-                allowRead.await()
-            }
-            if (dropStageBeforeCommit && "committed=0" in script) {
-                Files.walk(root.resolve(arguments[1])).use { paths ->
-                    paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists)
-                }
-            }
-            val text = if (failCommit) script.replace("committed=1", "exit 70") else script
-            return withContext(Dispatchers.IO) {
-                val builder = ProcessBuilder(listOf("sh", "-c", text, "tap-private-data") + arguments).directory(root.toFile())
-                inputFile?.let { builder.redirectInput(remote(it).toFile()) }
-                outputFile?.let { builder.redirectOutput(remote(it).toFile()) }
-                builder.redirectError(ProcessBuilder.Redirect.DISCARD)
-                val process = builder.start()
-                val output = if (outputFile == null) process.inputStream.bufferedReader().readText() else ""
-                Result(process.waitFor(), output.trim())
-            }
-        }
     }
 }

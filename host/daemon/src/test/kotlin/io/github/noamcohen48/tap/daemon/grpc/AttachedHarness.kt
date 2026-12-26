@@ -181,9 +181,9 @@ internal class AttachedHarness private constructor(
 
         override fun app(packageName: String): AppLifecycle = apps(packageName)
 
-        override suspend fun isInstalled(packageName: String): Boolean = adb.isInstalled(serial, packageName)
+        override suspend fun isInstalled(packageName: String): Boolean = adb.packages.isInstalled(serial, packageName)
 
-        override suspend fun appVersion(packageName: String): Pair<String, Long>? = adb.appVersion(serial, packageName)
+        override suspend fun appVersion(packageName: String): Pair<String, Long>? = adb.packages.appVersion(serial, packageName)
 
         override suspend fun startMicrophoneInjection(preset: MicrophonePreset) = microphone(preset)
 

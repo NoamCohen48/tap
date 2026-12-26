@@ -112,37 +112,46 @@ class HeapDumpTest {
             packageName: String,
         ): List<Int> = pids
 
-        override suspend fun dumpHeap(
-            serial: String,
-            pid: Int,
-            path: String,
-            collectGarbage: Boolean,
-        ): Result {
-            dumps += Triple(pid, path, collectGarbage)
-            return Result(exit, output)
-        }
+        override val profiling =
+            object : AdbProfiling(this) {
+                override suspend fun dumpHeap(
+                    serial: String,
+                    pid: Int,
+                    path: String,
+                    collectGarbage: Boolean,
+                ): Result {
+                    dumps += Triple(pid, path, collectGarbage)
+                    return Result(exit, output)
+                }
+            }
 
-        override suspend fun fileInfo(
-            serial: String,
-            path: String,
-        ): DeviceFileInfo = DeviceFileInfo(regular = true, sizeBytes = size)
+        override val files =
+            object : AdbFiles(this) {
+                override suspend fun fileInfo(
+                    serial: String,
+                    path: String,
+                ): DeviceFileInfo = DeviceFileInfo(regular = true, sizeBytes = size)
 
-        override suspend fun pull(
-            serial: String,
-            devicePath: String,
-            local: Path,
-            timeoutMs: Long,
-        ) {
-            pulled += devicePath
-            Files.writeString(local, "hprof")
-        }
+                override suspend fun pull(
+                    serial: String,
+                    devicePath: String,
+                    local: Path,
+                    timeoutMs: Long,
+                ) {
+                    pulled += devicePath
+                    Files.writeString(local, "hprof")
+                }
+            }
 
-        override suspend fun writeState(
-            serial: String,
-            key: String,
-            value: String?,
-        ) {
-            written += key to value
-        }
+        override val state =
+            object : DeviceStateCommands(this) {
+                override suspend fun write(
+                    serial: String,
+                    key: String,
+                    value: String?,
+                ) {
+                    written += key to value
+                }
+            }
     }
 }

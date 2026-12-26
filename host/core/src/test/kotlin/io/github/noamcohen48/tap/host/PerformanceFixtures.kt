@@ -261,27 +261,30 @@ internal class PerformanceAdb(
     val started = mutableMapOf<PerformanceLoop, ScriptedProcess>()
     val loopArguments = mutableListOf<Triple<PerformanceLoop, Long, Long>>()
 
-    override fun startPerformanceLoop(
-        serial: String,
-        packageName: String,
-        source: PerformanceLoop,
-        intervalMs: Long,
-        iterations: Long,
-    ): Process {
-        loopArguments += Triple(source, intervalMs, iterations)
-        return ScriptedProcess(loops[source] ?: "").also { started[source] = it }
-    }
+    override val profiling =
+        object : AdbProfiling(this) {
+            override fun startPerformanceLoop(
+                serial: String,
+                packageName: String,
+                source: PerformanceLoop,
+                intervalMs: Long,
+                iterations: Long,
+            ): Process {
+                loopArguments += Triple(source, intervalMs, iterations)
+                return ScriptedProcess(loops[source] ?: "").also { started[source] = it }
+            }
 
-    override suspend fun gfxinfoFramestats(
-        serial: String,
-        packageName: String,
-    ): String = synchronized(pending) { pending.removeFirstOrNull() } ?: ""
+            override suspend fun gfxinfoFramestats(
+                serial: String,
+                packageName: String,
+            ): String = synchronized(pending) { pending.removeFirstOrNull() } ?: ""
+
+            override suspend fun refreshPeriodNs(serial: String): Long? =
+                synchronized(refreshPeriods) { if (refreshPeriods.isEmpty()) 16_666_666L else refreshPeriods.removeFirst() }
+        }
 
     /** What each `dumpsys SurfaceFlinger --latency` read returns in turn; 60 Hz once they run out. */
     val refreshPeriods = ArrayDeque<Long?>()
-
-    override suspend fun refreshPeriodNs(serial: String): Long? =
-        synchronized(refreshPeriods) { if (refreshPeriods.isEmpty()) 16_666_666L else refreshPeriods.removeFirst() }
 
     fun awaitDrained() = started.values.forEach { it.awaitDrained() }
 }

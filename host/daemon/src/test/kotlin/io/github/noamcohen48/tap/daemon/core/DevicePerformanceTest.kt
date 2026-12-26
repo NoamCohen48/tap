@@ -4,11 +4,17 @@ import io.github.noamcohen48.tap.api.v1.WatchPerformanceRequest
 import io.github.noamcohen48.tap.api.v1.WatchPerformanceResponse
 import io.github.noamcohen48.tap.daemon.grpc.AttachedHarness
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbProfiling
 import io.github.noamcohen48.tap.host.MediaClock
 import io.github.noamcohen48.tap.host.PerformanceLoop
 import io.github.noamcohen48.tap.host.PerformanceOptions
 import io.github.noamcohen48.tap.host.PerformanceSampler
 import io.grpc.Status
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -16,29 +22,27 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 
 class DevicePerformanceTest {
     /** Its `/proc` loop prints one sample of process [pid], then stays open. */
     private class ProcAdb(
         private val pid: Int,
     ) : Adb("fake-adb") {
-        override fun startPerformanceLoop(
-            serial: String,
-            packageName: String,
-            source: PerformanceLoop,
-            intervalMs: Long,
-            iterations: Long,
-        ): Process {
-            val stat = "$pid (com.example) S 1 1 0 0 -1 0 0 0 0 0 100 10 0 0 20 0 5 0 1 1 1 1"
-            val status = "Name:\tcom.example\nVmRSS:\t  2048 kB\nThreads:\t5"
-            return ProcessBuilder("sh", "-c", "printf '%s\\n' \"\$1\"; exec sleep 30", "sh", "@@TAP 0 $pid\n$stat\n$status\n@@TAP-END 0")
-                .start()
-        }
+        override val profiling =
+            object : AdbProfiling(this) {
+                override fun startPerformanceLoop(
+                    serial: String,
+                    packageName: String,
+                    source: PerformanceLoop,
+                    intervalMs: Long,
+                    iterations: Long,
+                ): Process {
+                    val stat = "$pid (com.example) S 1 1 0 0 -1 0 0 0 0 0 100 10 0 0 20 0 5 0 1 1 1 1"
+                    val status = "Name:\tcom.example\nVmRSS:\t  2048 kB\nThreads:\t5"
+                    return ProcessBuilder("sh", "-c", "printf '%s\\n' \"\$1\"; exec sleep 30", "sh", "@@TAP 0 $pid\n$stat\n$status\n@@TAP-END 0")
+                        .start()
+                }
+            }
     }
 
     private fun sampler(

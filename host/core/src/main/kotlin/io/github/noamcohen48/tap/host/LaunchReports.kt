@@ -99,7 +99,7 @@ class LaunchReports(
         while (true) {
             reports =
                 adb
-                    .launchLog(serial)
+                    .log.launchLog(serial)
                     .lineSequence()
                     .mapNotNull(LaunchReportParser::parse)
                     .filter { it.packageName == packageName }

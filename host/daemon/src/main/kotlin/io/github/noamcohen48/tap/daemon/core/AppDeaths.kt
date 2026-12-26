@@ -298,7 +298,7 @@ internal class AppDeaths(
         var read = false
         val since = synchronized(lock) { lastLineEpochMs } ?: sinceEpochSeconds?.times(1000)
         try {
-            val process = adb.startLogcatEpoch(serial, BUFFERS, since, TAGS)
+            val process = adb.log.startEpoch(serial, BUFFERS, since, TAGS)
             child = process
             following = true
             // Catch-up reads and restarted followers can see the same lines; ingest deduplicates.
@@ -331,7 +331,7 @@ internal class AppDeaths(
     private suspend fun catchUp() {
         val since = sinceEpochSeconds?.times(1000)
         try {
-            val captured = withTimeoutOrNull(READ_TIMEOUT_MS) { adb.logcatEpoch(serial, BUFFERS, since, TAGS) }
+            val captured = withTimeoutOrNull(READ_TIMEOUT_MS) { adb.log.dumpEpoch(serial, BUFFERS, since, TAGS) }
             if (captured == null) runCatching { onGap("crash/ANR catch-up timed out; observations may be missing") }
             captured?.lineSequence()?.forEach(::ingest)
         } catch (cancelled: CancellationException) {

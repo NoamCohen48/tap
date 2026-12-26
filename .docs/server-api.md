@@ -322,7 +322,7 @@ JUnit (Kotlin)   --gRPC (loopback, bearer token)-->  (same server, same devices)
     per-daemon "already installed" cache. The check runs under the per-serial lock
     (`DeviceSessionConfig.installDriver`), so it sees the device the session then uses.
   - The device digests come from `pm path` + `sha256sum` for both packages in one serial-specific
-    shell (`Adb.installedApksSha256`), with independent status/framing for each package; where
+    shell (`AdbPackages.installedApksSha256`), with independent status/framing for each package; where
     `sha256sum` is missing or fails (older Android), each APK is pulled and hashed on the
     host. Both `isInstalled` and the digest check accept a blank exit-1 `pm path` as absence;
     any other nonzero listing status is an error that triggers the install. The reason is logged
