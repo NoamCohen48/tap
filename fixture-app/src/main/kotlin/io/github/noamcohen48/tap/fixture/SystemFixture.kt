@@ -39,6 +39,7 @@ class SystemFixtureActivity : Activity() {
         setContentView(
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+                fitsSystemWindows = true // Android 15 draws edge to edge: keep the first line out from under the status bar
                 addView(TextView(context).apply {
                     text = "Intent data: ${intent.dataString.orEmpty()}"
                 })
