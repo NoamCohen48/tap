@@ -3,19 +3,20 @@ package io.github.noamcohen48.tap.daemon.grpc
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.Done
+import io.github.noamcohen48.tap.api.v1.Error as CommandError
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.InputOutcome
 import io.github.noamcohen48.tap.api.v1.SelectorNarrowing
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbPackages
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Nodes
 import io.github.noamcohen48.tap.protocol.Selectors
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import io.github.noamcohen48.tap.api.v1.Error as CommandError
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 
 /** A command that found nothing names the app it was about when that app is not installed. */
 class MissingAppServiceTest {
@@ -26,14 +27,17 @@ class MissingAppServiceTest {
     ) : Adb("fake-adb") {
         val asked = mutableListOf<String>()
 
-        override suspend fun isInstalled(
-            serial: String,
-            packageName: String,
-        ): Boolean {
-            assertEquals(AttachedHarness.SERIAL, serial)
-            asked += packageName
-            return answer(packageName)
-        }
+        override val packages =
+            object : AdbPackages(this) {
+                override suspend fun isInstalled(
+                    serial: String,
+                    packageName: String,
+                ): Boolean {
+                    assertEquals(AttachedHarness.SERIAL, serial)
+                    asked += packageName
+                    return answer(packageName)
+                }
+            }
     }
 
     private val inApp = Selectors.of(Nodes.allOf(Nodes.packageName(pkg), Nodes.text("Pay")))

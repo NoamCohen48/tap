@@ -86,7 +86,7 @@ class EmulatorLifecycle(
             }
             if (avd !in list()) throw EmulatorUnavailableException("AVD $avd is not installed on the Tap host")
             SessionJournalStore(journalRoot, serial).acquireLease().use {
-                adb.startEmulatorAdbServer(adbPort)
+                adb.emulator.startAdbServer(adbPort)
                 withContext(Dispatchers.IO) {
                     if (!portsAvailable(port)) throw EmulatorUnavailableException("Emulator ports $port and ${port + 1} must be free")
                     val logs = Files.createDirectories(stateDir.resolve("emulators"))
@@ -114,7 +114,7 @@ class EmulatorLifecycle(
             while (running.process.isAlive) {
                 polls++
                 try {
-                    if (adb.emulatorReady(serial, running.name) && running.process.isAlive) return@withTimeoutOrNull serial
+                    if (adb.emulator.ready(serial, running.name) && running.process.isAlive) return@withTimeoutOrNull serial
                     lastObservation = "Android or the package manager is still starting"
                 } catch (error: AdbTimeoutException) {
                     lastObservation = error.message

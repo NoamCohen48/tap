@@ -74,13 +74,16 @@ class LogcatTest {
         private val pending = LinkedBlockingQueue(children.toList())
         val since = CopyOnWriteArrayList<String?>()
 
-        override fun startLogcat(
-            serial: String,
-            since: String?,
-        ): Process {
-            this.since += since
-            return pending.poll() ?: error("device offline")
-        }
+        override val log =
+            object : AdbLogcat(this) {
+                override fun start(
+                    serial: String,
+                    since: String?,
+                ): Process {
+                    this@StreamingAdb.since += since
+                    return pending.poll() ?: error("device offline")
+                }
+            }
     }
 
     @Test

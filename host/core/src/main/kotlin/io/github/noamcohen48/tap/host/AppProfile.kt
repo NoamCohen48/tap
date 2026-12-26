@@ -109,7 +109,7 @@ data class AppProfileFile(
  * daemon) removes it, and pulled at [stop]. Nothing else on the device changes.
  *
  * - [AppProfileConfig.CpuSampling]: `simpleperf record --app` in a long-lived `adb shell`
- *   ([Adb.startSimpleperf]). It reports `STARTED` once it records, ends by itself after
+ *   ([AdbProfiling.startSimpleperf]). It reports `STARTED` once it records, ends by itself after
  *   `maxSeconds`, and writes its file on SIGINT ([stop]).
  * - [AppProfileConfig.MethodTrace]: `am profile start` on the app's main process; ART keeps the
  *   samples in the app and writes them when `am profile stop` asks, after the command returns, so
@@ -189,7 +189,7 @@ class AppProfile internal constructor(
         log("$serial: profiling $packageName with simpleperf (${config.event}, ${config.frequencyHz} Hz, up to ${config.maxSeconds}s)")
         val started =
             withContext(Dispatchers.IO) {
-                adb.startSimpleperf(serial, packageName, path, config.event, config.frequencyHz, config.callGraph.flags, config.maxSeconds)
+                adb.profiling.startSimpleperf(serial, packageName, path, config.event, config.frequencyHz, config.callGraph.flags, config.maxSeconds)
             }
         synchronized(lock) { process = started }
         readers =
@@ -231,7 +231,7 @@ class AppProfile internal constructor(
         pid = host.guard { adb.processIds(serial, packageName) }.minOrNull()
             ?: throw AppProfileException("$packageName has no running process on $serial")
         journal()
-        val result = host.guard { adb.startMethodTrace(serial, pid, path, config.samplingIntervalUs.takeUnless { config.everyCall }) }
+        val result = host.guard { adb.profiling.startMethodTrace(serial, pid, path, config.samplingIntervalUs.takeUnless { config.everyCall }) }
         append(result.output)
         val refusal = AppProfiles.failure(result.output)
         if (result.exitCode != 0 || refusal != null) {
@@ -266,12 +266,12 @@ class AppProfile internal constructor(
                     is AppProfileConfig.CpuSampling -> stopSimpleperf()
                     is AppProfileConfig.MethodTrace -> stopMethodTrace()
                 }
-            val size = host.guard { adb.fileInfo(serial, path) }?.sizeBytes ?: 0L
+            val size = host.guard { adb.files.fileInfo(serial, path) }?.sizeBytes ?: 0L
             if (size <= 0) throw AppProfileException("No profile of $packageName was written on $serial: ${profilerOutput().ifBlank { "no output" }}")
             if (size > DeviceFiles.MAX_FILE_BYTES) {
                 throw AppProfileException("The profile on $serial is $size bytes, more than ${DeviceFiles.MAX_FILE_BYTES}")
             }
-            host.guard { adb.pull(serial, path, target) }
+            host.guard { adb.files.pull(serial, path, target) }
             return AppProfileFile(startedNs, now(), size, endedBeforeStop, profilerOutput(), format)
         } finally {
             close()
@@ -305,7 +305,7 @@ class AppProfile internal constructor(
             throw AppProfileException("$packageName (pid $pid) ended on $serial before the method trace was stopped; ART wrote no trace")
         }
         tracing = false
-        val result = host.guard { adb.stopMethodTrace(serial, pid) }
+        val result = host.guard { adb.profiling.stopMethodTrace(serial, pid) }
         append(result.output)
         val refusal = AppProfiles.failure(result.output)
         if (result.exitCode != 0 || refusal != null) {
@@ -315,7 +315,7 @@ class AppProfile internal constructor(
         var last = -1L
         var since = System.nanoTime()
         while (true) {
-            val size = host.guard { adb.fileInfo(serial, path) }?.sizeBytes ?: 0L
+            val size = host.guard { adb.files.fileInfo(serial, path) }?.sizeBytes ?: 0L
             if (size != last) {
                 last = size
                 since = System.nanoTime()
@@ -342,7 +342,7 @@ class AppProfile internal constructor(
                 if (running != null && running.isAlive && target != null) adb.signal(serial, target, "INT")
                 if (tracing) {
                     tracing = false
-                    adb.stopMethodTrace(serial, pid)
+                    adb.profiling.stopMethodTrace(serial, pid)
                 }
             }
         }
@@ -352,7 +352,7 @@ class AppProfile internal constructor(
                 readers.forEach { it.join(JOIN_MS) }
             }
         }
-        if (remove) withTimeoutOrNull(CLOSE_TIMEOUT_MS) { runCatching { adb.writeState(serial, fileKey, null) } }
+        if (remove) withTimeoutOrNull(CLOSE_TIMEOUT_MS) { runCatching { adb.state.write(serial, fileKey, null) } }
     }
 
     companion object {

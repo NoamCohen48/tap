@@ -55,8 +55,8 @@ class AppPrivateData internal constructor(
 
     suspend fun capabilities(): AppDataAccess =
         session.guardAdb {
-            val user = adb.appDataUser(serial)
-            val result = adb.runAs(serial, app.packageName, user, "id -u")
+            val user = adb.privateData.currentUser(serial)
+            val result = adb.privateData.runAs(serial, app.packageName, user, "id -u")
             if (result.exitCode == 0 && result.output.toIntOrNull()?.let { it >= 10_000 } == true) {
                 AppDataAccess(true)
             } else {
@@ -191,7 +191,7 @@ class AppPrivateData internal constructor(
     private suspend fun <T> stopped(block: suspend (Int) -> T): T =
         session.guardAdb {
             session.appDataMutex.withLock {
-                val user = adb.appDataUser(serial)
+                val user = adb.privateData.currentUser(serial)
                 val uid = script(user, "id -u").toIntOrNull()?.takeIf { it >= 10_000 } ?: fail("RUN_AS_UNAVAILABLE")
                 checkStopped(uid)
                 val result = block(user)
@@ -201,7 +201,7 @@ class AppPrivateData internal constructor(
         }
 
     private suspend fun checkStopped(uid: Int) {
-        if (adb.appDataProcesses(serial, uid).isNotEmpty()) fail("APP_RUNNING")
+        if (adb.privateData.processes(serial, uid).isNotEmpty()) fail("APP_RUNNING")
     }
 
     private suspend fun info(
@@ -222,9 +222,9 @@ class AppPrivateData internal constructor(
     ): Long {
         transfer { remote ->
             script(user, READ, listOf(path), output = remote)
-            val stat = adb.fileInfo(serial, remote)
+            val stat = adb.files.fileInfo(serial, remote)
             if (stat == null || !stat.regular || stat.sizeBytes != expected.first) fail("INCONSISTENT_SNAPSHOT")
-            adb.pull(serial, remote, destination)
+            adb.files.pull(serial, remote, destination)
             if (Files.size(destination) != expected.first || digest(destination) != expected.second) fail("INCONSISTENT_SNAPSHOT")
         }
         return expected.first
@@ -256,8 +256,8 @@ class AppPrivateData internal constructor(
             if (size > MAX_BYTES) fail("LIMIT")
             val hash = digest(local)
             transfer { remote ->
-                adb.createAppDataTransfer(serial, remote)
-                adb.push(serial, local, remote)
+                adb.privateData.createTransfer(serial, remote)
+                adb.files.push(serial, local, remote)
                 script(
                     user,
                     WRITE,
@@ -270,12 +270,12 @@ class AppPrivateData internal constructor(
 
     private suspend fun <T> transfer(block: suspend (String) -> T): T {
         val path = "/data/local/tmp/tap-private-${UUID.randomUUID()}.bin"
-        if (adb.fileInfo(serial, path) != null) fail("EXISTS")
+        if (adb.files.fileInfo(serial, path) != null) fail("EXISTS")
         session.captureBeforeChange(listOf(StateKey.DeviceFile(path).id))
         try {
             return block(path)
         } finally {
-            cleanup { adb.removeAppDataTransfer(serial, path) }
+            cleanup { adb.privateData.removeTransfer(serial, path) }
         }
     }
 
@@ -296,7 +296,7 @@ class AppPrivateData internal constructor(
         input: String? = null,
         output: String? = null,
     ): String {
-        val result = adb.runAs(serial, app.packageName, user, text, arguments, input, output)
+        val result = adb.privateData.runAs(serial, app.packageName, user, text, arguments, input, output)
         if (result.exitCode != 0) {
             fail(
                 when (result.exitCode) {

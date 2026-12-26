@@ -401,7 +401,7 @@ suspend fun recoverJournal(
     val microphoneToken = record.microphoneToken
     if (microphoneToken != null) {
         try {
-            if (record.bootId == bootId) adb.stopMicrophoneInjector(serial, microphoneToken)
+            if (record.bootId == bootId) adb.microphone.stopInjector(serial, microphoneToken)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -508,8 +508,8 @@ suspend fun forceStopDriverAndVerify(
     oldStartToken: String? = null,
 ) {
     // A bound notification listener would bring the driver's process back after the stop.
-    adb.releaseDriverNotificationListener(serial)
-    adb.forceStop(serial, DRIVER_PACKAGE)
+    adb.state.releaseDriverNotificationListener(serial)
+    adb.activities.forceStop(serial, DRIVER_PACKAGE)
     val deadline = System.nanoTime() + 5_000_000_000L
     while (System.nanoTime() < deadline) {
         val packageGone = adb.processIds(serial, DRIVER_PACKAGE).isEmpty()

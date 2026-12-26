@@ -14,6 +14,7 @@ import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbCommandException
 import io.github.noamcohen48.tap.host.AdbDevice
 import io.github.noamcohen48.tap.host.AdbDeviceState
+import io.github.noamcohen48.tap.host.AdbPackages
 import io.github.noamcohen48.tap.host.AdbReapUncertainException
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.DEVICE_PORT
@@ -39,6 +40,18 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
+import java.lang.ref.WeakReference
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -52,18 +65,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.io.TempDir
-import java.lang.ref.WeakReference
-import java.nio.file.Files
-import java.nio.file.Path
-import java.security.SecureRandom
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 private fun testConfig(log: (String) -> Unit = {}): DaemonConfig {
     val dir = Files.createTempDirectory("tap-daemon-test")
@@ -215,14 +216,17 @@ class TapDaemonLifecycleTest {
             var unreadable = false
             val adb =
                 object : Adb("fake-adb") {
-                    override suspend fun installedApksSha256(
-                        serial: String,
-                        packages: List<String>,
-                        timeoutMs: Long,
-                    ): Map<String, List<String>> {
-                        if (unreadable) throw AdbCommandException(serial, listOf("shell", "sha256sum"), 127, "sha256sum: not found")
-                        return packages.associateWith { installed[it].orEmpty() }
-                    }
+                    override val packages =
+                        object : AdbPackages(this) {
+                            override suspend fun installedApksSha256(
+                                serial: String,
+                                packages: List<String>,
+                                timeoutMs: Long,
+                            ): Map<String, List<String>> {
+                                if (unreadable) throw AdbCommandException(serial, listOf("shell", "sha256sum"), 127, "sha256sum: not found")
+                                return packages.associateWith { installed[it].orEmpty() }
+                            }
+                        }
                 }
             val installs = mutableListOf<Boolean>()
             val opener =
@@ -272,11 +276,14 @@ class TapDaemonLifecycleTest {
             for (failure in failures) {
                 val adb =
                     object : Adb("fake-adb") {
-                        override suspend fun installedApksSha256(
-                            serial: String,
-                            packages: List<String>,
-                            timeoutMs: Long,
-                        ): Map<String, List<String>> = throw failure
+                        override val packages =
+                            object : AdbPackages(this) {
+                                override suspend fun installedApksSha256(
+                                    serial: String,
+                                    packages: List<String>,
+                                    timeoutMs: Long,
+                                ): Map<String, List<String>> = throw failure
+                            }
                     }
                 var installed = false
                 val opener =
@@ -683,10 +690,13 @@ class TapDaemonLifecycleTest {
             val packagesEntered = CompletableDeferred<Unit>()
             val adb =
                 object : Adb("fake-adb") {
-                    override suspend fun packageUids(serial: String): Map<String, Int> {
-                        packagesEntered.complete(Unit)
-                        awaitCancellation()
-                    }
+                    override val packages =
+                        object : AdbPackages(this) {
+                            override suspend fun packageUids(serial: String): Map<String, Int> {
+                                packagesEntered.complete(Unit)
+                                awaitCancellation()
+                            }
+                        }
                 }
             val device = FakeDevice("package-list")
             val opener = FakeOpener().apply { queue.add(device) }

@@ -25,15 +25,18 @@ class InstalledApkBatchTest {
             return Result(0, output)
         }
 
-        override suspend fun pull(
-            serial: String,
-            devicePath: String,
-            local: Path,
-            timeoutMs: Long,
-        ) {
-            pulled += devicePath
-            Files.write(local, devicePath.encodeToByteArray())
-        }
+        override val files =
+            object : AdbFiles(this) {
+                override suspend fun pull(
+                    serial: String,
+                    devicePath: String,
+                    local: Path,
+                    timeoutMs: Long,
+                ) {
+                    pulled += devicePath
+                    Files.write(local, devicePath.encodeToByteArray())
+                }
+            }
     }
 
     private val digest = "a".repeat(64)
@@ -55,7 +58,7 @@ class InstalledApkBatchTest {
             val adb = BatchAdb(output)
             assertEquals(
                 mapOf("driver" to listOf(digest), "test" to listOf(digest, digest)),
-                adb.installedApksSha256("phone", listOf("driver", "test")),
+                adb.packages.installedApksSha256("phone", listOf("driver", "test")),
             )
             assertEquals(1, adb.commands.size)
             assertEquals("phone", adb.commands.single().first)
@@ -76,7 +79,7 @@ class InstalledApkBatchTest {
             val adb = BatchAdb(block(0, "", "", pm = 1) + block(1, "/test.apk", "sha256sum: not found", exit = 127))
             assertEquals(
                 mapOf("driver" to emptyList(), "test" to listOf(BlobFrames.sha256Hex("/test.apk".encodeToByteArray()))),
-                adb.installedApksSha256("phone", listOf("driver", "test")),
+                adb.packages.installedApksSha256("phone", listOf("driver", "test")),
             )
             assertEquals(listOf("/test.apk"), adb.pulled)
         }
@@ -88,7 +91,7 @@ class InstalledApkBatchTest {
                 block(0, "/base.apk", "$digest  /base.apk"),
                 "tap-apk-start:0\npackage:/base.apk\ntap-apk-end:0:0\n" + block(1, "/test.apk", "$digest  /test.apk"),
             )) {
-                assertFailsWith<AdbCommandException> { BatchAdb(output).installedApksSha256("phone", listOf("driver", "test")) }
+                assertFailsWith<AdbCommandException> { BatchAdb(output).packages.installedApksSha256("phone", listOf("driver", "test")) }
             }
         }
 }

@@ -130,7 +130,7 @@ class DeviceSession private constructor(
     private var emulatorInstanceId: String? = null
 
     internal suspend fun verifyEmulatorIdentity(): String {
-        val instance = adb.emulatorInstance(serial)
+        val instance = adb.emulator.instance(serial)
         if (adb.bootId(serial) != journal.bootId || (emulatorInstanceId != null && emulatorInstanceId != instance)) {
             throw EmulatorUnavailableException("The attached emulator instance on $serial has changed")
         }
@@ -150,7 +150,7 @@ class DeviceSession private constructor(
      * The resumed activity on top, as package and fully qualified class name; null when none is
      * resumed (a keyguard, or between activities).
      */
-    suspend fun foregroundActivity(): Pair<String, String>? = guardAdb { adb.foregroundActivity(serial) }
+    suspend fun foregroundActivity(): Pair<String, String>? = guardAdb { adb.activities.foregroundActivity(serial) }
 
     /** Guards [savedState] and the journal writes that persist it. */
     private val savedStateMutex = Mutex()
@@ -342,7 +342,7 @@ class DeviceSession private constructor(
                 if (microphone != null || journal.microphoneToken != null) {
                     throw MicrophoneInjectionException("This device already has an active microphone injection")
                 }
-                val apk = adb.installedDriverBaseApk(serial)
+                val apk = adb.packages.installedDriverBaseApk(serial)
                 val token =
                     UUID
                         .randomUUID()
@@ -353,7 +353,7 @@ class DeviceSession private constructor(
                 try {
                     val stream =
                         withContext(Dispatchers.IO + NonCancellable) {
-                            MicrophoneInput(adb.startMicrophoneInjector(serial, apk, preset, token), token)
+                            MicrophoneInput(adb.microphone.startInjector(serial, apk, preset, token), token)
                                 .also { microphone = it }
                         }
                     stream.start(MICROPHONE_START_TIMEOUT_MS)
@@ -406,7 +406,7 @@ class DeviceSession private constructor(
         val token = journal.microphoneToken ?: return
         val input = microphone
         try {
-            adb.stopMicrophoneInjector(serial, token)
+            adb.microphone.stopInjector(serial, token)
         } catch (failure: Exception) {
             withContext(NonCancellable) {
                 try {
@@ -460,7 +460,7 @@ class DeviceSession private constructor(
             guardAdb {
                 val captured = missing.map { key ->
                     val boot = journal.bootId.takeIf { key.startsWith("emulator:") }
-                    SavedState(key, adb.readState(serial, key), boot, emulatorInstanceId.takeIf { boot != null }).also(validate)
+                    SavedState(key, adb.state.read(serial, key), boot, emulatorInstanceId.takeIf { boot != null }).also(validate)
                 }
                 val next = journal.copy(savedState = savedState + captured, updatedAtEpochMs = System.currentTimeMillis())
                 store.write(next)
@@ -480,12 +480,12 @@ class DeviceSession private constructor(
     internal suspend fun change(values: Map<String, String?>) {
         captureBeforeChange(values.keys.toList())
         guardAdb {
-            values.forEach { (key, value) -> adb.writeState(serial, key, value) }
+            values.forEach { (key, value) -> adb.state.write(serial, key, value) }
             // Compared as values: a setting the device reports absent (null) is a mismatch too.
             // Restoring compares the same way (StateKey.holds).
             val wrong =
                 values.mapNotNull { (key, value) ->
-                    adb.readState(serial, key).let { actual ->
+                    adb.state.read(serial, key).let { actual ->
                         "$key=$actual (expected $value)".takeUnless { StateKey.holds(key, value, actual) }
                     }
                 }
@@ -506,7 +506,7 @@ class DeviceSession private constructor(
             val entries = savedState.filter { (it.key in StateKey.ROTATION) == rotation }
             if (entries.isEmpty()) return
             if (rotation && canUseReadOnlyRotationRestore(runtimeRotationBaseline, rotationTouched) &&
-                adb.rotationSettingsHold(serial, entries)
+                adb.state.rotationSettingsHold(serial, entries)
             ) {
                 // No rotation command ran and the matching baseline was unfrozen. Destroy's
                 // thaw is already a no-op: do not introduce settings writes (and their SystemUI
@@ -569,8 +569,8 @@ class DeviceSession private constructor(
                     // cleanupStep, not runCatching: a bound firing must reach withTimeoutOrNull
                     // as cancellation (finished == null below), never as a recorded failure.
                     // Before the driver ends: Android force-stops the package when the instrumentation
-                    // finishes, and a listener bound then comes back (Adb.releaseDriverNotificationListener).
-                    cleanupStep(failed) { timings.measure("detach_listener") { adb.releaseDriverNotificationListener(serial) } }
+                    // finishes, and a listener bound then comes back (DeviceStateCommands.releaseDriverNotificationListener).
+                    cleanupStep(failed) { timings.measure("detach_listener") { adb.state.releaseDriverNotificationListener(serial) } }
                     val cache = config.runtimeCache
                     var next: io.github.noamcohen48.tap.wire.v1.ParkRuntime? = null
                     var expires = 0L
@@ -799,7 +799,7 @@ class DeviceSession private constructor(
                             timings.measure(
                                 "attach_rotation_baseline",
                             ) {
-                                val settings = adb.readRotationSettings(serial, StateKey.ROTATION)
+                                val settings = adb.state.readRotationSettings(serial, StateKey.ROTATION)
                                 StateKey.ROTATION.map { SavedState(it, settings.getValue(it)) }
                             }
                         } else {
@@ -996,7 +996,7 @@ class DeviceSession private constructor(
                                 }
                                 if (instrumentationGone && baselineRotation.isNotEmpty()) {
                                     cleanupStep({ failure -> cleanupFailure = cleanupFailure ?: failure }) {
-                                        timings.measure("attach_failure_rotation") { adb.restoreState(serial, baselineRotation) }
+                                        timings.measure("attach_failure_rotation") { adb.state.restore(serial, baselineRotation) }
                                         journal = journal.copy(savedState = journal.savedState.filterNot { it.key in StateKey.ROTATION })
                                     }
                                 }
@@ -1139,12 +1139,12 @@ internal suspend fun installDriverPackage(
     apk: java.nio.file.Path,
 ) {
     try {
-        adb.install(serial, apk)
+        adb.packages.install(serial, apk)
     } catch (incompatible: AdbCommandException) {
         if (REPLACEABLE_INSTALL_FAILURES.none { it in incompatible.output }) throw incompatible
-        adb.uninstall(serial, packageName)
+        adb.packages.uninstall(serial, packageName)
         try {
-            adb.install(serial, apk)
+            adb.packages.install(serial, apk)
         } catch (retry: Throwable) {
             retry.addSuppressed(incompatible)
             throw retry
@@ -1198,13 +1198,13 @@ internal suspend fun restoreStateGroups(
                 if (group.any { (it.emulatorBootId ?: originalBootId) != currentBoot }) {
                     throw EmulatorUnavailableException("Saved emulator controls belong to a different Android boot on $serial")
                 }
-                val instance = adb.emulatorInstance(serial)
+                val instance = adb.emulator.instance(serial)
                 if (group.any { it.emulatorInstanceId != instance }) {
                     throw EmulatorUnavailableException("Cannot verify that saved emulator controls belong to the running process on $serial")
                 }
-                withContext(EmulatorProcess(serial, instance)) { adb.restoreState(serial, group) }
+                withContext(EmulatorProcess(serial, instance)) { adb.state.restore(serial, group) }
             } else {
-                adb.restoreState(serial, group)
+                adb.state.restore(serial, group)
             }
         } catch (error: Exception) {
             if (error is CancellationException || error is AdbReapUncertainException) {

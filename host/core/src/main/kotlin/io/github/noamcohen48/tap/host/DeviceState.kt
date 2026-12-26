@@ -6,7 +6,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 
 /**
  * One piece of device (or app) state a session changed, as it was before the change: [key] is a
- * [StateKey] id, [value] what [Adb.readState] returned (null = absent). Journaled, so a daemon
+ * [StateKey] id, [value] what [DeviceStateCommands.read] returned (null = absent). Journaled, so a daemon
  * that dies mid-session leaves the next attach a record of what to put back.
  */
 @OptIn(ExperimentalSerializationApi::class)
@@ -229,7 +229,7 @@ sealed interface StateKey {
         val NEUTRAL_BEFORE_DELETE = mapOf(BOLD_TEXT to "0")
 
         /**
-         * Whether [actual], as [Adb.readState] returned it for [id], is [expected]: an absent
+         * Whether [actual], as [DeviceStateCommands.read] returned it for [id], is [expected]: an absent
          * (null) [expected] also holds when the system wrote the setting back at its default.
          */
         fun holds(

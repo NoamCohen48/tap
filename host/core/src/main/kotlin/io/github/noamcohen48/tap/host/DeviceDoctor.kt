@@ -197,7 +197,7 @@ object DeviceDoctor {
         if (microphoneToken != null && record.bootId == bootId) {
             // The journaled microphone helper (a reboot already ended it on another boot).
             attempt(remaining, "the microphone injection helper could not be stopped") {
-                adb.stopMicrophoneInjector(serial, microphoneToken)
+                adb.microphone.stopInjector(serial, microphoneToken)
                 cleaned += "stopped the microphone injection helper"
             }
         }

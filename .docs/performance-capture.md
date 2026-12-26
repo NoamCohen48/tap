@@ -124,7 +124,7 @@ test (Kotlin / Python)                         Tap server (:host:daemon)        
   (`max_seconds * 1000 / interval + 2`), so a lost host still ends the device side.
 - The loops run outside the serial's admission lane, like `LogcatCapture`. A capture never
   blocks commands, and commands never delay samples. The baseline and final gfxinfo reads go
-  through the lane (`Adb.gfxinfoFramestats`).
+  through the lane (`AdbProfiling.gfxinfoFramestats`).
 - `pidof <pkg>` names the main process only (secondary `:service` processes have other names).
   It is re-read every iteration, so a restart is followed, not lost.
 - Everything is collected in memory and returned once at Stop. There is no streaming RPC: a
@@ -513,7 +513,7 @@ without one, Android 9 or older, perfetto failing at start, or an empty trace at
   app requirement, and one profile per attachment keeps the two from fighting over the app.
   The file goes to `/data/local/tmp/tap-<32 hex>.perf.data` / `.trace`, journaled as absent
   before the profiler starts and removed at Stop, close or the next attach.
-- simpleperf (`AppProfile.kt`, `Adb.startSimpleperf`): `simpleperf record --app <pkg> -e
+- simpleperf (`AppProfile.kt`, `AdbProfiling.startSimpleperf`): `simpleperf record --app <pkg> -e
   <event> -f <hz> [--call-graph dwarf|fp] --duration <max> --size-limit 512M
   --start_profiling_fd 1 -o <file>` in a long-lived `adb shell` with the `@@TAP-PID` marker, as
   for perfetto. Readiness is simpleperf's own `STARTED` on fd 1. On API 34 it comes without a

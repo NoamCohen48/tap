@@ -37,9 +37,12 @@ class EmulatorControlsTest {
             }
             FakeProcess(stdout = text, exitCode = 0)
         }) {
-            override suspend fun emulatorAvdName(serial: String) = "test-avd"
+            override val emulator =
+                object : EmulatorConsole(this) {
+                    override suspend fun avdName(serial: String) = "test-avd"
+                }
         }
-        adb.restoreState(serial, listOf(SavedState("emulator:speed", "58000000:173000000|LTE")))
+        adb.state.restore(serial, listOf(SavedState("emulator:speed", "58000000:173000000|LTE")))
         assertEquals(listOf("emu", "network", "speed", "lte"), commands.first())
     }
 
@@ -67,9 +70,12 @@ class EmulatorControlsTest {
             }
             FakeProcess(stdout = text)
         }) {
-            override suspend fun emulatorAvdName(serial: String) = "test-avd"
+            override val emulator =
+                object : EmulatorConsole(this) {
+                    override suspend fun avdName(serial: String) = "test-avd"
+                }
         }
-        adb.restoreState("emulator-5554", listOf(SavedState("emulator:call/$number", null)))
+        adb.state.restore("emulator-5554", listOf(SavedState("emulator:call/$number", null)))
         assertFalse(ringing.get())
         assertFalse(guestHasEmulatorCall("Phone Id=0\nmCallState=1\nPhone Id=1\nmCallIncomingNumber=$number", number))
     }
@@ -85,10 +91,16 @@ class EmulatorControlsTest {
             val cleared = mutableListOf<SavedState>()
             val adb = object : Adb() {
                 override suspend fun bootId(serial: String) = boot
-                override suspend fun emulatorInstance(serial: String) = "new-process"
-                override suspend fun restoreState(serial: String, entries: List<SavedState>) {
-                    assertEquals(listOf(setting), entries)
-                }
+                override val emulator =
+                    object : EmulatorConsole(this) {
+                        override suspend fun instance(serial: String) = "new-process"
+                    }
+                override val state =
+                    object : DeviceStateCommands(this) {
+                        override suspend fun restore(serial: String, entries: List<SavedState>) {
+                            assertEquals(listOf(setting), entries)
+                        }
+                    }
             }
             assertFailsWith<EmulatorUnavailableException> {
                 restoreStateGroups(adb, serial, saved, boot) { cleared += it }

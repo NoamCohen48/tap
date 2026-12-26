@@ -291,7 +291,7 @@ internal interface SystemTraceHost {
 
 /**
  * One Perfetto system trace on a device: `perfetto --txt -c - -o -` in a long-lived `adb shell`
- * ([Adb.startPerfetto]) that ends at the config's `duration_ms` or when [stop] sends it SIGTERM,
+ * ([AdbProfiling.startPerfetto]) that ends at the config's `duration_ms` or when [stop] sends it SIGTERM,
  * and writes the trace to its stdout either way, which is copied into a host file as it arrives.
  * Nothing is written on the device: Android 10 does not let the shell remove a trace file from
  * `/data/misc/perfetto-traces`, so a trace file there would outlive the session.
@@ -362,7 +362,7 @@ class SystemTrace internal constructor(
             val file = withContext(Dispatchers.IO) { ownerOnlyTempFile() }
             synchronized(lock) { spool = file }
             clock.readStart()
-            val started = withContext(Dispatchers.IO) { adb.startPerfetto(serial, configText) }
+            val started = withContext(Dispatchers.IO) { adb.profiling.startPerfetto(serial, configText) }
             synchronized(lock) { process = started }
             reader =
                 thread(name = "tap-perfetto-log-$serial", isDaemon = true) {
@@ -416,7 +416,7 @@ class SystemTrace internal constructor(
         vararg processes: String,
     ) {
         val key = StateKey.Property(property).id
-        if (host.guard { adb.readState(serial, key) } != "1") {
+        if (host.guard { adb.state.read(serial, key) } != "1") {
             log("$serial: setting $property=1 for the system trace (restored at detach)")
             host.change(mapOf(key to "1"))
         }

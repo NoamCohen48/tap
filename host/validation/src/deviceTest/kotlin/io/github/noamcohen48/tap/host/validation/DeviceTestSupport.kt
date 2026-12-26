@@ -123,9 +123,9 @@ private object Installer {
         serial: String,
     ) {
         if (serial in installed) return
-        adb.install(serial, Devices.fixtureApk)
-        adb.install(serial, Devices.driverApk)
-        adb.install(serial, Devices.driverTestApk)
+        adb.packages.install(serial, Devices.fixtureApk)
+        adb.packages.install(serial, Devices.driverApk)
+        adb.packages.install(serial, Devices.driverTestApk)
         installed += serial
     }
 }
@@ -182,7 +182,7 @@ class DeviceHarness private constructor(
                 val prior = recoverJournal(adb, serial, bootId, store, allowResetRecovery)
                 val apiLevel = adb.run(serial, "shell", "getprop", "ro.build.version.sdk").toInt()
                 Installer.ensure(adb, serial)
-                adb.forceStop(serial, FIXTURE_PACKAGE)
+                adb.activities.forceStop(serial, FIXTURE_PACKAGE)
                 return DeviceHarness(serial, adb, store, lease, prior, bootId, apiLevel)
             } catch (error: Throwable) {
                 lease.close()

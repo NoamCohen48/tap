@@ -44,7 +44,7 @@ private val LOGCAT_LINE = Regex("""\s*(\d+)\.(\d{3})\s+(\S+)\s+(\d+)\s+(\d+)\s+(
 private val NAMED_UIDS = mapOf("root" to 0, "radio" to 1001, "log" to 1007, "wifi" to 1010, "media" to 1013, "nfc" to 1027, "shell" to 2000)
 
 /**
- * Reads a device's log for as long as it runs: one `adb logcat` child ([Adb.startLogcat]) from
+ * Reads a device's log for as long as it runs: one `adb logcat` child ([AdbLogcat.start]) from
  * [sinceEpochSeconds] on the device clock (null: from now), each parsed line handed to [sink] on
  * this capture's own thread. When the child ends on its own (the device disconnected, adb
  * restarted) it is started again from the last line read, after a growing pause, until [close];
@@ -98,7 +98,7 @@ class LogcatCapture(
             var noise: String? = null
             val ended =
                 try {
-                    val child = adb.startLogcat(serial, since)
+                    val child = adb.log.start(serial, since)
                     val admitted = synchronized(lock) { if (closed) false else true.also { process = child } }
                     if (!admitted) {
                         reap(child)

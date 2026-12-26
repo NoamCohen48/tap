@@ -107,6 +107,9 @@ class LaunchReportsTest {
         private val logs = logs.toList()
         var reads = 0
 
-        override suspend fun launchLog(serial: String): String = logs[minOf(reads++, logs.lastIndex)]
+        override val log =
+            object : AdbLogcat(this) {
+                override suspend fun launchLog(serial: String): String = logs[minOf(reads++, logs.lastIndex)]
+            }
     }
 }

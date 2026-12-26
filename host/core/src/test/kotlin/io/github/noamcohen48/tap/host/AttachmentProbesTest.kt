@@ -73,7 +73,7 @@ class AttachmentProbesTest {
     fun `rotation only readback has independent statuses and no process probe`() =
         runBlocking<Unit> {
             val adb = ProbeAdb(ok(frames(ok("1"), ok("2"), ok("null"))))
-            assertEquals(StateKey.ROTATION.zip(listOf("1", "2", null)).toMap(), adb.readRotationSettings(serial, StateKey.ROTATION))
+            assertEquals(StateKey.ROTATION.zip(listOf("1", "2", null)).toMap(), adb.state.readRotationSettings(serial, StateKey.ROTATION))
             assertEquals(1, adb.calls.size)
             assertTrue(
                 !adb.calls
@@ -85,7 +85,7 @@ class AttachmentProbesTest {
             for (index in StateKey.ROTATION.indices) {
                 val parts = MutableList(3) { ok("0") }.apply { this[index] = Adb.Result(1, "denied") }
                 adb.result = ok(frames(*parts.toTypedArray()))
-                assertFailsWith<AdbCommandException> { adb.readRotationSettings(serial, StateKey.ROTATION) }
+                assertFailsWith<AdbCommandException> { adb.state.readRotationSettings(serial, StateKey.ROTATION) }
             }
         }
 
@@ -94,9 +94,9 @@ class AttachmentProbesTest {
         runBlocking<Unit> {
             val key = StateKey.USER_ROTATION
             val adb = ProbeAdb(ok(frames(ok("null"))))
-            assertEquals(mapOf(key to null), adb.readRotationSettings(serial, listOf(key)))
+            assertEquals(mapOf(key to null), adb.state.readRotationSettings(serial, listOf(key)))
             adb.result = ok(frames(ok("3")))
-            assertEquals(mapOf(key to "3"), adb.readRotationSettings(serial, listOf(key)))
+            assertEquals(mapOf(key to "3"), adb.state.readRotationSettings(serial, listOf(key)))
             assertEquals(2, adb.calls.size)
         }
 
@@ -104,10 +104,10 @@ class AttachmentProbesTest {
     fun `empty rotation readback does no work and other keys are not silently batched`() =
         runBlocking<Unit> {
             val adb = ProbeAdb(ok(""))
-            assertTrue(adb.readRotationSettings(serial, emptyList()).isEmpty())
-            assertFailsWith<IllegalArgumentException> { adb.readRotationSettings(serial, listOf(StateKey.FONT_SCALE)) }
+            assertTrue(adb.state.readRotationSettings(serial, emptyList()).isEmpty())
+            assertFailsWith<IllegalArgumentException> { adb.state.readRotationSettings(serial, listOf(StateKey.FONT_SCALE)) }
             assertFailsWith<IllegalArgumentException> {
-                adb.readRotationSettings(
+                adb.state.readRotationSettings(
                     serial,
                     listOf(StateKey.USER_ROTATION, StateKey.USER_ROTATION),
                 )
@@ -119,10 +119,10 @@ class AttachmentProbesTest {
     fun `failed framing and cancellation in rotation readbacks are not restored-looking values`() =
         runBlocking<Unit> {
             val adb = ProbeAdb(ok(frames(ok("0"))))
-            assertFailsWith<AdbCommandException> { adb.readRotationSettings(serial, StateKey.ROTATION) }
+            assertFailsWith<AdbCommandException> { adb.state.readRotationSettings(serial, StateKey.ROTATION) }
             val cancelled = CancellationException("rotation read cancelled")
             adb.failure = cancelled
-            assertSame(cancelled, assertFailsWith<CancellationException> { adb.readRotationSettings(serial, StateKey.ROTATION) })
+            assertSame(cancelled, assertFailsWith<CancellationException> { adb.state.readRotationSettings(serial, StateKey.ROTATION) })
             assertEquals(2, adb.calls.size)
         }
 

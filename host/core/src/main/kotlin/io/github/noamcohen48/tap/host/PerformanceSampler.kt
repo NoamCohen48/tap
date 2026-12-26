@@ -63,7 +63,7 @@ data class PerformanceOptions(
 
 /**
  * One performance capture of [packageName]'s main process on [serial]: up to three long-lived
- * `adb shell` loops ([Adb.startPerformanceLoop]) that only read (`dumpsys gfxinfo framestats`,
+ * `adb shell` loops ([AdbProfiling.startPerformanceLoop]) that only read (`dumpsys gfxinfo framestats`,
  * `dumpsys meminfo`, `/proc`), each parsed on its own reader thread as its output arrives. No
  * device state changes and nothing is journaled: a loop left behind by a dead daemon only reads,
  * and ends by itself after its iterations.
@@ -134,7 +134,7 @@ class PerformanceSampler(
             if (options.frames) readRefresh()
             startedNs = now()
             if (options.frames) {
-                val output = adb.gfxinfoFramestats(serial, packageName)
+                val output = adb.profiling.gfxinfoFramestats(serial, packageName)
                 synchronized(lock) { frameRead(output, now(), baseline = true) }
             }
             synchronized(lock) {
@@ -174,7 +174,7 @@ class PerformanceSampler(
         val stoppedNs = now()
         withContext(Dispatchers.IO) { stopLoops() }
         if (options.frames && PerformanceSource.PERFORMANCE_SOURCE_FRAMES !in synchronized(lock) { limited }) {
-            val output = runCatching { adb.gfxinfoFramestats(serial, packageName) }
+            val output = runCatching { adb.profiling.gfxinfoFramestats(serial, packageName) }
             synchronized(lock) {
                 output
                     .onSuccess { frameRead(it, now(), baseline = false) }
@@ -197,7 +197,7 @@ class PerformanceSampler(
     private suspend fun readRefresh() {
         val period =
             try {
-                adb.refreshPeriodNs(serial)
+                adb.profiling.refreshPeriodNs(serial)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -504,7 +504,7 @@ class PerformanceSampler(
         private val reader = thread(start = false, isDaemon = true, name = "tap-performance-${kind.name.lowercase()}-$serial", block = ::run)
 
         fun start() {
-            child = adb.startPerformanceLoop(serial, packageName, kind, intervalMs, iterations)
+            child = adb.profiling.startPerformanceLoop(serial, packageName, kind, intervalMs, iterations)
             reader.start()
         }
 

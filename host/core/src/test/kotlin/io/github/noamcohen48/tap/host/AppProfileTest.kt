@@ -200,38 +200,41 @@ class AppProfileTest {
         var onSimpleperf: (FakeProcess) -> Unit = {}
         lateinit var process: FakeProcess
 
-        override fun startSimpleperf(
-            serial: String,
-            packageName: String,
-            path: String,
-            event: String,
-            frequencyHz: Int,
-            callGraph: List<String>,
-            maxSeconds: Int,
-        ): Process {
-            simpleperf += listOf(packageName, path, event, frequencyHz.toString(), callGraph.joinToString(" "), maxSeconds.toString())
-            process = FakeProcess()
-            onSimpleperf(process)
-            return process
-        }
+        override val profiling =
+            object : AdbProfiling(this) {
+                override fun startSimpleperf(
+                    serial: String,
+                    packageName: String,
+                    path: String,
+                    event: String,
+                    frequencyHz: Int,
+                    callGraph: List<String>,
+                    maxSeconds: Int,
+                ): Process {
+                    simpleperf += listOf(packageName, path, event, frequencyHz.toString(), callGraph.joinToString(" "), maxSeconds.toString())
+                    process = FakeProcess()
+                    onSimpleperf(process)
+                    return process
+                }
 
-        override suspend fun startMethodTrace(
-            serial: String,
-            pid: Int,
-            path: String,
-            samplingIntervalUs: Int?,
-        ): Result {
-            am += "start $pid $path ${samplingIntervalUs ?: "streaming"}"
-            return Result(amExit, amOutput)
-        }
+                override suspend fun startMethodTrace(
+                    serial: String,
+                    pid: Int,
+                    path: String,
+                    samplingIntervalUs: Int?,
+                ): Result {
+                    am += "start $pid $path ${samplingIntervalUs ?: "streaming"}"
+                    return Result(amExit, amOutput)
+                }
 
-        override suspend fun stopMethodTrace(
-            serial: String,
-            pid: Int,
-        ): Result {
-            am += "stop $pid"
-            return Result(0, "")
-        }
+                override suspend fun stopMethodTrace(
+                    serial: String,
+                    pid: Int,
+                ): Result {
+                    am += "stop $pid"
+                    return Result(0, "")
+                }
+            }
 
         override suspend fun signal(
             serial: String,
@@ -248,28 +251,34 @@ class AppProfileTest {
             packageName: String,
         ): List<Int> = pids
 
-        override suspend fun fileInfo(
-            serial: String,
-            path: String,
-        ): DeviceFileInfo = DeviceFileInfo(regular = true, sizeBytes = if (sizes.size > 1) sizes.removeAt(0) else sizes.single())
+        override val files =
+            object : AdbFiles(this) {
+                override suspend fun fileInfo(
+                    serial: String,
+                    path: String,
+                ): DeviceFileInfo = DeviceFileInfo(regular = true, sizeBytes = if (sizes.size > 1) sizes.removeAt(0) else sizes.single())
 
-        override suspend fun pull(
-            serial: String,
-            devicePath: String,
-            local: Path,
-            timeoutMs: Long,
-        ) {
-            pulled += devicePath
-            Files.writeString(local, "profile")
-        }
+                override suspend fun pull(
+                    serial: String,
+                    devicePath: String,
+                    local: Path,
+                    timeoutMs: Long,
+                ) {
+                    pulled += devicePath
+                    Files.writeString(local, "profile")
+                }
+            }
 
-        override suspend fun writeState(
-            serial: String,
-            key: String,
-            value: String?,
-        ) {
-            written += key to value
-        }
+        override val state =
+            object : DeviceStateCommands(this) {
+                override suspend fun write(
+                    serial: String,
+                    key: String,
+                    value: String?,
+                ) {
+                    written += key to value
+                }
+            }
     }
 
     /** A running `adb shell`: lines on stdout/stderr on demand, alive until [exit]. */

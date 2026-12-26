@@ -125,8 +125,8 @@ class LateMutationQuarantineTest {
         // A fresh hold on the rebooted device: new boot identity, recovered CLOSED journal.
         deviceTest(serial) { device ->
             val adb = device.adb
-            adb.install(serial, Devices.driverApk, remainingTimeoutMs(scenarioDeadline, 120_000))
-            adb.install(serial, Devices.driverTestApk, remainingTimeoutMs(scenarioDeadline, 120_000))
+            adb.packages.install(serial, Devices.driverApk, remainingTimeoutMs(scenarioDeadline, 120_000))
+            adb.packages.install(serial, Devices.driverTestApk, remainingTimeoutMs(scenarioDeadline, 120_000))
             waitForPostResetPackageReadiness(adb, serial, device.apiLevel, scenarioDeadline)
             val registrationDeadline = minOf(System.nanoTime() + 30_000_000_000L, scenarioDeadline)
             while (System.nanoTime() < registrationDeadline && !instrumentationRegistered(adb, serial, registrationDeadline)) {

@@ -55,7 +55,7 @@ class RuntimeReuseTest {
 
         suspend fun rotation() =
             store.acquireLease(60_000).use {
-                StateKey.ROTATION.map { SavedState(it, adb.readState(serial, it)) }
+                StateKey.ROTATION.map { SavedState(it, adb.state.read(serial, it)) }
             }
 
         suspend fun <T> session(
@@ -71,7 +71,7 @@ class RuntimeReuseTest {
         }
 
         suspend fun restoreRotation(saved: List<SavedState>) {
-            store.acquireLease(60_000).use { adb.restoreState(serial, saved) }
+            store.acquireLease(60_000).use { adb.state.restore(serial, saved) }
         }
     }
 
@@ -80,8 +80,8 @@ class RuntimeReuseTest {
         runBlocking(Dispatchers.IO) {
             val setup = Setup(serial, 60_000)
             val original = setup.rotation()
-            val font = setup.adb.readState(serial, StateKey.FONT_SCALE)
-            val providers = setup.adb.readState(serial, StateKey.MockLocationProviders.id)
+            val font = setup.adb.state.read(serial, StateKey.FONT_SCALE)
+            val providers = setup.adb.state.read(serial, StateKey.MockLocationProviders.id)
             try {
                 var firstId = ""
                 var firstGeneration = 0L
@@ -128,9 +128,9 @@ class RuntimeReuseTest {
                     second.client.execute(Commands.setDisplayRotation(DisplayRotation.DISPLAY_ROTATION_LEFT))
                 }
                 check(setup.rotation() == original) { "Warm detach did not restore rotation" }
-                check(setup.adb.readState(serial, StateKey.FONT_SCALE) == font) { "Warm detach did not restore font scale" }
+                check(setup.adb.state.read(serial, StateKey.FONT_SCALE) == font) { "Warm detach did not restore font scale" }
                 delay(1_300) // no old mock emitter may survive into the next generation
-                check(setup.adb.readState(serial, StateKey.MockLocationProviders.id) == providers) { "Mock providers survived warm detach" }
+                check(setup.adb.state.read(serial, StateKey.MockLocationProviders.id) == providers) { "Mock providers survived warm detach" }
                 val threads = setup.adb.run(serial, "shell", "ps", "-T", "-p", checkNotNull(setup.store.read()?.driverPid).toString())
                 check("tap-mock" !in threads && "mock-location" !in threads) { "Mock location emitter survived warm detach" }
                 setup.session { third ->

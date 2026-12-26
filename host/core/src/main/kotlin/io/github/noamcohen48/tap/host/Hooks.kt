@@ -53,7 +53,7 @@ internal interface SessionHooks {
     object None : SessionHooks
 }
 
-/** Hook points of [Adb]'s admission. */
+/** Hook points of [AdbProcessRunner]'s admission. */
 internal interface AdbHooks {
     /** A caller found its lane or the global cap held by a live operation and is about to wait. */
     fun onAdmissionWait() {}

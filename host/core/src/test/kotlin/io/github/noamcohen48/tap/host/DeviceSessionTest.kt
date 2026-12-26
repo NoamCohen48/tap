@@ -140,14 +140,20 @@ class DeviceSessionTest {
 
         override suspend fun wakeAndDismissKeyguard(serial: String) = Unit
 
-        override suspend fun releaseDriverNotificationListener(serial: String) = Unit
+        override val state =
+            object : DeviceStateCommands(this) {
+                override suspend fun releaseDriverNotificationListener(serial: String) = Unit
+            }
 
-        override suspend fun forceStop(
-            serial: String,
-            packageName: String,
-        ) {
-            driverPresent = false
-        }
+        override val activities =
+            object : AdbActivities(this) {
+                override suspend fun forceStop(
+                    serial: String,
+                    packageName: String,
+                ) {
+                    driverPresent = false
+                }
+            }
 
         override suspend fun processIds(
             serial: String,
@@ -1370,11 +1376,11 @@ class DeviceSessionTest {
                 val state = FakeDeviceState(mapOf(StateKey.DRIVER_MOCK_LOCATION to "allow")).apply { legacyLocationDump = legacy }
                 val adb = FakeAdb().apply { responder = { _, command -> state.answer(command) } }
                 state.mockProviders += setOf("network")
-                assertEquals("network", adb.readState("serial", StateKey.MockLocationProviders.id))
+                assertEquals("network", adb.state.read("serial", StateKey.MockLocationProviders.id))
                 state.mockProviders += setOf("gps", "fused")
-                assertEquals("fused,gps,network", adb.readState("serial", StateKey.MockLocationProviders.id))
+                assertEquals("fused,gps,network", adb.state.read("serial", StateKey.MockLocationProviders.id))
                 // Another tool's test provider from before the session stays.
-                adb.restoreState("serial", listOf(SavedState(StateKey.MockLocationProviders.id, "network")))
+                adb.state.restore("serial", listOf(SavedState(StateKey.MockLocationProviders.id, "network")))
                 assertEquals(setOf("network"), state.mockProviders)
             }
         }
@@ -1520,13 +1526,13 @@ class DeviceSessionTest {
         runBlocking<Unit> {
             val state = FakeDeviceState()
             val adb = FakeAdb().apply { responder = { _, command -> state.answer(command) } }
-            assertEquals(null, adb.foregroundActivity("serial"))
+            assertEquals(null, adb.activities.foregroundActivity("serial"))
             for (legacy in listOf(false, true)) {
                 state.legacyActivityDump = legacy
                 state.resumedActivity = "io.example/.ui.MainActivity"
-                assertEquals("io.example" to "io.example.ui.MainActivity", adb.foregroundActivity("serial"))
+                assertEquals("io.example" to "io.example.ui.MainActivity", adb.activities.foregroundActivity("serial"))
                 state.resumedActivity = "com.android.settings/com.android.settings.SubSettings"
-                assertEquals("com.android.settings" to "com.android.settings.SubSettings", adb.foregroundActivity("serial"))
+                assertEquals("com.android.settings" to "com.android.settings.SubSettings", adb.activities.foregroundActivity("serial"))
             }
         }
 
@@ -1941,8 +1947,14 @@ class DeviceSessionTest {
             val joined = CompletableDeferred<Unit>()
             val adb = object : Adb() {
                 override suspend fun bootId(serial: String) = "boot"
-                override suspend fun releaseDriverNotificationListener(serial: String) = Unit
-                override suspend fun forceStop(serial: String, packageName: String) = Unit
+                override val state =
+                    object : DeviceStateCommands(this) {
+                        override suspend fun releaseDriverNotificationListener(serial: String) = Unit
+                    }
+                override val activities =
+                    object : AdbActivities(this) {
+                        override suspend fun forceStop(serial: String, packageName: String) = Unit
+                    }
                 override suspend fun processIds(serial: String, packageName: String) = emptyList<Int>()
 
                 override suspend fun wakeAndDismissKeyguard(serial: String) {

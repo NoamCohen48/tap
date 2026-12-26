@@ -4,21 +4,15 @@ import io.github.noamcohen48.tap.api.v1.AcknowledgeAppDeathsRequest
 import io.github.noamcohen48.tap.api.v1.AppDeath
 import io.github.noamcohen48.tap.api.v1.CommandResult
 import io.github.noamcohen48.tap.api.v1.Done
+import io.github.noamcohen48.tap.api.v1.Error as CommandError
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.ExecuteRequest
 import io.github.noamcohen48.tap.api.v1.ListAppDeathsRequest
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbLogcat
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Nodes
 import io.github.noamcohen48.tap.protocol.Selectors
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PipedInputStream
@@ -30,7 +24,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import io.github.noamcohen48.tap.api.v1.Error as CommandError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /** Deaths Android logged become records; a failing command names a watched app's death, and a wait ends at it. */
 class AppDeathsServiceTest {
@@ -54,24 +55,28 @@ class AppDeathsServiceTest {
         @Volatile var lines = listOf("--------- beginning of events")
         val reads = AtomicInteger()
 
-        override suspend fun logcatEpoch(
-            serial: String,
-            buffers: List<String>,
-            sinceEpochMs: Long?,
-            tags: List<String>,
-        ): String {
-            reads.incrementAndGet()
-            assertEquals(listOf("events", "crash"), buffers)
-            assertTrue("am_crash" in tags && "am_anr" in tags && "AndroidRuntime" in tags, tags.toString())
-            return lines.joinToString("\n")
-        }
+        override val log: AdbLogcat = EventLog()
 
-        override fun startLogcatEpoch(
-            serial: String,
-            buffers: List<String>,
-            sinceEpochMs: Long?,
-            tags: List<String>,
-        ): Process = throw java.io.IOException("no follower in this fake")
+        open inner class EventLog : AdbLogcat(this@Events) {
+            override suspend fun dumpEpoch(
+                serial: String,
+                buffers: List<String>,
+                sinceEpochMs: Long?,
+                tags: List<String>,
+            ): String {
+                reads.incrementAndGet()
+                assertEquals(listOf("events", "crash"), buffers)
+                assertTrue("am_crash" in tags && "am_anr" in tags && "AndroidRuntime" in tags, tags.toString())
+                return lines.joinToString("\n")
+            }
+
+            override fun startEpoch(
+                serial: String,
+                buffers: List<String>,
+                sinceEpochMs: Long?,
+                tags: List<String>,
+            ): Process = throw java.io.IOException("no follower in this fake")
+        }
     }
 
     /** The follower's output is written line by line; one-shot reads see nothing. */
@@ -79,19 +84,22 @@ class AppDeathsServiceTest {
         val child = LineProcess()
         val started = CountDownLatch(1)
 
-        override suspend fun logcatEpoch(
-            serial: String,
-            buffers: List<String>,
-            sinceEpochMs: Long?,
-            tags: List<String>,
-        ): String = ""
+        override val log =
+            object : EventLog() {
+                override suspend fun dumpEpoch(
+                    serial: String,
+                    buffers: List<String>,
+                    sinceEpochMs: Long?,
+                    tags: List<String>,
+                ): String = ""
 
-        override fun startLogcatEpoch(
-            serial: String,
-            buffers: List<String>,
-            sinceEpochMs: Long?,
-            tags: List<String>,
-        ): Process = child.also { started.countDown() }
+                override fun startEpoch(
+                    serial: String,
+                    buffers: List<String>,
+                    sinceEpochMs: Long?,
+                    tags: List<String>,
+                ): Process = child.also { started.countDown() }
+            }
     }
 
     @Test
@@ -469,12 +477,15 @@ class AppDeathsServiceTest {
         runBlocking {
             val silent =
                 object : Events() {
-                    override suspend fun logcatEpoch(
-                        serial: String,
-                        buffers: List<String>,
-                        sinceEpochMs: Long?,
-                        tags: List<String>,
-                    ): String = awaitCancellation()
+                    override val log =
+                        object : EventLog() {
+                            override suspend fun dumpEpoch(
+                                serial: String,
+                                buffers: List<String>,
+                                sinceEpochMs: Long?,
+                                tags: List<String>,
+                            ): String = awaitCancellation()
+                        }
                 }
             AttachedHarness.with(silent) {
                 assertEquals(ErrorCode.ERR_NOT_FOUND, execute(tap, notFound).error.code)

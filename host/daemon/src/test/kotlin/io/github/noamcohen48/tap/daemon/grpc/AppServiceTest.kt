@@ -6,18 +6,19 @@ import io.github.noamcohen48.tap.api.v1.AppTarget
 import io.github.noamcohen48.tap.api.v1.ClearDataRequest
 import io.github.noamcohen48.tap.api.v1.ColdLaunchRequest
 import io.github.noamcohen48.tap.api.v1.ForceStopRequest
+import io.github.noamcohen48.tap.api.v1.GetVersionRequest
 import io.github.noamcohen48.tap.api.v1.InstallHeader
 import io.github.noamcohen48.tap.api.v1.InstallRequest
 import io.github.noamcohen48.tap.api.v1.IntentExtra
+import io.github.noamcohen48.tap.api.v1.IsPermissionGrantedRequest
 import io.github.noamcohen48.tap.api.v1.LaunchRequest
 import io.github.noamcohen48.tap.api.v1.OpenLinkRequest
-import io.github.noamcohen48.tap.api.v1.GetVersionRequest
-import io.github.noamcohen48.tap.api.v1.IsPermissionGrantedRequest
 import io.github.noamcohen48.tap.api.v1.RevokePermissionRequest
 import io.github.noamcohen48.tap.api.v1.SetLocalesRequest
 import io.github.noamcohen48.tap.daemon.core.DaemonConfig
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbPackages
 import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
 import io.github.noamcohen48.tap.host.DRIVER_TEST_PACKAGE
 import io.github.noamcohen48.tap.host.MAX_APP_LOCALES
@@ -25,8 +26,6 @@ import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.io.path.listDirectoryEntries
 import kotlin.test.AfterTest
@@ -34,6 +33,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 
 /**
  * Arguments are validated before anything reaches ADB: the streaming Install upload (which never
@@ -71,10 +72,13 @@ class AppServiceTest {
         runBlocking {
             val adb =
                 object : Adb("fake-adb") {
-                    override suspend fun appVersion(
-                        serial: String,
-                        packageName: String,
-                    ): Pair<String, Long>? = if (packageName == "com.test") "4.2" to 420L else null
+                    override val packages =
+                        object : AdbPackages(this) {
+                            override suspend fun appVersion(
+                                serial: String,
+                                packageName: String,
+                            ): Pair<String, Long>? = if (packageName == "com.test") "4.2" to 420L else null
+                        }
                 }
             AttachedHarness.with(adb) {
                 suspend fun version(packageName: String) =

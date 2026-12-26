@@ -11,7 +11,7 @@ class RotationTest {
     @OnEachDevice
     fun `rotation changes are observed and sensor lock can be released`(serial: String) =
         deviceTest(serial) { device ->
-            val initial = device.adb.rotationState(serial)
+            val initial = device.adb.state.rotation(serial)
             try {
                 device.withSession { session ->
                     val client = session.client
@@ -46,7 +46,7 @@ class RotationTest {
                     report("rotation", serial, "portrait" to "ok", "landscape" to "ok", "exact" to "0,1,2,3")
                 }
             } finally {
-                device.adb.restoreRotationState(serial, initial)
+                device.adb.state.restoreRotation(serial, initial)
             }
         }
 }

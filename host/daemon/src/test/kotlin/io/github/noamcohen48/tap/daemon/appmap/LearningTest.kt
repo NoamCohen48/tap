@@ -27,6 +27,7 @@ import io.github.noamcohen48.tap.daemon.grpc.AttachedHarness
 import io.github.noamcohen48.tap.daemon.grpc.toEntry
 import io.github.noamcohen48.tap.daemon.snapshot.Dumps
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbPackages
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Responses
 import io.github.noamcohen48.tap.protocol.Selectors
@@ -34,12 +35,6 @@ import io.github.noamcohen48.tap.protocol.stamped
 import io.github.noamcohen48.tap.wire.v1.CaptureEvidence
 import io.github.noamcohen48.tap.wire.v1.CapturedEvidence
 import io.github.noamcohen48.tap.wire.v1.CapturedPart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
@@ -49,16 +44,25 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /** An app that is learned while a client uses it (`AppMapService.SetLearning`), through a whole daemon. */
 class LearningTest {
     private val fast = AppLearner.Timing(settleMs = 1, rest = 0)
 
     private class Device : Adb("fake-adb") {
-        override suspend fun appVersion(
-            serial: String,
-            packageName: String,
-        ) = "7.1" to 71L
+        override val packages =
+            object : AdbPackages(this) {
+                override suspend fun appVersion(
+                    serial: String,
+                    packageName: String,
+                ) = "7.1" to 71L
+            }
     }
 
     /** A phone on which a tap on a screen's name leads to it. */

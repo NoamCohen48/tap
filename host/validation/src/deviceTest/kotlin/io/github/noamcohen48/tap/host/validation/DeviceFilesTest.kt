@@ -26,25 +26,25 @@ class DeviceFilesTest {
             try {
                 val payload = ByteArray(3 shl 20) { (it % 251).toByte() }
                 Files.write(local, payload)
-                adb.push(serial, local, pushed)
-                val info = adb.fileInfo(serial, pushed)
+                adb.files.push(serial, local, pushed)
+                val info = adb.files.fileInfo(serial, pushed)
                 check(info?.regular == true && info.sizeBytes == payload.size.toLong()) { "Pushed file reads back as $info" }
-                adb.pull(serial, pushed, pulled)
+                adb.files.pull(serial, pushed, pulled)
                 check(Files.readAllBytes(pulled).contentEquals(payload)) { "Pulled bytes differ" }
 
                 Files.write(local, PNG)
-                adb.makeDirectories(serial, "/sdcard/Pictures/Tap")
-                adb.push(serial, local, photo)
-                adb.scanMedia(serial, photo)
-                check(adb.mediaIndexed(serial, "Pictures/Tap", photoName)) { "The media scanner did not index $photo" }
+                adb.files.makeDirectories(serial, "/sdcard/Pictures/Tap")
+                adb.files.push(serial, local, photo)
+                adb.files.scanMedia(serial, photo)
+                check(adb.files.mediaIndexed(serial, "Pictures/Tap", photoName)) { "The media scanner did not index $photo" }
             } finally {
-                adb.restoreState(serial, saved)
+                adb.state.restore(serial, saved)
                 Files.deleteIfExists(local)
                 Files.deleteIfExists(pulled)
             }
-            check(adb.fileInfo(serial, pushed) == null) { "$pushed is still on the device" }
-            check(adb.fileInfo(serial, photo) == null) { "$photo is still on the device" }
-            check(!adb.mediaIndexed(serial, "Pictures/Tap", photoName)) { "$photoName is still in the media index" }
+            check(adb.files.fileInfo(serial, pushed) == null) { "$pushed is still on the device" }
+            check(adb.files.fileInfo(serial, photo) == null) { "$photo is still on the device" }
+            check(!adb.files.mediaIndexed(serial, "Pictures/Tap", photoName)) { "$photoName is still in the media index" }
             report("device_files", serial, "push_pull" to "ok", "media_indexed" to "ok", "removed" to "ok", "api" to device.apiLevel)
         }
 

@@ -560,7 +560,8 @@ pre-existing formatter edits remain separate from this optimization.
 
 ## References
 
-- Current lifecycle: `host/core/.../DeviceSession.kt`, `DriverLifecycle.kt`, `Adb.kt`;
+- Current lifecycle: `host/core/.../DeviceSession.kt`, `DriverLifecycle.kt`, `Adb.kt` and its
+  `AdbPackages.kt`, `AdbActivities.kt` and `DeviceStateCommands.kt`;
   `device/driver/core/.../TapDriverServer.kt`; `host/daemon/.../TapDaemon.kt`.
 - `.docs/pool-and-leases.md`, `.docs/protocol-contract.md`, `.docs/upstream-reference-audit.md`.
 - AOSP fixed tags `android-9.0.0_r1` and `android-14.0.0_r1`,
