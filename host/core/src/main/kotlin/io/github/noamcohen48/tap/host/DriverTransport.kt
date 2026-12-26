@@ -204,12 +204,7 @@ internal class DriverTransport(
                         serial,
                     )
                 }
-                try {
-                    writeFrame(Frame(FrameType.PING, 0, byteArrayOf()), remainingTimeoutMs(pingBudgetMs))
-                } catch (error: Throwable) {
-                    poison(error)
-                    throw error
-                }
+                writeControl(Frame(FrameType.PING, 0, byteArrayOf()), remainingTimeoutMs(pingBudgetMs))
             }
             val pong = withTimeoutOrNull(remainingTimeoutMs(pingBudgetMs).toLong()) { pongs.receive() }
             if (pong == null) {
@@ -328,17 +323,29 @@ internal class DriverTransport(
         }
     }
 
-    /** Writes an `EVENT_FILTER` frame; a failed write poisons the transport like any other. */
+    /** Writes an `EVENT_FILTER` frame. */
     private suspend fun sendEventFilter(types: Set<DeviceEventType>) {
         val payload = DeviceEventFilter.newBuilder().addAllTypes(types.sortedBy { it.number }).build().toByteArray()
         mutex.withLock {
             check(!poisoned && !closed) { "Driver connection is closed or poisoned" }
-            try {
-                writeFrame(Frame(FrameType.EVENT_FILTER, 0, payload), remainingTimeoutMs(5_000))
-            } catch (error: Throwable) {
-                poison(error)
-                throw error
-            }
+            writeControl(Frame(FrameType.EVENT_FILTER, 0, payload), remainingTimeoutMs(5_000))
+        }
+    }
+
+    /**
+     * Writes a frame no command waits for. A failed write poisons the transport like any other; a
+     * caller cancelled before the write started sent nothing, so the transport stays good.
+     */
+    private suspend fun writeControl(
+        frame: Frame,
+        timeoutMs: Int,
+    ) {
+        val progress = AtomicReference(WriteProgress.NOT_STARTED)
+        try {
+            writeFrame(frame, timeoutMs, progress)
+        } catch (error: Throwable) {
+            if (error !is CancellationException || progress.get().mayHaveSent) poison(error)
+            throw error
         }
     }
 

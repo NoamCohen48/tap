@@ -8,13 +8,20 @@ import io.github.noamcohen48.tap.protocol.FrameType
 import io.github.noamcohen48.tap.protocol.ProtocolException
 import io.github.noamcohen48.tap.protocol.protocolVersion
 import io.github.noamcohen48.tap.wire.v1.DeviceEventFilter
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.security.SecureRandom
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -24,11 +31,12 @@ class DeviceEventsTest {
     /** Returns Unit on purpose: JUnit never runs a test method that returns a value. */
     private fun withClient(
         driver: FakeDriverServer = FakeDriverServer("session-events", 2, secret),
+        hooks: TransportHooks = TestTransportHooks(),
         block: suspend (FakeDriverServer, DriverClient) -> Unit,
     ) =
         runBlocking {
             driver.use {
-                val client = DriverClient.connect(driver.port, "session-events", 2, secret, heartbeatIntervalMs = 0)
+                val client = DriverClient.connect(driver.port, "session-events", 2, secret, heartbeatIntervalMs = 0, hooks = hooks)
                 try {
                     block(driver, client)
                 } finally {
@@ -67,6 +75,32 @@ class DeviceEventsTest {
             assertTrue(ended.exceptionOrNull() != null, "a lost transport is not a clean end")
             assertFailsWith<Throwable> { client.events.subscribe(setOf(DeviceEventType.DEVICE_EVENT_TOAST)) }
         }
+
+    @Test
+    fun aWatchOrPingCancelledBeforeItsFrameIsWrittenLeavesTheConnectionGood() {
+        val hooks = TestTransportHooks()
+        withClient(hooks = hooks) { driver, client ->
+            val calls =
+                listOf<suspend () -> Unit>(
+                    { client.events.subscribe(setOf(DeviceEventType.DEVICE_EVENT_TOAST)) },
+                    { client.ping() },
+                )
+            for (call in calls) {
+                val parked = CompletableDeferred<Unit>()
+                hooks.onBeforePhysicalWrite = {
+                    parked.complete(Unit)
+                    awaitCancellation()
+                }
+                val cancelled = CoroutineScope(Dispatchers.IO).launch { call() }
+                withTimeout(2_000) { parked.await() }
+                cancelled.cancelAndJoin()
+                hooks.onBeforePhysicalWrite = null
+                assertFalse(client.isPoisoned)
+            }
+            client.events.subscribe(setOf(DeviceEventType.DEVICE_EVENT_TOAST))
+            assertEquals(setOf(DeviceEventType.DEVICE_EVENT_TOAST), driver.nextFilter())
+        }
+    }
 
     @Test
     fun closingTheClientEndsSubscriptionsCleanly() =
