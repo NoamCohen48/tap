@@ -578,6 +578,7 @@ class _RunFile:
 
     def failed(self, error: BaseException | None, text: str) -> None:
         self.outcomes.append("failed")
+        text = text.encode("utf-8", "replace").decode()
         if error is not None and self.failure is None:
             self.failure = _failure(error, self.root)
         if text:
@@ -1038,7 +1039,15 @@ def _begin_test(connection: TapConnection, item: pytest.Item, devices: dict[str,
 
 
 def _failure(error: BaseException, root: SourceRoot) -> test_pb2.TestFailure:
-    return test_pb2.TestFailure(type=type(error).__name__, message=str(error)[:8192], source=root.raised(error))
+    return test_pb2.TestFailure(type=type(error).__name__, message=_message(error), source=root.raised(error))
+
+
+def _message(error: BaseException) -> str:
+    """``str(error)`` as a protobuf string, whatever the test's own exception class does."""
+    try:
+        return str(error)[:8192].encode("utf-8", "replace").decode()
+    except Exception as broken:  # noqa: BLE001
+        return f"<{type(error).__name__}.__str__ raised {type(broken).__name__}>"
 
 
 def _end_test(
@@ -1114,7 +1123,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
     if (run_file := item.stash.get(_RUN_FILE, None)) is not None:
         # An app's death at the end is known already, from the devices.
         if report.failed and call.excinfo is not None and not (call.when == "teardown" and isinstance(call.excinfo.value, AppDiedError)):
-            run_file.failed(call.excinfo.value, report.longreprtext)
+            _run_file(item, lambda file: file.failed(call.excinfo.value, report.longreprtext))
         elif not report.failed:
             run_file.outcomes.append(report.outcome)
         if call.when == "teardown":
@@ -1176,7 +1185,7 @@ def _capture_artifacts(
     if state.failure is not None:
         _capture(
             directory / "failure.txt",
-            lambda: "".join(traceback.format_exception(state.failure)).encode(),
+            lambda: "".join(traceback.format_exception(state.failure)).encode("utf-8", "replace"),
         )
     if not state.devices:
         return
@@ -1195,7 +1204,7 @@ def _legacy_directory(config: TapConfig, item: pytest.Item) -> pathlib.Path:
 def _capture_run_artifacts(item: pytest.Item, state: TestDevices, records: RunRecords, key: str) -> None:
     if state.failure is not None:
         _record(item.config, lambda: records.artifact(
-            key, "failure", "".join(traceback.format_exception(state.failure)).encode(), "txt", "text/plain"
+            key, "failure", "".join(traceback.format_exception(state.failure)).encode("utf-8", "replace"), "txt", "text/plain"
         ))
 
     def capture(role: str, device: Device) -> None:
