@@ -164,8 +164,16 @@ recommendation is kept here only as the record of the trade-off.
     the frame under a mutex so ids stay ordered); it becomes `suspend` and uses a
     `kotlinx.coroutines.sync.Mutex` for `transportLock`, with the actual blocking socket write
     inside `withContext(Dispatchers.IO)`. A cancelled caller that has *not* yet written keeps
-    `NOT_WRITTEN`; one cancelled during the write is `INDETERMINATE` for mutations (the
-    existing transmission-state rules are unchanged; see `protocol-contract.md`).
+    `NOT_WRITTEN`, and the writer can no longer start. One cancelled after the write started waits
+    for it, non-cancellably, for at most `CANCELLED_WRITE_GRACE_MS` (500 ms). If the write
+    completes, the request is `WRITTEN` like any other: `submit` queues the `CANCEL`, starts the
+    response-budget watcher that `await()` would have started, and rethrows the caller's
+    cancellation; the connection stays usable. If it does not complete, the frame may be half
+    sent: the socket is closed and the command is `INDETERMINATE` for mutations (see
+    `protocol-contract.md`). `CancelDuringWriteTest` covers both.
+  - The same `writeFrame` rule holds for every other frame: a write that completes is a success and
+    the caller's cancellation shows at its next suspension point. So a cancelled `PING` or
+    `EVENT_FILTER` whose frame went out whole does not end the connection.
   - `PendingCommand.result` becomes `CompletableDeferred<Response>`; `await()` becomes
     `suspend` with `withTimeout(budget)`. **Cancelling the awaiting coroutine must not be
     treated as the command's outcome**: on `CancellationException` the client sends

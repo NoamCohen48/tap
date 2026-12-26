@@ -594,7 +594,10 @@ session stays usable after a rejected artifact.
 The host writes each request ID and complete frame under one per-session transport mutex, so
 IDs are strictly increasing on the socket even with concurrent callers. A dedicated reader
 thread demultiplexes `RESPONSE`, `PONG`, and blob frames by request ID. `cancel` sends `CANCEL` only for a request in the
-`WRITTEN` state; the caller still awaits the driver's single terminal response. Each command's
+`WRITTEN` state; the caller still awaits the driver's single terminal response. A caller cancelled
+while its `REQUEST` is being written waits up to 500 ms for the write to end: a request sent whole is
+followed by `CANCEL` and its late response is consumed, while a write that does not end may have left
+half a frame, so the client is poisoned. Each command's
 private response budget is its timeout plus `HOST_RESPONSE_PADDING_MS` (the driver grace plus
 5 s), so the driver's own watchdog verdict on a late command arrives before the host gives up.
 A missing terminal response, an unknown response ID, or any read failure poisons the client: in-flight
