@@ -80,7 +80,7 @@ and `posted_at`.
 `title` and `text` match under `mode` (`EXACT`, `CONTAINS`, `REGEX`, …), in any case with
 `ignore_case=True`; every argument given must match. Open and dismiss act on exactly one
 notification: none or several fail with
-`NOT_FOUND` / `AMBIGUOUS` before anything happens. Group summaries are not listed. On Android
+`NOT_FOUND` / `AMBIGUOUS` before anything happens, and so do two buttons titled `action`. Group summaries are not listed. On Android
 13+ an app needs the `POST_NOTIFICATIONS` permission to post at all.
 
 ```python
