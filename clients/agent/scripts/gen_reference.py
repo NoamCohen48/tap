@@ -21,6 +21,8 @@ import anyio  # noqa: E402  # pyright: ignore[reportMissingImports]
 from mcp_types import Tool  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 from tap_agent import cli  # noqa: E402
+from tap_agent.commands import COMMANDS  # noqa: E402
+from tap_agent.commands.build_cli import verbs as subparsers  # noqa: E402
 from tap_agent.mcp_server import create_server  # noqa: E402
 
 # (title, introduction, verbs). Every CLI verb appears in exactly one group.
@@ -160,24 +162,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
 ]
 
-# An MCP tool is named after its CLI verb, with `_` for `-`. The exceptions; None: the verb has no MCP tool.
-MCP_NAMES: dict[str, str | None] = {
-    "wifi": None,
-    "goal": None,
-    "mcp": None,
-    "run": "run_python",
-    "skill": None,
-}
-
 # Options every on-device verb takes; documented once at the top instead of in every table.
 COMMON_DESTS = {"help", "session", "device"}
-
-
-def subparsers(root: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
-    for action in root._actions:
-        if isinstance(action, argparse._SubParsersAction):
-            return dict(action.choices)
-    raise AssertionError("tap-agent has no verbs")
 
 
 def mcp_tools() -> dict[str, Tool]:
@@ -185,14 +171,15 @@ def mcp_tools() -> dict[str, Tool]:
     return {tool.name: tool for tool in anyio.run(server.list_tools)}
 
 
-# MCP tools documented under a verb whose CLI form they cover: `devices unquarantine SERIAL` is
-# the MCP `unquarantine` tool, so MCP `devices` stays a read-only tool; `history keep` is the
-# MCP `history_keep` tool, so MCP `history`'s value means one thing.
-ALSO: dict[str, str] = {"unquarantine": "devices", "history_keep": "history"}
-
-
 def mcp_name(verb: str) -> str | None:
-    return MCP_NAMES.get(verb, verb.replace("-", "_"))
+    command = COMMANDS[verb]
+    return command.tool if "mcp" in command.entries else None
+
+
+def also(verb: str) -> list[str]:
+    """MCP tools whose work the CLI has under ``verb``: `devices unquarantine SERIAL` is the MCP
+    `unquarantine` tool, so MCP `devices` stays read-only."""
+    return [command.tool for command in COMMANDS.values() if command.under == verb]
 
 
 def check(verbs: dict[str, argparse.ArgumentParser], tools: dict[str, Tool]) -> list[str]:
@@ -205,13 +192,8 @@ def check(verbs: dict[str, argparse.ArgumentParser], tools: dict[str, Tool]) -> 
     for verb in grouped:
         if verb not in verbs:
             problems.append(f"group lists {verb!r}, which is not a tap-agent verb")
-    mapped = ({mcp_name(verb) for verb in verbs} | set(ALSO)) - {None}
-    for name in tools:
-        if name not in mapped:
-            problems.append(f"MCP tool {name!r} has no CLI verb in MCP_NAMES")
-    for name in mapped:
-        if name not in tools:
-            problems.append(f"MCP_NAMES maps a verb to {name!r}, which is not an MCP tool")
+    documented = {name for verb in verbs for name in (mcp_name(verb), *also(verb)) if name is not None}
+    problems += [f"MCP tool {name!r} is documented under no verb" for name in tools if name not in documented]
     return problems
 
 
@@ -278,7 +260,7 @@ def verb_section(verb: str, parser: argparse.ArgumentParser, tools: dict[str, To
         signature = f"`{name}({', '.join(params)})`"
         summary = cell((tool.description or "").strip().split("\n\n")[0])
         lines += [f"MCP: {signature}: {summary}", ""]
-        for extra in (t for t, under in ALSO.items() if under == verb):
+        for extra in also(verb):
             params = [p for p in (tools[extra].input_schema or {}).get("properties", {}) if p not in ("session",)]
             lines += [f"MCP: `{extra}({', '.join(params)})`: {cell((tools[extra].description or '').strip().split(chr(10) * 2)[0])}", ""]
     return lines

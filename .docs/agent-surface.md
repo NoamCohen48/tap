@@ -238,7 +238,15 @@ device at a time) and ignore the per-serial lock.
    agent front ends use the Python library). One package, `clients/agent` (`tap-agent`), with
    one core — sessions, targets, rendering, diffs, evidence — and two thin front ends over it:
    `tap-agent <verb>` (argparse, stdlib) and `tap-agent mcp` (the official `mcp` SDK, stdio),
-   whose tools call the core in-process. The core is a client of the daemon through `tap-e2e`
+   whose tools call the core in-process. Each command is declared once, as a typed function in
+   `tap_agent/commands/` with `@command`, and both front ends are built from its signature
+   (2026-12-26; before, a verb was an argparse block, a branch and a separate tool function, which
+   had drifted apart in names, defaults and texts). To add a command, add its function to the
+   module of its area and its verb to a group in `scripts/gen_reference.py`; `registry.py` says how
+   types, `Arg`, `Settle` and `effect` map to each surface. What a surface must do differently is a
+   second function with `@name.cli` or `@name.mcp` (`mic`, `run`). No framework (Typer, Click)
+   does both sides, and argparse keeps the CLI free of dependencies. The core is one module per
+   area too (`tap_agent/core/`). The core is a client of the daemon through `tap-e2e`
    only, which gains what the agent needs and any Python user can use: held connections
    (`TapClient.connect(name, hold=…)`, `connections()`, `resume(name)`), devices already attached
    to a resumed connection, and `Device.screen_snapshot()` / `resolve_ref()`.

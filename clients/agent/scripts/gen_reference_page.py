@@ -118,7 +118,7 @@ def mcp_line(verb: str, tools: dict) -> str:
     name = ref.mcp_name(verb)
     if name is None:
         return '<p class="mcp">MCP: none, CLI only.</p>'
-    names = [name] + [extra for extra, under in ref.ALSO.items() if under == verb]
+    names = [name] + ref.also(verb)
     calls = []
     for n in names:
         params = [p for p in (tools[n].input_schema or {}).get("properties", {}) if p != "session"]

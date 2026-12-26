@@ -8,8 +8,10 @@ thin Python SDK adapter, not a second gRPC client or a raw Execute endpoint.
 
 `clients/agent/api-coverage.json` classifies the implemented server API and operational SDK
 surface. `tests/test_api_coverage.py` compares it with generated protobuf descriptors, public
-methods/properties on ten Python SDK classes, CLI parser fields and MCP schemas. The existing
-reference check also requires every verb/tool in its generated documentation group.
+methods/properties on the Python SDK classes. The CLI and the MCP tools are built from one
+declaration per command (`tap_agent/commands/`), so their arguments cannot drift apart; the test
+pins the few that only one of them has. The reference check also requires every verb in its
+documentation group.
 
 Current inventory (the event export is `history`, media is `media-record`):
 

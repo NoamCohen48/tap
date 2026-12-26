@@ -46,6 +46,14 @@ name the components affected. Earlier releases used independent version lines. T
   `accessibility_action`, `set_progress`, `set_location` and `foreground_activity`. Durations end in `_seconds`,
   an app is always `package`, and a file on this machine `local_path`. Tools marked read-only
   no longer mark a crash as seen: they name it, and the next step reports it.
+- **tap-agent** (breaking): the CLI and the MCP server are now built from one definition of each command, and the differences
+  nobody meant are gone:
+    - MCP `panel` takes `quick-settings`, as the CLI does, instead of `quick_settings`. `permission` lists its choices.
+      Whole numbers must be sent as whole numbers everywhere.
+    - The MCP `screenshot` tool names an app death it finds; `analyze`, which needs no device, no longer reports one.
+    - CLI: `watch --until-first` reports app deaths like other commands (exit code 4). `history` takes only one starting point and
+      checks `--priority` at once. `emulator-camera` with a file it cannot read is a usage error (exit code 2).
+    - CLI: `attach --evidence-image` exists next to `--no-evidence-image`. `--help` shows the range and default of every number.
 - **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
   so one could type the other's value. Goals saved before are worked out again.
 - **tap-agent**: `do` checks every step's arguments before the first one runs, and an error about a line with

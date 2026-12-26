@@ -1,4 +1,4 @@
-"""Fail on unclassified RPCs, operations, SDK APIs or CLI/MCP parameter drift."""
+"""Fail on unclassified RPCs, operations, SDK APIs or a CLI/MCP argument difference nobody meant."""
 # pyright: reportMissingImports=false
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from tap_e2e.element import ElementWait
 from tap_e2e.screen import Screen
 
 from tap_agent import cli
+from tap_agent.commands import COMMANDS, build_cli
 from tap_agent.core import APP_ACTIONS, WAIT_STATES
 
 from .test_reference import _generator
@@ -90,28 +91,36 @@ def test_operational_sdk_methods_and_properties_do_not_silently_drift(cls, tools
     assert set(classified) == actual
 
 
-def test_cli_and_mcp_have_the_same_practical_parameter_surface(tools):
-    gen = _generator()
-    verbs = gen.subparsers(cli.parser())
+# The arguments that only one surface has. Everything else is on both, built from one declaration.
+ONE_SURFACE = {
+    "devices": ({"action", "serial"}, set()),
+    "deaths": ({"wait", "timeout"}, set()),
+    "watch": ({"as_json"}, set()),
+    "history": ({"name", "long"}, set()),
+    "capture": ({"target"}, set()),
+    "screenshot": ({"as_json"}, {"save"}),
+    "evidence": ({"as_json"}, {"save"}),
+    "mic": (set(), {"action"}),
+    "run": ({"script_args"}, {"path", "args"}),
+}
+
+
+def test_cli_and_mcp_take_the_same_arguments_but_for_a_few_on_purpose(tools):
+    verbs = build_cli.verbs(cli.parser())
+    differences = {}
+    for name, command in COMMANDS.items():
+        if "cli" in command.entries:
+            dests = {action.dest for action in verbs[name]._actions}
+            assert {param.name for param in command.entries["cli"].params} <= dests, name
+        if "mcp" in command.entries:
+            fields = set(tools[command.tool].input_schema["properties"])
+            assert {param.mcp_name for param in command.entries["mcp"].params} <= fields, name
+        if len(command.entries) == 2:
+            on_cli, on_mcp = ({param.name for param in command.entries[surface].params} for surface in ("cli", "mcp"))
+            if on_cli != on_mcp:
+                differences[name] = (on_cli - on_mcp, on_mcp - on_cli)
+    assert differences == ONE_SURFACE
     assert set(REGISTRY["sdk"]) == {cls.__name__ for cls in SDK}
-    assert set(REGISTRY["cli_only_fields"]) <= set(verbs)
-    assert set(REGISTRY["mcp_only_fields"]) <= set(tools)
-    for name, parser in verbs.items():
-        tool_name = gen.mcp_name(name)
-        if tool_name is None:
-            continue
-        aliases = REGISTRY["cli_field_aliases"]["*"] | REGISTRY["cli_field_aliases"].get(name, {})
-        cli_fields = {action.dest for action in parser._actions if action.dest != "help"}
-        ignored = set(REGISTRY["cli_only_fields"].get(name, []))
-        assert ignored <= cli_fields
-        normalized = {aliases.get(field, field) for field in cli_fields - ignored}
-        # The CLI takes the file as the first positional; MCP has an explicit path field.
-        if name == "run":
-            normalized.add("path")
-        mcp_fields = set(tools[tool_name].input_schema["properties"])
-        mcp_only = set(REGISTRY["mcp_only_fields"].get(tool_name, []))
-        assert mcp_only <= mcp_fields
-        assert normalized == mcp_fields - mcp_only, name
     assert set(tools["app"].input_schema["properties"]["action"]["enum"]) == set(APP_ACTIONS)
     assert set(tools["wait"].input_schema["properties"]["state"]["enum"]) == set(WAIT_STATES)
 
