@@ -75,6 +75,9 @@ It:
 
 Its public RPC areas are client connections, devices, and apps. It does not own ADB, driver instrumentation, or TAP1 transport state.
 
+`DeviceService` only routes: each RPC area has a handler class of its own (`AttachmentHandlers`,
+`CommandHandlers`, `ScreenHandlers`, `RecordingHandlers`, `ProfilingHandlers`, …).
+
 ### `ConnectedClient`
 
 One logical connection from one SDK process to the daemon.

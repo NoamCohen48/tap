@@ -66,7 +66,7 @@ currently offers its action. Package-private-data discovery stays on its existin
 | Network changes | Values that would cut network ADB are refused |
 
 Evidence: driver `KeyboardCommands`, `AccessibilityActionCommands`, `ClipboardCommands`; host
-`DeviceConditions`, `AppLifecycle`, `ScrcpyRecorder`; daemon `DeviceService.startRecording`.
+`DeviceConditions`, `AppLifecycle`, `ScrcpyRecorder`; daemon `RecordingHandlers`.
 The SDKs' `supports(capability)` is one entry's status as a yes or no: False only for `UNSUPPORTED`.
 API eligibility is not a guarantee of OEM support, encoder availability, or audible capture.
 
