@@ -283,7 +283,8 @@ export type WaitVisible = Message<"tap.v1.WaitVisible"> & {
   selector?: Selector | undefined;
 
   /**
-   * true = wait for exactly one match (a mutation's precondition); false = one or more.
+   * true = wait for exactly one match (a mutation's precondition); false = one or more. Refused
+   * with a `first` or `at` pick, which already names one match (INVALID_REQUEST).
    *
    * @generated from field: bool exactly_one = 2;
    */

@@ -206,7 +206,8 @@ message Reachable { Selector selector = 1; }
 // Waits until the selector has a match; with an `at` pick, at least index + 1 of them.
 message WaitVisible {
   Selector selector = 1;
-  // true = wait for exactly one match (a mutation's precondition); false = one or more.
+  // true = wait for exactly one match (a mutation's precondition); false = one or more. Refused
+  // with a `first` or `at` pick, which already names one match (INVALID_REQUEST).
   bool exactly_one = 2;
 }
 // Waits until `exists` is false for the selector.

@@ -57,7 +57,8 @@ def test_each_step_is_recorded_as_its_own(agent, pages):
 
 
 def test_a_step_that_cannot_be_read_stops_all_of_them_before_any_runs(fake, agent, pages):
-    for bad in ("tap", "snapshot", "tapp text=OK", 'tap "text=OK', "tap nokey=1", "tap text=OK --device other", "tap --help", ""):
+    for bad in ("tap", "snapshot", "tapp text=OK", 'tap "text=OK', "tap nokey=1", "tap text=OK --device other", "tap --help", "",
+                "wait text=Save,index=0 --state one", "wait text=Save,index=2147483647"):
         with pytest.raises(AgentError, match="step 2") as failure:
             steps.run(agent, ["tap text=Apps", bad])
         assert failure.value.exit_code == 2

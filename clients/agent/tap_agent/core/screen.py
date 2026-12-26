@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from tap_e2e import ScreenSnapshot
 
 WAIT_STATES = ("visible", "gone", "one", "reachable", "enabled", "disabled", "checked", "unchecked", "focused", "text", "text-contains", "count")
+PICKED_ONE = "wait one is for a target that must match a single node; one with index or first already names one: wait for visible"
 SETTLE_STABLE_FOR = 0.5
 SETTLE_TIMEOUT = 10.0
 AFTER_INPUT_SETTLE_TIMEOUT = 3.0
@@ -206,10 +207,19 @@ class Screen(AgentBase):
                 raise AgentError(str(error), EXIT_USAGE) from error
         elif state not in ("text", "text-contains") and value is not None:
             raise AgentError(f"wait {state} does not take a value", EXIT_USAGE)
+        if state == "one":  # said before anything runs; a ref's selector is known only below
+            try:
+                picked = parse_target(target).selector
+            except UsageError as error:
+                raise AgentError(str(error), EXIT_USAGE) from error
+            if picked is not None and picked._has_pick:
+                raise AgentError(PICKED_ONE, EXIT_USAGE)
 
         def step() -> str:
             d = self._device(device)
             element, described = self._element(d, target)
+            if state == "one" and element.selector._has_pick:
+                raise AgentError(PICKED_ONE, EXIT_USAGE)
             waiting = wait_for(element)
             if state == "count":
                 assert count_value is not None

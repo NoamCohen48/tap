@@ -54,9 +54,11 @@ class ElementWait internal constructor(
     /**
      * Waits until exactly one match exists — what a mutation such as `tap()` needs — and returns
      * the lazy element. A timeout's [WaitTimeoutException.reason] is [WaitReason.NO_MATCH] or
-     * [WaitReason.AMBIGUOUS] with [WaitTimeoutException.matchCount] from the last poll.
+     * [WaitReason.AMBIGUOUS] with [WaitTimeoutException.matchCount] from the last poll. Refused for a
+     * selector picked with `first()` or `at(n)`, which already names one match: use [visible].
      */
     suspend fun one(): Element {
+        require(!selector.hasPick) { "${selector.render()} is picked by position; wait for it with visible(), not one()" }
         deviceWait("wait_visible", "${selector.render()} to match exactly one node") {
             waitVisible =
                 WaitVisible

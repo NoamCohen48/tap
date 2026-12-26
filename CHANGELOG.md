@@ -42,6 +42,8 @@ name the components affected. Earlier releases used independent version lines. T
   A location permission's accuracy and choice must be in the same dialog.
 - **Python and Kotlin SDKs** (breaking): the second positional argument of an element's `type_text` / `typeText` is now the
   timeout, as everywhere else; in Python `await_focus` is keyword-only. New: `focus_timeout` / `focusTimeout`.
+- **Driver, Python and Kotlin SDKs** (breaking): waiting for `one()` refuses an element picked with `first()` or `at(n)`. The
+  wait ignored the pick, so with one row on the screen `row.at(2)` passed and the element it returned was not there. Use `visible()`.
 - **Python and Kotlin SDKs**: `scroll_until` / `scrollUntil` refuses a container picked with `first()` or `at(n)`; it
   could return an element outside it.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a
