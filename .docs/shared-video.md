@@ -2,8 +2,7 @@
 
 Date: 2026-10-02, updated 2026-10-03. Part of the standalone watcher work: the passive scrcpy
 capture in `:host:core`, its shared fan-out in the daemon (`WatchService.WatchVideo`) and the
-watcher that shows it. The design is in [test-watcher.md](test-watcher.md); the review that
-reshaped the watcher in [test-watcher-review.md](test-watcher-review.md).
+watcher that shows it. The design is in [test-watcher.md](test-watcher.md).
 
 ## Implemented
 

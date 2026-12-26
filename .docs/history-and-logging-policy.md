@@ -226,7 +226,7 @@ current main (including device events, toast history and release 0.2.0):
 Device matrix: **not run**; no Android capture timing or throughput claim is made by these
 checks. Native image was not rebuilt; native protobuf reachability metadata tests passed.
 
-Related decisions: [Device logs](app-logs.md), [Agent step history](agent-step-recordings.md),
+Related decisions: [Device logs](app-logs.md), 
 [Daemon API](server-api.md), [CLI parsing](cli-parsing.md).
 
 ## API revision (2026-11-21)
@@ -239,7 +239,17 @@ evidence as typed issues (no `complete` flag). "Protected ranges" are now histor
 owned by a connection, addressed by id, and following devices attached after their start. The
 private disk format moved to `host/daemon/src/main/proto/retention.proto`. Python
 `client.history` and `tap-agent history` (and `history keep`) are the clients; the Kotlin SDK reader is in
-`.docs/feature-todo.md`. Design and the user's choices: `.docs/history-api-revision.md`.
+`.docs/feature-todo.md`. 
+
+The user's choices for that API:
+
+- Protected names belong to a connection, not the daemon, so parallel connections may both use
+  `checkout`. A recording has a stable id for reads and controls after the connection ends.
+- Protection follows the connection: devices attached later join from their attachment time, and
+  stopping freezes the bounds.
+- `tap-agent history --from` / `--until` take timestamps only; `--step` is a separate selector and
+  continuation is an opaque cursor. One `--limit` counts merged timeline entries.
+- `history --recording NAME` reads a protected range; there is no second export reader.
 
 A review of that API (same day) changed: marker bounds resolve per device (serial) within the
 selection, and the agent limits them to its session's connections; `step` keeps the read's

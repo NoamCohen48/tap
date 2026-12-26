@@ -2,6 +2,8 @@
 
 Status: proposed API; not implemented by this document. The user requested an API proposal,
 not SDK changes. No new runtime guarantees or completed acceptance tests are claimed here.
+Since then `reachable()` / `is_reachable()` answer whether a tap would land on a node; `input_value`
+and `screen_off` do not exist.
 
 ## Problem and current behavior
 

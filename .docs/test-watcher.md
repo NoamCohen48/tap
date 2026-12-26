@@ -14,11 +14,8 @@ These decisions supersede the corresponding parts of the original proposal below
 - The daemon exposes generic shared capabilities (metadata, event subscriptions,
   video) independently of attachment-owned command APIs. Studio can consume the same
   video API; the daemon does not encode the subscriber's purpose.
-- **Test markers and JUnit/pytest integration are deferred.** The initial UI shows
-  connection/device action logs, not test names or test outcomes. The future proposal
-  is saved in [test-watcher-test-markers.md](test-watcher-test-markers.md).
-- The standalone UI concept is [test-watcher-demo.html](test-watcher-demo.html): a
-  fullscreen app with panel-local scrolling and default-off action-frame inspection.
+- **The watcher shows no tests.** It shows connection and device action logs. `tap-test` is the
+  client that knows tests (`TestService`).
 - Video-derived before/after views are approximate. Selecting frames by host receive
   timestamps is reproducible for a fixed buffer, but is not deterministic evidence
   of device state immediately before/after an input. Exact tracing remains a separate,
@@ -28,8 +25,7 @@ These decisions supersede the corresponding parts of the original proposal below
 
 ### Implementation checkpoint
 
-Reworked 2026-10-03 after [test-watcher-review.md](test-watcher-review.md), which lists
-every finding and how it was fixed. As built:
+Reworked 2026-10-03 after a review. As built:
 
 - **Daemon**: `WatchService` (`watch.proto`). `Watch(after_seq)` is one daemon-wide,
   resumable activity stream: connections opened/closed, devices attached/detached and every

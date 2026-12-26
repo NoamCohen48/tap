@@ -6,10 +6,9 @@ Status: implemented on 2026-09-19 along the lines recommended below (option 2.3,
 variant) — see `server-api.md` for the contract, `:host:daemon` and `clients/python/` for the
 code, and §7 for what was decided differently from the sketch. The rest of this document is
 the analysis behind the "Python (or any second) binding" requirement, kept so the
-trade-offs stay visible. The design doc already anticipated this
-(`android-e2e-framework-design.md` §8: "Kotlin first; Python is the most likely second
-binding once the Kotlin API and protocol are proven"). The Kotlin API and protocol are now
-proven on two API levels (`phase-1-progress.md`), so the question is open.
+trade-offs stay visible. The original design already
+anticipated this: "Kotlin first; Python is the most likely second binding once the Kotlin API
+and protocol are proven". They were then proven on two API levels.
 
 ## 1. What a binding has to cover
 
@@ -120,7 +119,7 @@ constraints). The service merges them into one pool per machine:
 - **State per device**: `free`, `leased(runId, role, since)`, `quarantined(reason, owner,
   expiry)` from the journal, `offline`.
 - **`acquire`**: all-or-none, queued with a deadline, per-role constraints (`api >= 30`,
-  `physical`, pinned serial) — the plan §18 list the current pool does not implement.
+  `physical`, pinned serial) — a list the pool of the time did not implement.
 - **`release`**: after the session is closed and journaled `CLOSED`/`QUARANTINED`.
 - **Recovery**: a client that disconnects without releasing (crashed test process) has its
   sessions closed and devices returned immediately, instead of on the next start as today.

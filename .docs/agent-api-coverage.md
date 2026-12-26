@@ -11,9 +11,7 @@ surface. `tests/test_api_coverage.py` compares it with generated protobuf descri
 methods/properties on ten Python SDK classes, CLI parser fields and MCP schemas. The existing
 reference check also requires every verb/tool in its generated documentation group.
 
-Current inventory (including the owner-approved [named step recordings](agent-step-recordings.md)
-follow-up: raw `export` is now `history`, named `record`/`export` is client-owned, media is
-`media-record`):
+Current inventory (the event export is `history`, media is `media-record`):
 
 - **59 of 64 RPCs** reached through SDK-backed tools/helpers; the other five are deliberately
   excluded below. This is practical reachability, not identical RPC signatures.

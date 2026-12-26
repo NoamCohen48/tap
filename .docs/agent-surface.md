@@ -8,11 +8,8 @@ surface" and "Ref-addressed elements").
 
 The owner-approved practical SDK coverage follow-up (queries/selectors, workflows, owned-device
 recording and explicit exclusions) is recorded in [agent-api-coverage.md](agent-api-coverage.md).
-The subsequent owner-approved [named step recordings](agent-step-recordings.md) add durable
-client-owned intent: `record`/`export` for steps, `history` for the original event export, and
-`media-record` for video/audio. Since the device log (`.docs/app-logs.md`), steps are recorded
-always, `record` is gone, `history` lists the saved step histories and the event export is
-`export --calls`. The original decision/history below retains its original names.
+History replaced the separate step recordings that followed it (`history-and-logging-policy.md`).
+The original decision below keeps the names of its time.
 
 ## Toast event inbox
 
@@ -167,13 +164,6 @@ device at a time) and ignore the per-serial lock.
   Three daemon changes remove the need for one, and the CLI and MCP become thin, stateless
   shells over RPCs.
 
-## Live snapshot validation
-
-[Targeted API 29/API 34 live results](agent-snapshots-live-validation.md) compare the previous
-and contextual renderer on identical Settings snapshots, navigate by row refs, and measure
-keyboard/system-window suppression. Both devices passed the acceptance workflow; remaining
-limits (clipped labels, positional refs, opt-in filtering) are recorded with the evidence.
-
 ## Decision
 
 1. **Held connections** (daemon). A connection is a lease with two possible renewal rules:
@@ -228,7 +218,7 @@ limits (clipped labels, positional refs, opt-in filtering) are recorded with the
      partial forest, removing a label conservatively repeats controls in that window, without
      reconstructing potentially false ancestry from removed nodes.
 
-3. **Per-connection event log** (daemon, plan §19; `event_log.proto`). Every `Execute` except
+3. **Per-connection event log** (daemon; `event_log.proto`). Every `Execute` except
    the diagnostic `device_info` / `dump_hierarchy`, and every app call that changes the device
    (install, uninstall, force-stop, clear-data, grant, launch, cold launch), is recorded with
    its command (selector as sent, so a ref appears as the selector it named), serial, AUT,

@@ -46,6 +46,6 @@ the screen before and after each step beside the code. A pytest run can be saved
 - **`tap-lab`, shared devices in a browser.** [DeviceHub](https://github.com/vkcom/devicehub) and
   GADS do this, and the Tap server listens on loopback only.
 - **A TypeScript client.** It adds a language, not an ability, and the original design found it a
-  poor fit for tests on several devices (`android-e2e-framework-design.md`).
+  poor fit for tests on several devices .
 - **Web views.** The largest functional gap for hybrid apps, but it needs a separate backend
-  (plan §17).
+  .

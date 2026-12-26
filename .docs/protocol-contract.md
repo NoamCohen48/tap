@@ -10,8 +10,7 @@ Clients require an equal nonzero epoch before connecting; it does not change the
 or server↔driver negotiation below. See `server-api.md` and `release-engineering.md`.
 
 This document describes the implemented wire contract. Planned but unimplemented features
-(typed element handles, multi-gesture input) remain design work in
-`android-e2e-framework-implementation-plan.md` and are not part of protocol 5.3 yet.
+(typed element handles, multi-gesture input) are not part of protocol 5.3 yet.
 
 Protocol 5.3 encodes every control payload as protobuf (3.0 introduced that; 4.0 removed
 `scroll_until`, the `moved` result, the attach allowlist and `TypeText.selector`, and added

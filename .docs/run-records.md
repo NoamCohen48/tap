@@ -1,6 +1,6 @@
 # Client-owned run records
 
-Status: implemented first format. This is the reporting foundation from plan §19, not the
+Status: implemented first format. This is the reporting foundation, not an
 HTML/JUnit adapter, protocol-action stream or cross-worker aggregator.
 
 ## Ownership and scope
