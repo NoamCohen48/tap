@@ -111,7 +111,9 @@ class AndroidSystemTest {
     @Test
     fun fragmentStackFollowsNavigation(device: Device): Unit = tapTest {
         val app = Fixture.launch(device, ".FragmentStackActivity")
+        app.await(text("Open list")).visible()
         app.element(text("Open list")).tap()
+        app.await(text("Open details")).visible()
         app.element(text("Open details")).tap()
         app.await(text("Reviews")).visible()
 
