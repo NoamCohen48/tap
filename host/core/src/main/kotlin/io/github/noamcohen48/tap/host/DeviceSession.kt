@@ -1181,6 +1181,14 @@ internal fun inheritedState(record: SessionJournal): List<SavedState> =
         if (entry.isEmulator && entry.emulatorBootId == null) entry.copy(emulatorBootId = record.bootId) else entry
     }
 
+/**
+ * Restores [entries], the Android ones first, and calls [restored] with each group that is done.
+ *
+ * An emulator control lives in the emulator process, and a Quick Boot snapshot can carry it into
+ * the next one, on the same Android boot. So an entry is written back while the process or the
+ * boot is still the one it was saved on. When both are new, the control ended with its process:
+ * the entry counts as restored, and nothing is written to an emulator it does not describe.
+ */
 internal suspend fun restoreStateGroups(
     adb: Adb,
     serial: String,
@@ -1195,14 +1203,9 @@ internal suspend fun restoreStateGroups(
         try {
             if (group === emulator) {
                 val currentBoot = adb.bootId(serial)
-                if (group.any { (it.emulatorBootId ?: originalBootId) != currentBoot }) {
-                    throw EmulatorUnavailableException("Saved emulator controls belong to a different Android boot on $serial")
-                }
                 val instance = adb.emulator.instance(serial)
-                if (group.any { it.emulatorInstanceId != instance }) {
-                    throw EmulatorUnavailableException("Cannot verify that saved emulator controls belong to the running process on $serial")
-                }
-                withContext(EmulatorProcess(serial, instance)) { adb.state.restore(serial, group) }
+                val live = group.filter { it.emulatorInstanceId == instance || (it.emulatorBootId ?: originalBootId) == currentBoot }
+                if (live.isNotEmpty()) withContext(EmulatorProcess(serial, instance)) { adb.state.restore(serial, live) }
             } else {
                 adb.state.restore(serial, group)
             }
