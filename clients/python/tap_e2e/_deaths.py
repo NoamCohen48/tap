@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Collection
 from types import TracebackType
@@ -16,6 +17,8 @@ from .models import AppDeath, AppDeathKind
 
 if TYPE_CHECKING:
     from .device import Device
+
+_log = logging.getLogger("tap_e2e")
 
 # What a check asks the server to wait for after the latest input before it lists
 # (ListAppDeathsRequest.settle_ms): Android logs a crash 10-200 ms after the input that caused it.
@@ -120,6 +123,19 @@ class DeathGuard:
     ) -> bool:
         if exc is not None and not isinstance(exc, Exception):
             return False  # KeyboardInterrupt, SystemExit, …: never replaced
+        try:
+            deaths = self._deaths(exc)
+        except Exception as error:
+            if exc is None:
+                raise
+            _log.warning("could not look for app deaths on %s after the guarded block failed: %s", self._device.serial, error)
+            return False
+        if not deaths:
+            return False
+        raise AppDiedError(deaths, exc) from exc
+
+    def _deaths(self, exc: BaseException | None) -> list[AppDeath]:
+        """The block's deaths, oldest first, now handled."""
         carried = _carried(self._device, self._mark, exc)
         if carried is not None and self._package is not None and carried.package_name != self._package:
             carried = None
@@ -128,10 +144,7 @@ class DeathGuard:
             if carried is None or d.sequence != carried.sequence
         ]
         acknowledge(self._device, later)
-        deaths = sorted(([carried] if carried else []) + later, key=lambda d: d.sequence)
-        if not deaths:
-            return False
-        raise AppDiedError(deaths, exc) from exc
+        return sorted(([carried] if carried else []) + later, key=lambda d: d.sequence)
 
 
 class AllowedDeaths:
@@ -159,10 +172,15 @@ class AllowedDeaths:
     ) -> bool:
         if exc is not None and not isinstance(exc, Exception):
             return False
-        # Every watched death since the mark, handled ones included: an error carried those.
-        listed, _ = list_deaths(self._device, self._mark, self._package, settle=True)
-        self.deaths = [d for d in listed if d.watched]
-        acknowledge(self._device, self.deaths)
+        try:
+            # Every watched death since the mark, handled ones included: an error carried those.
+            listed, _ = list_deaths(self._device, self._mark, self._package, settle=True)
+            self.deaths = [d for d in listed if d.watched]
+            acknowledge(self._device, self.deaths)
+        except Exception as error:
+            if exc is None:
+                raise
+            _log.warning("could not allow app deaths on %s after the block failed: %s", self._device.serial, error)
         return False
 
 

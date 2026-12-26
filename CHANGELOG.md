@@ -64,6 +64,8 @@ name the components affected. Earlier releases used independent version lines. T
   up 5 s earlier and failed on a slow, clean stop.
 - **Python SDK**: a recording, system trace, app profile or heap dump whose file cannot be written is refused
   before it starts. It was found out at the end, and could leave the recording running on the device.
+- **Python SDK**: `guard()` and `allow_deaths()` no longer hide the error of their block when the check for app deaths
+  fails after it.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a
   test file whose name is not UTF-8 no longer fails its calls.
 - **Python SDK** (breaking): `tap_e2e.bounds` is now `tap_watcher.bounds_capture`, next to the `tap-record-bounds`
