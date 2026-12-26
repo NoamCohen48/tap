@@ -2141,6 +2141,18 @@ open class Adb internal constructor(
             .lineSequence()
             .any { it.trim().startsWith("$permission: granted=true") }
 
+    /**
+     * `am wait-for-broadcast-barrier` (API 34+): returns once every broadcast Android had queued
+     * before this call is delivered, or after [seconds] on the device, whichever comes first. Best
+     * effort: giving up is not a failure, so the exit code is not read.
+     */
+    open suspend fun awaitBroadcastBarrier(
+        serial: String,
+        seconds: Long,
+    ) {
+        execResult(serial, "shell", "timeout", "$seconds", "am", "wait-for-broadcast-barrier", timeoutMs = (seconds + 10) * 1_000)
+    }
+
     /** `am force-stop`; proves nothing by itself — callers poll [processIds]. */
     open suspend fun forceStop(
         serial: String,

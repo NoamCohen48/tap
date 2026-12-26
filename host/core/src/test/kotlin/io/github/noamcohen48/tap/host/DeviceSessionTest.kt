@@ -2258,6 +2258,15 @@ class DeviceSessionTest {
                             ok("Success")
                         }
 
+                        "shell getprop ro.build.version.sdk" -> {
+                            ok("34")
+                        }
+
+                        // The device gave up waiting (exit 124): the clear still succeeded.
+                        "shell timeout 1 am wait-for-broadcast-barrier" -> {
+                            Adb.Result(124, "")
+                        }
+
                         "shell pidof com.example" -> {
                             Adb.Result(1, "")
                         }
@@ -2276,11 +2285,13 @@ class DeviceSessionTest {
                 // Force-stopped and gone before `pm clear`, so it removes no finishing activity.
                 val lifecycle =
                     adb.calls.filter {
-                        "force-stop com.example" in it || "pm clear" in it || "dumpsys activity activities" in it
+                        "force-stop com.example" in it || "pm clear" in it || "dumpsys activity activities" in it ||
+                            "broadcast-barrier" in it
                     }
+                // Last, Android's own notice of it is delivered: a late one cancels the next launch's notifications.
                 assertEquals(
-                    listOf("force-stop", "dumpsys", "dumpsys", "dumpsys", "pm clear", "dumpsys"),
-                    lifecycle.map { call -> listOf("force-stop", "pm clear", "dumpsys").first { it in call } },
+                    listOf("force-stop", "dumpsys", "dumpsys", "dumpsys", "pm clear", "dumpsys", "broadcast-barrier"),
+                    lifecycle.map { call -> listOf("force-stop", "pm clear", "dumpsys", "broadcast-barrier").first { it in call } },
                 )
 
                 // A record that never goes is a timeout naming it, not a silent return.
@@ -2294,6 +2305,32 @@ class DeviceSessionTest {
                 }
                 val timeout = assertFailsWith<HostWaitTimeoutException> { session.app("com.example").forceStop(timeoutMs = 300) }
                 assertTrue("a task or activity still being removed" in timeout.message.orEmpty(), timeout.message)
+                session.close(timeoutMs = 5_000)
+            } finally {
+                fake.close()
+            }
+        }
+
+    @Test
+    fun `forceStop does not wait for broadcasts below API 34`() =
+        runBlocking<Unit> {
+            val secret = ByteArray(32).also(SecureRandom()::nextBytes)
+            val fake = FakeDriverServer("session-stop-api33", 1, secret, acceptAnySession = true)
+            try {
+                val adb = openAdb(fake.port)
+                val priorResponder = adb.responder
+                adb.responder = { serial, command ->
+                    when (command) {
+                        "shell getprop ro.build.version.sdk" -> ok("33")
+                        "shell am force-stop com.example" -> ok("")
+                        "shell pidof com.example" -> Adb.Result(1, "")
+                        "shell dumpsys activity activities" -> ok("")
+                        else -> priorResponder?.invoke(serial, command)
+                    }
+                }
+                val session = openSession(adb, fake)
+                withTimeout(5_000) { session.app("com.example").forceStop(timeoutMs = 2_000) }
+                assertTrue(adb.calls.none { "broadcast-barrier" in it }, adb.calls.toString())
                 session.close(timeoutMs = 5_000)
             } finally {
                 fake.close()
