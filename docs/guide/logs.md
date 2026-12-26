@@ -193,7 +193,7 @@ failure; raising a limit does not recover the missing interval.
 Logs are redacted before disk storage and again when read: a match is replaced by `<redacted>`.
 Without doing
 anything, that covers `Authorization` and `Cookie` style headers, `password=` / `token=` /
-`api_key=` style values, bearer tokens, JWTs, and whatever you typed with `sensitive=True`.
+`api_key=` style values, also under longer names such as `accessToken=` or `user_password=`, bearer tokens, JWTs, and whatever you typed with `sensitive=True`.
 Add your own patterns for anything else:
 
 ```python

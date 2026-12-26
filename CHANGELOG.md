@@ -14,6 +14,8 @@ name the components affected. Earlier releases used independent version lines. T
   cut short, after the first 256 texts typed with `sensitive`, and in the failure message of a test.
   A quoted secret with a space or one of `& , ; }` in it (`"password": "correct horse"`) was readable from there on.
   Past 4,096 such texts, typing one more now fails before input.
+- **Security, server**: logs also hide the value of a longer name that ends in a known one, such as `accessToken` or
+  `user_password`, and one redaction rule no longer hides from another what that one needs to see a secret.
 - **Security, server**: app learning no longer puts screens of apps your evidence rules leave out into the history,
   and a test saved as a file no longer has screens the history withheld.
 - **Server**:
