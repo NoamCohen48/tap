@@ -72,7 +72,6 @@ from .targets import (
     UsageError,
     format_duration,
     parse_condition,
-    parse_duration,
     parse_int32,
     parse_key,
     parse_mode,
@@ -2170,14 +2169,8 @@ class Agent:
 
         return self._run(step)
 
-    @staticmethod
-    def _require_emulator_sdk() -> None:
-        if not hasattr(TapClient, "list_avds"):
-            raise AgentError("Update tap-e2e and the Tap daemon to use emulator controls")
-
     def avds(self, *, as_json: bool = False) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             names = self.client.list_avds()
             return json_text(names) if as_json else "\n".join(names) or "(no AVDs)"
         return self._run(step)
@@ -2190,7 +2183,6 @@ class Agent:
 
         def step() -> str:
             nonlocal asked
-            self._require_emulator_sdk()
             with self.client.connect(f"{self.session}-emulator") as connection:
                 asked = True
                 return json_text(connection.start_emulator(avd, port, launch_id=launch, headless=headless, no_snapshot=no_snapshot))
@@ -2204,14 +2196,12 @@ class Agent:
 
     def emulator_wait(self, launch_id: str, *, timeout: float = 120) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             with self.client.connect(f"{self.session}-emulator") as connection:
                 return connection.wait_emulator_ready(launch_id, timeout=timeout)
         return self._run(step)
 
     def emulator_stop(self, launch_id: str) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             with self.client.connect(f"{self.session}-emulator") as connection:
                 connection.stop_emulator(launch_id)
             return "emulator stopped"
@@ -2222,7 +2212,6 @@ class Agent:
         min_ms: int | None = None, max_ms: int | None = None,
     ) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             speed = upload_bps is not None or download_bps is not None
             latency = min_ms is not None or max_ms is not None
             if speed and latency:
@@ -2247,7 +2236,6 @@ class Agent:
         self, slot: str, device: str | None = None, *, png: bytes | None = None, default_baseline: bool = False,
     ) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             attached = self._device(device)
             from tap_e2e import EmulatorPosterSlot
 
@@ -2267,7 +2255,6 @@ class Agent:
 
     def emulator_action(self, action: str, device: str | None = None, **fields: Any) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             attached = self._device(device)
             from tap_e2e import EmulatorAction
 

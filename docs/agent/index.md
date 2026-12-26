@@ -2,8 +2,8 @@
 
 !!! warning "Experimental"
     `tap-agent`, the server features it is built on (held connections, screen snapshots with
-    refs, the event log) and the `tap-agent-recording/2` export format are experimental: they may change
-    in any release, including after 1.0, until this notice goes away.
+    refs, the event log) and its JSON formats are experimental: they may change in any
+    release, including after 1.0, until this notice goes away.
 
 Tap agent (`tap-agent`) lets a coding agent (Claude Code, Cursor, …) drive a device through the same `tap`
 server your tests use. The agent reads the screen as text, acts on it, checks the result, and
@@ -73,5 +73,5 @@ mode and tell me which settings come up."*
 
 - [A session, step by step](session.md): attach, read the screen, act, check, and what to do
   when a step fails, from a real session.
-- [Sessions to tests](export.md): export what the agent did and turn it into a test.
+- [History and kept ranges](export.md): what the agent and its devices did, and how to keep it.
 - [Commands](commands.md): every command and MCP tool, with its options.
