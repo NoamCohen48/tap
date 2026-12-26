@@ -206,7 +206,7 @@ def test_wrong_options_are_usage_errors(fake, monkeypatch, capsys, words):
 @pytest.mark.anyio
 async def test_the_mcp_tool(agent, maps):
     async with Client(create_server(lambda _: agent), mode="legacy") as client:
-        shown = await client.call_tool("app_map", {"action": "show", "value": "Cart"})
-        wrong = await client.call_tool("app_map", {"action": "path"})
+        shown = await client.call_tool("map", {"action": "show", "value": "Cart"})
+        wrong = await client.call_tool("map", {"action": "path"})
     assert not shown.is_error and "Tap “Basket”" in shown.content[0].text
     assert wrong.is_error

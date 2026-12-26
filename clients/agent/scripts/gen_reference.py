@@ -160,57 +160,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     ),
 ]
 
-# CLI verb -> MCP tool, where the names differ. None: the verb has no MCP tool.
+# An MCP tool is named after its CLI verb, with `_` for `-`. The exceptions; None: the verb has no MCP tool.
 MCP_NAMES: dict[str, str | None] = {
-    "activity-stack": "activity_stack",
-    "fragment-stack": "fragment_stack",
-    "list-services": "list_services",
-    "list-jobs": "list_jobs",
-    "list-alarms": "list_alarms",
-    "list-exit-reasons": "list_exit_reasons",
-    "list-wake-locks": "list_wake_locks",
-    "audio-usage": "audio_usage",
-    "list-location-requests": "list_location_requests",
-    "list-sensor-listeners": "list_sensor_listeners",
-    "list-app-ops": "list_app_ops",
-    "kill-background-app": "kill_background_app",
-    "run-job": "run_job",
-    "set-doze": "set_doze",
-    "set-standby-bucket": "set_standby_bucket",
-    "unplug-battery": "unplug_battery",
-    "set-battery-level": "set_battery_level",
-    "send-trim-memory": "send_trim_memory",
-    "start-intent-activity": "start_intent_activity",
-    "send-broadcast": "send_broadcast",
-    "start-intent-service": "start_intent_service",
-    "stop-intent-service": "stop_intent_service",
-
-    "server-info": "server_info",
-    "device-info": "device_info",
-    "record-screens": "record_screens",
-    "map": "app_map",
-    "scroll-until": "scroll_until",
-    "media-record": "media_record",
-    "app-data": "app_data",
-    "type": "type_text",
-    "action": "accessibility_action",
-    "progress": "set_progress",
-    "location": "set_location",
-    "activity": "foreground_activity",
-    "push": "push_file",
-    "pull": "pull_file",
-    "media": "add_media",
-    "mic": "inject_microphone",
-    "listen": "listen_audio",
-    "key": "press_key",
-    "panel": "open_panel",
-    "wait": "wait_for",
-    "emulator-start": "emulator_start",
-    "emulator-wait": "emulator_wait",
-    "emulator-stop": "emulator_stop",
-    "emulator-network": "emulator_network",
-    "emulator-camera": "emulator_camera",
-    "emulator-action": "emulator_action",
     "wifi": None,
     "goal": None,
     "mcp": None,
@@ -241,7 +192,7 @@ ALSO: dict[str, str] = {"unquarantine": "devices", "history_keep": "history"}
 
 
 def mcp_name(verb: str) -> str | None:
-    return MCP_NAMES.get(verb, verb)
+    return MCP_NAMES.get(verb, verb.replace("-", "_"))
 
 
 def check(verbs: dict[str, argparse.ArgumentParser], tools: dict[str, Tool]) -> list[str]:
@@ -361,7 +312,7 @@ def render(verbs: dict[str, argparse.ArgumentParser], tools: dict[str, Tool]) ->
         "| Durations | `--timeout`, `--idle`, `--wait-for-device`: `500ms`, `10s`, `2m`, or a number of seconds. |",
         "| Files | `screenshot`, `capture` and `pull` write under `.tap/agent/` unless `-o` says otherwise, and print the path. |",
         "| Exit codes | `0` ok, `1` the step failed (the reason is on stderr), `2` usage, `3` no server running (`tap start`), `4` a watched app crashed or stopped responding during the step. |",
-        "| MCP | Every tool also takes `session`; tools that run on a device take `device`. Actions, `wait_for` and `scroll_until` take `settle`. |",
+        "| MCP | Every tool also takes `session`; tools that run on a device take `device`. Actions, `wait` and `scroll_until` take `settle`. |",
         "",
         "## At a glance",
         "",

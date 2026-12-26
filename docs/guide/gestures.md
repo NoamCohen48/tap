@@ -179,7 +179,7 @@ whole sequence automatically.
 
 Agent CLI/MCP parity: `tap-agent tap 'id=hidden_menu' --count 3 --interval 100ms` and
 `tap-agent tap 'id=hidden_menu' --duration 2500ms --timeout 5s`. MCP's `tap` accepts `count`,
-`interval`, `duration` and `timeout` in seconds. `--duration` implies a long press; do not
+`interval_seconds`, `duration_seconds` and `timeout_seconds`. `--duration` implies a long press; do not
 combine count/interval with `--long`, `--double` or `--duration`.
 
 ## Outside a dialog, menu or sheet

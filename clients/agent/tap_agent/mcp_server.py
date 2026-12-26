@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextvars
 import functools
-from collections.abc import Callable, Sequence
-from typing import Annotated, Literal
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Annotated, Literal, TypeVar
 
 import anyio  # pyright: ignore[reportMissingImports]
 from mcp.server.mcpserver import MCPServer  # pyright: ignore[reportMissingImports]
@@ -42,11 +43,11 @@ MatchModeName = Literal["", "exact", "contains", "starts_with", "ends_with", "re
 INSTRUCTIONS = """\
 Drive an Android device through the Tap daemon (it must be running: `tap start`).
 Flow: devices -> attach(serial="SERIAL") -> app(action="cold-launch", package="com.example.app")
--> snapshot -> act (tap, fill, scroll, press_key(key="back"), ...) -> release. Selectors search the whole screen
+-> snapshot -> act (tap, fill, scroll, key(key="back"), ...) -> release. Selectors search the whole screen
 unless `pkg=` names a package, and an action needs exactly one match.
 snapshot prints one line per node: `@e3  [Button]  "Log in"  id=login_button  accepts=tap` (accepts: tap, long-tap,
 edit, scroll, actions). Pass `@e3` as `target` while the node is on the screen, or write a selector.
-An action, wait_for and scroll_until return what changed (+ added, - removed) or the new screen, so do not call
+An action, wait and scroll_until return what changed (+ added, - removed) or the new screen, so do not call
 snapshot or settle after them. That an action succeeded means it was sent: check the result on the screen.
 When you know the next steps, give them to `do` in one call, each a command line
 (`do(steps=['fill id=name "Ada Lovelace"', 'tap text=Save'])`); it stops at the first surprise. attach lists the
@@ -98,6 +99,9 @@ AsJson = Annotated[bool, Field(description="Structured JSON instead of text.")]
 ReadJson = Annotated[bool, Field(description="With a read (no action or value): structured JSON instead of text.")]
 Budget = Annotated[float | None, Field(ge=0.001, le=120, description="SDK command budget in seconds, 1ms..120s.")]
 Percent = Annotated[StrictInt, Field(ge=1, le=100, description="Gesture distance across the node.")]
+
+Tool = TypeVar("Tool", bound=Callable[..., Awaitable[CallToolResult]])
+READING: contextvars.ContextVar[bool] = contextvars.ContextVar("tap_agent_mcp_reading", default=False)
 
 READ_ONLY = ToolAnnotations(read_only_hint=True)
 # Changes nothing on the device but writes a new local file (never replacing one), so it is not
@@ -151,7 +155,8 @@ def create_server(
         observe: tuple[str, Sequence[str], Sequence[str], float | None] | None = None,
     ) -> CallToolResult:
         """Runs a tool's step; with ``report`` (every tool that uses a session) the watched app
-        deaths not reported yet follow its output (``Agent.reporting_deaths``). ``observe`` is an
+        deaths not reported yet follow its output (``Agent.reporting_deaths``; a tool registered
+        with ``reads`` leaves them unreported). ``observe`` is an
         input tool's (device, events, expect_events, event_timeout): the device events it caused
         follow its output (``Agent.observing_events``)."""
 
@@ -162,6 +167,8 @@ def create_server(
             return a.observing_events(lambda: step(a), device=device or None, events=events, expect=expect_events, timeout=timeout)
 
         def run(a: Agent) -> str:
+            if report and READING.get():
+                return a.noting_deaths(lambda: observed(a))
             return a.reporting_deaths(lambda: observed(a), expect=expect_death) if report else observed(a)
 
         try:
@@ -170,6 +177,21 @@ def create_server(
             return _error(error)
 
     mcp: MCPServer = MCPServer("tap", instructions=INSTRUCTIONS)
+
+    def reads(name: str) -> Callable[[Tool], Tool]:
+        """A tool that changes nothing, so its ``call`` only names the app deaths (``Agent.noting_deaths``)."""
+        def register(tool: Tool) -> Tool:
+            @functools.wraps(tool)
+            async def reading(*args, **kwargs):
+                token = READING.set(True)
+                try:
+                    return await tool(*args, **kwargs)
+                finally:
+                    READING.reset(token)
+
+            return mcp.tool(name=name, annotations=READ_ONLY)(reading)
+
+        return register
 
     if allow_run:
         @mcp.tool(name="run_python", annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False))
@@ -199,7 +221,7 @@ def create_server(
                 "exit_code": result.exit_code, "stdout": result.stdout, "stderr": result.stderr, "summary": result.summary,
             })
 
-    @mcp.tool(name="avds", annotations=READ_ONLY)
+    @reads("avds")
     async def avds(as_json: AsJson = False, session: Session = "") -> CallToolResult:
         """List installed AVDs on the daemon host. Works before any emulator is online."""
         return await call(session, lambda a: a.avds(as_json=as_json), report=False)
@@ -216,7 +238,7 @@ def create_server(
         """Start the named AVD on an even console port. Returns the launch id, for emulator_wait and emulator_stop, and the serial."""
         return await call(session, lambda a: a.emulator_start(avd, port, launch_id=launch_id or None, headless=headless, no_snapshot=no_snapshot), report=False)
 
-    @mcp.tool(name="emulator_wait", annotations=READ_ONLY)
+    @reads("emulator_wait")
     async def emulator_wait(launch_id: str, timeout_seconds: Budget = 120, session: Session = "") -> CallToolResult:
         """Wait for Android and its package manager. Returns the serial and leaves the emulator running."""
         return await call(session, lambda a: a.emulator_wait(launch_id, timeout=120 if timeout_seconds is None else timeout_seconds), report=False)
@@ -271,7 +293,7 @@ def create_server(
             capacity_percent=capacity_percent, ac_connected=ac_connected, fingerprint_id=fingerprint_id,
             phone_number=phone_number, message=message, posture_id=posture_id))
 
-    @mcp.tool(name="devices", annotations=READ_ONLY)
+    @reads("devices")
     async def devices(as_json: AsJson = False) -> CallToolResult:
         """List the devices ADB sees, their state and the session holding each."""
         return await call("", report=False, step=lambda a: a.devices(as_json=as_json))
@@ -321,7 +343,7 @@ def create_server(
         cleanup first and says what is still off. Ask the user first when you did not check it."""
         return await call("", report=False, step=lambda a: a.unquarantine(serial))
 
-    @mcp.tool(name="sessions", annotations=READ_ONLY)
+    @reads("sessions")
     async def sessions(as_json: AsJson = False) -> CallToolResult:
         """List sessions, how long each has been idle, and their devices."""
         return await call("", report=False, step=lambda a: a.sessions(as_json=as_json))
@@ -336,81 +358,81 @@ def create_server(
         """Detach one device, preserving the held session and its other devices."""
         return await call(session, lambda a: a.detach(device or None))
 
-    @mcp.tool(name="server_info", annotations=READ_ONLY)
+    @reads("server_info")
     async def server_info(as_json: AsJson = False) -> CallToolResult:
         """Daemon version, compatibility and configuration, one line each; never starts it."""
         return await call("", report=False, step=lambda a: a.server_info(as_json=as_json))
 
-    @mcp.tool(name="device_info", annotations=READ_ONLY)
+    @reads("device_info")
     async def device_info(as_json: AsJson = False, session: Session = "", device: Device = "") -> CallToolResult:
         """The whole device state, one line each: display, current package, screen and keyguard,
         keyboard, every condition and the foreground activity."""
         return await call(session, lambda a: a.device_info(device or None, as_json=as_json))
 
-    @mcp.tool(name="activity_stack", annotations=READ_ONLY)
+    @reads("activity_stack")
     async def activity_stack(session: Session = "", device: Device = "") -> CallToolResult:
         """Read tasks and activity lifecycle states in Android display order."""
         return await call(session, lambda a: a._android_system("activity_stack", device or None))
 
-    @mcp.tool(name="fragment_stack", annotations=READ_ONLY)
-    async def fragment_stack(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("fragment_stack")
+    async def fragment_stack(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read the AndroidX fragments and fragment back stacks of a package's activities, top activity first."""
-        return await call(session, lambda a: a._android_system("fragment_stack", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("fragment_stack", device or None, package_name=package))
 
-    @mcp.tool(name="list_services", annotations=READ_ONLY)
-    async def list_services(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("list_services")
+    async def list_services(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read live services and their foreground status for a package."""
-        return await call(session, lambda a: a._android_system("list_services", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("list_services", device or None, package_name=package))
 
-    @mcp.tool(name="list_jobs", annotations=READ_ONLY)
-    async def list_jobs(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("list_jobs")
+    async def list_jobs(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read registered jobs, constraints and scheduler state for a package."""
-        return await call(session, lambda a: a._android_system("list_jobs", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("list_jobs", device or None, package_name=package))
 
-    @mcp.tool(name="list_alarms", annotations=READ_ONLY)
-    async def list_alarms(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("list_alarms")
+    async def list_alarms(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read scheduled and deferred alarms attributed to a package."""
-        return await call(session, lambda a: a._android_system("list_alarms", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("list_alarms", device or None, package_name=package))
 
-    @mcp.tool(name="list_exit_reasons", annotations=READ_ONLY)
-    async def list_exit_reasons(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("list_exit_reasons")
+    async def list_exit_reasons(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read Android process exit history for a package on API 30 and above."""
-        return await call(session, lambda a: a._android_system("list_exit_reasons", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("list_exit_reasons", device or None, package_name=package))
 
-    @mcp.tool(name="list_wake_locks", annotations=READ_ONLY)
-    async def list_wake_locks(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("list_wake_locks")
+    async def list_wake_locks(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read the wake locks a package holds, including those a system process holds for it."""
-        return await call(session, lambda a: a._android_system("list_wake_locks", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("list_wake_locks", device or None, package_name=package))
 
-    @mcp.tool(name="audio_usage", annotations=READ_ONLY)
-    async def audio_usage(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("audio_usage")
+    async def audio_usage(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read a package's audio players, recorders and place in the audio focus stack."""
-        return await call(session, lambda a: a._android_system("audio_usage", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("audio_usage", device or None, package_name=package))
 
-    @mcp.tool(name="list_location_requests", annotations=READ_ONLY)
-    async def list_location_requests(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("list_location_requests")
+    async def list_location_requests(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read the location requests a package has registered, or another app has made for it."""
-        return await call(session, lambda a: a._android_system("list_location_requests", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("list_location_requests", device or None, package_name=package))
 
-    @mcp.tool(name="list_sensor_listeners", annotations=READ_ONLY)
-    async def list_sensor_listeners(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("list_sensor_listeners")
+    async def list_sensor_listeners(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read the sensors a package listens to, except through direct channels."""
-        return await call(session, lambda a: a._android_system("list_sensor_listeners", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("list_sensor_listeners", device or None, package_name=package))
 
-    @mcp.tool(name="list_app_ops", annotations=READ_ONLY)
-    async def list_app_ops(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    @reads("list_app_ops")
+    async def list_app_ops(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Read a package's app operations (appops): modes, current use and last use."""
-        return await call(session, lambda a: a._android_system("list_app_ops", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("list_app_ops", device or None, package_name=package))
 
     @mcp.tool(name="kill_background_app", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
-    async def kill_background_app(package_name: str, session: Session = "", device: Device = "") -> CallToolResult:
+    async def kill_background_app(package: str, session: Session = "", device: Device = "") -> CallToolResult:
         """Ask Android to kill background processes and show which observed process identities survived."""
-        return await call(session, lambda a: a._android_system("kill_background_app", device or None, package_name=package_name))
+        return await call(session, lambda a: a._android_system("kill_background_app", device or None, package_name=package))
 
     @mcp.tool(name="run_job", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
-    async def run_job(package_name: str, job_id: int, namespace: str | None = None, force: bool = False, session: Session = "", device: Device = "") -> CallToolResult:
+    async def run_job(package: str, job_id: int, namespace: str | None = None, force: bool = False, session: Session = "", device: Device = "") -> CallToolResult:
         """Ask Android to start a scheduled job. Success means the request was accepted."""
-        return await call(session, lambda a: a._android_system("run_job", device or None, package_name=package_name, job_id=job_id, namespace=namespace, force=force))
+        return await call(session, lambda a: a._android_system("run_job", device or None, package_name=package, job_id=job_id, namespace=namespace, force=force))
 
     @mcp.tool(name="set_doze", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
     async def set_doze(enabled: bool, session: Session = "", device: Device = "") -> CallToolResult:
@@ -418,9 +440,9 @@ def create_server(
         return await call(session, lambda a: a._android_system("set_doze", device or None, enabled=enabled))
 
     @mcp.tool(name="set_standby_bucket", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
-    async def set_standby_bucket(package_name: str, bucket: StandbyBucketName, session: Session = "", device: Device = "") -> CallToolResult:
+    async def set_standby_bucket(package: str, bucket: StandbyBucketName, session: Session = "", device: Device = "") -> CallToolResult:
         """Set an app standby bucket until detach."""
-        return await call(session, lambda a: a._android_system("set_standby_bucket", device or None, package_name=package_name, bucket=bucket))
+        return await call(session, lambda a: a._android_system("set_standby_bucket", device or None, package_name=package, bucket=bucket))
 
     @mcp.tool(name="unplug_battery", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
     async def unplug_battery(session: Session = "", device: Device = "") -> CallToolResult:
@@ -433,9 +455,9 @@ def create_server(
         return await call(session, lambda a: a._android_system("set_battery_level", device or None, percent=percent))
 
     @mcp.tool(name="send_trim_memory", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
-    async def send_trim_memory(package_name: str, level: TrimMemoryLevelName, process_suffix: str | None = None, session: Session = "", device: Device = "") -> CallToolResult:
+    async def send_trim_memory(package: str, level: TrimMemoryLevelName, process_suffix: str | None = None, session: Session = "", device: Device = "") -> CallToolResult:
         """Send a trim-memory callback to the app process."""
-        return await call(session, lambda a: a._android_system("send_trim_memory", device or None, package_name=package_name, level=level, process_suffix=process_suffix))
+        return await call(session, lambda a: a._android_system("send_trim_memory", device or None, package_name=package, level=level, process_suffix=process_suffix))
 
     @mcp.tool(name="start_intent_activity", annotations=ToolAnnotations(read_only_hint=False, idempotent_hint=False))
     async def start_intent_activity(
@@ -474,13 +496,13 @@ def create_server(
         """Stop an explicit Android service and report whether it was running."""
         return await call(session, lambda a: a._android_system("stop_intent_service", device or None, intent=intent))
 
-    @mcp.tool(name="capabilities", annotations=READ_ONLY)
+    @reads("capabilities")
     async def capabilities(as_json: AsJson = False, session: Session = "", device: Device = "") -> CallToolResult:
         """Read SDK operation support, blockers and prerequisites, one line each. Never starts an
         operation, grants permission or changes settings. Support does not guarantee success."""
         return await call(session, lambda a: a.capabilities(device or None, as_json=as_json))
 
-    @mcp.tool(name="deaths", annotations=READ_ONLY)
+    @reads("deaths")
     async def deaths(
         package: Annotated[str, Field(description="Only this app's deaths.")] = "",
         all_apps: Annotated[bool, Field(description="Also apps the session did not start or target.")] = False,
@@ -657,7 +679,7 @@ def create_server(
                                                        package=package or None, window=window,
                                                        keyboard=keyboard, system_bars=system_bars))
 
-    @mcp.tool(name="inspect", annotations=READ_ONLY)
+    @reads("inspect")
     async def inspect(
         target: Target,
         timeout_seconds: Budget = None,
@@ -669,7 +691,7 @@ def create_server(
         (as_json: the complete SDK element snapshot). Ambiguity remains an error."""
         return await call(session, lambda a: a.inspect(target, device or None, timeout_seconds, as_json=as_json))
 
-    @mcp.tool(name="exists", annotations=READ_ONLY)
+    @reads("exists")
     async def exists(
         target: Target,
         reachable: Annotated[bool, Field(description="Instead: whether a tap would land on the one matching node (on screen, nothing covering it).")] = False,
@@ -681,7 +703,7 @@ def create_server(
         """Whether any node matches now (yes / no), without waiting or input."""
         return await call(session, lambda a: a.exists(target, device or None, timeout_seconds, reachable=reachable, as_json=as_json))
 
-    @mcp.tool(name="count", annotations=READ_ONLY)
+    @reads("count")
     async def count(
         target: Target,
         timeout_seconds: Budget = None,
@@ -692,7 +714,7 @@ def create_server(
         """Count matching nodes now, using SDK count semantics."""
         return await call(session, lambda a: a.count(target, device or None, timeout_seconds, as_json=as_json))
 
-    @mcp.tool(name="elements", annotations=READ_ONLY)
+    @reads("elements")
     async def elements(
         target: Annotated[str, Field(description=(
             "Written selector terms or a JSON selector string, with optional pkg and relations; "
@@ -758,9 +780,9 @@ def create_server(
         long: Annotated[bool, Field(description="Long-press instead.")] = False,
         double: Annotated[bool, Field(description="Double-tap instead.")] = False,
         count: Annotated[int, Field(ge=1, le=100, description="Number of taps; cannot combine with long/double/duration.")] = 1,
-        interval: Annotated[float, Field(ge=0.04, le=1, description="Release-to-press gap in seconds for counted taps.")] = 0.1,
-        duration: Annotated[float | None, Field(ge=0.001, le=30, description="Hold duration in seconds; implies long press.")] = None,
-        timeout: Annotated[float | None, Field(ge=0.001, le=120, description="Command budget in seconds, including the whole gesture.")] = None,
+        interval_seconds: Annotated[float, Field(ge=0.04, le=1, description="Release-to-press gap in seconds for counted taps.")] = 0.1,
+        duration_seconds: Annotated[float | None, Field(ge=0.001, le=30, description="Hold duration in seconds; implies long press.")] = None,
+        timeout_seconds: Annotated[float | None, Field(ge=0.001, le=120, description="Command budget in seconds, including the whole gesture.")] = None,
         outside_panel: Annotated[bool, Field(description="Tap outside the dialog, menu, drawer or sheet the target is in, instead of on the target.")] = False,
         allow_reach_below: Annotated[bool, Field(description="With outside_panel: touch even the screen under a panel that lets touches through.")] = False,
         settle: Settle = True,
@@ -773,7 +795,7 @@ def create_server(
     ) -> CallToolResult:
         """Tap the one node matching target, or outside the panel it is in."""
         return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.tap(target, device or None, long=long, settle=settle, double=double,
-                                                 count=count, interval=interval, duration=duration, timeout=timeout,
+                                                 count=count, interval=interval_seconds, duration=duration_seconds, timeout=timeout_seconds,
                                                  outside_panel=outside_panel, allow_reach_below=allow_reach_below))
 
     @mcp.tool(name="fill")
@@ -781,7 +803,7 @@ def create_server(
         target: Target,
         text: Annotated[str, Field(description="The new text.")],
         timeout_seconds: Budget = None,
-        sensitive: Annotated[bool, Field(description="A secret (password, token): the session log never holds the text.")] = False,
+        sensitive: Annotated[bool, Field(description="A secret (password, token): the session's history never holds the text.")] = False,
         settle: Settle = True,
         expect_death: ExpectDeath = False,
         events: Events = Field(default_factory=list),
@@ -793,14 +815,14 @@ def create_server(
         """Replace a field's text (accessibility set-text; no key events)."""
         return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.fill(target, text, device or None, settle=settle, sensitive=sensitive, timeout=timeout_seconds))
 
-    @mcp.tool(name="type_text")
+    @mcp.tool(name="type")
     async def type_text(
         text: Annotated[str, Field(description="Characters to type.")],
         target: Annotated[str, Field(description="Optional ref or selector; SDK taps it and waits for focus first.")] = "",
         await_focus: Annotated[bool, Field(description="Only with a target: wait for focus before typing.")] = True,
         timeout_seconds: Annotated[float | None, Field(ge=0.001, le=120, description="Per tap/type budget, not an overall deadline.")] = None,
         focus_timeout_seconds: Annotated[float | None, Field(ge=0.001, le=120, description="Separate target focus wait; SDK default 10 seconds.")] = None,
-        sensitive: Annotated[bool, Field(description="A secret (password, token): the session log never holds the text.")] = False,
+        sensitive: Annotated[bool, Field(description="A secret (password, token): the session's history never holds the text.")] = False,
         settle: Settle = True,
         expect_death: ExpectDeath = False,
         events: Events = Field(default_factory=list),
@@ -899,11 +921,11 @@ def create_server(
         expect_events: ExpectEvents = Field(default_factory=list),
         event_timeout_seconds: EventTimeout = None, session: Session = "", device: Device = "") -> CallToolResult:
         """Run a text field's keyboard action (Search, Go, Send, Done, ... as the app set it up),
-        exactly as the keyboard's action key does; press_key enter is not the same. The field must
+        exactly as the keyboard's action key does; the key tool's enter is not the same. The field must
         have input focus (tap it first). Android 11 (API 30)+."""
         return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.submit(target, device or None, settle=settle, timeout=timeout_seconds))
 
-    @mcp.tool(name="accessibility_action")
+    @mcp.tool(name="action")
     async def accessibility_action(
         target: Target,
         name: Annotated[
@@ -931,10 +953,10 @@ def create_server(
         not offer fails before anything happens."""
         return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.action(target, name or None, device or None, custom=custom, settle=settle, timeout=timeout_seconds, as_json=as_json))
 
-    @mcp.tool(name="set_progress")
+    @mcp.tool(name="progress")
     async def set_progress(
         target: Target,
-        value: Annotated[float, Field(description="The value in the node's own units (see accessibility_action's range).")],
+        value: Annotated[float, Field(description="The value in the node's own units (see the action tool's range).")],
         timeout_seconds: Budget = None,
         settle: Settle = True,
         expect_death: ExpectDeath = False,
@@ -966,7 +988,7 @@ def create_server(
         """The soft keyboard: is it showing, or hide it."""
         return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.keyboard(action or None, device or None, settle=settle and bool(action), as_json=as_json))
 
-    @mcp.tool(name="set_location")
+    @mcp.tool(name="location")
     async def set_location(
         latitude: Annotated[float, Field(ge=-90, le=90)],
         longitude: Annotated[float, Field(ge=-180, le=180)],
@@ -980,14 +1002,14 @@ def create_server(
         the device."""
         return await call(session, lambda a: a.location(latitude, longitude, accuracy_m, device or None, altitude=altitude_m))
 
-    @mcp.tool(name="foreground_activity", annotations=READ_ONLY)
+    @reads("activity")
     async def foreground_activity(as_json: AsJson = False, session: Session = "", device: Device = "") -> CallToolResult:
         """The activity on top of the screen as package/class, or that none is resumed (the
         keyguard shows, or one is starting). Use it to check that a link or a notification opened
         the right screen."""
         return await call(session, lambda a: a.activity(device or None, as_json=as_json))
 
-    @mcp.tool(name="push_file")
+    @mcp.tool(name="push")
     async def push_file(
         local_path: Annotated[str, Field(description="The file on this machine.")],
         device_path: Annotated[str, Field(description="Absolute path on the device; its directory must exist (e.g. /sdcard/Download/a.pdf).")],
@@ -998,17 +1020,17 @@ def create_server(
         overwritten."""
         return await call(session, lambda a: a.push(local_path, device_path, device or None))
 
-    @mcp.tool(name="pull_file", annotations=REPLACES_FILE)
+    @mcp.tool(name="pull", annotations=REPLACES_FILE)
     async def pull_file(
         device_path: Annotated[str, Field(description="Absolute path of a regular file on the device.")],
-        out: Annotated[str | None, Field(description="Local file to write; omit for one under .tap/agent.")] = None,
+        local_path: Annotated[str | None, Field(description="Local file to write; omit for one under .tap/agent.")] = None,
         session: Session = "",
         device: Device = "",
     ) -> CallToolResult:
         """Copy a device file to this machine; returns the local path."""
-        return await call(session, lambda a: a.pull(device_path, out, device or None))
+        return await call(session, lambda a: a.pull(device_path, local_path, device or None))
 
-    @mcp.tool(name="add_media")
+    @mcp.tool(name="media")
     async def add_media(
         local_path: Annotated[str, Field(description="A photo (jpg, png, gif, webp, heic, bmp) or video (mp4, 3gp, webm, mkv, mov) on this machine.")],
         name: Annotated[str | None, Field(description="File name on the device; omit for the local name.")] = None,
@@ -1019,7 +1041,7 @@ def create_server(
         gallery apps and photo pickers list it) until release."""
         return await call(session, lambda a: a.media(local_path, name, device or None))
 
-    @mcp.tool(name="inject_microphone")
+    @mcp.tool(name="mic")
     async def inject_microphone(
         action: Annotated[Literal["play", "start", "stop", "status"], Field(description="play: waits until it all played; start: returns once apps hear it, so that you can act while it plays; status: how far it is; stop: ends it now.")] = "play",
         local_path: Annotated[str, Field(description="Play and start: a 16-bit PCM WAV on this machine (mono or stereo, any sample rate, any length).")] = "",
@@ -1035,7 +1057,7 @@ def create_server(
             return await call(session, lambda a: a.play_microphone(local_path, preset, device or None))
         return await call(session, lambda a: a.microphone(action, local_path or None, preset, device or None))
 
-    @mcp.tool(name="listen_audio")
+    @mcp.tool(name="listen")
     async def listen_audio(
         action: Annotated[Literal["start", "stop"] | None, Field(description="start: returns once it listens, so that you can cause the sound; stop: ends it and saves. Omit to listen for duration_seconds.")] = None,
         duration_seconds: Annotated[float | None, Field(gt=0, le=3600, description="Without action: how long to listen.")] = None,
@@ -1046,7 +1068,7 @@ def create_server(
     ) -> CallToolResult:
         """Record what the device plays, or its microphone (API 30+), and report how loud it was:
         silent, or its peak and average level. To check the sound a step causes: start, the
-        step, stop. Runs alongside media_record and inject_microphone."""
+        step, stop. Runs alongside media_record and mic."""
         return await call(session, lambda a: a.listen(action, seconds=duration_seconds, source=source, device=device or None, out=path or None))
 
     @mcp.tool(name="clipboard")
@@ -1059,7 +1081,7 @@ def create_server(
         """Read the device clipboard as text, or set it."""
         return await call(session, lambda a: a.clipboard(text, device or None, as_json=as_json))
 
-    @mcp.tool(name="toast", annotations=READ_ONLY)
+    @reads("toast")
     async def toast(
         text: Annotated[str, Field(description="Part of the toast's text, any case, or what mode says; omit for any toast.")] = "",
         mode: Annotated[MatchModeName, Field(description="How text matches, case included; regex (RE2) must match the whole toast. Omit for part of it, any case.")] = "",
@@ -1114,14 +1136,14 @@ def create_server(
             ),
         )
 
-    @mcp.tool(name="press_key")
+    @mcp.tool(name="key")
     async def press_key(
         key: Annotated[str, Field(description="Any Android key name (back, home, enter, volume-up, media-play-pause, ...; 0 .. 9 are the digit keys) or code:N for an Android key code.")] = "",
         list_keys: Annotated[bool, Field(description="Return every key name with its code instead of pressing one.")] = False,
         long: Annotated[bool, Field(description="Hold each press for the device's long-press timeout (Android's long press).")] = False,
-        duration: Annotated[float | None, Field(ge=0.001, le=30, description="Hold each press this many seconds, repeating as a held key does; implies long.")] = None,
+        duration_seconds: Annotated[float | None, Field(ge=0.001, le=30, description="Hold each press this many seconds, repeating as a held key does; implies long.")] = None,
         count: Annotated[int, Field(ge=1, le=100, description="Number of presses.")] = 1,
-        interval: Annotated[float | None, Field(ge=0.04, le=1, description="Release-to-press gap in seconds for counted presses (default 0.1).")] = None,
+        interval_seconds: Annotated[float | None, Field(ge=0.04, le=1, description="Release-to-press gap in seconds for counted presses (default 0.1).")] = None,
         settle: Settle = True,
         expect_death: ExpectDeath = False,
         events: Events = Field(default_factory=list),
@@ -1134,9 +1156,9 @@ def create_server(
         and the app in front."""
         if list_keys:
             return await call(session, report=False, step=lambda a: a.key(key or None, list_keys=True))
-        return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.key(key or None, device or None, settle=settle, long=long, duration=duration, count=count, interval=interval))
+        return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.key(key or None, device or None, settle=settle, long=long, duration=duration_seconds, count=count, interval=interval_seconds))
 
-    @mcp.tool(name="open_panel")
+    @mcp.tool(name="panel")
     async def open_panel(
         panel: Annotated[
             Literal["notifications", "quick_settings"],
@@ -1151,7 +1173,7 @@ def create_server(
         device: Device = "",
     ) -> CallToolResult:
         """Open a system panel, as a swipe down from the status bar would. Its nodes belong to
-        com.android.systemui (target them with pkg=com.android.systemui); press_key back closes it."""
+        com.android.systemui (target them with pkg=com.android.systemui); key back closes it."""
         return await call(session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.panel(panel, device or None, settle=settle))
 
     @mcp.tool(name="rotate")
@@ -1216,7 +1238,7 @@ def create_server(
             session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.permission(choice or None, device or None, timeout_seconds, settle=settle, accuracy=accuracy, as_json=as_json)
         )
 
-    @mcp.tool(name="wait_for", annotations=WRITES_FILES)
+    @mcp.tool(name="wait", annotations=WRITES_FILES)
     async def wait_for(
         target: Target,
         state: Annotated[
@@ -1238,7 +1260,7 @@ def create_server(
         screen and unread historical toast observations. Never sends input."""
         return await call(session, lambda a: a.wait(target, device or None, state, timeout_seconds, value=value, until=until or None, stable_for=stable_for_seconds, settle=settle))
 
-    @mcp.tool(name="watch", annotations=READ_ONLY)
+    @reads("watch")
     async def watch(
         kinds: Annotated[list[EventKind], Field(description="The event kinds to collect; none with until_first.")] = Field(default_factory=list),
         duration_seconds: Annotated[float | None, Field(ge=0.001, le=120, description="How long to collect; required unless until_first.")] = None,
@@ -1272,14 +1294,14 @@ def create_server(
         full: Annotated[bool, Field(description="Also list unchanged nodes (=).")] = False,
         timeout_seconds: Annotated[float, Field(ge=0.001, le=120)] = 10,
         package: Annotated[str, Field(description="Explicit package; omit for the focused app.")] = "",
-        stable_for: Annotated[float, Field(ge=0.001, le=30, description="Quiet period in seconds, no greater than timeout.")] = 0.5,
+        stable_for_seconds: Annotated[float, Field(ge=0.001, le=30, description="Quiet period in seconds, no greater than timeout.")] = 0.5,
         signal: Literal["tree", "pixels", "all"] = "tree",
         session: Session = "",
         device: Device = "",
     ) -> CallToolResult:
         """Wait for the screen to stop changing, then list the snapshot diff and acknowledge
         unread historical toast observations. Toasts are not current UI state."""
-        return await call(session, lambda a: a.settle(device or None, full=full, timeout=timeout_seconds, package=package or None, stable_for=stable_for, signal=signal))
+        return await call(session, lambda a: a.settle(device or None, full=full, timeout=timeout_seconds, package=package or None, stable_for=stable_for_seconds, signal=signal))
 
     @mcp.tool(name="screenshot", annotations=WRITES_FILES)
     async def screenshot(
@@ -1391,7 +1413,7 @@ def create_server(
         action: Literal["capabilities", "list", "read", "write", "delete", "export-db", "import-db"],
         package: Annotated[str, Field(description="Debuggable app package; no root fallback.")],
         path: Annotated[str, Field(description="Normalized relative private path or database basename; list defaults to root.")] = "",
-        local: Annotated[str, Field(description="read/write: local file; export-db/import-db: bundle directory (database plus WAL/journal).")] = "",
+        local_path: Annotated[str, Field(description="read/write: local file; export-db/import-db: bundle directory (database plus WAL/journal).")] = "",
         overwrite: Annotated[bool, Field(description="Explicitly replace existing remote data for write/import-db only.")] = False,
         session: Session = "",
         device: Device = "",
@@ -1400,7 +1422,7 @@ def create_server(
         requires a stopped app: use app stop/relaunch explicitly. Downloads create owner-only
         files; export needs a new directory. No restore on release. Keep WAL/journal with base
         database, not SHM. After interrupted import, repair/clear before launch; never retry blindly."""
-        return await call(session, lambda a: a.app_data(action, package, path, local or None, device or None, overwrite=overwrite))
+        return await call(session, lambda a: a.app_data(action, package, path, local_path or None, device or None, overwrite=overwrite))
 
     @mcp.tool(name="app")
     async def app(
@@ -1497,7 +1519,7 @@ def create_server(
         kept="NAME", also after the session ended. Not media-record, which records video."""
         return await call(session, report=False, step=lambda a: a.history("keep", action, name=name or None, long=long, as_json=as_json))
 
-    @mcp.tool(name="app_map")
+    @mcp.tool(name="map")
     async def app_map(
         action: Annotated[Literal["list", "show", "path", "where", "blocked", "save"], Field(description="list: the saved maps; show: a map's screens, or one of them with what it opens and the errors and changes it showed; path: how to come to a screen; where: the device's screen; blocked: what a crawl did not open and why; save: this session's screens (record_screens).")] = "list",
         value: Annotated[str, Field(description="show/path/blocked: a screen, by its name or words that only it has; save: the map (a new name makes one).")] = "",

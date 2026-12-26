@@ -1079,12 +1079,12 @@ EXPECTED_TOOLS = {
     "activity_stack", "fragment_stack", "list_services", "list_jobs", "list_alarms", "list_exit_reasons", "list_wake_locks", "audio_usage", "list_location_requests", "list_sensor_listeners", "list_app_ops", "kill_background_app", "run_job", "set_doze", "set_standby_bucket", "unplug_battery", "set_battery_level", "send_trim_memory",
     "avds", "emulator_start", "emulator_wait", "emulator_stop", "emulator_network", "emulator_camera", "emulator_action",
 
-    "devices", "attach", "sessions", "release", "snapshot", "do", "replay", "tap", "fill", "type_text", "clear",
-    "scroll", "swipe", "fling", "drag", "pinch", "press_key", "open_panel", "rotate", "screen", "permission",
-    "submit", "keyboard", "clipboard", "toast", "wait_for", "settle", "screenshot", "capture", "app",
-    "condition", "accessibility_action", "set_progress", "set_location", "push_file", "pull_file", "add_media", "inject_microphone", "listen_audio",
-    "foreground_activity", "notification", "app_data", "inspect", "exists", "count", "elements",
-    "detach", "server_info", "device_info", "capabilities", "media_record", "perf", "trace", "profile", "heap", "analyze", "scroll_until", "history", "history_keep", "app_map",
+    "devices", "attach", "sessions", "release", "snapshot", "do", "replay", "tap", "fill", "type", "clear",
+    "scroll", "swipe", "fling", "drag", "pinch", "key", "panel", "rotate", "screen", "permission",
+    "submit", "keyboard", "clipboard", "toast", "wait", "settle", "screenshot", "capture", "app",
+    "condition", "action", "progress", "location", "push", "pull", "media", "mic", "listen",
+    "activity", "notification", "app_data", "inspect", "exists", "count", "elements",
+    "detach", "server_info", "device_info", "capabilities", "media_record", "perf", "trace", "profile", "heap", "analyze", "scroll_until", "history", "history_keep", "map",
     "unquarantine", "deaths", "watch", "evidence", "record_screens",
 }
 
@@ -1130,17 +1130,17 @@ async def test_mcp_tools_call_the_core(fake, server, agent):
         assert agent.snapshot().endswith('"OK"  accepts=tap')
         result = await client.call_tool("tap", {"target": "@e42"})
         assert result.is_error and "run `snapshot`" in result.content[0].text
-        result = await client.call_tool("tap", {"target": "text=OK", "count": 3, "interval": 0.2})
+        result = await client.call_tool("tap", {"target": "text=OK", "count": 3, "interval_seconds": 0.2})
         assert not result.is_error and _last(fake, "multi_tap").multi_tap.count == 3
-        result = await client.call_tool("tap", {"target": "text=OK", "duration": 1.5, "timeout": 4})
+        result = await client.call_tool("tap", {"target": "text=OK", "duration_seconds": 1.5, "timeout_seconds": 4})
         assert not result.is_error and _last(fake, "hold").hold.duration_ms == 1500
-        result = await client.call_tool("tap", {"target": "text=OK", "duration": 1.5, "double": True})
+        result = await client.call_tool("tap", {"target": "text=OK", "duration_seconds": 1.5, "double": True})
         assert result.is_error
         result = await client.call_tool("tap", {"target": "text=OK", "outside_panel": True})
         assert not result.is_error and _last(fake, "tap_outside_panel") is not None
         result = await client.call_tool("screenshot", {})
         assert isinstance(result.content[0], ImageContent) and result.content[0].mime_type == "image/png"
-        result = await client.call_tool("open_panel", {"panel": "quick_settings"})
+        result = await client.call_tool("panel", {"panel": "quick_settings"})
         assert not result.is_error and result.content[0].text.splitlines()[0] == "opened quick-settings"
         result = await client.call_tool("screen", {})
         assert not result.is_error and result.content[0].text.startswith("screen off")
@@ -1618,7 +1618,7 @@ async def test_mcp_waits_and_scroll_loops_return_what_changed_by_default(fake, s
         await client.call_tool("attach", {"serial": "emulator-5554"})
         _holding(fake)
         _screen(fake, _node("e4", "Done", pb.NODE_ADDED))
-        for tool, arguments in (("wait_for", {"target": "text=Hi"}), ("scroll_until", {"target": "id=list", "destination": "text=Hi"})):
+        for tool, arguments in (("wait", {"target": "text=Hi"}), ("scroll_until", {"target": "id=list", "destination": "text=Hi"})):
             result = await client.call_tool(tool, arguments)
             assert not result.is_error and '\n+ @e4  [Button]  "Done"' in result.content[0].text
             result = await client.call_tool(tool, {**arguments, "settle": False})
