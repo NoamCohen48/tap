@@ -6,7 +6,6 @@ import asyncio
 import dataclasses
 import logging
 import os
-import pathlib
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -14,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar, overload
 
 import grpc
 
-from . import _audio, _gen as pb, _microphone, _proto, _recording
+from . import _audio, _downloads, _gen as pb, _microphone, _proto, _recording
 from ._audio import AsyncAudioListener, AudioSource, Encoding, HeardAudio
 from ._async_cleanup import _await_rpc, _finish
 from ._recording import ActiveRecording
@@ -303,18 +302,18 @@ class AsyncDevice:
                 await app.element(res("pay")).tap()
             print(recording.path)
         """
-        target = pathlib.Path(path)
         active = ActiveRecording(None)
-        active.audio = await self.start_recording(video=video, audio=audio, seconds=seconds, max_size=max_size, name=active.name)
-        try:
-            yield active
-        except BaseException:
+        with _downloads.Destination(path) as destination:
+            active.audio = await self.start_recording(video=video, audio=audio, seconds=seconds, max_size=max_size, name=active.name)
             try:
-                active.info = await self._save_recording(target, active.name, fit_name=True)
-            except Exception as error:
-                _log.warning("the recording %s of %s was not saved: %s", target, self.serial, error)
-            raise
-        active.info = await self._save_recording(target, active.name, fit_name=True)
+                yield active
+            except BaseException:
+                try:
+                    active.info = await self._save_recording(destination, active.name, fit_name=True)
+                except Exception as error:
+                    _log.warning("the recording %s of %s was not saved: %s", path, self.serial, error)
+                raise
+            active.info = await self._save_recording(destination, active.name, fit_name=True)
 
     async def start_recording(
         self, *, video: bool = True, audio: AudioSource | None = None, seconds: float | None = None,
@@ -335,18 +334,15 @@ class AsyncDevice:
         """Stop and verify a recording, as ``Device.stop_recording``: with ``to``, saved to that
         file; without, its bytes in memory."""
         if to is not None:
-            return await self._save_recording(to, name)
+            with _downloads.Destination(to) as destination:
+                return await self._save_recording(destination, name)
         chunks: list[bytes] = []
         info = await self._download_recording(chunks.append, name)
         return Recording(b"".join(chunks), info.format, info)
 
-    async def _save_recording(self, to: str | os.PathLike[str], name: str, fit_name: bool = False) -> RecordingInfo:
+    async def _save_recording(self, destination: _downloads.Destination, name: str, fit_name: bool = False) -> RecordingInfo:
         self._ensure_attached()
-        destination = _recording.Destination(to, fit_name)
-        try:
-            return destination.finish(await self._download_recording(destination.stream.write, name))
-        finally:
-            destination.discard()
+        return _recording.finish(destination, await self._download_recording(destination.stream.write, name), fit_name)
 
     async def _download_recording(self, write: Callable[[bytes], object], name: str) -> RecordingInfo:
         self._ensure_attached()

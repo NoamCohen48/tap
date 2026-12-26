@@ -262,6 +262,19 @@ def test_system_trace_is_stopped_when_the_block_fails(tmp_path):
     assert stub.trace_stops == 1
 
 
+@pytest.mark.parametrize("block, what", [
+    (lambda device, path: device.system_trace(path), "the system trace"),
+    (lambda device, path: device.cpu_profile("com.shop", path), "the app profile"),
+])
+def test_a_file_lost_when_the_block_failed_is_logged(tmp_path, caplog, block, what):
+    device, stub = attached()
+    stub.corrupt_trace = stub.corrupt_profile = True
+    with pytest.raises(RuntimeError, match="boom"):
+        with block(device, tmp_path / "out"):
+            raise RuntimeError("boom")
+    assert f"{what} {tmp_path / 'out'} of" in caplog.text and "checksum" in caplog.text
+
+
 def test_cpu_profile_sends_simpleperf_options_and_saves_the_verified_file(tmp_path):
     device, stub = attached()
     target = tmp_path / "nested" / "feed.perf.data"

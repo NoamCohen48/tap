@@ -3,10 +3,8 @@
 
 from __future__ import annotations
 
-import logging
 import math
 import os
-import pathlib
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -74,7 +72,6 @@ if TYPE_CHECKING:
     # typing.Self is 3.11+; the annotation is never evaluated at runtime (PEP 563).
     from typing_extensions import Self
 
-_log = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
 
@@ -1179,14 +1176,18 @@ class Device:
         """End the running system trace, wait for perfetto to write it and save it to ``to``
         (replaced only once the checksum matches). Raises when no trace is running on this
         attachment."""
+        with _downloads.Destination(to) as destination:
+            return self._save_system_trace(destination)
+
+    def _save_system_trace(self, destination: _downloads.Destination) -> SystemTrace:
         self._ensure_usable("stop_system_trace")
         request = pb.StopSystemTraceRequest(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
         )
         result, target = _downloads.save(
-            self.serial, lambda: self.client.device_stub.StopSystemTrace(request), to,
-            prefix=".tap-trace-", what="system trace", failed=f"system trace of {self.serial}",
+            self.serial, lambda: self.client.device_stub.StopSystemTrace(request), destination,
+            what="system trace", failed=f"system trace of {self.serial}",
         )
         return SystemTrace._from_proto(result, target)
 
@@ -1205,10 +1206,11 @@ class Device:
             package_name=package_name,
             collect_garbage=collect_garbage,
         )
-        result, target = _downloads.save(
-            self.serial, lambda: self.client.device_stub.DumpHeap(request), to,
-            prefix=".tap-heap-", what="heap dump", failed=f"heap dump of {package_name} on {self.serial}",
-        )
+        with _downloads.Destination(to) as destination:
+            result, target = _downloads.save(
+                self.serial, lambda: self.client.device_stub.DumpHeap(request), destination,
+                what="heap dump", failed=f"heap dump of {package_name} on {self.serial}",
+            )
         return HeapDump._from_proto(result, target)
 
     @contextmanager
@@ -1234,22 +1236,20 @@ class Device:
                 screen.element(text("Feed")).swipe("up")
             print(run.trace.path, run.trace.size_bytes)
         """
-        self.start_system_trace(
-            app_packages=app_packages, categories=categories, buffer_size_kb=buffer_size_kb,
-            max_seconds=max_seconds, native_heap_packages=native_heap_packages,
-            native_heap_sampling_bytes=native_heap_sampling_bytes, java_heap_packages=java_heap_packages,
-            config_text=config_text,
-        )
         run = SystemTraceRun()
-        try:
-            yield run
-        except BaseException:
-            try:
-                run.trace = self.stop_system_trace(to)
-            except Exception:  # the block's failure is the one to report
-                pass
-            raise
-        run.trace = self.stop_system_trace(to)
+        with _downloads.Destination(to) as destination:
+            self.start_system_trace(
+                app_packages=app_packages, categories=categories, buffer_size_kb=buffer_size_kb,
+                max_seconds=max_seconds, native_heap_packages=native_heap_packages,
+                native_heap_sampling_bytes=native_heap_sampling_bytes, java_heap_packages=java_heap_packages,
+                config_text=config_text,
+            )
+
+            def end() -> None:
+                run.trace = self._save_system_trace(destination)
+
+            with _downloads.ended_by(end, f"the system trace {to} of {self.serial}"):
+                yield run
 
     def start_cpu_profile(
         self,
@@ -1296,14 +1296,18 @@ class Device:
         """End the running app profile (``start_cpu_profile`` or ``start_method_trace``), wait
         for it to be written and save it to ``to`` (replaced only once the checksum matches).
         Raises when no profile is running on this attachment."""
+        with _downloads.Destination(to) as destination:
+            return self._save_app_profile(destination)
+
+    def _save_app_profile(self, destination: _downloads.Destination) -> AppProfile:
         self._ensure_usable("stop_app_profile")
         request = pb.StopAppProfileRequest(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
         )
         result, target = _downloads.save(
-            self.serial, lambda: self.client.device_stub.StopAppProfile(request), to,
-            prefix=".tap-profile-", what="app profile", failed=f"app profile on {self.serial}",
+            self.serial, lambda: self.client.device_stub.StopAppProfile(request), destination,
+            what="app profile", failed=f"app profile on {self.serial}",
         )
         return AppProfile._from_proto(result, target)
 
@@ -1327,10 +1331,9 @@ class Device:
                 screen.element(text("Feed")).swipe("up")
             print(run.profile.path, run.profile.profiler_output)
         """
-        self.start_cpu_profile(
+        yield from self._profiled(to, lambda: self.start_cpu_profile(
             package_name, frequency_hz=frequency_hz, event=event, call_graph=call_graph, max_seconds=max_seconds
-        )
-        yield from self._profiled(to)
+        ))
 
     @contextmanager
     def method_trace(
@@ -1343,20 +1346,20 @@ class Device:
     ) -> Iterator[AppProfileRun]:
         """Trace ``package_name``'s methods (``start_method_trace`` with the same options) while
         the ``with`` block runs and save the trace to ``to``, like ``cpu_profile``."""
-        self.start_method_trace(package_name, sampling_interval_us=sampling_interval_us, every_call=every_call)
-        yield from self._profiled(to)
+        yield from self._profiled(to, lambda: self.start_method_trace(
+            package_name, sampling_interval_us=sampling_interval_us, every_call=every_call
+        ))
 
-    def _profiled(self, to: str | os.PathLike[str]) -> Iterator[AppProfileRun]:
+    def _profiled(self, to: str | os.PathLike[str], start: Callable[[], object]) -> Iterator[AppProfileRun]:
         run = AppProfileRun()
-        try:
-            yield run
-        except BaseException:
-            try:
-                run.profile = self.stop_app_profile(to)
-            except Exception:  # the block's failure is the one to report
-                pass
-            raise
-        run.profile = self.stop_app_profile(to)
+        with _downloads.Destination(to) as destination:
+            start()
+
+            def end() -> None:
+                run.profile = self._save_app_profile(destination)
+
+            with _downloads.ended_by(end, f"the app profile {to} of {self.serial}"):
+                yield run
 
     @contextmanager
     def record(
@@ -1373,18 +1376,15 @@ class Device:
         extension of what was recorded (``mp4``; ``mkv`` or ``opus`` without a scrcpy server),
         and is saved also when the block raises; its exception then stays the one you see.
         Blocks may overlap or nest."""
-        target = pathlib.Path(path)
         active = ActiveRecording(None)
-        active.audio = self.start_recording(video=video, audio=audio, seconds=seconds, max_size=max_size, name=active.name)
-        try:
-            yield active
-        except BaseException:
-            try:
-                active.info = self._save_recording(target, active.name, fit_name=True)
-            except Exception as error:
-                _log.warning("the recording %s of %s was not saved: %s", target, self.serial, error)
-            raise
-        active.info = self._save_recording(target, active.name, fit_name=True)
+        with _downloads.Destination(path) as destination:
+            active.audio = self.start_recording(video=video, audio=audio, seconds=seconds, max_size=max_size, name=active.name)
+
+            def end() -> None:
+                active.info = self._save_recording(destination, active.name, fit_name=True)
+
+            with _downloads.ended_by(end, f"the recording {path} of {self.serial}"):
+                yield active
 
     def start_recording(
         self, *, video: bool = True, audio: AudioSource | None = None, seconds: float | None = None,
@@ -1428,19 +1428,16 @@ class Device:
         only after verification. Without, return a ``Recording`` with the bytes in memory and the
         same ``info``."""
         if to is not None:
-            return self._save_recording(to, name)
+            with _downloads.Destination(to) as destination:
+                return self._save_recording(destination, name)
         self._ensure_usable("stop_recording")
         chunks: list[bytes] = []
         info = self._download_recording(chunks.append, name)
         return Recording(b"".join(chunks), info.format, info)
 
-    def _save_recording(self, to: str | os.PathLike[str], name: str, fit_name: bool = False) -> RecordingInfo:
+    def _save_recording(self, destination: _downloads.Destination, name: str, fit_name: bool = False) -> RecordingInfo:
         self._ensure_usable("stop_recording")
-        destination = _recording.Destination(to, fit_name)
-        try:
-            return destination.finish(self._download_recording(destination.stream.write, name))
-        finally:
-            destination.discard()
+        return _recording.finish(destination, self._download_recording(destination.stream.write, name), fit_name)
 
     def _download_recording(self, write: Callable[[bytes], object], name: str) -> RecordingInfo:
         download = _recording.Download(self.serial, write)
