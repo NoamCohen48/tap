@@ -68,5 +68,6 @@ class SourceRoot:
             return None
         if any(part in path for part in _INSTALLED):
             return None
-        relative = path[len(self._root):].replace(os.sep, "/")
+        # A name that is not UTF-8 holds surrogates, which a protobuf string cannot.
+        relative = path[len(self._root):].replace(os.sep, "/").encode("utf-8", "replace").decode()
         return relative if len(relative) <= _MAX_CHARS else None
