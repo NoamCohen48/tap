@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
+import io.github.noamcohen48.tap.api.v1.CallOutcome
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.Failure
 import io.github.noamcohen48.tap.api.v1.FailureReason
@@ -9,6 +10,7 @@ import io.github.noamcohen48.tap.daemon.core.UnknownAttachedDeviceException
 import io.github.noamcohen48.tap.daemon.core.UnknownClientConnectionException
 import io.github.noamcohen48.tap.daemon.snapshot.RefNotAddressableException
 import io.github.noamcohen48.tap.daemon.snapshot.UnknownRefException
+import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbCommandException
 import io.github.noamcohen48.tap.host.AppLifecycleException
 import io.github.noamcohen48.tap.host.DeviceBusyException
@@ -17,11 +19,14 @@ import io.github.noamcohen48.tap.host.DeviceFileException
 import io.github.noamcohen48.tap.host.DeviceSettingException
 import io.github.noamcohen48.tap.host.DriverBuildMismatchException
 import io.github.noamcohen48.tap.host.DriverStartException
+import io.github.noamcohen48.tap.host.FakeProcess
 import io.github.noamcohen48.tap.host.HostWaitTimeoutException
 import io.github.noamcohen48.tap.host.SessionClosingException
 import io.github.noamcohen48.tap.host.UnsupportedApiException
 import io.github.noamcohen48.tap.protocol.InvalidCommandException
 import io.grpc.Status
+import io.grpc.StatusRuntimeException
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -33,6 +38,7 @@ import io.github.noamcohen48.tap.host.AnalysisResultTooLargeException
 import io.github.noamcohen48.tap.host.AnalysisTimeoutException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /** Every mapped failure carries a `tap-failure-bin` trailer whose reason clients switch on. */
 class FailureStatusTest {
@@ -127,4 +133,49 @@ class FailureStatusTest {
             assertEquals(FailureReason.FAILURE_REASON_INTERNAL, failure.reason)
         }
     }
+
+    private suspend fun outcomeOf(block: suspend () -> Unit): CallOutcome =
+        checkNotNull(assertFailsWith<StatusRuntimeException> { reply(block) }.trailers?.get(FAILURE_TRAILER)).outcome
+
+    @Test
+    fun `a failure says what the call had sent to the device`() =
+        runBlocking<Unit> {
+            fun adb(vararg answers: FakeProcess): Adb {
+                val left = ArrayDeque(answers.toList())
+                return Adb("fake-adb", { left.removeFirst() })
+            }
+
+            assertEquals(CallOutcome.CALL_OUTCOME_NOT_STARTED, outcomeOf { throw InvalidArgumentException("x") })
+            assertEquals(
+                CallOutcome.CALL_OUTCOME_NOT_STARTED,
+                outcomeOf {
+                    adb(FakeProcess("package:/data/app/base.apk")).packages.isInstalled("s", "com.example")
+                    throw AppLifecycleException("refused after a read")
+                },
+            )
+            // `pm clear` did its work; the app was then not seen to stop.
+            assertEquals(
+                CallOutcome.CALL_OUTCOME_FAILED_AFTER_START,
+                outcomeOf {
+                    adb(FakeProcess("Success")).packages.clearData("s", "com.example")
+                    throw HostWaitTimeoutException("pm clear", "s", 7, 1, null)
+                },
+            )
+            // The device went away under the command.
+            assertEquals(
+                CallOutcome.CALL_OUTCOME_UNKNOWN,
+                outcomeOf {
+                    val result = adb(FakeProcess("error: device offline", exitCode = 1)).packages.clearData("s", "com.example")
+                    throw AppLifecycleException(result)
+                },
+            )
+        }
+
+    @Test
+    fun `a failure the counted commands cannot explain is not called harmless`() =
+        runBlocking<Unit> {
+            assertEquals(CallOutcome.CALL_OUTCOME_UNKNOWN, outcomeOf { error("a bug") })
+            assertEquals(CallOutcome.CALL_OUTCOME_UNKNOWN, outcomeOf { throw DriverStartException("x") })
+            assertEquals(CallOutcome.CALL_OUTCOME_UNSPECIFIED, failureOf(AppLifecycleException("x")).second.outcome)
+        }
 }

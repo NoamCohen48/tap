@@ -10,7 +10,7 @@ import uuid
 import wave
 
 import pytest
-from tap_e2e import Device, FailureReason, ServerError, TapClient, TapError, res
+from tap_e2e import CallOutcome, Device, FailureReason, ServerError, TapClient, TapError, res
 from tap_e2e import _gen as pb
 
 from tap_agent import Agent, AgentError, cli
@@ -240,15 +240,16 @@ def test_compound_input_and_post_input_read_failures_remain_unknown(fake, agent)
     assert _statuses(agent) == ["unknown", "unknown"]
 
 
-@pytest.mark.parametrize(("reason", "status"), [(FailureReason.UNSUPPORTED_API, "failed"),
-    (FailureReason.INVALID_ARGUMENT, "failed"), (FailureReason.DEVICE_SETTING, "unknown"), (FailureReason.UNSPECIFIED, "unknown")])
-def test_server_refusal_statuses_preserve_mutation_uncertainty(fake, agent, monkeypatch, reason, status):
+@pytest.mark.parametrize("outcome, status, unsure", [
+    (CallOutcome.NOT_STARTED, "failed", False), (CallOutcome.FAILED_AFTER_START, "unknown", True), (CallOutcome.UNKNOWN, "unknown", True)])
+def test_only_the_servers_word_that_nothing_was_sent_makes_a_failure_repeatable(fake, agent, monkeypatch, outcome, status, unsure):
     agent.attach("first")
     def refuse(self, enabled):
-        raise ServerError("FAILED_PRECONDITION", "refused", reason)
+        raise ServerError("FAILED_PRECONDITION", "refused", FailureReason.DEVICE_SETTING, outcome=outcome)
     monkeypatch.setattr(Device, "set_dark_mode", refuse)
-    with pytest.raises(AgentError):
+    with pytest.raises(AgentError) as failure:
         agent.condition("dark-mode", "on")
+    assert ("may have been carried out" in str(failure.value)) is unsure
     assert _statuses(agent) == [status]
 
 

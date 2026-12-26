@@ -90,11 +90,8 @@ internal class ProfilingHandlers(
     fun stopSystemTrace(request: StopSystemTraceRequest): Flow<StopSystemTraceResponse> =
         flow {
             transfers.withUpload("trace") { target ->
-                val (attached, file) =
-                    reply {
-                        val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-                        attached to attached.systemTrace.stop { it.stop(target) }
-                    }
+                val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
+                val file = attached.systemTrace.stop { it.stop(target) }
                 val (size, sha256) = transfers.chunks(target) { emit(StopSystemTraceResponse.newBuilder().setChunk(it).build()) }
                 val result =
                     SystemTraceResult
@@ -112,7 +109,7 @@ internal class ProfilingHandlers(
                         .build()
                 emit(StopSystemTraceResponse.newBuilder().setResult(result).build())
             }
-        }
+        }.replies()
 
     /**
      * Dumps the app's Java heap into an owner-only file under the state dir, then streams it like
@@ -121,14 +118,11 @@ internal class ProfilingHandlers(
     fun dumpHeap(request: DumpHeapRequest): Flow<DumpHeapResponse> =
         flow {
             transfers.withUpload("heap") { target ->
-                val (attached, file) =
-                    reply {
-                        val pkg = request.packageName
-                        argument(ANDROID_PACKAGE_NAME.matches(pkg)) { "package_name must be an Android package name" }
-                        argument(pkg != DRIVER_PACKAGE && !pkg.startsWith("$DRIVER_PACKAGE.")) { "package_name must not be Tap's driver" }
-                        val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-                        attached to attached.deviceSession.dumpHeap(pkg, request.collectGarbage, target)
-                    }
+                val pkg = request.packageName
+                argument(ANDROID_PACKAGE_NAME.matches(pkg)) { "package_name must be an Android package name" }
+                argument(pkg != DRIVER_PACKAGE && !pkg.startsWith("$DRIVER_PACKAGE.")) { "package_name must not be Tap's driver" }
+                val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
+                val file = attached.deviceSession.dumpHeap(pkg, request.collectGarbage, target)
                 val (size, sha256) = transfers.chunks(target) { emit(DumpHeapResponse.newBuilder().setChunk(it).build()) }
                 val result =
                     HeapDumpResult
@@ -145,7 +139,7 @@ internal class ProfilingHandlers(
                         .build()
                 emit(DumpHeapResponse.newBuilder().setResult(result).build())
             }
-        }
+        }.replies()
 
     suspend fun startAppProfile(request: StartAppProfileRequest): StartAppProfileResponse =
         reply {
@@ -172,12 +166,8 @@ internal class ProfilingHandlers(
     fun stopAppProfile(request: StopAppProfileRequest): Flow<StopAppProfileResponse> =
         flow {
             transfers.withUpload("profile") { target ->
-                val (attached, stopped) =
-                    reply {
-                        val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-                        attached to attached.appProfile.stop { it to it.stop(target) }
-                    }
-                val (profile, file) = stopped
+                val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
+                val (profile, file) = attached.appProfile.stop { it to it.stop(target) }
                 val (size, sha256) = transfers.chunks(target) { emit(StopAppProfileResponse.newBuilder().setChunk(it).build()) }
                 val result =
                     AppProfileResult
@@ -195,7 +185,7 @@ internal class ProfilingHandlers(
                         .build()
                 emit(StopAppProfileResponse.newBuilder().setResult(result).build())
             }
-        }
+        }.replies()
 }
 
 /** The device's CLOCK_MONOTONIC through the driver, or null (an older driver, no driver). */

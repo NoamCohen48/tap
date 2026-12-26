@@ -1650,7 +1650,7 @@ class Device internal constructor(
                         observeOrNull { observe() },
                         evidenceId = asked.id,
                         evidenceMissing = asked.missing,
-                    )
+                    ).also { it.outcome = CallOutcome.NOT_STARTED }
                 }
                 delay(pollInterval)
             }

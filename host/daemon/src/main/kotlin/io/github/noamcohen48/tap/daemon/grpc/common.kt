@@ -2,7 +2,7 @@ package io.github.noamcohen48.tap.daemon.grpc
 
 import io.github.noamcohen48.tap.api.v1.Failure
 import io.github.noamcohen48.tap.api.v1.FailureReason
-import io.github.noamcohen48.tap.api.v1.ErrorCode
+import io.github.noamcohen48.tap.api.v1.CallOutcome
 import io.github.noamcohen48.tap.daemon.appmap.SavedMapException
 import io.github.noamcohen48.tap.daemon.core.ActivityReaderOverflowException
 import io.github.noamcohen48.tap.daemon.core.DaemonPreconditionException
@@ -32,6 +32,8 @@ import io.github.noamcohen48.tap.host.AppDataException
 import io.github.noamcohen48.tap.host.AppLifecycleException
 import io.github.noamcohen48.tap.host.CommandTransportException
 import io.github.noamcohen48.tap.host.DeviceBusyException
+import io.github.noamcohen48.tap.host.CommandException
+import io.github.noamcohen48.tap.host.DeviceEffect
 import io.github.noamcohen48.tap.host.DeviceFileException
 import io.github.noamcohen48.tap.host.DeviceQuarantinedException
 import io.github.noamcohen48.tap.host.DeviceSettingException
@@ -58,6 +60,7 @@ import io.github.noamcohen48.tap.host.RemoteCommandException
 import io.github.noamcohen48.tap.host.SessionUnusableException
 import io.github.noamcohen48.tap.host.UnsupportedApiException
 import io.github.noamcohen48.tap.host.VideoException
+import io.github.noamcohen48.tap.protocol.mayHaveMutated
 import io.github.noamcohen48.tap.protocol.ENGINE_VERSION
 import io.github.noamcohen48.tap.protocol.InvalidCommandException
 import io.github.noamcohen48.tap.protocol.MAX_REQUEST_TIMEOUT_MS
@@ -66,6 +69,13 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.protobuf.lite.ProtoLiteUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 
 const val DAEMON_VERSION = ENGINE_VERSION
 
@@ -154,8 +164,9 @@ fun failureStatus(
  * `reason` clients switch on. Anything else — a bare [IllegalArgumentException] or
  * [IllegalStateException] from a `require`/`check` included — is a bug: INTERNAL, logged with
  * its stack. Caller input is rejected with [InvalidArgumentException] or [InvalidCommandException].
+ * [effect] is what the call had sent when it failed; without it the failure does not say.
  */
-internal fun Throwable.toStatus(): StatusRuntimeException {
+internal fun Throwable.toStatus(effect: DeviceEffect? = null): StatusRuntimeException {
     if (this is StatusRuntimeException) return this
     val failure = Failure.newBuilder()
     val status: Status =
@@ -298,13 +309,12 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
             }
 
             is AndroidSystemIndeterminateException -> {
-                failure.setReason(FailureReason.FAILURE_REASON_DAEMON_PRECONDITION)
-                    .setSerial(serial).setErrorCode(ErrorCode.ERR_INDETERMINATE)
+                failure.setReason(FailureReason.FAILURE_REASON_DAEMON_PRECONDITION).setSerial(serial)
                 Status.UNAVAILABLE
             }
 
             is EmulatorEffectUnknownException -> {
-                failure.setReason(FailureReason.FAILURE_REASON_DEVICE_SETTING).setSerial(serial).setErrorCode(ErrorCode.ERR_INDETERMINATE)
+                failure.setReason(FailureReason.FAILURE_REASON_DEVICE_SETTING).setSerial(serial)
                 Status.UNAVAILABLE
             }
 
@@ -328,7 +338,7 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
             }
 
             is WifiConnectionIndeterminateException -> {
-                failure.setReason(FailureReason.FAILURE_REASON_DEVICE_SETTING).setSerial(serial).setErrorCode(ErrorCode.ERR_INDETERMINATE)
+                failure.setReason(FailureReason.FAILURE_REASON_DEVICE_SETTING).setSerial(serial)
                 Status.UNAVAILABLE
             }
 
@@ -418,20 +428,50 @@ internal fun Throwable.toStatus(): StatusRuntimeException {
                 printStackTrace()
                 return failureStatus(
                     Status.INTERNAL.withDescription("${this::class.simpleName}: $message").withCause(this),
-                    Failure.newBuilder().setReason(FailureReason.FAILURE_REASON_INTERNAL).build(),
+                    Failure.newBuilder().setReason(FailureReason.FAILURE_REASON_INTERNAL).setOutcome(CallOutcome.CALL_OUTCOME_UNKNOWN).build(),
                 )
             }
         }
-    return failureStatus(status.withDescription(message).withCause(this), failure.build())
+    return failureStatus(status.withDescription(message).withCause(this), failure.setOutcome(outcome(effect)).build())
+}
+
+private fun Throwable.outcome(effect: DeviceEffect?): CallOutcome =
+    when {
+        this is AndroidSystemIndeterminateException || this is EmulatorEffectUnknownException ||
+            this is WifiConnectionIndeterminateException || this is AdbReapUncertainException ||
+            this is CommandException && code.mayHaveMutated -> CallOutcome.CALL_OUTCOME_UNKNOWN
+
+        effect == null -> CallOutcome.CALL_OUTCOME_UNSPECIFIED
+
+        else -> when (effect.outcome) {
+            DeviceEffect.Outcome.UNKNOWN -> CallOutcome.CALL_OUTCOME_UNKNOWN
+            DeviceEffect.Outcome.FAILED_AFTER_START -> CallOutcome.CALL_OUTCOME_FAILED_AFTER_START
+            DeviceEffect.Outcome.NOT_STARTED ->
+                if (startsItsOwnProcess()) CallOutcome.CALL_OUTCOME_UNKNOWN else CallOutcome.CALL_OUTCOME_NOT_STARTED
+        }
+    }
+
+/** Failures of work that long-running processes do, which [DeviceEffect] does not see. */
+private fun Throwable.startsItsOwnProcess(): Boolean =
+    this is DriverStartException || this is MicrophoneInjectionException || this is RecordingException || this is AudioCaptureException ||
+        this is VideoException || this is PerformanceCaptureException || this is SystemTraceException || this is AppProfileException ||
+        this is HeapDumpException || this is EmulatorUnavailableException
+
+/** What [reply] is for a response stream: a failure of the stream's own work becomes the mapped gRPC status. */
+internal fun <T> Flow<T>.replies(): Flow<T> {
+    val effect = DeviceEffect()
+    return flow { emitAll(flowOn(effect)) }.catch { error -> throw if (error is CancellationException) error else error.toStatus(effect) }
 }
 
 /** Runs [block] and returns its result; failures become the mapped gRPC status. Cancellation
  * propagates untouched: grpc-kotlin reports it as CANCELLED, and mapping it would lie. */
-internal suspend fun <T> reply(block: suspend () -> T): T =
-    try {
-        block()
+internal suspend fun <T> reply(block: suspend () -> T): T {
+    val effect = DeviceEffect()
+    return try {
+        withContext(effect) { block() }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
-        throw error.toStatus()
+        throw error.toStatus(effect)
     }
+}

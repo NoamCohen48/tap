@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.coroutines.CoroutineContext
+import io.github.noamcohen48.tap.api.v1.CallOutcome as CallOutcomeProto
 import io.github.noamcohen48.tap.api.v1.FailureReason as FailureReasonProto
 
 /** The binary trailer carrying a serialized [Failure] on every non-OK status (`failure.proto`). */
@@ -95,8 +96,24 @@ internal fun mapStatus(
     serial: String?,
     cause: Throwable,
 ): TapException {
-    val details = status.description.orEmpty()
     val failure = Status.trailersFromThrowable(cause)?.get(FAILURE_TRAILER) ?: Failure.getDefaultInstance()
+    return mapFailure(status, failure, serial, cause).also { mapped ->
+        mapped.outcome =
+            when (failure.outcome) {
+                CallOutcomeProto.CALL_OUTCOME_NOT_STARTED -> CallOutcome.NOT_STARTED
+                CallOutcomeProto.CALL_OUTCOME_FAILED_AFTER_START -> CallOutcome.FAILED_AFTER_START
+                else -> CallOutcome.UNKNOWN
+            }
+    }
+}
+
+private fun mapFailure(
+    status: Status,
+    failure: Failure,
+    serial: String?,
+    cause: Throwable,
+): TapException {
+    val details = status.description.orEmpty()
     val failedSerial = failure.serial.ifEmpty { serial ?: "?" }
     return when (failure.reason) {
         FailureReasonProto.FAILURE_REASON_UNAUTHENTICATED -> {

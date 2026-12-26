@@ -20,10 +20,8 @@ import io.github.noamcohen48.tap.daemon.snapshot.ScreenSnapshots
 import io.github.noamcohen48.tap.host.DeviceEventOverflowException
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.selectors
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
@@ -68,9 +66,7 @@ internal class ScreenHandlers(
             } finally {
                 subscription.close()
             }
-        }.catch { error ->
-            throw if (error is CancellationException) error else error.toStatus()
-        }
+        }.replies()
 
     suspend fun screenshot(request: ScreenshotRequest): ScreenshotResponse =
         reply {

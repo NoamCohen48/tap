@@ -59,6 +59,7 @@ class _Status(grpc.RpcError):
             reason=pb.FailureReason.Value(self.case["reason"]),
             serial=self.case.get("serial", ""),
             waited_ms=self.case.get("waited_ms", 0),
+            outcome=pb.CallOutcome.Value(self.case.get("outcome", "CALL_OUTCOME_UNSPECIFIED")),
         )
         return (("tap-failure-bin", failure.SerializeToString()),)
 
@@ -80,6 +81,7 @@ def test_defaults_match_the_table():
 def test_failures_map_by_reason(case):
     error = _map_rpc_error(_Status(case), serial="fallback")
     assert type(error) is RAISES[case["raises"]]
+    assert error.outcome.name == case.get("outcome", "CALL_OUTCOME_UNKNOWN").removeprefix("CALL_OUTCOME_")
     if isinstance(error, ServerError):
         assert error.code == case["status"]
         assert error.reason.name == case.get("reason", "FAILURE_REASON_UNSPECIFIED").removeprefix(

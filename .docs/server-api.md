@@ -941,6 +941,15 @@ host-issued command. Clients switch on `reason`; the status message is for human
 change. A status without the trailer did not come from the daemon (a proxy, a transport
 failure, a client-side deadline).
 
+`outcome` says what the call had done to the device when it failed. `reply { }` installs a `DeviceEffect` in the call's
+coroutine context; `AdbProcessRunner` and `DriverClient` count each command they send that is not known to only read
+(`isDeviceRead`, an allowlist: a command nobody recognises is a change) and each answer. Nothing sent: `NOT_STARTED`;
+all answered: `FAILED_AFTER_START`; one unanswered: `UNKNOWN`. Failures of processes the counters do not see (the
+driver's start, recordings, traces, profiles, the emulator, the microphone), uncertain effects the host core names
+itself, and `INTERNAL` are `UNKNOWN`. Response streams do the same (`Flow.replies()`). Clients take `UNSPECIFIED`, and a
+status without the trailer, for `UNKNOWN`. For a driver command answered with an error result, clients derive the same from
+`CommandEvidence.input_outcome`. An event's `indeterminate` is `outcome` `UNKNOWN` or `UNSPECIFIED`.
+
 | Condition | gRPC status | `FailureReason` |
 |---|---|---|
 | Missing or wrong token | `UNAUTHENTICATED` | `UNAUTHENTICATED` |
@@ -1058,7 +1067,8 @@ A conforming client:
 3. Attaches several devices in sorted serial order (a global lock order) and detaches every
    device it attached.
 4. Treats an `error` outcome as a typed failure keyed on `error.code`, and never retries a
-   mutation on `INDETERMINATE`. Maps RPC failures by the `tap-failure-bin` reason, never by
+   mutation on `INDETERMINATE`, nor a call whose `Failure.outcome` is not `NOT_STARTED`,
+   whatever its reason: the device may have carried it out. Maps RPC failures by that trailer's reason, never by
    the status message.
 5. Puts a client-side deadline on every call that is longer than the command's own timeout.
 
@@ -1092,7 +1102,7 @@ the subset still alive after the observation window. RunJob success means Androi
 the request. Job namespaces require API 34. Standby buckets require API 28, with RESTRICTED
 from API 31. The remaining controls are available from Tap's API 26 floor. Tap journals
 the original Doze force mode, standby bucket per user and package, and live battery state.
-Lost mutation replies have `ERR_INDETERMINATE`.
+A lost mutation reply has `outcome` `UNKNOWN`.
 
 `StartIntentActivity`, `SendBroadcast`, `StartIntentService` and `StopIntentService` take
 the same structured `AndroidIntent` on an attachment. An explicit service component is

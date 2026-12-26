@@ -101,6 +101,17 @@ has started, such a failure is reported as `INDETERMINATE` instead. `INDETERMINA
 `ACTION_REJECTED`, `AUT_CRASHED` and `AUT_ANR` mean the screen may have changed, so do not
 repeat a mutation after them blindly.
 
+Every Tap exception says what the failed call did to the device, in `outcome` (`CallOutcome`):
+
+| `outcome` | Meaning |
+|---|---|
+| `NOT_STARTED` | nothing that could change the device was sent: the call can be repeated |
+| `FAILED_AFTER_START` | the device was changed, or answered a request to change it, and the call failed after that: `clear_data` cleared the app, for example, and the app was then not seen to stop |
+| `UNKNOWN` | a change may have been sent and its answer never came; also when the server itself did not answer |
+
+It holds for driver commands and for what the server does with ADB (an app launch, a broadcast, a setting, a file).
+After anything but `NOT_STARTED`, look at the device before you repeat the call.
+
 ## An app that is not installed
 
 A selector inside `app(pkg)`, a wait for the app itself, or a toast or notification wait with a

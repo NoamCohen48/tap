@@ -43,6 +43,7 @@ import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.withTempFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
@@ -186,17 +187,16 @@ class AppMapService(
 
     override fun exportMap(request: ExportMapRequest): Flow<ExportMapResponse> =
         flow {
-            mapReply {
-                saved.export(request.mapName) { file ->
-                    Files.newInputStream(file).use { input ->
-                        while (true) {
-                            val chunk = ByteString.readFrom(input, CHUNK, CHUNK).takeIf { !it.isEmpty } ?: break
-                            emit(ExportMapResponse.newBuilder().setChunk(chunk).build())
-                        }
+            saved.export(request.mapName) { file ->
+                Files.newInputStream(file).use { input ->
+                    while (true) {
+                        val chunk = ByteString.readFrom(input, CHUNK, CHUNK).takeIf { !it.isEmpty } ?: break
+                        emit(ExportMapResponse.newBuilder().setChunk(chunk).build())
                     }
                 }
             }
-        }
+        }.catch { error -> throw if (error is IllegalArgumentException) InvalidArgumentException(error.message ?: "invalid request") else error }
+            .replies()
 
     override suspend fun importMap(requests: Flow<ImportMapRequest>): ImportMapResponse =
         mapReply {

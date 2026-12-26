@@ -14,7 +14,6 @@ import io.github.noamcohen48.tap.daemon.core.LogCaptureOffException
 import io.github.noamcohen48.tap.daemon.core.LogFilter
 import io.github.noamcohen48.tap.daemon.core.LogStart
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
@@ -103,7 +102,7 @@ class DeviceLogService(
             } finally {
                 log.release(subscription)
             }
-        }.catch { error -> throw if (error is CancellationException) error else error.toStatus() }
+        }.replies()
 
     override suspend fun markLog(request: MarkLogRequest): MarkLogResponse =
         reply {

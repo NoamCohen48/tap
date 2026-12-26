@@ -43,18 +43,15 @@ internal class FileHandlers(
     fun pullFile(request: PullFileRequest): Flow<PullFileResponse> =
         flow {
             transfers.withUpload("pull") { target ->
-                val size =
-                    reply {
-                        argumentDevicePath(request.devicePath)
-                        file(request.clientConnectionId, request.attachedDeviceId, "pull_file", request.devicePath, null) {
-                            it.pull(request.devicePath, target)
-                        }
-                        withContext(Dispatchers.IO) { Files.size(target) }
-                    }
+                argumentDevicePath(request.devicePath)
+                file(request.clientConnectionId, request.attachedDeviceId, "pull_file", request.devicePath, null) {
+                    it.pull(request.devicePath, target)
+                }
+                val size = withContext(Dispatchers.IO) { Files.size(target) }
                 emit(PullFileResponse.newBuilder().setSizeBytes(size).build())
                 transfers.chunks(target) { emit(PullFileResponse.newBuilder().setChunk(it).build()) }
             }
-        }
+        }.replies()
 
     suspend fun addMedia(requests: Flow<AddMediaRequest>): AddMediaResponse =
         reply {

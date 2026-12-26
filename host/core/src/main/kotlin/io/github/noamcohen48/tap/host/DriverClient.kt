@@ -527,7 +527,14 @@ class DriverClient private constructor(
         // A command's budget starts when the driver accepts it: behind a capture it would pay for
         // the capture. So it waits here, on its caller's time but not on its own budget.
         capturing.get()?.join()
-        return transport.submit(request.withEnvelope(sessionId, generation, timeoutMs), admission = { sessionGate?.invoke() })
+        val pending = transport.submit(request.withEnvelope(sessionId, generation, timeoutMs), admission = { sessionGate?.invoke() })
+        if (request.bodyCase == Request.BodyCase.COMMAND && request.command.isMutation) {
+            currentCoroutineContext()[DeviceEffect]?.let { effect ->
+                effect.sent()
+                pending.onEnd { if (pending.responseOrNull != null) effect.answered() }
+            }
+        }
+        return pending
     }
 
     /** The latest evidence capture; [submit] lets it finish first. */

@@ -88,7 +88,7 @@ class AgentBase:
                 ) from error
             if error.reason is FailureReason.UNAUTHENTICATED:
                 self._forget_client()
-            raise AgentError(_hint(error)) from error
+            raise AgentError(_hint(error) + (MAY_HAVE_RUN if may_have_run(error) else "")) from error
         except TapError as error:
             evidence_id = getattr(error, "evidence_id", None)
             seen = f"\n`evidence {evidence_id}` shows the screen as it was when this failed" if evidence_id else ""

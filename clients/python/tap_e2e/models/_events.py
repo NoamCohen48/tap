@@ -67,6 +67,18 @@ class AppDeath:
         return f"{self.package_name} crashed (pid {self.pid}): {what}"
 
 
+class CallOutcome(str, enum.Enum):
+    """What a failed call did to the device (``TapError.outcome``)."""
+
+    NOT_STARTED = "not_started"
+    """Nothing that could change the device was sent: the call can be repeated."""
+    FAILED_AFTER_START = "failed_after_start"
+    """The device was changed, or answered a request to change it, and the call failed after that."""
+    UNKNOWN = "unknown"
+    """A change may have been sent and nothing says what became of it. Also what an error has when
+    the server never answered."""
+
+
 class InputOutcome(str, enum.Enum):
     """What Tap knows about input dispatch."""
 

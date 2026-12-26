@@ -23,6 +23,7 @@ from .deadline import Deadline
 from .flows import Face, Flow, Flows, flow
 from .harness import DEFAULT, Conversation, Harness, Reply, Tool, open_harness
 from .routines import absent
+from .step_capture import may_have_run
 from .steps import FIND_TIMEOUT, STEP_HELP, Ran, Report, Step, execute, parse
 from .targets import UsageError
 
@@ -188,7 +189,7 @@ class _Goal:
         if report.failure is not None:
             self.say(next((f"  {line}" for line in report.text.splitlines() if line.startswith("stopped")), "  stopped"))
             # A step that may have done something, but is not in `ran`.
-            if isinstance(report.failure, AppDiedStep) or report.failure.exit_code == EXIT_NO_DAEMON or "INDETERMINATE" in str(report.failure):
+            if isinstance(report.failure, AppDiedStep) or report.failure.exit_code == EXIT_NO_DAEMON or may_have_run(report.failure):
                 self.repeatable = False
         self.deadline.check()
         return report

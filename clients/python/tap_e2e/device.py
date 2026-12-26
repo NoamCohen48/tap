@@ -30,6 +30,7 @@ from .models import (
     AppDeath,
     AppDeathKind,
     AttachedDeviceEntry,
+    CallOutcome,
     Capture,
     DeviceInfo,
     DisplayRotation,
@@ -1756,6 +1757,7 @@ class Device:
                     waited_ms,
                     polls,
                     last,
+                    outcome=CallOutcome.NOT_STARTED,
                     **evidence,
                 )
             time.sleep(poll_interval)

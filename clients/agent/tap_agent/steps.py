@@ -23,7 +23,7 @@ from .after_input import BETWEEN, Between, Shown
 from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep, NotSent, command_timeout
 from .deadline import Deadline, OutOfTime
 from .records import RecordStore
-from .step_capture import CURRENT, Capture
+from .step_capture import CURRENT, Capture, may_have_run
 from .targets import UsageError, parse_target
 
 MAX_STEPS = 20
@@ -426,7 +426,6 @@ def execute(
                 screen = again
 
         before, screen, done = screen, None, index + 1
-        connected = agent._client is not None
         try:
             output = send(judged if isinstance(judged, ScreenSnapshot) else None)
         except AgentError as error:
@@ -438,9 +437,7 @@ def execute(
             lines.append(f"{done}. ! {step.said}\n   " + step.told(str(error)))
             if isinstance(error, AppDiedStep):
                 stopped = "a watched app died"
-            elif _code(error) is ErrorCode.INDETERMINATE or (
-                connected and error.exit_code == EXIT_NO_DAEMON and step.args.verb in INPUTS | {"scroll-until"}  # lost during the call
-            ):
+            elif may_have_run(error):
                 stopped = f"step {done} may or may not have reached the device. Look at the screen; do not repeat it"
             else:
                 stopped = "it failed"

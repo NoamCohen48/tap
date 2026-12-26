@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.sdk
 
+import io.github.noamcohen48.tap.api.v1.CallOutcome
 import io.github.noamcohen48.tap.api.v1.Failure
 import io.github.noamcohen48.tap.api.v1.FailureReason
 import io.grpc.Metadata
@@ -53,11 +54,13 @@ class ConformanceTest {
                         .setReason(reason)
                         .setSerial(case.string("serial").orEmpty())
                         .setWaitedMs(case["waited_ms"]?.jsonPrimitive?.long ?: 0)
+                        .setOutcome(CallOutcome.valueOf(case.string("outcome") ?: "CALL_OUTCOME_UNSPECIFIED"))
                         .build()
                 trailers.put(FAILURE_TRAILER, failure)
             }
             val error = mapStatus(status, "fallback", status.asRuntimeException(trailers))
             val label = case.toString()
+            assertEquals((case.string("outcome") ?: "CALL_OUTCOME_UNKNOWN").removePrefix("CALL_OUTCOME_"), error.outcome.name, label)
             when (case.string("raises")) {
                 "wait_timeout" -> {
                     val timeout = assertIs<WaitTimeoutException>(error, label)
