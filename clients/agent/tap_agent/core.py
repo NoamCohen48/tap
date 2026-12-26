@@ -1827,7 +1827,7 @@ class Agent:
         self, target: str, text: str, device: str | None = None, settle: bool = False, sensitive: bool = False, *, timeout: float | None = None
     ) -> str:
         """Replaces the node's text (accessibility SET_TEXT, no key events). ``sensitive``: the
-        daemon logs the call without the text, so ``export`` never holds it."""
+        daemon logs the call without the text."""
         timeout = command_timeout(timeout)
         return self._act(device, target, "filled", lambda e: e.set_text(text, timeout, sensitive=sensitive), settle)
 

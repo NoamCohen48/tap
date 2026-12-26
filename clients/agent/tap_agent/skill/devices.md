@@ -1,25 +1,20 @@
-## Several devices or sessions
+## Starting an emulator
 
-`attach` another serial to the same session and pass `--device <serial>` to device steps.
-`--session <name>` (or `TAP_AGENT_SESSION`) keeps separate sessions apart; `sessions` lists
-them. `devices` includes API/model/emulator properties when available; `server-info` and
-`device-info` print complete SDK metadata (`--json` for the object); `device-info` is the
-whole device state, foreground activity included. `detach --device SERIAL` releases only that device,
-including temporary settings/files, and keeps the held session and its other devices alive.
+```sh
+tap-agent avds
+tap-agent emulator-start Medium_Phone 5558    # an even port, 5554 to 5682; prints the launch id and serial
+tap-agent emulator-wait LAUNCH_ID             # then attach the serial
+tap-agent emulator-stop LAUNCH_ID             # after release
+```
+
+## Several devices
+
+`attach` each one, then add `--device SERIAL` to every step. `detach --device SERIAL` frees one and keeps the rest.
+`--session NAME` keeps independent work apart. When somebody else holds a device, take another or wait with
+`attach SERIAL --wait-for-device 5m`; never end a session that is not yours.
 
 ## Quarantined devices
 
-A `QUARANTINED` device (see `devices`) is one Tap could not prove clean after a session. Never
-run tests on it. To look at it and fix it: `attach SERIAL --quarantined` (MCP:
-`inspect_quarantined`), then screenshot, snapshot and act as usual; Tap still puts back what
-the sessions changed when you `detach`, and the device stays quarantined. When it is in a good
-state, `devices unquarantine SERIAL` puts it back in service and says what is still off. Ask the user
-before unquarantining a device you did not check. One marked `retried on attach` needs none of
-this: the next attach retries its restore.
-
-## Starting an emulator
-
-For an offline emulator, use `tap-agent avds`, then `emulator-start AVD PORT LAUNCH_ID` with a
-caller-generated UUID. Use `emulator-wait LAUNCH_ID` before attaching. After detach,
-`emulator-stop LAUNCH_ID` stops that launch. The attached-device commands are
-`emulator-network`, `emulator-camera`, and `emulator-action`.
+Tap could not prove a `QUARANTINED` device clean after a session: never test on it. To look at it and fix it,
+`attach SERIAL --quarantined`, then `detach`. Ask the user before `devices unquarantine SERIAL`. One marked
+`retried on attach` needs nothing: attach it.

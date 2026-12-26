@@ -432,14 +432,14 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     ],
     # Agent setup
     "mcp": [("tap-agent mcp", ""), ("tap-agent mcp --allow-run", "")],
-    "skill": [("tap-agent skill", "---\nname: tap-agent\n…")],
+    "skill": [("tap-agent skill", "---\nname: tap-android\n…")],
 }
 
 # verb -> notes shown under the examples. Things the options table cannot say.
 NOTES: dict[str, list[str]] = {
     "snapshot": [
-        "`accepts=` says what the node takes: `tap`, `long`, `check`, `edit`, `scroll`, or `actions` "
-        "for accessibility actions only (see `action`).",
+        "`accepts=` says what the node takes: `tap`, `long-tap`, `edit`, `scroll`, or `actions` "
+        "for other accessibility actions (see `action`).",
         "The keyboard and the status and navigation bars collapse to one header line each; "
         "`--keyboard show` and `--system-bars show` list their nodes, `omit` drops them, and `--window N` "
         "shows one window in full.",

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import importlib.util
 import re
-from importlib.resources import files
+import shlex
 from pathlib import Path
 
-from tap_agent import cli
+from tap_agent import cli, steps
 from tap_agent.mcp_server import INSTRUCTIONS
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "gen_reference.py"
@@ -33,17 +33,27 @@ def test_reference_covers_every_verb_and_mcp_tool():
         assert f"`{name}(" in page
 
 
-def test_skill_event_option_list_matches_parser():
-    skill = files("tap_agent").joinpath("skill", "events.md").read_text(encoding="utf-8")
-    listed = skill.split("`--events`/`--expect` are available on ", 1)[1].split(", not on", 1)[0]
-    promised = set(re.findall(r"`([a-z-]+)`", listed))
-    supported = set()
-    for name, parser in _generator().subparsers(cli.parser()).items():
-        options = {option for action in parser._actions for option in action.option_strings}
-        if "--events" in options:
-            assert {"--expect", "--expect-death"} <= options
-            supported.add(name)
-    assert promised == supported
+def test_skill_examples_are_valid_commands():
+    """Every example line parses, and so does every step in a `do`; a command written as `tap-agent X` exists."""
+    verbs = set(_generator().subparsers(cli.parser()))
+    for page in (None, *cli.skill_topics()):
+        text = cli.skill_text(page)
+        for block in re.findall(r"```sh\n(.*?)```", text, re.DOTALL):
+            for line in block.replace("\\\n", " ").splitlines():
+                words = shlex.split(line, comments=True)
+                assert words[0] == "tap-agent", line
+                args = cli.parser().parse_args(words[1:])
+                if args.verb == "do":
+                    steps.parse([re.sub(r"\{\w+\}", "x", step) for step in args.steps])
+        for command in re.findall(r"`tap-agent ([a-z][a-z-]*)", text):
+            assert command in verbs, f"{page}: {command}"
+
+
+def test_skill_stays_short():
+    """An agent pays for the core on every task, and for a topic whenever it reads one."""
+    assert len(cli.skill_text().split()) <= 950
+    for topic in cli.skill_topics():
+        assert len(cli.skill_text(topic).split()) <= 300, topic
 
 
 def test_skill_names_every_topic():
