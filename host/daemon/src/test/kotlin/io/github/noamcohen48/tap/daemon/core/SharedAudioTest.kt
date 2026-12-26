@@ -126,6 +126,8 @@ class SharedAudioTest {
             source.started.await()
             source.configure()
             withTimeout(5000) { listenerReady.await() }
+            // Both readers must have joined: a packet sent before the recording joins is not recorded.
+            withTimeout(5000) { while (recorded.isEmpty()) delay(5) }
             source.packets(1, 1_000)
             withTimeout(10_000) { while (recorded.size < 1_001) delay(5) }
             release.complete(Unit)
