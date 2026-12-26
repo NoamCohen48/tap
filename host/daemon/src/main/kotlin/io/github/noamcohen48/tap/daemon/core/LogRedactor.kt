@@ -25,12 +25,20 @@ internal class LogRedactor {
     /** Re-redact durable copies after registering a new rule. Never persist the rule's secret. */
     var changed: () -> Unit = {}
 
-    /** Redacts [value] wherever it appears; ignored when shorter than [MIN_LITERAL_CHARS]. */
+    /**
+     * Redacts [value] wherever it appears; ignored when shorter than [MIN_LITERAL_CHARS]. Refused
+     * when there is no room to remember it: the caller must not use a secret nothing would hide.
+     */
     fun literal(value: String) {
         if (value.length < MIN_LITERAL_CHARS) return
         synchronized(lock) {
             // Longest first, so a value that contains another is replaced whole.
-            if (value in literals || literals.size >= MAX_LITERALS) return
+            if (value in literals) return
+            if (literals.size >= MAX_LITERALS) {
+                throw InvalidRedactionException(
+                    "an attachment hides at most $MAX_LITERALS different sensitive texts, and this one would be readable in its logs; attach the device again",
+                )
+            }
             literals = (literals + value).sortedByDescending { it.length }
         }
         changed()
@@ -111,7 +119,7 @@ internal class LogRedactor {
     companion object {
         const val REDACTED = "<redacted>"
         const val MIN_LITERAL_CHARS = 4
-        const val MAX_LITERALS = 256
+        const val MAX_LITERALS = 4_096
         const val MAX_PATTERNS = 64
         const val MAX_PATTERN_CHARS = 512
 

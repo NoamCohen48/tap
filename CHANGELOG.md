@@ -6,6 +6,11 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+- **Security, server**: a secret could be readable in the logs in three cases, all fixed: at the point where a long text was
+  cut short, after the first 256 texts typed with `sensitive`, and in the failure message of a test.
+  Past 4,096 such texts, typing one more now fails before input.
+- **Security, server**: app learning no longer puts screens of apps your evidence rules leave out into the history,
+  and a test saved as a file no longer has screens the history withheld.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
   they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
   (MCP `settle=false`) leaves it out.
