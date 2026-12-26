@@ -18,6 +18,7 @@ import io.github.noamcohen48.tap.api.v1.RecordingTimeline
 import io.github.noamcohen48.tap.api.v1.StopMicrophoneRequest
 import io.github.noamcohen48.tap.api.v1.StopMicrophoneResponse
 import io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader
+import io.github.noamcohen48.tap.daemon.core.InvalidRedactionException
 import io.github.noamcohen48.tap.daemon.core.OpusPcm
 import io.github.noamcohen48.tap.host.AudioCaptureException
 import io.github.noamcohen48.tap.host.CaptureBackendMissingException
@@ -627,7 +628,13 @@ class DeviceService(
             val timeoutMs =
                 if (command.hasTimeoutMs()) positive(command.timeoutMs, "command.timeout_ms") else attachedDevice.defaultTimeoutMs
             // Before it is typed: an app that logs what it was given must not leak it through the log.
-            command.sensitiveText()?.let { attachedDevice.eventRedactor.literal(it) }
+            command.sensitiveText()?.let {
+                try {
+                    attachedDevice.eventRedactor.literal(it)
+                } catch (full: InvalidRedactionException) {
+                    throw DaemonPreconditionException(full.message.orEmpty())
+                }
+            }
             val evidence = CommandEvidence.newBuilder()
                 .setClockId(MediaClock.id)
                 .setAttachedDeviceId(attachedDevice.id)
@@ -664,7 +671,7 @@ class DeviceService(
                     rules = rules,
                     videoTaps = { taps },
                     targetOf = { if (it.hasInputTarget()) it.inputTarget else null },
-                    resultOf = { it.readInWords(command) },
+                    resultOf = { it.readInWords(command, attachedDevice.eventRedactor::redact) },
                 ) {
                     if (keepEvent) {
                         if (command.opCase in NOTIFICATION_OPS) attachedDevice.deviceSession.conditions.allowNotificationListener()

@@ -57,4 +57,13 @@ class LogRedactorTest {
 
         assertEquals("ok1", redactor.redact("ok1"))
     }
+
+    @Test
+    fun `a text there is no room to hide is refused, not left readable`() {
+        repeat(LogRedactor.MAX_LITERALS) { redactor.literal("secret-$it") }
+        redactor.literal("secret-0")
+
+        assertFailsWith<InvalidRedactionException> { redactor.literal("one-too-many") }
+        assertEquals("<redacted>", redactor.redact("secret-0"))
+    }
 }

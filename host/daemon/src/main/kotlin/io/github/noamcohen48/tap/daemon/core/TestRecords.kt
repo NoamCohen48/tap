@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.daemon.core
 
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
+import io.github.noamcohen48.tap.api.v1.EvidenceStatus
 import io.github.noamcohen48.tap.api.v1.GetEvidenceResponse
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
 import io.github.noamcohen48.tap.api.v1.HistoryIssueKind
@@ -130,7 +131,8 @@ internal class TestRecords(
         return GetEvidenceResponse
             .newBuilder()
             .setEvidence(screen)
-            .apply { if (kept?.hasScreen() == true) setScreen(kept.screen) }
+            // What memory still has may say more than this test's history was allowed to keep.
+            .apply { if (screen.screen.status == EvidenceStatus.EVIDENCE_STATUS_CAPTURED && kept?.hasScreen() == true) setScreen(kept.screen) }
             .build()
     }
 

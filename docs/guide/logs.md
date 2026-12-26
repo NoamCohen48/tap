@@ -205,7 +205,9 @@ stays readable. A new pattern also applies to lines logged before it was added, 
 failure artifacts. Late rules rewrite retained segments; a failed rewrite is reported and
 blocks that archive's retained reads. Previously unrecognized values may have been on disk
 before a rule was added, and earlier exports/backups cannot be securely erased this way.
-Sensitive typed literals shorter than four characters are not registered automatically.
+Sensitive typed literals shorter than four characters are not registered automatically. An attachment
+hides at most 4,096 different ones; typing one more fails before input, because it would be readable
+in the log. Attach the device again to go on.
 Redaction hides known matches, not every possible app secret; keep storage private and inspect exports.
 
 ## Limits

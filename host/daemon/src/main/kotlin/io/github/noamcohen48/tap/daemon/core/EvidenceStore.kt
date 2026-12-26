@@ -362,6 +362,8 @@ internal class EvidenceStore(
                     link.callSeq?.let(::setCallSeq)
                     link.target?.let(::setTarget)
                     if (kept.screen != null) version?.let(::setAppVersion)
+                    // The client did not ask for this app's screens: only learning it did.
+                    if (record.learning && rulesExclude(record, kept)) learningOnly = true
                 }.build()
         withContext(Dispatchers.IO) {
             // A store that fails says so in the history itself; it never fails a call.
@@ -369,6 +371,11 @@ internal class EvidenceStore(
         }
         if (record.historyOnly) synchronized(records) { records.remove(record.base.evidenceId) }
     }
+
+    private fun rulesExclude(
+        record: Record,
+        kept: Captured,
+    ): Boolean = record.rules.packages.isNotEmpty() && kept.screen != null && kept.evidence.packageName !in record.rules.packages
 
     private suspend fun read(
         record: Record,

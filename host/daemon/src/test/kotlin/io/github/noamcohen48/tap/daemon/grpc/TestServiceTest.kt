@@ -179,6 +179,18 @@ class TestServiceTest {
         }
 
     @Test
+    fun `a failure's message is published without what the test hid`(): Unit =
+        runBlocking {
+            AttachedHarness.with(Adb("fake-adb")) {
+                val attempt = begin("a")
+                attached.eventRedactor.literal("hunter2-pin")
+                end(attempt, TestOutcome.TEST_OUTCOME_FAILED, TestFailure.newBuilder().setMessage("expected hunter2-pin").build())
+                val finished = daemon.activity.subscribe(0).backlog.last { it.hasTestFinished() }.testFinished
+                assertEquals("expected <redacted>", finished.failure.message)
+            }
+        }
+
+    @Test
     fun `a file is saved only of a known test, by a daemon that has the viewer`(): Unit =
         runBlocking {
             AttachedHarness.with(Adb("fake-adb")) {

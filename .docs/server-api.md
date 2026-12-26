@@ -74,7 +74,9 @@ Calls are redacted with generated known-field-only copying (no reflection): unkn
 fields, binary payloads and free-form failure text are not copied, sensitive text commands
 redact their string selectors and arguments, clipboard strings are always withheld. A
 `RedactLog` rule added later also rewrites that attachment's calls and deaths already kept, and
-the structured screens (never the pictures).
+the structured screens (never the pictures). An attachment holds at most 4096 different literals;
+a `RedactLog` or a sensitive text command past that is `FAILED_PRECONDITION` before anything is sent, because
+the text would be readable in the log. Text is redacted before it is cut to a length limit.
 
 Kept screens are files next to the segments, named by their SHA-256, so an unchanged screen or
 picture is stored once per connection. They count in `retained_bytes` and in every limit. Outside

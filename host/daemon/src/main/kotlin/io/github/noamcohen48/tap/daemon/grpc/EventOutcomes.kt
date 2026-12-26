@@ -16,21 +16,25 @@ internal fun Failure.isIndeterminateOutcome(): Boolean =
 
 /**
  * What [command] read, in one short line for the event log; null for an input, a wait or a failure. Android
- * itself reports the text of a password field as dots.
+ * itself reports the text of a password field as dots. [redact] sees each text whole, before it is cut short:
+ * the beginning of a secret would no longer be recognised.
  */
-internal fun CommandResult.readInWords(command: Command): String? =
+internal fun CommandResult.readInWords(
+    command: Command,
+    redact: (String) -> String,
+): String? =
     when {
         hasBool() -> bool.toString()
         hasCount() -> count.toString()
-        hasSnapshot() && command.hasSnapshot() -> snapshot.inWords()
+        hasSnapshot() && command.hasSnapshot() -> snapshot.inWords(redact)
         hasSnapshots() -> snapshots.elementsCount.let { if (it == 1) "1 element" else "$it elements" }
         else -> null
     }
 
-private fun ElementSnapshot.inWords(): String =
+private fun ElementSnapshot.inWords(redact: (String) -> String): String =
     when {
-        text.isNotEmpty() -> quoted(text)
-        contentDescription.isNotEmpty() -> quoted(contentDescription)
+        text.isNotEmpty() -> quoted(redact(text))
+        contentDescription.isNotEmpty() -> quoted(redact(contentDescription))
         else -> className.substringAfterLast('.')
     }
 

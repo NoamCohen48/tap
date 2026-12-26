@@ -98,6 +98,9 @@ internal class RunningTests(
     ): Boolean {
         val attempt = attempts[attemptId]?.takeIf { it.connectionId == connectionId } ?: return false
         attempts.remove(attemptId)
+        val redactors = attempt.devices.map { it.eventRedactor.copy() }
+        // A client's message can quote what a test typed: activity readers get it without the secrets.
+        val shown = failure?.toBuilder()?.setMessage(redactors.fold(failure.message) { text, redactor -> redactor.redact(text) })?.build()
         attempt.devices.forEach { if (it.testAttemptId == attemptId) it.testAttemptId = null }
         ended[attemptId] =
             EndedTest(
@@ -109,12 +112,12 @@ internal class RunningTests(
                 attempt.startedAtMs,
                 System.currentTimeMillis(),
                 outcome,
-                failure,
+                shown,
                 attempt.devices.flatMapTo(attempt.packages) { it.evidenceRules.packages },
-                attempt.devices.map { it.eventRedactor.copy() },
+                redactors,
             )
         val finished = TestFinished.newBuilder().setTestAttemptId(attemptId).setTest(attempt.test).setOutcome(outcome)
-        failure?.let(finished::setFailure)
+        shown?.let(finished::setFailure)
         activity.append(Activity.newBuilder().setClientConnectionId(connectionId).setTestFinished(finished))
         return true
     }
