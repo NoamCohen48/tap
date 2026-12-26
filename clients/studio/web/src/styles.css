@@ -1,4 +1,4 @@
-/* Tap brand tokens (docs/stylesheets/brand.css), light and dark, as in .docs/studio-demo.html.
+/* Tap brand tokens (docs/stylesheets/brand.css), light and dark.
    No web fonts: the page is served from loopback and must work offline. */
 :root {
   --bg: #eef0f3;

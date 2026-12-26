@@ -1,11 +1,8 @@
 # Pool, leases and the journal lock — what the daemon owns and why
 
 Date: 2026-09-20. Decision record for the Phase 2 pool. It explains the pieces that existed
-after the first cut, why two of them were removed, and why the third stays. The plan
-(`android-e2e-framework-implementation-plan.md` §18) described a host-side pool with roles and
-constraints; this record supersedes that section for the pool (see `CLAUDE.md`: the plan is a
-design reference, not a source of truth, and changes to it need the owner's approval, which
-this had).
+after the first cut, why two of them were removed, and why the third stays. The original design described a
+host-side pool with roles and constraints; this record supersedes it, with the owner's approval.
 
 ## The three pieces the first cut had
 

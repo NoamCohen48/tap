@@ -2,7 +2,7 @@
 
 Date: 2026-12-22. Status: **approved by the owner on 2026-12-22**, all recommendations of
 section 6 included. All steps of the plan are implemented.
-Presentation of the proposal: [`app-explorer-deck/`](app-explorer-deck/README.md). It replaces
+It replaces
 `app-explorer.md` and PR #23, closed without merging and kept under the tag
 `archive/app-explorer-2026-10`.
 

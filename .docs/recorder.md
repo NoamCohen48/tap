@@ -3,8 +3,7 @@
 Date: 2026-09-29. Decision record, **accepted** 2026-09-29 (owner approved the design and the UI
 demo and asked to start). Owner answers of 2026-09-29 are folded in (separate package, React
 front end on a Python back end, a live screen as paired frames for v1, JSON output only, one
-device, experimental). The screen research and its decision are in `screen-streaming.md`; the
-clickable UI demo is `studio-demo.html` (open it in a browser; a mock app, no device).
+device, experimental). The screen research and its decision are in `screen-streaming.md`.
 
 Tap Studio (`tap-studio`) is a new client: a local web app that shows a device's screen live,
 overlays its accessibility nodes, lets the user act on them by clicking in the browser, and
@@ -241,10 +240,10 @@ v1 needs no new daemon RPC for the screen: the paired-frame loop is `ScreenSnaps
 
 ## The UI
 
-The first version followed the demo (`studio-demo.html`): a click mode in the top bar (Act /
+The first version followed a clickable mock: a click mode in the top bar (Act /
 Assert / Inspect) decided what a click on the screen did, the wheel scrolled, a drag swiped,
 Alt-click long-tapped and a rail beside the phone held Back, Home, the panels and an App menu.
-The demo is kept as the record of that design; it no longer matches the page.
+
 
 **Select, then choose (owner, 2026-10-02).** Clicking the phone image to act made the
 recordable steps whatever a mouse gesture could express (no swipe up or down, no scroll until,

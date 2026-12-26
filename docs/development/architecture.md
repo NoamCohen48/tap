@@ -19,7 +19,7 @@ travels between them, and the rules the whole design is built around.
 ## Three parts
 
 **The driver** is an instrumentation package installed next to your app. It runs UiAutomator
-and serves a small framed-JSON protocol (TAP1) over a socket that the server forwards through
+and serves a small protocol (TAP1: framed protobuf messages) over a socket that the server forwards through
 ADB. It is a *separate* package, so it survives your app being force-stopped, cleared or
 reinstalled mid-test. It keeps no element handles between commands: every command carries a
 selector, the driver resolves it against the accessibility tree right then, acts, and answers.
@@ -77,8 +77,9 @@ The view of one run is `web/run`: `tap-test` shows it, and the server bundles a 
 | Contracts | `contracts/` | `contracts/proto` is the one protobuf schema. `:contracts:schema` (messages), `:contracts:api` (gRPC stubs), `:contracts:protocol` (TAP1 framing, handshake, validation) |
 | Driver | `device/driver/` | `:device:driver` (the instrumentation APKs), `:device:driver:core` (Android code), `:device:driver:command-engine` (pure-JVM command pipeline) |
 | App library | `device/sync-sdk/` | `:device:sync-sdk`, an optional library an app can ship to report when it is busy (experimental) |
+| Bounds library | `device/bounds-sdk/` | `:device:bounds-sdk`, an optional library for debug builds that records the app's View bounds while a video is captured (experimental) |
 | Server | `host/` | `:host:core` (ADB, sessions, journals, driver client, app lifecycle), `:host:daemon` (the `tap` server and CLI), `:host:validation` (device fault-injection suite) |
-| Clients | `clients/` | `:clients:kotlin:sdk`, `:clients:kotlin:junit5`, `clients/python` (`tap-e2e`), `clients/agent` (`tap-agent`), `clients/studio` (`tap-studio`), `clients/watcher` (`tap-watcher`) |
+| Clients | `clients/` | `:clients:kotlin:sdk`, `:clients:kotlin:junit5`, `clients/python` (`tap-e2e`), `clients/agent` (`tap-agent`), `clients/studio` (`tap-studio`), `clients/watcher` (`tap-watcher`), `clients/explorer` (`tap-explorer`), `clients/test` (`tap-test`) |
 | Test app | `fixture-app/`, `samples/` | `:fixture-app`, the app the suites run against; `:samples:fixture-tests`, the Kotlin client suite |
 
 Dependencies only point one way: clients depend on `:contracts:api` and nothing else, and
@@ -94,8 +95,9 @@ nothing under `host/` depends on `clients/`.
   connection starts with an authenticated handshake that checks the protocol version, the
   driver build and its capabilities.
 
-Both are versioned and only grow: fields and values are added, never removed, renumbered or
-retyped, and CI checks that with `buf breaking`.
+Both are versioned. While Tap is 0.x either may change incompatibly. CI runs `buf breaking`
+against the commit named in `contracts/proto/BREAKING_BASELINE`, so every break is a deliberate
+move of that baseline.
 
 ## Client connections, roles, and attached devices
 

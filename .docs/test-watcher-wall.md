@@ -12,9 +12,9 @@ history, its steps) is.** The fleet is context for that, not the point.
 
 ## What was compared
 
-Two mocks in this folder (simulated devices, no back end):
+Two clickable mocks (simulated devices, no back end; in git history):
 
-- [test-watcher-layouts-demo.html](test-watcher-layouts-demo.html) has three layouts:
+- The layouts mock had three:
   - **Wall**: a grid of live screens.
   - **Spotlight**: one large screen with a filmstrip and "follow failures".
   - **Lanes**: time-first rows per device, with frames at the cursor.
@@ -22,8 +22,7 @@ Two mocks in this folder (simulated devices, no back end):
   Owner's verdict: Lanes buries the job, and Spotlight shows it but is not built around it. The
   Wall does it best, because you open a device and investigate it. The Wall's weak point was
   the running step: it was laid over the bottom of the screen and cut off.
-- [test-watcher-wall-demo.html](test-watcher-wall-demo.html) compares two designs after a
-  separate design review:
+- The wall mock compared two designs after a separate design review:
   - **Refined wall**: the step moves under the screen. Failures stay until seen. Opening a
     device gives the full investigation view with the other devices beside it.
   - **Triage desk**: devices → steps → evidence, opening on a "needs attention" feed of

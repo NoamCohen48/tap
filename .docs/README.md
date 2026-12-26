@@ -3,9 +3,12 @@
 Internal history and reasons, not the source of truth: where a file and the code differ, the code
 wins. Add a line here with each new file. Public documentation is in `docs/`.
 
+Delete a record once it only repeats git history: a finished todo, progress log, dated validation run,
+mock or superseded decision. Move what is still open to `framework-gaps.md` first.
+
 ## Start here
 
-- `project-architecture.md` — current modules and file layout.
+- `project-architecture.md` — how the parts fit together.
 - `daemon-architecture.md` — names and roles of daemon, clients and driver.
 - `server-api.md` — the daemon contract (`tap.v1`). Update with any proto change.
 - `protocol-contract.md` — the implemented device wire contract. Update with any protocol change.
@@ -15,7 +18,7 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
 - `product-ideas.md` — suggested new clients and what could come next for `tap-test`; not approved work.
 - `run-comparison.md` — proposal: compare a failed test run with the last one that passed. Not built.
 - `app-rules.md` — proposal: rules that must always hold, which Tap tries to break by exploring. Not built.
-- `code-review.md`, `code-review-status.md` — the full review, each item's status and the decisions.
+- `code-review-status.md` — what is left of the full code review, and the decisions taken on it.
 - `upstream-reference-audit.md` — what to adopt, adapt or not copy from other tools, with pinned commits.
 - `release-engineering.md` — one version for everything, CI jobs, releases.
 
@@ -45,8 +48,7 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
 ## Evidence, history and media
 
 - `history-and-logging-policy.md` — durable logs, retention, protected ranges. Current decision.
-- `history-api-revision.md`, `history-command-consolidation.md`, `history-debugging-gaps.md` — how the
-  history API got its shape, and what evidence is still missing.
+- `history-debugging-gaps.md` — what evidence history still misses.
 - `step-evidence.md` — the screen kept around inputs and failures.
 - `app-logs.md` — the streamed device log with action lines and redaction.
 - `run-records.md` — reports owned by the test runner.
@@ -58,28 +60,16 @@ wins. Add a line here with each new file. Public documentation is in `docs/`.
 ## Clients
 
 - `agent-surface.md` — `tap-agent`: snapshots with refs, event log, CLI and MCP.
-- `agent-api-coverage.md`, `tap-agent-todo.md` — what the agent covers, and approved work left.
-- `agent-snapshots-live-validation.md` — live check of contextual snapshots.
-- `agent-step-recordings.md` — superseded by `history-and-logging-policy.md`.
+- `agent-api-coverage.md` — what the agent covers and leaves out.
 - `recorder.md`, `studio-workflows.md`, `studio-todo.md` — Tap Studio: design, approved scope, what is
-  left. `studio-demo.html` is the first mock.
+  left.
 - `test-watcher.md` — `tap-watcher`. Its main job is investigating one device; the view of many
   devices is secondary, and the current step must stay readable.
 - `test-watcher-wall.md` — `tap-watcher` with many devices, and the pictures before and after each
-  action. Mocks: `test-watcher-layouts-demo.html`, `test-watcher-wall-demo.html`.
+  action.
 - `app-explorer-redesign.md` — `tap-explorer`: the daemon draws a map of an app's screens from any
-  session; design, plan and measurements. Slides in `app-explorer-deck/` (own lockfile, no CI).
+  session; design, plan and measurements.
 - `learn-app-maps.md` — every session of a switched-on app adds what it saw to the app's saved map: how it
   captures, thins, stops at the limits and protects privacy.
 - `app-map-states.md` — what a screen of the map can show (errors, messages, changed controls): the rule,
   what counts as data, measurements.
-- `test-watcher-review.md`, `test-watcher-test-markers.md`, `test-watcher-demo.html` — review status,
-  deferred markers, mock.
-
-## Origins
-
-- `android-e2e-framework-design.md`, `android-e2e-framework-feasibility.md`,
-  `android-e2e-framework-implementation-plan.md` — the original design. Records cite its sections as
-  "plan §N".
-- `phase-0-progress.md`, `phase-1-progress.md`, `nextplayer-demo-validation.md` — early validation.
-- `missing-actions-upstream-comparison.html`, `code-review.html` — page versions of older reports.

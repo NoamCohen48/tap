@@ -45,5 +45,4 @@ Layout:
 
 Regenerate bindings with `.venv/bin/python clients/watcher/scripts/gen_protos.py` after
 contract edits. Checks: `pytest clients/watcher/tests`, and `bun run test` / `bun run build`
-in `clients/watcher/web`. Design: `.docs/test-watcher.md`; review and its fix status:
-`.docs/test-watcher-review.md`.
+in `clients/watcher/web`. Design: `.docs/test-watcher.md`.

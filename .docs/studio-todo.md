@@ -1,17 +1,8 @@
 # Tap Studio follow-up
 
-Audit baseline: merged PR #40 (counted/timed presses and private app data) and the then-open
-PR #41 (agent SDK adapters and durable intent recordings), not yet merged when this was written. This is the explicit remainder of the
-owner-approved Studio coverage work, not a promise that every agent command belongs in Studio.
-
-## Approved workflow follow-up (in progress, not deferred)
-
-The owner subsequently approved the audit's recommended improvements. The execution gate,
-selector-first composer, complete field editing, recording-only undo/redo/duplicate, browser
-control, parameters, private named library, headless replay/Python export and per-run diagnostics
-are tracked in [studio-workflows.md](studio-workflows.md). Do not treat this as evidence that
-unfinished features are implemented. The remaining sections below are the explicitly deferred
-work, including broader follow-ups beyond that approved scope.
+What Tap Studio does not do yet, from the owner-approved coverage work. Not every `tap-agent`
+command belongs in Studio. The approved authoring workflow is in
+[studio-workflows.md](studio-workflows.md).
 
 ## Larger recording-model work
 
@@ -26,7 +17,7 @@ work, including broader follow-ups beyond that approved scope.
   successful composer steps; it is not an execution journal. Keep that difference explicit rather
   than claiming process-crash safety or automatically retrying a mutation.
 
-## Operational tooling deferred from this change
+## Operational tooling
 
 - [ ] Streamed browser transfers larger than 1 MiB (private files, whole database bundles and
   diagnostics). The new unary tools deliberately cap bytes and refuse oversized results rather

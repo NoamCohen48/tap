@@ -56,7 +56,7 @@ This reverses a recorded invariant from the pre-migration architecture ("`host:c
 Kotlin clients and the service have no Android API or coroutine dependency; only the validation
 executable uses kotlinx.coroutines"). The current architecture now records the landed host,
 service and Kotlin-client coroutine state; the obsolete synchronous-client note was removed. It is *not* a
-departure from the implementation plan: plan §12 always specified a coroutine test surface
+departure from the original design, which always specified a coroutine test surface
 (`tapTest`, one coroutine per device, `DeviceBarrier`, root job cancelled by JUnit timeout,
 bounded non-cancellable teardown); the synchronous API was a deliberate simplification
 recorded in `framework-gaps.md` ("Synchronous API instead of `tapTest` coroutine scope").
@@ -187,7 +187,7 @@ recommendation is kept here only as the record of the trade-off.
 - `DriverLifecycle.kt`, `AppLifecycle.kt`: `Thread.sleep` polling → `delay`; the output-drain
   thread → `launch(Dispatchers.IO)` in a scope tied to the running instrumentation.
 - `DeviceSession` / `SessionJournal`: `suspend` where they call the above; teardown paths run
-  under `withContext(NonCancellable)` because cleanup must complete (plan §9/§12: bounded
+  under `withContext(NonCancellable)` because cleanup must complete (bounded
   non-cancellable teardown, quarantine on failure) — cancellation must never skip the journal
   write.
 - **Every ADB call stays serial-specific and no journal/lease semantics change.** The
@@ -230,7 +230,7 @@ recommendation is kept here only as the record of the trade-off.
   `App` methods become `suspend`; `Device.awaitUntil` uses `delay`. Deadlines: per-call
   `withDeadlineAfter` stays (server-side enforcement) *and* the test's root job deadline
   cancels the RPC client-side.
-- JUnit 5 (`TapExtension`), per plan §12: `BeforeEachCallback` creates the per-test root
+- JUnit 5 (`TapExtension`): `BeforeEachCallback` creates the per-test root
   `Job` + deadline; `InvocationInterceptor` binds it; `tapTest { }` is the mandatory entry
   point for suspending framework calls (`@Test fun x() { tapTest { … } }` — use a block body
   so the generic `tapTest` result cannot infer a non-`Unit` JVM return type that JUnit skips).
@@ -352,7 +352,7 @@ device matrix is emulator-5554 (API 34) + 85e49002 (Samsung SM-J810G, API 29).
    including `siblingFailureCancelsWaitWithoutReplay`, plus one device-free discovery guard.
 5. **Landed (`03b00b7`): docs sweep**: `server-api.md` (status mapping unchanged but the server-handler description),
    `project-architecture.md` module table and threading notes, `release-engineering.md`
-   version lines, `phase-1-progress.md` if any checklist row is touched, this file's status.
+   version lines, this file's status.
 
 ## Risks and open questions
 
@@ -370,7 +370,7 @@ device matrix is emulator-5554 (API 34) + 85e49002 (Samsung SM-J810G, API 29).
 - **`Dispatchers.IO` sizing.** Default parallelism 64; the service holds one reader + one
   heartbeat per open session plus adb calls. Fine for the local matrix; revisit
   (`limitedParallelism` / own dispatcher) if a pool of dozens of devices appears.
-- **`runBlocking` in JUnit.** `tapTest` blocks the JUnit thread by design (plan §12: real time,
+- **`runBlocking` in JUnit.** `tapTest` blocks the JUnit thread by design (real time,
   not virtual). JUnit's `@Timeout` interrupts the thread; `runBlocking` translates the
   interrupt into cancellation of the root job, which is exactly the plan's behaviour — covered
   by deterministic unit tests (`TapTestBridgeTest`: thread interruption cancels the root job;
