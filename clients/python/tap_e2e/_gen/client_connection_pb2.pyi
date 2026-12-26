@@ -153,18 +153,20 @@ class ListConnectionsRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class AttachedDeviceEntry(_message.Message):
-    __slots__ = ("attached_device_id", "serial", "generation", "evidence", "learned_packages")
+    __slots__ = ("attached_device_id", "serial", "generation", "evidence", "learned_packages", "learn")
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
     SERIAL_FIELD_NUMBER: _ClassVar[int]
     GENERATION_FIELD_NUMBER: _ClassVar[int]
     EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     LEARNED_PACKAGES_FIELD_NUMBER: _ClassVar[int]
+    LEARN_FIELD_NUMBER: _ClassVar[int]
     attached_device_id: str
     serial: str
     generation: int
     evidence: _command_pb2.EvidencePolicy
     learned_packages: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., generation: _Optional[int] = ..., evidence: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ..., learned_packages: _Optional[_Iterable[str]] = ...) -> None: ...
+    learn: bool
+    def __init__(self, attached_device_id: _Optional[str] = ..., serial: _Optional[str] = ..., generation: _Optional[int] = ..., evidence: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ..., learned_packages: _Optional[_Iterable[str]] = ..., learn: _Optional[bool] = ...) -> None: ...
 
 class ConnectionEntry(_message.Message):
     __slots__ = ("client_connection_id", "name", "hold", "idle_ms", "attached_devices", "created_at_epoch_ms", "last_activity_at_epoch_ms", "in_flight", "observing")

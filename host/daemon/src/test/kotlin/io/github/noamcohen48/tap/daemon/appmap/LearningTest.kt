@@ -220,6 +220,16 @@ class LearningTest {
         }
 
     @Test
+    fun `screens of an app the client's rules leave out are kept for learning only`() =
+        phoneTest(rules = EvidenceRules.DEFAULT.copy(packages = setOf("com.other"))) {
+            learn()
+            tap("Cart")
+            detach()
+            assertTrue(kept().isNotEmpty())
+            assertEquals(emptyList(), kept(learning = false))
+        }
+
+    @Test
     fun `a session whose client is gone goes into the map too`() =
         phoneTest {
             learn()
@@ -262,6 +272,7 @@ class LearningTest {
             learn()
             tap("Cart")
             assertEquals(emptyList(), entry().learnedPackagesList)
+            assertFalse(entry().learn)
             detach()
             delay(200)
             assertEquals(emptyList(), captures)

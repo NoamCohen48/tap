@@ -149,6 +149,7 @@ class HeldConnectionTest {
         .setSerial(serial)
         .setGeneration(generation)
         .addLearnedPackages("com.shop")
+        .setLearn(true)
         .build()
 
     private fun held(

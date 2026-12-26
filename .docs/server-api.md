@@ -74,7 +74,9 @@ Calls are redacted with generated known-field-only copying (no reflection): unkn
 fields, binary payloads and free-form failure text are not copied, sensitive text commands
 redact their string selectors and arguments, clipboard strings are always withheld. A
 `RedactLog` rule added later also rewrites that attachment's calls and deaths already kept, and
-the structured screens (never the pictures).
+the structured screens (never the pictures). An attachment holds at most 4096 different literals;
+a `RedactLog` or a sensitive text command past that is `FAILED_PRECONDITION` before anything is sent, because
+the text would be readable in the log. Text is redacted before it is cut to a length limit.
 
 Kept screens are files next to the segments, named by their SHA-256, so an unchanged screen or
 picture is stored once per connection. They count in `retained_bytes` and in every limit. Outside
@@ -470,7 +472,7 @@ connection is `PERMISSION_DENIED`, and an unknown id is `NOT_FOUND`.
 
 `Command`:
 
-- It is `optional timeout_ms` (absent = the attachment's default) plus a `oneof op` with one
+- It is `optional timeout_ms` (absent = the attachment's default; outside 1 ms..120 s is `INVALID_ARGUMENT`) plus a `oneof op` with one
   message per **public** protocol command.
 - The host-internal ops — `health`, `screenshot`, `sync_bootstrap`, `sync_poll` — are not
   `Command` cases: they exist only in the internal `tap.wire.v1.Request` body. Their old field
@@ -588,7 +590,8 @@ device is looked up: stopping, clearing or uninstalling them would end the sessi
     is a `chunk`.
   - The server spools the upload to an owner-only file under `<state-dir>/uploads` and rejects
     a missing or repeated header, a size outside 1 B..1 GiB, and any mismatch with `size_bytes`.
-  - It then installs the file and deletes it.
+  - It reads the package name in the APK's manifest and refuses another app's APK (`INVALID_ARGUMENT`) before
+    it installs anything, then installs the file and deletes it.
 - `Uninstall`, `IsInstalled`, `ForceStop`, `ClearData`, `GrantPermission`.
 - `GetVersion` → `version` (`AppVersion{name, code}`), absent when the app is not installed: a read, not logged.
 - `RevokePermission(permission)`: `pm revoke`, then proof from `dumpsys package` that the

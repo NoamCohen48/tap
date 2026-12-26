@@ -39,7 +39,7 @@ internal class PermissionCommands(
     /**
      * Clicks the one button offering [choice], after selecting the [accuracy] radio when one is
      * named. `NOT_FOUND` when the dialog (or this choice or accuracy in it) is not showing,
-     * `AMBIGUOUS` when several windows offer it; both checked for button and radio before any input.
+     * `AMBIGUOUS` when several windows offer it, or one the accuracy and another the choice; both checked for button and radio before any input.
      */
     fun choose(
         context: CommandContext,
@@ -65,6 +65,10 @@ internal class PermissionCommands(
                 throw error
             }
         try {
+            // Two dialogs at once: the accuracy of one must not be set and the other answered.
+            if (radio != null && radio.accessibilityNodeInfo.windowId != button.accessibilityNodeInfo.windowId) {
+                throw CommandFailure(ErrorCode.ERR_AMBIGUOUS, message = "$accuracy and $choice are offered by different permission dialogs")
+            }
             radio?.let(displays::of)
             displays.of(button)
             context.markMutationStarted()

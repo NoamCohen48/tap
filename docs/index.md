@@ -227,7 +227,7 @@ or cleared. [Architecture](development/architecture.md) has the details.
     ---
 
     A CLI and an MCP server that read the screen as text with refs, report what each step
-    changed, and export the session for a test.
+    changed, and keep a history of the session.
 
     [:octicons-arrow-right-24: Tap agent](agent/index.md)
 

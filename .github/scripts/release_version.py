@@ -39,6 +39,12 @@ def committed_version(root: pathlib.Path = ROOT) -> str:
         metadata = tomllib.loads(path.read_text())["project"]
         if metadata["version"] not in (version, normalized):
             raise ValueError(f"{path.relative_to(root)} says {metadata['version']}, expected {version}")
+        # The parts are built and tested together only: one that asks for an older part would run against it.
+        required = [*metadata.get("dependencies", ()), *metadata.get("optional-dependencies", {}).get("daemon", ())]
+        for requirement in required:
+            part = re.match(r"tap-(?:e2e|daemon)(?:>=|==)([^\s;,]+)", requirement)
+            if part and part[1] not in (version, normalized):
+                raise ValueError(f"{path.relative_to(root)} requires {part[0]}, expected {version}")
     return version
 
 

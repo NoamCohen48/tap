@@ -33,6 +33,13 @@ class SelectorPickTest {
     }
 
     @Test
+    fun presenceNeedsTheMatchThePickAsksFor() {
+        assertEquals(1, SelectorPick.of(selector).present)
+        assertEquals(1, SelectorPick.of(selector.pickFirst()).present)
+        assertEquals(3, SelectorPick.of(selector.pickAt(2)).present)
+    }
+
+    @Test
     fun atNeedsIndexPlusOneMatches() {
         val pick = SelectorPick.of(selector.pickAt(2))
 

@@ -176,10 +176,16 @@ def test_the_paths_that_were_learned_are_told_apart(agent, maps):
     assert "2 paths (1 learned), newest" in agent.map("show")
 
 
+def test_an_attachment_that_may_be_learned_from_later_is_refused_too(agent):
+    agent.attach("emulator-5554")  # no app is learned yet
+    with pytest.raises(AgentError, match="attached with learning on"):
+        agent.attach("emulator-5554", learn=False)
+
+
 def test_a_session_says_that_it_is_learned_from_or_stays_apart(fake, agent):
     fake.devices.learned = ["com.shop"]
     assert "learning com.shop: " in agent.attach("emulator-5554")
-    with pytest.raises(AgentError, match="com.shop is learned from it; detach it first"):
+    with pytest.raises(AgentError, match="attached with learning on; detach it first"):
         agent.attach("emulator-5554", learn=False)
     assert "learning" not in agent.attach("other", learn=False)
     assert fake.devices.attach_requests[-1].HasField("learn")
@@ -200,7 +206,7 @@ def test_wrong_options_are_usage_errors(fake, monkeypatch, capsys, words):
 @pytest.mark.anyio
 async def test_the_mcp_tool(agent, maps):
     async with Client(create_server(lambda _: agent), mode="legacy") as client:
-        shown = await client.call_tool("app_map", {"action": "show", "value": "Cart"})
-        wrong = await client.call_tool("app_map", {"action": "path"})
+        shown = await client.call_tool("map", {"action": "show", "value": "Cart"})
+        wrong = await client.call_tool("map", {"action": "path"})
     assert not shown.is_error and "Tap “Basket”" in shown.content[0].text
     assert wrong.is_error

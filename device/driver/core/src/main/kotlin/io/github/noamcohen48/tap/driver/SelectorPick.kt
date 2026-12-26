@@ -29,6 +29,9 @@ internal class SelectorPick private constructor(
             else -> Outcome.Failed(ErrorCode.ERR_NOT_FOUND)
         }
 
+    /** How many matches make the picked node present: a second one is no reason to look absent. */
+    val present: Int get() = if (exactlyOne) 1 else wanted
+
     companion object {
         fun of(selector: Selector): SelectorPick =
             when (selector.pickCase) {

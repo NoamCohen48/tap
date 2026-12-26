@@ -130,11 +130,16 @@ def test_a_goal_runs_the_models_steps_checks_them_and_keeps_the_way(fake, agent,
 
     pages()  # back at the start: the same goal needs no model
     received = codex()
-    again = goal.run(agent, "which  browser?")
+    again = goal.run(agent, "Which browser?")
     assert again.done and again.replayed and again.answer == outcome.answer and again.usage == {}
     assert received() == [] and _taps(fake) == 4
     saved = next(agent.out_dir.joinpath("flows").iterdir())
     assert stat.S_IMODE(saved.stat().st_mode) == 0o600
+
+
+def test_goals_that_differ_only_in_case_or_spaces_are_kept_apart(tmp_path):
+    flows = Flows(tmp_path)
+    assert len({flows._path(goal_, None).name for goal_ in ("Log in as Bob", "Log in as bob", "Log in as  Bob")}) == 3
 
 
 def _asked(received):
@@ -285,7 +290,7 @@ def test_each_start_screen_keeps_its_own_way(fake, agent, codex, pages):
         _screen(fake, *screen)
         codex({"do": [[step]], "say": "ok"}, YES)
         assert goal.run(agent, "Open apps").steps == [step]
-    assert len(Flows(agent.out_dir / "flows").load("open apps", None)) == 2
+    assert len(Flows(agent.out_dir / "flows").load("Open apps", None)) == 2
     for screen, step in ((home, "tap text=Apps"), (other, "tap text=Aplicaciones")):
         _screen(fake, *screen)
         codex()
@@ -334,7 +339,7 @@ def test_a_failed_check_goes_back_to_the_model_and_is_never_reported_as_done(fak
 
 
 def test_a_goal_cannot_install_or_clear_apps(fake, agent, codex, pages):
-    received = codex({"do": [["app clear com.example"], ["app install /tmp/x.apk"]], "say": "BLOCKED: no"})
+    received = codex({"do": [["app clear com.example"], ["app install com.example /tmp/x.apk"]], "say": "BLOCKED: no"})
     goal.run(agent, "Reset it")
     refused = _results(received)
     assert len(refused) == 2 and all(not r["success"] and "a goal may only" in r["contentItems"][0]["text"] for r in refused)

@@ -72,7 +72,6 @@ from .targets import (
     UsageError,
     format_duration,
     parse_condition,
-    parse_duration,
     parse_int32,
     parse_key,
     parse_mode,
@@ -540,6 +539,26 @@ class Agent:
             raise AppDiedStep(output)
         return output
 
+    def noting_deaths(self, step: Callable[[], str]) -> str:
+        """``reporting_deaths`` for a call that promises to change nothing (MCP's read-only tools):
+        names the watched deaths not reported yet and leaves them to the next step that takes them."""
+        try:
+            return _lines(step(), self._noted_deaths())
+        except AgentError as error:
+            raise AgentError(_lines(str(error), self._noted_deaths()), error.exit_code) from error
+
+    def _noted_deaths(self) -> str:
+        try:
+            devices = self._session_devices() or []
+            seen = deaths_output.Cursors(self.out_dir, self.session).load()
+            open_ = [(d, death) for d in devices for death in d.app_deaths(seen.get(d.attached_device_id, 0)) if death.watched and not death.handled]
+        except Exception as error:  # noqa: BLE001 - the read itself is answered
+            return f"WARNING: app deaths could not be checked ({error}); `deaths` lists them"
+        return "\n".join(
+            f"! {deaths_output.listing(death, d.serial if len(devices) > 1 else None)}; the next step reports it, `deaths` has the stack trace"
+            for d, death in open_
+        )
+
     def _session_devices(self) -> list[Device] | None:
         """The held session's devices; None when there is no session."""
         entry = self._held()
@@ -656,10 +675,10 @@ class Agent:
                 return f"no {which}app died on {serial} within {format_duration(timeout or 0)}"
             try:
                 listed = selected.await_app_deaths(mark, min(left, DEATH_WAIT_CHUNK), package_name=package)
-            except TapError:
+            except TapError as error:
                 if not self._attached(serial):
                     return f"session {self.session!r} ended; no {which}app died on {serial}"
-                raise AgentError(f"could not wait for app deaths on {serial}") from None
+                raise AgentError(f"could not wait for app deaths on {serial}: {error}") from error
             shown = [d for d in listed if all_apps or d.watched]
             if shown:
                 lines = [deaths_output.listing(d, None) for d in shown]
@@ -669,11 +688,13 @@ class Agent:
                 mark = max(d.sequence for d in listed)
 
     def _attached(self, serial: str) -> bool:
-        """Whether the session still holds ``serial``; False when it cannot be told."""
-        try:
-            return any(d.serial == serial for d in self._connection().attached_devices())
-        except Exception:
-            return False
+        """Whether the session still holds ``serial``."""
+
+        def step() -> bool:
+            entry = self._held()
+            return entry is not None and any(d.serial == serial for d in entry.attached_devices)
+
+        return self._run(step)
 
     def _held(self) -> ConnectionEntry | None:
         return next(
@@ -989,9 +1010,8 @@ class Agent:
                         raise AgentError(
                             f"{serial} is already attached with evidence {'on-failure' if now.on_failure else 'off'}, "
                             f"{'with' if now.image else 'without'} pictures; detach it first to change that", EXIT_USAGE)
-                    if not learn and attached.learned_packages:
-                        raise AgentError(f"{serial} is already attached and {', '.join(attached.learned_packages)} is learned from it; "
-                                         "detach it first to change that", EXIT_USAGE)
+                    if not learn and attached.learn:
+                        raise AgentError(f"{serial} is already attached with learning on; detach it first to change that", EXIT_USAGE)
                     return f"{serial} is already attached to session {self.session!r}"
             try:
                 device = connection.attach_device(
@@ -1789,6 +1809,9 @@ class Agent:
             d = self._device(device)
             container, described = self._element(d, target)
             wanted, destination_description = self._element(d, destination, slot="destination")
+            if container.selector._has_pick:
+                raise UsageError("scroll-until needs a container that is not picked by first/index (a ref can be, when nothing else tells "
+                                 "the node apart): select it by what it is or contains, or use scroll")
             with sending(compound=True):
                 container.scroll_until(wanted.selector, resolved, max_scrolls, percent, timeout)
             return self._with_changes(d, f"found {destination_description} inside {described}", settle,
@@ -1841,7 +1864,7 @@ class Agent:
         self, target: str, text: str, device: str | None = None, settle: bool = False, sensitive: bool = False, *, timeout: float | None = None
     ) -> str:
         """Replaces the node's text (accessibility SET_TEXT, no key events). ``sensitive``: the
-        daemon logs the call without the text."""
+        daemon logs the call without the text, so ``history`` never shows it."""
         timeout = command_timeout(timeout)
         return self._act(device, target, "filled", lambda e: e.set_text(text, timeout, sensitive=sensitive), settle)
 
@@ -1967,11 +1990,9 @@ class Agent:
                 with sending(), self._input(before):
                     d.type_text(text, timeout, sensitive=sensitive)
             else:
-                if focus_timeout is not None:
-                    d.timeouts = replace(d.timeouts, wait=focus_timeout)
                 element, _ = self._element(d, target)
                 with sending(compound=True), self._input(before):  # tap, focus wait, then type
-                    element.type_text(text, await_focus, timeout, sensitive=sensitive)
+                    element.type_text(text, timeout, await_focus=await_focus, focus_timeout=focus_timeout, sensitive=sensitive)
             return f"typed {len(text)} characters\n{self._after_input(d, before)}" if settle else f"typed {len(text)} characters"
 
         return self._run(step)
@@ -2008,8 +2029,12 @@ class Agent:
         done = (f"{'long-pressed' if held else 'pressed'} {name}" + (f" for {format_duration(duration)}" if duration is not None else "")
                 + (f" x{count}" if count != 1 else ""))
 
-        def step() -> str:
+        try:
             code = parse_key(name)
+        except UsageError as error:
+            raise AgentError(str(error), EXIT_USAGE) from error
+
+        def step() -> str:
             d = self._device(device)
             gap = 0.1 if interval is None else interval
             before = self._before_input(d, settle)
@@ -2170,14 +2195,8 @@ class Agent:
 
         return self._run(step)
 
-    @staticmethod
-    def _require_emulator_sdk() -> None:
-        if not hasattr(TapClient, "list_avds"):
-            raise AgentError("Update tap-e2e and the Tap daemon to use emulator controls")
-
     def avds(self, *, as_json: bool = False) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             names = self.client.list_avds()
             return json_text(names) if as_json else "\n".join(names) or "(no AVDs)"
         return self._run(step)
@@ -2190,7 +2209,6 @@ class Agent:
 
         def step() -> str:
             nonlocal asked
-            self._require_emulator_sdk()
             with self.client.connect(f"{self.session}-emulator") as connection:
                 asked = True
                 return json_text(connection.start_emulator(avd, port, launch_id=launch, headless=headless, no_snapshot=no_snapshot))
@@ -2204,14 +2222,12 @@ class Agent:
 
     def emulator_wait(self, launch_id: str, *, timeout: float = 120) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             with self.client.connect(f"{self.session}-emulator") as connection:
                 return connection.wait_emulator_ready(launch_id, timeout=timeout)
         return self._run(step)
 
     def emulator_stop(self, launch_id: str) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             with self.client.connect(f"{self.session}-emulator") as connection:
                 connection.stop_emulator(launch_id)
             return "emulator stopped"
@@ -2222,7 +2238,6 @@ class Agent:
         min_ms: int | None = None, max_ms: int | None = None,
     ) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             speed = upload_bps is not None or download_bps is not None
             latency = min_ms is not None or max_ms is not None
             if speed and latency:
@@ -2247,7 +2262,6 @@ class Agent:
         self, slot: str, device: str | None = None, *, png: bytes | None = None, default_baseline: bool = False,
     ) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             attached = self._device(device)
             from tap_e2e import EmulatorPosterSlot
 
@@ -2267,7 +2281,6 @@ class Agent:
 
     def emulator_action(self, action: str, device: str | None = None, **fields: Any) -> str:
         def step() -> str:
-            self._require_emulator_sdk()
             attached = self._device(device)
             from tap_e2e import EmulatorAction
 

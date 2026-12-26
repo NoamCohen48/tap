@@ -1566,8 +1566,10 @@ class TapClientTest {
                                     it.scroll.direction == Direction.DIR_DOWN
                             },
                         )
-                        // A picked container cannot be carried into a relation: the bare target is used.
-                        assertEquals(text("row 40"), list.first().scrollUntil(text("row 40")).selector)
+                        // A picked container cannot be carried into a relation, and nothing is sent for it.
+                        fakeDevices.executeRequests.clear()
+                        assertFailsWith<IllegalArgumentException> { list.first().scrollUntil(text("row 40")) }
+                        assertEquals(emptyList(), fakeDevices.executeRequests.toList())
                     } finally {
                         device.detach()
                     }
@@ -1576,35 +1578,6 @@ class TapClientTest {
                 fakeDevices.executeResponder = null
                 connection.close()
             }
-        }
-    }
-
-    @Test
-    fun `count waits fall back to the legacy count command after unsupported`() = runBlocking<Unit> {
-        val connection = client().connect("legacy")
-        try {
-            fakeDevices.executeResponder = { request ->
-                when {
-                    request.command.hasWaitCount() -> CommandResult.newBuilder().setError(
-                        io.github.noamcohen48.tap.api.v1.Error.newBuilder().setCode(ErrorCode.ERR_UNSUPPORTED),
-                    ).build()
-                    request.command.hasCount() -> CommandResult.newBuilder().setCount(2).build()
-                    else -> null
-                }
-            }
-            tapScope {
-                val device = connection.attachDevice("emulator-5554")
-                device.screen.await(text("Row")).count(2)
-                assertEquals(
-                    listOf(Command.OpCase.WAIT_COUNT, Command.OpCase.COUNT),
-                    fakeDevices.executeRequests.map { it.command.opCase }.filter {
-                        it == Command.OpCase.WAIT_COUNT || it == Command.OpCase.COUNT
-                    },
-                )
-            }
-        } finally {
-            fakeDevices.executeResponder = null
-            connection.close()
         }
     }
 
@@ -2445,6 +2418,11 @@ class TapClientTest {
                         device.screen.element(res("email")).typeText("d", awaitFocus = false)
                         val unwaited = fakeDevices.executeRequests.map { it.command.opCase }.filter { it != Command.OpCase.DEVICE_INFO }
                         assertEquals(listOf(Command.OpCase.TAP, Command.OpCase.TYPE_TEXT), unwaited)
+
+                        fakeDevices.executeRequests.clear()
+                        device.screen.element(res("email")).typeText("e", 2.seconds, focusTimeout = 700.milliseconds)
+                        val timed = fakeDevices.executeRequests.map { it.command }.filter { !it.hasDeviceInfo() }
+                        assertEquals(listOf(2000L, 700L, 2000L), timed.map { it.timeoutMs })
                     } finally {
                         device.detach()
                     }

@@ -6,6 +6,8 @@ import grpc
 import pytest
 from tap_e2e import step
 from tap_e2e.client import _CallHeaders, _failure
+from tap_e2e._gen import event_log_pb2 as pb_log
+from tap_e2e._source import SourceRoot
 from tap_e2e.proto import failure_pb2 as pb
 
 
@@ -38,3 +40,12 @@ def test_failure_metadata_accepts_tuple_and_attribute_representations(attributes
     error = Mock(spec=grpc.Call)
     error.trailing_metadata.return_value = (metadata,)
     assert _failure(error) == failure
+
+
+def test_a_project_file_whose_name_is_not_utf8_does_not_fail_the_call(tmp_path):
+    headers = _CallHeaders(None)
+    headers.source_root = SourceRoot(tmp_path)
+    run = {}
+    exec(compile("def call(headers):\n    return headers._made_by()", str(tmp_path / "caf\udce9.py"), "exec"), run)
+    ((name, value),) = run["call"](headers)
+    assert name == "tap-source-bin" and pb_log.SourceStack.FromString(value).frames[0].file == "caf?.py"

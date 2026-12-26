@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import importlib
 import json
 import os
 import pathlib
@@ -174,8 +175,15 @@ def _alive(endpoint: Endpoint, timeout: float = 2.0) -> bool:
 
 
 def find_binary() -> str | None:
-    """The ``tap`` executable: ``TAP_BIN`` or ``tap`` on PATH."""
-    return os.environ.get("TAP_BIN") or shutil.which("tap")
+    """The ``tap`` executable: ``TAP_BIN``, the installed ``tap-daemon`` package's, or ``tap`` on PATH."""
+    return os.environ.get("TAP_BIN") or _packaged_binary() or shutil.which("tap")
+
+
+def _packaged_binary() -> str | None:
+    try:
+        return importlib.import_module("tap_daemon").binary()
+    except ImportError:
+        return None
 
 
 def running_endpoint(directory: pathlib.Path | None = None) -> Endpoint | None:
@@ -228,7 +236,7 @@ class DaemonStartResult:
 def _tap(binary: str | None, args: list[str], timeout: float) -> str:
     executable = binary or find_binary()
     if executable is None:
-        raise TapError("no `tap` executable found (set TAP_BIN or add it to PATH)")
+        raise TapError("no `tap` executable found (install tap-daemon, set TAP_BIN or add it to PATH)")
     try:
         result = subprocess.run(
             [executable, *args],

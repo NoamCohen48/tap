@@ -213,4 +213,19 @@ class DeviceLogTest {
         const val APP = 10_123
         const val DRIVER = 10_247
     }
+
+    @Test
+    fun `a list of apps that could not be read again leaves the last one in use`() =
+        runBlocking<Unit> {
+            var fails = false
+            val log = DeviceLog(installedPackages = { if (fails) error("adb") else mapOf("com.shop" to APP) })
+            log.refreshPackageOwnership(force = true)
+            fails = true
+            log.refreshPackageOwnership(force = true)
+            log.line(line("one"))
+            assertEquals(listOf("com.shop"), log.read().backlog.single().line.packagesList)
+            log.beginPackageChange()
+            log.line(line("two"))
+            assertEquals(emptyList(), log.read().backlog.last().line.packagesList)
+        }
 }

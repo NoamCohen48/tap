@@ -97,7 +97,7 @@ def test_cli_and_mcp_have_the_same_practical_parameter_surface(tools):
     assert set(REGISTRY["cli_only_fields"]) <= set(verbs)
     assert set(REGISTRY["mcp_only_fields"]) <= set(tools)
     for name, parser in verbs.items():
-        tool_name = gen.MCP_NAMES.get(name, name)
+        tool_name = gen.mcp_name(name)
         if tool_name is None:
             continue
         aliases = REGISTRY["cli_field_aliases"]["*"] | REGISTRY["cli_field_aliases"].get(name, {})
@@ -113,7 +113,7 @@ def test_cli_and_mcp_have_the_same_practical_parameter_surface(tools):
         assert mcp_only <= mcp_fields
         assert normalized == mcp_fields - mcp_only, name
     assert set(tools["app"].input_schema["properties"]["action"]["enum"]) == set(APP_ACTIONS)
-    assert set(tools["wait_for"].input_schema["properties"]["state"]["enum"]) == set(WAIT_STATES)
+    assert set(tools["wait"].input_schema["properties"]["state"]["enum"]) == set(WAIT_STATES)
 
 
 def test_mcp_command_budgets_match_protocol_bound(tools):

@@ -18,6 +18,7 @@ import io.github.noamcohen48.tap.api.v1.RecordingTimeline
 import io.github.noamcohen48.tap.api.v1.StopMicrophoneRequest
 import io.github.noamcohen48.tap.api.v1.StopMicrophoneResponse
 import io.github.noamcohen48.tap.api.v1.InjectMicrophoneHeader
+import io.github.noamcohen48.tap.daemon.core.InvalidRedactionException
 import io.github.noamcohen48.tap.daemon.core.OpusPcm
 import io.github.noamcohen48.tap.host.AudioCaptureException
 import io.github.noamcohen48.tap.host.CaptureBackendMissingException
@@ -27,6 +28,7 @@ import io.github.noamcohen48.tap.host.ScrcpyRecorder
 import io.github.noamcohen48.tap.host.TapHostException
 import io.github.noamcohen48.tap.host.UnsupportedApiException
 import io.github.noamcohen48.tap.host.VideoException
+import io.github.noamcohen48.tap.host.withTempFile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import com.google.protobuf.ByteString
@@ -155,7 +157,6 @@ import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
 import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
 import io.github.noamcohen48.tap.api.v1.StopRecordingStreamResponse
 import io.github.noamcohen48.tap.api.v1.TextProperty
-import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.AppDeaths
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
 import io.github.noamcohen48.tap.daemon.core.AudioUpdate
@@ -475,7 +476,7 @@ class DeviceService(
                         skipDriverInstall = request.hasSkipDriverInstall() && request.skipDriverInstall,
                         defaultTimeoutMs =
                             if (request.hasDefaultTimeoutMs()) {
-                                positive(
+                                driverTimeout(
                                     request.defaultTimeoutMs,
                                     "default_timeout_ms",
                                 )
@@ -625,9 +626,15 @@ class DeviceService(
             val command = request.command
             CommandValidation.validate(command)
             val timeoutMs =
-                if (command.hasTimeoutMs()) positive(command.timeoutMs, "command.timeout_ms") else attachedDevice.defaultTimeoutMs
+                if (command.hasTimeoutMs()) driverTimeout(command.timeoutMs, "command.timeout_ms") else attachedDevice.defaultTimeoutMs
             // Before it is typed: an app that logs what it was given must not leak it through the log.
-            command.sensitiveText()?.let { attachedDevice.eventRedactor.literal(it) }
+            command.sensitiveText()?.let {
+                try {
+                    attachedDevice.eventRedactor.literal(it)
+                } catch (full: InvalidRedactionException) {
+                    throw DaemonPreconditionException(full.message.orEmpty())
+                }
+            }
             val evidence = CommandEvidence.newBuilder()
                 .setClockId(MediaClock.id)
                 .setAttachedDeviceId(attachedDevice.id)
@@ -664,7 +671,7 @@ class DeviceService(
                     rules = rules,
                     videoTaps = { taps },
                     targetOf = { if (it.hasInputTarget()) it.inputTarget else null },
-                    resultOf = { it.readInWords(command) },
+                    resultOf = { it.readInWords(command, attachedDevice.eventRedactor::redact) },
                 ) {
                     if (keepEvent) {
                         if (command.opCase in NOTIFICATION_OPS) attachedDevice.deviceSession.conditions.allowNotificationListener()
@@ -696,8 +703,8 @@ class DeviceService(
 
     /**
      * Runs [command] and explains its failure by a watched app's death ([AppDeaths]). A wait is
-     * also ended early when such a death arrives while it runs: the daemon sends `CANCEL` (again
-     * every [CANCEL_RETRY_MS] until the driver answers) and the `CANCELLED` becomes the death.
+     * also ended early when such a death arrives while it runs: the daemon sends `CANCEL`, and the
+     * `CANCELLED` becomes the death.
      */
     private suspend fun watchingDeaths(
         deaths: AppDeaths,
@@ -726,10 +733,8 @@ class DeviceService(
                 val watcher =
                     launch {
                         endedFor.set(deaths.awaitDeathAfter(from))
-                        while (!pending.isDone) {
-                            pending.cancel()
-                            delay(CANCEL_RETRY_MS)
-                        }
+                        // Not yet written, it cannot be cancelled yet.
+                        while (!pending.isDone && !pending.cancel()) delay(CANCEL_RETRY_MS)
                     }
                 try {
                     resultOf(pending, command, evidence, onFailure, observe)
@@ -796,7 +801,7 @@ class DeviceService(
     override suspend fun screenshot(request: ScreenshotRequest): ScreenshotResponse =
         reply {
             val attachedDevice = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
-            val timeout = if (request.hasTimeoutMs()) positive(request.timeoutMs, "timeout_ms") else Defaults.LIFECYCLE_TIMEOUT_MS
+            val timeout = if (request.hasTimeoutMs()) driverTimeout(request.timeoutMs, "timeout_ms") else Defaults.LIFECYCLE_TIMEOUT_MS
             argument(!request.hasElement() || !request.includeSnapshot) { "element and include_snapshot are mutually exclusive" }
             argument(request.format != ImageFormat.UNRECOGNIZED) { "unknown image format ${request.formatValue}" }
             val shot = attachedDevice.deviceSession.client.screenshot(
@@ -841,7 +846,7 @@ class DeviceService(
     override suspend fun screenSnapshot(request: ScreenSnapshotRequest): ScreenSnapshotResponse =
         reply {
             val attachedDevice = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
-            val timeoutMs = if (request.hasTimeoutMs()) positive(request.timeoutMs, "timeout_ms") else attachedDevice.defaultTimeoutMs
+            val timeoutMs = if (request.hasTimeoutMs()) driverTimeout(request.timeoutMs, "timeout_ms") else attachedDevice.defaultTimeoutMs
             val xml =
                 attachedDevice.deviceSession.client
                     .execute(Commands.dumpHierarchy().toBuilder().setResponsiveUi(request.responsiveUi).build(), timeoutMs)
@@ -944,26 +949,13 @@ class DeviceService(
      */
     override fun stopSystemTrace(request: StopSystemTraceRequest): Flow<StopSystemTraceResponse> =
         flow {
-            val target = reply { withContext(Dispatchers.IO) { uploadFile("trace") } }
-            try {
+            withUpload("trace") { target ->
                 val (attached, file) =
                     reply {
                         val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-                        attached to attached.systemTrace.stop(target)
+                        attached to attached.systemTrace.stop { it.stop(target) }
                     }
-                val digest = MessageDigest.getInstance("SHA-256")
-                var size = 0L
-                val buffer = ByteArray(PULL_CHUNK_BYTES)
-                withContext(Dispatchers.IO) { Files.newInputStream(target) }.use { input ->
-                    while (true) {
-                        val read = withContext(Dispatchers.IO) { input.read(buffer) }
-                        if (read < 0) break
-                        if (read == 0) continue
-                        digest.update(buffer, 0, read)
-                        size += read
-                        emit(StopSystemTraceResponse.newBuilder().setChunk(ByteString.copyFrom(buffer, 0, read)).build())
-                    }
-                }
+                val (size, sha256) = chunks(target) { emit(StopSystemTraceResponse.newBuilder().setChunk(it).build()) }
                 val result =
                     SystemTraceResult
                         .newBuilder()
@@ -972,15 +964,13 @@ class DeviceService(
                         .setStartedMonotonicNs(file.startedNs)
                         .setFinishedMonotonicNs(file.finishedNs)
                         .setSizeBytes(size)
-                        .setSha256(digest.digest().joinToString("") { "%02x".format(it) })
+                        .setSha256(sha256)
                         .setFormat(SYSTEM_TRACE_FORMAT)
                         .setPerfettoOutput(file.perfettoOutput)
                         .setEndedBeforeStop(file.endedBeforeStop)
                         .apply { file.deviceClock?.let { deviceClock = it } }
                         .build()
                 emit(StopSystemTraceResponse.newBuilder().setResult(result).build())
-            } finally {
-                withContext(Dispatchers.IO) { Files.deleteIfExists(target) }
             }
         }
 
@@ -990,8 +980,7 @@ class DeviceService(
      */
     override fun dumpHeap(request: DumpHeapRequest): Flow<DumpHeapResponse> =
         flow {
-            val target = reply { withContext(Dispatchers.IO) { uploadFile("heap") } }
-            try {
+            withUpload("heap") { target ->
                 val (attached, file) =
                     reply {
                         val pkg = request.packageName
@@ -1000,19 +989,7 @@ class DeviceService(
                         val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
                         attached to attached.deviceSession.dumpHeap(pkg, request.collectGarbage, target)
                     }
-                val digest = MessageDigest.getInstance("SHA-256")
-                var size = 0L
-                val buffer = ByteArray(PULL_CHUNK_BYTES)
-                withContext(Dispatchers.IO) { Files.newInputStream(target) }.use { input ->
-                    while (true) {
-                        val read = withContext(Dispatchers.IO) { input.read(buffer) }
-                        if (read < 0) break
-                        if (read == 0) continue
-                        digest.update(buffer, 0, read)
-                        size += read
-                        emit(DumpHeapResponse.newBuilder().setChunk(ByteString.copyFrom(buffer, 0, read)).build())
-                    }
-                }
+                val (size, sha256) = chunks(target) { emit(DumpHeapResponse.newBuilder().setChunk(it).build()) }
                 val result =
                     HeapDumpResult
                         .newBuilder()
@@ -1023,12 +1000,10 @@ class DeviceService(
                         .setStartedMonotonicNs(file.startedNs)
                         .setFinishedMonotonicNs(file.finishedNs)
                         .setSizeBytes(size)
-                        .setSha256(digest.digest().joinToString("") { "%02x".format(it) })
+                        .setSha256(sha256)
                         .setFormat(HEAP_DUMP_FORMAT)
                         .build()
                 emit(DumpHeapResponse.newBuilder().setResult(result).build())
-            } finally {
-                withContext(Dispatchers.IO) { Files.deleteIfExists(target) }
             }
         }
 
@@ -1095,27 +1070,14 @@ class DeviceService(
     /** Ends the profile, then streams its file like [stopSystemTrace]. Failures before the first chunk are statuses. */
     override fun stopAppProfile(request: StopAppProfileRequest): Flow<StopAppProfileResponse> =
         flow {
-            val target = reply { withContext(Dispatchers.IO) { uploadFile("profile") } }
-            try {
+            withUpload("profile") { target ->
                 val (attached, stopped) =
                     reply {
                         val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-                        attached to attached.appProfile.stop(target)
+                        attached to attached.appProfile.stop { it to it.stop(target) }
                     }
                 val (profile, file) = stopped
-                val digest = MessageDigest.getInstance("SHA-256")
-                var size = 0L
-                val buffer = ByteArray(PULL_CHUNK_BYTES)
-                withContext(Dispatchers.IO) { Files.newInputStream(target) }.use { input ->
-                    while (true) {
-                        val read = withContext(Dispatchers.IO) { input.read(buffer) }
-                        if (read < 0) break
-                        if (read == 0) continue
-                        digest.update(buffer, 0, read)
-                        size += read
-                        emit(StopAppProfileResponse.newBuilder().setChunk(ByteString.copyFrom(buffer, 0, read)).build())
-                    }
-                }
+                val (size, sha256) = chunks(target) { emit(StopAppProfileResponse.newBuilder().setChunk(it).build()) }
                 val result =
                     AppProfileResult
                         .newBuilder()
@@ -1125,14 +1087,12 @@ class DeviceService(
                         .setStartedMonotonicNs(file.startedNs)
                         .setFinishedMonotonicNs(file.finishedNs)
                         .setSizeBytes(size)
-                        .setSha256(digest.digest().joinToString("") { "%02x".format(it) })
+                        .setSha256(sha256)
                         .setFormat(file.format)
                         .setProfilerOutput(file.profilerOutput)
                         .setEndedBeforeStop(file.endedBeforeStop)
                         .build()
                 emit(StopAppProfileResponse.newBuilder().setResult(result).build())
-            } finally {
-                withContext(Dispatchers.IO) { Files.deleteIfExists(target) }
             }
         }
 
@@ -1358,7 +1318,7 @@ class DeviceService(
         reply {
             DriverLogResponse
                 .newBuilder()
-                .addAllLines(daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId).driverLog.snapshot())
+                .addAllLines(daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false).driverLog.snapshot())
                 .build()
         }
 
@@ -1406,7 +1366,8 @@ class DeviceService(
 
     override suspend fun deviceLogs(request: DeviceLogsRequest): DeviceLogsResponse =
         reply {
-            val attachedDevice = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId)
+            // Asked for most when the driver is gone, and read without it.
+            val attachedDevice = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
             val remainingMs = Context.current().deadline?.timeRemaining(TimeUnit.MILLISECONDS)
             val evidence =
                 DeviceEvidence.collect(
@@ -1617,8 +1578,7 @@ class DeviceService(
      */
     override fun pullFile(request: PullFileRequest): Flow<PullFileResponse> =
         flow {
-            val target = reply { withContext(Dispatchers.IO) { uploadFile("pull") } }
-            try {
+            withUpload("pull") { target ->
                 val size =
                     reply {
                         argumentDevicePath(request.devicePath)
@@ -1628,16 +1588,7 @@ class DeviceService(
                         withContext(Dispatchers.IO) { Files.size(target) }
                     }
                 emit(PullFileResponse.newBuilder().setSizeBytes(size).build())
-                val buffer = ByteArray(PULL_CHUNK_BYTES)
-                withContext(Dispatchers.IO) { Files.newInputStream(target) }.use { input ->
-                    while (true) {
-                        val read = withContext(Dispatchers.IO) { input.read(buffer) }
-                        if (read < 0) break
-                        if (read > 0) emit(PullFileResponse.newBuilder().setChunk(ByteString.copyFrom(buffer, 0, read)).build())
-                    }
-                }
-            } finally {
-                withContext(Dispatchers.IO) { Files.deleteIfExists(target) }
+                chunks(target) { emit(PullFileResponse.newBuilder().setChunk(it).build()) }
             }
         }
 
@@ -1779,9 +1730,11 @@ class DeviceService(
      */
     override suspend fun playMicrophone(requests: Flow<PlayMicrophoneRequest>): PlayMicrophoneResponse =
         reply {
-            val upload = withContext(Dispatchers.IO) { uploadFile("microphone") }
-            var owned = true
+            var owned: Path? = null
             try {
+                // Remembered in here: a cancellation right after this block would lose the path.
+                withContext(Dispatchers.IO) { owned = uploadFile("microphone") }
+                val upload = checkNotNull(owned)
                 var header: InjectMicrophoneHeader? = null
                 withContext(Dispatchers.IO) {
                     Files.newOutputStream(upload, StandardOpenOption.TRUNCATE_EXISTING).use { out ->
@@ -1812,7 +1765,7 @@ class DeviceService(
                 argument(frames > 0) { "send at least one pcm chunk" }
                 val preset = microphonePreset(h.preset)
                 val device = daemon.attachedDevice(h.attachedDeviceId, h.clientConnectionId)
-                owned = false
+                owned = null
                 val status =
                     device.microphone.start(h.preset, frames, cleanup = { Files.deleteIfExists(upload) }) { progress, unlessStopped ->
                         device.recorded({ setDevice(microphoneCall("play_microphone", preset)) }) {
@@ -1826,7 +1779,7 @@ class DeviceService(
                     }
                 PlayMicrophoneResponse.newBuilder().setStatus(status).build()
             } finally {
-                if (owned) withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(upload) }
+                withContext(NonCancellable + Dispatchers.IO) { owned?.let(Files::deleteIfExists) }
             }
         }
 
@@ -1872,10 +1825,33 @@ class DeviceService(
         }
     }
 
-    private fun uploadFile(prefix: String): Path {
-        val uploads = daemon.config.stateDir.resolve("uploads")
-        Files.createDirectories(uploads)
-        return Files.createTempFile(uploads, prefix, ".bin").also { restrictToOwner(it) }
+    private fun uploadFile(prefix: String): Path = Files.createTempFile(Files.createDirectories(daemon.config.uploads), prefix, ".bin")
+
+    /** [block] with an owner-only file under the state dir, deleted however it ends. */
+    private suspend fun <T> withUpload(
+        prefix: String,
+        block: suspend (Path) -> T,
+    ): T = reply { withTempFile(prefix, ".bin", daemon.config.uploads, block) }
+
+    /** [file] in pieces of at most [PULL_CHUNK_BYTES]; its size and SHA-256. */
+    private suspend fun chunks(
+        file: Path,
+        emit: suspend (ByteString) -> Unit,
+    ): Pair<Long, String> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var size = 0L
+        val buffer = ByteArray(PULL_CHUNK_BYTES)
+        withContext(Dispatchers.IO) { Files.newInputStream(file) }.use { input ->
+            while (true) {
+                val read = withContext(Dispatchers.IO) { input.read(buffer) }
+                if (read < 0) break
+                if (read == 0) continue
+                digest.update(buffer, 0, read)
+                size += read
+                emit(ByteString.copyFrom(buffer, 0, read))
+            }
+        }
+        return size to digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /**
@@ -1888,9 +1864,8 @@ class DeviceService(
         chunk: (R) -> ByteString?,
         size: (H) -> Long,
         block: suspend (H, Path) -> T,
-    ): T {
-        val upload = withContext(Dispatchers.IO) { uploadFile("upload") }
-        try {
+    ): T =
+        withUpload("upload") { upload ->
             var first: H? = null
             var received = 0L
             withContext(Dispatchers.IO) {
@@ -1923,11 +1898,8 @@ class DeviceService(
             }
             val h = argumentNotNull(first) { "the header is required" }
             argument(received == size(h)) { "upload ended after $received of ${size(h)} bytes" }
-            return block(h, upload)
-        } finally {
-            withContext(Dispatchers.IO) { Files.deleteIfExists(upload) }
+            block(h, upload)
         }
-    }
 
     /** Runs a file operation on the attached device and logs it as [operation]. */
     private suspend fun file(

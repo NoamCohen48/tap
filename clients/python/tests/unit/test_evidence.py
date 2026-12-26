@@ -262,3 +262,19 @@ def test_capture_off_turns_evidence_off(fake, pytester, monkeypatch):
     assert fake.devices.attach_requests[-1].evidence.on_failure is False
     assert fake.devices.attach_requests[-1].evidence.HasField("on_failure")
     assert fake.evidence.captures == []
+
+
+def test_an_exception_that_cannot_be_printed_does_not_end_the_run(fake, pytester, monkeypatch):
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("TAP_SERVER", fake.address)
+    monkeypatch.setenv("TAP_TOKEN", TOKEN)
+    monkeypatch.setenv("TAP_SERIALS", "emulator-5554")
+    monkeypatch.setenv("TAP_RUN_FILE", "failed")
+    pytester.makepyfile("""
+class Broken(Exception):
+    def __str__(self): raise RuntimeError("no text")
+def test_broken(tap_device): raise Broken()
+def test_surrogate(tap_device): raise ValueError("caf\\udce9")
+def test_next(tap_device): pass
+""")
+    pytester.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q").assert_outcomes(passed=1, failed=2)

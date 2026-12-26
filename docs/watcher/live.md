@@ -265,7 +265,7 @@ after confirming the previous recorder has stopped.
 packets, with no muxing or coordinate conversion. Close the iterator when finished. Use
 `TapClient.open_video(serial)` for the original cancellable gRPC call when another thread
 needs to interrupt a pending read.
-`tap_e2e.bounds.BoundsCapture` is the separate async API for an SDK-enabled app on a
+`tap_watcher.bounds_capture.BoundsCapture` (in the `tap-watcher` package) is the separate async API for an SDK-enabled app on a
 locally accessible ADB device. Call `start()` and `stop()` when you choose, or use it as
 an async context manager. `start()` requests capture and `wait_ready()` waits for the app
 to open the trace. `stop()` waits for that acknowledgement before releasing the request.

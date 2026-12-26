@@ -315,7 +315,7 @@ s before it says so, because some apps save a setting before they move the switc
 bar appeared, and when the screen was still changing or loading as it was read; `wait` for what you
 need then. `--no-settle` (MCP `settle=false`) returns at once without looking.
 
-`wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) print the screen in the same form once they succeed.
+`wait` and `scroll-until` (MCP `wait`, `scroll_until`) print the screen in the same form once they succeed.
 They compare it with the last screen Tap printed, however long ago that was, so the changes include
 everything that happened during the wait and before it; `(no change)` means that the screen is still as last printed.
 They do not wait for the screen to settle first. If the screen cannot be read, the wait or the scroll
@@ -504,7 +504,7 @@ tap-agent wait id=status --until '{"any":[{"text":"Saved"},{"text":"Up to date"}
 ```
 
 `--until` waits until the target's one node satisfies a condition written in the target
-grammar, every part at the same moment (MCP `wait_for` takes it as `until`). A condition has no
+grammar, every part at the same moment (MCP `wait` takes it as `until`). A condition has no
 ref, `index` / `first` or `pkg`: those choose nodes, so they go on the target.
 
 States also include disabled, unchecked, focused and text-contains. Text/count states require
@@ -621,7 +621,7 @@ does not count: it is reported as usual. `detach` and `release` first report the
 has reported yet, end the attachment all the same, and exit `4` when there are any. When Tap cannot
 check for crashes after a step, the output says so. `deaths` lists the
 record (`--package`, `--all` for apps the session did not watch, `--trace SEQ`, `--json`), and
-each step in an `export` has an `app_deaths` list of the deaths it reported.
+each step in `history --json` has an `app_deaths` list of the deaths it reported.
 
 To be told of a crash between steps, run `tap-agent deaths --wait` in the background (an agent
 that can run commands in the background is notified when it exits):
@@ -664,7 +664,7 @@ This is how it was done before, and the app may have changed: look at the screen
 
 Apart from `save` the verb only reads: you do the steps, and check the screen after each.
 Every answer starts with the date of the newest path and the app's version. Over MCP the tool is
-`app_map`.
+`map`.
 
 ### Have every session add to the map
 
@@ -867,9 +867,6 @@ tap-agent mic stop
 beside `media-record` and `mic`. `mic status` says how far the file is; release ends it.
 A peak near -100 dBFS is silence, which with `playback` can also mean that the app opted out.
 See [Listening](../guide/listening.md) and [Audio into the microphone](../guide/microphone.md).
-
-`export` reads the stored step history and does not need a live session; `export --calls` adds
-the server's raw record of each call while the session lives.
 
 ## What else it can do
 

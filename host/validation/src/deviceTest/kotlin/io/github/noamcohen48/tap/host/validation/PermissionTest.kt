@@ -48,7 +48,7 @@ class PermissionTest {
                 check(inAut.ok && !inAut.result.bool) { "The AUT's package should not see the dialog: $inAut" }
                 val inSettings = client.send(Commands.exists((permissionChoice and Nodes.packageName("com.android.settings")).toSelector()))
                 check(inSettings.ok && !inSettings.result.bool) { "Another package should not see the dialog: $inSettings" }
-                val inController = client.send(Commands.exists((allowPermission and Nodes.packageName(PERMISSION_CONTROLLER_PACKAGE)).toSelector()))
+                val inController = client.send(Commands.exists((allowPermission and Nodes.packageName(device.permissionController())).toSelector()))
                 check(inController.ok && inController.result.bool) { "The controller's package should see the dialog: $inController" }
                 check(client.send(Commands.tap(allowPermission.toSelector())).ok)
                 check(client.send(Commands.waitVisible(Selectors.text("Camera granted")), timeoutMs = 10_000).ok)
@@ -78,7 +78,7 @@ class PermissionTest {
                 check(allow in prompt.choicesList && PermissionChoice.PERMISSION_DENY in prompt.choicesList) {
                     "Camera dialog should offer $allow and DENY: $prompt"
                 }
-                check(prompt.packageName == PERMISSION_CONTROLLER_PACKAGE) { "Dialog package: $prompt" }
+                check(prompt.packageName == device.permissionController()) { "Dialog package: $prompt" }
 
                 val notOffered = client.send(Commands.choosePermission(PermissionChoice.PERMISSION_ALLOW_ALL))
                 check(!notOffered.ok && notOffered.errorCode == ErrorCode.ERR_NOT_FOUND) { "A choice not offered must be NOT_FOUND: $notOffered" }
@@ -91,4 +91,7 @@ class PermissionTest {
         }
 }
 
-private const val PERMISSION_CONTROLLER_PACKAGE = "com.google.android.permissioncontroller"
+/** The app that shows the dialog: Google's build of it, or on an image without Google apps Android's own. */
+private suspend fun DeviceHarness.permissionController(): String =
+    "com.google.android.permissioncontroller".takeIf { "package:$it" in shell("pm", "list", "packages", it).lines() }
+        ?: "com.android.permissioncontroller"

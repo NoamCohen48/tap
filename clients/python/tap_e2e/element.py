@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from . import _gen as pb
 from . import _proto
 from .errors import CommandError, ServerError, WaitTimeoutError
-from .models import Direction, ElementSnapshot, ErrorCode, FailureReason, OutsideTouch, StandardAction
+from .models import Direction, ElementSnapshot, FailureReason, OutsideTouch, StandardAction
 from .scanning import K, ScanResult, ScrollEdge, ScrollResult
 from .selectors import Selector
 
@@ -244,21 +244,25 @@ class Element:
     def type_text(
         self,
         value: str,
-        await_focus: bool = True,
         timeout: float | None = None,
         *,
+        await_focus: bool = True,
+        focus_timeout: float | None = None,
         sensitive: bool = False,
     ) -> None:
         """Tap the one matching node, wait until it reports focus, then type ``value``.
 
         Three steps (``tap``, ``wait().focused()`` when ``await_focus``, ``Device.type_text``),
-        so a failure says which one failed. Pass ``await_focus=False`` when focus goes elsewhere
+        so a failure says which one failed. ``timeout`` bounds the tap and the typing, each;
+        ``focus_timeout`` the wait between them (default: the device's wait timeout). Pass ``await_focus=False`` when focus goes elsewhere
         (a child or a separate input view) and wait for what that app needs yourself. The field
         is not read back: assert the effect yourself. ``sensitive`` as for ``set_text``.
         """
+        if focus_timeout is not None and not await_focus:
+            raise ValueError("focus_timeout needs await_focus")
         self.tap(timeout)
         if await_focus:
-            self.wait().focused()
+            self.wait(focus_timeout).focused()
         self.device.type_text(value, timeout, sensitive=sensitive)
 
     def clear_text(self, timeout: float | None = None) -> None:
@@ -338,8 +342,9 @@ class Element:
         (``descendant``) and, while it does not, ``scroll``s once, up to ``max_scrolls`` scrolls
         within ``timeout`` seconds (default: the device's wait timeout). Returns the target as a
         lazy element scoped to this container, so a later action cannot hit a duplicate
-        elsewhere on screen; a container with ``first()``/``at()`` cannot be carried into a
-        relation, and then the bare ``target`` is used.
+        elsewhere on screen. A container with ``first()``/``at()`` cannot be carried into a
+        relation, so it is refused with ``ValueError`` before anything is sent: select it by
+        what it is or contains.
 
         Raises ``WaitTimeoutError`` at the time or scroll limit if the target is still absent.
         An observed edge is diagnostic because the app may load another page. The time limit
@@ -348,9 +353,12 @@ class Element:
         if max_scrolls < 0:
             raise ValueError("max_scrolls must not be negative")
         container = self.selector
-        found = Element(
-            self.device, target if container._has_pick else container.descendant(target)
-        )
+        if container._has_pick:
+            raise ValueError(
+                f"scroll_until: the container {container.render()} is picked by position (first()/at()), and "
+                "the target could then be found outside it; select the container by what it is or contains"
+            )
+        found = Element(self.device, container.descendant(target))
         budget = self.device.timeouts.wait if timeout is None else timeout
         started = time.monotonic()
         scrolls = 0
@@ -543,28 +551,8 @@ class ElementWait:
             raise ValueError("expected count must be in 0..1000")
         description = f"{self.selector.render()} count == {expected}"
         element = Element(self.device, self.selector)
-        try:
-            self._device_wait(description, wait_count=pb.WaitCount(selector=self.selector._proto, expected=expected))
-        except ServerError as error:
-            # Older daemons reject the unknown oneof before the command reaches a device.
-            if self._stable_ms or error.reason is not FailureReason.INVALID_ARGUMENT or error.details != "No command op is set":
-                raise
-            self._legacy_count(element, description, expected)
-        except CommandError as error:
-            if self._stable_ms or error.code is not ErrorCode.UNSUPPORTED:
-                raise
-            self._legacy_count(element, description, expected)
+        self._device_wait(description, wait_count=pb.WaitCount(selector=self.selector._proto, expected=expected))
         return element
-
-    def _legacy_count(self, element: Element, description: str, expected: int) -> None:
-        last = None
-
-        def matches() -> bool:
-            nonlocal last
-            last = element.count()
-            return last == expected
-
-        self.device.await_until(description, matches, self.timeout, observe=lambda: f"count={last}")
 
     def _device_wait(self, description: str, **op) -> None:
         (name,) = op

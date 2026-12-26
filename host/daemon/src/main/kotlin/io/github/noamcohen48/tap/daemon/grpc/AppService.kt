@@ -45,14 +45,15 @@ import io.github.noamcohen48.tap.api.v1.RevokePermissionRequest
 import io.github.noamcohen48.tap.api.v1.RevokePermissionResponse
 import io.github.noamcohen48.tap.api.v1.UninstallRequest
 import io.github.noamcohen48.tap.api.v1.UninstallResponse
-import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.ANDROID_PACKAGE_NAME
+import io.github.noamcohen48.tap.host.ApkManifest
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.LaunchReports
 import io.github.noamcohen48.tap.host.ProcessObservation
 import io.github.noamcohen48.tap.host.canonicalLocales
 import io.github.noamcohen48.tap.host.isDriverPackage
+import io.github.noamcohen48.tap.host.withTempFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -119,15 +120,11 @@ class AppService(
 
     /**
      * Spools the upload (header first, then chunks) to an owner-only file under the state dir,
-     * checks its size against the header, installs it and deletes it.
+     * checks its size and its package against the header, installs it and deletes it.
      */
     override suspend fun install(requests: Flow<InstallRequest>): InstallResponse =
         reply {
-            val uploads = daemon.config.stateDir.resolve("uploads")
-            withContext(Dispatchers.IO) { Files.createDirectories(uploads) }
-            val apk = withContext(Dispatchers.IO) { Files.createTempFile(uploads, "install", ".apk") }
-            try {
-                restrictToOwner(apk)
+            withTempFile("install", ".apk", daemon.config.uploads) { apk ->
                 var header: InstallHeader? = null
                 var received = 0L
                 withContext(Dispatchers.IO) {
@@ -157,11 +154,13 @@ class AppService(
                 }
                 val h = argumentNotNull(header) { "InstallHeader is required" }
                 argument(received == h.sizeBytes) { "upload ended after $received of ${h.sizeBytes} bytes" }
+                // The driver too: an APK that says it is another app must not replace that one.
+                withContext(Dispatchers.IO) { ApkManifest.packageName(apk) }?.let { actual ->
+                    argument(actual == h.app.packageName) { "the APK is $actual, not ${h.app.packageName}; nothing was installed" }
+                }
                 val timeout = if (h.hasTimeoutMs()) positive(h.timeoutMs, "timeout_ms") else Defaults.LIFECYCLE_TIMEOUT_MS
                 logged(h.app, "install", { if (h.hasTimeoutMs()) timeoutMs = timeout }) { it.install(apk, timeout) }
                 InstallResponse.getDefaultInstance()
-            } finally {
-                withContext(Dispatchers.IO) { Files.deleteIfExists(apk) }
             }
         }
 

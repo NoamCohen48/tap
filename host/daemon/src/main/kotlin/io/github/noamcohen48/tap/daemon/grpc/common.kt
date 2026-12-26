@@ -60,6 +60,7 @@ import io.github.noamcohen48.tap.host.UnsupportedApiException
 import io.github.noamcohen48.tap.host.VideoException
 import io.github.noamcohen48.tap.protocol.ENGINE_VERSION
 import io.github.noamcohen48.tap.protocol.InvalidCommandException
+import io.github.noamcohen48.tap.protocol.MAX_REQUEST_TIMEOUT_MS
 import io.grpc.Metadata
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
@@ -118,6 +119,15 @@ internal fun positive(
     field: String,
 ): Long {
     argument(value > 0) { "$field must be > 0 when set, got $value" }
+    return value
+}
+
+/** A timeout the driver enforces: it takes no longer one than [MAX_REQUEST_TIMEOUT_MS]. */
+internal fun driverTimeout(
+    value: Long,
+    field: String,
+): Long {
+    argument(value in 1..MAX_REQUEST_TIMEOUT_MS) { "$field must be 1 to $MAX_REQUEST_TIMEOUT_MS when set, got $value" }
     return value
 }
 

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 
 import pytest
@@ -11,7 +12,7 @@ from mcp_types import TextContent
 from tap_e2e import MatchMode, Selector, any_of, desc, hint, res, text
 from tap_e2e import proto as pb
 
-from tap_agent import AgentError, cli, render
+from tap_agent import AgentError, cli
 from tap_agent.core import EXIT_USAGE, WAIT_STATES
 from tap_agent.mcp_server import create_server
 from tap_agent.targets import UsageError, parse_duration, parse_target
@@ -186,11 +187,11 @@ async def test_mcp_queries_and_budget_schema_match_core(fake, agent):
     fake.devices.responder = respond
     async with Client(create_server(lambda _: agent), mode="legacy") as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-        for name in ("wait_for", "settle", "toast", "notification", "permission"):
+        for name in ("wait", "settle", "toast", "notification", "permission"):
             budget = tools[name].input_schema["properties"]["timeout_seconds"]
             # An optional budget (toast's goes with wait only) is anyOf a bounded number and null.
             assert [part.get("maximum") for part in budget.get("anyOf", [budget]) if part.get("type") == "number"] == [120], name
-        assert set(tools["wait_for"].input_schema["properties"]["state"]["enum"]) == set(WAIT_STATES)
+        assert set(tools["wait"].input_schema["properties"]["state"]["enum"]) == set(WAIT_STATES)
         result = await client.call_tool("exists", {"target": "enabled=true"})
         assert not result.is_error
         assert any(isinstance(part, TextContent) and part.text == "yes" for part in result.content)
@@ -205,7 +206,8 @@ HOST_MS = 1_794_608_507_000  # the server's clock; the lines' device clock is 0.
 
 
 def _at(cursor: int) -> str:
-    return render.log_time((HOST_MS + cursor) / 1000)
+    moment = datetime.datetime.fromtimestamp((HOST_MS + cursor) / 1000)
+    return f"{moment:%H:%M:%S}.{moment.microsecond // 1000:03d}"
 
 
 def _log_line(cursor: int, message: str, priority=pb.LOG_PRIORITY_INFO, device_ms: int = 1_794_608_507_879) -> pb.LogEntry:

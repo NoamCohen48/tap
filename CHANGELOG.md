@@ -6,7 +6,51 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
-- **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
+- **Tap server as a Python package**: each release now has a `tap-daemon` wheel for Linux x86-64 and one for macOS on
+  Apple silicon with the native `tap` in it, so pip can install the server into your virtual environment. The Python
+  client finds it by itself (`TAP_BIN`, then this package, then `PATH`). It is not on PyPI: install it from the
+  release, next to `tap-e2e`. `tap-e2e[daemon]` names the matching version.
+- **Security, server**: a secret could be readable in the logs in three cases, all fixed: at the point where a long text was
+  cut short, after the first 256 texts typed with `sensitive`, and in the failure message of a test.
+  Past 4,096 such texts, typing one more now fails before input.
+- **Security, server**: app learning no longer puts screens of apps your evidence rules leave out into the history,
+  and a test saved as a file no longer has screens the history withheld.
+- **Server**:
+    - The driver log and the device log can be read after the driver died.
+    - A session closes on time while long ADB work runs, so the device's settings are restored.
+    - A crash read again from the log hours later is no longer reported as a new one.
+    - A timeout over 120 s for a command says so (`INVALID_ARGUMENT`) instead of failing as an internal error.
+    - A system trace or app profile that starts during a detach is stopped, uploads leave no temporary file when they are
+      cancelled, a full screen cache no longer holds up the history, and a test saved as a file no longer
+      misses log lines written while the list of apps was read.
+- **Server**: `app("A").install(...)` refuses the APK of another app before it installs anything.
+- **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again
+  (`AppLifecycleException`, Python `AppLifecycleError`) instead of a failed ADB command.
+- **Driver** (changes results): `exists` and the waits for visible and gone now honour `at(n)`: they ask for that match, as
+  `tap` does. `count` still counts all matches.
+- **Driver**: `is_reachable` and gestures see what covers an element on another display (Android 11 and later).
+  A location permission's accuracy and choice must be in the same dialog.
+- **Python and Kotlin SDKs** (breaking): the second positional argument of an element's `type_text` / `typeText` is now the
+  timeout, as everywhere else; in Python `await_focus` is keyword-only. New: `focus_timeout` / `focusTimeout`.
+- **Python and Kotlin SDKs**: `scroll_until` / `scrollUntil` refuses a container picked with `first()` or `at(n)`; it
+  could return an element outside it.
+- **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a
+  test file whose name is not UTF-8 no longer fails its calls.
+- **Python SDK** (breaking): `tap_e2e.bounds` is now `tap_watcher.bounds_capture`, next to the `tap-record-bounds`
+  command that uses it.
+- **SDKs**: `AttachedDevice` tells whether learning is allowed on it (`learn`), also while no app is learned.
+  `tap-agent attach --no-learn` refuses a device that is already attached with learning on.
+- **tap-agent** (breaking): MCP tools have the names of the CLI commands: `key`, `type`, `wait`, `map`, `mic`, `listen`, `push`,
+  `pull`, `media`, `panel`, `action`, `progress`, `location` and `activity` replace `press_key`, `type_text`, `wait_for`,
+  `app_map`, `inject_microphone`, `listen_audio`, `push_file`, `pull_file`, `add_media`, `open_panel`,
+  `accessibility_action`, `set_progress`, `set_location` and `foreground_activity`. Durations end in `_seconds`,
+  an app is always `package`, and a file on this machine `local_path`. Tools marked read-only
+  no longer mark a crash as seen: they name it, and the next step reports it.
+- **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
+  so one could type the other's value. Goals saved before are worked out again.
+- **tap-agent**: `do` checks every step's arguments before the first one runs, and an error about a line with
+  `--sensitive` never shows the line.
+- **tap-agent**: `wait` and `scroll-until` (MCP `wait`, `scroll_until`) now print what changed on the screen when
   they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
   (MCP `settle=false`) leaves it out.
 - **tap-agent**: the skill `tap-agent skill` prints is a fraction of its old length: the everyday loop
@@ -98,7 +142,7 @@ name the components affected. Earlier releases used independent version lines. T
   deleting, paying, sending or signing out, and lists what it did not open and why.
   `tap-explorer compare` and the page show what changed between two versions: new screens, controls
   that came or went, and screens not reached; as JSON and with an exit code for CI.
-  `tap-agent map` (MCP `app_map`) lets an agent ask a map how to reach a screen and where the device is,
+  `tap-agent map` (MCP `map`) lets an agent ask a map how to reach a screen and where the device is,
   see what a crawl left alone, and save its own session to it (`FindWay`).
 - **App maps that learn** (experimental): switch an app on with `tap learn com.example.shop`
   or "Keep learning…" on the map page, and every session that uses it, a test, an

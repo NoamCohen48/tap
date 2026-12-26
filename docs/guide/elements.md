@@ -19,8 +19,8 @@ the deadline of the *whole* command on the device, including the lookup; nothing
 
 | Method | Returns |
 |---|---|
-| `exists()` | whether at least one node matches right now |
-| `count()` | how many nodes match |
+| `exists()` | whether at least one node matches right now; with `at(n)`, whether that one is there |
+| `count()` | how many nodes match, whatever `first()` or `at(n)` picks |
 | `is_reachable()` | whether a tap would land on the single match right now: present, and nothing covers its centre ([Which screen is on top](waits.md#which-screen-is-on-top)) |
 | `snapshot()` | text, content description, class, bounds, enabled / checked / focused / … of the single match |
 | `text()` | the node's text as Android reports it, or `None` when it has none. An empty field reports its hint here; `snapshot().showing_hint` says so |
@@ -112,7 +112,7 @@ email.wait().text_equals("user@example.com")
 
 Pass `sensitive=True` (Kotlin `sensitive = true`) to `set_text`, `type_text` or
 `device.type_text` for a password or a token. The device still gets the text, but the server
-logs the call without it, so the connection's event log, `tap-watcher` and `tap-agent export`
+logs the call without it, so the connection's event log, `tap-watcher` and `tap-agent history`
 show that text was typed and not what it was:
 
 ```python

@@ -361,20 +361,23 @@ class Element internal constructor(
     }
 
     /**
-     * Taps the one matching node, waits until it reports focus (with [awaitFocus]; bounded by
-     * the wait timeout), then types [value] as real key events with [Device.typeText]. Three
-     * steps, so a failure says which one failed. Pass `awaitFocus = false` when focus goes
+     * Taps the one matching node, waits until it reports focus (with [awaitFocus]), then types
+     * [value] as real key events with [Device.typeText]. Three steps, so a failure says which one
+     * failed. [timeout] bounds the tap and the typing, each; [focusTimeout] the wait between them
+     * (default: the device's wait timeout). Pass `awaitFocus = false` when focus goes
      * elsewhere (a child or a separate input view), and wait for what that app needs yourself.
      * The field is not read back: assert the effect yourself. [sensitive] as for [setText].
      */
     suspend fun typeText(
         value: String,
-        awaitFocus: Boolean = true,
         timeout: Duration? = null,
+        awaitFocus: Boolean = true,
+        focusTimeout: Duration? = null,
         sensitive: Boolean = false,
     ) {
+        require(focusTimeout == null || awaitFocus) { "focusTimeout needs awaitFocus" }
         tap(timeout)
-        if (awaitFocus) await().focused()
+        if (awaitFocus) await(focusTimeout ?: device.timeouts.wait).focused()
         device.typeText(value, timeout, sensitive)
     }
 
@@ -442,8 +445,9 @@ class Element internal constructor(
      * Client-side loop: checks whether [target] exists inside this container ([descendant]) and,
      * while it does not, [scroll]s once, up to [maxScrolls] scrolls within [timeout] (default
      * the device's wait timeout). Returns the target as a lazy element scoped to this container,
-     * so a later action cannot hit a duplicate elsewhere on screen; a container with
-     * `first()`/`at()` cannot be carried into a relation, and then the bare [target] is used.
+     * so a later action cannot hit a duplicate elsewhere on screen. A container with
+     * `first()`/`at()` cannot be carried into a relation, so it is refused with
+     * [IllegalArgumentException] before anything is sent: select it by what it is or contains.
      *
      * Throws [WaitTimeoutException] at the time or scroll limit. An observed edge is diagnostic
      * because the app may load another page. The time limit bounds reads and admission of new
@@ -457,7 +461,11 @@ class Element internal constructor(
         timeout: Duration? = null,
     ): Element {
         require(maxScrolls >= 0) { "maxScrolls must not be negative" }
-        val found = Element(device, if (selector.hasPick) target else selector.descendant(target))
+        require(!selector.hasPick) {
+            "scrollUntil: the container ${selector.render()} is picked by position (first()/at()), and " +
+                "the target could then be found outside it; select the container by what it is or contains"
+        }
+        val found = descendant(target)
         val started = TimeSource.Monotonic.markNow()
         val budget = timeout ?: device.timeouts.wait
         var scrolls = 0

@@ -59,7 +59,7 @@ def capture(agent: Agent, action: str | None = None, name: str | None = None, de
     if out is not None:
         _usage(f"-o is for taking a capture, not capture {action}")
     if last is not None or start is not None:
-        _usage(f"--last and --from choose the history a new bundle holds; capture list filters with --newer-than or --since")
+        _usage("--last and --from choose the history a new bundle holds; capture list filters with --newer-than or --since")
     if action == "list":
         if name is not None or older_than is not None or all_captures:
             _usage("capture list takes -L, --device, --newer-than/--since and --json")
