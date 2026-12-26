@@ -59,6 +59,10 @@ It owns:
 - daemon-wide device discovery and bundled-driver installation state;
 - shutdown coordination and detached cleanup work.
 
+The registries and the one lock that guards them are in `TapDaemon` itself. It hands the rest to
+`DeviceDirectory` (what ADB lists and what holds it), `AttachedDeviceFactory` (an attachment with its
+recordings, logs and history) and `DeviceCleanup` (closing a device within a time limit).
+
 The daemon creates both client connections and attached devices. It is the only object that resolves their public IDs.
 
 ### gRPC services (`daemon.grpc`)

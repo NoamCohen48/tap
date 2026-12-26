@@ -1,7 +1,15 @@
 package io.github.noamcohen48.tap.daemon.core
 
+import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.host.AdbReapUncertainException
+import io.github.noamcohen48.tap.host.AdbRunnerGatedException
+import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
+import io.github.noamcohen48.tap.host.DRIVER_TEST_PACKAGE
 import io.github.noamcohen48.tap.protocol.BlobFrames
 import io.github.noamcohen48.tap.protocol.DRIVER_APK_BUILD_ID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -86,3 +94,41 @@ class DriverApks private constructor(
         private fun resource(name: String): ByteArray? = DriverApks::class.java.getResourceAsStream("$RESOURCE_DIR/$name")?.use { it.readBytes() }
     }
 }
+
+/**
+ * Why [serial]'s installed driver is not byte for byte [driver] (missing, another build, a
+ * split install, a digest that cannot be read), or null when it is.
+ */
+internal suspend fun driverMismatch(
+    adb: Adb,
+    serial: String,
+    driver: DriverApks,
+): String? =
+    try {
+        val (driverSha256, testSha256) = withContext(Dispatchers.IO) { driver.sha256() }
+        val installedDigests = adb.packages.installedApksSha256(serial, listOf(DRIVER_PACKAGE, DRIVER_TEST_PACKAGE))
+        listOf(DRIVER_PACKAGE to driverSha256, DRIVER_TEST_PACKAGE to testSha256).firstNotNullOfOrNull { (packageName, expected) ->
+            val installed = installedDigests.getValue(packageName)
+            when {
+                installed.isEmpty() -> "$packageName is not installed"
+
+                installed !=
+                    listOf(
+                        expected,
+                    )
+                -> "$packageName is another build (${installed.joinToString { it.take(12) }}, expected ${expected.take(12)})"
+
+                else -> null
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (uncertain: AdbReapUncertainException) {
+        // Startup must quarantine an unreaped child, not attempt an install beside it.
+        throw uncertain
+    } catch (gated: AdbRunnerGatedException) {
+        // No command started; preserve the temporary admission failure, without reinstalling.
+        throw gated
+    } catch (error: Exception) {
+        "its digest could not be read: ${error.message ?: error}"
+    }

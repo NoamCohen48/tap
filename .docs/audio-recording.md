@@ -158,7 +158,7 @@ then rebased onto `main` (0.0.2 + Tap Studio) and hardened.
   `withTimeoutOrNull` with a capped share of the device budget; on timeout return
   `RECORDING_CLEANUP_TIMEOUT` and launch the driver close *after* scrcpy ends (the lease must
   not release while scrcpy still records), off the shutdown clock — the same fallback
-  `launchDetachedCleanup` already uses. Cost ≈ 20 lines plus a slow-recorder test using the
+  `DeviceCleanup.launchDetached` already uses. Cost ≈ 20 lines plus a slow-recorder test using the
   `DaemonDeps.scrcpyLaunch` seam that now exists.
 - **Known: start failures surface at Stop.** Start returns after a fixed 500 ms check, while
   scrcpy usually needs longer to push its server and open the stream. A capture the device
