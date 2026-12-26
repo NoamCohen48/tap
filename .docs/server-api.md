@@ -808,13 +808,13 @@ the attachment to be live; HistoryService above reads what was kept after it end
   Earlier unrecognized values may already have existed on disk; no secure-erasure guarantee.
   Always replaced by `<redacted>`: the value of `Authorization` / `Proxy-Authorization` /
   `Cookie` / `Set-Cookie` / `X-Api-Key` / `X-Auth-Token` / `X-CSRF-Token` headers (the rest of
-  the line), the value of `password` / `passwd` / `pwd` / `passcode` / `secret` /
-  `client_secret` / `token` / `access_token` / `refresh_token` / `id_token` / `auth_token` /
-  `api_key` / `session_id` in `key=value` and `"key":"value"` form (a quoted value whole, also in JSON inside a JSON string), `Bearer …` tokens, JWTs, and the text of every `sensitive`
+  the line), the value of any name that ends in `password` / `passwd` / `pwd` /
+  `passcode` / `secret` / `token` / `api_key` / `session_id` (`accessToken`, `client_secret`, `newPassword`)
+  in `key=value` and `"key":"value"` form (a quoted value whole, also in JSON inside a JSON string), `Bearer …` tokens, JWTs, and the text of every `sensitive`
   `set_text` / `type_text` of the attachment (4 characters or longer). `RedactLog` adds caller
   patterns (java.util.regex; at most 64 per attachment, 512 characters each, none may match
   the empty string): a match is replaced whole, a pattern with a capturing group has only
-  group 1 replaced. `message_regex` filters are tested after redaction.
+  group 1 replaced. Every rule looks at the original text, so one never hides what another needs. `message_regex` filters are tested after redaction.
 
 | RPC | Notes |
 |---|---|

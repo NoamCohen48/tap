@@ -70,6 +70,35 @@ class LogRedactorTest {
     }
 
     @Test
+    fun `a sensitive value that is the name of a secret does not leave the secret readable`() {
+        redactor.literal("password")
+        redactor.literal("word")
+
+        assertEquals("<redacted>=<redacted>&n=1", redactor.redact("password=hunter2&n=1"))
+    }
+
+    @Test
+    fun `sensitive values that overlap are hidden whole`() {
+        redactor.literal("abcdef")
+        redactor.literal("defghi")
+        redactor.add(listOf("""(?=([0-9]{4}))"""))
+
+        assertEquals("x <redacted> y", redactor.redact("x abcdefghi y"))
+        assertEquals("card <redacted>, 123", redactor.redact("card 123456, 123"))
+    }
+
+    @Test
+    fun `a longer name that ends in the name of a secret marks one too`() {
+        for (name in listOf(
+            "accessToken", "client_secret", "clientSecret", "user_password", "newPassword", "refresh-token", "X-Session-Id", "googleApiKey", "PASSWD",
+        )) {
+            assertEquals("$name=<redacted>&n=1", redactor.redact("$name=abc123&n=1"))
+            assertEquals("""{"$name":"<redacted>"}""", redactor.redact("""{"$name":"a b"}"""))
+        }
+        for (line in listOf("tokenizer=fast", "maxTokens=512", "passwordless=yes", "secretary: Kim")) assertEquals(line, redactor.redact(line))
+    }
+
+    @Test
     fun `an unusable pattern is refused and adds nothing`() {
         assertFailsWith<InvalidRedactionException> { redactor.add(listOf("""ok\d""", "(unclosed")) }
         assertFailsWith<InvalidRedactionException> { redactor.add(listOf("x*")) }
