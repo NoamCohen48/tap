@@ -472,7 +472,7 @@ connection is `PERMISSION_DENIED`, and an unknown id is `NOT_FOUND`.
 
 `Command`:
 
-- It is `optional timeout_ms` (absent = the attachment's default) plus a `oneof op` with one
+- It is `optional timeout_ms` (absent = the attachment's default; outside 1 ms..120 s is `INVALID_ARGUMENT`) plus a `oneof op` with one
   message per **public** protocol command.
 - The host-internal ops — `health`, `screenshot`, `sync_bootstrap`, `sync_poll` — are not
   `Command` cases: they exist only in the internal `tap.wire.v1.Request` body. Their old field

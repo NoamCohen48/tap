@@ -259,6 +259,12 @@ internal class EvidenceStore(
 
     private val records = LinkedHashMap<String, Record>()
 
+    /**
+     * The records on their way into history whose call has not ended. Apart from [records], which
+     * drops the oldest: a record that never heard of its call would hold up all that follow it.
+     */
+    private val unlinked = HashMap<String, Record>()
+
     /** Per attached device, the storing of its latest capture: the next one waits for it. */
     private val lastStoring = HashMap<String, Job>()
 
@@ -300,6 +306,7 @@ internal class EvidenceStore(
             // What a test's file shows of its failure must outlive the few kept in memory.
             val ofTest = device.testAttemptId != null && moment in ASKED_FOR
             if (history != null && (rules.inHistory || record.learning || ofTest)) {
+                if (!record.link.isCompleted) unlinked[base.evidenceId] = record
                 val previous = lastStoring[device.id]
                 record.storing = scope.launch { store(record, previous) }.also { lastStoring[device.id] = it }
             }
@@ -341,7 +348,7 @@ internal class EvidenceStore(
         callSeq: Long?,
         target: InputTarget?,
     ) {
-        val record = synchronized(records) { records[id] } ?: return
+        val record = synchronized(records) { unlinked.remove(id) ?: records[id] } ?: return
         record.link.complete(callSeq?.let { Link(it, target) })
         if (callSeq == null) synchronized(records) { records.remove(id) }
     }
@@ -529,6 +536,9 @@ internal class EvidenceStore(
         synchronized(records) {
             val ended = records.values.filter { it.base.clientConnectionId == connectionId }
             records.values.removeAll(ended.toSet())
+            val waiting = unlinked.values.filter { it.base.clientConnectionId == connectionId }
+            unlinked.values.removeAll(waiting.toSet())
+            waiting.forEach { it.link.complete(null) }
             // A call that never reported its end has none to keep the evidence under.
             ended.forEach { it.link.complete(null) }
             lastStoring.values.removeIf { it.isCompleted }

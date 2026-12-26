@@ -2153,6 +2153,36 @@ class DeviceSessionTest {
         }
 
     @Test
+    fun `an operation that outlasts its share of the close is cancelled and the session closes clean`() =
+        runBlocking<Unit> {
+            val secret = ByteArray(32).also(SecureRandom()::nextBytes)
+            val fake = FakeDriverServer("session-op-cancel", 1, secret, acceptAnySession = true)
+            try {
+                val adb = openAdb(fake.port)
+                val processes = mutableListOf<FakeProcess>()
+                val opening = async(Dispatchers.IO) { DeviceSession.open(sessionConfig(adb, fake, processes)) }
+                fake.respond(withTimeout(5_000) { fake.nextFrame() }.requestId, Responses.done(1))
+                val session = withTimeout(5_000) { opening.await() }
+                val admitted = CompletableDeferred<Unit>()
+                val polling =
+                    async(Dispatchers.IO) {
+                        runCatching {
+                            session.guardAdb {
+                                admitted.complete(Unit)
+                                CompletableDeferred<Unit>().await()
+                            }
+                        }
+                    }
+                withTimeout(5_000) { admitted.await() }
+                session.close(timeoutMs = 2_000)
+                assertTrue(withTimeout(5_000) { polling.await() }.exceptionOrNull() is SessionClosingException)
+                assertEquals(JournalState.CLOSED, journalStore().read()?.state)
+            } finally {
+                fake.close()
+            }
+        }
+
+    @Test
     fun `cancelled guarded operation still releases its lease so close drains clean`() =
         runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)

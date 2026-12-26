@@ -300,7 +300,7 @@ internal class DeviceLog(
                     .clearPackagesObservedAtMs()
             val snapshot = packageSnapshot
             if (snapshot != null && packageChanges.get() == 0 && snapshot.epoch == packageEpoch.get() &&
-                System.nanoTime() - snapshot.atNs <= PACKAGES_REFRESH_NS && value.hasUid()
+                System.nanoTime() - snapshot.atNs <= PACKAGES_MAX_AGE_NS && value.hasUid()
             ) {
                 val names = snapshot.names[appId(value.uid)].orEmpty()
                 if (names.isNotEmpty()) value.addAllPackages(names).setPackagesObservedAtMs(snapshot.atMs)
@@ -465,17 +465,14 @@ internal class DeviceLog(
             val epoch = packageEpoch.get()
             try {
                 val packages = withTimeoutOrNull(1_000) { resolve() }
-                if (packages == null) {
-                    packageSnapshot = null
-                    return@withLock
-                }
+                // Read too slowly: the one before is still right, as a change of packages clears it.
+                if (packages == null) return@withLock
                 val names = packages.entries.groupBy({ appId(it.value) }, { it.key }).mapValues { (_, names) -> names.sorted() }
                 if (!closed && packageChanges.get() == 0 && packageEpoch.get() == epoch) {
                     packageSnapshot = PackageSnapshot(names, System.currentTimeMillis(), System.nanoTime(), epoch)
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                packageSnapshot = null
             }
         }
 
@@ -636,6 +633,9 @@ const val LOG_BUFFER_BYTES = 16L * 1024 * 1024
 
 /** Sampling interval and maximum age for package attribution saved with a line. */
 const val PACKAGES_REFRESH_NS = 5_000_000_000L
+
+/** How long a list still names a line's app: the next one is read meanwhile, and may fail once. */
+private const val PACKAGES_MAX_AGE_NS = 3 * PACKAGES_REFRESH_NS
 
 /** UID within one Android user, including shared system UIDs when the package map names them. */
 internal fun appId(uid: Int): Int = Math.floorMod(uid, 100_000)

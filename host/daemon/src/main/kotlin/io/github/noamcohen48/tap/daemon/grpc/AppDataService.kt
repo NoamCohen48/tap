@@ -259,18 +259,17 @@ class AppDataService(
     }
 
     private suspend fun <T> spool(block: suspend (Path) -> T): T {
-        val directory =
-            withContext(Dispatchers.IO) {
-                val uploads = daemon.config.stateDir.resolve("uploads")
-                Files.createDirectories(uploads)
-                // JDK temp directories are owner-only; filenames in this directory are not client paths.
-                Files.createTempDirectory(uploads, "private-data-")
-            }
+        var directory: Path? = null
         try {
-            return block(directory)
+            withContext(Dispatchers.IO) {
+                // JDK temp directories are owner-only; filenames in this directory are not client paths.
+                // Remembered in here: a cancellation right after this block would lose the path.
+                directory = Files.createTempDirectory(Files.createDirectories(daemon.config.uploads), "private-data-")
+            }
+            return block(checkNotNull(directory))
         } finally {
             withContext(Dispatchers.IO + NonCancellable) {
-                Files.walk(directory).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } }
+                directory?.let(Files::walk)?.use { paths -> paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } }
             }
         }
     }

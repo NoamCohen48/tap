@@ -38,9 +38,9 @@ import io.github.noamcohen48.tap.daemon.appmap.SavedMapException
 import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
 import io.github.noamcohen48.tap.daemon.appmap.ScreenLook
 import io.github.noamcohen48.tap.daemon.appmap.StepScreen
-import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.EvidenceStore
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
+import io.github.noamcohen48.tap.host.withTempFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -200,11 +200,7 @@ class AppMapService(
 
     override suspend fun importMap(requests: Flow<ImportMapRequest>): ImportMapResponse =
         mapReply {
-            val uploads = daemon.config.stateDir.resolve("uploads")
-            withContext(Dispatchers.IO) { Files.createDirectories(uploads) }
-            val file = withContext(Dispatchers.IO) { Files.createTempFile(uploads, "map", ".tapmap") }
-            try {
-                restrictToOwner(file)
+            withTempFile("map", ".tapmap", daemon.config.uploads) { file ->
                 var name: String? = null
                 var received = 0L
                 withContext(Dispatchers.IO) {
@@ -231,8 +227,6 @@ class AppMapService(
                     }
                 }
                 ImportMapResponse.newBuilder().setMap(saved.import(argumentNotNull(name) { "map_name is required" }, file)).build()
-            } finally {
-                withContext(Dispatchers.IO) { Files.deleteIfExists(file) }
             }
         }
 

@@ -23,6 +23,7 @@ import io.github.noamcohen48.tap.api.v1.SetSystemLocalesRequest
 import io.github.noamcohen48.tap.daemon.core.DaemonConfig
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.Adb
+import io.github.noamcohen48.tap.protocol.MAX_REQUEST_TIMEOUT_MS
 import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.inprocess.InProcessChannelBuilder
@@ -154,6 +155,21 @@ class DeviceServiceTest {
         .build()
 
     private fun mediaChunk(bytes: Int) = AddMediaRequest.newBuilder().setChunk(ByteString.copyFrom(ByteArray(bytes))).build()
+
+    @Test
+    fun `a command timeout longer than the driver takes is refused before it is sent`() =
+        runBlocking<Unit> {
+            AttachedHarness.with(object : Adb("fake-adb") {}) {
+                val command = io.github.noamcohen48.tap.protocol.Commands.pressKey(4).toBuilder().setTimeoutMs(MAX_REQUEST_TIMEOUT_MS + 1)
+                val request =
+                    io.github.noamcohen48.tap.api.v1.ExecuteRequest
+                        .newBuilder()
+                        .setClientConnectionId(connectionId)
+                        .setAttachedDeviceId(attached.id)
+                        .setCommand(command)
+                assertEquals(Status.Code.INVALID_ARGUMENT, assertFailsWith<StatusException> { devices.execute(request.build()) }.status.code)
+            }
+        }
 
     @Test
     fun `malformed file uploads and paths are INVALID_ARGUMENT and leave no spool file`() {

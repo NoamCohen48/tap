@@ -8,7 +8,6 @@ import io.github.noamcohen48.tap.api.v1.AnalyzeTraceRequest
 import io.github.noamcohen48.tap.api.v1.AnalyzeTraceResponse
 import io.github.noamcohen48.tap.api.v1.FindLeaksRequest
 import io.github.noamcohen48.tap.api.v1.FindLeaksResponse
-import io.github.noamcohen48.tap.daemon.cli.restrictToOwner
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.AnalysisLimits
 import io.github.noamcohen48.tap.host.CpuProfileAnalyzer
@@ -171,7 +170,6 @@ class AnalysisService(
         check: (H) -> Unit,
         analyze: suspend (H, Path, Path?) -> T,
     ): T {
-        val uploads = daemon.config.stateDir.resolve("uploads")
         val spooled = mutableListOf<Spooled>()
 
         fun spool(
@@ -179,12 +177,8 @@ class AnalysisService(
             size: Long,
             sizeField: String,
         ): Spooled {
-            Files.createDirectories(uploads)
-            val file = Files.createTempFile(uploads, kind, suffix)
-            return Spooled(file, size, sizeField).also {
-                spooled += it
-                restrictToOwner(file)
-            }
+            val file = Files.createTempFile(Files.createDirectories(daemon.config.uploads), kind, suffix)
+            return Spooled(file, size, sizeField).also { spooled += it }
         }
         try {
             var header: H? = null

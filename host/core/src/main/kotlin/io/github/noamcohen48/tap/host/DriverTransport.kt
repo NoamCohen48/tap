@@ -213,10 +213,11 @@ internal class DriverTransport(
                 val frame = FrameCodec.read(socket.getInputStream())
                 when (frame.type) {
                     FrameType.RESPONSE -> {
-                        val command =
-                            pending.remove(frame.requestId)
-                                ?: throw ProtocolException("Response for unknown request ${frame.requestId}")
-                        command.complete(parsePayload("RESPONSE", frame.payload, Response::parseFrom))
+                        val command = pendingFor(frame)
+                        // Read first: a command removed before a bad payload would hear of neither.
+                        val response = parsePayload("RESPONSE", frame.payload, Response::parseFrom)
+                        pending.remove(frame.requestId)
+                        command.complete(response)
                     }
 
                     FrameType.PONG -> {

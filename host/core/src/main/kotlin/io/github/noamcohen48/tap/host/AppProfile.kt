@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.host
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -330,7 +331,9 @@ class AppProfile internal constructor(
      * Ends the profiler without keeping its profile and removes the device file; idempotent,
      * never throws. Raw ADB, bounded: it runs while the session closes.
      */
-    suspend fun close() {
+    suspend fun close() = withContext(NonCancellable) { closeNow() }
+
+    private suspend fun closeNow() {
         val running = synchronized(lock) { process.also { process = null } }
         val remove = synchronized(lock) { journaled.also { journaled = false } }
         withTimeoutOrNull(CLOSE_TIMEOUT_MS) {
