@@ -92,6 +92,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **tap-agent**: a saved goal sends a kept input only in the same app and window, on a screen that says exactly what it said
   then. It could press a button of another app with the same controls, or confirm a dialog about another amount.
   Anything else goes back to the model. Goals saved before are worked out again.
+- **tap-agent**: a replay (`replay`, `goal`) sends nothing when the screen cannot be read just before an input, or when another
+  window came to the front, also with `--no-settle`.
 - **tap-agent**: `capture clean` deletes only folders that belong to the bundle it removes, and with `--device` only that
   device's. It could delete another bundle that had taken the folder's place. Bundles taken before this release stay
   on disk. On MCP it is a tool of its own, `capture_clean`, marked as destructive.

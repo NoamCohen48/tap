@@ -282,16 +282,19 @@ class Screen(AgentBase):
 
     def _before_input(self, device: Device, settle: bool) -> Look | None:
         """The screen just before an input, for ``_after_input``; None when nothing is to be
-        reported or the screen could not be read (the input then falls back to a full settle)."""
-        if not settle:
-            return None
+        reported or the screen could not be read (the input then falls back to a full settle).
+        A step that was checked against a screen is only sent when this look finds the same window
+        in front: ``NotSent`` when another one is, and when it cannot be read."""
         between = BETWEEN.get()
-        left = between.left if between is not None and between.judged is None else None
+        judged = between.judged if between is not None else None
+        if not settle and judged is None:
+            return None
+        left = between.left if between is not None and judged is None else None
         if left is not None and left.look is not None and time.monotonic() - left.at < AT_ONCE:
             return left.look
         try:
-            if between is not None and between.judged is not None:
-                snapshot = between.judged
+            if judged is not None:
+                snapshot = judged
             else:
                 snapshot = device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True)
                 if snapshot.snapshot_id:
@@ -299,12 +302,14 @@ class Screen(AgentBase):
             first = Look.of(snapshot)
             now = device.screen_snapshot(timeout=LOOK_TIMEOUT, responsive=True, peek=True)
             second = Look.of(now)
-        except TapError:
+        except TapError as error:
+            if judged is not None:
+                raise NotSent(f"the screen could not be read again just before the input ({error})") from error
             return None
-        if between is not None and between.judged is not None and (
-            _window(now) != _window(between.judged) or second.moving and not first.moving
-        ):
+        if judged is not None and (_window(now) != _window(judged) or second.moving and not first.moving):
             raise NotSent("the window in front changed after the check")
+        if not settle:
+            return None
         return replace(second, still=second.places == first.places and not second.moving)
 
     @staticmethod
