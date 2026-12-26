@@ -47,6 +47,7 @@ import io.github.noamcohen48.tap.api.v1.UninstallRequest
 import io.github.noamcohen48.tap.api.v1.UninstallResponse
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.ANDROID_PACKAGE_NAME
+import io.github.noamcohen48.tap.host.ApkManifest
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.LaunchReports
 import io.github.noamcohen48.tap.host.ProcessObservation
@@ -119,7 +120,7 @@ class AppService(
 
     /**
      * Spools the upload (header first, then chunks) to an owner-only file under the state dir,
-     * checks its size against the header, installs it and deletes it.
+     * checks its size and its package against the header, installs it and deletes it.
      */
     override suspend fun install(requests: Flow<InstallRequest>): InstallResponse =
         reply {
@@ -153,6 +154,10 @@ class AppService(
                 }
                 val h = argumentNotNull(header) { "InstallHeader is required" }
                 argument(received == h.sizeBytes) { "upload ended after $received of ${h.sizeBytes} bytes" }
+                // The driver too: an APK that says it is another app must not replace that one.
+                withContext(Dispatchers.IO) { ApkManifest.packageName(apk) }?.let { actual ->
+                    argument(actual == h.app.packageName) { "the APK is $actual, not ${h.app.packageName}; nothing was installed" }
+                }
                 val timeout = if (h.hasTimeoutMs()) positive(h.timeoutMs, "timeout_ms") else Defaults.LIFECYCLE_TIMEOUT_MS
                 logged(h.app, "install", { if (h.hasTimeoutMs()) timeoutMs = timeout }) { it.install(apk, timeout) }
                 InstallResponse.getDefaultInstance()

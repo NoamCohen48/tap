@@ -590,7 +590,8 @@ device is looked up: stopping, clearing or uninstalling them would end the sessi
     is a `chunk`.
   - The server spools the upload to an owner-only file under `<state-dir>/uploads` and rejects
     a missing or repeated header, a size outside 1 B..1 GiB, and any mismatch with `size_bytes`.
-  - It then installs the file and deletes it.
+  - It reads the package name in the APK's manifest and refuses another app's APK (`INVALID_ARGUMENT`) before
+    it installs anything, then installs the file and deletes it.
 - `Uninstall`, `IsInstalled`, `ForceStop`, `ClearData`, `GrantPermission`.
 - `GetVersion` → `version` (`AppVersion{name, code}`), absent when the app is not installed: a read, not logged.
 - `RevokePermission(permission)`: `pm revoke`, then proof from `dumpsys package` that the
