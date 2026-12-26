@@ -137,7 +137,7 @@ test (Kotlin / Python)                         Tap server (:host:daemon)        
 This follows the `StartRecording` / `StopRecording` patterns: one capture per attachment
 (a second start is `FAILED_PRECONDITION`), the capture is owned by the attachment, and detach,
 owner loss and daemon shutdown stop it and discard it before the device lock is released
-(`TapDaemon.launchDetachedCleanup` / `closeAttachedDevice` call `DevicePerformance.close()`, which
+(`DeviceCleanup.launchDetached` and `close` call `DevicePerformance.close()`, which
 never throws). Stop does not need the driver (`requireDriver = false`).
 
 ### Clocks

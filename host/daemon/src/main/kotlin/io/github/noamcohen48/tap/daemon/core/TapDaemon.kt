@@ -1,54 +1,25 @@
 package io.github.noamcohen48.tap.daemon.core
 
 import io.github.noamcohen48.tap.api.v1.Activity
-import io.github.noamcohen48.tap.api.v1.AppVersion
-import io.github.noamcohen48.tap.api.v1.CallStarted
 import io.github.noamcohen48.tap.api.v1.ConnectionClosed
 import io.github.noamcohen48.tap.api.v1.ConnectionOpened
 import io.github.noamcohen48.tap.api.v1.DeviceAttached
 import io.github.noamcohen48.tap.api.v1.DeviceDetached
-import io.github.noamcohen48.tap.api.v1.EvidenceMoment
-import io.github.noamcohen48.tap.api.v1.WatchHierarchyResponse
 import io.github.noamcohen48.tap.daemon.appmap.AppLearner
 import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
 import io.github.noamcohen48.tap.daemon.appmap.LearnedApps
 import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
-import io.github.noamcohen48.tap.host.AppProfileException
 import io.github.noamcohen48.tap.host.CaptureBackendMissingException
 import io.github.noamcohen48.tap.host.Adb
-import io.github.noamcohen48.tap.host.AdbDeviceState
-import io.github.noamcohen48.tap.host.AdbReapUncertainException
-import io.github.noamcohen48.tap.host.AdbRunnerGatedException
-import io.github.noamcohen48.tap.host.AndroidSystem
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.AudioSettings
 import io.github.noamcohen48.tap.host.DEVICE_SESSION_CLOSE_TIMEOUT_MS
-import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
-import io.github.noamcohen48.tap.host.DRIVER_TEST_PACKAGE
-import io.github.noamcohen48.tap.host.DeviceBusyException
-import io.github.noamcohen48.tap.host.DeviceConditions
 import io.github.noamcohen48.tap.host.DeviceDoctor
-import io.github.noamcohen48.tap.host.DeviceFiles
-import io.github.noamcohen48.tap.host.DeviceWifi
-import io.github.noamcohen48.tap.host.EmulatorControls
-import io.github.noamcohen48.tap.host.DeviceProperties
 import io.github.noamcohen48.tap.host.DeviceSession
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
-import io.github.noamcohen48.tap.host.DriverClient
-import io.github.noamcohen48.tap.host.JournalState
 import io.github.noamcohen48.tap.host.LogcatCapture
-import io.github.noamcohen48.tap.host.MicrophonePreset
-import io.github.noamcohen48.tap.host.MicrophoneStream
-import io.github.noamcohen48.tap.host.AppProfile
-import io.github.noamcohen48.tap.host.AppProfileConfig
-import io.github.noamcohen48.tap.host.HeapDumpFile
-import io.github.noamcohen48.tap.host.SystemTrace
-import io.github.noamcohen48.tap.host.SystemTraceConfig
 import io.github.noamcohen48.tap.host.ScrcpyAudioSource
-import io.github.noamcohen48.tap.host.ScrcpyRecorder
 import io.github.noamcohen48.tap.host.ScrcpyVideoSource
-import io.github.noamcohen48.tap.host.SessionJournalStore
-import io.github.noamcohen48.tap.host.SystemTraceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -62,443 +33,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Path
 import java.util.UUID
-
-internal const val DEFAULT_DRIVER_IDLE_TIMEOUT_MS = 60_000L
-
-class DaemonConfig(
-    val adb: Adb,
-    val stateDir: Path,
-    val journalRoot: Path = stateDir.resolve("sessions"),
-    /** The driver APKs attach installs (bundled in this build, or `tap serve --driver-apk`); null = none. */
-    val driver: DriverApks?,
-    val log: (String) -> Unit = ::println,
-    /** The scrcpy executable recordings launch when no [scrcpyServer] is configured (`tap serve --scrcpy`); only run on request. */
-    val scrcpy: String = "scrcpy",
-    /** The scrcpy server (4.1 to 5.1) `WatchVideo` and recordings push (`tap serve --scrcpy-server`); null = no shared video, recordings use [scrcpy]. */
-    val scrcpyServer: Path? = null,
-    /** Perfetto's Trace Processor `AnalyzeTrace` runs (`tap serve --trace-processor`); only run on request. */
-    val traceProcessor: String = "trace_processor_shell",
-    /** The host simpleperf `AnalyzeCpuProfile` runs (`tap serve --simpleperf`); only run on request. */
-    val simpleperf: String = "simpleperf",
-    /** Keep clean instrumentation for up to one minute by default. Zero disables reuse. */
-    val driverIdleTimeoutMs: Long = DEFAULT_DRIVER_IDLE_TIMEOUT_MS,
-    /** Allowlisted CLI startup values and their sources; never credentials. */
-    val startupOptions: Map<String, String> = emptyMap(),
-    val startupOptionSources: Map<String, String> = emptyMap(),
-) {
-    /** Where a call keeps the files it receives or sends, for as long as it runs. */
-    internal val uploads: Path get() = stateDir.resolve("uploads")
-}
-
-class UnknownClientConnectionException(
-    id: String,
-) : NoSuchElementException("Unknown client connection $id")
-
-class UnknownAttachedDeviceException(
-    id: String,
-) : NoSuchElementException("Unknown AttachedDevice $id")
-
-/** A call on an attached device by a connection that does not own it. Maps to PERMISSION_DENIED. */
-class NotOwnerException(
-    attachedDeviceId: String,
-    clientConnectionId: String,
-) : RuntimeException("AttachedDevice $attachedDeviceId is not owned by client connection $clientConnectionId")
-
-/** A request the daemon cannot serve in its current state; maps to FAILED_PRECONDITION. */
-open class DaemonPreconditionException(
-    message: String,
-) : RuntimeException(message)
-
-/** A second Observe stream for a connection that already has one. */
-class DuplicateClientObserveException(
-    id: String,
-) : DaemonPreconditionException("Client connection $id already has an Observe stream")
-
-/** A new connection attempted after daemon shutdown began. */
-class DaemonClosingException : DaemonPreconditionException("Daemon is shutting down")
-
-sealed class DeviceStatus {
-    object Free : DeviceStatus()
-
-    /** Locked by a live attached device: [ownerConnectionId] when it is one of ours, null for another process. */
-    data class Held(
-        val ownerConnectionId: String?,
-    ) : DeviceStatus()
-
-    /**
-     * Out of service. [retryOnAttach]: only saved device settings did not read back, and attach
-     * writes them again first. [inspected]: a session attached it to inspect it, held by
-     * [ownerConnectionId] when that is one of ours.
-     */
-    data class Quarantined(
-        val reason: String,
-        val retryOnAttach: Boolean = false,
-        val inspected: Boolean = false,
-        val ownerConnectionId: String? = null,
-    ) : DeviceStatus()
-
-    /** Listed by ADB but not usable: [state] OFFLINE, UNAUTHORIZED or OTHER ([raw] is adb's text). */
-    data class Unavailable(
-        val state: AdbDeviceState,
-        val raw: String,
-    ) : DeviceStatus()
-}
-
-/** One row of [TapDaemon.connections]: a live connection and the devices it has attached. */
-data class ConnectionInfo(
-    val id: String,
-    val name: String,
-    val holdIdleMs: Long?,
-    val idleMs: Long,
-    val attachedDevices: List<AttachedDevice>,
-    val createdAtEpochMs: Long,
-    val lastActivityAtEpochMs: Long,
-    val inFlight: Int,
-    val observing: Boolean,
-)
-
-/** A held connection's name is already taken by another held connection. */
-class HeldNameTakenException(
-    name: String,
-) : DaemonPreconditionException("A held client connection named '$name' already exists")
-
-/** Observe on a held connection, which has no stream by definition. */
-class HeldConnectionObserveException(
-    id: String,
-) : DaemonPreconditionException("Client connection $id is held: it has no Observe stream")
-
-/**
- * One row of [TapDaemon.devices]: a serial ADB lists, what the lock and journal say about it,
- * and what the device is (null while offline or unreadable).
- */
-data class DeviceEntry(
-    val serial: String,
-    val status: DeviceStatus,
-    val properties: DeviceProperties? = null,
-)
-
-/**
- * One client talking to the daemon. Every attached device belongs to it; when it ends, all owned
- * devices are detached. An observed connection ([holdIdleMs] null) ends with its Observe stream; a
- * held one ends [holdIdleMs] after the last call that named it (`.docs/agent-surface.md`).
- *
- * All mutable state is guarded by the owning [TapDaemon]'s lifecycle lock; transitions are
- * short non-suspending synchronized blocks, never held across suspension.
- */
-class ConnectedClient internal constructor(
-    val id: String,
-    val name: String,
-    /** Set for a held connection: how long it may go without a call before it is ended. */
-    val holdIdleMs: Long? = null,
-    /** Where this connection's logged calls are also published for watchers. */
-    activity: ActivityLog? = null,
-    persist: (
-        io.github.noamcohen48.tap.api.v1.LoggedEvent,
-        (io.github.noamcohen48.tap.api.v1.LoggedEvent) -> io.github.noamcohen48.tap.api.v1.LoggedEvent,
-    ) -> Unit = { _, _ -> },
-) {
-    internal var closed = false
-    internal val createdAtEpochMs = System.currentTimeMillis()
-    internal var lastActivityAtEpochMs = createdAtEpochMs
-
-    /** When the last call naming it started or finished ([System.nanoTime]). */
-    internal var lastUsedNanos = System.nanoTime()
-
-    /** Calls naming it that have not finished; a held connection is never idle while any run. */
-    internal var inFlight = 0
-
-    /** The timer that ends a held connection; cancelled with it, so an ended one is not retained. */
-    internal var idleReaper: Job? = null
-
-    /** Invoked once with the reason when the connection closes, so an Observe stream can complete. */
-    internal val onDisconnect = HashSet<(String) -> Unit>()
-
-    /** The single Observe stream owner; non-null while a stream is registered. */
-    internal var observeOwner: Any? = null
-
-    /** The device calls this connection made (`Events`). */
-    val events =
-        EventLog(
-            onAppend = { event -> activity?.append(Activity.newBuilder().setClientConnectionId(id).setEvent(event)) },
-            onPersist = persist,
-            onStart = { call -> activity?.append(Activity.newBuilder().setClientConnectionId(id).setCallStarted(CallStarted.newBuilder().setCall(call))) },
-        )
-}
-
-/**
- * The daemon's view of one open driver session: lifecycle metadata plus how to close it.
- * Production wraps `:host:core` [DeviceSession]; tests substitute a fake through [DeviceSessionOpener].
- */
-internal interface DaemonDeviceSession {
-    val serial: String
-    val generation: Long
-    val driverReused: Boolean get() = false
-    val observedEpochSeconds: Long? get() = null
-    val client: DriverClient
-
-    fun app(packageName: String): AppLifecycle
-
-    val androidSystem: AndroidSystem get() = throw UnsupportedOperationException("no Android system operations in this session")
-
-    /** Whether [packageName] is installed now; fakes without a device leave the default. */
-    suspend fun isInstalled(packageName: String): Boolean = throw UnsupportedOperationException("no packages in this session")
-
-    /** The installed version's name and code, null when [packageName] is not installed; fakes know none. */
-    suspend fun appVersion(packageName: String): Pair<String, Long>? = null
-
-    /** Device-wide conditions; fakes without a device leave the default. */
-    val conditions: DeviceConditions get() = throw UnsupportedOperationException("no device conditions in this session")
-
-    val wifi: DeviceWifi get() = throw UnsupportedOperationException("no Wi-Fi controls in this session")
-
-    val emulator: EmulatorControls get() = throw UnsupportedOperationException("no emulator controls in this session")
-
-    /** Device files; fakes without a device leave the default. */
-    val files: DeviceFiles get() = throw UnsupportedOperationException("no device files in this session")
-
-    /** The resumed activity on top; fakes without a device leave the default. */
-    suspend fun foregroundActivity(): Pair<String, String>? = throw UnsupportedOperationException("no foreground activity in this session")
-
-    /** [DeviceSession.startSystemTrace]; fakes without a device leave the default. */
-    suspend fun startSystemTrace(
-        config: SystemTraceConfig,
-        deviceClock: suspend () -> Long?,
-        log: (String) -> Unit,
-    ): SystemTrace = throw UnsupportedOperationException("no system tracing in this session")
-
-    /** [DeviceSession.startAppProfile]; fakes without a device leave the default. */
-    suspend fun startAppProfile(
-        packageName: String,
-        config: AppProfileConfig,
-        log: (String) -> Unit,
-    ): AppProfile = throw UnsupportedOperationException("no app profiles in this session")
-
-    /** [DeviceSession.dumpHeap]; fakes without a device leave the default. */
-    suspend fun dumpHeap(
-        packageName: String,
-        collectGarbage: Boolean,
-        target: Path,
-    ): HeapDumpFile = throw UnsupportedOperationException("no heap dumps in this session")
-
-    /** [DeviceSession.startMicrophoneInjection]; fakes without a device leave the default. */
-    suspend fun startMicrophoneInjection(preset: MicrophonePreset): MicrophoneStream =
-        throw UnsupportedOperationException("no microphone injection in this session")
-
-    /** Rejects use after sticky reap quarantine; cleanup still runs via [close]. */
-    fun checkUsable()
-
-    /** [DeviceSession.inspectedQuarantine]; fakes inspect nothing. */
-    val inspectedQuarantine: String? get() = null
-
-    suspend fun close(timeoutMs: Long)
-}
-
-/** Opens one [DaemonDeviceSession]; production delegates to [DeviceSession.open]. */
-internal interface DeviceSessionOpener {
-    suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession
-}
-
-private object RealDeviceSessionOpener : DeviceSessionOpener {
-    override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = CoreDeviceSessionAdapter(DeviceSession.open(config))
-}
-
-/** Production [DaemonDeviceSession]: a live `:host:core` session. */
-private class CoreDeviceSessionAdapter(
-    val delegate: DeviceSession,
-) : DaemonDeviceSession {
-    override val serial: String get() = delegate.serial
-    override val generation: Long get() = delegate.generation
-    override val driverReused: Boolean get() = delegate.driverReused
-    override val observedEpochSeconds: Long? get() = delegate.observedEpochSeconds
-    override val client: DriverClient get() = delegate.client
-
-    override fun app(packageName: String): AppLifecycle = delegate.app(packageName)
-
-    override val androidSystem: AndroidSystem get() = delegate.androidSystem
-
-    override suspend fun isInstalled(packageName: String): Boolean = delegate.app(packageName).isInstalled()
-
-    override suspend fun appVersion(packageName: String): Pair<String, Long>? = delegate.app(packageName).version()
-
-    override val conditions: DeviceConditions get() = delegate.conditions
-    override val wifi: DeviceWifi get() = delegate.wifi
-    override val emulator: EmulatorControls get() = delegate.emulator
-    override val files: DeviceFiles get() = delegate.files
-
-    override suspend fun foregroundActivity(): Pair<String, String>? = delegate.foregroundActivity()
-
-    override suspend fun startSystemTrace(
-        config: SystemTraceConfig,
-        deviceClock: suspend () -> Long?,
-        log: (String) -> Unit,
-    ): SystemTrace = delegate.startSystemTrace(config, deviceClock, log)
-
-    override suspend fun dumpHeap(
-        packageName: String,
-        collectGarbage: Boolean,
-        target: Path,
-    ): HeapDumpFile = delegate.dumpHeap(packageName, collectGarbage, target)
-
-    override suspend fun startAppProfile(
-        packageName: String,
-        config: AppProfileConfig,
-        log: (String) -> Unit,
-    ): AppProfile = delegate.startAppProfile(packageName, config, log)
-
-    override suspend fun startMicrophoneInjection(preset: MicrophonePreset): MicrophoneStream = delegate.startMicrophoneInjection(preset)
-
-    override fun checkUsable() = delegate.checkUsable()
-
-    override val inspectedQuarantine: String? get() = delegate.inspectedQuarantine
-
-    override suspend fun close(timeoutMs: Long) = delegate.close(timeoutMs)
-}
-
-/**
- * One open driver session as the daemon sees it: the [DaemonDeviceSession] (lock, journal, driver,
- * forward, authenticated client, per-package app) plus what the daemon adds — the owning
- * [ownerConnectionId], the default command timeout and the captured driver log.
- */
-class AttachedDevice internal constructor(
-    val id: String,
-    val ownerConnectionId: String,
-    internal val deviceSession: DaemonDeviceSession,
-    val defaultTimeoutMs: Long,
-    val driverLog: DriverLogBuffer,
-    /** The owning connection's log; calls on this device are recorded into it. */
-    val events: EventLog,
-    val recording: DeviceRecordings,
-    /** The device clock when the attachment opened: logs for evidence start here (null: unknown). */
-    val attachedAtEpochSeconds: Long? = null,
-    /** Turns a command failure caused by a dead or hung app into `AUT_CRASHED` / `AUT_ANR`. */
-    internal val appDeaths: AppDeaths,
-    /** The device's log since the attachment opened; null when the attachment captures none. */
-    internal val logs: DeviceLog? = null,
-    /** Where captures around this device's commands go; null in tests that construct one alone. */
-    internal val evidence: EvidenceStore? = null,
-    evidenceRules: EvidenceRules = EvidenceRules.OFF,
-    /** The apps that are learned from this attachment now, each with whether its pictures are. */
-    private val learned: () -> Map<String, Boolean> = { emptyMap() },
-    /** Whether [learned] may ever name an app: what the client asked for. */
-    internal val learn: Boolean = true,
-) {
-    /** What the client asked to be captured around the commands from the next one on; see [changeEvidenceRules]. */
-    @Volatile internal var evidenceRules: EvidenceRules = evidenceRules
-        private set
-
-    /** The test that uses the device now ([RunningTests]); its calls carry it. */
-    @Volatile internal var testAttemptId: String? = null
-
-    internal val hierarchyCapture = Mutex()
-    internal var hierarchySample: WatchHierarchyResponse? = null
-
-    private val appVersions = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<AppVersion>>()
-
-    /** The installed version of [packageName], read once until [appChanged]; null when it cannot be read. */
-    internal suspend fun appVersion(packageName: String): AppVersion? {
-        appVersions[packageName]?.let { return it.orElse(null) }
-        val read =
-            try {
-                withTimeoutOrNull(APP_VERSION_MS) { deviceSession.appVersion(packageName) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-        val version = read?.let { (name, code) -> AppVersion.newBuilder().setName(name).setCode(code).build() }
-        appVersions[packageName] = java.util.Optional.ofNullable(version)
-        return version
-    }
-
-    /** [packageName] was installed or uninstalled. */
-    internal fun appChanged(packageName: String) {
-        appVersions.remove(packageName)
-    }
-
-    internal val eventRedactor = logs?.redactor ?: LogRedactor()
-
-    /** The attachment's one performance capture; read-only, so detach just ends it. */
-    internal val performance = DevicePerformance(id)
-
-    /** The attachment's one system trace; detach ends it and drops the trace. */
-    internal val systemTrace = OneCapture(id, "a system trace", SystemTrace::close, ::SystemTraceException)
-
-    /** The attachment's one app profile; detach ends it and drops the profile. */
-    internal val appProfile = OneCapture(id, "an app profile", AppProfile::close, ::AppProfileException)
-
-    /** The names of the apps that are learned from this attachment now. */
-    internal fun learnedPackages(): List<String> = learned().keys.sorted()
-
-    /** [rules] with the apps that are learned at the moment. */
-    internal fun learning(rules: EvidenceRules): EvidenceRules = learned().let { if (it.isEmpty()) rules else rules.copy(learned = it) }
-
-    /** The screen the last input led to, which no later input will show; see [EvidenceRules.readsBefore]. */
-    private suspend fun captureClosing(step: String?) {
-        val rules = learning(evidenceRules)
-        if (rules.readsBefore) evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_CLOSING, rules, step = step)
-    }
-
-    internal suspend fun changeEvidenceRules(
-        rules: EvidenceRules,
-        step: String?,
-    ) {
-        val old = evidenceRules
-        val closing = old.beforeInput && !rules.beforeInput
-        if (closing) captureClosing(step)
-        evidenceRules = rules
-        // Whoever switches a recording off reads the history next.
-        if (closing || (old.afterInput && !rules.afterInput) || (old.afterWait && !rules.afterWait)) {
-            evidence?.catchUp(ownerConnectionId, EvidenceStore.DETACH_WAIT_MS + if (old.afterInput) old.settleMs else 0)
-        }
-    }
-
-    /** The device's evidence ends here: the closing capture, then what still runs; see [EvidenceStore.detach]. */
-    internal suspend fun closeEvidence(shutdown: Boolean) {
-        if (!shutdown) captureClosing(null)
-        evidence?.detach(this, if (shutdown) 0 else EvidenceStore.DETACH_WAIT_MS)
-    }
-
-    /** Completed when detach (or connection loss, or shutdown) begins: live audio listeners end. */
-    internal val detached = kotlinx.coroutines.CompletableDeferred<Unit>()
-
-    /** The microphone playback `PlayMicrophone` started, if any. */
-    internal val microphone = MicrophonePlayback()
-
-    /** The logcat reader feeding [logs]; started once the attachment is registered. */
-    internal var logcat: LogcatCapture? = null
-
-    /** Stops the log capture and forgets the log; idempotent, never throws. */
-    internal fun closeLogs() {
-        runCatching { logcat?.close() }
-        logs?.close()
-    }
-
-    /** The latest screen snapshot and its refs (`DeviceService.ScreenSnapshot` / `ResolveRef`). */
-    internal val screen =
-        io.github.noamcohen48.tap.daemon.snapshot
-            .ScreenSnapshotState()
-}
-
-/** The last [capacity] lines of an attached device's driver output, kept for artifacts. */
-class DriverLogBuffer(
-    private val capacity: Int = 2_000,
-) {
-    private val lines = ArrayDeque<String>()
-
-    @Synchronized
-    fun append(line: String) {
-        if (lines.size == capacity) lines.removeFirst()
-        lines.addLast(line)
-    }
-
-    @Synchronized
-    fun snapshot(): List<String> = lines.toList()
-}
 
 /** What [TapDaemon] takes from outside besides its config: production defaults, fakes in tests. */
 internal class DaemonDeps(
@@ -516,12 +54,6 @@ internal class DaemonDeps(
 
 /** Total bound for [TapDaemon.close]: every connection is still attempted within it. */
 const val DAEMON_SHUTDOWN_TOTAL_MS = 30_000L
-
-/** Slack between the core close deadline and the daemon's wait for it. */
-private const val CLOSE_TIMEOUT_MARGIN_MS = 1_000L
-
-/** For one `dumpsys package`; what is kept without a version is still kept. */
-private const val APP_VERSION_MS = 5_000L
 
 /** What learning may take of [TapDaemon.close]; the next start adds the rest. */
 private const val LEARN_ON_CLOSE_MS = 5_000L
@@ -566,10 +98,6 @@ class TapDaemon internal constructor(
     private val lifecycleLock = Any()
     private val clientConnectionsById = HashMap<String, ConnectedClient>()
     private val attachedDevicesById = HashMap<String, AttachedDevice>()
-
-    // What each online serial is, read once; a serial that leaves the online list is forgotten
-    // (it may come back as another device or rebooted into another build).
-    private val deviceProperties = java.util.concurrent.ConcurrentHashMap<String, DeviceProperties>()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val retentionMaintenance =
         cleanupScope.launch {
@@ -619,6 +147,9 @@ class TapDaemon internal constructor(
                 config.scrcpyServer ?: throw CaptureBackendMissingException()
             ScrcpyAudioSource(config.adb, serial, server, settings)
         }
+    private val attachments = AttachedDeviceFactory(config, deps, retainedLogs, evidence, learner, video, sharedAudio)
+    private val directory = DeviceDirectory(config) { synchronized(lifecycleLock) { attachedDevicesById.values.toList() } }
+    private val cleanup = DeviceCleanup(cleanupScope, config.log, learner::sessionEnded)
     private var closing = false
 
     /** The connections' histories with something received since [sinceMs]. */
@@ -971,7 +502,7 @@ class TapDaemon internal constructor(
             // every owned device from the authoritative registry. Launch every cleanup without
             // awaiting so N uncooperative devices cannot add N ms.
             if (deadlineNanos != null && remainingMs(deadlineNanos) <= 0L) {
-                devices.forEach { launchDetachedCleanup(it, shutdownAttachedDeviceMs, "attached device ${it.id}") }
+                devices.forEach { cleanup.launchDetached(it, shutdownAttachedDeviceMs, "attached device ${it.id}") }
                 endRecordings(id)
                 config.log("connection $id shutdown budget exhausted; ${devices.size} attached device(s) detached with cleanup launched")
                 return@withContext devices.size
@@ -983,7 +514,7 @@ class TapDaemon internal constructor(
                 devices
                     .map { attachedDevice ->
                         async {
-                            val detail = closeAttachedDevice(attachedDevice, timeoutMs, shutdown = totalTimeoutMs != null)
+                            val detail = cleanup.close(attachedDevice, timeoutMs, shutdown = totalTimeoutMs != null)
                             if (detail != null) onCleanupIssue(attachedDevice.deviceSession.serial, detail)
                             config.log("attached device ${attachedDevice.id} detached" + (detail?.let { " (quarantined: $it)" } ?: ""))
                         }
@@ -1071,115 +602,6 @@ class TapDaemon internal constructor(
         return owned
     }
 
-    /**
-     * Returns null on clean cleanup, otherwise the quarantine detail (failure message or timeout).
-     * The close runs in an independent daemon scope because the production [DeviceSession.close]
-     * is deliberately NonCancellable. Merely wrapping it in `withTimeoutOrNull` would therefore
-     * not bound this caller. On a daemon-side timeout the core close keeps running under its own
-     * deadline so it can still journal quarantine and release the lease, while shutdown proceeds
-     * to later attached devices.
-     */
-    private suspend fun closeDeviceBounded(
-        device: DaemonDeviceSession,
-        timeoutMs: Long,
-        label: String,
-    ): String? {
-        // A session already poisoned by an uncertain reap still closes (the lease must release),
-        // but its detach is not clean.
-        val poison = runCatching { device.checkUsable() }.exceptionOrNull()
-        // The core close gets a slightly shorter deadline than this wait, so a close that honours
-        // its own deadline is observed finishing instead of racing the outer timeout.
-        val coreTimeoutMs = (timeoutMs - minOf(CLOSE_TIMEOUT_MARGIN_MS, timeoutMs / 10)).coerceAtLeast(1L)
-        val close = cleanupScope.async { runCatching { device.close(coreTimeoutMs) } }
-        val outcome = withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) { close.await() }
-        if (outcome == null) {
-            // Returned, not logged: the caller logs the detach once with this detail.
-            val timeoutDetail = "SESSION_CLEANUP_TIMEOUT: $label exceeded ${timeoutMs}ms; cleanup continues under its core deadline"
-            close.invokeOnCompletion { error ->
-                if (error != null) config.log("$label eventual cleanup failed: ${error.message}")
-            }
-            return timeoutDetail
-        }
-        return outcome.exceptionOrNull()?.let { it.message ?: it.toString() } ?: poison?.let { it.message ?: it.toString() }
-    }
-
-    /**
-     * Fire-and-forget device cleanup for exhausted shutdown: state is already detached.
-     * Best effort: process exit may cut it short; the next attachment recovers a non-terminal journal.
-     */
-    private fun launchDetachedCleanup(
-        device: AttachedDevice,
-        timeoutMs: Long,
-        label: String,
-    ) {
-        device.appDeaths.close()
-        device.detached.complete(Unit)
-        cleanupScope.launch {
-            device.closeEvidence(shutdown = true)
-            // Detached cleanup already runs in its own job; pass the full core close bound.
-            val outcome =
-                runCatching {
-                    device.closeLogs()
-                    device.performance.close()
-                    device.systemTrace.close()
-                    device.appProfile.close()
-                    runCatching { device.microphone.close() }
-                    val audioError = runCatching { device.recording.close() }.exceptionOrNull()?.message
-                    val coreError = runCatching { device.deviceSession.close(timeoutMs.coerceAtLeast(1L)) }.exceptionOrNull()?.message
-                    listOfNotNull(audioError, coreError).takeIf { it.isNotEmpty() }?.joinToString("; ")
-                }
-            val detail = outcome.getOrNull() ?: outcome.exceptionOrNull()?.message
-            config.log("$label detached cleanup finished" + (detail?.let { " (quarantined: $it)" } ?: ""))
-        }
-    }
-
-    /** Stop scrcpy before releasing this session's serial lock. An audio failure does not skip
-     * driver cleanup; both diagnostics are preserved in the detach detail. */
-    private suspend fun closeAttachedDevice(
-        device: AttachedDevice,
-        timeoutMs: Long,
-        shutdown: Boolean,
-    ): String? {
-        device.appDeaths.close()
-        device.detached.complete(Unit)
-        // The last command may have failed: its capture is why the caller will read it.
-        device.closeEvidence(shutdown)
-        learner.sessionEnded()
-        // The logcat child is reaped off the caller's thread; it never fails a detach.
-        withContext(Dispatchers.IO) {
-            device.closeLogs()
-            device.performance.close()
-            device.systemTrace.close()
-            device.appProfile.close()
-        }
-        val started = System.nanoTime()
-        // The session's own close stops the helper too, so a playback that did not end costs nothing here.
-        runCatching { device.microphone.close() }
-        if (!shutdown) {
-            // Outside shutdown nothing imposes a deadline, so the recorder does not borrow the
-            // driver's: reaping scrcpy always ends (SIGTERM, then SIGKILL), and a slow scrcpy must
-            // not leave the driver close too little time and quarantine a healthy session.
-            val audioError = runCatching { device.recording.close() }.exceptionOrNull()?.message
-            val sessionError = closeDeviceBounded(device.deviceSession, timeoutMs, "attached device ${device.id}")
-            return listOfNotNull(audioError, sessionError).takeIf { it.isNotEmpty() }?.joinToString("; ")
-        }
-        val audioError = runCatching { device.recording.close() }.exceptionOrNull()?.message
-        val elapsedMs = (System.nanoTime() - started).coerceAtLeast(0L) / 1_000_000L
-        // Audio and driver cleanup share the same device budget, rather than adding two full
-        // shutdown deadlines. Even an audio failure must not skip journal/driver close.
-        val remainingMs = (timeoutMs - elapsedMs).coerceAtLeast(1L)
-        val sessionError = closeDeviceBounded(device.deviceSession, remainingMs, "attached device ${device.id}")
-        val audioTimeout =
-            if (elapsedMs >=
-                timeoutMs
-            ) {
-                "AUDIO_CLEANUP_TIMEOUT: attached device ${device.id} exceeded ${timeoutMs}ms"
-            } else {
-                null
-            }
-        return listOfNotNull(audioError, audioTimeout, sessionError).takeIf { it.isNotEmpty() }?.joinToString("; ")
-    }
-
     private fun deadlineAfterMs(timeoutMs: Long): Long {
         val timeoutNanos = timeoutMs.coerceAtLeast(0L).coerceAtMost(Long.MAX_VALUE / 1_000_000L) * 1_000_000L
         return System.nanoTime().let { now -> if (Long.MAX_VALUE - now < timeoutNanos) Long.MAX_VALUE else now + timeoutNanos }
@@ -1190,44 +612,10 @@ class TapDaemon internal constructor(
     // ---- devices -----------------------------------------------------------------------------
 
     /** Every device ADB lists with what the journal and the per-serial lock say about it. */
-    suspend fun devices(): List<DeviceEntry> {
-        val listed = config.adb.deviceStates()
-        val live = synchronized(lifecycleLock) { attachedDevicesById.values.toList() }
-        val online = listed.filter { it.state == AdbDeviceState.ONLINE }.map { it.serial }.toSet()
-        deviceProperties.keys.retainAll(online)
-        coroutineScope {
-            online
-                .filter { !deviceProperties.containsKey(it) }
-                .map { serial -> async { readProperties(serial)?.let { deviceProperties[serial] = it } } }
-                .awaitAll()
-        }
-        return listed.map { device ->
-            val serial = device.serial
-            if (device.state !=
-                AdbDeviceState.ONLINE
-            ) {
-                return@map DeviceEntry(serial, DeviceStatus.Unavailable(device.state, device.rawState))
-            }
-            val store = SessionJournalStore(config.journalRoot, serial)
-            val owner = live.firstOrNull { it.deviceSession.serial == serial }?.ownerConnectionId
-            val status =
-                quarantine(store)?.let { if (it.inspected) it.copy(ownerConnectionId = owner) else it }
-                    ?: live.firstOrNull { it.deviceSession.serial == serial }?.let { DeviceStatus.Held(it.ownerConnectionId) }
-                    ?: if (store.isLeased()) DeviceStatus.Held(null) else DeviceStatus.Free
-            DeviceEntry(serial, status, deviceProperties[serial])
-        }
-    }
+    suspend fun devices(): List<DeviceEntry> = directory.devices()
 
-    /**
-     * [DeviceDoctor.unquarantine] on [serial]; a device another session (of any process) holds is
-     * [DeviceBusyException]. Attaches never race it: both take the per-serial lock.
-     */
-    suspend fun unquarantine(serial: String): DeviceDoctor.UnquarantineOutcome.Unquarantined? =
-        when (val outcome = DeviceDoctor.unquarantine(config.adb, config.journalRoot, serial)) {
-            DeviceDoctor.UnquarantineOutcome.InUse -> throw DeviceBusyException(serial, 0)
-            DeviceDoctor.UnquarantineOutcome.NotQuarantined -> null
-            is DeviceDoctor.UnquarantineOutcome.Unquarantined -> outcome.also { config.log("$serial unquarantined (was: ${it.reason})") }
-        }
+    /** [DeviceDirectory.unquarantine] on [serial]. */
+    suspend fun unquarantine(serial: String): DeviceDoctor.UnquarantineOutcome.Unquarantined? = directory.unquarantine(serial)
 
     /** [Adb.deviceEpochSeconds], or null when unreadable: evidence then falls back to whole buffers. */
     private suspend fun deviceClock(serial: String): Long? =
@@ -1239,40 +627,6 @@ class TapDaemon internal constructor(
             config.log("device clock of $serial unreadable: ${error.message}")
             null
         }
-
-    /** [Adb.deviceProperties], or null when the device does not answer: listing never fails on one device. */
-    private suspend fun readProperties(serial: String): DeviceProperties? =
-        try {
-            config.adb.deviceProperties(serial)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            config.log("device properties of $serial unreadable: ${error.message}")
-            null
-        }
-
-    /** The quarantine, or null when usable. An unreadable journal is not "free": attach would fail on it. */
-    private fun quarantine(store: SessionJournalStore): DeviceStatus.Quarantined? =
-        runCatching {
-            store
-                .read()
-                ?.let { record ->
-                    when {
-                        record.state == JournalState.QUARANTINED -> {
-                            DeviceStatus.Quarantined(record.quarantineReason ?: "QUARANTINED", retryOnAttach = record.restoreRetryable)
-                        }
-
-                        // Inspected while a session holds it; a crashed inspection is plainly quarantined.
-                        record.inspectedQuarantine != null -> {
-                            DeviceStatus.Quarantined(checkNotNull(record.inspectedQuarantine), inspected = store.isLeased())
-                        }
-
-                        else -> {
-                            null
-                        }
-                    }
-                }
-        }.getOrElse { DeviceStatus.Quarantined("journal unreadable: ${it.message ?: it}") }
 
     // ---- attached devices --------------------------------------------------------------------
 
@@ -1291,43 +645,6 @@ class TapDaemon internal constructor(
         /** Whether what is done here may go into the maps of the apps that are learned. */
         val learn: Boolean = true,
     )
-
-    /**
-     * Why [serial]'s installed driver is not byte for byte [driver] (missing, another build, a
-     * split install, a digest that cannot be read), or null when it is.
-     */
-    private suspend fun driverMismatch(
-        serial: String,
-        driver: DriverApks,
-    ): String? =
-        try {
-            val (driverSha256, testSha256) = withContext(Dispatchers.IO) { driver.sha256() }
-            val installedDigests = config.adb.packages.installedApksSha256(serial, listOf(DRIVER_PACKAGE, DRIVER_TEST_PACKAGE))
-            listOf(DRIVER_PACKAGE to driverSha256, DRIVER_TEST_PACKAGE to testSha256).firstNotNullOfOrNull { (packageName, expected) ->
-                val installed = installedDigests.getValue(packageName)
-                when {
-                    installed.isEmpty() -> "$packageName is not installed"
-
-                    installed !=
-                        listOf(
-                            expected,
-                        )
-                    -> "$packageName is another build (${installed.joinToString { it.take(12) }}, expected ${expected.take(12)})"
-
-                    else -> null
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (uncertain: AdbReapUncertainException) {
-            // Startup must quarantine an unreaped child, not attempt an install beside it.
-            throw uncertain
-        } catch (gated: AdbRunnerGatedException) {
-            // No command started; preserve the temporary admission failure, without reinstalling.
-            throw gated
-        } catch (error: Exception) {
-            "its digest could not be read: ${error.message ?: error}"
-        }
 
     internal suspend fun <T> measureAttachmentStage(
         serial: String,
@@ -1358,7 +675,7 @@ class TapDaemon internal constructor(
                 // an older driver of the same version, a manual reinstall) is reinstalled now.
                 installDriver = {
                     driver != null &&
-                        driverMismatch(serial, driver)?.also { config.log("installing the driver on $serial: $it") } != null
+                        driverMismatch(config.adb, serial, driver)?.also { config.log("installing the driver on $serial: $it") } != null
                 },
                 journalRoot = config.journalRoot,
                 adb = config.adb,
@@ -1388,89 +705,7 @@ class TapDaemon internal constructor(
                         } else {
                             val attachedId = UUID.randomUUID().toString()
                             val logArchive = if (options.captureLogs) retainedLogs.open(attachedId, ownerConnectionId, serial) else null
-                            val attachedDevice =
-                                AttachedDevice(
-                                    attachedId,
-                                    ownerConnectionId,
-                                    device,
-                                    options.defaultTimeoutMs,
-                                    log,
-                                    owner.events,
-                                    DeviceRecordings(serial) {
-                                        DeviceRecording(
-                                            serial,
-                                            config.stateDir,
-                                            deps.scrcpyLaunch?.let {
-                                                ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable, it)
-                                            } ?: ScrcpyRecorder(serial, config.stateDir, config.scrcpy, config.adb.executable),
-                                            video.takeIf { config.scrcpyServer != null },
-                                            config.scrcpyServer?.let {
-                                                { settings: AudioSettings -> sharedAudio.recordingSource(serial, settings) }
-                                            },
-                                            config.log,
-                                            scrcpyServer = config.scrcpyServer,
-                                        )
-                                    },
-                                    attachedAt,
-                                    AppDeaths(config.adb, serial, attachedAt, config.log),
-                                    if (options.captureLogs) {
-                                        DeviceLog(installedPackages = {
-                                            config.adb.packages.packageUids(serial)
-                                        }, retained = retainedLogs, archive = logArchive)
-                                    } else {
-                                        null
-                                    },
-                                    evidence,
-                                    options.evidence,
-                                    if (options.learn) learner.apps::active else ({ emptyMap() }),
-                                    options.learn,
-                                )
-                            val redactor = attachedDevice.eventRedactor
-                            val deathArchive = retainedLogs.archive(ownerConnectionId, ownerConnectionId)
-                            attachedDevice.appDeaths.onGap = { reason ->
-                                runCatching { retainedLogs.interruption(deathArchive, "$serial: $reason") }
-                            }
-                            attachedDevice.appDeaths.onRecord = { death ->
-                                try {
-                                    val receipt =
-                                        io.github.noamcohen48.tap.api.v1.HistoryDeath
-                                            .newBuilder()
-                                            .setAttachedDeviceId(attachedId)
-                                            .setSerial(serial)
-                                            .setDeath(death)
-                                            .build()
-                                    retainedLogs.appendDeath(deathArchive, receipt) { durableDeath(it, redactor) }
-                                } catch (_: Exception) {
-                                    runCatching {
-                                        retainedLogs.close(
-                                            deathArchive,
-                                            "durable app-death capture failed; evidence is incomplete",
-                                        )
-                                    }
-                                }
-                            }
-                            val previousRedaction = redactor.changed
-                            redactor.changed = {
-                                try {
-                                    previousRedaction()
-                                } finally {
-                                    // One archive that failed must not leave the other with the secret.
-                                    val connectionArchive = retainedLogs.archive(ownerConnectionId, ownerConnectionId)
-                                    retainedLogs.redact(connectionArchive) { entry ->
-                                        if (entry.hasEvent() &&
-                                            entry.event.attachedDeviceId == attachedId
-                                        ) {
-                                            entry.toBuilder().setEvent(durableEvent(entry.event, redactor)).build()
-                                        } else if (entry.hasDeath() && entry.death.attachedDeviceId == attachedId) {
-                                            entry.toBuilder().setDeath(durableDeath(entry.death, redactor)).build()
-                                        } else if (entry.hasEvidence() && entry.evidence.evidence.attachedDeviceId == attachedId) {
-                                            entry.toBuilder().setEvidence(retainedLogs.redactEvidence(connectionArchive, entry.evidence, redactor::redact)).build()
-                                        } else {
-                                            entry
-                                        }
-                                    }
-                                }
-                            }
+                            val attachedDevice = attachments.create(attachedId, owner, serial, device, options, log, attachedAt, logArchive)
                             attachedDevicesById[attachedDevice.id] = attachedDevice
                             activity.append(
                                 Activity
@@ -1490,13 +725,13 @@ class TapDaemon internal constructor(
                 }
             } catch (error: Throwable) {
                 withContext(NonCancellable) {
-                    closeDeviceBounded(device, DEVICE_SESSION_CLOSE_TIMEOUT_MS, "failed attachment registration on $serial")
+                    cleanup.closeSession(device, DEVICE_SESSION_CLOSE_TIMEOUT_MS, "failed attachment registration on $serial")
                 }
                 throw error
             }
         if (registered == null) {
             withContext(NonCancellable) {
-                val detail = closeDeviceBounded(device, DEVICE_SESSION_CLOSE_TIMEOUT_MS, "orphaned attachment on $serial")
+                val detail = cleanup.closeSession(device, DEVICE_SESSION_CLOSE_TIMEOUT_MS, "orphaned attachment on $serial")
                 config.log("orphaned attachment on $serial cleaned before exposure" + (detail?.let { " (quarantined: $it)" } ?: ""))
             }
             throw UnknownClientConnectionException(ownerConnectionId)
@@ -1566,7 +801,7 @@ class TapDaemon internal constructor(
                     attachedDevicesById.remove(id)?.also { appendDetached(it, "detached") }
                 } ?: throw UnknownAttachedDeviceException(id)
             markInUse(clientConnectionId)
-            val detail = closeAttachedDevice(attachedDevice, timeoutMs, shutdown = false)
+            val detail = cleanup.close(attachedDevice, timeoutMs, shutdown = false)
             config.log("attached device $id detached" + (detail?.let { " (quarantined: $it)" } ?: ""))
             return@withContext detail
         }
@@ -1616,7 +851,7 @@ class TapDaemon internal constructor(
                     detached.forEach { it.endObserve("daemon shutdown") }
                     val detachedDevices = detached.flatMap { it.attachedDevices }
                     detachedDevices.forEach { attachedDevice ->
-                        launchDetachedCleanup(
+                        cleanup.launchDetached(
                             attachedDevice,
                             shutdownAttachedDeviceMs,
                             "attached device ${attachedDevice.id}",
