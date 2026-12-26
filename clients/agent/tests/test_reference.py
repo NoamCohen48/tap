@@ -54,6 +54,37 @@ def test_skill_names_every_topic():
         assert cli.skill_text(topic).startswith("## ")
 
 
+def test_skill_install_writes_the_core_where_the_agent_reads_it(tmp_path, monkeypatch, capsys):
+    project, home = tmp_path / "project", tmp_path / "home"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    target = project / ".claude" / "skills" / "tap-android" / "SKILL.md"
+
+    assert cli.main(["skill", "install"]) == 0
+    assert capsys.readouterr().out == f"installed: {target}\n"
+    assert target.read_text(encoding="utf-8") == cli.skill_text()
+    assert cli.main(["skill", "install"]) == 0
+    assert capsys.readouterr().out == f"already up to date: {target}\n"
+    target.write_text("an older copy", encoding="utf-8")
+    assert cli.main(["skill", "install"]) == 0
+    assert capsys.readouterr().out == f"updated: {target}\n"
+    assert target.read_text(encoding="utf-8") == cli.skill_text()
+
+    assert cli.main(["skill", "install", "--user"]) == 0
+    assert (home / ".claude" / "skills" / "tap-android" / "SKILL.md").exists()
+    assert cli.main(["skill", "install", "--dir", str(tmp_path / "other")]) == 0
+    assert (tmp_path / "other" / "tap-android" / "SKILL.md").exists()
+
+
+def test_skill_install_refuses_what_it_cannot_do(tmp_path, capsys):
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    assert cli.main(["skill", "install", "--dir", str(tmp_path / "file")]) == 2
+    assert "cannot write" in capsys.readouterr().err
+    assert cli.main(["skill", "events", "--user"]) == 2
+    assert "go with skill install" in capsys.readouterr().err
+
+
 def test_mcp_flow_uses_registered_tool_names():
     flow = INSTRUCTIONS.split("Flow:", 1)[1].split("Selectors search", 1)[0]
     calls = set(re.findall(r"\b([a-z_]+)\(", flow))

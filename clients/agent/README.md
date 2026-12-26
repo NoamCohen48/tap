@@ -64,7 +64,9 @@ tap-agent release
   its ChatGPT sign-in, or `claude`, the Claude Agent SDK (`pip install 'claude-agent-sdk>=0.2.205,<0.3'`) with an
   API key. Design: `.docs/agent-surface.md`.
 - `tap-agent skill` prints `SKILL.md`, the instructions to give an agent that uses the CLI;
-  `tap-agent skill TOPIC` prints a reference topic the agent reads when a task needs it.
+  `tap-agent skill TOPIC` prints a reference topic the agent reads when a task needs it, and
+  `tap-agent skill install [--user | --dir DIR]` writes `SKILL.md` into a skills folder (by default
+  `.claude/skills` in the current directory).
 - `tap-agent mcp` serves the same steps as MCP tools over stdio, e.g. for Claude Code:
   `claude mcp add tap -- tap-agent mcp`.
 

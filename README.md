@@ -132,7 +132,8 @@ pip install https://github.com/NoamCohen48/tap/releases/download/v0.4.0/tap_e2e-
 claude mcp add tap -- tap-agent mcp      # register it with Claude Code
 ```
 
-Other agents can use the CLI directly: `tap-agent skill` prints the instructions to give them.
+Other agents can use the CLI directly: `tap-agent skill install` adds the skill to a
+project, and `tap-agent skill` prints it.
 
 ### Tap Studio
 
