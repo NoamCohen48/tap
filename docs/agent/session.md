@@ -54,18 +54,19 @@ MCP: `attach` with `inspect_quarantined`, then `unquarantine`. A device marked
 
 ## Control an Android Emulator
 
-List or start an AVD before any device is attached. Reuse the launch ID for readiness and shutdown.
+List or start an AVD before any device is attached. `emulator-start` prints a launch id for
+`emulator-wait` and `emulator-stop`.
 
 ```sh
 tap-agent avds
-tap-agent emulator-start Medium_Phone 5558 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d --headless
-tap-agent emulator-wait 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d
+tap-agent emulator-start Medium_Phone 5558 --headless     # {"id": "47a7fd4a-…", "serial": "emulator-5558"}
+tap-agent emulator-wait 47a7fd4a-…
 tap-agent attach emulator-5558
 tap-agent emulator-network --min-ms 60 --max-ms 80
 tap-agent emulator-camera table --png fixture.png --default-baseline
 tap-agent emulator-action battery-get
 tap-agent detach
-tap-agent emulator-stop 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d
+tap-agent emulator-stop 47a7fd4a-…
 ```
 
 MCP exposes `avds`, `emulator_start`, `emulator_wait`, `emulator_stop`,

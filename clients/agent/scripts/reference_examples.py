@@ -42,7 +42,8 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     ],
     "avds": [("tap-agent avds", "Medium_Phone")],
     "emulator-start": [
-        ("tap-agent emulator-start Medium_Phone 5558 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d --headless", ""),
+        ("tap-agent emulator-start Medium_Phone 5558 --headless",
+         '{"id": "47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d", "serial": "emulator-5558"}'),
     ],
     "emulator-wait": [("tap-agent emulator-wait 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d", "emulator-5558")],
     "emulator-stop": [("tap-agent emulator-stop 47a7fd4a-2b9f-4cee-956c-2e6aed6ce10d", "emulator stopped")],
