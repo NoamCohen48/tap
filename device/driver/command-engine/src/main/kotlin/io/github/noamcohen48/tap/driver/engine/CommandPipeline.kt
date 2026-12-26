@@ -92,24 +92,25 @@ class CommandPipeline(
             }
         }
 
-    /** Writes what is queued in batches of at most [EVENTS_PER_BATCH], so a frame stays well under the payload limit. */
+    /**
+     * Writes one batch of at most [EVENTS_PER_BATCH], so a frame stays well under the payload
+     * limit. More events wait for their next turn behind what was queued meanwhile: events that
+     * keep coming never hold back a response, a `PONG` or the closing frame.
+     */
     private fun writePendingEvents() {
-        while (true) {
-            val batch =
-                synchronized(eventLock) {
-                    if (pendingEvents.isEmpty()) {
-                        eventWakeupQueued = false
-                        return
-                    }
-                    val events = List(minOf(EVENTS_PER_BATCH, pendingEvents.size)) { pendingEvents.removeFirst() }
-                    DeviceEventBatch
-                        .newBuilder()
-                        .addAllEvents(events)
-                        .setDropped(droppedEvents)
-                        .build()
-                        .also { droppedEvents = 0 }
-                }
-            if (!write(Outbound.Events(batch))) return
+        val batch =
+            synchronized(eventLock) {
+                val events = List(minOf(EVENTS_PER_BATCH, pendingEvents.size)) { pendingEvents.removeFirst() }
+                DeviceEventBatch
+                    .newBuilder()
+                    .addAllEvents(events)
+                    .setDropped(droppedEvents)
+                    .build()
+                    .also { droppedEvents = 0 }
+            }
+        write(Outbound.Events(batch))
+        synchronized(eventLock) {
+            if (pendingEvents.isEmpty()) eventWakeupQueued = false else outbound.offer(OutboundItem.EventsPending)
         }
     }
 
