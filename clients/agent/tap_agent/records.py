@@ -526,15 +526,14 @@ class RecordStore:
         except _NoCatalog:
             return []
 
-    def artifact(self, recording: dict[str, Any], *, serial: str, attached_device_id: str,
+    def artifact(self, recording: dict[str, Any], identifier: str, *, serial: str, attached_device_id: str,
                  started_at: str, directory: str, parts: list[str], failures: dict[str, str],
-                 name: str | None = None) -> str:
-        """Index already saved files only; never read their contents or persist exception text.
-        Returns the capture's id."""
+                 name: str | None = None) -> None:
+        """Index already saved files only, as the capture ``identifier``; never read their contents or persist
+        exception text."""
         document = _json({"directory": directory, "parts": parts, "failures": failures})
         if _bytes(document) > 64 * 1024:
             raise RecordError("capture reference exceeds 64 KiB; saved files remain available")
-        identifier = uuid.uuid4().hex
         try:
             with self._db(write=True) as connection:
                 connection.execute("INSERT INTO artifacts(id,record_id,connection_id,serial,attached_device_id,at,started_at,"
@@ -545,7 +544,6 @@ class RecordStore:
             if isinstance(error.__cause__, sqlite3.IntegrityError):
                 raise RecordError(f"a capture named {name!r} exists; clean it or choose another name") from error
             raise
-        return identifier
 
     def capture_name_taken(self, name: str) -> bool:
         """Whether a capture not yet cleaned carries ``name``."""

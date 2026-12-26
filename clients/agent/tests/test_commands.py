@@ -16,7 +16,7 @@ from tap_agent.commands.registry import Arg, Misuse, Shortcut, command
 from .test_agent import EXPECTED_TOOLS
 
 CLI_ONLY = {"wifi", "goal", "mcp", "skill"}
-UNDER_ANOTHER_VERB = {"unquarantine", "history_keep"}
+UNDER_ANOTHER_VERB = {"unquarantine", "history_keep", "capture_clean"}
 
 
 def test_every_verb_is_a_tool_but_for_the_ones_named_here():

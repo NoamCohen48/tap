@@ -6,7 +6,7 @@ from ..core import DEFAULT_WAIT, WAIT_STATES, Agent
 from ..output import json_text
 from ..render import WINDOW_VIEWS
 from .common import AsJson, Budget, Changes, Device, ReadBudget, Target, View, acts, budget, view
-from .registry import READS, WRITES_FILES, Arg, Image, Misuse, Result, Shortcut, command
+from .registry import DESTROYS, READS, WRITES_FILES, Arg, Image, Misuse, Result, Shortcut, command
 
 WindowView = Literal[WINDOW_VIEWS]  # pyright: ignore[reportInvalidTypeForm]
 WaitState = Literal[WAIT_STATES]  # pyright: ignore[reportInvalidTypeForm]
@@ -149,30 +149,71 @@ def record_screens(
     return agent.record_screens(state, device, after=after, waits=waits, settle=settle, packages=packages, image=image)
 
 
+_NAME = Arg("Taking: a label for the bundle; show/clean: its name or id.",
+            cli_help="Taking: a label for the bundle (1..80 letters, digits, dots, dashes, underscores)")
+_OUT = Arg("Taking: a new private directory, never overwritten; under .tap/agent by default.", flags=("-o", "--out"), mcp_name="path")
+_LAST = Arg("Taking: only the last duration of history, e.g. 5m (default: all that is kept).", one_of="from", metavar="DURATION")
+_START = Arg("Taking: history from this ISO time with a time zone.", flags=("--from",), one_of="from", metavar="TIME")
+_NEWER_THAN = Arg("list: bundles taken in the last duration, e.g. 1h.", one_of="taken", metavar="DURATION")
+_SINCE = Arg("list: bundles taken since this ISO time with a time zone.", one_of="taken", metavar="TIME")
+_LONG = Arg("list: id, folder, parts and failed parts.", flags=("-L", "--long"))
+_JSON = Arg("list/show: structured JSON instead of text.", flags=("--json",))
+_OLDER_THAN = Arg("clean: every bundle taken longer ago than this duration, e.g. 2h.", metavar="DURATION")
+_ALL = Arg("clean: every bundle.", flags=("--all",))
+
+
 @command("capture", help="Save one evidence bundle (the screen, hierarchy, device/driver logs and activity/window state now, and the device's history as text and JSON); "
          "or list, show or clean the bundles taken", effect=WRITES_FILES)
 def capture(
     agent: Agent, device: Device,
     action: Annotated[Literal["list", "show", "clean"] | None, Arg("Omit to take a bundle; list, show or clean the ones taken.")] = None,
-    target: Annotated[str | None, Arg("show/clean: the bundle's name or id.", only="cli", metavar="NAME|ID")] = None, *,
-    name: Annotated[str | None, Arg("Taking: a label for the bundle; show/clean: its name or id.",
-                                    cli_help="Taking: a label for the bundle (1..80 letters, digits, dots, dashes, underscores)")] = None,
-    out: Annotated[str | None, Arg("Taking: a new private directory, never overwritten; under .tap/agent by default.", flags=("-o", "--out"), mcp_name="path")] = None,
-    last: Annotated[str | None, Arg("Taking: only the last duration of history, e.g. 5m (default: all that is kept).", one_of="from", metavar="DURATION")] = None,
-    start: Annotated[str | None, Arg("Taking: history from this ISO time with a time zone.", flags=("--from",), one_of="from", metavar="TIME")] = None,
-    newer_than: Annotated[str | None, Arg("list: bundles taken in the last duration, e.g. 1h.", one_of="taken", metavar="DURATION")] = None,
-    since: Annotated[str | None, Arg("list: bundles taken since this ISO time with a time zone.", one_of="taken", metavar="TIME")] = None,
-    long: Annotated[bool, Arg("list: id, folder, parts and failed parts.", flags=("-L", "--long"))] = False,
-    older_than: Annotated[str | None, Arg("clean: every bundle taken longer ago than this duration, e.g. 2h.", metavar="DURATION")] = None,
-    all_captures: Annotated[bool, Arg("clean: every bundle.", flags=("--all",))] = False,
-    as_json: Annotated[bool, Arg("list/show: structured JSON instead of text.", flags=("--json",))] = False,
+    target: Annotated[str | None, Arg("show/clean: the bundle's name or id.", metavar="NAME|ID")] = None, *,
+    name: Annotated[str | None, _NAME] = None,
+    out: Annotated[str | None, _OUT] = None,
+    last: Annotated[str | None, _LAST] = None,
+    start: Annotated[str | None, _START] = None,
+    newer_than: Annotated[str | None, _NEWER_THAN] = None,
+    since: Annotated[str | None, _SINCE] = None,
+    long: Annotated[bool, _LONG] = False,
+    older_than: Annotated[str | None, _OLDER_THAN] = None,
+    all_captures: Annotated[bool, _ALL] = False,
+    as_json: Annotated[bool, _JSON] = False,
 ):
     """Save one evidence bundle to a new private directory: the screenshot, hierarchy (and its
     snapshot outline with refs), device/driver logs and activity/window state now, and the device's history (steps, calls,
     crashes, ANRs, device log) as history.txt and history.json. Returns its name or id and the
-    paths; a part that fails is listed and the rest are saved. Never a past screen. list,
-    show and clean manage the bundles; clean deletes only files the agent saved."""
+    paths; a part that fails is listed and the rest are saved. Never a past screen. list
+    and show read the bundles taken; capture_clean deletes them."""
     if target is not None and name is not None:
         raise Misuse(f"{{name}} labels a new bundle; capture {action} takes {{target}}")
     return agent.capture(action, target or name, device, out, last=last, start=start, long=long, older_than=older_than,
                          all_captures=all_captures, as_json=as_json, newer_than=newer_than, since=since)
+
+
+@capture.mcp
+def _capture_tool(
+    agent: Agent, device: Device,
+    action: Annotated[Literal["list", "show"] | None, Arg("Omit to take a bundle; list or show the ones taken.")] = None, *,
+    name: Annotated[str | None, Arg("Taking: a label for the bundle; show: its name or id.")] = None,
+    out: Annotated[str | None, _OUT] = None,
+    last: Annotated[str | None, _LAST] = None,
+    start: Annotated[str | None, _START] = None,
+    newer_than: Annotated[str | None, _NEWER_THAN] = None,
+    since: Annotated[str | None, _SINCE] = None,
+    long: Annotated[bool, _LONG] = False,
+    as_json: Annotated[bool, _JSON] = False,
+):
+    return agent.capture(action, name, device, out, last=last, start=start, long=long, as_json=as_json, newer_than=newer_than, since=since)
+
+
+# A tool of its own, so that a client asks its user before it deletes and not before it captures.
+@command("capture-clean", under="capture", effect=DESTROYS)
+def capture_clean(
+    agent: Agent, device: Device,
+    name: Annotated[str | None, Arg("One bundle: its name or id.")] = None, *,
+    older_than: Annotated[str | None, Arg("Every bundle taken longer ago than this duration, e.g. 2h.")] = None,
+    all_captures: Annotated[bool, Arg("Every bundle.")] = False,
+):
+    """Delete evidence bundles that capture took: one by name, every one older_than, or
+    all_captures; with device, only that device's. Deletes only the files the agent saved."""
+    return agent.capture("clean", name, device, older_than=older_than, all_captures=all_captures)

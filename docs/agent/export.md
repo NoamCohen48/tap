@@ -199,8 +199,11 @@ tap-agent capture clean checkout  # or --older-than 2h, or --all
 ```
 
 `clean` deletes only the files the agent saved and then the folder; a folder that also holds
-something else is left as it is, with a message naming what is in the way. History keeps showing
-a cleaned capture, marked cleaned. A name labels one bundle until it is cleaned.
+something else is left as it is, with a message naming what is in the way. The hidden file
+`.tap-capture` ties a folder to its bundle: a folder without it (another one put in its place, or a
+bundle taken before 0.5.0) is never deleted. With `--device SERIAL`, `list`, `show` and `clean` take
+only that device's bundles. History keeps showing a cleaned capture, marked cleaned. A name labels one
+bundle until it is cleaned. MCP: `capture` takes, lists and shows; `capture_clean` deletes.
 
 ## What cannot be recovered afterward
 

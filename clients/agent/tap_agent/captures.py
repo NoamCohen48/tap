@@ -5,6 +5,7 @@ import datetime
 import pathlib
 import re
 import time
+import uuid
 from typing import TYPE_CHECKING, Any
 
 from .output import json_text, save_private
@@ -15,6 +16,8 @@ if TYPE_CHECKING:
     from .core import Agent
 
 ACTIONS = ("list", "show", "clean")
+# In every bundle's folder, holding the bundle's id: proof that the folder is still the one the agent made.
+MARKER = ".tap-capture"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 
 
@@ -49,7 +52,7 @@ def capture(agent: Agent, action: str | None = None, name: str | None = None, de
     """Without ``action``: take a bundle, labelled ``name`` when given, with the history of the
     ``last`` duration or from ``start``. ``list`` (``newer_than`` a duration or ``since`` a time),
     ``show NAME|ID`` and ``clean NAME|ID`` (or ``older_than`` / ``all_captures``) manage the
-    bundles taken."""
+    bundles taken; ``device`` limits each of them to that device's."""
     if action is not None and action not in ACTIONS:
         _usage(f"capture takes {', '.join(ACTIONS)}, or nothing to take a bundle (--name NAME labels it), not {action!r}")
     if action is None:
@@ -72,13 +75,13 @@ def capture(agent: Agent, action: str | None = None, name: str | None = None, de
         if name is None or older_than is not None or all_captures:
             _usage("capture show takes one NAME or ID")
         assert name is not None
-        return _show(agent, name, as_json=as_json)
+        return _show(agent, name, device, as_json=as_json)
     if as_json:
         _usage("capture clean prints text only")
     chosen = [given for given in (name is not None, older_than is not None, all_captures) if given]
     if len(chosen) != 1:
         _usage("capture clean takes one of NAME|ID, --older-than DURATION or --all")
-    return _clean(agent, name, older_than, all_captures)
+    return _clean(agent, name, device, older_than, all_captures)
 
 
 def _take(agent: Agent, name: str | None, device: str | None, out: str | None, since: float | None) -> str:
@@ -98,6 +101,8 @@ def _take(agent: Agent, name: str | None, device: str | None, out: str | None, s
         label = f"{name}-" if name else ""
         directory = pathlib.Path(out) if out else agent.out_dir / f"capture-{d.serial}-{label}{_stamp()}"
         directory.mkdir(mode=0o700, parents=True)
+        identifier = uuid.uuid4().hex
+        save_private(directory / MARKER, identifier.encode())
         started = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds")
         captured = d.capture()
         stem = captured.serial.replace("/", "_").replace("\\", "_")
@@ -122,7 +127,7 @@ def _take(agent: Agent, name: str | None, device: str | None, out: str | None, s
         try:
             record = agent.records.ensure(agent.session, d.owner_connection.id)
             with agent.records.lease(record["id"]):
-                identifier = agent.records.artifact(record, serial=d.serial, attached_device_id=d.attached_device_id,
+                agent.records.artifact(record, identifier, serial=d.serial, attached_device_id=d.attached_device_id,
                     started_at=started, directory=str(directory.absolute()), parts=[pathlib.Path(p).name for p in saved],
                     failures={part: type(error).__name__ for part, error in failures.items()}, name=name)
             lines.insert(0, f"capture {name or identifier[:8]} saved to {directory.absolute()}")
@@ -187,9 +192,16 @@ def _list(agent: Agent, device: str | None, since: float | None, *, long: bool, 
     return agent._run(run)
 
 
-def _show(agent: Agent, key: str, *, as_json: bool) -> str:
+def _find(agent: Agent, key: str, device: str | None) -> dict[str, Any]:
+    row = agent.records.find_capture(key)
+    if device is not None and row["serial"] != device:
+        raise RecordError(f"capture {key!r} is of {row['serial']}, not {device}")
+    return row
+
+
+def _show(agent: Agent, key: str, device: str | None, *, as_json: bool) -> str:
     def run() -> str:
-        row = agent.records.find_capture(key)
+        row = _find(agent, key, device)
         if as_json:
             return json_text(_entry(row))
         directory = pathlib.Path(row["directory"])
@@ -205,10 +217,10 @@ def _show(agent: Agent, key: str, *, as_json: bool) -> str:
     return agent._run(run)
 
 
-def _clean(agent: Agent, key: str | None, older_than: str | None, everything: bool) -> str:
+def _clean(agent: Agent, key: str | None, device: str | None, older_than: str | None, everything: bool) -> str:
     def run() -> str:
         if key is not None:
-            rows = [agent.records.find_capture(key)]
+            rows = [_find(agent, key, device)]
         else:
             cutoff = None
             if older_than is not None:
@@ -216,7 +228,7 @@ def _clean(agent: Agent, key: str | None, older_than: str | None, everything: bo
                     cutoff = _iso(time.time() - parse_duration(older_than))
                 except UsageError as error:
                     _usage(str(error))
-            rows = [row for row in agent.records.captures() if not row.get("cleaned_at") and (cutoff is None or row["at"] < cutoff)]
+            rows = [row for row in agent.records.captures(devices=(device,) if device else ()) if not row.get("cleaned_at") and (cutoff is None or row["at"] < cutoff)]
         lines = []
         for row in rows:
             if row.get("cleaned_at"):
@@ -229,16 +241,26 @@ def _clean(agent: Agent, key: str | None, older_than: str | None, everything: bo
 
 def _delete(agent: Agent, row: dict[str, Any]) -> str:
     """Deletes the files the agent saved for one capture, then its folder when that is empty. A
-    folder holding anything else is left alone: those files are not the agent's to delete."""
+    folder holding anything else is left alone, and so is one without this bundle's marker, which
+    only has its path and file names: those files are not the agent's to delete."""
     directory = pathlib.Path(row["directory"])
     indexed = set(row["parts"])
     if directory.is_dir():
-        others = sorted(p.name for p in directory.iterdir() if p.name not in indexed)
+        marker = directory / MARKER
+        try:
+            ours = marker.read_text() == row["id"]
+        except (OSError, ValueError):
+            ours = False
+        if not ours:
+            return (f"capture {_label(row)} not cleaned: nothing in {directory} proves that it is still that bundle"
+                " (one taken before tap-agent 0.5.0 has no proof); delete the folder yourself if it is")
+        others = sorted(p.name for p in directory.iterdir() if p.name not in indexed and p != marker)
         if others:
             return (f"capture {_label(row)} not cleaned: {directory} also holds {', '.join(others[:5])}"
                 f"{' …' if len(others) > 5 else ''}, which the agent did not save; move them, then clean again")
         for part in row["parts"]:
             (directory / part).unlink(missing_ok=True)
+        marker.unlink()  # last: a clean that stops half-way can be repeated
         directory.rmdir()
     agent.records.capture_cleaned(row["id"])
     return f"cleaned capture {_label(row)} ({directory})"

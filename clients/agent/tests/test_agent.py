@@ -1081,7 +1081,7 @@ EXPECTED_TOOLS = {
 
     "devices", "attach", "sessions", "release", "snapshot", "do", "replay", "tap", "fill", "type", "clear",
     "scroll", "swipe", "fling", "drag", "pinch", "key", "panel", "rotate", "screen", "permission",
-    "submit", "keyboard", "clipboard", "toast", "wait", "settle", "screenshot", "capture", "app",
+    "submit", "keyboard", "clipboard", "toast", "wait", "settle", "screenshot", "capture", "capture_clean", "app",
     "condition", "action", "progress", "location", "push", "pull", "media", "mic", "listen",
     "activity", "notification", "app_data", "inspect", "exists", "count", "elements",
     "detach", "server_info", "device_info", "capabilities", "media_record", "perf", "trace", "profile", "heap", "analyze", "scroll_until", "history", "history_keep", "map",

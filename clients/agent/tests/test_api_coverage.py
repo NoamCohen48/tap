@@ -97,7 +97,7 @@ ONE_SURFACE = {
     "deaths": ({"wait", "timeout"}, set()),
     "watch": ({"as_json"}, set()),
     "history": ({"name", "long"}, set()),
-    "capture": ({"target"}, set()),
+    "capture": ({"target", "older_than", "all_captures"}, set()),
     "screenshot": ({"as_json"}, {"save"}),
     "evidence": ({"as_json"}, {"save"}),
     "mic": (set(), {"action"}),

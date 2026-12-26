@@ -6,6 +6,7 @@ import contextlib
 import inspect
 import json
 import pathlib
+import shutil
 import uuid
 import wave
 
@@ -13,7 +14,7 @@ import pytest
 from tap_e2e import CallOutcome, Device, FailureReason, ServerError, TapClient, TapError, res
 from tap_e2e import _gen as pb
 
-from tap_agent import Agent, AgentError, cli
+from tap_agent import Agent, AgentError, captures, cli
 from tap_agent.records import RecordError
 from tap_agent.targets import UsageError
 from tap_agent.step_capture import ACTIONS, CONDITIONAL, EXCLUDED, WAITS
@@ -438,6 +439,31 @@ def test_captures_are_named_listed_shown_and_cleaned(fake, agent, tmp_path):
     assert agent.capture(name="checkout", out=tmp_path / "d").startswith("capture checkout")  # the name is free again
     assert agent.capture("clean", all_captures=True).count("cleaned capture") == 2
     assert agent.capture("clean", older_than="1h") == "no captures to clean"
+
+
+def test_clean_deletes_only_a_folder_that_is_still_the_bundle(fake, agent, tmp_path):
+    agent.attach("first")
+    agent.capture(name="checkout", out=tmp_path / "a")
+    files = {p.name: p.read_bytes() for p in (tmp_path / "a").iterdir()}
+    shutil.rmtree(tmp_path / "a")
+    (tmp_path / "a").mkdir()
+    for name, content in files.items():  # another bundle of the same device, at the same place
+        (tmp_path / "a" / name).write_bytes(b"0" * 32 if name == captures.MARKER else content)
+    for _ in ("another marker", "no marker"):
+        refused = agent.capture("clean", "checkout")
+        assert "not cleaned" in refused and len(list((tmp_path / "a").iterdir())) >= len(files) - 1
+        (tmp_path / "a" / captures.MARKER).unlink(missing_ok=True)
+
+
+def test_clean_with_a_device_leaves_the_bundles_of_others(fake, agent, tmp_path):
+    for serial in ("first", "second"):
+        agent.attach(serial)
+        agent.capture(name=f"on-{serial}", device=serial, out=tmp_path / serial)
+    with pytest.raises(AgentError, match="is of first, not second"):
+        agent.capture("clean", "on-first", device="second")
+    assert agent.capture("clean", device="second", all_captures=True) == f"cleaned capture on-second ({tmp_path / 'second'})"
+    assert agent.capture("clean", device="second", older_than="1ms") == "no captures to clean"
+    assert (tmp_path / "first").is_dir()
 
 
 @pytest.mark.parametrize("call", [
