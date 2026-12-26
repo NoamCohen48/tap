@@ -36,3 +36,9 @@ enum class EmulatorAction {
     CALL_HOLD,
     CALL_BUSY,
 }
+
+internal fun io.github.noamcohen48.tap.api.v1.EmulatorNetwork.toNetwork(): EmulatorNetwork =
+    EmulatorNetwork(uploadBps, downloadBps, minLatencyMs, maxLatencyMs)
+
+internal fun EmulatorPosterSlot.toProto(): io.github.noamcohen48.tap.api.v1.EmulatorPosterSlot =
+    io.github.noamcohen48.tap.api.v1.EmulatorPosterSlot.valueOf("EMULATOR_POSTER_SLOT_$name")
