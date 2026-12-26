@@ -12,10 +12,10 @@ import shutil
 import tempfile
 
 from connectrpc.errors import ConnectError
-from tap_e2e.bounds import BoundsCapture, measure_bounds_clock
 from tap_e2e.client import resolve_endpoint
 from tap_e2e.errors import TapError
 
+from .bounds_capture import BoundsCapture, measure_bounds_clock
 from .daemon import Daemon
 from .media import Parts, part_name
 

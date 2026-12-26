@@ -2,7 +2,7 @@ import asyncio
 import sys
 
 import pytest
-from tap_e2e.bounds import BoundsCapture, BoundsChunk
+from tap_watcher.bounds_capture import BoundsCapture, BoundsChunk
 
 
 def test_bounds_capture_can_tail_and_collect_without_consuming_trace(
