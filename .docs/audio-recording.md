@@ -230,12 +230,11 @@ argument check, `DeviceRecording.AUDIO_ONLY_SECONDS`, `ScrcpyRecorder.MAX_AUDIO_
 Python/Kotlin/tap-agent checks and the Python/Kotlin default `max_seconds = 60`) and the 3 MiB
 audio-only file check in `ScrcpyRecorder.finish` are gone. They came from the first cut, which
 returned audio in one unary reply and bounded an orphaned scrcpy child with `--time-limit`; the
-clients have since moved to `StopRecordingStream` and video has run until stopped for a long
+clients have since moved to a streamed download and video has run until stopped for a long
 time, so the audio-only cap only made long voice tests impossible.
 
-- The unary `StopRecording` keeps its 16 MiB bound for every format (`ScrcpyRecorder.
-  checkUnarySize`); an oversize file now fails with a message naming `StopRecordingStream`
-  instead of "requires streaming download".
+- `StopRecording` streams the file. The unary call it replaces refused a file over 16 MiB after it
+  had taken the recording, and so lost it.
 - scrcpy child fallback: `--time-limit` is passed only for an explicit duration. The cost is
   the one already accepted for video: a scrcpy child orphaned by a daemon `SIGKILL` runs until it
   is killed or the device disconnects (crash recovery of that child stays a follow-up). Detach,
@@ -256,8 +255,7 @@ time, so the audio-only cap only made long voice tests impossible.
   unprocessed microphone (scrcpy's `mic-unprocessed`) was considered and left out: it adds a
   surface to every client for a choice the preset already gives.
 - Verified device-free: `DeviceRecordingTest` (a 62 s audio-only host recording is kept whole),
-  `ScrcpyRecorderTest` (no default `--time-limit` for audio only, a 17 MiB Opus file streams, the
-  unary limit names `StopRecordingStream`), `MicrophoneInjectionServiceTest` (a `mic` recording
+  `ScrcpyRecorderTest` (no default `--time-limit` for audio only, a 17 MiB Opus file streams), `MicrophoneInjectionServiceTest` (a `mic` recording
   and an injection in either order, both stopped by detach, no `--time-limit`), and the Python,
   Kotlin and tap-agent argument tests. On the API 34 emulator (2026-12-22): a `mic` recording
   heard two injected tones in order, and nothing while an app on screen recorded at the same time

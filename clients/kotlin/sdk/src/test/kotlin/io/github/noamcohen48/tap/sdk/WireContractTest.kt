@@ -34,9 +34,9 @@ import io.github.noamcohen48.tap.api.v1.ObserveResponse
 import io.github.noamcohen48.tap.api.v1.Observing
 import io.github.noamcohen48.tap.api.v1.ScreenshotRequest
 import io.github.noamcohen48.tap.api.v1.ScreenshotResponse
+import io.github.noamcohen48.tap.api.v1.RecordingResult
+import io.github.noamcohen48.tap.api.v1.StopRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamResponse
 import com.google.protobuf.ByteString
 import io.grpc.ManagedChannel
 import io.grpc.Status
@@ -527,7 +527,7 @@ class WireContractTest {
         @Volatile var oldDriver = false
         @Volatile var corruptMedia = false
         @Volatile var mediaStart: io.github.noamcohen48.tap.api.v1.StartRecordingRequest? = null
-        @Volatile var mediaStop: StopRecordingStreamRequest? = null
+        @Volatile var mediaStop: StopRecordingRequest? = null
 
         @Volatile var traceStart: io.github.noamcohen48.tap.api.v1.StartSystemTraceRequest? = null
         @Volatile var corruptTrace = false
@@ -629,15 +629,15 @@ class WireContractTest {
             return io.github.noamcohen48.tap.api.v1.StartRecordingResponse.newBuilder().setAudioSource(request.audioSource).build()
         }
 
-        override fun stopRecordingStream(request: StopRecordingStreamRequest): Flow<StopRecordingStreamResponse> = flow {
+        override fun stopRecording(request: StopRecordingRequest): Flow<StopRecordingResponse> = flow {
             mediaStop = request
             val bytes = byteArrayOf(4, 5, 6)
-            emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(bytes, 0, 2)).build())
-            emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(bytes, 2, 1)).build())
-            val result = StopRecordingResponse.newBuilder().setFormat("mkv")
+            emit(StopRecordingResponse.newBuilder().setChunk(ByteString.copyFrom(bytes, 0, 2)).build())
+            emit(StopRecordingResponse.newBuilder().setChunk(ByteString.copyFrom(bytes, 2, 1)).build())
+            val result = RecordingResult.newBuilder().setFormat("mkv")
                 .setAudioLevel(io.github.noamcohen48.tap.api.v1.AudioLevel.newBuilder().setPeakDbfs(-12.0).setRmsDbfs(-20.0))
                 .setSha256(if (corruptMedia) "bad" else sha256Hex(bytes))
-            emit(StopRecordingStreamResponse.newBuilder().setResult(result).build())
+            emit(StopRecordingResponse.newBuilder().setResult(result).build())
         }
 
         override suspend fun attach(request: AttachRequest): AttachResponse {

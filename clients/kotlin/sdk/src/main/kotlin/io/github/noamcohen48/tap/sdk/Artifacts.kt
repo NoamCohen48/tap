@@ -1,7 +1,7 @@
 package io.github.noamcohen48.tap.sdk
 
 import io.github.noamcohen48.tap.api.v1.ScreenshotResponse
-import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
+import io.github.noamcohen48.tap.api.v1.RecordingResult
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -58,7 +58,7 @@ data class RecordingInfo(
     val path: Path? = null,
 )
 
-internal fun StopRecordingResponse.recordingInfo(): RecordingInfo =
+internal fun RecordingResult.recordingInfo(): RecordingInfo =
     RecordingInfo(
         format,
         sha256,

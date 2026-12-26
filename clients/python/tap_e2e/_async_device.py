@@ -351,8 +351,8 @@ class AsyncDevice:
     async def _download_recording(self, write: Callable[[bytes], object], name: str) -> RecordingInfo:
         self._ensure_attached()
         download = _recording.Download(self.serial, write)
-        call = self.client._device_stub.StopRecordingStream(
-            pb.StopRecordingStreamRequest(name=name, **self._identity()), metadata=self.client._metadata(),
+        call = self.client._device_stub.StopRecording(
+            pb.StopRecordingRequest(name=name, **self._identity()), metadata=self.client._metadata(),
         )
         try:
             async for part in call:

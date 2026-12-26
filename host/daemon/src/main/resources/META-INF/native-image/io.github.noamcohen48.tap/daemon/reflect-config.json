@@ -1724,19 +1724,15 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.github.noamcohen48.tap.api.v1.RecordingResult",
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.github.noamcohen48.tap.api.v1.StopRecordingRequest",
     "allDeclaredFields": true
   },
   {
     "name": "io.github.noamcohen48.tap.api.v1.StopRecordingResponse",
-    "allDeclaredFields": true
-  },
-  {
-    "name": "io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest",
-    "allDeclaredFields": true
-  },
-  {
-    "name": "io.github.noamcohen48.tap.api.v1.StopRecordingStreamResponse",
     "allDeclaredFields": true
   },
   {

@@ -173,12 +173,12 @@ def recorder(client, monkeypatch):
             if self.failure:
                 raise TapError("lost recording acknowledgement")
             return RecordingCall([
-                pb.StopRecordingStreamResponse(chunk=self.payload),
-                pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="mkv", sha256=self.digest)),
+                pb.StopRecordingResponse(chunk=self.payload),
+                pb.StopRecordingResponse(result=pb.RecordingResult(format="mkv", sha256=self.digest)),
             ])
     stub = Stub()
     monkeypatch.setattr(client.device_stub, "StartRecording", stub.start)
-    monkeypatch.setattr(client.device_stub, "StopRecordingStream", stub.stop)
+    monkeypatch.setattr(client.device_stub, "StopRecording", stub.stop)
     return stub
 
 

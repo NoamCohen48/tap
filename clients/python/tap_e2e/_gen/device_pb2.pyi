@@ -396,16 +396,6 @@ class StartRecordingResponse(_message.Message):
     audio_source: AudioSource
     def __init__(self, audio_source: _Optional[_Union[AudioSource, str]] = ...) -> None: ...
 
-class StopRecordingRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "name")
-    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
-    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
-    NAME_FIELD_NUMBER: _ClassVar[int]
-    client_connection_id: str
-    attached_device_id: str
-    name: str
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
-
 class RecordingAnchor(_message.Message):
     __slots__ = ("host_monotonic_ns", "video_time_us")
     HOST_MONOTONIC_NS_FIELD_NUMBER: _ClassVar[int]
@@ -432,21 +422,19 @@ class RecordingTimeline(_message.Message):
     audio_interruptions: int
     def __init__(self, clock_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., started_monotonic_ns: _Optional[int] = ..., finished_monotonic_ns: _Optional[int] = ..., video_anchors: _Optional[_Iterable[_Union[RecordingAnchor, _Mapping]]] = ..., video_interruptions: _Optional[int] = ..., audio_interruptions: _Optional[int] = ...) -> None: ...
 
-class StopRecordingResponse(_message.Message):
-    __slots__ = ("data", "format", "sha256", "timeline", "audio_level")
-    DATA_FIELD_NUMBER: _ClassVar[int]
+class RecordingResult(_message.Message):
+    __slots__ = ("format", "sha256", "timeline", "audio_level")
     FORMAT_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
     TIMELINE_FIELD_NUMBER: _ClassVar[int]
     AUDIO_LEVEL_FIELD_NUMBER: _ClassVar[int]
-    data: bytes
     format: str
     sha256: str
     timeline: RecordingTimeline
     audio_level: AudioLevel
-    def __init__(self, data: _Optional[bytes] = ..., format: _Optional[str] = ..., sha256: _Optional[str] = ..., timeline: _Optional[_Union[RecordingTimeline, _Mapping]] = ..., audio_level: _Optional[_Union[AudioLevel, _Mapping]] = ...) -> None: ...
+    def __init__(self, format: _Optional[str] = ..., sha256: _Optional[str] = ..., timeline: _Optional[_Union[RecordingTimeline, _Mapping]] = ..., audio_level: _Optional[_Union[AudioLevel, _Mapping]] = ...) -> None: ...
 
-class StopRecordingStreamRequest(_message.Message):
+class StopRecordingRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "name")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
@@ -456,13 +444,13 @@ class StopRecordingStreamRequest(_message.Message):
     name: str
     def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
-class StopRecordingStreamResponse(_message.Message):
+class StopRecordingResponse(_message.Message):
     __slots__ = ("chunk", "result")
     CHUNK_FIELD_NUMBER: _ClassVar[int]
     RESULT_FIELD_NUMBER: _ClassVar[int]
     chunk: bytes
-    result: StopRecordingResponse
-    def __init__(self, chunk: _Optional[bytes] = ..., result: _Optional[_Union[StopRecordingResponse, _Mapping]] = ...) -> None: ...
+    result: RecordingResult
+    def __init__(self, chunk: _Optional[bytes] = ..., result: _Optional[_Union[RecordingResult, _Mapping]] = ...) -> None: ...
 
 class PcmFormat(_message.Message):
     __slots__ = ("sample_rate", "channels")

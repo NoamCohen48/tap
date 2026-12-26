@@ -146,8 +146,8 @@ class MicrophoneInjectionServiceTest {
             val bytes = java.io.ByteArrayOutputStream()
             var format = ""
             devices
-                .stopRecordingStream(
-                    io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
+                .stopRecording(
+                    io.github.noamcohen48.tap.api.v1.StopRecordingRequest
                         .newBuilder()
                         .setClientConnectionId(connectionId)
                         .setAttachedDeviceId(attached.id)

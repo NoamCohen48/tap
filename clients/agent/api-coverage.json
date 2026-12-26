@@ -38,7 +38,7 @@
       "GetEmulatorNetwork": ["emulator_network"], "SetEmulatorNetworkSpeed": ["emulator_network"], "SetEmulatorNetworkLatency": ["emulator_network"],
       "SetEmulatorCameraImage": ["emulator_camera"], "ClearEmulatorCameraImage": ["emulator_camera"], "EmulatorAction": ["emulator_action"],
       "GetDeviceCapabilities": ["capabilities"], "Screenshot": ["screenshot"], "DriverLog": ["capture"], "DeviceLogs": ["capture"], "ListAppDeaths": ["deaths", "tap"], "AcknowledgeAppDeaths": ["tap"],
-      "StartRecording": ["media_record", "listen"], "StopRecordingStream": ["media_record", "listen"],
+      "StartRecording": ["media_record", "listen"], "StopRecording": ["media_record", "listen"],
       "StartSystemTrace": ["trace"], "StopSystemTrace": ["trace"], "DumpHeap": ["heap"], "StartAppProfile": ["profile"], "StopAppProfile": ["profile"],
       "StartPerformanceCapture": ["perf"], "StopPerformanceCapture": ["perf"],
       "ScreenSnapshot": ["snapshot", "settle"], "ResolveRef": ["tap"], "WatchDeviceEvents": ["watch", "tap"],
@@ -66,7 +66,6 @@
     }
   },
   "excluded_rpcs": {
-    "tap.v1.DeviceService.StopRecording": "Legacy unary download for older clients. The agent uses StopRecordingStream.",
     "tap.v1.ClientConnectionService.Events": "Bounded live SDK diagnostic ring; history reads the server's kept calls instead.",
     "tap.v1.ClientConnectionService.Observe": "Observed test-client liveness is infrastructure; agents use held connections.",
     "tap.v1.DeviceService.ConnectWifi": "Experimental Wi-Fi actions are exposed through the CLI and SDK.",

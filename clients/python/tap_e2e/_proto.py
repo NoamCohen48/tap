@@ -578,7 +578,7 @@ def command_evidence(result: pb.CommandResult) -> CommandEvidence | None:
     )
 
 
-def recording_info(result: pb.StopRecordingResponse) -> RecordingInfo:
+def recording_info(result: pb.RecordingResult) -> RecordingInfo:
     timeline = result.timeline
     return RecordingInfo(
         result.format, result.sha256,

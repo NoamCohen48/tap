@@ -136,7 +136,9 @@ fun cleanTapOverlay(input: Path) {
         .forEach { Files.deleteIfExists(dir.resolve(it)) }
 }
 
+private const val MIN_ANNOTATED_BYTES = 16L * 1024 * 1024
+
 fun annotationByteLimit(input: Path): Long {
     val size = Files.size(input)
-    return if (size <= ScrcpyRecorder.UNARY_MAX_BYTES) ScrcpyRecorder.UNARY_MAX_BYTES else size * 2
+    return if (size <= MIN_ANNOTATED_BYTES) MIN_ANNOTATED_BYTES else size * 2
 }

@@ -670,15 +670,15 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         while self.audio_hold and context.is_active() and (ends is None or time.monotonic() < ends):
             time.sleep(0.01)
 
-    def StopRecordingStream(self, request, context):
+    def StopRecording(self, request, context):
         self._own("stop_recording", request, context)
         running = [r for r in self.recording if r.name == request.name]
         if not running:
             fail(context, grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_RECORDING, "not running")
         self.recording.remove(running[0])
         data = b"opus bytes"
-        yield pb.StopRecordingStreamResponse(chunk=data)
-        yield pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(
+        yield pb.StopRecordingResponse(chunk=data)
+        yield pb.StopRecordingResponse(result=pb.RecordingResult(
             format="opus", sha256=hashlib.sha256(data).hexdigest(), audio_level=pb.AudioLevel(peak_dbfs=-6, rms_dbfs=-20),
         ))
 

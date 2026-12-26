@@ -24,7 +24,6 @@ open class RecordingException(message: String, cause: Throwable? = null) : TapHo
 class RecordingActiveException(message: String) : RecordingException(message)
 
 /** An encoded recording for the legacy unary RPC. */
-data class RecordedMedia(val bytes: ByteArray, val format: String)
 
 /**
  * One optional scrcpy process per attached device, shared by audio-only, video-only and combined
@@ -151,14 +150,6 @@ class ScrcpyRecorder(
         }
     }
 
-    /** Stop and read a file through the legacy unary RPC's size limit ([UNARY_MAX_BYTES]). */
-    suspend fun stop(): RecordedMedia = finish { file, format ->
-        withContext(Dispatchers.IO) {
-            checkUnarySize(Files.size(file), serial)
-            RecordedMedia(Files.readAllBytes(file), format)
-        }
-    }
-
     /** Finalize the capture, then keep the file available until its consumer finishes. */
     suspend fun <T> finish(consume: suspend (Path, String) -> T): T {
         var finished: Active? = null
@@ -224,19 +215,6 @@ class ScrcpyRecorder(
 
     companion object {
         private const val DEFAULT_VIDEO_SIZE = 1024
-
-        /** The most the unary `StopRecording` reply carries, video or audio; larger files stream. */
-        const val UNARY_MAX_BYTES = 16L * 1024 * 1024
-
-        /** Refuses a file too large for the unary reply, pointing at the streaming download. */
-        fun checkUnarySize(size: Long, serial: String) {
-            if (size > UNARY_MAX_BYTES) {
-                throw RecordingException(
-                    "The recording on $serial is $size bytes, more than the ${UNARY_MAX_BYTES shr 20} MiB StopRecording returns; " +
-                        "download it with StopRecordingStream",
-                )
-            }
-        }
     }
 }
 

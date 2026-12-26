@@ -35,6 +35,9 @@ name the components affected. Earlier releases used independent version lines. T
   change the device was sent, `FAILED_AFTER_START`, or `UNKNOWN`. The server now records what each call sent and reports it
   with the failure (`Failure.outcome`). `tap-agent` guessed it from the error code, so it called some calls refused that
   had already changed the device, such as a `clear_data` that timed out after the clear, and a retry could repeat them.
+- **Server API** (breaking): `StopRecording` streams the recording, as `StopRecordingStream` did, which is gone. The old
+  `StopRecording` answered in one message and lost a recording over 16 MiB. The SDKs already used the stream. API epoch 4: upgrade the server
+  and every client together.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again
