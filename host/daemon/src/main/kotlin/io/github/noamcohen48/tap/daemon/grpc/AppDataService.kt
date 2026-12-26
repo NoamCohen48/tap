@@ -25,6 +25,7 @@ import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.AppPrivateData
 import io.github.noamcohen48.tap.host.PrivateDataFile
 import io.github.noamcohen48.tap.host.isDriverPackage
+import io.github.noamcohen48.tap.host.withOpened
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -168,7 +169,7 @@ class AppDataService(
                         .setSizeBytes(size),
                 ).build(),
         )
-        withContext(Dispatchers.IO) { Files.newInputStream(file) }.use { input ->
+        withOpened({ Files.newInputStream(file) }) { input ->
             val buffer = ByteArray(AppPrivateData.CHUNK_BYTES)
             var sent = 0L
             while (true) {
@@ -228,7 +229,7 @@ class AppDataService(
                         argument(declared <= AppPrivateData.MAX_BYTES) { "private-data upload exceeds ${AppPrivateData.MAX_BYTES} bytes" }
                         withContext(Dispatchers.IO) { output?.close() }
                         val path = directory.resolve(files.size.toString())
-                        output = withContext(Dispatchers.IO) { Files.newOutputStream(path) }
+                        withContext(Dispatchers.IO) { output = Files.newOutputStream(path) }
                         files += PrivateDataFile(header.path.substringAfterLast('/'), path, header.sizeBytes)
                         current = header
                         received = 0
