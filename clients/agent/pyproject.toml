@@ -31,7 +31,7 @@ tap-agent = "tap_agent.cli:main"
 include = ["tap_agent", "tap_agent.*"]
 
 [tool.setuptools.package-data]
-tap_agent = ["SKILL.md", "py.typed"]
+tap_agent = ["SKILL.md", "py.typed", "skill/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

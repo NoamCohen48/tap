@@ -700,7 +700,8 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
 
     p = verb("mcp", "run the MCP server on stdio (same sessions as the CLI)")
     p.add_argument("--allow-run", action="store_true", help="enable run_python, which executes Python on this host")
-    verb("skill", "print the agent skill (SKILL.md)")
+    p = verb("skill", "print the agent skill (SKILL.md), or one of its reference topics")
+    p.add_argument("topic", nargs="?", choices=skill_topics(), help="a reference topic of the skill")
     return root
 
 
@@ -994,8 +995,16 @@ def _observed(args: argparse.Namespace, agent: Agent) -> str:
     )
 
 
-def skill_text() -> str:
-    return resources.files("tap_agent").joinpath("SKILL.md").read_text(encoding="utf-8")
+def skill_topics() -> list[str]:
+    folder = resources.files("tap_agent").joinpath("skill")
+    return sorted(entry.name.removesuffix(".md") for entry in folder.iterdir() if entry.name.endswith(".md"))
+
+
+def skill_text(topic: str | None = None) -> str:
+    """The skill an agent is given, or one of the reference topics it asks for."""
+    root = resources.files("tap_agent")
+    page = root.joinpath("skill", f"{topic}.md") if topic else root.joinpath("SKILL.md")
+    return page.read_text(encoding="utf-8")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1006,7 +1015,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         serve(allow_run=args.allow_run)
         return EXIT_OK
     if args.verb == "skill":
-        print(skill_text(), end="")
+        print(skill_text(args.topic), end="")
         return EXIT_OK
     agent = Agent(args.session)
     try:
