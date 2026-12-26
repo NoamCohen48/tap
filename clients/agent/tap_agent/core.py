@@ -1788,6 +1788,9 @@ class Agent:
             d = self._device(device)
             container, described = self._element(d, target)
             wanted, destination_description = self._element(d, destination, slot="destination")
+            if container.selector._has_pick:
+                raise UsageError("scroll-until needs a container that is not picked by first/index (a ref can be, when nothing else tells "
+                                 "the node apart): select it by what it is or contains, or use scroll")
             with sending(compound=True):
                 container.scroll_until(wanted.selector, resolved, max_scrolls, percent, timeout)
             return self._with_changes(d, f"found {destination_description} inside {described}", settle,
@@ -1966,11 +1969,9 @@ class Agent:
                 with sending(), self._input(before):
                     d.type_text(text, timeout, sensitive=sensitive)
             else:
-                if focus_timeout is not None:
-                    d.timeouts = replace(d.timeouts, wait=focus_timeout)
                 element, _ = self._element(d, target)
                 with sending(compound=True), self._input(before):  # tap, focus wait, then type
-                    element.type_text(text, await_focus, timeout, sensitive=sensitive)
+                    element.type_text(text, timeout, await_focus=await_focus, focus_timeout=focus_timeout, sensitive=sensitive)
             return f"typed {len(text)} characters\n{self._after_input(d, before)}" if settle else f"typed {len(text)} characters"
 
         return self._run(step)

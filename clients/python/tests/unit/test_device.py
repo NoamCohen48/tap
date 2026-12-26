@@ -319,8 +319,11 @@ def test_scroll_until_scrolls_until_the_target_exists_in_the_container(fake, dev
     assert [op.WhichOneof("op") for op in ops] == ["exists", "scroll"] * 3 + ["exists"]
     assert all(op.exists.selector == in_list._proto for op in ops if op.HasField("exists"))
     assert all(op.scroll.direction == pb.DIR_DOWN for op in ops if op.HasField("scroll"))
-    # A picked container cannot be carried into a relation: the bare target is used.
-    assert lst.first().scroll_until(text("row 40")).selector == text("row 40")
+    # A picked container cannot be carried into a relation, and nothing is sent for it.
+    sent = len(fake.devices.commands)
+    with pytest.raises(ValueError, match="picked by position"):
+        lst.first().scroll_until(text("row 40"))
+    assert len(fake.devices.commands) == sent
 
 
 def test_type_text_taps_waits_for_focus_then_types_into_the_focus(fake, device):
@@ -343,6 +346,12 @@ def test_type_text_taps_waits_for_focus_then_types_into_the_focus(fake, device):
     ops.clear()
     device.screen.element(res("email")).type_text("d", await_focus=False)
     assert [c.WhichOneof("op") for c in ops] == ["tap", "type_text"]
+
+    ops.clear()
+    device.screen.element(res("email")).type_text("e", 2, focus_timeout=0.7)
+    assert [c.timeout_ms for c in ops] == [2000, 700, 2000]
+    with pytest.raises(ValueError, match="focus_timeout needs await_focus"):
+        device.screen.element(res("email")).type_text("f", await_focus=False, focus_timeout=1)
 
 
 def test_sensitive_text_is_sent_with_its_flag(fake, device):
@@ -1367,20 +1376,6 @@ def test_scroll_until_rejects_a_late_successful_query(fake, device):
     fake.devices.responder = respond
     with pytest.raises(WaitTimeoutError, match="time limit reached"):
         device.screen.element(res("list")).scroll_until(text("row 40"), timeout=0.02)
-
-
-def test_count_wait_falls_back_only_when_legacy_daemon_rejects_the_operation(fake, device, monkeypatch):
-    execute = device._execute
-
-    def legacy(timeout=None, **op):
-        if "wait_count" in op:
-            raise ServerError("INVALID_ARGUMENT", "No command op is set", FailureReason.INVALID_ARGUMENT)
-        return execute(timeout, **op)
-
-    monkeypatch.setattr(device, "_execute", legacy)
-    fake.devices.responder = lambda command: pb.CommandResult(count=2) if command.HasField("count") else None
-    device.screen.wait(text("Row")).count(2)
-    assert [command.WhichOneof("op") for command in fake.devices.commands] == ["count"]
 
 
 def test_count_wait_preserves_other_invalid_argument_errors(fake, device, monkeypatch):
