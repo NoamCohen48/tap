@@ -5,8 +5,11 @@ import io.github.noamcohen48.tap.host.AudioSettings
 import io.github.noamcohen48.tap.host.AudioStreamSource
 import io.github.noamcohen48.tap.host.VideoCleanupException
 import io.github.noamcohen48.tap.host.VideoException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -15,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
@@ -22,7 +26,6 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.UUID
 
 /** Audio captures at once: one per device and source that something listens to or records. */
 const val AUDIO_MAX_PRODUCERS = 16
@@ -149,8 +152,12 @@ internal class SharedAudio(
         Producer(factory(serial, settings)).also { created ->
             producers[key] = created
             created.job =
-                scope.launch {
+                // Atomic: a capture whose last reader leaves before it got a thread must still end below,
+                // or it stays the producer that every later reader waits for.
+                @OptIn(DelicateCoroutinesApi::class)
+                scope.launch(start = CoroutineStart.ATOMIC) {
                     try {
+                        currentCoroutineContext().ensureActive()
                         created.source.run { publish(created, it) }
                         throw VideoException("audio stream of $serial ended")
                     } catch (error: Throwable) {

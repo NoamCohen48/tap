@@ -7,9 +7,11 @@ import io.github.noamcohen48.tap.host.VideoPacket
 import io.github.noamcohen48.tap.host.VideoSample
 import io.github.noamcohen48.tap.host.VideoSource
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -90,6 +92,26 @@ class SharedVideoTest {
             withTimeout(5000) { source.stopped.await() }
             assertEquals(1, count.get())
             assertTrue(source.interrupts.get() > 0)
+            hub.stop()
+            hub.awaitStop(5000)
+        }
+
+    @Test fun `a capture whose only reader left before it could start does not block the next one`() =
+        runBlocking<Unit> {
+            val opened = AtomicInteger()
+            val sources = List(2) { Source() }
+            val hub = SharedVideo { _, _ -> sources[opened.getAndIncrement()] }
+            val first = withBusyIoThreads {
+                async(Dispatchers.Default) { hub.watch("serial").collect() }.also {
+                    while (opened.get() == 0) delay(5)
+                    it.cancelAndJoin()
+                }
+            }
+            assertTrue(first.isCancelled)
+            val next = async(Dispatchers.Default) { hub.watch("serial").first() }
+            sources[1].send(VideoPacket.Session(100, 200))
+            sources[1].send(VideoPacket.Data(byteArrayOf(1), 0, false, true))
+            assertTrue(withTimeout(5000) { next.await() }.hasHeader())
             hub.stop()
             hub.awaitStop(5000)
         }

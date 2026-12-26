@@ -3,25 +3,29 @@ package io.github.noamcohen48.tap.daemon.core
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.VideoFrame
 import io.github.noamcohen48.tap.api.v1.VideoHeader
+import io.github.noamcohen48.tap.api.v1.WatchVideoResponse as VideoResponse
 import io.github.noamcohen48.tap.host.VideoCleanupException
 import io.github.noamcohen48.tap.host.VideoException
 import io.github.noamcohen48.tap.host.VideoPacket
 import io.github.noamcohen48.tap.host.VideoSample
 import io.github.noamcohen48.tap.host.VideoSettings
 import io.github.noamcohen48.tap.host.VideoSource
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.UUID
-import io.github.noamcohen48.tap.api.v1.WatchVideoResponse as VideoResponse
 
 /** A video reader fell [VIDEO_READER_UPDATES] updates or [VIDEO_READER_BYTES] behind and was dropped. */
 class VideoReaderOverflowException : RuntimeException("video reader fell behind; reconnect to resume from the latest key frame")
@@ -143,8 +147,12 @@ internal class SharedVideo(
         Producer(serial, factory(serial, settings)).also { created ->
             producers[key] = created
             created.job =
-                scope.launch {
+                // Atomic: a capture whose last reader leaves before it got a thread must still end below,
+                // or it stays the producer that every later reader waits for.
+                @OptIn(DelicateCoroutinesApi::class)
+                scope.launch(start = CoroutineStart.ATOMIC) {
                     try {
+                        currentCoroutineContext().ensureActive()
                         created.source.run { publish(created, it) }
                     } catch (error: Throwable) {
                         synchronized(lock) {

@@ -26,6 +26,7 @@ name the components affected. Earlier releases used independent version lines. T
       with the old emulator, but restoring them was tried, and refused, at every attach.
     - A call that takes longer than a held connection's idle timeout, uploads (`install`, `push_file`, `add_media`)
       included, no longer ends that connection. An upload for a device the caller may not use is refused before its bytes are sent.
+    - A viewer that leaves as the shared video or audio starts no longer blocks that device's stream for everyone after it.
     - The driver log and the device log can be read after the driver died.
     - A session closes on time while long ADB work runs, so the device's settings are restored.
     - A crash read again from the log hours later is no longer reported as a new one.

@@ -103,6 +103,23 @@ class SharedAudioTest {
             hub.awaitStop(1000)
         }
 
+    @Test fun `a capture whose only listener left before it could start does not block the next one`() =
+        runBlocking<Unit> {
+            val sources = Collections.synchronizedList(mutableListOf<Source>())
+            val hub = SharedAudio { _, _ -> Source().also { sources += it } }
+            withBusyIoThreads {
+                val first = async(Dispatchers.Default) { hub.listen("serial", mic).collect() }
+                while (sources.isEmpty()) delay(5)
+                first.cancelAndJoin()
+            }
+            val next = async(Dispatchers.Default) { hub.listen("serial", mic).first() }
+            withTimeout(5000) { while (sources.size < 2) delay(5) }
+            sources[1].configure()
+            assertTrue(withTimeout(5000) { next.await() }.sample.packet.configuration)
+            hub.stop()
+            hub.awaitStop(5000)
+        }
+
     @Test fun `a slow listener loses packets and the next packet counts them, a recording loses none`() =
         runBlocking<Unit> {
             val source = Source()
