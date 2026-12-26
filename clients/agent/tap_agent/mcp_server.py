@@ -160,7 +160,7 @@ def _text(text: str) -> CallToolResult:
 def _error(error: AgentError) -> CallToolResult:
     text = str(error)
     if error.exit_code == EXIT_NO_DAEMON:
-        text += "\nThe tap daemon must be running: ask the user to run `tap start`, then retry."
+        text += "\nThe tap daemon must be running: ask the user to run `tap start`."
     elif error.exit_code == EXIT_USAGE:
         text += "\n(invalid arguments)"
     elif error.exit_code == EXIT_APP_DIED:

@@ -185,7 +185,7 @@ def command_evidence(error: BaseException) -> CommandEvidence | None:
     return getattr(cause, "evidence", None) if isinstance(cause, (CommandError, WaitTimeoutError)) else None
 
 
-def _sent_nothing(error: BaseException) -> bool:
+def sent_nothing(error: BaseException) -> bool:
     """Whether a typed error code proves the one command sent changed nothing. Reads only codes
     and reasons, never exception text or command output."""
     cause = _tap_error(error)
@@ -218,7 +218,7 @@ def outcome(kind: str, failure: BaseException | None, capture: Capture) -> str:
         return "failed"
     if capture.inputs == 0:
         return "rejected_before_input"
-    if capture.inputs == 1 and capture.returned == 0 and not capture.compound and _sent_nothing(failure):
+    if capture.inputs == 1 and capture.returned == 0 and not capture.compound and sent_nothing(failure):
         return "failed"
     return "unknown"
 
@@ -227,15 +227,35 @@ def outcome(kind: str, failure: BaseException | None, capture: Capture) -> str:
 def sending(*, compound: bool = False) -> Iterator[None]:
     """Wraps each SDK call of an agent method that sends device input (``compound``: one call
     that may send several, such as tap-then-type or a scroll loop). A failure after the call
-    returned, in a read or settle that follows, leaves the step ``unknown``, not ``failed``."""
+    returned, in a read or settle that follows, leaves the step ``unknown``, not ``failed``.
+    Marks the error of a call that failed, recorded or not, for :func:`may_have_run`."""
     capture = CURRENT.get()
-    if capture is None:
+    if capture is not None:
+        capture.inputs += 1
+        capture.compound = capture.compound or compound
+    try:
         yield
-        return
-    capture.inputs += 1
-    capture.compound = capture.compound or compound
-    yield
-    capture.returned += 1
+    except TapError as error:
+        setattr(error, _IN_INPUT, True)
+        raise
+    if capture is not None:
+        capture.returned += 1
+
+
+_IN_INPUT = "_tap_agent_in_input"
+
+
+def lost_answer(error: BaseException) -> bool:
+    """Whether the daemon did not answer, so what became of the call is not known."""
+    return isinstance(error, ServerError) and error.code in ("UNAVAILABLE", "DEADLINE_EXCEEDED") and error.reason is FailureReason.UNSPECIFIED
+
+
+def may_have_run(error: TapError) -> bool:
+    """Whether the call that failed may have changed the device, so that repeating it could do it
+    twice: it was wrapped in :func:`sending`, and nothing proves that it had no effect."""
+    if isinstance(error, CommandError) and error.code is ErrorCode.INDETERMINATE:
+        return True
+    return getattr(error, _IN_INPUT, False) and (lost_answer(error) or (isinstance(error, CommandError) and not sent_nothing(error)))
 
 
 def _wrap(method: Callable[..., str]) -> Callable[..., str]:

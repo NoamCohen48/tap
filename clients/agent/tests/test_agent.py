@@ -8,8 +8,9 @@ import time
 import pytest  # type: ignore[import-not-found]
 from mcp import Client
 from mcp_types import ImageContent, TextContent
-from tap_e2e import TapClient, res, text
+from tap_e2e import App, Device, Element, ServerError, TapClient, res, text
 from tap_e2e import _gen as pb
+from tap_e2e.android_system import AndroidSystem
 
 from tap_agent import Agent, AgentError, cli
 from tap_agent.targets import UsageError
@@ -260,6 +261,71 @@ def test_a_dead_app_says_to_launch_it_again(fake, agent):
     fake.devices.responder = lambda command: pb.CommandResult(error=pb.Error(code=pb.ERR_AUT_CRASHED))
     with pytest.raises(AgentError, match="AUT_CRASHED.*\nthe app died"):
         agent.tap("text=Item 9")
+
+
+def test_an_app_that_hangs_says_to_stop_it_first(fake, agent):
+    agent.attach("emulator-5554")
+    fake.devices.responder = lambda command: pb.CommandResult(error=pb.Error(code=pb.ERR_AUT_ANR))
+    with pytest.raises(AgentError, match="AUT_ANR.*\nthe app hangs; stop it"):
+        agent.tap("text=Item 9")
+
+
+MAY_HAVE_RUN = "the step may have been carried out all the same"
+
+
+@pytest.mark.parametrize("code, unsure", [
+    ("INDETERMINATE", True), ("AUT_CRASHED", True), ("AUT_ANR", True), ("ACTION_REJECTED", True),
+    ("STALE_DURING_COMMAND", True), ("INTERNAL", True), ("NOT_FOUND", False), ("AMBIGUOUS", False), ("STALE_BEFORE_INPUT", False),
+])
+def test_an_error_after_the_input_says_to_check_before_repeating(fake, agent, code, unsure):
+    agent.attach("emulator-5554")
+    fake.devices.responder = lambda command: pb.CommandResult(error=pb.Error(code=getattr(pb, f"ERR_{code}")))
+    with pytest.raises(AgentError, match=code) as info:
+        agent.tap("text=Pay")
+    assert (MAY_HAVE_RUN in str(info.value)) is unsure
+
+
+@pytest.mark.parametrize("owner, method, step, unsure", [
+    (Element, "tap", lambda a: a.tap("text=Pay"), True),
+    (App, "clear_data", lambda a: a.app("clear", "com.shop"), True),
+    (Device, "push_file", lambda a: a.push(__file__, "/sdcard/Download/a.py"), True),
+    (Device, "connect_wifi", lambda a: a.connect_wifi("home"), True),
+    (AndroidSystem, "send_broadcast", lambda a: a._android_system("send_broadcast", intent={"action": "com.shop.SYNC"}), True),
+    (AndroidSystem, "list_jobs", lambda a: a._android_system("list_jobs", package_name="com.shop"), False),
+    (Element, "exists", lambda a: a.exists("text=Pay"), False),
+])
+def test_a_lost_answer_warns_only_when_the_device_may_have_changed(fake, agent, monkeypatch, owner, method, step, unsure):
+    agent.attach("emulator-5554")
+    _lose(monkeypatch, owner, method)
+    with pytest.raises(AgentError, match="no answer from the tap daemon") as info:
+        step(agent)
+    assert info.value.exit_code == EXIT_NO_DAEMON
+    assert (MAY_HAVE_RUN in str(info.value)) is unsure
+
+
+@pytest.mark.parametrize("method, step, told", [
+    ("start_recording", lambda a: a.recording("start"), "`media-record stop` ends it"),
+    ("start_recording", lambda a: a.listen("start"), "`listen stop` ends it"),
+    ("start_performance_capture", lambda a: a.perf("start", "com.shop"), "`perf stop` ends it"),
+    ("start_system_trace", lambda a: a.trace("start"), "`trace stop` ends it"),
+    ("start_cpu_profile", lambda a: a.profile("start", "com.shop"), "`profile stop` ends it"),
+    ("stop_recording", lambda a: a.recording("stop"), "it may have stopped already"),
+    ("stop_system_trace", lambda a: a.trace("stop"), "it may have stopped already"),
+])
+def test_a_lost_answer_to_a_start_or_stop_says_what_may_be_running(fake, agent, monkeypatch, method, step, told):
+    agent.attach("emulator-5554")
+    _lose(monkeypatch, Device, method)
+    with pytest.raises(AgentError, match="no answer from the tap daemon") as info:
+        step(agent)
+    assert info.value.exit_code == EXIT_NO_DAEMON and told in str(info.value)
+
+
+def _lose(monkeypatch, owner, method) -> None:
+    def lost(*_args, **_kwargs):
+        raise ServerError("UNAVAILABLE", "connection reset")
+
+    assert hasattr(owner, method)
+    monkeypatch.setattr(owner, method, lost)
 
 
 def test_an_unknown_ref_says_to_snapshot_again(fake, agent):
