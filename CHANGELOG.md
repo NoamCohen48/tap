@@ -15,6 +15,7 @@ name the components affected. Earlier releases used independent version lines. T
   clear data now wait up to 10 seconds for that notice.
 - **tap-agent**: when an input's outcome is unknown, or the daemon does not answer it, the error says that it may
   have reached the device and to look before repeating it. After an ANR it says to stop the app first.
+- **tap-agent**: `emulator-start` makes the launch id itself when you give none.
 - **Tap test** (`tap-test`, new and experimental): your pytest tests in the browser. Run all, some or one, or
   have a test run again when you save a file. Each step shows the screen before and after it, the line
   of code that made the call, the elements with their selectors, and the device log. A `tap-test.toml` names

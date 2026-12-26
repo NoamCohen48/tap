@@ -491,10 +491,10 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
 
     p = verb("avds", "list Android Virtual Devices on the daemon host", common)
     p.add_argument("--json", dest="as_json", action="store_true")
-    p = verb("emulator-start", "launch a provisioned AVD without attaching", common)
+    p = verb("emulator-start", "start an AVD without attaching it; prints the launch id and the serial", common)
     p.add_argument("avd")
-    p.add_argument("port", type=int)
-    p.add_argument("launch_id", help="caller-generated UUID used to wait or stop")
+    p.add_argument("port", type=int, help="a free console port: even, 5554 to 5682")
+    p.add_argument("launch_id", nargs="?", help="a UUID of your own (default: a new one, printed)")
     p.add_argument("--headless", action="store_true")
     p.add_argument("--no-snapshot", action="store_true")
     p = verb("emulator-wait", "wait for an emulator launch to be ready", common)

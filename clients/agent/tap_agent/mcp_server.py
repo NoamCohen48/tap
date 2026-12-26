@@ -254,13 +254,13 @@ def create_server(
     async def emulator_start(
         avd: Annotated[str, Field(description="Name from avds.")],
         port: Annotated[int, Field(description="Unused even console port, 5554–5682.")],
-        launch_id: Annotated[str, Field(description="Caller-generated UUID used for wait and stop.")],
+        launch_id: Annotated[str, Field(description="A UUID of your own; omit for a new one.")] = "",
         headless: Annotated[bool, Field(description="Start without a window.")] = False,
         no_snapshot: Annotated[bool, Field(description="Disable Quick Boot snapshot load and save.")] = False,
         session: Session = "",
     ) -> CallToolResult:
-        """Launch the named AVD on an even console port. Supply a UUID for wait and stop."""
-        return await call(session, lambda a: a.emulator_start(avd, port, launch_id=launch_id, headless=headless, no_snapshot=no_snapshot), report=False)
+        """Start the named AVD on an even console port. Returns the launch id, for emulator_wait and emulator_stop, and the serial."""
+        return await call(session, lambda a: a.emulator_start(avd, port, launch_id=launch_id or None, headless=headless, no_snapshot=no_snapshot), report=False)
 
     @mcp.tool(name="emulator_wait", annotations=READ_ONLY)
     async def emulator_wait(launch_id: str, timeout_seconds: Budget = 120, session: Session = "") -> CallToolResult:

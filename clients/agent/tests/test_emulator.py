@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from tap_e2e import EmulatorAction, EmulatorLaunch, EmulatorNetwork, EmulatorPosterSlot
+import pytest
+
+from tap_e2e import EmulatorAction, EmulatorLaunch, EmulatorNetwork, EmulatorPosterSlot, ServerError
 
 from tap_agent import cli
-from tap_agent.core import Agent
+from tap_agent.core import EXIT_NO_DAEMON, Agent, AgentError
 
 
 def test_agent_can_boot_the_first_avd_without_attach():
@@ -23,6 +25,14 @@ def test_agent_can_boot_the_first_avd_without_attach():
     connection.start_emulator.assert_called_once_with(
         "Medium_Phone", 5654, launch_id=launch_id, headless=True, no_snapshot=False,
     )
+    cli.run(cli.parser().parse_args(["emulator-start", "Medium_Phone", "5654"]), agent)
+    made = connection.start_emulator.call_args.kwargs["launch_id"]
+    assert str(UUID(made)) == made != launch_id
+    connection.start_emulator.side_effect = ServerError("DEADLINE_EXCEEDED", "late")
+    with pytest.raises(AgentError) as info:
+        cli.run(cli.parser().parse_args(["emulator-start", "Medium_Phone", "5654"]), agent)
+    lost = connection.start_emulator.call_args.kwargs["launch_id"]
+    assert info.value.exit_code == EXIT_NO_DAEMON and f"`emulator-stop {lost}`" in str(info.value)
     args = cli.parser().parse_args(["emulator-wait", launch_id, "--timeout", "2s"])
     assert cli.run(args, agent) == "emulator-5654"
     connection.wait_emulator_ready.assert_called_once_with(launch_id, timeout=2.0)

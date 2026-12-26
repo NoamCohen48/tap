@@ -2169,14 +2169,24 @@ class Agent:
         return self._run(step)
 
     def emulator_start(
-        self, avd: str, port: int, *, launch_id: str, headless: bool = False, no_snapshot: bool = False,
+        self, avd: str, port: int, *, launch_id: str | None = None, headless: bool = False, no_snapshot: bool = False,
     ) -> str:
+        launch = launch_id or str(uuid.uuid4())  # made here, so that it is known when the answer is lost
+        asked = False
+
         def step() -> str:
+            nonlocal asked
             self._require_emulator_sdk()
             with self.client.connect(f"{self.session}-emulator") as connection:
-                launch = connection.start_emulator(avd, port, launch_id=launch_id, headless=headless, no_snapshot=no_snapshot)
-                return json_text(launch)
-        return self._run(step)
+                asked = True
+                return json_text(connection.start_emulator(avd, port, launch_id=launch, headless=headless, no_snapshot=no_snapshot))
+
+        try:
+            return self._run(step)
+        except AgentError as error:
+            if asked and error.exit_code == EXIT_NO_DAEMON:
+                raise AgentError(f"{error}\nthe emulator may have started: `emulator-wait {launch}` or `emulator-stop {launch}`", EXIT_NO_DAEMON) from error
+            raise
 
     def emulator_wait(self, launch_id: str, *, timeout: float = 120) -> str:
         def step() -> str:
