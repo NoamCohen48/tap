@@ -137,6 +137,11 @@ def test_a_goal_runs_the_models_steps_checks_them_and_keeps_the_way(fake, agent,
     assert stat.S_IMODE(saved.stat().st_mode) == 0o600
 
 
+def test_goals_that_differ_only_in_case_or_spaces_are_kept_apart(tmp_path):
+    flows = Flows(tmp_path)
+    assert len({flows._path(goal_, None).name for goal_ in ("Log in as Bob", "Log in as bob", "Log in as  Bob")}) == 3
+
+
 def _asked(received):
     """What each turn said to the model."""
     return [m["params"]["input"][0]["text"] for m in received() if m.get("method") == "turn/start"]
@@ -334,7 +339,7 @@ def test_a_failed_check_goes_back_to_the_model_and_is_never_reported_as_done(fak
 
 
 def test_a_goal_cannot_install_or_clear_apps(fake, agent, codex, pages):
-    received = codex({"do": [["app clear com.example"], ["app install /tmp/x.apk"]], "say": "BLOCKED: no"})
+    received = codex({"do": [["app clear com.example"], ["app install com.example /tmp/x.apk"]], "say": "BLOCKED: no"})
     goal.run(agent, "Reset it")
     refused = _results(received)
     assert len(refused) == 2 and all(not r["success"] and "a goal may only" in r["contentItems"][0]["text"] for r in refused)

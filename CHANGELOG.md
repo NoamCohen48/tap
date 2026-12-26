@@ -38,6 +38,8 @@ name the components affected. Earlier releases used independent version lines. T
   `tap-agent attach --no-learn` refuses a device that is already attached with learning on.
 - **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
   so one could type the other's value. Goals saved before are worked out again.
+- **tap-agent**: `do` checks every step's arguments before the first one runs, and an error about a line with
+  `--sensitive` never shows the line.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
   they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
   (MCP `settle=false`) leaves it out.
