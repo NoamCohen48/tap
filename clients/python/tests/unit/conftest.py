@@ -15,6 +15,7 @@ from concurrent import futures
 import grpc
 import pytest  # type: ignore[import-not-found]
 
+from tap_e2e import TapClient
 from tap_e2e import _gen as pb
 from tap_e2e._gen import (
     analysis_pb2_grpc,
@@ -1394,3 +1395,15 @@ def fake(monkeypatch: pytest.MonkeyPatch, tmp_path) -> Generator[Fake, None, Non
     server = Fake()
     yield server
     server.server.stop(grace=None)
+
+
+@pytest.fixture
+def device(fake):
+    server = TapClient.create(fake.address, TOKEN)
+    connection = server.connect("test")
+    device = connection.attach_device("emulator-5554")
+    yield device
+    fake.devices.responder = None
+    fake.devices.detach_error = None
+    connection.close()
+    server.close()

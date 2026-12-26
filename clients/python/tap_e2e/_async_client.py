@@ -13,10 +13,11 @@ import grpc
 from . import _gen as pb, _proto
 from ._async_cleanup import _await_rpc, _close_all, _finish, _record_cleanup
 from ._async_device import AsyncDevice
+from ._attach import _attach_request
 from ._gen import app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc, evidence_pb2_grpc
 from ._gen.engine_version import API_COMPATIBILITY
+from ._timeouts import Timeouts
 from .client import FIRST_EVENT_TIMEOUT, Endpoint, _map_rpc_error, _read_descriptor, server_incompatibility, state_dir
-from .device import Timeouts, _attach_request
 from .errors import DeviceBusyError, DeviceQuarantinedError, ServerError, TapError, WaitTimeoutError
 from .evidence import GET_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, evidence_id_of
 from .models import DeviceEntry, FailureReason, ServerInfo
