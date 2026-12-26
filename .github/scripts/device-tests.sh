@@ -34,7 +34,7 @@ adb -s "$SERIAL" wait-for-device
 adb -s "$SERIAL" logcat -G 16M || true
 dump_device_state() {
   mkdir -p build/device-logs
-  adb -s "$SERIAL" logcat -d -b main,system,crash >build/device-logs/logcat.txt 2>&1 || true
+  adb -s "$SERIAL" logcat -d -b main,system,crash,events >build/device-logs/logcat.txt 2>&1 || true
   adb -s "$SERIAL" shell dumpsys activity activities >build/device-logs/activities.txt 2>&1 || true
 }
 trap dump_device_state EXIT
