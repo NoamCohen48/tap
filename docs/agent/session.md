@@ -423,6 +423,8 @@ it was meant, or refuses it before any input and says to save it again.
 ### A whole goal in one command
 
 `tap-agent goal` is for you rather than for an agent: say what you want, and Codex or Claude does it.
+It is experimental: its options, its output and what it keeps may change in any release. It acts by
+itself on what the model reads, so use a device and accounts where a wrong tap does no harm.
 
 | `--harness` | Needs | Default model | Paid by |
 |---|---|---|---|
@@ -456,8 +458,10 @@ and the steps that ran, and exits with 1. It also ends after 40 device calls, an
 (5 minutes): no step starts once the time is over, but an input that is being sent is finished.
 
 The steps of a goal that passed are kept by themselves, apart from saved routines, in the agent directory (`flows/`, private files that hold
-the typed text and what the screens said). The same goal then runs from them for as long as each
-screen looks as it did, with every switch in the same position. Anything else hands the device over
+the typed text and what the screens said). The same goal then runs from them. A kept input is
+sent only in the same app and window, on a screen that says exactly what it said then, with every switch in
+the same position: a dialog with the same buttons may ask about another amount. Steps that press nothing
+(waits, scrolls, starting the app) also run when the words differ. Anything else hands the device over
 to the model where it stands, and tells it what already ran. The model is left out altogether only
 when every screen says exactly the same as before; otherwise the check reads the answer again. An
 answer that was read from a screenshot is always checked again. So is one after a step

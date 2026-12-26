@@ -1,9 +1,9 @@
 """The way to a goal, kept once a check found it reached, so the next run needs no model.
 
 A flow is the steps that worked (``steps`` lines, their snapshot refs turned into selectors) and
-what the screen looked like before each one and at the end. A replay runs a step only on a screen
-that looks as it did then, with every switch in the same position; anything else hands the device
-over to the model. It is never proof that the goal is reached: ``goal`` compares the screens.
+what the screen looked like before each one and at the end. A replay runs a step only in the same
+app and window, on a screen that says what it said then, with every switch in the same position;
+anything else hands the device over to the model. It is never proof that the goal is reached: ``goal`` compares the screens.
 
 A goal keeps a few flows, told apart by the screen they start on: another device, language or
 version of the app starts on another screen and gets a flow of its own."""
@@ -24,22 +24,27 @@ from . import render
 from .steps import MAX_STEPS, Ran, parse
 from .targets import UsageError, parse_target
 
-FORMAT = "tap-flow/3"
+FORMAT = "tap-flow/4"
 ALIKE = 0.6
-"""How much of a screen must be as it was for the next step to be tried on it."""
+"""How many of the controls must be there for a screen to be the same one, whatever it says now."""
 
 KEPT = 5
 """How many flows a goal keeps, the newest ones."""
 # What may have been done on a page for it to count as only looked at.
 _LOOKING = frozenset({"scroll", "fling", "scroll-until", "wait", "settle"})
+ANY_WORDS = _LOOKING | {"app"}
+"""Steps a replay runs whatever the screen says now: they press nothing on it."""
 
 _BARS = (WindowKind.STATUS_BAR, WindowKind.NAVIGATION_BAR, WindowKind.INPUT_METHOD)
 
 
 @dataclasses.dataclass(frozen=True)
 class Face:
-    """What a screen looked like: its controls, the switches' positions and everything it said."""
+    """What a screen looked like: the window in front, its controls, the switches' positions and
+    everything it said."""
 
+    window: tuple[str, ...]
+    """The app and whether it is a popup; from a server that does not say, every app that shows."""
     controls: tuple[str, ...]
     switches: tuple[str, ...]
     text: tuple[str, ...]
@@ -47,6 +52,9 @@ class Face:
     @staticmethod
     def of(screen: ScreenSnapshot) -> Face:
         controls, switches, text = [], [], []
+        front = screen.front
+        packages = sorted({node.window_package for node in screen.nodes if node.window_kind not in _BARS})
+        window = (*packages,) if front is None else (front.package_name, "popup" if front.popup else "page")
         context = render.contexts(screen)
         for node in screen.nodes:
             if node.window_kind in _BARS:
@@ -62,15 +70,26 @@ class Face:
                 text.extend(f"{kind}: {value}" for kind, value in (("hint", node.hint), ("error", node.error)) if value)
             if NodeFlag.SELECTED in node.flags:
                 text.append(f"selected: {node.resource_name or ''}|{'|'.join(says)}")
-        return Face(tuple(controls), tuple(switches), tuple(text))
+        return Face(window, tuple(controls), tuple(switches), tuple(text))
 
-    def differs(self, then: Face) -> str | None:
-        """Why a step made for ``then`` should not run here; None when it may."""
+    def elsewhere(self, then: Face) -> str | None:
+        """Why this is not the screen ``then`` was; None when it is, though it may say something else."""
+        if self.window != then.window:
+            return "the window in front is not the one the saved steps were made on"
         mine, theirs = set(self.controls), set(then.controls)
         if len(mine & theirs) < ALIKE * max(1, min(len(mine), len(theirs))):
             return "this screen is not the one the saved steps were made on"
         if set(self.switches) != set(then.switches):
             return "a switch is not in the position it was in when the steps were saved"
+        return None
+
+    def differs(self, then: Face) -> str | None:
+        """Why an input made for ``then`` should not be sent here; None when it may. The words count:
+        a dialog with the same buttons can ask about another amount or another file."""
+        if (problem := self.elsewhere(then)) is not None:
+            return problem
+        if sorted(self.text) != sorted(then.text):
+            return "this screen does not say what it said when the steps were saved"
         return None
 
 
@@ -87,7 +106,7 @@ class Flow:
     from a picture, a detour was left out and these steps have not passed a check yet, or a step showed no effect."""
 
     def starts_on(self, screen: ScreenSnapshot) -> bool:
-        return Face.of(screen).differs(self.before[0]) is None
+        return Face.of(screen).elsewhere(self.before[0]) is None
 
 
 def _quote(value: str) -> str:
@@ -242,7 +261,7 @@ class Flows:
         """Puts ``saved`` first, in place of ``instead_of`` and of a flow that starts on the same screen."""
         others = [
             one for one in self.load(saved.goal, saved.app)
-            if one != instead_of and one.before[0].differs(saved.before[0]) is not None
+            if one != instead_of and one.before[0].elsewhere(saved.before[0]) is not None
         ]
         self._write(saved.goal, saved.app, [saved, *others][:KEPT])
 

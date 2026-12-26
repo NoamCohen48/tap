@@ -73,7 +73,7 @@ def goal(
     timeout: Annotated[float, Arg("For the whole goal.", unit="seconds")] = 300.0,
     as_json: Annotated[bool, Arg("The outcome as JSON.", flags=("--json",))] = False,
 ):
-    """Reach a goal on the device with Codex or Claude: the model picks the steps, a second look checks
+    """Experimental. Reach a goal on the device with Codex or Claude: the model picks the steps, a second look checks
     the result, and the way is kept so that the next run needs no model."""
     outcome = goals.run(
         agent, goal, app=app, device=device, saved=saved, harness=harness, model=model, effort=effort, timeout=timeout,

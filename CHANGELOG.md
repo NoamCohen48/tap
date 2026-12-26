@@ -88,6 +88,10 @@ name the components affected. Earlier releases used independent version lines. T
     - CLI: `attach --evidence-image` exists next to `--no-evidence-image`. `--help` shows the range and default of every number.
 - **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
   so one could type the other's value. Goals saved before are worked out again.
+- **tap-agent**: `goal` is marked experimental: its options, its output and what it keeps may change in any release.
+- **tap-agent**: a saved goal sends a kept input only in the same app and window, on a screen that says exactly what it said
+  then. It could press a button of another app with the same controls, or confirm a dialog about another amount.
+  Anything else goes back to the model. Goals saved before are worked out again.
 - **tap-agent**: `capture clean` deletes only folders that belong to the bundle it removes, and with `--device` only that
   device's. It could delete another bundle that had taken the folder's place. Bundles taken before this release stay
   on disk. On MCP it is a tool of its own, `capture_clean`, marked as destructive.
