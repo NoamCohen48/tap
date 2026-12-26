@@ -139,8 +139,19 @@ guide alone.
 
 CI (`.github/workflows/ci.yml`) uses the same validation jobs on PRs and main: proto checks,
 JVM and Python unit tests, native compilation and CLI/RPC smokes, the `tap-studio`,
-`tap-watcher`, `tap-explorer` and `tap-test` pages and back ends, and both client suites plus the `tap-agent` and `tap-studio`
-smokes on an API 34 emulator. A workflow regression test guards this coverage parity.
+`tap-watcher`, `tap-explorer` and `tap-test` pages and back ends, and device tests on an API 34
+emulator. A workflow regression test guards this coverage parity.
+
+The device tests depend on the version, not on the branch. While `tap.version` has no tag (the PR
+that bumps it, then `main` until the release is tagged), CI runs both client suites in full, on two
+emulators side by side. Otherwise it runs a smoke lane: the core tests of each suite. Both include
+the `tap-agent` and `tap-studio` smokes. To run everything on a branch, for example after changing
+the driver, start CI by hand:
+
+```bash
+gh workflow run CI --ref my-branch
+```
+
 Runner timing and cache hits may still differ: concurrent tests must synchronize explicitly,
 including before advancing a fake clock. Publishing and Pages deployment remain separately
 gated; PRs never publish a release. Every component shares

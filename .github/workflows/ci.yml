@@ -362,20 +362,46 @@ jobs:
           name: test-dists
           path: dist/*
 
-  # Real-device proof on an API 34 emulator: the fixture-test sample suites
-  # (Kotlin + Python) through an auto-started daemon, then a tap-agent session
-  # (attach, snapshot, tap by ref, export) checked against its JSON export, then
+  # Which device lanes this run needs. A tap.version with no tag yet is about
+  # to be released (the bump's PR, then main until the release workflow tags
+  # it), so it gets every device test, split over two emulators. Anything else
+  # gets the smoke lane. A manual run (workflow_dispatch) is always full.
+  device-plan:
+    name: Device test plan
+    runs-on: ubuntu-latest
+    outputs:
+      lanes: ${{ steps.plan.outputs.lanes }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: plan
+        run: |
+          version=$(sed -n 's/^tap.version=//p' gradle.properties)
+          tag=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "$tag" ]; then
+            lanes='["kotlin", "python"]'
+          else
+            lanes='["smoke"]'
+          fi
+          echo "lanes=$lanes" | tee -a "$GITHUB_OUTPUT"
+
+  # Real-device proof on an API 34 emulator, one emulator per lane (see
+  # .github/scripts/device-tests.sh): the fixture-test sample suites (Kotlin +
+  # Python) through an auto-started daemon, a tap-agent session (attach,
+  # snapshot, tap by ref, export) checked against its JSON export, and
   # tap-studio from the studio job's wheel (record, export, reopen, replay).
   # One serial, so the two-device tests are skipped.
-  # It waits only for the jobs that finish in under a minute (and the studio
+  # It waits only for the jobs that finish in about a minute (and the studio
   # wheel it installs), not for the JVM job: it builds what it runs itself, and
-  # the two are the slowest jobs, so running them side by side is what keeps
-  # the whole run short.
+  # running the two side by side keeps the whole run short.
   device-tests:
-    name: Device tests (API 34 emulator)
+    name: Device tests (API 34 emulator, ${{ matrix.lane }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: [api-contract, studio]
+    needs: [api-contract, studio, device-plan]
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.device-plan.outputs.lanes) }}
     steps:
       # The API 34 image plus the AVD's userdata partition need room (the
       # emulator aborts with "Not enough space to create userdata partition").
@@ -432,6 +458,8 @@ jobs:
           python -m pip install --quiet studio-dists/tap_studio-*.whl
       - name: Run the device lane on the emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          LANE: ${{ matrix.lane }}
         with:
           api-level: 34
           arch: x86_64
@@ -448,7 +476,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
-          name: device-test-artifacts
+          name: device-test-artifacts-${{ matrix.lane }}
           path: |
             samples/fixture-tests/build/tap-artifacts
             tap-artifacts
