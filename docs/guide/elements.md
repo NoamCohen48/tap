@@ -112,7 +112,7 @@ email.wait().text_equals("user@example.com")
 
 Pass `sensitive=True` (Kotlin `sensitive = true`) to `set_text`, `type_text` or
 `device.type_text` for a password or a token. The device still gets the text, but the server
-logs the call without it, so the connection's event log, `tap-watcher` and `tap-agent export`
+logs the call without it, so the connection's event log, `tap-watcher` and `tap-agent history`
 show that text was typed and not what it was:
 
 ```python

@@ -621,7 +621,7 @@ does not count: it is reported as usual. `detach` and `release` first report the
 has reported yet, end the attachment all the same, and exit `4` when there are any. When Tap cannot
 check for crashes after a step, the output says so. `deaths` lists the
 record (`--package`, `--all` for apps the session did not watch, `--trace SEQ`, `--json`), and
-each step in an `export` has an `app_deaths` list of the deaths it reported.
+each step in `history --json` has an `app_deaths` list of the deaths it reported.
 
 To be told of a crash between steps, run `tap-agent deaths --wait` in the background (an agent
 that can run commands in the background is notified when it exits):
@@ -867,9 +867,6 @@ tap-agent mic stop
 beside `media-record` and `mic`. `mic status` says how far the file is; release ends it.
 A peak near -100 dBFS is silence, which with `playback` can also mean that the app opted out.
 See [Listening](../guide/listening.md) and [Audio into the microphone](../guide/microphone.md).
-
-`export` reads the stored step history and does not need a live session; `export --calls` adds
-the server's raw record of each call while the session lives.
 
 ## What else it can do
 

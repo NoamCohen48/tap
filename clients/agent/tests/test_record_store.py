@@ -22,6 +22,10 @@ def store(tmp_path):
     return RecordStore(tmp_path / "records")
 
 
+def _steps(store, session):
+    return [step for step in store.timeline()["steps"] if step["session"] == session]
+
+
 def test_no_recording_does_not_create_storage(store):
     assert store.active("agent") is None
     assert store.list() == []
@@ -97,7 +101,7 @@ def test_two_first_starts_share_one_schema(store):
     assert sorted(row["session"] for row in store.list()) == ["a", "b"]
 
 
-def test_a_history_survives_new_instances_and_exports_offline(store):
+def test_a_history_survives_new_instances(store):
     metadata = store.ensure("agent", "connection-1")
     assert store.ensure("agent", "connection-1")["id"] == metadata["id"]
     assert re.fullmatch(r"agent-\d{8}-\d{6}", metadata["name"])
@@ -106,14 +110,11 @@ def test_a_history_survives_new_instances_and_exports_offline(store):
         store.device(metadata["id"], sequence, "emulator-5554")
         store.target(metadata["id"], sequence, "target", {"node": {"resource": {"name": "save"}}})
         store.finish(metadata["id"], sequence, "succeeded", 12)
-    assert not store.export(metadata["name"], "other-session")["complete"]
-    assert store.steps("agent") == {"0123456789abcdef": {"seq": 1, "action": "tap"}}
+    assert not store.timeline()["complete"]
     resumed = RecordStore(store.directory)
     resumed.stop(metadata["name"], "other-session")
-    assert resumed.steps("agent") == {}
-    document = resumed.export(None, "agent")
-    assert document["format"] == "tap-agent-recording/2" and document["complete"]
-    assert document["connection_id"] == "connection-1" and document["markers"] == []
+    document = resumed.timeline()
+    assert document["complete"] and document["markers"] == [] and document["connections"] == ["connection-1"]
     (step,) = document["steps"]
     assert step["action"] == "tap" and step["serial"] == "emulator-5554" and step["id"] == "0123456789abcdef"
     assert step["targets"]["target"]["node"]["resource"]["name"] == "save"
@@ -145,39 +146,6 @@ def test_starting_a_history_removes_stopped_ones_beyond_the_newest(store, monkey
     assert len(list(store.directory.glob("*.lease.sqlite3"))) == 3
 
 
-def test_markers_sit_between_steps_and_cut_an_export(store):
-    metadata = store.ensure("agent", "id")
-
-    def run(action):
-        with store.lease(metadata["id"]):
-            store.finish(metadata["id"], store.begin(metadata, action, {}), "succeeded", 1)
-
-    run("launch")
-    store.mark(metadata, "checkout", "emulator-5554", 41)
-    run("tap")
-    run("fill")
-    store.mark(metadata, "paid", "emulator-5554", 90)
-    run("back")
-    store.mark(metadata, "checkout", "emulator-5554", 120)
-
-    def actions(**bounds):
-        return [step["action"] for step in store.export(None, "agent", **bounds)["steps"]]
-
-    assert actions() == ["launch", "tap", "fill", "back"]
-    assert [m["name"] for m in store.export(None, "agent")["markers"]] == ["checkout", "paid", "checkout"]
-    assert actions(until="paid") == ["launch", "tap", "fill"]
-    assert actions(since="paid") == ["back"]
-    assert actions(since="paid", until="checkout") == ["back"]
-    assert actions(since="checkout") == []  # the newest marker with the name
-    ranged = store.export(None, "agent", since="paid", until="checkout")
-    assert ranged["range"] == {"since": {"name": "paid", "cursor": 90}, "until": {"name": "checkout", "cursor": 120}}
-    assert [(m["name"], m["after_seq"], m["cursor"]) for m in ranged["markers"]] == [("paid", 3, 90), ("checkout", 4, 120)]
-    with pytest.raises(RecordError, match="no marker named 'never'"):
-        store.export(None, "agent", since="never")
-    with pytest.raises(RecordError, match="before the --since"):
-        store.export(None, "agent", since="checkout", until="paid")
-
-
 def test_a_catalog_of_the_previous_version_keeps_its_recordings(store):
     store.directory.mkdir(mode=0o700)
     os.close(os.open(store.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
@@ -190,7 +158,7 @@ def test_a_catalog_of_the_previous_version_keeps_its_recordings(store):
     old.commit()
     old.close()
 
-    document = store.export("checkout", "agent")
+    document = store.timeline()
     assert document["steps"][0]["action"] == "tap" and document["steps"][0]["id"] is None
     assert document["markers"] == []
 
@@ -199,12 +167,12 @@ def test_unfinished_intent_is_kept_as_unknown_and_does_not_block_the_next_step(s
     metadata = store.ensure("agent", "id")
     with store.lease(metadata["id"]):
         store.begin(metadata, "tap", {})  # process could die after input, before finish
-    assert store.export(None, "agent")["steps"][0]["outcome"]["status"] == "running"
+    assert store.timeline()["steps"][0]["outcome"]["status"] == "running"
     with store.lease(metadata["id"]):
         sequence = store.begin(metadata, "tap", {})
         store.finish(metadata["id"], sequence, "succeeded", 1)
     store.stop(None, "agent")
-    document = store.export(None, "agent")
+    document = store.timeline()
     assert not document["complete"]
     assert [step["outcome"]["status"] for step in document["steps"]] == ["unknown", "succeeded"]
     assert document["steps"][0]["finished_at"] is None
@@ -269,7 +237,7 @@ with store.lease(recording['id']):
             child.kill()
         child.communicate(timeout=10)
     store.stop(None, "agent")
-    document = store.export(None, "agent")
+    document = store.timeline()
     assert not document["complete"] and document["steps"][0]["outcome"]["status"] == "unknown"
 
 
@@ -286,7 +254,7 @@ def test_clean_takes_a_name_or_all_and_never_a_live_history(store):
     assert store.clean(None, "a", all_records=True) == 1  # the stopped one; the live one stays
     assert [row["name"] for row in store.list()] == [two]
     with pytest.raises(RecordError, match=f"no step history named '{one}'; `history` lists them"):
-        store.export(one, "a")
+        store.select(one, "a")
     store.stop(None, "b")
     assert store.clean(two, "b") == 1
     assert store.list() == []
@@ -307,14 +275,14 @@ def test_bounds_fail_before_inserting_or_replacing_data(store, monkeypatch):
         store.finish(metadata["id"], seq, "succeeded", 1)
         with pytest.raises(RecordError, match="limit reached"):
             store.begin(metadata, "tap", {})
-    assert len(store.export(None, "a")["steps"]) == 1
+    assert len(_steps(store, "a")) == 1
     other = store.ensure("b", "id-b")
     monkeypatch.setattr(records, "MAX_STEP_BYTES", 1200)
     with store.lease(other["id"]):
         seq = store.begin(other, "tap", {})
         with pytest.raises(RecordError, match="limit reached"):
             store.target(other["id"], seq, "target", {"value": "x" * 1200})
-    assert store.export(None, "b")["steps"][0]["targets"] == {}
+    assert _steps(store, "b")[0]["targets"] == {}
 
 
 @pytest.mark.parametrize("parameters", [{"bad": float("nan")}, {"bad": object()}, {"bad": "\ud800"}])
@@ -322,7 +290,7 @@ def test_invalid_step_data_is_rejected_before_persistence(store, parameters):
     metadata = store.ensure("a", "id")
     with store.lease(metadata["id"]), pytest.raises(RecordError):
         store.begin(metadata, "tap", parameters)
-    assert store.export(None, "a")["steps"] == []
+    assert _steps(store, "a") == []
 
 
 def test_symlink_storage_and_loose_permissions_are_rejected(store, tmp_path):

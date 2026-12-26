@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 
 import pytest
@@ -11,7 +12,7 @@ from mcp_types import TextContent
 from tap_e2e import MatchMode, Selector, any_of, desc, hint, res, text
 from tap_e2e import proto as pb
 
-from tap_agent import AgentError, cli, render
+from tap_agent import AgentError, cli
 from tap_agent.core import EXIT_USAGE, WAIT_STATES
 from tap_agent.mcp_server import create_server
 from tap_agent.targets import UsageError, parse_duration, parse_target
@@ -205,7 +206,8 @@ HOST_MS = 1_794_608_507_000  # the server's clock; the lines' device clock is 0.
 
 
 def _at(cursor: int) -> str:
-    return render.log_time((HOST_MS + cursor) / 1000)
+    moment = datetime.datetime.fromtimestamp((HOST_MS + cursor) / 1000)
+    return f"{moment:%H:%M:%S}.{moment.microsecond // 1000:03d}"
 
 
 def _log_line(cursor: int, message: str, priority=pb.LOG_PRIORITY_INFO, device_ms: int = 1_794_608_507_879) -> pb.LogEntry:
