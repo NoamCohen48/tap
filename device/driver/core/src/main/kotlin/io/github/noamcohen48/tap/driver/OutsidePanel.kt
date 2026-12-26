@@ -136,35 +136,21 @@ internal class OutsidePanel(
 
     /**
      * Why the in-window point [c] beside [panel] would press something of its own, or null when
-     * it would not: the deepest visible node there, topmost by drawing order, that is important
-     * for accessibility and actionable is none, or a scrim (clickable, covering the whole free
-     * strip, not an ancestor of the panel).
+     * it would not: the control a touch there reaches ([touchedControl]) is none, or a scrim
+     * (clickable, covering the whole free strip, not an ancestor of the panel).
      */
     private fun hitBlock(
         root: AccessibilityNodeInfo?,
         panel: AccessibilityNodeInfo,
         c: Rules.Candidate,
     ): String? {
-        var node = root ?: return "content that could not be read"
-        var actionable: AccessibilityNodeInfo? = null
-        while (true) {
-            if (node.isImportantForAccessibility && node.isActionable()) actionable = node
-            val child =
-                (0 until node.childCount).mapNotNull(node::getChild)
-                    .filter { it.isVisibleToUser && Rect().also(it::getBoundsInScreen).contains(c.x, c.y) }
-                    .maxByOrNull { it.drawingOrder } ?: break
-            node = child
-        }
-        val hit = actionable ?: return null
+        if (root == null) return "content that could not be read"
+        val hit = touchedControl(root, Point(c.x, c.y)) ?: return null
         val bounds = Rect().also(hit::getBoundsInScreen).toBox()
         val strip = c.strip ?: return null
         if (hit.isClickable && Rules.containsBox(bounds, strip) && !hit.isAncestorOf(panel)) return null
         return "a control (${hit.label()} ${bounds.text()}), not a scrim"
     }
-
-    private fun AccessibilityNodeInfo.isActionable(): Boolean =
-        isClickable || isLongClickable || isCheckable || isEditable ||
-            actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK || it.id == AccessibilityNodeInfo.ACTION_LONG_CLICK }
 
     private fun AccessibilityNodeInfo.isAncestorOf(other: AccessibilityNodeInfo): Boolean {
         var current: AccessibilityNodeInfo? = other

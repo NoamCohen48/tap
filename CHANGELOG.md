@@ -38,6 +38,8 @@ name the components affected. Earlier releases used independent version lines. T
   (`AppLifecycleException`, Python `AppLifecycleError`) instead of a failed ADB command.
 - **Driver** (changes results): `exists` and the waits for visible and gone now honour `at(n)`: they ask for that match, as
   `tap` does. `count` still counts all matches.
+- **Driver**: `tap_outside_panel` looks at the control drawn on top of its point. Between overlapping ones with the same drawing
+  order it looked at the covered one, and could press the other.
 - **Driver**: `is_reachable` and gestures see what covers an element on another display (Android 11 and later).
   A location permission's accuracy and choice must be in the same dialog.
 - **Python and Kotlin SDKs** (breaking): the second positional argument of an element's `type_text` / `typeText` is now the
