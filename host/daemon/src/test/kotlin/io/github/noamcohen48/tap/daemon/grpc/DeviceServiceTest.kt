@@ -28,6 +28,7 @@ import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -139,9 +140,11 @@ class DeviceServiceTest {
     private fun pushHeader(
         path: String,
         size: Long,
+        connectionId: String = "c",
+        deviceId: String = "d",
     ) = PushFileRequest
         .newBuilder()
-        .setHeader(PushFileHeader.newBuilder().setClientConnectionId("c").setAttachedDeviceId("d").setDevicePath(path).setSizeBytes(size))
+        .setHeader(PushFileHeader.newBuilder().setClientConnectionId(connectionId).setAttachedDeviceId(deviceId).setDevicePath(path).setSizeBytes(size))
         .build()
 
     private fun pushChunk(bytes: Int) = PushFileRequest.newBuilder().setChunk(ByteString.copyFrom(ByteArray(bytes))).build()
@@ -175,9 +178,17 @@ class DeviceServiceTest {
     fun `malformed file uploads and paths are INVALID_ARGUMENT and leave no spool file`() {
         fun push(vararg parts: PushFileRequest) = code { stub.pushFile(flowOf(*parts)) }
         assertEquals(Status.Code.INVALID_ARGUMENT, push(pushChunk(2)))
-        assertEquals(Status.Code.INVALID_ARGUMENT, push(pushHeader("/data/local/tmp/a", 2), pushChunk(1)))
-        assertEquals(Status.Code.INVALID_ARGUMENT, push(pushHeader("/data/local/tmp/a", 2), pushChunk(3)))
-        assertEquals(Status.Code.INVALID_ARGUMENT, push(pushHeader("/data/local/tmp/a", 1), pushHeader("/data/local/tmp/a", 1)))
+        val harnessDir = Files.createTempDirectory("tap-device-service")
+        runBlocking {
+            AttachedHarness.with(object : Adb("fake-adb") {}, stateDir = harnessDir) {
+                val header = pushHeader("/data/local/tmp/a", 2, connectionId, attached.id)
+                for (parts in listOf(listOf(header, pushChunk(1)), listOf(header, pushChunk(3)), listOf(header, header))) {
+                    val refused = assertFailsWith<StatusException> { devices.pushFile(parts.asFlow()) }
+                    assertEquals(Status.Code.INVALID_ARGUMENT, refused.status.code, refused.message)
+                }
+            }
+        }
+        assertTrue(harnessDir.resolve("uploads").listDirectoryEntries().isEmpty())
         assertEquals(Status.Code.INVALID_ARGUMENT, push(pushHeader("/data/local/tmp/a", -1)))
         for (path in listOf("", "a.txt", "/data/local/tmp/", "/data//a", "/data/./a", "/data/../a", "/data/a\nb")) {
             assertEquals(Status.Code.INVALID_ARGUMENT, push(pushHeader(path, 1), pushChunk(1)), path)

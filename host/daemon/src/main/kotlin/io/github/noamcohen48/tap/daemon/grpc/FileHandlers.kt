@@ -29,8 +29,11 @@ internal class FileHandlers(
                 header = { if (it.partCase == PushFileRequest.PartCase.HEADER) it.header else null },
                 chunk = { if (it.partCase == PushFileRequest.PartCase.CHUNK) it.chunk else null },
                 size = { it.sizeBytes },
+                target = {
+                    argumentDevicePath(it.devicePath)
+                    daemon.attachedDevice(it.attachedDeviceId, it.clientConnectionId)
+                },
             ) { h, upload ->
-                argumentDevicePath(h.devicePath)
                 file(h.clientConnectionId, h.attachedDeviceId, "push_file", h.devicePath, h.sizeBytes) { it.push(upload, h.devicePath) }
             }
             PushFileResponse.getDefaultInstance()
@@ -60,12 +63,11 @@ internal class FileHandlers(
                 header = { if (it.partCase == AddMediaRequest.PartCase.HEADER) it.header else null },
                 chunk = { if (it.partCase == AddMediaRequest.PartCase.CHUNK) it.chunk else null },
                 size = { it.sizeBytes },
+                target = {
+                    argumentMediaName(it.fileName)
+                    daemon.attachedDevice(it.attachedDeviceId, it.clientConnectionId)
+                },
             ) { h, upload ->
-                try {
-                    DeviceFiles.mediaFolder(h.fileName)
-                } catch (invalid: IllegalArgumentException) {
-                    throw InvalidArgumentException(invalid.message ?: "file_name is invalid")
-                }
                 var path = ""
                 file(h.clientConnectionId, h.attachedDeviceId, "add_media", h.fileName, h.sizeBytes) {
                     path =
@@ -80,6 +82,14 @@ internal class FileHandlers(
             DeviceFiles.checkDevicePath(path)
         } catch (invalid: IllegalArgumentException) {
             throw InvalidArgumentException(invalid.message ?: "device_path is invalid")
+        }
+    }
+
+    private fun argumentMediaName(name: String) {
+        try {
+            DeviceFiles.mediaFolder(name)
+        } catch (invalid: IllegalArgumentException) {
+            throw InvalidArgumentException(invalid.message ?: "file_name is invalid")
         }
     }
 
