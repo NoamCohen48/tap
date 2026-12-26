@@ -1012,11 +1012,11 @@ object TapDaemonProcess {
         return StartResult(match.groupValues[2], started = match.groupValues[1] == "started")
     }
 
-    /** Stops the server recorded in [stateDir]; a no-op when none is running. */
+    /** Stops the server recorded in [stateDir]; a no-op when none is running. `tap stop` itself waits up to 35 s. */
     suspend fun stop(
         binary: String? = null,
         stateDir: Path = DaemonDiscovery.stateDir(),
-        timeout: Duration = 30.seconds,
+        timeout: Duration = 45.seconds,
     ) {
         run(binary, listOf("stop", "--state-dir", stateDir.toString()), timeout, processBuilder)
     }

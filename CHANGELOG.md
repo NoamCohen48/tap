@@ -49,6 +49,8 @@ name the components affected. Earlier releases used independent version lines. T
   wait ignored the pick, so with one row on the screen `row.at(2)` passed and the element it returned was not there. Use `visible()`.
 - **Python and Kotlin SDKs**: `scroll_until` / `scrollUntil` refuses a container picked with `first()` or `at(n)`; it
   could return an element outside it.
+- **Python and Kotlin SDKs**: `stop_daemon` (Kotlin `TapDaemonProcess.stop`) waits as long as `tap stop` does. It gave
+  up 5 s earlier and failed on a slow, clean stop.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a
   test file whose name is not UTF-8 no longer fails its calls.
 - **Python SDK** (breaking): `tap_e2e.bounds` is now `tap_watcher.bounds_capture`, next to the `tap-record-bounds`
