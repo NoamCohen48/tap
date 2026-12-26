@@ -42,7 +42,7 @@ internal class EmulatorHandlers(
 
     suspend fun startEmulator(request: StartEmulatorRequest): StartEmulatorResponse =
         reply {
-            daemon.emulatorConnection(request.clientConnectionId)
+            daemon.connectionInUse(request.clientConnectionId)
             val launch = emulatorArguments {
                 emulators.start(request.avdName, request.consolePort, launchId(request.launchId), request.headless, request.noSnapshot)
             }
@@ -51,14 +51,14 @@ internal class EmulatorHandlers(
 
     suspend fun waitEmulatorReady(request: WaitEmulatorReadyRequest): WaitEmulatorReadyResponse =
         reply {
-            daemon.emulatorConnection(request.clientConnectionId)
+            daemon.connectionInUse(request.clientConnectionId)
             val serial = emulatorArguments { emulators.waitReady(launchId(request.launchId), request.timeoutMs) }
             WaitEmulatorReadyResponse.newBuilder().setSerial(serial).build()
         }
 
     suspend fun stopEmulator(request: StopEmulatorRequest): StopEmulatorResponse =
         reply {
-            daemon.emulatorConnection(request.clientConnectionId)
+            daemon.connectionInUse(request.clientConnectionId)
             emulatorArguments { emulators.stop(launchId(request.launchId)) }
             StopEmulatorResponse.getDefaultInstance()
         }

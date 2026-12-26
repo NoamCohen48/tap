@@ -135,6 +135,10 @@ class AppService(
                                     argument(header == null) { "InstallHeader must be sent exactly once, first" }
                                     val h = part.header
                                     argument(h.sizeBytes in 1..MAX_INSTALL_BYTES) { "size_bytes must be in 1..$MAX_INSTALL_BYTES" }
+                                    // Now, not after the upload: refused before the bytes, and a held
+                                    // connection is in use for as long as they take.
+                                    checkTarget(h.app)
+                                    daemon.attachedDevice(h.app.attachedDeviceId, h.app.clientConnectionId)
                                     header = h
                                 }
 

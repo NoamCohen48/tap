@@ -230,7 +230,8 @@ class TapDaemon internal constructor(
             clientConnectionsById[id]?.takeUnless { it.closed } ?: throw UnknownClientConnectionException(id)
         }
 
-    internal suspend fun emulatorConnection(id: String) {
+    /** Checks that connection [id] exists and marks this call as naming it. */
+    internal suspend fun connectionInUse(id: String) {
         clientConnection(id)
         markInUse(id)
     }
@@ -348,9 +349,9 @@ class TapDaemon internal constructor(
         synchronized(lifecycleLock) { attachedDevicesById[id] } ?: throw UnknownAttachedDeviceException(id)
 
     /**
-     * Marks a call naming held connection [id] as running until the calling coroutine's job
-     * completes (the gRPC call), so the idle clock starts only when it has finished. Observed
-     * and unknown connections are left alone.
+     * Marks a call naming held connection [id] as running until the gRPC call ([CallJob], else the
+     * calling coroutine's job) completes, so the idle clock starts only when it has finished.
+     * Observed and unknown connections are left alone.
      */
     private suspend fun markInUse(id: String) {
         val connection =
@@ -368,7 +369,7 @@ class TapDaemon internal constructor(
                 connection.lastActivityAtEpochMs = System.currentTimeMillis()
             }
         }
-        val job = currentCoroutineContext()[Job]
+        val job = currentCoroutineContext()[CallJob]?.job ?: currentCoroutineContext()[Job]
         if (job == null) finished() else job.invokeOnCompletion { finished() }
     }
 

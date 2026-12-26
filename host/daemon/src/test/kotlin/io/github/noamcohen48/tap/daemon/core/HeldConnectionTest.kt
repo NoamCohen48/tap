@@ -1,21 +1,28 @@
 package io.github.noamcohen48.tap.daemon.core
 
+import io.github.noamcohen48.tap.api.v1.AppTarget
 import io.github.noamcohen48.tap.api.v1.DeviceServiceGrpc
 import io.github.noamcohen48.tap.api.v1.DriverLogRequest
+import io.github.noamcohen48.tap.api.v1.FindLeaksHeader
+import io.github.noamcohen48.tap.api.v1.FindLeaksRequest
+import io.github.noamcohen48.tap.api.v1.InstallHeader
+import io.github.noamcohen48.tap.api.v1.InstallRequest
+import io.github.noamcohen48.tap.api.v1.PushFileHeader
+import io.github.noamcohen48.tap.api.v1.PushFileRequest
+import io.github.noamcohen48.tap.daemon.grpc.AnalysisService
+import io.github.noamcohen48.tap.daemon.grpc.AppService
 import io.github.noamcohen48.tap.daemon.grpc.DeviceService
+import io.github.noamcohen48.tap.daemon.grpc.FileHandlers
+import io.github.noamcohen48.tap.daemon.grpc.FileTransfers
+import io.github.noamcohen48.tap.daemon.grpc.replies
+import io.github.noamcohen48.tap.daemon.grpc.reply
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
 import io.github.noamcohen48.tap.host.DriverClient
+import io.grpc.StatusRuntimeException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -24,6 +31,17 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /** Held connections (`.docs/agent-surface.md`): no Observe stream, ended by idleness instead. */
 class HeldConnectionTest {
@@ -110,6 +128,81 @@ class HeldConnectionTest {
             assertEquals(0L, daemon.connections().single().idleMs)
             release.complete(Unit)
             running.await()
+            awaitGone(daemon, held.id)
+        }
+
+    @Test
+    fun `an upload keeps its held connection however long it takes`() =
+        runBlocking<Unit> {
+            val daemon = daemon()
+            val files = FileHandlers(daemon, FileTransfers(daemon))
+
+            class Seen : RuntimeException()
+
+            /** The upload pauses for longer than the hold, then ends early: nothing is sent to a device. */
+            suspend fun <R> paused(
+                connectionId: String,
+                header: R,
+            ) = flow {
+                emit(header)
+                delay(600)
+                assertTrue(daemon.clientConnectionExists(connectionId), "a running upload keeps the connection")
+                throw Seen()
+            }
+
+            val uploads =
+                listOf<suspend (String, String) -> Unit>(
+                    { connection, device ->
+                        val header = PushFileHeader.newBuilder().setClientConnectionId(connection).setAttachedDeviceId(device).setDevicePath("/sdcard/a").setSizeBytes(4)
+                        files.pushFile(paused(connection, PushFileRequest.newBuilder().setHeader(header).build()))
+                    },
+                    { connection, device ->
+                        val target = AppTarget.newBuilder().setClientConnectionId(connection).setAttachedDeviceId(device).setPackageName("com.test")
+                        AppService(daemon).install(paused(connection, InstallRequest.newBuilder().setHeader(InstallHeader.newBuilder().setApp(target).setSizeBytes(4)).build()))
+                    },
+                )
+            uploads.forEachIndexed { index, upload ->
+                val held = daemon.connectClient("agent-$index", holdIdleMs = 200)
+                val device = call { daemon.attachDevice(held.id, "serial-$index", options) }
+                val failed = runCatching { call { upload(held.id, device.id) } }.exceptionOrNull()
+                assertTrue(generateSequence(failed) { it.cause }.any { it is Seen }, failed.toString())
+                awaitGone(daemon, held.id)
+            }
+        }
+
+    @Test
+    fun `an analysis keeps the held connection it names`() =
+        runBlocking<Unit> {
+            val daemon = daemon()
+            val held = daemon.connectClient("agent", holdIdleMs = 200)
+
+            class Seen : RuntimeException()
+            val header = FindLeaksHeader.newBuilder().setClientConnectionId(held.id).setSizeBytes(4)
+            val upload =
+                flow {
+                    emit(FindLeaksRequest.newBuilder().setHeader(header).build())
+                    delay(600)
+                    assertTrue(daemon.clientConnectionExists(held.id), "a running analysis keeps the connection")
+                    throw Seen()
+                }
+            assertFailsWith<StatusRuntimeException> { call { AnalysisService(daemon).findLeaks(upload) } }.also { assertTrue(it.cause is Seen, "${it.cause}") }
+            awaitGone(daemon, held.id)
+        }
+
+    @Test
+    fun `a call keeps its held connection after the part that named it`() =
+        runBlocking<Unit> {
+            val daemon = daemon()
+            val held = daemon.connectClient("agent", holdIdleMs = 200)
+            val device = call { daemon.attachDevice(held.id, "serial-a", options) }
+
+            suspend fun work() {
+                withContext(Dispatchers.IO) { daemon.attachedDevice(device.id, held.id) }
+                delay(600)
+                assertTrue(daemon.clientConnectionExists(held.id), "the call still runs")
+            }
+            call { launch { reply { work() } }.join() }
+            call { launch { flow { emit(work()) }.replies().collect() }.join() }
             awaitGone(daemon, held.id)
         }
 

@@ -22,6 +22,8 @@ name the components affected. Earlier releases used independent version lines. T
     - A device-event watch that is cancelled as it starts no longer costs the device connection either.
     - An emulator that was restarted after its server died can be attached again: the controls a session had changed ended
       with the old emulator, but restoring them was tried, and refused, at every attach.
+    - A call that takes longer than a held connection's idle timeout, uploads (`install`, `push_file`, `add_media`)
+      included, no longer ends that connection. An upload for a device the caller may not use is refused before its bytes are sent.
     - The driver log and the device log can be read after the driver died.
     - A session closes on time while long ADB work runs, so the device's settings are restored.
     - A crash read again from the log hours later is no longer reported as a new one.

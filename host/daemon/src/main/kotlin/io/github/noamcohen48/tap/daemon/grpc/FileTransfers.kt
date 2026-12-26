@@ -51,13 +51,16 @@ internal class FileTransfers(
 
     /**
      * Spools a client upload (one header first, then chunks) to an owner-only file under the
-     * state dir, checks it against the header's size, runs [block] on it and deletes it.
+     * state dir, checks it against the header's size, runs [block] on it and deletes it. [target]
+     * checks the header and looks up its device as soon as it is there: what is wrong is refused
+     * before the bytes, and a held connection is in use for as long as they take.
      */
     suspend fun <R, H : Any, T> spooled(
         requests: Flow<R>,
         header: (R) -> H?,
         chunk: (R) -> ByteString?,
         size: (H) -> Long,
+        target: suspend (H) -> Unit,
         block: suspend (H, Path) -> T,
     ): T =
         withUpload("upload") { upload ->
@@ -74,6 +77,7 @@ internal class FileTransfers(
                                 argument(
                                     size(h) in 0..DeviceFiles.MAX_FILE_BYTES,
                                 ) { "size_bytes must be in 0..${DeviceFiles.MAX_FILE_BYTES}" }
+                                target(h)
                                 first = h
                             }
 

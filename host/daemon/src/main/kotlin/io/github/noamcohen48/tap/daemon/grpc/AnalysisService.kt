@@ -54,7 +54,7 @@ class AnalysisService(
                     }
                 },
                 check = { header ->
-                    daemon.clientConnection(header.clientConnectionId)
+                    daemon.connectionInUse(header.clientConnectionId)
                     header.framePackagesList.forEach { argument(it.isNotBlank()) { "frame_packages entries must not be blank" } }
                     header.sqlList.forEach { argument(it.isNotBlank()) { "sql entries must not be blank" } }
                     argument(header.startups || header.framePackagesCount > 0 || header.hasHeapClasses() || header.sqlCount > 0) {
@@ -85,7 +85,7 @@ class AnalysisService(
                     }
                 },
                 check = { header ->
-                    daemon.clientConnection(header.clientConnectionId)
+                    daemon.connectionInUse(header.clientConnectionId)
                     timeout(header.hasTimeoutMs(), header.timeoutMs)
                 },
             ) { header, file, mapping ->
@@ -108,7 +108,7 @@ class AnalysisService(
                     }
                 },
                 check = { header ->
-                    daemon.clientConnection(header.clientConnectionId)
+                    daemon.connectionInUse(header.clientConnectionId)
                     timeout(header.hasTimeoutMs(), header.timeoutMs)
                 },
             ) { header, file, mapping ->
@@ -167,7 +167,7 @@ class AnalysisService(
         kind: String,
         requests: Flow<R>,
         part: (R) -> Part<H>,
-        check: (H) -> Unit,
+        check: suspend (H) -> Unit,
         analyze: suspend (H, Path, Path?) -> T,
     ): T {
         val spooled = mutableListOf<Spooled>()

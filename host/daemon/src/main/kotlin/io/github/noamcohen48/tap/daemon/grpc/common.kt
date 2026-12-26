@@ -33,6 +33,7 @@ import io.github.noamcohen48.tap.host.AppLifecycleException
 import io.github.noamcohen48.tap.host.CommandTransportException
 import io.github.noamcohen48.tap.host.DeviceBusyException
 import io.github.noamcohen48.tap.host.CommandException
+import io.github.noamcohen48.tap.daemon.core.CallJob
 import io.github.noamcohen48.tap.host.DeviceEffect
 import io.github.noamcohen48.tap.host.DeviceFileException
 import io.github.noamcohen48.tap.host.DeviceQuarantinedException
@@ -75,6 +76,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 const val DAEMON_VERSION = ENGINE_VERSION
@@ -457,10 +459,13 @@ private fun Throwable.startsItsOwnProcess(): Boolean =
         this is VideoException || this is PerformanceCaptureException || this is SystemTraceException || this is AppProfileException ||
         this is HeapDumpException || this is EmulatorUnavailableException
 
+/** The call that runs, also for a [reply] inside its stream. */
+private suspend fun callJob(): CallJob = currentCoroutineContext().let { it[CallJob] ?: CallJob(it.job) }
+
 /** What [reply] is for a response stream: a failure of the stream's own work becomes the mapped gRPC status. */
 internal fun <T> Flow<T>.replies(): Flow<T> {
     val effect = DeviceEffect()
-    return flow { emitAll(flowOn(effect)) }.catch { error -> throw if (error is CancellationException) error else error.toStatus(effect) }
+    return flow { emitAll(flowOn(effect + callJob())) }.catch { error -> throw if (error is CancellationException) error else error.toStatus(effect) }
 }
 
 /** Runs [block] and returns its result; failures become the mapped gRPC status. Cancellation
@@ -468,7 +473,7 @@ internal fun <T> Flow<T>.replies(): Flow<T> {
 internal suspend fun <T> reply(block: suspend () -> T): T {
     val effect = DeviceEffect()
     return try {
-        withContext(effect) { block() }
+        withContext(effect + callJob()) { block() }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {

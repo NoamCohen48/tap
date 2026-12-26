@@ -33,6 +33,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 
@@ -96,15 +97,25 @@ class AppServiceTest {
     @Test
     fun `malformed uploads are INVALID_ARGUMENT and leave no spool file`() {
         assertEquals(Status.Code.INVALID_ARGUMENT, rejected(chunk(4)))
-        assertEquals(Status.Code.INVALID_ARGUMENT, rejected(header(4), chunk(3)))
-        assertEquals(Status.Code.INVALID_ARGUMENT, rejected(header(4), chunk(5)))
-        assertEquals(Status.Code.INVALID_ARGUMENT, rejected(header(4), header(4)))
         assertEquals(Status.Code.INVALID_ARGUMENT, rejected(header(0)))
         assertTrue(stateDir.resolve("uploads").listDirectoryEntries().isEmpty())
+        val harnessDir = Files.createTempDirectory("tap-app-service")
+        runBlocking {
+            AttachedHarness.with(object : Adb("fake-adb") {}, stateDir = harnessDir) {
+                val app = target.clone().setClientConnectionId(connectionId).setAttachedDeviceId(attached.id)
+                val header = InstallRequest.newBuilder().setHeader(InstallHeader.newBuilder().setApp(app).setSizeBytes(4)).build()
+                for (parts in listOf(listOf(header, chunk(3)), listOf(header, chunk(5)), listOf(header, header))) {
+                    val refused = assertFailsWith<StatusException> { apps.install(parts.asFlow()) }
+                    assertEquals(Status.Code.INVALID_ARGUMENT, refused.status.code, refused.message)
+                }
+            }
+        }
+        assertTrue(harnessDir.resolve("uploads").listDirectoryEntries().isEmpty())
     }
 
     @Test
-    fun `a complete upload for a device the caller does not have is NOT_FOUND`() {
+    fun `an upload for a device the caller does not have is NOT_FOUND from its header on`() {
+        assertEquals(Status.Code.NOT_FOUND, rejected(header(4)))
         assertEquals(Status.Code.NOT_FOUND, rejected(header(4), chunk(4)))
         assertTrue(stateDir.resolve("uploads").listDirectoryEntries().isEmpty())
     }
@@ -196,23 +207,42 @@ class AppServiceTest {
     }
 
     @Test
-    fun `an APK of another app is refused before it reaches the device`() {
-        val bytes = Files.createTempFile("other", ".apk")
-        java.util.zip.ZipOutputStream(Files.newOutputStream(bytes)).use {
-            it.putNextEntry(java.util.zip.ZipEntry("AndroidManifest.xml"))
-            it.write(java.util.HexFormat.of().parseHex(OTHER_APP_MANIFEST))
-        }
-        val apk = Files.readAllBytes(bytes)
-        val refused =
-            runBlocking {
-                assertFailsWith<StatusException> {
-                    stub.install(flowOf(header(apk.size.toLong()), InstallRequest.newBuilder().setChunk(ByteString.copyFrom(apk)).build()))
+    fun `an APK of another app never reaches the device`(): Unit =
+        runBlocking {
+            val installs = mutableListOf<String>()
+            val adb =
+                object : Adb("fake-adb") {
+                    override val packages =
+                        object : AdbPackages(this) {
+                            override suspend fun install(
+                                serial: String,
+                                apk: java.nio.file.Path,
+                                timeoutMs: Long,
+                            ) {
+                                installs += serial
+                            }
+                        }
                 }
+            val file = Files.createTempFile("other", ".apk")
+            java.util.zip.ZipOutputStream(Files.newOutputStream(file)).use {
+                it.putNextEntry(java.util.zip.ZipEntry("AndroidManifest.xml"))
+                it.write(java.util.HexFormat.of().parseHex(OTHER_APP_MANIFEST))
             }
-        assertEquals(Status.Code.INVALID_ARGUMENT, refused.status.code)
-        assertEquals("the APK is a.b, not com.test; nothing was installed", refused.status.description)
-        assertTrue(stateDir.resolve("uploads").listDirectoryEntries().isEmpty())
-    }
+            AttachedHarness.with(adb) {
+                suspend fun refusal(apk: ByteArray): String? {
+                    val app = AppTarget.newBuilder().setClientConnectionId(connectionId).setAttachedDeviceId(attached.id).setPackageName("com.test")
+                    val header = InstallRequest.newBuilder().setHeader(InstallHeader.newBuilder().setApp(app).setSizeBytes(apk.size.toLong())).build()
+                    val refused =
+                        assertFailsWith<StatusException> {
+                            apps.install(flowOf(header, InstallRequest.newBuilder().setChunk(ByteString.copyFrom(apk)).build()))
+                        }
+                    assertEquals(Status.Code.INVALID_ARGUMENT, refused.status.code)
+                    return refused.status.description
+                }
+                assertEquals("the APK is a.b, not com.test; nothing was installed", refusal(Files.readAllBytes(file)))
+            }
+            assertEquals(emptyList(), installs)
+        }
 
     private companion object {
         /** `<manifest package="a.b">` in Android's binary form. */
