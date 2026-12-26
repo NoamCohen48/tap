@@ -167,12 +167,12 @@ class _Check(Agent):
 
 def _check(args: argparse.Namespace) -> None:
     """Raises what running the step would raise about its arguments, without touching a device."""
-    from .cli import _observed
+    from .commands.build_cli import observed
 
     # Inside a step already, a method is not recorded as one of its own.
     token = CURRENT.set(Capture(RecordStore(""), "", 0, True, ""))
     try:
-        _observed(args, _Check("check"))
+        observed(args, _Check("check"))
     except _Checked:
         pass
     except AgentError as error:
@@ -232,11 +232,11 @@ def _run_step(agent: Agent, step: Step, *, waits: bool, then: Callable[[], None]
     """``waits``: give a target that is not there yet some time to come up. ``then`` runs after the
     step and before it is asked whether an app died: a crash takes a moment to be logged, and that
     moment is best spent on something useful."""
-    from .cli import _observed
+    from .commands.build_cli import observed
 
     def once() -> str:
         def act() -> str:
-            said = _observed(step.args, agent)
+            said = observed(step.args, agent)
             if then is not None:
                 then()
             return said

@@ -1,7 +1,8 @@
 # tap-agent
 
 A CLI and an MCP server for coding agents that drive Android devices through a running Tap
-daemon (`tap start`). Both are thin front ends over one core (`tap_agent.core.Agent`), which
+daemon (`tap start`). Both are built from one declaration per command (`tap_agent/commands/`, where a new
+command goes too) over one core (`tap_agent.core.Agent`), which
 talks to the daemon only through the `tap-e2e` client library.
 
 ```sh

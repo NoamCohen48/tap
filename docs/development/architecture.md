@@ -37,7 +37,8 @@ the Kotlin `Device`/`Element` and the Python `Device`/`Element` build the same p
 
 **`tap-agent`** is a client too, built on the Python one. It adds what a coding agent needs on
 top: sessions that outlive a single command, screen snapshots whose refs name selectors the
-server has checked, and a history of everything the session did.
+server has checked, and a history of everything the session did. Its command line and its MCP tools
+are built from one typed function per command, in `clients/agent/tap_agent/commands/`.
 
 **`tap-studio`** is another client on the Python one: a local web server and a browser page
 (React) that show the device's screen with its elements and record what the user does as

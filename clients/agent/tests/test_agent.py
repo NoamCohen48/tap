@@ -1140,7 +1140,7 @@ async def test_mcp_tools_call_the_core(fake, server, agent):
         assert not result.is_error and _last(fake, "tap_outside_panel") is not None
         result = await client.call_tool("screenshot", {})
         assert isinstance(result.content[0], ImageContent) and result.content[0].mime_type == "image/png"
-        result = await client.call_tool("panel", {"panel": "quick_settings"})
+        result = await client.call_tool("panel", {"panel": "quick-settings"})
         assert not result.is_error and result.content[0].text.splitlines()[0] == "opened quick-settings"
         result = await client.call_tool("screen", {})
         assert not result.is_error and result.content[0].text.startswith("screen off")
