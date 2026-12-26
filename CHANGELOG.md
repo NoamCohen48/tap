@@ -36,11 +36,17 @@ name the components affected. Earlier releases used independent version lines. T
   command that uses it.
 - **SDKs**: `AttachedDevice` tells whether learning is allowed on it (`learn`), also while no app is learned.
   `tap-agent attach --no-learn` refuses a device that is already attached with learning on.
+- **tap-agent** (breaking): MCP tools have the names of the CLI commands: `key`, `type`, `wait`, `map`, `mic`, `listen`, `push`,
+  `pull`, `media`, `panel`, `action`, `progress`, `location` and `activity` replace `press_key`, `type_text`, `wait_for`,
+  `app_map`, `inject_microphone`, `listen_audio`, `push_file`, `pull_file`, `add_media`, `open_panel`,
+  `accessibility_action`, `set_progress`, `set_location` and `foreground_activity`. Durations end in `_seconds`,
+  an app is always `package`, and a file on this machine `local_path`. Tools marked read-only
+  no longer mark a crash as seen: they name it, and the next step reports it.
 - **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
   so one could type the other's value. Goals saved before are worked out again.
 - **tap-agent**: `do` checks every step's arguments before the first one runs, and an error about a line with
   `--sensitive` never shows the line.
-- **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
+- **tap-agent**: `wait` and `scroll-until` (MCP `wait`, `scroll_until`) now print what changed on the screen when
   they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
   (MCP `settle=false`) leaves it out.
 - **tap-agent**: the skill `tap-agent skill` prints is a fraction of its old length: the everyday loop
@@ -132,7 +138,7 @@ name the components affected. Earlier releases used independent version lines. T
   deleting, paying, sending or signing out, and lists what it did not open and why.
   `tap-explorer compare` and the page show what changed between two versions: new screens, controls
   that came or went, and screens not reached; as JSON and with an exit code for CI.
-  `tap-agent map` (MCP `app_map`) lets an agent ask a map how to reach a screen and where the device is,
+  `tap-agent map` (MCP `map`) lets an agent ask a map how to reach a screen and where the device is,
   see what a crawl left alone, and save its own session to it (`FindWay`).
 - **App maps that learn** (experimental): switch an app on with `tap learn com.example.shop`
   or "Keep learning…" on the map page, and every session that uses it, a test, an

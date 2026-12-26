@@ -56,7 +56,7 @@ async def test_mcp_private_data_uses_same_core_and_never_returns_bytes(fake, ser
     fake.app_data.files["files/secret"] = b"never print me"
     async with Client(server, mode="legacy") as client:
         await client.call_tool("attach", {"serial": "emulator-5554"})
-        result = await client.call_tool("app_data", {"action": "read", "package": "com.example", "path": "files/secret", "local": str(tmp_path / "download")})
+        result = await client.call_tool("app_data", {"action": "read", "package": "com.example", "path": "files/secret", "local_path": str(tmp_path / "download")})
         assert not result.is_error
         assert isinstance(result.content[0], TextContent)
         assert "never print me" not in result.content[0].text

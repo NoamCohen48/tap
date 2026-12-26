@@ -98,7 +98,7 @@ def test_skill_install_refuses_what_it_cannot_do(tmp_path, capsys):
 def test_mcp_flow_uses_registered_tool_names():
     flow = INSTRUCTIONS.split("Flow:", 1)[1].split("Selectors search", 1)[0]
     calls = set(re.findall(r"\b([a-z_]+)\(", flow))
-    assert {"attach", "app", "press_key"} <= calls
+    assert {"attach", "app", "key"} <= calls
     assert calls <= _generator().mcp_tools().keys()
 
 
