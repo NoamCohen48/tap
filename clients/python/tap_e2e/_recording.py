@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import os
 import pathlib
-import tempfile
 import uuid
 from collections.abc import Callable
-from typing import IO, Any
+from typing import Any
 
 from . import _gen as pb
 from . import _audio, _proto
+from ._downloads import Destination
 from .errors import TapError
 from .models import RecordingInfo
 
@@ -67,30 +66,10 @@ class Download:
         return _proto.recording_info(result)
 
 
-class Destination:
-    """A file that appears at its path only when it is complete. ``fit_name``: the path gets the
-    recording's own extension, whatever format the server recorded."""
-
-    def __init__(self, path: str | os.PathLike[str], fit_name: bool = False) -> None:
-        self._target = pathlib.Path(path).absolute()
-        self._fit_name = fit_name
-        self._target.parent.mkdir(parents=True, exist_ok=True)
-        self.stream: IO[bytes] = tempfile.NamedTemporaryFile(dir=self._target.parent, delete=False)  # noqa: SIM115
-        self._partial = pathlib.Path(self.stream.name)
-
-    def finish(self, info: RecordingInfo) -> RecordingInfo:
-        self.stream.close()
-        target = self._target
-        if self._fit_name:
-            known = target.suffix[1:].lower() in FORMATS
-            target = target.with_suffix(f".{info.format}") if known else target.with_name(f"{target.name}.{info.format}")
-        os.replace(self._partial, target)
-        return dataclasses.replace(info, path=target)
-
-    def discard(self) -> None:
-        """Removes what was written unless it was finished."""
-        self.stream.close()
-        self._partial.unlink(missing_ok=True)
+def finish(destination: Destination, info: RecordingInfo, fit_name: bool) -> RecordingInfo:
+    """``fit_name``: the path gets the recording's own extension, whatever format the server recorded."""
+    path = destination.finish(info.format, FORMATS) if fit_name else destination.finish()
+    return dataclasses.replace(info, path=path)
 
 
 class ActiveRecording:

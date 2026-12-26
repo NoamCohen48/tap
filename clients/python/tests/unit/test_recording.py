@@ -1,6 +1,7 @@
 """Device recording API: identity, validation and checksum without a physical device."""
 
 import hashlib
+import shutil
 from types import SimpleNamespace
 
 import pytest
@@ -151,3 +152,48 @@ def test_record_saves_a_failing_block_and_keeps_its_exception(tmp_path, caplog):
             raise AssertionError
     assert "was not saved" in caplog.text
     assert [p.name for p in tmp_path.iterdir()] == ["failed.mkv"]
+
+
+@pytest.mark.parametrize("block", [
+    lambda device, path: device.record(path),
+    lambda device, path: device.system_trace(path),
+    lambda device, path: device.cpu_profile("com.shop", path),
+    lambda device, path: device.method_trace("com.shop", path),
+])
+def test_a_path_that_cannot_be_written_is_refused_before_anything_starts(tmp_path, block):
+    device, stub = attached()  # it has no trace or profile calls: starting one would fail otherwise
+    (tmp_path / "file").write_text("not a directory")
+    with pytest.raises((NotADirectoryError, FileExistsError)):
+        with block(device, tmp_path / "file" / "out"):
+            raise AssertionError("the block must not run")
+    assert stub.media_started is None
+
+
+def test_a_recording_is_saved_where_it_was_asked_even_when_the_block_changes_directory(tmp_path, monkeypatch):
+    device, stub = attached()
+    (tmp_path / "other").mkdir()
+    monkeypatch.chdir(tmp_path)
+    with device.record("clip") as recording:
+        monkeypatch.chdir(tmp_path / "other")
+    assert recording.path == tmp_path / "clip.mkv" and recording.path.read_bytes() == stub.payload
+
+
+def test_a_recording_whose_place_is_gone_is_still_stopped(tmp_path):
+    device, stub = attached()
+    with pytest.raises(OSError):
+        with device.record(tmp_path / "gone" / "clip"):
+            shutil.rmtree(tmp_path / "gone")
+    assert stub.media_stopped is not None
+
+
+def test_a_recording_that_does_not_start_leaves_no_file(tmp_path, monkeypatch):
+    device, stub = attached()
+
+    def refuse(request, timeout):
+        raise TapError("busy")
+
+    monkeypatch.setattr(stub, "StartRecording", refuse)
+    with pytest.raises(TapError, match="busy"):
+        with device.record(tmp_path / "clip"):
+            pass
+    assert stub.media_stopped is None and not list(tmp_path.iterdir())

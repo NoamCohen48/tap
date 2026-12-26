@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Literal
 
 from . import _gen as pb
-from . import _deaths, _proto
+from . import _deaths, _downloads, _proto
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from .app_data import AppData
 from .client import mapped_errors
@@ -352,7 +352,7 @@ class App:
         """Captures this app's performance while the ``with`` block runs
         (``Device.start_performance_capture`` with the same options); the yielded run's
         ``capture`` is set when the block ends. The capture is stopped even when the block
-        raises; then the block's exception propagates and the capture is discarded::
+        raises; then the block's exception propagates::
 
             with app.capture_performance(memory_interval=2) as run:
                 screen.element(text("Feed")).swipe("up")
@@ -367,15 +367,12 @@ class App:
             max_seconds=max_seconds,
         )
         run = PerformanceRun()
-        try:
+
+        def end() -> None:
+            run.capture = self.device.stop_performance_capture()
+
+        with _downloads.ended_by(end, f"the performance capture of {self.package_name}"):
             yield run
-        except BaseException:
-            try:
-                self.device.stop_performance_capture()
-            except Exception:  # the block's failure is the one to report
-                pass
-            raise
-        run.capture = self.device.stop_performance_capture()
 
     def launch_reports(self, *, since_monotonic_ns: int = 0, await_fully_drawn: float = 0) -> list[LaunchReport]:
         """The launch times Android logged for this app (logcat's activity manager lines), oldest
