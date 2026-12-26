@@ -32,6 +32,8 @@ name the components affected. Earlier releases used independent version lines. T
   could return an element outside it.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a
   test file whose name is not UTF-8 no longer fails its calls.
+- **Python SDK** (breaking): `tap_e2e.bounds` is now `tap_watcher.bounds_capture`, next to the `tap-record-bounds`
+  command that uses it.
 - **SDKs**: `AttachedDevice` tells whether learning is allowed on it (`learn`), also while no app is learned.
   `tap-agent attach --no-learn` refuses a device that is already attached with learning on.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
