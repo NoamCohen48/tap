@@ -811,7 +811,7 @@ the attachment to be live; HistoryService above reads what was kept after it end
   `Cookie` / `Set-Cookie` / `X-Api-Key` / `X-Auth-Token` / `X-CSRF-Token` headers (the rest of
   the line), the value of `password` / `passwd` / `pwd` / `passcode` / `secret` /
   `client_secret` / `token` / `access_token` / `refresh_token` / `id_token` / `auth_token` /
-  `api_key` / `session_id` in `key=value` and `"key":"value"` form, `Bearer …` tokens, JWTs, and the text of every `sensitive`
+  `api_key` / `session_id` in `key=value` and `"key":"value"` form (a quoted value whole, also in JSON inside a JSON string), `Bearer …` tokens, JWTs, and the text of every `sensitive`
   `set_text` / `type_text` of the attachment (4 characters or longer). `RedactLog` adds caller
   patterns (java.util.regex; at most 64 per attachment, 512 characters each, none may match
   the empty string): a match is replaced whole, a pattern with a capturing group has only

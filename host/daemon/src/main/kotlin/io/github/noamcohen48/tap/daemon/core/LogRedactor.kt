@@ -91,23 +91,24 @@ internal class LogRedactor {
         val (literals, patterns) = synchronized(lock) { literals to patterns }
         var result = text
         for (literal in literals) if (literal in result) result = result.replace(literal, REDACTED)
-        for (pattern in patterns) result = replace(pattern, result)
-        for (pattern in BUILT_IN) result = replace(pattern, result)
+        for (pattern in patterns) result = replace(pattern, result, group = 1)
+        for ((pattern, group) in BUILT_IN) result = replace(pattern, result, group)
         return result
     }
 
     private fun replace(
         pattern: Pattern,
         text: String,
+        group: Int,
     ): String {
         val matcher = pattern.matcher(text)
         if (!matcher.find()) return text
         val result = StringBuilder(text.length)
         var copied = 0
         do {
-            val grouped = matcher.groupCount() >= 1 && matcher.start(1) >= 0
-            val start = if (grouped) matcher.start(1) else matcher.start()
-            val end = if (grouped) matcher.end(1) else matcher.end()
+            val grouped = matcher.groupCount() >= group && matcher.start(group) >= 0
+            val start = if (grouped) matcher.start(group) else matcher.start()
+            val end = if (grouped) matcher.end(group) else matcher.end()
             if (end > start) {
                 result.append(text, copied, start).append(REDACTED)
                 copied = end
@@ -123,16 +124,25 @@ internal class LogRedactor {
         const val MAX_PATTERNS = 64
         const val MAX_PATTERN_CHARS = 512
 
-        /** The secret shapes redacted in every attachment; group 1 is the secret. */
-        val BUILT_IN: List<Pattern> =
+        private const val SECRET_NAMES =
+            "password|passwd|pwd|passcode|secret|client_secret|token|access_token|refresh_token|id_token|auth_token|api_?key|session_?id"
+
+        /** After a name, which may be quoted, also inside a JSON string (`\\"password\\":`). */
+        private const val IS = """\b\\*["']?\s*[:=]\s*"""
+
+        /** The secret shapes redacted in every attachment, each with the group that is the secret. */
+        private val BUILT_IN: List<Pair<Pattern, Int>> =
             listOf(
                 // `Authorization: Bearer abc`, `Cookie: a=b; c=d`: the rest of the line.
-                """(?i)\b(?:proxy-)?(?:authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token)\b"?\s*[:=]\s*"?(.+)""",
-                // `password=abc`, `"access_token": "abc"`, `&api_key=abc`: the value.
-                """(?i)\b(?:password|passwd|pwd|passcode|secret|client_secret|token|access_token|refresh_token|id_token|auth_token|api_?key|session_?id)\b"?\s*[:=]\s*"?([^\s"&,;}]+)""",
-                """(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{8,})""",
+                """(?i)\b(?:proxy-)?(?:authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token)$IS"?(.+)""" to 1,
+                // `"password": "a b"`: all between the quotes, or to the end when the text was cut before the
+                // second one. In a JSON string that holds JSON the quotes are `\"`, and one in the value `\\\"`.
+                """(?is)\b(?:$SECRET_NAMES)$IS(\\*["'])(.*?)(?:(?<!\\)\1|\z)""" to 2,
+                // `password=abc`, `&api_key=abc`: the value, up to a separator.
+                """(?i)\b(?:$SECRET_NAMES)$IS(?!\\*["'])([^\s"&,;}]+)""" to 1,
+                """(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{8,})""" to 1,
                 // A JSON web token: three base64url parts, the first two starting as `{"`.
-                """\beyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*""",
-            ).map(Pattern::compile)
+                """\beyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*""" to 0,
+            ).map { (expression, group) -> Pattern.compile(expression) to group }
     }
 }
