@@ -13,6 +13,7 @@ import io.github.noamcohen48.tap.daemon.appmap.AppLearner
 import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
 import io.github.noamcohen48.tap.daemon.appmap.LearnedApps
 import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
+import io.github.noamcohen48.tap.host.AppProfileException
 import io.github.noamcohen48.tap.host.CaptureBackendMissingException
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbDeviceState
@@ -47,6 +48,7 @@ import io.github.noamcohen48.tap.host.ScrcpyAudioSource
 import io.github.noamcohen48.tap.host.ScrcpyRecorder
 import io.github.noamcohen48.tap.host.ScrcpyVideoSource
 import io.github.noamcohen48.tap.host.SessionJournalStore
+import io.github.noamcohen48.tap.host.SystemTraceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -88,7 +90,10 @@ class DaemonConfig(
     /** Allowlisted CLI startup values and their sources; never credentials. */
     val startupOptions: Map<String, String> = emptyMap(),
     val startupOptionSources: Map<String, String> = emptyMap(),
-)
+) {
+    /** Where a call keeps the files it receives or sends, for as long as it runs. */
+    internal val uploads: Path get() = stateDir.resolve("uploads")
+}
 
 class UnknownClientConnectionException(
     id: String,
@@ -419,10 +424,10 @@ class AttachedDevice internal constructor(
     internal val performance = DevicePerformance(id)
 
     /** The attachment's one system trace; detach ends it and drops the trace. */
-    internal val systemTrace = DeviceSystemTrace(id)
+    internal val systemTrace = OneCapture(id, "a system trace", SystemTrace::close, ::SystemTraceException)
 
     /** The attachment's one app profile; detach ends it and drops the profile. */
-    internal val appProfile = DeviceAppProfile(id)
+    internal val appProfile = OneCapture(id, "an app profile", AppProfile::close, ::AppProfileException)
 
     /** The names of the apps that are learned from this attachment now. */
     internal fun learnedPackages(): List<String> = learned().keys.sorted()
@@ -1522,6 +1527,8 @@ class TapDaemon internal constructor(
     /**
      * Returns the attached device, rejecting use after sticky reap quarantine so a poisoned device
      * cannot be driven through a direct command path that bypasses [AppLifecycle].
+     * [requireDriver] false: the call works without the driver, so a broken one does not refuse it.
+     * [inUse] false: the call does not count as use of a held connection (a long wait that must not keep it alive).
      */
 
     /** [inUse] false: the call does not count as use of a held connection (a long wait that must not keep it alive). */

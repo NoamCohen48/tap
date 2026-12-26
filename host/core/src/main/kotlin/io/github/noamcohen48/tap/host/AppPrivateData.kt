@@ -236,8 +236,7 @@ class AppPrivateData internal constructor(
         source: Path,
         overwrite: Boolean,
     ) {
-        val local = withContext(Dispatchers.IO) { Files.createTempFile("tap-private-", ".bin") }
-        try {
+        withTempFile("tap-private-", ".bin") { local ->
             // adb push sends source permissions: never push a caller's potentially world-readable file.
             withContext(Dispatchers.IO) {
                 Files.newInputStream(source).use { input ->
@@ -266,8 +265,6 @@ class AppPrivateData internal constructor(
                     input = remote,
                 )
             }
-        } finally {
-            withContext(Dispatchers.IO + NonCancellable) { Files.deleteIfExists(local) }
         }
     }
 

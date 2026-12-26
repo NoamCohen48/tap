@@ -99,6 +99,9 @@ internal class AppDeaths(
     /** Recent lines, to drop the ones a restarted child or a catch-up read sees again. */
     private val seen = LinkedHashSet<String>()
 
+    /** The `am_crash` / `am_anr` lines read, for longer than [seen] has them: a death is recorded once. */
+    private val events = LinkedHashSet<String>()
+
     /** Crash-buffer lines by the pid that logged them (`AndroidRuntime`, `libc`), and tombstones
      * (`DEBUG`) by the crash dumper's pid, with the pid they are about once their `pid:` line came. */
     private val stacks = LinkedHashMap<Int, StringBuilder>()
@@ -372,6 +375,8 @@ internal class AppDeaths(
                     if (prefix == unfinished) return
                     val death = parseEvent(tag, text) ?: return
                     unfinished = prefix.takeUnless { death.whole }
+                    if (!events.add(line)) return
+                    if (events.size > SEEN_EVENTS) events.remove(events.first())
                     val trace =
                         if (death.kind == AppDeath.Kind.KIND_CRASH) {
                             val java = stacks.remove(death.pid)?.toString()
@@ -482,6 +487,7 @@ internal class AppDeaths(
         const val MAX_STACKS = 16
         const val MAX_STACK_CHARS = 32 * 1024
         const val SEEN_LINES = 2_048
+        const val SEEN_EVENTS = 8_192
 
         /** `1731577334.107  574  5281 I am_crash: [...]`: time, pid, tid, level, tag, text. */
         val LOG_LINE = Regex("""^\s*(\d+)\.(\d+)\s+(\d+)\s+\d+\s+[VDIWEFA]\s+(\S+?)\s*: ?(.*)$""")

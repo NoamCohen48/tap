@@ -95,6 +95,17 @@ class AppDeathsServiceTest {
     }
 
     @Test
+    fun `a crash read again after thousands of other lines is still one death`() =
+        runBlocking<Unit> {
+            AttachedHarness.with(Followed()) {
+                attached.appDeaths.ingest(crash)
+                repeat(3_000) { attached.appDeaths.ingest("  1790000015.107   574  5281 E AndroidRuntime: line $it") }
+                attached.appDeaths.ingest(crash)
+                assertEquals(1, attached.appDeaths.lastSequence)
+            }
+        }
+
+    @Test
     fun `background crash and ANR survive named recording stop and release without device calls`() =
         runBlocking<Unit> {
             val adb = Followed()

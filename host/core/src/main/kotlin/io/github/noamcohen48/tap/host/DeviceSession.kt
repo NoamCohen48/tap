@@ -4,6 +4,7 @@ import io.github.noamcohen48.tap.protocol.Requests
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -11,6 +12,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -196,12 +198,12 @@ class DeviceSession private constructor(
     /**
      * Session operation lease: [guardAdb] admits under [operationMutex], close marks closing and
      * awaits admitted operations through their poison-recording point before choosing the terminal
-     * journal state. Admission after close starts is rejected atomically; the drain is bounded by
-     * the close timeout and quarantines on expiry.
+     * journal state. Admission after close starts is rejected atomically; the drain cancels what
+     * does not end by itself, is bounded by a share of the close timeout and quarantines on expiry.
      */
     private val operationMutex = Mutex()
+    private val operations = HashSet<Job>()
     private var operationsClosing = false
-    private var inFlightOperations = 0
 
     /** Runs an ADB block, poisoning this session sticky only when THIS started command left
      * reap uncertainty. A temporary [AdbRunnerGatedException] (never started: another serial owns
@@ -209,37 +211,49 @@ class DeviceSession private constructor(
      * Internal: cross-module users go through [AppLifecycle]; the session never hands raw runner
      * access back out. */
     internal suspend fun <T> guardAdb(block: suspend () -> T): T {
-        operationMutex.withLock {
-            checkAdmissible()
-            if (operationsClosing) throw SessionClosingException(serial)
-            inFlightOperations++
-        }
+        val operation = Job(currentCoroutineContext()[Job])
         try {
+            operationMutex.withLock {
+                checkAdmissible()
+                if (operationsClosing) throw SessionClosingException(serial)
+                operations += operation
+            }
             try {
-                return block()
+                return withContext(operation) { block() }
             } catch (error: AdbReapUncertainException) {
                 noteReapUncertain(error)
                 throw error
+            } catch (cancelled: CancellationException) {
+                // The caller's own cancellation goes on as one; the close's is an answer.
+                currentCoroutineContext().ensureActive()
+                throw if (operation.isCancelled) SessionClosingException(serial) else cancelled
             }
         } finally {
             // NonCancellable: the caller is typically already cancelled when this runs, and close
             // may own operationMutex at that moment. A cancellable decrement would skip the
             // lease, strand close in a false timeout quarantine, and mask the original
             // cancellation. Never throws, so the primary failure propagates intact.
+            operation.cancel()
             withContext(NonCancellable) {
                 hooks.beforeOperationRelease()
-                operationMutex.withLock { inFlightOperations-- }
+                operationMutex.withLock { operations -= operation }
             }
         }
     }
 
-    /** Waits for admitted operations through their poison-recording point, bounded by [timeoutMs].
-     * Returns null when drained, otherwise the timeout failure that must quarantine. */
+    /** Waits for admitted operations through their poison-recording point, bounded by [timeoutMs];
+     * after half of it, at most [DRAIN_GRACE_MS], what still runs is cancelled. Returns null when drained, otherwise the timeout failure that must quarantine. */
     private suspend fun awaitAdmittedOperations(timeoutMs: Long): Throwable? {
-        val deadlineNanos = System.nanoTime() + timeoutMs * 1_000_000L
+        val started = System.nanoTime()
+        val deadlineNanos = started + timeoutMs * 1_000_000L
+        val cancelNanos = started + minOf(DRAIN_GRACE_MS, timeoutMs / 2) * 1_000_000L
         operationMutex.withLock { operationsClosing = true }
         while (true) {
-            val remaining = operationMutex.withLock { inFlightOperations }
+            val remaining =
+                operationMutex.withLock {
+                    if (System.nanoTime() >= cancelNanos) operations.forEach { it.cancel() }
+                    operations.size
+                }
             if (remaining <= 0) return null
             if (System.nanoTime() >= deadlineNanos) {
                 return DeviceQuarantinedException(
@@ -544,9 +558,9 @@ class DeviceSession private constructor(
                 withTimeoutOrNull(timeoutMs) {
                     // Admitted operations drain first, through their poison-recording point, so the
                     // CLOSED vs QUARANTINED choice below observes every in-flight uncertainty and no
-                    // lease handoff or final CLOSED can race a late poison. The drain shares this
-                    // bound and quarantines on expiry.
-                    val drainFailure = timings.measure("detach_drain") { awaitAdmittedOperations(timeoutMs) }
+                    // lease handoff or final CLOSED can race a late poison. The drain has a third
+                    // of this bound, so that the rest of the cleanup runs also after one that expired.
+                    val drainFailure = timings.measure("detach_drain") { awaitAdmittedOperations(timeoutMs / 3) }
                     if (drainFailure != null) failed(drainFailure)
                     cleanupStep(failed) { microphoneMutex.withLock { stopMicrophoneLocked() } }
                     // Read before client.close(): a deliberate close never poisons, so this is
@@ -1140,6 +1154,9 @@ internal suspend fun installDriverPackage(
 
 /** Bound for `DeviceSession.close` cleanup; journal finalization and lease release always run. */
 const val DEVICE_SESSION_CLOSE_TIMEOUT_MS = 60_000L
+
+/** How long a closing session lets the ADB work it still runs end by itself. */
+private const val DRAIN_GRACE_MS = 5_000L
 
 /** Bound for `DeviceSession.open` failure cleanup under an already-cancelled caller. */
 const val DEVICE_OPEN_CLEANUP_TIMEOUT_MS = 60_000L

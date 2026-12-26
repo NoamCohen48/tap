@@ -14,6 +14,7 @@ import io.github.noamcohen48.tap.daemon.core.HistoryReader
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.daemon.core.TestFile
 import io.github.noamcohen48.tap.daemon.core.TestRecords
+import io.github.noamcohen48.tap.daemon.core.UnknownClientConnectionException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -36,7 +37,13 @@ class TestService internal constructor(
             argument(request.attachedDeviceIdsCount > 0) { "attached_device_ids is required" }
             // The driver need not work: a test that finds it broken still began.
             val devices = request.attachedDeviceIdsList.distinct().map { daemon.attachedDevice(it, request.clientConnectionId, requireDriver = false) }
-            BeginTestResponse.newBuilder().setTestAttemptId(daemon.tests.begin(request.clientConnectionId, request.test, devices)).build()
+            val attempt = daemon.tests.begin(request.clientConnectionId, request.test, devices)
+            if (!daemon.clientConnectionExists(request.clientConnectionId)) {
+                // It closed meanwhile, maybe before the test was there to be ended with it.
+                daemon.tests.connectionClosed(request.clientConnectionId)
+                throw UnknownClientConnectionException(request.clientConnectionId)
+            }
+            BeginTestResponse.newBuilder().setTestAttemptId(attempt).build()
         }
 
     override suspend fun endTest(request: EndTestRequest): EndTestResponse =

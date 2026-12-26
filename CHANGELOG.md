@@ -11,6 +11,14 @@ name the components affected. Earlier releases used independent version lines. T
   Past 4,096 such texts, typing one more now fails before input.
 - **Security, server**: app learning no longer puts screens of apps your evidence rules leave out into the history,
   and a test saved as a file no longer has screens the history withheld.
+- **Server**:
+    - The driver log and the device log can be read after the driver died.
+    - A session closes on time while long ADB work runs, so the device's settings are restored.
+    - A crash read again from the log hours later is no longer reported as a new one.
+    - A timeout over 120 s for a command says so (`INVALID_ARGUMENT`) instead of failing as an internal error.
+    - A system trace or app profile that starts during a detach is stopped, uploads leave no temporary file when they are
+      cancelled, a full screen cache no longer holds up the history, and a test saved as a file no longer
+      misses log lines written while the list of apps was read.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
   they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
   (MCP `settle=false`) leaves it out.

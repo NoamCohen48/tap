@@ -2077,15 +2077,11 @@ open class Adb internal constructor(
     private suspend fun pulledSha256(
         serial: String,
         devicePath: String,
-    ): String {
-        val local = withContext(Dispatchers.IO) { Files.createTempFile("tap-apk", ".apk") }
-        try {
+    ): String =
+        withTempFile("tap-apk", ".apk") { local ->
             pull(serial, devicePath, local)
-            return withContext(Dispatchers.IO) { BlobFrames.sha256Hex(Files.readAllBytes(local)) }
-        } finally {
-            withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(local) }
+            withContext(Dispatchers.IO) { BlobFrames.sha256Hex(Files.readAllBytes(local)) }
         }
-    }
 
     /** `pm clear`; returns the output, which says `Success` when it worked. */
     open suspend fun clearData(
