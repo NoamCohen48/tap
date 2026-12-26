@@ -59,6 +59,9 @@ tap start
     mkdir -p .claude/skills/tap-android && tap-agent skill > .claude/skills/tap-android/SKILL.md
     ```
 
+    The file holds the everyday loop. It lists topics, such as `performance` or `history`, that the
+    agent reads with `tap-agent skill TOPIC` only when a task needs them.
+
 Then ask for something concrete: *"On the emulator, open the Settings app, search for dark
 mode and tell me which settings come up."*
 

@@ -34,7 +34,7 @@ def test_reference_covers_every_verb_and_mcp_tool():
 
 
 def test_skill_event_option_list_matches_parser():
-    skill = files("tap_agent").joinpath("SKILL.md").read_text(encoding="utf-8")
+    skill = files("tap_agent").joinpath("skill", "events.md").read_text(encoding="utf-8")
     listed = skill.split("`--events`/`--expect` are available on ", 1)[1].split(", not on", 1)[0]
     promised = set(re.findall(r"`([a-z-]+)`", listed))
     supported = set()
@@ -44,6 +44,14 @@ def test_skill_event_option_list_matches_parser():
             assert {"--expect", "--expect-death"} <= options
             supported.add(name)
     assert promised == supported
+
+
+def test_skill_names_every_topic():
+    """`tap-agent skill TOPIC` is how an agent reaches the reference, so the skill lists them all."""
+    table = cli.skill_text().split("| Topic |", 1)[1]
+    assert set(re.findall(r"^\| `([a-z]+)` \|", table, re.MULTILINE)) == set(cli.skill_topics())
+    for topic in cli.skill_topics():
+        assert cli.skill_text(topic).startswith("## ")
 
 
 def test_mcp_flow_uses_registered_tool_names():
