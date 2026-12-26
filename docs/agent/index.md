@@ -51,13 +51,17 @@ tap start
 
 === "CLI and a skill"
 
-    An agent that runs shell commands can use the CLI directly. `tap-agent skill` prints a
-    `SKILL.md` that teaches it the flow below; save it where your agent reads skills or
-    instructions (for Claude Code, `.claude/skills/tap-android/SKILL.md`; the skill is named `tap-android`).
+    An agent that runs shell commands can use the CLI directly. A skill, `tap-android`, teaches
+    it the flow below. Install it from your project's directory, for Claude Code:
 
     ```bash
-    mkdir -p .claude/skills/tap-android && tap-agent skill > .claude/skills/tap-android/SKILL.md
+    tap-agent skill install          # .claude/skills/tap-android/SKILL.md
+    tap-agent skill install --user   # ~/.claude/skills, for every project
+    tap-agent skill install --dir DIR   # the skills folder of another agent
     ```
+
+    Run it again after an upgrade: it replaces the older copy, including any edits of yours.
+    `tap-agent skill` alone prints the file, for an agent that takes instructions another way.
 
     The file holds the everyday loop. It lists topics, such as `performance` or `history`, that the
     agent reads with `tap-agent skill TOPIC` only when a task needs them.

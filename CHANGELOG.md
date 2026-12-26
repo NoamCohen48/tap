@@ -7,8 +7,9 @@ name the components affected. Earlier releases used independent version lines. T
 ## Unreleased
 
 - **tap-agent**: the skill `tap-agent skill` prints is about a quarter of its old length: the everyday
-  loop, and a list of reference topics the agent reads with `tap-agent skill TOPIC`. Print it again
-  where you saved it.
+  loop, and a list of reference topics the agent reads with `tap-agent skill TOPIC`. A new
+  `tap-agent skill install` writes it to `.claude/skills` (`--user` for every project, `--dir` for another
+  agent's folder); run it again to replace a copy you saved.
 - **Tap test** (`tap-test`, new and experimental): your pytest tests in the browser. Run all, some or one, or
   have a test run again when you save a file. Each step shows the screen before and after it, the line
   of code that made the call, the elements with their selectors, and the device log. A `tap-test.toml` names

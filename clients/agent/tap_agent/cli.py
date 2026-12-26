@@ -8,6 +8,7 @@ import os
 import sys
 from collections.abc import Sequence
 from importlib import resources
+from pathlib import Path
 
 from . import render
 from .core import (
@@ -700,8 +701,13 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
 
     p = verb("mcp", "run the MCP server on stdio (same sessions as the CLI)")
     p.add_argument("--allow-run", action="store_true", help="enable run_python, which executes Python on this host")
-    p = verb("skill", "print the agent skill (SKILL.md), or one of its reference topics")
-    p.add_argument("topic", nargs="?", choices=skill_topics(), help="a reference topic of the skill")
+    p = verb("skill", "print the agent skill (SKILL.md) or one of its reference topics, or install the skill")
+    p.add_argument("topic", nargs="?", choices=[*skill_topics(), "install"],
+                   help="a reference topic of the skill; install: write SKILL.md where an agent reads skills "
+                        "(default: .claude/skills in the current directory)")
+    where = p.add_mutually_exclusive_group()
+    where.add_argument("--user", action="store_true", help="install: into ~/.claude/skills, for every project")
+    where.add_argument("--dir", dest="skills_dir", metavar="DIR", help="install: into this skills folder, for other agents")
     return root
 
 
@@ -1007,6 +1013,36 @@ def skill_text(topic: str | None = None) -> str:
     return page.read_text(encoding="utf-8")
 
 
+def install_skill(folder: Path) -> str:
+    """Write the skill into an agent's skills folder, replacing an older copy, and say what was done.
+
+    Only the core is written: the topics are read from the installed CLI, so they never go stale.
+    """
+    target = folder / "tap-android" / "SKILL.md"
+    text = skill_text()
+    try:
+        old = target.read_text(encoding="utf-8") if target.exists() else None
+        if old == text:
+            return f"already up to date: {target}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise UsageError(f"cannot write {target}: {error}") from error
+    return f"{'installed' if old is None else 'updated'}: {target}"
+
+
+def _skill(args: argparse.Namespace) -> str:
+    if args.topic != "install":
+        if args.user or args.skills_dir is not None:
+            raise UsageError("--user and --dir go with skill install")
+        return skill_text(args.topic)
+    if args.skills_dir is not None:
+        folder = Path(args.skills_dir).expanduser()
+    else:
+        folder = (Path.home() if args.user else Path.cwd()) / ".claude" / "skills"
+    return install_skill(folder) + "\n"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.verb == "mcp":
@@ -1015,7 +1051,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         serve(allow_run=args.allow_run)
         return EXIT_OK
     if args.verb == "skill":
-        print(skill_text(args.topic), end="")
+        try:
+            print(_skill(args), end="")
+        except UsageError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_USAGE
         return EXIT_OK
     agent = Agent(args.session)
     try:
