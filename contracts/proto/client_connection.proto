@@ -147,6 +147,8 @@ message AttachedDeviceEntry {
   EvidencePolicy evidence = 5;
   // The apps that are learned from it now (`AppMapService.SetLearning`); not part of `evidence`.
   repeated string learned_packages = 6;
+  // Whether learning is allowed on it: the attach request's `learn`, also while no app is learned.
+  bool learn = 7;
 }
 
 message ConnectionEntry {

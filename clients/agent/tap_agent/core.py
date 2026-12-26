@@ -989,9 +989,8 @@ class Agent:
                         raise AgentError(
                             f"{serial} is already attached with evidence {'on-failure' if now.on_failure else 'off'}, "
                             f"{'with' if now.image else 'without'} pictures; detach it first to change that", EXIT_USAGE)
-                    if not learn and attached.learned_packages:
-                        raise AgentError(f"{serial} is already attached and {', '.join(attached.learned_packages)} is learned from it; "
-                                         "detach it first to change that", EXIT_USAGE)
+                    if not learn and attached.learn:
+                        raise AgentError(f"{serial} is already attached with learning on; detach it first to change that", EXIT_USAGE)
                     return f"{serial} is already attached to session {self.session!r}"
             try:
                 device = connection.attach_device(

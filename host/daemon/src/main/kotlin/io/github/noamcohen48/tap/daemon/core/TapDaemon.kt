@@ -384,6 +384,8 @@ class AttachedDevice internal constructor(
     evidenceRules: EvidenceRules = EvidenceRules.OFF,
     /** The apps that are learned from this attachment now, each with whether its pictures are. */
     private val learned: () -> Map<String, Boolean> = { emptyMap() },
+    /** Whether [learned] may ever name an app: what the client asked for. */
+    internal val learn: Boolean = true,
 ) {
     /** What the client asked to be captured around the commands from the next one on; see [changeEvidenceRules]. */
     @Volatile internal var evidenceRules: EvidenceRules = evidenceRules
@@ -1421,6 +1423,7 @@ class TapDaemon internal constructor(
                                     evidence,
                                     options.evidence,
                                     if (options.learn) learner.apps::active else ({ emptyMap() }),
+                                    options.learn,
                                 )
                             val redactor = attachedDevice.eventRedactor
                             val deathArchive = retainedLogs.archive(ownerConnectionId, ownerConnectionId)
@@ -1530,8 +1533,6 @@ class TapDaemon internal constructor(
      * [requireDriver] false: the call works without the driver, so a broken one does not refuse it.
      * [inUse] false: the call does not count as use of a held connection (a long wait that must not keep it alive).
      */
-
-    /** [inUse] false: the call does not count as use of a held connection (a long wait that must not keep it alive). */
     suspend fun attachedDevice(
         id: String,
         clientConnectionId: String,

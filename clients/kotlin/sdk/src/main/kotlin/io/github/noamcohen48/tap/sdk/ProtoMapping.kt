@@ -187,6 +187,7 @@ internal fun ConnectionEntryProto.toModel(): ConnectionEntry =
                     it.generation,
                     if (it.hasEvidence()) it.evidence.toModel() else null,
                     it.learnedPackagesList.toList(),
+                    it.learn,
                 )
             },
     )

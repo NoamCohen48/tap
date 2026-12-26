@@ -183,6 +183,7 @@ internal suspend fun ConnectionInfo.toEntry(): ConnectionEntry =
                     .setGeneration(device.deviceSession.generation)
                     .setEvidence(device.evidenceRules.toPolicy())
                     .addAllLearnedPackages(device.learnedPackages())
+                    .setLearn(device.learn)
                     .build()
             },
         ).build()

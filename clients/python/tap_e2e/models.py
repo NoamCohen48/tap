@@ -687,6 +687,8 @@ class AttachedDeviceEntry:
     """What the server captures around its commands."""
     learned_packages: tuple[str, ...] = ()
     """The apps that are learned from it now (``Device.learned_packages``)."""
+    learn: bool = True
+    """Whether it may be learned from (``attach_device(learn=…)``), also while no app is."""
 
 
 @dataclass(frozen=True)
