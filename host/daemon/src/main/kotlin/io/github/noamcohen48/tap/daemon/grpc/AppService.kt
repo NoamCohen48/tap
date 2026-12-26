@@ -159,9 +159,11 @@ class AppService(
                 val h = argumentNotNull(header) { "InstallHeader is required" }
                 argument(received == h.sizeBytes) { "upload ended after $received of ${h.sizeBytes} bytes" }
                 // The driver too: an APK that says it is another app must not replace that one.
-                withContext(Dispatchers.IO) { ApkManifest.packageName(apk) }?.let { actual ->
-                    argument(actual == h.app.packageName) { "the APK is $actual, not ${h.app.packageName}; nothing was installed" }
-                }
+                val actual =
+                    argumentNotNull(withContext(Dispatchers.IO) { ApkManifest.packageName(apk) }) {
+                        "the file is not an APK whose package can be read; nothing was installed"
+                    }
+                argument(actual == h.app.packageName) { "the APK is $actual, not ${h.app.packageName}; nothing was installed" }
                 val timeout = if (h.hasTimeoutMs()) positive(h.timeoutMs, "timeout_ms") else Defaults.LIFECYCLE_TIMEOUT_MS
                 logged(h.app, "install", { if (h.hasTimeoutMs()) timeoutMs = timeout }) { it.install(apk, timeout) }
                 InstallResponse.getDefaultInstance()

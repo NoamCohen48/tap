@@ -9,7 +9,7 @@ import java.util.zip.ZipFile
 
 /** Reads what a host needs of an APK's binary `AndroidManifest.xml` (AOSP `ResourceTypes.h`). */
 object ApkManifest {
-    /** The application ID of [apk]; null when the file is not an APK this can read, which Android then judges. */
+    /** The application ID of [apk]; null when the file is not an APK this can read. */
     fun packageName(apk: Path): String? =
         try {
             ZipFile(apk.toFile()).use { zip ->
@@ -50,7 +50,12 @@ object ApkManifest {
                     val each = xml.getShort(element + 10)
                     for (index in 0 until xml.getShort(element + 12)) {
                         val attribute = first + index * each
-                        if (xml.getInt(attribute) == NONE && strings(xml.getInt(attribute + 4)) == "package") return strings(xml.getInt(attribute + 8))
+                        if (xml.getInt(attribute) == NONE && strings(xml.getInt(attribute + 4)) == "package") {
+                            // The text as it was written, else its typed value: a tool that rewrote the APK may keep only that.
+                            val raw = xml.getInt(attribute + 8)
+                            val typed = raw == NONE && xml.get(attribute + 15).toInt() == TYPE_STRING
+                            return strings(if (typed) xml.getInt(attribute + 16) else raw)
+                        }
                     }
                     return null
                 }
@@ -102,4 +107,5 @@ object ApkManifest {
     private const val START_ELEMENT = 0x0102
     private const val UTF8 = 1 shl 8
     private const val NONE = -1
+    private const val TYPE_STRING = 0x03
 }
