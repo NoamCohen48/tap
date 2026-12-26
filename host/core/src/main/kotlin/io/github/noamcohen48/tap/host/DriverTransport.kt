@@ -23,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,7 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Owns request admission, request-ID allocation, serialized frame writes, pending-call routing,
@@ -74,15 +76,20 @@ internal class DriverTransport(
     @Volatile var poisonCause: Throwable? = null
         private set
 
-    /** Transmits [request], which already carries its session envelope, under the next request ID. */
+    /**
+     * Transmits [request], which already carries its session envelope, under the next request ID.
+     * [onWritten] sees every request that was sent whole, also when its caller was cancelled during
+     * the write and gets the cancellation instead of the command.
+     */
     suspend fun submit(
         request: Request,
+        onWritten: (DriverClient.PendingCommand) -> Unit = {},
         admission: () -> Unit,
     ): DriverClient.PendingCommand =
         mutex.withLock {
             admission()
             ensureUsable(request)
-            transmit(nextRequestId++, request, request.timeoutMs, request.toByteArray())
+            transmit(nextRequestId++, request, request.timeoutMs, request.toByteArray(), onWritten)
         }
 
     /**
@@ -122,18 +129,18 @@ internal class DriverTransport(
         request: Request,
         timeoutMs: Long,
         payload: ByteArray,
+        onWritten: (DriverClient.PendingCommand) -> Unit = {},
     ): DriverClient.PendingCommand {
         val pendingCommand = pendingFactory(requestId, request, timeoutMs)
         check(pending.putIfAbsent(requestId, pendingCommand) == null) { "Request $requestId is already pending" }
         nextRequestId = maxOf(nextRequestId, Math.addExact(requestId, 1L))
         pendingCommand.beginWriting()
+        val progress = AtomicReference(WriteProgress.NOT_STARTED)
         try {
-            writeFrame(Frame(FrameType.REQUEST, requestId, payload), remainingTimeoutMs(10_000)) {
-                pendingCommand.writeStarted = true
-            }
+            writeFrame(Frame(FrameType.REQUEST, requestId, payload), remainingTimeoutMs(10_000), progress)
             pendingCommand.markWritten()
         } catch (cancelled: CancellationException) {
-            if (!pendingCommand.writeStarted) {
+            if (!progress.get().mayHaveSent) {
                 pending.remove(requestId, pendingCommand)
                 pendingCommand.resetNotWritten()
                 throw cancelled
@@ -141,12 +148,20 @@ internal class DriverTransport(
             poison(cancelled)
             throw pendingCommand.transportFailure(cancelled)
         } catch (error: Throwable) {
-            if (!pendingCommand.writeStarted) {
+            if (!progress.get().mayHaveSent) {
                 pending.remove(requestId, pendingCommand)
                 pendingCommand.resetNotWritten()
             }
             poison(error)
             throw pendingCommand.transportFailure(error)
+        }
+        onWritten(pendingCommand)
+        try {
+            currentCoroutineContext().ensureActive()
+        } catch (cancelled: CancellationException) {
+            // Sent whole, but the caller never gets the command to await or cancel it.
+            pendingCommand.abandon()
+            throw cancelled
         }
         return pendingCommand
     }
@@ -362,19 +377,26 @@ internal class DriverTransport(
 
     fun remainingTimeoutMs(maximumMs: Int): Int = timeoutProvider(maximumMs)
 
+    /**
+     * Writes [frame] whole or fails. Returning means that every byte was handed to the socket, even
+     * when the caller was cancelled meanwhile: its cancellation then shows at its next suspension
+     * point. A caller cancelled before the write started gets its cancellation at once and nothing
+     * is sent. One cancelled later waits up to [CANCELLED_WRITE_GRACE_MS] for the write to finish;
+     * past that the frame may be half sent, so the socket is closed before the cancellation is
+     * thrown. [progress] tells the caller which of these it was.
+     */
     suspend fun writeFrame(
         frame: Frame,
         timeoutMs: Int,
-        markStarted: () -> Unit = {},
+        progress: AtomicReference<WriteProgress> = AtomicReference(WriteProgress.NOT_STARTED),
     ) {
-        val started = AtomicBoolean(false)
         val writer =
             scope.async(Dispatchers.IO) {
                 hooks.beforePhysicalWrite()
-                markStarted()
-                started.set(true)
+                if (!progress.compareAndSet(WriteProgress.NOT_STARTED, WriteProgress.STARTED)) return@async
                 try {
                     hooks.physicalWrite(frame) { FrameCodec.write(socket.getOutputStream(), it) }
+                    progress.set(WriteProgress.WRITTEN)
                 } finally {
                     hooks.afterPhysicalWrite()
                 }
@@ -389,18 +411,20 @@ internal class DriverTransport(
                 unblockAndReap(writer)
                 throw SocketTimeoutException("Socket write exceeded $timeoutMs ms")
             }
-            lastWriteNanos = System.nanoTime()
         } catch (cancelled: CancellationException) {
-            if (!started.get()) {
+            if (progress.compareAndSet(WriteProgress.NOT_STARTED, WriteProgress.ABANDONED)) {
                 writer.cancel()
-                withContext(NonCancellable) {
-                    withTimeoutOrNull(WRITE_REAP_TIMEOUT_MS) { writer.join() }
-                }
-                if (!started.get()) throw cancelled
+                throw cancelled
             }
-            unblockAndReap(writer)
-            throw cancelled
+            withContext(NonCancellable) {
+                withTimeoutOrNull(CANCELLED_WRITE_GRACE_MS) { writer.join() }
+            }
+            if (progress.get() != WriteProgress.WRITTEN) {
+                unblockAndReap(writer)
+                throw cancelled
+            }
         }
+        lastWriteNanos = System.nanoTime()
     }
 
     private suspend fun unblockAndReap(writer: Deferred<Unit>) {
@@ -412,6 +436,24 @@ internal class DriverTransport(
         writer.cancel()
     }
 }
+
+/** How far one frame's physical write got; [DriverTransport.writeFrame]'s writer and its cancelled caller race on it. */
+internal enum class WriteProgress {
+    NOT_STARTED,
+
+    /** The caller was cancelled first: the writer must not touch the socket. */
+    ABANDONED,
+
+    /** Bytes may be on the socket, perhaps not all. */
+    STARTED,
+    WRITTEN,
+    ;
+
+    val mayHaveSent: Boolean get() = this == STARTED || this == WRITTEN
+}
+
+/** How long a cancelled caller waits for a write that already started, before the connection is given up. */
+const val CANCELLED_WRITE_GRACE_MS = 500L
 
 /** Bound for reaping a writer child after its socket was closed. */
 const val WRITE_REAP_TIMEOUT_MS = 2_000L

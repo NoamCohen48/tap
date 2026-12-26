@@ -7,6 +7,8 @@ import io.github.noamcohen48.tap.protocol.eventType
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -81,6 +83,8 @@ class DeviceEvents internal constructor(
         }
         try {
             updateFilter()
+            // Cancelled while the filter was written: nobody will close this subscription.
+            currentCoroutineContext().ensureActive()
         } catch (error: Throwable) {
             remove(subscription)
             throw error

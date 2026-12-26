@@ -249,10 +249,6 @@ class DriverClient private constructor(
 
         @Volatile private var artifactBytes: ByteArray? = null
 
-        /** Set by the writer task when the physical socket write begins; classifies a write that
-         * is cancelled or fails mid-flight. */
-        @Volatile internal var writeStarted = false
-
         /** Client-owned enforcement of this command's private response budget; cancelled when the
          * terminal response arrives. Survives caller cancellation so an abandoned entry cannot
          * leak forever. */
@@ -367,6 +363,20 @@ class DriverClient private constructor(
         }
 
         /**
+         * For a request sent whole whose caller was cancelled before it got this handle: what
+         * [await] does for a cancelled caller, which here will never call it. Queues the `CANCEL`
+         * and starts the budget watcher, so the entry the reader still needs cannot leak.
+         */
+        internal suspend fun abandon() {
+            val budgetMs = responseBudgetMs()
+            ensureDeadlineWatcher(System.nanoTime() + budgetMs * 1_000_000L, budgetMs)
+            cancel()
+        }
+
+        private fun responseBudgetMs(): Long =
+            remainingTimeoutMs((timeoutMs + responseBudgetPaddingMs).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).toLong()
+
+        /**
          * Returns the single terminal response; transport loss throws [CommandTransportException].
          *
          * The command owns a private response budget (its timeout plus padding). Expiry of that
@@ -382,9 +392,7 @@ class DriverClient private constructor(
          * the private budget afterwards so the abandoned entry cannot leak.
          */
         suspend fun await(): Response {
-            val budgetMs =
-                remainingTimeoutMs((timeoutMs + responseBudgetPaddingMs).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-                    .toLong()
+            val budgetMs = responseBudgetMs()
             val deadlineNanos = System.nanoTime() + budgetMs * 1_000_000L
             ensureDeadlineWatcher(deadlineNanos, budgetMs)
             try {
@@ -497,6 +505,11 @@ class DriverClient private constructor(
      * [DriverTransport]'s ordered admission lock. Optional command fields are sent as given; the
      * driver applies their defaults.
      *
+     * A caller cancelled here always gets its own cancellation while the connection survives: before
+     * the write started nothing was sent, and a request that was sent whole is followed by a
+     * `CANCEL`, its late response consumed. Only a write that has started and does not finish within
+     * [CANCELLED_WRITE_GRACE_MS] closes the connection and throws [CommandTransportException].
+     *
      * @throws InvalidCommandException before any request ID is
      *   allocated when the request is malformed.
      */
@@ -514,7 +527,7 @@ class DriverClient private constructor(
         // A command's budget starts when the driver accepts it: behind a capture it would pay for
         // the capture. So it waits here, on its caller's time but not on its own budget.
         capturing.get()?.join()
-        return transport.submit(request.withEnvelope(sessionId, generation, timeoutMs)) { sessionGate?.invoke() }
+        return transport.submit(request.withEnvelope(sessionId, generation, timeoutMs), admission = { sessionGate?.invoke() })
     }
 
     /** The latest evidence capture; [submit] lets it finish first. */
@@ -541,10 +554,18 @@ class DriverClient private constructor(
         // Like a command: its time is its own, not what an earlier capture still takes.
         capturing.get()?.join()
         val timeoutMs = EVIDENCE_TIMEOUT_MS + settleMs
-        val pending = transport.submit(request.withEnvelope(sessionId, generation, timeoutMs)) { sessionGate?.invoke() }
-        val capture = EvidenceCapture(pending, System.nanoTime() + (timeoutMs + EVIDENCE_GIVE_UP_MARGIN_MS) * 1_000_000L)
-        capturing.set(capture)
-        pending.onEnd { capturing.compareAndSet(capture, null) }
+        lateinit var capture: EvidenceCapture
+        transport.submit(
+            request.withEnvelope(sessionId, generation, timeoutMs),
+            // Also when the caller was cancelled during the write: the driver has the capture, so
+            // the next command must wait for it.
+            onWritten = { pending ->
+                capture = EvidenceCapture(pending, System.nanoTime() + (timeoutMs + EVIDENCE_GIVE_UP_MARGIN_MS) * 1_000_000L)
+                capturing.set(capture)
+                pending.onEnd { capturing.compareAndSet(capture, null) }
+            },
+            admission = { sessionGate?.invoke() },
+        )
         return capture
     }
 
