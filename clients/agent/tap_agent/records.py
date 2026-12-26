@@ -26,7 +26,6 @@ import uuid
 from collections.abc import Callable, Iterator
 from typing import Any
 
-FORMAT = "tap-agent-recording/2"
 # Stopped histories kept when a new one starts; older ones are removed.
 KEEP_STOPPED = 20
 MAX_STEPS = 10_000
@@ -163,8 +162,8 @@ def _history_options(start: str | int | None, until: str | int | None, limit: in
     return lower, upper
 
 
-def _step_document(row: sqlite3.Row, *, sequence: int | None = None) -> dict[str, Any]:
-    step = {"seq": row["seq"] if sequence is None else sequence, "cursor": row["cursor"], "id": row["step_id"],
+def _step_document(row: sqlite3.Row) -> dict[str, Any]:
+    step = {"seq": row["seq"], "cursor": row["cursor"], "id": row["step_id"],
         **{key: row[key] for key in ("action", "kind", "serial", "started_at", "finished_at", "duration_ms")}}
     step["parameters"] = _decode(row["parameters"])
     step["targets"] = _decode(row["targets"])
@@ -430,14 +429,14 @@ class RecordStore:
         size = _bytes(parameters) + _bytes(targets) + 1024  # fixed metadata/outcome headroom
         row = connection.execute("SELECT count(*), coalesce(sum(length(CAST(parameters AS BLOB))+length(CAST(targets AS BLOB))+1024),0) FROM steps WHERE record_id=? AND seq!=?", (identifier, replacing or 0)).fetchone()
         if size > MAX_STEP_BYTES or row[0] >= MAX_STEPS or row[1] + size > MAX_RECORD_BYTES:
-            raise RecordError("recording size/step limit reached; stop/export it before more input; no new input was sent")
+            raise RecordError("recording size/step limit reached; no new input was sent")
 
     def begin(self, recording: dict[str, Any], action: str, parameters: dict[str, Any], *, kind: str = "action", step_id: str | None = None) -> int:
         """Caller holds its lease; commit a pending intent before any device mutation.
 
         A step an earlier process left ``running`` (it died mid-step) becomes ``unknown``: the
         lease is held, so nothing else is running it. An unknown outcome does not block later
-        steps; it stays in the history and makes its export ``complete: false``."""
+        steps; it stays in the history, which is then not ``complete``."""
         encoded = _json(parameters)
         with self._db(write=True, durable=False) as connection:
             current = connection.execute("SELECT state FROM records WHERE id=?", (recording["id"],)).fetchone()
@@ -458,35 +457,6 @@ class RecordStore:
             after = connection.execute("SELECT coalesce(max(seq),0) FROM steps WHERE record_id=?", (recording["id"],)).fetchone()[0]
             connection.execute("INSERT INTO markers(record_id,after_seq,name,at,serial,cursor,batch_id,attached_device_id) VALUES(?,?,?,?,?,?,?,?)",
                 (recording["id"], after, name, at or _now(), serial, cursor, batch_id, attached_device_id))
-
-    def marker_names(self) -> dict[str, list[str]]:
-        """Every history's markers as ``name@cursor`` by history id, oldest first."""
-        if not self._exists():
-            return {}
-        try:
-            with self._db() as connection:
-                names: dict[str, list[str]] = {}
-                for row in connection.execute("SELECT record_id,name,cursor FROM markers ORDER BY rowid"):
-                    names.setdefault(row[0], []).append(row[1] if row[2] is None else f"{row[1]}@{row[2]}")
-                return names
-        except _NoCatalog:
-            return {}
-
-    def markers(self, session: str, serial: str) -> list[dict[str, Any]]:
-        """The markers of this session's active history on ``serial`` (``name``, ``cursor``), oldest first."""
-        recording = self.active(session)
-        if recording is None:
-            return []
-        with self._db() as connection:
-            return [dict(row) for row in connection.execute("SELECT name,cursor FROM markers WHERE record_id=? AND serial=? ORDER BY rowid", (recording["id"], serial))]
-
-    def steps(self, session: str) -> dict[str, dict[str, Any]]:
-        """The steps of this session's active history by step id (``seq``, ``action``); empty when there is none."""
-        recording = self.active(session)
-        if recording is None:
-            return {}
-        with self._db() as connection:
-            return {row["step_id"]: {"seq": row["seq"], "action": row["action"]} for row in connection.execute("SELECT seq,action,step_id FROM steps WHERE record_id=? AND step_id IS NOT NULL", (recording["id"],))}
 
     def device(self, identifier: str, sequence: int, serial: str, attached_device_id: str | None = None) -> None:
         with self._db(write=True, durable=False) as connection:
@@ -545,50 +515,6 @@ class RecordStore:
                     connection.execute("UPDATE records SET log_status=? WHERE id=?", (_json(log_status), recording["id"]))
         return self.select(recording["name"], session)
 
-    def export(self, name: str | None, session: str, *, since: str | int | None = None, until: str | int | None = None) -> dict[str, Any]:
-        """The history as a document: its steps (each with its ``id``) and markers. ``since`` /
-        ``until`` cut it to the steps between two markers, each given by its name (the newest
-        marker with it) or its cursor."""
-        recording = self.select(name, session)
-        with self._db() as connection:
-            current = connection.execute("SELECT * FROM records WHERE id=?", (recording["id"],)).fetchone()
-            if current is None:
-                raise RecordError("recording was removed during export")
-            recording = dict(current)
-            members = [recording]
-            if recording.get("protected"):
-                members = [dict(row) for row in connection.execute("SELECT * FROM records WHERE protected=? ORDER BY rowid", (recording["protected"],))]
-                recording = {**members[0], **{key: members[-1][key] for key in ("state", "stopped_at", "stop_reason")}, "name": recording["protected"]}
-            steps, markers, artifacts = [], [], []
-            for member in members:
-                offset = len(steps)
-                artifacts.extend(self._artifact_document(row) for row in connection.execute("SELECT * FROM artifacts WHERE record_id=? ORDER BY at,id", (member["id"],)))
-                for row in connection.execute("SELECT * FROM steps WHERE record_id=? ORDER BY seq", (member["id"],)):
-                    steps.append(_step_document(row, sequence=offset + row["seq"]))
-                markers.extend({**dict(row), "after_seq": offset + row["after_seq"]} for row in connection.execute("SELECT name,at,after_seq,serial,cursor,batch_id,attached_device_id FROM markers WHERE record_id=? ORDER BY rowid", (member["id"],)))
-        log_status = next((_decode(row["log_status"]) for row in reversed(members) if row.get("log_status")), None)
-        bounds = {}
-        for key, wanted in (("since", since), ("until", until)):
-            if wanted is None:
-                continue
-            found = [marker for marker in markers if (marker["cursor"] == wanted if isinstance(wanted, int) else marker["name"] == wanted)]
-            if not found:
-                described = f"at cursor {wanted}" if isinstance(wanted, int) else f"named {wanted!r}"
-                raise RecordError(f"no marker {described} in history {recording['name']!r}")
-            bounds[key] = found[-1]
-        if "since" in bounds and "until" in bounds and markers.index(bounds["until"]) < markers.index(bounds["since"]):
-            raise RecordError("the --until marker was written before the --since marker")
-        if bounds:
-            low = bounds["since"]["after_seq"] if "since" in bounds else 0
-            high = bounds["until"]["after_seq"] if "until" in bounds else float("inf")
-            first = markers.index(bounds["since"]) if "since" in bounds else 0
-            last = markers.index(bounds["until"]) if "until" in bounds else len(markers) - 1
-            steps = [step for step in steps if low < step["seq"] <= high]
-            markers = markers[first:last + 1]
-        return {"format": FORMAT, "artifacts": artifacts, "recording": recording.get("protected"), **({"log_capture": log_status} if log_status is not None else {}), "markers": markers, **({"range": {key: {"name": marker["name"], "cursor": marker["cursor"]} for key, marker in bounds.items()}} if bounds else {}), **{key: recording[key] for key in ("name", "session", "connection_id", "started_at", "stopped_at", "stop_reason")},
-            "state": "live" if recording["state"] == "recording" else "stopped",
-            "complete": recording["state"] == "stopped" and (log_status is None or log_status.get("complete") is True) and all(s["outcome"]["status"] not in ("running", "unknown", "interrupted") for s in steps), "steps": steps}
-
     def connections(self, session: str) -> list[str]:
         """The server connections this session's histories were kept for, newest first."""
         if not self._exists():
@@ -599,17 +525,6 @@ class RecordStore:
                     "SELECT connection_id FROM records WHERE session=? ORDER BY rowid DESC", (session,))))
         except _NoCatalog:
             return []
-
-    def marker_anchor(self, name: str, devices: tuple[str, ...] = ()) -> list[dict[str, Any]]:
-        if not self._exists():
-            raise RecordError("no retained marker named " + repr(name))
-        with self._db() as connection:
-            rows = [dict(row) for row in connection.execute("SELECT m.*,r.connection_id FROM markers m JOIN records r ON r.id=m.record_id WHERE m.name=? ORDER BY m.rowid DESC", (name,))
-                if not devices or row["serial"] in devices]
-            if not rows:
-                raise RecordError("no retained marker named " + repr(name))
-            batch = rows[0]["batch_id"]
-            return [row for row in rows if row["batch_id"] == batch] if batch is not None else rows[:1]
 
     def artifact(self, recording: dict[str, Any], *, serial: str, attached_device_id: str,
                  started_at: str, directory: str, parts: list[str], failures: dict[str, str],
@@ -691,14 +606,6 @@ class RecordStore:
             if row is None:
                 raise RecordError("step is not retained; use a global history cursor or step ID")
             return {**_step_document(row), "connection_id": row["connection_id"]}
-
-    def cursor_time(self, cursor: int) -> str | None:
-        """Resolve an exact retained step boundary, never invent time for an expired cursor."""
-        if not self._exists():
-            return None
-        with self._db() as connection:
-            row = connection.execute("SELECT started_at FROM steps WHERE cursor=?", (cursor,)).fetchone()
-            return row[0] if row is not None else None
 
     def timeline(self, *, start: str | int | None = None, until: str | int | None = None, limit: int = 200, devices: tuple[str, ...] = ()) -> dict[str, Any]:
         """A bounded page of all retained client steps, using stable store-wide cursors.

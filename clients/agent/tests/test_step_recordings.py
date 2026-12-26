@@ -103,9 +103,8 @@ def test_markers_bound_history_and_are_stored_with_original_attachment(fake, age
     agent.tap("id=pay")
     agent.history("mark", "checkout")
     agent.history("mark", "paid")
-    assert list(agent.records.marker_names().values()) == [["checkout@1", "paid@2"]]
-    markers = agent.records.marker_anchor("checkout")
-    assert markers[0]["attached_device_id"] == "attached-first"
+    markers = agent.records.timeline()["markers"]
+    assert [(m["name"], m["cursor"], m["attached_device_id"]) for m in markers] == [("checkout", 1, "attached-first"), ("paid", 2, "attached-first")]
     saved = json.loads(agent.history(since_marker="checkout", until_marker="paid", logs=True, as_json=True))
     request = fake.history.requests[-1]
     assert request.from_marker == "checkout" and request.until_marker == "paid"  # the server resolves markers
@@ -141,7 +140,7 @@ def test_one_limit_pages_the_merged_timeline_and_log_filters_imply_logs(fake, ag
 def test_marker_names_remain_data_and_missing_markers_are_explicit(fake, agent):
     agent.attach("first")
     assert "'with space'" in agent.history("mark", "with space")
-    assert agent.records.marker_anchor("with space")[0]["name"] == "with space"
+    assert agent.records.timeline()["markers"][0]["name"] == "with space"
     with pytest.raises(AgentError, match="marker"):
         agent.history(since_marker="never")
 

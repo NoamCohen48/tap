@@ -370,7 +370,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p = verb("fill", "replace a field's text (no key events)", on_device, settle, budget)
     p.add_argument("target", help=TARGET_HELP)
     p.add_argument("text")
-    p.add_argument("--sensitive", action="store_true", help="a secret: the session log never holds the text")
+    p.add_argument("--sensitive", action="store_true", help="a secret: the session's history never holds the text")
 
     p = verb("type", "type into the focused field, or into TARGET after tapping it and waiting for its focus", on_device, settle)
     p.add_argument("target", nargs="?", help="optional, first as for fill: " + TARGET_HELP)
@@ -378,7 +378,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p.add_argument("--no-await-focus", action="store_false", dest="await_focus", help="with a target: explicitly skip its SDK focus wait")
     p.add_argument("--timeout", type=_command_duration, help="per tap/type budget, at most 120s (not an overall deadline)")
     p.add_argument("--focus-timeout", type=_command_duration, help="target focus wait budget; SDK default 10s, at most 120s")
-    p.add_argument("--sensitive", action="store_true", help="a secret: the session log never holds the text")
+    p.add_argument("--sensitive", action="store_true", help="a secret: the session's history never holds the text")
 
     p = verb("clear", "clear a field's text", on_device, settle, budget)
     p.add_argument("target", help=TARGET_HELP)
@@ -718,7 +718,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     return root
 
 
-# Verbs after which no app deaths are reported: they need no device or session (record, export
+# Verbs after which no app deaths are reported: they need no device or session (history
 # and the inventory work without one), end the session, or report deaths themselves.
 UNREPORTED = frozenset({"do", "replay", "watch", "attach", "sessions", "release", "devices", "server-info", "history", "map", "deaths", "evidence", "analyze", "avds", "emulator-start", "emulator-wait", "emulator-stop"})
 

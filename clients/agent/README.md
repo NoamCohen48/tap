@@ -57,7 +57,7 @@ tap-agent release
   frames inline, the full trace in a private file under `deaths/`); such a step exits 4.
   `--expect-death` makes a step require one, `deaths` lists the server's record, and
   `deaths --wait` blocks until the next one, for an agent to run in the background (it keeps no
-  idle session alive). An exported step lists the deaths it reported. Design: `.docs/app-deaths.md`.
+  idle session alive). A step in `history --json` lists the deaths it reported. Design: `.docs/app-deaths.md`.
 - `goal` reaches one goal with a model, checks the result in a second conversation and keeps the
   steps that worked under `TAP_AGENT_DIR/flows`, so the next run needs no model while the screens say
   the same. The model runs in a harness (`tap_agent/harness/`): `codex`, the installed Codex CLI with
