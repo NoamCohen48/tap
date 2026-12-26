@@ -18,7 +18,7 @@ class BlobChunk(
 
 /**
  * `BLOB_CHUNK` layout: 16 raw UUID bytes, a 4-byte unsigned big-endian chunk index, then the
- * chunk bytes (plan §"Blob transfer"). Chunks are contiguous and ordered per blob. The
+ * chunk bytes. Chunks are contiguous and ordered per blob. The
  * `BLOB_START`/`BLOB_END` payloads are `tap.wire.v1.BlobStart`/`BlobEnd`.
  */
 object BlobFrames {

@@ -12,7 +12,7 @@ plugins {
 tapPublication { maven("tap-client", "Kotlin client for the Tap host daemon") }
 
 dependencies {
-    // The generated tap.v1 types are an implementation detail (K-4): the public API is the SDK's
+    // The generated tap.v1 types are an implementation detail: the public API is the SDK's
     // own models. gRPC's channel type (the TapClient transport seam) and coroutines stay public.
     implementation(project(":contracts:api"))
     api(libs.grpc.stub)

@@ -14,7 +14,7 @@ export type Frame = {
   rotation: number;
   snapshotId: bigint;
   nodes: ScreenNode[];
-  /** Taken while the screen was changing: its overlay is provisional (decision 4). */
+  /** Taken while the screen was changing: its overlay is provisional. */
   moving: boolean;
   takenAt: Date;
 };

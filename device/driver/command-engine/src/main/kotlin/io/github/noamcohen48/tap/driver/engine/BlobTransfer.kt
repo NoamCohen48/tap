@@ -11,7 +11,7 @@ import java.util.concurrent.CountDownLatch
 /**
  * One artifact blob queued for the writer lane. The executor blocks in [await] while the
  * writer streams it; between chunks the writer honors cancellation and the request deadline,
- * so a `CANCEL` stops an active blob at the next chunk boundary (plan §"Blob transfer").
+ * so a `CANCEL` stops an active blob at the next chunk boundary.
  */
 class BlobTransfer internal constructor(
     internal val command: PendingCommand,

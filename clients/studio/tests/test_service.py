@@ -316,7 +316,7 @@ async def test_frames_stream_the_screen_and_end_on_release(attached, daemon):
     assert len(await asyncio.wait_for(rest(), 5)) <= 1
 
 
-# --- phase 5: editing, opening and replaying -------------------------------------------------------
+# --- editing, opening and replaying ----------------------------------------------------------------
 
 GO = {"node": {"resource": {"name": "go"}}}
 

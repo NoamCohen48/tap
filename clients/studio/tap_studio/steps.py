@@ -55,7 +55,7 @@ class CheckFailed(Exception):
 
 def prepare(step: studio.Step, secret_value: str | None, *, precondition_timeout_ms: int | None = None) -> studio.Step:
     """The step the page asked for, completed into what the recording holds: no id or outcome,
-    the inferred wait before an action on a node (decision 6), the gesture distance made
+    the inferred wait before an action on a node, the gesture distance made
     explicit. Raises ``RecordingError`` when the request breaks a rule of the format or the secret
     value does not fit the step."""
     prepared = studio.Step()

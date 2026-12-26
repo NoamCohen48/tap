@@ -9,7 +9,7 @@ plugins {
  */
 dependencies {
     api(project(":contracts:schema"))
-    // RE2 regex for user selectors: linear time, no backreferences/lookaround (plan §10).
+    // RE2 regex for user selectors: linear time, no backreferences/lookaround.
     api(libs.re2j)
 
     testImplementation(kotlin("test"))
