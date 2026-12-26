@@ -114,10 +114,25 @@ host/validation/build/install/tap-product-probe/bin/tap-product-probe emulator-5
 
 1. run `./gradlew :contracts:protocol:test :host:daemon:test` (the wire golden bytes and the
    server tests);
-2. regenerate the committed Python stubs with `clients/python/scripts/gen_stubs.py`;
-3. update the guide and reference pages that describe the change.
+2. regenerate the committed code. The page generators need `bun install` in the client's `web` folder:
 
-Only add fields and values. CI runs `buf lint` and `buf breaking` and fails on anything else.
+    ```bash
+    .venv/bin/python clients/python/scripts/gen_stubs.py   # needs the grpcio-tools it pins
+    .venv/bin/python scripts/gen_event_redaction.py
+    for client in studio watcher explorer test; do
+      .venv/bin/python clients/$client/scripts/gen_protos.py
+    done
+    ```
+
+3. update the guide and reference pages that describe the change, `.docs/server-api.md`, and
+   `.docs/protocol-contract.md` for the device protocol.
+
+After editing a client's own `proto` folder, run that client's `gen_protos.py`. The one of `tap-test` also
+writes `web/run/src/gen`; after a change in `web/run`, run its tests and build, then those of `clients/test/web`.
+
+While Tap is 0.x, a breaking change is fine. Delete what is no longer needed, without `reserved` or fields that do
+nothing, and set `contracts/proto/BREAKING_BASELINE` to the last commit on `main` before the break: CI runs
+`buf breaking` against it. CI also fails when generated code is out of date.
 
 ## Native image
 

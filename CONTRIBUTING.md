@@ -27,15 +27,19 @@ issues privately as described in [SECURITY.md](SECURITY.md), not in a public iss
 
 ## Rules for changes
 
-- **Invariants.** The driver is a separate package from the app. Selectors never use XPath or
+- **Invariants.** The driver is a separate package from the app and survives its force-stop and
+  clear-data. Selectors never use XPath or
   a hierarchy dump on the hot path. No element handles are kept between commands. Mutations
-  need exactly one match. A transmitted mutation is never replayed. Every ADB call names its
-  serial (`-s`). A change that weakens any of these will not be merged.
-- **Layering.** Clients depend only on `:contracts:api`; nothing under `host/` depends on
+  need exactly one match, checked before any input. A transmitted mutation is never replayed: a
+  connection lost after it was accepted is `INDETERMINATE`. Request IDs strictly increase per
+  session generation, and old generations are rejected. Every ADB call names its serial (`-s`),
+  and never uses `forward --remove-all`. A change that weakens any of these will not be merged.
+- **Layering.** All ADB, journal, lease, driver and app lifecycle code is in `:host:core`, reached
+  through the server. Clients depend only on `:contracts:api`; nothing under `host/` depends on
   `clients/`; product code never depends on `:host:validation`.
 - **The driver assumes nothing about the app.** It performs the action and reports what
   happened; tests assert the effect. Discuss driver behaviour changes in an issue first.
-- **Protocol changes** only add fields and values; see
+- **Protocol changes** need regenerated code, and a new baseline when they break something; see
   [Changing the protocol](docs/development/building-and-testing.md#changing-the-protocol).
 - **Public API.** Every public Kotlin and Python symbol needs KDoc or a docstring; the API
   reference is generated from them. Update the guide in `docs/` with any user-visible change,
