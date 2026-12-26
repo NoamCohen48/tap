@@ -2412,7 +2412,9 @@ class DeviceSessionTest {
                             starts += command
                             when {
                                 "missing://" in command -> {
-                                    ok(
+                                    // Android 15 exits with 1 here, older versions with 0.
+                                    Adb.Result(
+                                        1,
                                         "Starting: Intent { act=android.intent.action.VIEW }\nError: Activity not started, unable to resolve Intent",
                                     )
                                 }

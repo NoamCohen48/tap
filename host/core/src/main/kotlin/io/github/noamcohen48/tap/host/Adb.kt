@@ -2210,7 +2210,23 @@ open class Adb internal constructor(
     ): String {
         val clear = if (clearTask) listOf("--activity-clear-task") else emptyList()
         val args = listOf("shell", "am", "start", "-W") + clear + extras.flatMap(::extraArguments).map(::shellQuote) + listOf("-n", shellQuote(component))
-        return exec(serial, *args.toTypedArray(), timeoutMs = timeoutMs)
+        return amStart(serial, *args.toTypedArray(), timeoutMs = timeoutMs)
+    }
+
+    /**
+     * Runs an `am start` and returns its output, also when it says the start failed: from Android 15 on
+     * `am` exits with 1 then, before it with 0. The caller reads both with [AmStartOutput.failure].
+     */
+    private suspend fun amStart(
+        serial: String,
+        vararg arguments: String,
+        timeoutMs: Long,
+    ): String {
+        val result = execResult(serial, *arguments, timeoutMs = timeoutMs)
+        if (result.exitCode != 0 && AmStartOutput.failure(result.output) == null) {
+            throw AdbCommandException(serial, arguments.toList(), result.exitCode, result.output)
+        }
+        return result.output
     }
 
     /**
@@ -2222,7 +2238,7 @@ open class Adb internal constructor(
         component: String,
         timeoutMs: Long,
     ): String =
-        exec(
+        amStart(
             serial,
             "shell",
             "am",
@@ -2248,7 +2264,7 @@ open class Adb internal constructor(
     ): String {
         val target = packageName?.let { listOf("-p", shellQuote(it)) } ?: emptyList()
         val args = listOf("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", shellQuote(uri)) + target
-        return exec(serial, *args.toTypedArray(), timeoutMs = timeoutMs)
+        return amStart(serial, *args.toTypedArray(), timeoutMs = timeoutMs)
     }
 
     /** The package's MAIN/LAUNCHER activity as `package/activity`, or null when it has none. */
@@ -2287,7 +2303,7 @@ open class Adb internal constructor(
             exec(serial, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", action, timeoutMs = 10_000)
                 .lineSequence().map(String::trim).lastOrNull { '/' in it }
                 ?: throw DeviceSettingException(serial, "Android did not resolve a Wi-Fi settings activity")
-        val output = exec(serial, "shell", "am", "start", "-a", action, "-n", shellQuote(component), timeoutMs = 10_000)
+        val output = amStart(serial, "shell", "am", "start", "-a", action, "-n", shellQuote(component), timeoutMs = 10_000)
         if (AmStartOutput.failure(output) != null) throw DeviceSettingException(serial, "Android did not open Wi-Fi settings")
         return component.substringBefore('/')
     }

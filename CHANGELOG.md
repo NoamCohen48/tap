@@ -20,6 +20,8 @@ name the components affected. Earlier releases used independent version lines. T
       cancelled, a full screen cache no longer holds up the history, and a test saved as a file no longer
       misses log lines written while the list of apps was read.
 - **Server**: `app("A").install(...)` refuses the APK of another app before it installs anything.
+- **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again
+  (`AppLifecycleException`, Python `AppLifecycleError`) instead of a failed ADB command.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
   they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
   (MCP `settle=false`) leaves it out.
