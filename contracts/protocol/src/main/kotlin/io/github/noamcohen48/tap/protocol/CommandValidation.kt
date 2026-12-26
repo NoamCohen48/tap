@@ -26,7 +26,7 @@ import io.github.noamcohen48.tap.api.v1.TextProperty
 import io.github.noamcohen48.tap.wire.v1.Request
 import io.github.noamcohen48.tap.wire.v1.Request.BodyCase
 
-/** Which internal evaluator a selector compiles to (plan §10, "Query plans"). */
+/** Which internal evaluator a selector compiles to. */
 enum class SelectorPlanKind {
     /** Every predicate maps onto one window-scoped `BySelector`. */
     NATIVE,

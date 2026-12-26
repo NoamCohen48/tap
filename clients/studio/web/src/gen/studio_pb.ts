@@ -1336,7 +1336,7 @@ export const ListNotificationsResponseSchema: GenMessage<ListNotificationsRespon
 export type PerformRequest = Message<"tap.studio.v1.PerformRequest"> & {
   /**
    * The step to run. `id` and `outcome` are ignored and an action's `wait` must be absent: the
-   * studio sets the id, infers the wait (decision 6), fills in the gesture defaults and measures
+   * studio sets the id, infers the wait, fills in the gesture defaults and measures
    * the outcome.
    *
    * @generated from field: tap.studio.v1.Step step = 1;

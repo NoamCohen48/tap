@@ -502,7 +502,7 @@ message ListNotificationsResponse {
 
 message PerformRequest {
   // The step to run. `id` and `outcome` are ignored and an action's `wait` must be absent: the
-  // studio sets the id, infers the wait (decision 6), fills in the gesture defaults and measures
+  // studio sets the id, infers the wait, fills in the gesture defaults and measures
   // the outcome.
   Step step = 1;
   // The value of the step's `secret` (a secret set_text or type step, and only then): sent to the

@@ -1,4 +1,4 @@
-// Where nodes are on the frame, and which node a point means (decision 4: a click is hit-tested
+// Where nodes are on the frame, and which node a point means (a click is hit-tested
 // against the snapshot of the frame it was made on).
 //
 // Node bounds and the screenshot are both in the display's current orientation, in device

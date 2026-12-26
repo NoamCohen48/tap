@@ -113,7 +113,7 @@ class CommandPipeline(
         }
     }
 
-    /** PING answers, a priority lane: the writer drains it between blob chunks too (E-4). */
+    /** PING answers, a priority lane: the writer drains it between blob chunks too. */
     private val pendingPongs = LinkedBlockingQueue<Long>()
     private val executorDone = CountDownLatch(1)
     private val writerDone = CountDownLatch(1)

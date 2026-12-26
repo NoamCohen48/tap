@@ -1,5 +1,5 @@
 /*
- * Convention plugins shared by the JVM modules (B-2): `tap.kotlin-jvm`, `tap.published` and
+ * Convention plugins shared by the JVM modules: `tap.kotlin-jvm`, `tap.published` and
  * `tap.dokka`. Versions come from the root catalog, gradle/libs.versions.toml.
  */
 dependencyResolutionManagement {
