@@ -191,7 +191,9 @@ message UnfreezeRotation {}
 message DismissKeyguard {}
 message DumpHierarchy {}
 
+// Whether the node the selector asks for is there: any match, or with an `at` pick at least index + 1.
 message Exists { Selector selector = 1; }
+// The matches, capped at 1000; a selector pick does not affect the count.
 message Count { Selector selector = 1; }
 message Snapshot { Selector selector = 1; }
 // Whether a tap on the selected node would land on it now: `bool` is true when the selector
@@ -201,11 +203,13 @@ message Snapshot { Selector selector = 1; }
 // input. Enabled state is not part of it. An older implementation rejects this operation.
 message Reachable { Selector selector = 1; }
 
+// Waits until the selector has a match; with an `at` pick, at least index + 1 of them.
 message WaitVisible {
   Selector selector = 1;
   // true = wait for exactly one match (a mutation's precondition); false = one or more.
   bool exactly_one = 2;
 }
+// Waits until `exists` is false for the selector.
 message WaitGone { Selector selector = 1; }
 // Wait for an exact count of exposed matches. Counts greater than 1000 are
 // reported as 1001 (at least 1001); a selector pick does not affect the count.

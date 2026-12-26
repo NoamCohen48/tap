@@ -40,22 +40,24 @@ internal class UiObjectAccess(
     }
 
     /**
-     * Presence query: at least one match in the searched windows, ignoring the match limit. Null
+     * Presence query: whether the node the selector's pick asks for is there, so `at(2)` needs three
+     * matches; without a pick, one or more. Null
      * when the tree changed under the search (a stale object): the answer is unknown, never
      * "absent", so callers poll again instead of reporting a re-render as gone.
      */
     fun presence(target: CompiledSelector): Boolean? =
         try {
-            when (target) {
-                is CompiledSelector.Native -> device.hasObject(target.by)
-
-                is CompiledSelector.Traversal -> findObjects(target, 1).onEach(UiObject2::recycle).isNotEmpty()
+            val needed = target.pick.present
+            if (needed == 1 && target is CompiledSelector.Native) {
+                device.hasObject(target.by)
+            } else {
+                findObjects(target, needed).onEach(UiObject2::recycle).size == needed
             }
         } catch (_: StaleObjectException) {
             null
         }
 
-    /** Number of matches in the searched windows, capped at [MAX_MATCH_COUNT]; null when stale (see [presence]). */
+    /** Number of matches in the searched windows whatever the pick, capped at [MAX_MATCH_COUNT]; null when stale (see [presence]). */
     fun count(target: CompiledSelector, limit: Int = MAX_MATCH_COUNT): Int? =
         try {
             findObjects(target, limit).onEach(UiObject2::recycle).size

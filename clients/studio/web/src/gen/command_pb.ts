@@ -194,6 +194,8 @@ export const DumpHierarchySchema: GenMessage<DumpHierarchy> = /*@__PURE__*/
   messageDesc(file_command, 7);
 
 /**
+ * Whether the node the selector asks for is there: any match, or with an `at` pick at least index + 1.
+ *
  * @generated from message tap.v1.Exists
  */
 export type Exists = Message<"tap.v1.Exists"> & {
@@ -211,6 +213,8 @@ export const ExistsSchema: GenMessage<Exists> = /*@__PURE__*/
   messageDesc(file_command, 8);
 
 /**
+ * The matches, capped at 1000; a selector pick does not affect the count.
+ *
  * @generated from message tap.v1.Count
  */
 export type Count = Message<"tap.v1.Count"> & {
@@ -268,6 +272,8 @@ export const ReachableSchema: GenMessage<Reachable> = /*@__PURE__*/
   messageDesc(file_command, 11);
 
 /**
+ * Waits until the selector has a match; with an `at` pick, at least index + 1 of them.
+ *
  * @generated from message tap.v1.WaitVisible
  */
 export type WaitVisible = Message<"tap.v1.WaitVisible"> & {
@@ -292,6 +298,8 @@ export const WaitVisibleSchema: GenMessage<WaitVisible> = /*@__PURE__*/
   messageDesc(file_command, 12);
 
 /**
+ * Waits until `exists` is false for the selector.
+ *
  * @generated from message tap.v1.WaitGone
  */
 export type WaitGone = Message<"tap.v1.WaitGone"> & {
