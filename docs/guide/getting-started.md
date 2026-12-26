@@ -75,6 +75,10 @@ Test runners can start and stop it for you: see [The tap server](server.md#who-s
 pip install https://github.com/NoamCohen48/tap/releases/download/v0.4.0/tap_e2e-0.4.0-py3-none-any.whl
 ```
 
+From the release after 0.4.0 on, pip can install the server too: each release has a `tap_daemon-…` wheel for
+Linux on x86-64 (glibc) and one for macOS on Apple silicon. Give pip its URL next to this one. You then have
+`tap` in the virtual environment, and `tap_manage_daemon` finds it with nothing on `PATH`.
+
 The package `tap-e2e` (imported as `tap_e2e`) registers a pytest plugin that provides attached
 devices as fixtures.
 

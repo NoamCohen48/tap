@@ -6,6 +6,10 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+- **Tap server as a Python package**: each release now has a `tap-daemon` wheel for Linux x86-64 and one for macOS on
+  Apple silicon with the native `tap` in it, so pip can install the server into your virtual environment. The Python
+  client finds it by itself (`TAP_BIN`, then this package, then `PATH`). It is not on PyPI: install it from the
+  release, next to `tap-e2e`. `tap-e2e[daemon]` names the matching version.
 - **Security, server**: a secret could be readable in the logs in three cases, all fixed: at the point where a long text was
   cut short, after the first 256 texts typed with `sensitive`, and in the failure message of a test.
   Past 4,096 such texts, typing one more now fails before input.

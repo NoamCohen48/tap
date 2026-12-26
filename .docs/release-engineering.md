@@ -49,6 +49,7 @@ The optional sync SDK sharing the release number does not force consumers to upg
 | Asset | Contents |
 |---|---|
 | `tap-<v>-linux-x86_64`, `tap-<v>-macos-aarch64` | Native server with bundled driver APKs |
+| `tap_daemon-<v>-py3-none-<platform>.whl` | The same native server for pip, one per platform ([below](#the-tap-daemon-wheel)) |
 | `tap-<v>-server-jvm.zip` | Standalone JVM server, Java 17+ |
 | `tap_e2e`, `tap_agent`, `tap_studio`, `tap_watcher`, `tap_explorer`, `tap_test` wheel + sdist | All Python components; Studio/watcher/explorer/test carry their built pages |
 | `tap-<v>-maven.zip` | `tap-schema`, `tap-api`, `tap-client`, `tap-junit5`, `tap-sync-sdk` at the same version, in Maven layout |
@@ -60,6 +61,24 @@ bundle. Inside that bundle it remains `server/tap-<v>-jvm.zip`, as the installer
 The Maven zip and bundles need no GitHub token. Maven artifacts also go to GitHub Packages;
 Python distributions optionally go to PyPI (`PUBLISH_TO_PYPI=true`, trusted publishing set
 up for all four projects). Neither registry needs to be readable to assemble bundles.
+
+### The `tap-daemon` wheel
+
+`scripts/build_daemon_wheel.py` packs each native binary, a small `tap_daemon` module that names its path, and a
+`tap` command into a wheel (`packaging/daemon`). It takes the version from `tap.version`, so there is no mirror to
+keep. The platform tag is read from the binary: the newest glibc symbol it needs (`manylinux_2_34_x86_64` today)
+or the minimum macOS version. CI and the release install the wheel in an empty environment and run it from there
+(`.github/scripts/daemon-wheel-smoke.sh`). `tap_e2e.client.find_binary` looks at `TAP_BIN`, then this package,
+then `PATH`.
+
+`tap-e2e` names it as the extra `daemon`, for the two platforms that have a wheel, and not as a plain
+dependency: nothing is on PyPI, so pip could not resolve it, and every install from a release URL or from the
+repository would fail. Turn it into a plain dependency when PyPI publishing is enabled. Before that, register
+the name `tap-daemon` there together with the others: until it is ours, the extra must be installed with the
+wheel's URL next to it, or pip could fetch a stranger's package. The platform bundles have the binary itself and leave the wheel out.
+
+`release_version.py` also rejects a Python package that asks for a version of `tap-e2e` or `tap-daemon` other
+than the release's, so a version bump cannot leave a stale lower bound behind.
 
 ## Release pipeline (`.github/workflows/release.yml`)
 

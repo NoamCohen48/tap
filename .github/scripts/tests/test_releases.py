@@ -1,11 +1,13 @@
 """Release regressions: no credentials, registry or device required."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import importlib.util
 import os
 import pathlib
 import re
+import struct
 import sys
 import tempfile
 import unittest
@@ -30,6 +32,7 @@ versions = load("release_version", ".github/scripts/release_version.py")
 plan = load("prepare_release", ".github/scripts/prepare_release.py")
 publisher = load("publish_maven", ".github/scripts/publish_maven.py")
 bundles = load("build_bundle", "scripts/build_bundle.py")
+daemon_wheel = load("build_daemon_wheel", "scripts/build_daemon_wheel.py")
 stage = load("stage_release", ".github/scripts/stage_release.py")
 site = load("site_release", ".github/scripts/site_release.py")
 
@@ -67,6 +70,16 @@ class VersionTests(unittest.TestCase):
                 versions.resolve(tag, self.root)
         (self.root / "clients/watcher/pyproject.toml").write_text('[project]\nversion = "0.0.1"\n')
         with self.assertRaisesRegex(ValueError, "watcher"):
+            versions.resolve(root=self.root)
+
+    def test_a_part_that_asks_for_another_version_of_tap_is_rejected(self):
+        path = self.root / "clients/agent/pyproject.toml"
+        for dependencies in ('dependencies = ["tap-e2e>=0.0.9", "mcp>=2"]',
+                             '[project.optional-dependencies]\ndaemon = ["tap-daemon==0.0.9; sys_platform == \'linux\'"]'):
+            path.write_text(f'[project]\nversion = "0.1.0"\n{dependencies}\n')
+            with self.subTest(dependencies=dependencies), self.assertRaisesRegex(ValueError, "0.0.9, expected 0.1.0"):
+                versions.resolve(root=self.root)
+            path.write_text(f'[project]\nversion = "0.1.0"\n{dependencies.replace("0.0.9", "0.1.0")}\n')
             versions.resolve(root=self.root)
 
     def test_independent_or_duplicate_gradle_versions_are_rejected(self):
@@ -216,6 +229,8 @@ class BundleTests(unittest.TestCase):
             (self.assets / f"tap-0.1.0-{platform}").write_bytes(b"native server")
         with zipfile.ZipFile(self.assets / "tap-0.1.0-server-jvm.zip", "w") as zipped:
             zipped.writestr("tap-0.1.0/bin/tap", "#!/bin/sh\n")
+        for tag in ("manylinux_2_34_x86_64", "macosx_15_0_arm64"):
+            (self.assets / f"tap_daemon-0.1.0-py3-none-{tag}.whl").write_bytes(b"wheel")
         for package in bundles.PACKAGES:
             with zipfile.ZipFile(self.assets / f"{package}-0.1.0-py3-none-any.whl", "w") as zipped:
                 zipped.writestr(f"{package}-0.1.0.dist-info/METADATA", "Metadata-Version: 2.1\nVersion: 0.1.0\n")
@@ -293,6 +308,11 @@ class BundleTests(unittest.TestCase):
             self.assemble()
         self.assertFalse(self.out.exists())
 
+    def test_each_native_server_needs_its_wheel(self):
+        (self.assets / "tap_daemon-0.1.0-py3-none-macosx_15_0_arm64.whl").unlink()
+        with self.assertRaisesRegex(ValueError, "macosx"):
+            self.assemble()
+
     def test_wheel_metadata_and_built_page_are_verified(self):
         wheel = self.assets / "tap_watcher-0.1.0-py3-none-any.whl"
         with zipfile.ZipFile(wheel, "w") as zipped:
@@ -339,6 +359,41 @@ class BundleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "refusing to replace"):
                 publisher.upload(self.maven, "0.1.0", "https://example.test", "actor", "token")
             self.assertEqual(len(writes), count)
+
+
+class DaemonWheelTests(unittest.TestCase):
+    ELF = b"\x7fELF\x02\x01" + bytes(12) + struct.pack("<H", 62) + b"\0GLIBC_2.2.5\0GLIBC_2.34\0GLIBC_2.17\0"
+
+    @staticmethod
+    def mach_o(minimum, cpu=0x0100000C):
+        commands = struct.pack("<4I", 0x19, 16, 0, 0) + struct.pack("<6I", 0x32, 24, 1, minimum, 0, 0)
+        return struct.pack("<8I", 0xFEEDFACF, cpu, 0, 2, 2, len(commands), 0, 0) + commands
+
+    def test_the_tag_is_what_the_executable_needs(self):
+        self.assertEqual(daemon_wheel.platform_tag(self.ELF), "manylinux_2_34_x86_64")
+        self.assertEqual(daemon_wheel.platform_tag(self.mach_o(15 << 16)), "macosx_15_0_arm64")
+        self.assertEqual(daemon_wheel.platform_tag(self.mach_o(14 << 16 | 2 << 8)), "macosx_15_0_arm64")
+        for other in (b"#!/bin/sh", self.mach_o(15 << 16, cpu=0x01000007), self.ELF.replace(b"GLIBC", b"OTHER")):
+            with self.assertRaises(ValueError):
+                daemon_wheel.platform_tag(other)
+
+    def test_the_wheel_holds_an_executable_and_a_correct_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "tap").write_bytes(self.ELF)
+            wheel = daemon_wheel.build(root / "tap", root / "dist", "0.1.0")
+            self.assertEqual(wheel.name, "tap_daemon-0.1.0-py3-none-manylinux_2_34_x86_64.whl")
+            with zipfile.ZipFile(wheel) as zipped:
+                self.assertEqual(zipped.getinfo("tap_daemon/bin/tap").external_attr >> 16 & 0o777, 0o755)
+                self.assertIn(b"\nVersion: 0.1.0\n", zipped.read("tap_daemon-0.1.0.dist-info/METADATA"))
+                record = [line.rsplit(",", 2) for line in zipped.read("tap_daemon-0.1.0.dist-info/RECORD").decode().splitlines()]
+                self.assertEqual(sorted(name for name, _, _ in record), sorted(zipped.namelist()))
+                for name, digest, size in record:
+                    if digest:
+                        data = zipped.read(name)
+                        self.assertEqual(int(size), len(data))
+                        encoded = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+                        self.assertEqual(digest, f"sha256={encoded}")
 
 
 if __name__ == "__main__":
