@@ -21,6 +21,11 @@ Homepage = "https://github.com/NoamCohen48/tap"
 Documentation = "https://noamcohen48.github.io/tap/"
 
 [project.optional-dependencies]
+# The native server. Not a plain dependency while the packages are not on PyPI: pip could not find it.
+daemon = [
+    "tap-daemon==0.4.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "tap-daemon==0.4.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
 # typing_extensions: `Self` for type checkers on 3.10 (imported under TYPE_CHECKING only).
 dev = ["grpcio-tools>=1.84.0", "pytest>=8", "pytest-xdist>=3.5", "typing_extensions>=4.0"]
 

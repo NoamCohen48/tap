@@ -105,7 +105,8 @@ in the Maven repository too. See [Releases and versions](reference/releases.md).
 
 ## One part at a time
 
-The same release also carries individual server binaries, Python wheels and source packages,
+The same release also carries individual server binaries (from the release after 0.4.0 on, also as
+`tap_daemon` wheels for pip), Python wheels and source packages,
 and `tap-0.4.0-maven.zip` (the Maven repository, without a GitHub token). Maven artifacts are
 also available from GitHub Packages, which needs a token. They are linked from
 [Getting started](guide/getting-started.md) and listed on the

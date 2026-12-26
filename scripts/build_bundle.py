@@ -52,6 +52,12 @@ def assemble(version: str, assets: pathlib.Path, maven: pathlib.Path, docs: path
     require(docs / "README.md")
     expected = [f"tap-{version}-{platform}" for platform in PLATFORMS[:2]]
     expected.append(f"tap-{version}-server-jvm.zip")
+    # One tap-daemon wheel per native server; its tag also says which system version it needs.
+    for system in ("manylinux_*_x86_64", "macosx_*_arm64"):
+        found = [path.name for path in assets.glob(f"tap_daemon-{py_version}-py3-none-{system}.whl")]
+        if len(found) != 1:
+            raise ValueError(f"expected one tap_daemon {py_version} wheel for {system}, found {found}")
+        expected.extend(found)
     for package in PACKAGES:
         wheel = assets / f"{package}-{py_version}-py3-none-any.whl"
         require(wheel)
