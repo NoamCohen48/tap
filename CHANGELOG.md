@@ -18,6 +18,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server**:
     - A command cancelled at the moment it is sent to the device no longer costs the device connection: the server cancels
       it on the device, as it does a moment later, and the next command works.
+    - A device-event watch that is cancelled as it starts no longer costs the device connection either.
     - The driver log and the device log can be read after the driver died.
     - A session closes on time while long ADB work runs, so the device's settings are restored.
     - A crash read again from the log hours later is no longer reported as a new one.
