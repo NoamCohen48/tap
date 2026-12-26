@@ -18,7 +18,7 @@ from tap_agent.flows import Flows, durable
 from tap_agent.render import ScreenSnapshot
 from tap_agent.step_capture import sending
 from tap_agent.steps import execute, parse
-from tap_e2e import ServerError
+from tap_e2e import Device, ServerError
 from tap_e2e import proto as pb
 
 from .test_agent import _node, _screen
@@ -255,6 +255,37 @@ def test_steps_saved_in_an_older_format_are_not_used(fake, agent, codex, pages):
     kept = next(agent.out_dir.joinpath("flows").iterdir())
     kept.write_text(kept.read_text().replace("tap-flow/4", "tap-flow/3"))
     assert Flows(agent.out_dir / "flows").load("Open apps", None) == []
+
+
+@pytest.mark.parametrize("settle", ["", " --no-settle"])
+def test_a_checked_step_is_not_sent_when_the_last_look_fails(fake, agent, pages, monkeypatch, settle):
+    monkeypatch.setattr("tap_agent.steps.FIND_TIMEOUT", 0.2)
+    real, broken = Device.screen_snapshot, True
+
+    def read(self, *args, **kwargs):
+        if broken and kwargs.get("peek"):
+            raise ServerError("UNAVAILABLE", "no answer")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Device, "screen_snapshot", read)
+    steps = [f"tap text=Apps{settle}"]
+    report = execute(agent, parse(steps), check=lambda index, step, screen: screen)
+    assert report.failure is not None and "could not be read again" in report.text and _taps(fake) == 0
+    broken = False
+    assert execute(agent, parse(steps), check=lambda index, step, screen: screen).failure is None and _taps(fake) == 1
+
+
+@pytest.mark.parametrize("settle", ["", " --no-settle"])
+def test_a_checked_step_is_not_sent_to_a_window_that_came_after_the_check(fake, agent, pages, monkeypatch, settle):
+    monkeypatch.setattr("tap_agent.steps.FIND_TIMEOUT", 0.0)
+    _in_front(fake)
+
+    def check(index, step, screen):
+        _in_front(fake, "com.bank")
+        return screen
+
+    report = execute(agent, parse([f"tap text=Apps{settle}"]), check=check)
+    assert "the window in front changed after the check" in report.text and _taps(fake) == 0
 
 
 def test_a_saved_step_waits_for_its_target_and_is_not_sent_without_it(fake, agent, codex, pages, monkeypatch):
