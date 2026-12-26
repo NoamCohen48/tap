@@ -190,4 +190,28 @@ class AppServiceTest {
         assertEquals(Status.Code.NOT_FOUND, locales())
         assertEquals(Status.Code.NOT_FOUND, locales("fr-FR", "en"))
     }
+
+    @Test
+    fun `an APK of another app is refused before it reaches the device`() {
+        val bytes = Files.createTempFile("other", ".apk")
+        java.util.zip.ZipOutputStream(Files.newOutputStream(bytes)).use {
+            it.putNextEntry(java.util.zip.ZipEntry("AndroidManifest.xml"))
+            it.write(java.util.HexFormat.of().parseHex(OTHER_APP_MANIFEST))
+        }
+        val apk = Files.readAllBytes(bytes)
+        val refused =
+            runBlocking {
+                assertFailsWith<StatusException> {
+                    stub.install(flowOf(header(apk.size.toLong()), InstallRequest.newBuilder().setChunk(ByteString.copyFrom(apk)).build()))
+                }
+            }
+        assertEquals(Status.Code.INVALID_ARGUMENT, refused.status.code)
+        assertEquals("the APK is a.b, not com.test; nothing was installed", refused.status.description)
+        assertTrue(stateDir.resolve("uploads").listDirectoryEntries().isEmpty())
+    }
+
+    private companion object {
+        /** `<manifest package="a.b">` in Android's binary form. */
+        const val OTHER_APP_MANIFEST = "030008008400000001001c00440000000300000000000000000100002800000000000000000000000b0000001500000008086d616e69666573740007077061636b616765000303612e620000020110003800000001000000ffffffffffffffff00000000140014000100000000000000ffffffff01000000020000000800000302000000"
+    }
 }
