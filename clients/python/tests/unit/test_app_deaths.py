@@ -9,7 +9,7 @@ import time
 
 import pytest  # type: ignore[import-not-found]
 
-from tap_e2e import AppDeathKind, AppDiedError, CommandError, ErrorCode, TapClient, desc, text
+from tap_e2e import AppDeathKind, AppDiedError, CallOutcome, CommandError, ErrorCode, ServerError, TapClient, TapError, _deaths, desc, text
 from tap_e2e import _gen as pb
 
 from .conftest import TOKEN
@@ -210,3 +210,26 @@ def test_a_block_ignores_a_death_of_another_device_or_from_before_it(fake, devic
         with pytest.raises(CommandError):
             with block():
                 device.screen.element(text("Pay")).tap()
+
+
+@pytest.mark.parametrize("block", ["guard", "allow_deaths"])
+def test_a_lookup_that_fails_does_not_hide_why_the_block_failed(fake, device, monkeypatch, caplog, block):
+    def lost(*_args, **_options):
+        raise TapError("the server is gone")
+
+    for error in (AssertionError("no confirmation"), None):
+        with pytest.raises(AssertionError if error else TapError, match="no confirmation" if error else "the server is gone"):
+            with getattr(device, block)():
+                monkeypatch.setattr(_deaths, "list_deaths", lost)
+                if error is not None:
+                    raise error
+        monkeypatch.undo()
+    assert "the server is gone" in caplog.text
+
+
+def test_a_death_that_ends_a_guarded_block_keeps_the_outcome_of_its_call(fake, device):
+    with pytest.raises(AppDiedError) as failure:
+        with device.guard():
+            fake.devices.deaths.append(death(1))
+            raise ServerError("UNAVAILABLE", "refused", outcome=CallOutcome.NOT_STARTED)
+    assert failure.value.outcome is CallOutcome.NOT_STARTED
