@@ -277,9 +277,9 @@ internal class RetainedLogs(
                 val reserve = maxOf(metadataReserve(), updated.serializedSize.toLong() * 3 + METADATA_RESERVE)
                 check(diskBytes() + reserve < policy.hardBytes && freeBytes(root) >= policy.minFreeBytes + reserve)
                 save(updated)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 // Reported as this source's issue (rangeErrors), like any capture failure.
-                fail(archive, "could not extend the recording to this attachment")
+                fail(archive, "could not extend the recording to this attachment", error)
                 runCatching { save(updated) }
             }
             recordings[saved.id] = updated
@@ -601,8 +601,8 @@ internal class RetainedLogs(
             archive.unsynced.add(segment.path)
             markDirty(archive)
             evict()
-        } catch (_: Exception) {
-            fail(archive, "durable log storage failed; retained evidence is incomplete")
+        } catch (error: Exception) {
+            fail(archive, "durable log storage failed; retained evidence is incomplete", error)
         }
     }
 
@@ -629,8 +629,8 @@ internal class RetainedLogs(
             forceSegments(archive)
             save(archive)
             dirty -= archive
-        } catch (_: Exception) {
-            fail(archive, "could not finalize durable log capture")
+        } catch (error: Exception) {
+            fail(archive, "could not finalize durable log capture", error)
         }
     }
 
@@ -645,8 +645,8 @@ internal class RetainedLogs(
         try {
             forceSegments(archive)
             save(archive)
-        } catch (_: Exception) {
-            fail(archive, "durable log storage failed; retained evidence is incomplete")
+        } catch (error: Exception) {
+            fail(archive, "durable log storage failed; retained evidence is incomplete", error)
         }
     }
 
@@ -705,9 +705,9 @@ internal class RetainedLogs(
                 archive.evidence.dropUnused()
                 evidenceChanged = true
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             // Fail closed: the caller must not believe its new rule reached durable evidence.
-            fail(archive, REDACTION_FAILED)
+            fail(archive, REDACTION_FAILED, error)
             throw DaemonPreconditionException("could not apply redaction to retained logs; inspect private storage before sharing")
         } finally {
             rewrittenScreens.clear()
@@ -739,9 +739,9 @@ internal class RetainedLogs(
                     }
                 if (updated != original) rewrite(segment, updated)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             // The device command may already have mutated: evidence failure must not replace its result.
-            fail(archive, "could not preserve log step association")
+            fail(archive, "could not preserve log step association", error)
         }
     }
 
@@ -1136,10 +1136,12 @@ internal class RetainedLogs(
     private fun fail(
         archive: Archive,
         reason: String,
+        cause: Exception? = null,
     ) {
         if (!archive.withheld) archive.error = reason
         archive.errorAt = minOf(archive.errorAt, archive.cursor)
-        warning("${archive.serial}: $reason")
+        // The cause only here: it can name a path of this machine, and the history can be shared.
+        warning("${archive.serial}: $reason" + if (cause == null) "" else " ($cause)")
         runCatching { save(archive) }
     }
 
