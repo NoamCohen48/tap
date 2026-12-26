@@ -22,6 +22,10 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server**: `app("A").install(...)` refuses the APK of another app before it installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again
   (`AppLifecycleException`, Python `AppLifecycleError`) instead of a failed ADB command.
+- **Driver** (changes results): `exists` and the waits for visible and gone now honour `at(n)`: they ask for that match, as
+  `tap` does. `count` still counts all matches.
+- **Driver**: `is_reachable` and gestures see what covers an element on another display (Android 11 and later).
+  A location permission's accuracy and choice must be in the same dialog.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
   they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
   (MCP `settle=false`) leaves it out.

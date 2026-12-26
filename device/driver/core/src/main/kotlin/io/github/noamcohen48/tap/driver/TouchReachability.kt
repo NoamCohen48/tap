@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.driver
 import android.app.UiAutomation
 import android.graphics.Point
 import android.graphics.Rect
+import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -71,16 +72,22 @@ internal class TouchReachability(
         // Each UiObject2 node access refreshes over IPC. Refresh again after querying windows.
         val node = element.accessibilityNodeInfo
         openDrawerOver(node)?.let { return it }
-        // Only the default display's windows are listed; other displays are not checked.
-        if (element.displayId != Display.DEFAULT_DISPLAY) return null
         val windowId = node.windowId
-        val topmost = uiAutomation().windows.filter { touchableRegion(it).contains(point.x, point.y) }.maxByOrNull { it.layer }
+        val topmost = windowsOn(element.displayId).filter { touchableRegion(it).contains(point.x, point.y) }.maxByOrNull { it.layer }
         // No window at the point, or the list is momentarily out of date: nothing to refuse on.
         if (topmost == null || topmost.id == windowId) {
             return coverInWindow(element.accessibilityNodeInfo, point)
         }
         return "The touch point (${point.x}, ${point.y}) is covered by ${topmost.describe()}"
     }
+
+    /** Empty below API 30 for a display other than the default one: Android lists its windows nowhere. */
+    private fun windowsOn(displayId: Int): List<AccessibilityWindowInfo> =
+        when {
+            displayId == Display.DEFAULT_DISPLAY -> uiAutomation().windows
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> uiAutomation().windowsOnAllDisplays[displayId].orEmpty()
+            else -> emptyList()
+        }
 
     /**
      * A node `DrawerLayout` hides while a drawer is open: not important for accessibility (a
