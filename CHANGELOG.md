@@ -88,6 +88,9 @@ name the components affected. Earlier releases used independent version lines. T
     - CLI: `attach --evidence-image` exists next to `--no-evidence-image`. `--help` shows the range and default of every number.
 - **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
   so one could type the other's value. Goals saved before are worked out again.
+- **tap-agent**: `capture clean` deletes only folders that belong to the bundle it removes, and with `--device` only that
+  device's. It could delete another bundle that had taken the folder's place. Bundles taken before this release stay
+  on disk. On MCP it is a tool of its own, `capture_clean`, marked as destructive.
 - **tap-agent**: `do` checks every step's arguments before the first one runs, and an error about a line with
   `--sensitive` never shows the line.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait`, `scroll_until`) now print what changed on the screen when
