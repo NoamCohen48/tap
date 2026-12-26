@@ -20,6 +20,14 @@ class CiParityTests(unittest.TestCase):
         self.assertIn(".github/scripts/daemon_cli_smoke.py", native)
         self.assertIn(".github/scripts/daemon_smoke.py", native)
 
+    def test_an_unreleased_version_gets_every_device_test(self):
+        # The release publishes from a green main push, so that run must be the full one.
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        plan = workflow.split("\n  device-plan:\n", 1)[1].split("\n  device-tests:\n", 1)[0]
+        self.assertIn("refs/tags/v$version", plan)
+        self.assertIn('[ -z "$tag" ]', plan)
+        self.assertIn("""lanes='["kotlin", "python"]'""", plan)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -73,8 +73,10 @@ prefer a `<queries><intent>` with a provider action that `sync-sdk` declares.
 
 ## What CI does not run
 
-The lane is `.github/scripts/device-tests.sh`.
+The lanes are in `.github/scripts/device-tests.sh`.
 
+- Most device tests, on an ordinary PR or merge: those run the smoke lane. The full suites run when
+  `tap.version` has no tag yet, and on a manual run.
 - Any API level but 34, and any physical device.
 - `:host:validation`, the fault-injection device suite.
 - The two-device tests, which are skipped with one emulator.

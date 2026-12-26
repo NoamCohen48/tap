@@ -154,8 +154,10 @@ No local device matrix is required for this release-tooling change unless reques
 - JVM: unit tests, driver/fixture APKs, daemon/validation distributions, local Maven POMs.
 - Python 3.10/3.13: SDK and agent tests and wheels.
 - Studio/watcher/explorer/test 3.10/3.13: generated code, browser tests/builds, backend tests and wheels.
-- API 34 emulator: Kotlin/Python suites, agent/Studio smokes (not the local fault-injection
-  validation matrix). This lane must stay enabled.
+- Device tests (API 34 emulator): the smoke lane, or both client suites in full on two emulators
+  when `tap.version` has no tag or the run is manual. A release therefore publishes only from a
+  commit that passed the full lanes. Neither includes the local fault-injection validation
+  matrix. The device tests must stay enabled.
 - Native image on both PRs and main: build and no-device CLI/RPC smokes to catch compiler and
   reflection metadata failures before merge.
 
