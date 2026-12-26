@@ -207,7 +207,7 @@ class AppServiceTest {
     }
 
     @Test
-    fun `an APK of another app never reaches the device`(): Unit =
+    fun `an APK that is not the app it is said to be never reaches the device`(): Unit =
         runBlocking {
             val installs = mutableListOf<String>()
             val adb =
@@ -240,6 +240,7 @@ class AppServiceTest {
                     return refused.status.description
                 }
                 assertEquals("the APK is a.b, not com.test; nothing was installed", refusal(Files.readAllBytes(file)))
+                assertEquals("the file is not an APK whose package can be read; nothing was installed", refusal("not an APK".toByteArray()))
             }
             assertEquals(emptyList(), installs)
         }

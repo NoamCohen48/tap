@@ -27,6 +27,11 @@ class ApkManifestTest {
     }
 
     @Test
+    fun `a package that is only there as a typed value is read too`() {
+        assertEquals("com.example.shop", ApkManifest.packageName(manifest("com.example.shop", utf8 = true, raw = false)))
+    }
+
+    @Test
     fun `it is read out of the APK`() {
         val apk = root.resolve("app.apk")
         ZipOutputStream(apk.outputStream()).use {
@@ -51,6 +56,7 @@ class ApkManifestTest {
         packageName: String,
         utf8: Boolean,
         element: String = "manifest",
+        raw: Boolean = true,
     ): ByteArray {
         val strings = listOf("versionName", element, "package", packageName, "1")
         val texts = ByteArrayOutputStream()
@@ -67,7 +73,7 @@ class ApkManifestTest {
         val start = 28 + 4 * strings.size
         val pool = shorts(0x0001, 28) + ints(start + texts.size(), strings.size, 0, if (utf8) 1 shl 8 else 0, start, 0) + ints(*offsets.toIntArray()) + texts.toByteArray()
         val map = shorts(0x0180, 8) + ints(12, 0x0101021c)
-        val attributes = attribute(namespace = 7, name = 0, value = 4) + attribute(namespace = -1, name = 2, value = 3)
+        val attributes = attribute(namespace = 7, name = 0, value = 4) + attribute(namespace = -1, name = 2, value = 3, raw)
         val body = ints(-1, 1) + shorts(20, 20, 2, 0, 0, 0) + attributes
         val open = shorts(0x0102, 16) + ints(16 + body.size, 1, -1) + body
         val chunks = pool + map + open
@@ -78,7 +84,8 @@ class ApkManifestTest {
         namespace: Int,
         name: Int,
         value: Int,
-    ) = ints(namespace, name, value) + shorts(8, 0x0300) + ints(value)
+        raw: Boolean = true,
+    ) = ints(namespace, name, if (raw) value else -1) + shorts(8, 0x0300) + ints(value)
 
     private fun length8(length: Int) = if (length > 0x7f) byteArrayOf((length shr 8 or 0x80).toByte(), length.toByte()) else byteArrayOf(length.toByte())
 
