@@ -41,30 +41,49 @@ def look():
     return {"package_name": "?", "title": "?"}, []
 
 
+def acts(node):
+    return cls(node) in INPUTS or "CLICKABLE" in node["flags"]
+
+
 def value(node):
-    if node["showing_hint"]:
-        text = ""
-    else:
-        text = node["text"] or ""
-    flags = node["flags"]
-    marks = [m for m in ("CHECKED", "SELECTED") if m in flags]
-    if "ENABLED" not in flags:
+    """What it holds: its own text, the texts inside it other than its label, and its marks."""
+    own = "" if node["showing_hint"] else (node["text"] or "")
+    parts = [own] + [t for t in node["inside"] if t not in (own, node["name"])]
+    marks = [m for m in ("CHECKED", "SELECTED") if m in node["flags"] + node["inside_flags"]]
+    if "ENABLED" not in node["flags"]:
         marks.append("DISABLED")
     if node["error"]:
         marks.append("ERROR " + node["error"])
-    return (text or node["content_description"] or "") + "".join(f" [{m.lower()}]" for m in marks)
+    return (" / ".join(t for t in parts if t) + "".join(f" [{m.lower()}]" for m in marks)).strip()
 
 
 def things(nodes):
-    """{name: node} for everything with a name; repeated ids get a number."""
-    out = {}
-    for n in nodes:
-        name = rid(n) or n["hint"] or n["content_description"] or n["text"]
+    """{name: node}: each control, and each text outside a control. A repeated name gets a number."""
+    out, until = {}, None
+    ids = [rid(n) for n in nodes]
+    for i, n in enumerate(nodes):
+        if until is not None and n["depth"] > until:
+            continue  # part of the control above it
+        until = None
+        inner = []
+        if acts(n):
+            for m in nodes[i + 1:]:
+                if m["depth"] <= n["depth"]:
+                    break
+                inner.append(m)
+            until = n["depth"]
+        n["inside"] = [w for m in inner for w in (m["text"] or m["content_description"],) if w]
+        n["inside_flags"] = [f for m in inner for f in m["flags"]]
+        name = (rid(n) if ids.count(rid(n)) == 1 else "") or n["hint"]
+        if not name and cls(n) in INPUTS:
+            name = n["inside"][0] if n["inside"] else ""
+        name = name or n["text"] or n["content_description"] or (n["inside"] or [""])[0]
         if not name:
             continue
-        base, i = name, 2
+        base, k = name, 2
         while name in out:
-            name, i = f"{base}#{i}", i + 1
+            name, k = f"{base}#{k}", k + 1
+        n["name"] = base
         out[name] = n
     return out
 
@@ -77,7 +96,13 @@ def swipe_up(serial):
 class Form:
     def __init__(self, options):
         self.o = options
-        self.probes = 0
+        self.names = set()
+
+    def where(self, seen=None):
+        """"form" while most of the form's own names are still there; otherwise what is in front."""
+        front, nodes = seen or look()
+        same = len(self.names & set(things(nodes)))
+        return "form" if same * 2 >= len(self.names) else front["package_name"]
 
     def open(self):
         subprocess.run(self.o.open, shell=True, executable="/bin/bash", stdout=subprocess.DEVNULL,
@@ -86,8 +111,10 @@ class Form:
 
     def read(self, scroll=True):
         front, nodes = look()
-        self.front = (front["package_name"], front["title"], len({n["window_index"] for n in nodes}))
         found = things(nodes)
+        if not self.names:
+            self.names = set(found)
+        self.front = "form"
         if scroll:
             swipe_up(self.o.serial)
             _, more = look()
@@ -95,22 +122,21 @@ class Form:
                 found.setdefault(name, node)
         return found
 
-    def tap(self, name, node):
-        """By id, else by its words; scrolls down once when it is not on screen."""
-        number = re.search(r"#(\d+)$", name)
-        index = f",index={int(number[1]) - 1}" if number else ""
-        if rid(node):
-            how = f"id={rid(node)}{index}"
-        elif node["text"]:
-            how = f"text={node['text']}{index}"
-        else:
-            how = f"desc={node['content_description']}{index}"
-        code, _ = agent("tap", how, "--no-settle")
-        if code:
-            swipe_up(self.o.serial)
-            code, _ = agent("tap", how, "--no-settle")
-        time.sleep(0.7)
-        return code == 0
+    def tap(self, name, node=None):
+        """Finds it by name on the screen as it is now; scrolls down once when it is not there."""
+        for attempt in range(2):
+            found = things(look()[1]).get(name)
+            if found:
+                b = found["bounds"]
+                self.shell(f"input tap {(b['left'] + b['right']) // 2} {(b['top'] + b['bottom']) // 2}")
+                time.sleep(0.9)
+                return True
+            if attempt == 0:
+                swipe_up(self.o.serial)
+        return False
+
+    def shell(self, command):
+        subprocess.run(["adb", "-s", self.o.serial, "shell", command], check=False)
 
     def text(self, node, words):
         subprocess.run(["adb", "-s", self.o.serial, "shell", "input", "text", words], check=False)
@@ -131,31 +157,30 @@ def compare(before, after, own):
 
 
 def operable(name, node, skip):
-    if any(s and s in name.lower() for s in skip) or NO.match(value(node)):
-        return False
-    return cls(node) in INPUTS or "CLICKABLE" in node["flags"]
+    return acts(node) and not NO.match(name) and not any(s and s in name.lower() for s in skip)
 
 
 def describe(nodes):
-    """What a control opened: its kind, its choices, and the button that accepts it."""
-    names = {rid(n) for n in nodes} | {cls(n) for n in nodes}
-    joined = " ".join(names).lower()
-    accept = next((n for n in nodes if rid(n) == "button1" or
-                   ("CLICKABLE" in n["flags"] and OK.match(n["text"] or ""))), None)
-    if "month_view" in joined or "datepicker" in joined or "date_picker" in joined or "calendar_grid" in joined:
+    """What a control opened: its kind, its choices {name: node}, and the name of what accepts it."""
+    found = things(nodes)
+    joined = " ".join([rid(n) for n in nodes] + [cls(n) for n in nodes]).lower()
+    words = " ".join(w for n in nodes for w in (n["text"], n["content_description"]) if w).lower()
+    accept = next((k for k, n in found.items() if acts(n) and (rid(n) == "button1" or OK.match(n["name"])
+                                                               or OK.match(n["text"] or ""))), None)
+    up = "navigate up" in words
+    if "month_view" in joined or "datepicker" in joined or "date_picker" in joined or "next month" in words:
         kind = "date"
-    elif "timepicker" in joined or "time_picker" in joined or "clock_face" in joined:
+    elif "timepicker" in joined or "time_picker" in joined or "o'clock" in words or "select time" in words:
         kind = "time"
+    elif up:
+        kind = "opens a screen"
     elif any(cls(n) in INPUTS for n in nodes):
         kind = "text or number in a dialog"
     else:
         kind = "choice"
-    choices = []
-    for n in nodes:
-        words = n["text"] or n["content_description"]
-        if words and n is not accept and not NO.match(words) and not rid(n).startswith("button") \
-                and ("CLICKABLE" in n["flags"] or cls(n) in ("CheckedTextView", "RadioButton")):
-            choices.append(n)
+    choices = {k: n for k, n in found.items() if k != accept and not NO.match(n["name"])
+               and not rid(n).startswith("button")
+               and (acts(n) or cls(n) in ("CheckedTextView", "RadioButton"))}
     return kind, choices, accept
 
 
@@ -204,13 +229,10 @@ def main():
                 return form.read(scroll=False)
 
             def pick(choice):
-                agent("tap", f"text={choice}", "--no-settle")
-                time.sleep(0.6)
-                _, now = look()
-                _, _, accept = describe(now)
-                if accept is not None and rid(accept) == "button1":
-                    agent("tap", "id=android:id/button1", "--no-settle")
-                    time.sleep(0.6)
+                form.tap(choice)
+                _, _, accept = describe(look()[1])
+                if accept and form.where() != form.front:
+                    form.tap(accept)
 
             new = []
             reach()
@@ -222,50 +244,41 @@ def main():
                 form.text(node, "7")
                 new.append((None, *note(name, "typing", start, name)))
             else:
-                home = form.front
                 front, nodes = look()
-                here = (front["package_name"], front["title"], len({n["window_index"] for n in nodes}))
-                still = [k for k in things(nodes) if k in start]
-                if here == home and len(still) > 3:
-                    entry["kind"] = "switch" if cls(node) in SWITCHES else "acts in place"
+                here = form.where((front, nodes))
+                if here == "form":
+                    entry["kind"] = "switch" if "CHECKABLE" in node["flags"] + node["inside_flags"] \
+                        else "acts in place"
                     new.append((None, *note(name, "tapping it", start, name)))
-                elif here[0] != home[0]:
-                    entry["kind"], entry["opens"] = "opens another app", here[0]
+                elif here != package:
+                    entry["kind"], entry["opens"] = "opens another app", here
                 else:
                     kind, choices, accept = describe(nodes)
                     entry["kind"] = kind
-                    entry["opens"] = [value(n) for n in nodes if n["text"] or n["content_description"]][:40]
+                    entry["opens"] = [f"{k}: {value(n)}" for k, n in things(nodes).items()][:45]
+                    entry["accept"] = accept
                     if kind == "date":
-                        days = [n for n in nodes if (n["text"] or "") in ("27", "28", "15", "14")]
-                        picks = [(d["text"], d) for d in days[:2]]
+                        picks = [k for k in things(nodes) if re.search(r"(^|\D)(14|15)(\D|$)", k)][:2]
                     elif kind == "time":
-                        picks = [(n["content_description"], n) for n in nodes
-                                 if re.match(r"(3|9) (o'clock|hours)", n["content_description"] or "")]
+                        picks = [k for k in things(nodes) if re.match(r"(3|9) (o'clock|hours)", k)]
                     elif kind == "choice":
-                        picks = [(n["text"] or n["content_description"], n) for n in choices][:o.choices]
+                        picks = list(choices)[:o.choices]
                     else:
                         picks = []
-                    for words, choice in picks:
+                    for words in picks:
                         reach()
-                        form.tap(name, node)
-                        agent("tap", f"text={choice['text']}" if choice["text"]
-                              else f"desc={choice['content_description']}", "--no-settle")
-                        time.sleep(0.6)
-                        front, nodes = look()
-                        now = (front["package_name"], front["title"], len({n["window_index"] for n in nodes}))
-                        if now != home:
-                            _, _, accept = describe(nodes)
-                            if accept is None:
-                                entry["effects"].append({"when": words, "opens": [
-                                    value(n) for n in nodes if n["text"] or n["content_description"]][:20]})
-                                continue
-                            form.tap("ok", accept)
-                            front, nodes = look()
-                            now = (front["package_name"], front["title"], len({n["window_index"] for n in nodes}))
-                            if now != home:
-                                entry["effects"].append({"when": words, "opens": [
-                                    value(n) for n in nodes if n["text"] or n["content_description"]][:20]})
-                                continue
+                        form.tap(name)
+                        form.tap(words)
+                        seen_now = look()
+                        if form.where(seen_now) != "form":
+                            accept = describe(seen_now[1])[2]
+                            if accept:
+                                form.tap(accept)
+                                seen_now = look()
+                        if form.where(seen_now) != "form":
+                            entry["effects"].append({"when": words, "opens": [
+                                f"{k}: {value(n)}" for k, n in things(seen_now[1]).items()][:25]})
+                            continue
                         new.append((words, *note(name, words, start, name)))
             json.dump(result, open(o.out, "w"), indent=1, ensure_ascii=False)
             if depth > 1:
@@ -276,6 +289,7 @@ def main():
 
     form.open()
     start = form.read()
+    package = look()[1][0]["window_package"]
     probe([], list(start), start, o.depth)
     json.dump(result, open(o.out, "w"), indent=1, ensure_ascii=False)
     for name, e in result.items():
