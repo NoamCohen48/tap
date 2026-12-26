@@ -78,7 +78,7 @@ class DaemonTokenTest {
 
     @Test
     fun `every call carries the bearer token`() =
-        runBlocking {
+        runBlocking<Unit> {
             val client = TapClient("inprocess", channel(), token)
             try {
                 assertEquals("test", client.info().daemonVersion)
@@ -90,7 +90,7 @@ class DaemonTokenTest {
 
     @Test
     fun `a missing token is a clear UNAUTHENTICATED error`() =
-        runBlocking {
+        runBlocking<Unit> {
             val client = TapClient("inprocess", channel())
             try {
                 val failure = assertFailsWith<ServerException> { client.info() }
@@ -119,7 +119,7 @@ class DaemonTokenTest {
 
     @Test
     fun `discovery probes with the descriptor token`() =
-        runBlocking {
+        runBlocking<Unit> {
             val deps = DaemonDiscovery.DiscoveryDeps(channelFactory = { channel() })
             val good = Files.createTempDirectory("tap-token-good")
             Files.writeString(good.resolve("daemon.json"), """{"port":1,"token":"$token"}""")

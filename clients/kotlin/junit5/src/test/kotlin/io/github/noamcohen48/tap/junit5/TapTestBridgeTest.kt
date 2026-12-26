@@ -184,7 +184,7 @@ class TapTestBridgeTest {
 
     @Test
     fun `failing sibling cancels accepted in-flight Execute without replay`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 val root = Job()
@@ -360,7 +360,7 @@ class TapTestBridgeTest {
 
     @Test
     fun `roles open in sorted serial order`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 val extension = TapExtension()
@@ -418,7 +418,7 @@ class TapTestBridgeTest {
 
     @Test
     fun `teardown closes every device and preserves the primary failure`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 fakeDevices.quarantineSerial = "serial-bbb"
@@ -482,7 +482,7 @@ class TapTestBridgeTest {
 
     @Test
     fun `duplicate assignment opens nothing`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 val extension = TapExtension()
@@ -701,7 +701,7 @@ class TapTestBridgeTest {
 
     @Test
     fun `a single role moves past a busy device and waits only when all are busy`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 val extension = TapExtension()

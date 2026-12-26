@@ -161,7 +161,7 @@ class CliTest {
 
     @Test
     fun `doctor fails for unavailable devices without suggesting cleanup as a cure`() =
-        runBlocking {
+        runBlocking<Unit> {
             for (state in listOf(AdbDeviceState.OFFLINE, AdbDeviceState.UNAUTHORIZED)) {
                 val adb =
                     object : Adb("fake-adb") {

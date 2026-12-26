@@ -102,7 +102,7 @@ class WireContractTest {
 
     @Test
     fun `every call on an attached device names the owning connection`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 tapScope {
@@ -125,7 +125,7 @@ class WireContractTest {
 
     @Test
     fun `attach sends no lease timeout unless the caller waits`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 tapScope {
@@ -142,7 +142,7 @@ class WireContractTest {
 
     @Test
     fun `a closing event makes the connection unusable with the daemon's reason`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 connections.closeWith.complete("reaped: no heartbeat")
@@ -157,7 +157,7 @@ class WireContractTest {
 
     @Test
     fun `a closing first event fails connect`() =
-        runBlocking {
+        runBlocking<Unit> {
             connections.closeFirst = "daemon shutting down"
             val failure = assertFailsWith<TapException> { client().connect("test") }
             assertTrue(failure.message!!.contains("daemon shutting down"), failure.message)
@@ -165,7 +165,7 @@ class WireContractTest {
 
     @Test
     fun `PERMISSION_DENIED maps to a foreign-connection error`() =
-        runBlocking {
+        runBlocking<Unit> {
             devices.denyExecute = true
             val connection = client().connect("test")
             try {
@@ -183,7 +183,7 @@ class WireContractTest {
 
     @Test
     fun `install streams a header then 1 MiB chunks of the local APK`() =
-        runBlocking {
+        runBlocking<Unit> {
             val apk = Files.createTempFile("tap-test", ".apk")
             val bytes = ByteArray(INSTALL_CHUNK_BYTES * 2 + 123) { (it % 251).toByte() }
             apk.writeBytes(bytes)
@@ -233,7 +233,7 @@ class WireContractTest {
 
     @Test
     fun `screenshot bytes are checked against the returned sha256`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 tapScope {
@@ -251,7 +251,7 @@ class WireContractTest {
 
     @Test
     fun `audio-only recording sends no video and runs until stopped, and bad arguments never reach the server`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("test")
             try {
                 tapScope {
@@ -273,7 +273,7 @@ class WireContractTest {
         }
 
     @Test
-    fun `recording selects video and audio in one request and verifies the bytes`() = runBlocking {
+    fun `recording selects video and audio in one request and verifies the bytes`() = runBlocking<Unit> {
         val connection = client().connect("test")
         try {
             tapScope {
@@ -302,7 +302,7 @@ class WireContractTest {
     }
 
     @Test
-    fun `performance capture sends its options and maps what came back`() = runBlocking {
+    fun `performance capture sends its options and maps what came back`() = runBlocking<Unit> {
         val connection = client().connect("test")
         try {
             tapScope {
@@ -352,7 +352,7 @@ class WireContractTest {
     }
 
     @Test
-    fun `a system trace sends its config and saves the verified file`() = runBlocking {
+    fun `a system trace sends its config and saves the verified file`() = runBlocking<Unit> {
         val connection = client().connect("test")
         try {
             tapScope {
@@ -399,7 +399,7 @@ class WireContractTest {
     }
 
     @Test
-    fun `app profiles send their profiler and save the verified file`() = runBlocking {
+    fun `app profiles send their profiler and save the verified file`() = runBlocking<Unit> {
         val connection = client().connect("test")
         try {
             tapScope {
@@ -438,7 +438,7 @@ class WireContractTest {
     }
 
     @Test
-    fun `launches return android's timing`() = runBlocking {
+    fun `launches return android's timing`() = runBlocking<Unit> {
         val connection = client().connect("test")
         try {
             tapScope {
@@ -459,7 +459,7 @@ class WireContractTest {
     }
 
     @Test
-    fun `record saves the block's recording under its real extension, also when the block throws`() = runBlocking {
+    fun `record saves the block's recording under its real extension, also when the block throws`() = runBlocking<Unit> {
         val connection = client().connect("test")
         val folder = java.nio.file.Files.createTempDirectory("tap-record")
         try {

@@ -85,7 +85,7 @@ class DeviceEventsServiceTest {
 
     @Test
     fun deliversMatchingEventsAfterReadyAndClearsTheFilterOnCancel() =
-        runBlocking {
+        runBlocking<Unit> {
             AttachedHarness.with(adb) {
                 coroutineScope {
                     val responses = Channel<WatchDeviceEventsResponse>(Channel.UNLIMITED)
@@ -117,7 +117,7 @@ class DeviceEventsServiceTest {
 
     @Test
     fun theDriverIsToldTheUnionOfAllSubscriptions() =
-        runBlocking {
+        runBlocking<Unit> {
             AttachedHarness.with(adb) {
                 coroutineScope {
                     val toasts = launch { devices.watchDeviceEvents(request(DeviceEventType.DEVICE_EVENT_TOAST)).collect {} }
@@ -137,7 +137,7 @@ class DeviceEventsServiceTest {
 
     @Test
     fun eventsTheDriverDroppedEndTheStreamAsResourceExhausted() =
-        runBlocking {
+        runBlocking<Unit> {
             AttachedHarness.with(adb) {
                 coroutineScope {
                     val ready = Channel<Unit>(1)
@@ -157,7 +157,7 @@ class DeviceEventsServiceTest {
 
     @Test
     fun closingTheDriverConnectionCompletesTheStream() =
-        runBlocking {
+        runBlocking<Unit> {
             AttachedHarness.with(adb) {
                 coroutineScope {
                     val ready = Channel<Unit>(1)
@@ -177,7 +177,7 @@ class DeviceEventsServiceTest {
 
     @Test
     fun rejectsNoTypesAndUnknownTypes() =
-        runBlocking {
+        runBlocking<Unit> {
             AttachedHarness.with(adb) {
                 for (bad in listOf(request(), request(DeviceEventType.DEVICE_EVENT_TYPE_UNSPECIFIED), request(DeviceEventType.DEVICE_EVENT_TOAST, packageName = " "))) {
                     val error = assertFailsWith<StatusException> { devices.watchDeviceEvents(bad).toList() }

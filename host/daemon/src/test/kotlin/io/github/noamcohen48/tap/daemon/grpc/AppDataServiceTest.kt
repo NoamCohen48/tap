@@ -108,7 +108,7 @@ class AppDataServiceTest {
     }
 
     @Test fun anUnownedTargetIsRejectedBeforeAcceptingPrivateDataOrReadingAdb() =
-        runBlocking {
+        runBlocking<Unit> {
             assertEquals(
                 Status.Code.NOT_FOUND,
                 rejected(header(size = 3), AppDataPart.newBuilder().setChunk(ByteString.copyFromUtf8("abc")).build()),
@@ -130,7 +130,7 @@ class AppDataServiceTest {
         }
 
     @Test fun bothDriverPackagesAreProtectedEvenForCapabilityProbes() =
-        runBlocking {
+        runBlocking<Unit> {
             for (pkg in listOf(DRIVER_PACKAGE, DRIVER_TEST_PACKAGE)) {
                 val error =
                     assertFailsWith<StatusException> {

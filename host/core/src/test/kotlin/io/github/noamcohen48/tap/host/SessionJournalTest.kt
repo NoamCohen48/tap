@@ -86,7 +86,7 @@ class SessionJournalTest {
     }
 
     @Test
-    fun leaseIsExclusiveAndTheProbeDoesNotTakeIt() = runBlocking {
+    fun leaseIsExclusiveAndTheProbeDoesNotTakeIt() = runBlocking<Unit> {
         val root = Files.createTempDirectory("tap-lease-test")
         val store = SessionJournalStore(root, "serial")
         assertFalse(store.isLeased())
@@ -106,7 +106,7 @@ class SessionJournalTest {
 
     /** POSIX drops a process's locks on a file when it closes any descriptor of it. */
     @Test
-    fun askingAboutAHeldLeaseDoesNotFreeItForAnotherProcess() = runBlocking {
+    fun askingAboutAHeldLeaseDoesNotFreeItForAnotherProcess() = runBlocking<Unit> {
         val root = Files.createTempDirectory("tap-lease-process-test")
         val lease = SessionJournalStore(root, "serial").acquireLease()
         assertFalse(anotherProcessLeases(root), "held")

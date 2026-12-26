@@ -52,7 +52,7 @@ class AppPrivateDataTest {
     }
 
     @Test fun binaryCrudAndExplicitOverwrite() =
-        runBlocking {
+        runBlocking<Unit> {
             session { app, adb ->
                 val source = temp.resolve("source")
                 val destination = temp.resolve("read")
@@ -78,7 +78,7 @@ class AppPrivateDataTest {
         }
 
     @Test fun runningUidIncludingNativeOrSharedProcessesRefusesAccess() =
-        runBlocking {
+        runBlocking<Unit> {
             session { app, adb ->
                 adb.running = listOf(31337)
                 val source = temp.resolve("source")
@@ -101,7 +101,7 @@ class AppPrivateDataTest {
         }
 
     @Test fun symlinkLeavesAndParentsAreNeverFollowed() =
-        runBlocking {
+        runBlocking<Unit> {
             session { app, adb ->
                 val outside = temp.resolve("outside")
                 Files.createDirectory(outside)
@@ -126,7 +126,7 @@ class AppPrivateDataTest {
         }
 
     @Test fun databaseBundlesKeepWalAndJournalButDiscardOldCoordinationState() =
-        runBlocking {
+        runBlocking<Unit> {
             session { app, adb ->
                 val db = adb.root.resolve("databases")
                 Files.createDirectory(db)
@@ -154,7 +154,7 @@ class AppPrivateDataTest {
         }
 
     @Test fun failedCommitRestoresOriginalFilesAndNeverLogsPayload() =
-        runBlocking {
+        runBlocking<Unit> {
             session { app, adb ->
                 val db = adb.root.resolve("databases")
                 Files.createDirectory(db)
@@ -174,7 +174,7 @@ class AppPrivateDataTest {
         }
 
     @Test fun unavailableRunAsIsReportedWithoutBypassOrRawOutput() =
-        runBlocking {
+        runBlocking<Unit> {
             session { app, adb ->
                 adb.runAsAvailable = false
                 val access = app.data.capabilities()
@@ -186,7 +186,7 @@ class AppPrivateDataTest {
         }
 
     @Test fun lostStagingBeforeCommitCannotDeleteTheOriginalDatabase() =
-        runBlocking {
+        runBlocking<Unit> {
             session { app, adb ->
                 val db = Files.createDirectory(adb.root.resolve("databases"))
                 Files.writeString(db.resolve("test.db"), "original")
@@ -203,7 +203,7 @@ class AppPrivateDataTest {
         }
 
     @Test fun explicitLifecycleCallsWaitUntilPrivateTransferCompletes() =
-        runBlocking {
+        runBlocking<Unit> {
             session { app, adb ->
                 Files.writeString(adb.root.resolve("file"), "hello")
                 adb.blockRead = true

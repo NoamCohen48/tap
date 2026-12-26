@@ -28,7 +28,7 @@ class AndroidIntentsTest {
         }
     }
 
-    @Test fun `transport loss after invocation does not replay and hides command payload`() = runBlocking {
+    @Test fun `transport loss after invocation does not replay and hides command payload`() = runBlocking<Unit> {
         val commands = mutableListOf<List<String>>()
         val adb = Adb("fake-adb", ProcessStarter {
             commands += it
@@ -41,7 +41,7 @@ class AndroidIntentsTest {
         assertFalse(failure.message.orEmpty().contains("top secret"))
     }
 
-    @Test fun `remote nonzero stop status is distinct from transport loss`() = runBlocking {
+    @Test fun `remote nonzero stop status is distinct from transport loss`() = runBlocking<Unit> {
         val adb = Adb("fake-adb", ProcessStarter { command ->
             val marker = Regex("TAP-ANDROID-[0-9a-f-]+:").find(command.last())!!.value
             FakeProcess("Stopping service: Intent { cmp=test.app/.Fixture }\nService stopped\n\n${marker}255\n")

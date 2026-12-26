@@ -64,7 +64,7 @@ class SharedAudioTest {
     private val mic = AudioSettings("mic")
 
     @Test fun `listeners and a recording share one capture and a late listener gets the OpusHead first`() =
-        runBlocking {
+        runBlocking<Unit> {
             val sources = Collections.synchronizedList(mutableListOf<Source>())
             val hub = SharedAudio { _, _ -> Source().also { sources += it } }
             val first = async(Dispatchers.Default) { hub.listen("serial", mic).take(3).toList() }
@@ -104,7 +104,7 @@ class SharedAudioTest {
         }
 
     @Test fun `a slow listener loses packets and the next packet counts them, a recording loses none`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedAudio { _, _ -> source }
             val listenerReady = CompletableDeferred<Unit>()
@@ -147,7 +147,7 @@ class SharedAudioTest {
         }
 
     @Test fun `a recording leaves only after the capture it ended is cleaned up, and a new reader waits for that`() =
-        runBlocking {
+        runBlocking<Unit> {
             val cleanup = CompletableDeferred<Unit>()
             val sources = Collections.synchronizedList(mutableListOf<Source>())
             val hub = SharedAudio { _, _ -> Source(if (sources.isEmpty()) cleanup else CompletableDeferred(Unit)).also { sources += it } }
@@ -171,7 +171,7 @@ class SharedAudioTest {
         }
 
     @Test fun `a failed capture fails its readers and a failed cleanup is repeated before the next capture`() =
-        runBlocking {
+        runBlocking<Unit> {
             val retries = AtomicInteger()
             val source =
                 object : AudioStreamSource {

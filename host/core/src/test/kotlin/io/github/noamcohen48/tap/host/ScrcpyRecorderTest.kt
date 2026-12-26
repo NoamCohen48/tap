@@ -30,7 +30,7 @@ class ScrcpyRecorderTest {
         override fun isAlive(): Boolean = alive
     }
 
-    @Test fun `audio starts stops and cleans temporary files`() = runBlocking {
+    @Test fun `audio starts stops and cleans temporary files`() = runBlocking<Unit> {
         val child = Child()
         var args = emptyList<String>()
         val recorder = ScrcpyRecorder("emulator-5554", directory, launch = { cmd, _ ->
@@ -49,7 +49,7 @@ class ScrcpyRecorderTest {
         assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "output", maxDurationMs = 10_000) }
     }
 
-    @Test fun `one child records video and audio as matroska`() = runBlocking {
+    @Test fun `one child records video and audio as matroska`() = runBlocking<Unit> {
         val child = Child()
         var args = emptyList<String>()
         val recorder = ScrcpyRecorder("emulator-5554", directory, launch = { cmd, _ ->
@@ -70,7 +70,7 @@ class ScrcpyRecorderTest {
         assertFalse(child.isAlive)
     }
 
-    @Test fun `video streams beyond the old size limit with no default time limit`() = runBlocking {
+    @Test fun `video streams beyond the old size limit with no default time limit`() = runBlocking<Unit> {
         var args = emptyList<String>()
         val recorder = ScrcpyRecorder("emulator-5554", directory, launch = { cmd, _ ->
             args = cmd
@@ -90,7 +90,7 @@ class ScrcpyRecorderTest {
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
     }
 
-    @Test fun `audio only runs until stopped and streams past the unary limit, which names the streaming download`() = runBlocking {
+    @Test fun `audio only runs until stopped and streams past the unary limit, which names the streaming download`() = runBlocking<Unit> {
         var args = emptyList<String>()
         val recorder = ScrcpyRecorder("emulator-5554", directory, launch = { cmd, _ ->
             args = cmd
@@ -110,7 +110,7 @@ class ScrcpyRecorderTest {
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
     }
 
-    @Test fun `detach closes and discards a running capture`() = runBlocking {
+    @Test fun `detach closes and discards a running capture`() = runBlocking<Unit> {
         val child = Child()
         val recorder = ScrcpyRecorder("test-serial", directory, launch = { cmd, _ ->
             Files.write(Path.of(cmd.last().removePrefix("--record=")), byteArrayOf(1))
@@ -123,7 +123,7 @@ class ScrcpyRecorderTest {
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
     }
 
-    @Test fun `validation prevents launching an unbounded capture`() = runBlocking {
+    @Test fun `validation prevents launching an unbounded capture`() = runBlocking<Unit> {
         var launches = 0
         val recorder = ScrcpyRecorder("test-serial", directory, launch = { _, _ -> launches++; Child() })
         assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "call", maxDurationMs = 10_000) }
@@ -137,7 +137,7 @@ class ScrcpyRecorderTest {
         assertEquals("/opt/android/adb", builder.environment()["ADB"])
     }
 
-    @Test fun `a missing scrcpy fails start with the reason and leaves nothing behind`() = runBlocking {
+    @Test fun `a missing scrcpy fails start with the reason and leaves nothing behind`() = runBlocking<Unit> {
         val recorder = ScrcpyRecorder("test-serial", directory, executable = directory.resolve("no-scrcpy").toString())
         val error = assertFailsWith<RecordingException> { recorder.start(video = true, audioSource = null, maxDurationMs = 5_000) }
         assertTrue("no-scrcpy" in error.message.orEmpty(), error.message)

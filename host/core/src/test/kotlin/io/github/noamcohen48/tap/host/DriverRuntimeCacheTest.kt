@@ -113,7 +113,7 @@ class DriverRuntimeCacheTest {
 
     @Test
     fun `a verified idle runtime is clean to doctor but a foreign process is not`() =
-        runBlocking {
+        runBlocking<Unit> {
             store().write(record())
             val adb = RuntimeAdb()
             assertSame(DeviceDoctor.Outcome.Clean, DeviceDoctor.check(adb, root, serial, fix = false))
@@ -126,7 +126,7 @@ class DriverRuntimeCacheTest {
 
     @Test
     fun `boot pid instance forward and expiry mismatches all refuse reuse`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RuntimeAdb()
             val cache = DriverRuntimeCache(adb, root, 60_000)
             val old = record()
@@ -161,7 +161,7 @@ class DriverRuntimeCacheTest {
 
     @Test
     fun `batched rotation observations still reject each changed baseline before reuse`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RuntimeAdb()
             val cache = DriverRuntimeCache(adb, root, 60_000)
             val old = record()
@@ -184,7 +184,7 @@ class DriverRuntimeCacheTest {
 
     @Test
     fun `eviction uses the remaining absolute lifetime rather than restarting its timer`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RuntimeAdb()
             val cache = DriverRuntimeCache(adb, root, 60_000)
             val old = record()
@@ -206,7 +206,7 @@ class DriverRuntimeCacheTest {
 
     @Test
     fun `stale eviction never changes a newer generation or stops its process`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RuntimeAdb()
             val cache = DriverRuntimeCache(adb, root, 60_000)
             val old = record()
@@ -226,7 +226,7 @@ class DriverRuntimeCacheTest {
 
     @Test
     fun `eviction respects an active serial lock and clears the exact forward once free`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RuntimeAdb()
             val cache = DriverRuntimeCache(adb, root, 60_000)
             val old = record()
@@ -246,7 +246,7 @@ class DriverRuntimeCacheTest {
 
     @Test
     fun `unproven eviction is quarantined rather than made reusable`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RuntimeAdb().apply { failStop = AdbReapUncertainException("unreaped", listOf("adb", "-s", serial), serial) }
             val cache = DriverRuntimeCache(adb, root, 60_000)
             val old = record()

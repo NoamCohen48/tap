@@ -68,7 +68,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `a saved map is the map of its session, also after history let it go and a restart`() =
-        runBlocking {
+        runBlocking<Unit> {
             shopping()
             val live = reader.map(of("one"), "")
             val (saved, added) = store().add("shop", of("one"), "")
@@ -87,7 +87,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `a session added again, or while it runs, adds only what is new`() =
-        runBlocking {
+        runBlocking<Unit> {
             val session = shopping()
             val all = session.entries.toList()
             val store = store()
@@ -110,7 +110,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `a path is saved with its first screen of the app`() =
-        runBlocking {
+        runBlocking<Unit> {
             shopping()
             val late = Session("late").apply { call(app(1, "launch")) }
             val store = store()
@@ -123,7 +123,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `one picture is kept per look and path`() =
-        runBlocking {
+        runBlocking<Unit> {
             Session("one").apply { (1L..5L).forEach { step(tap(it), page("Home")) } }
             val store = store()
             store.add("shop", of("one"), "")
@@ -138,7 +138,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `screens that only their words tell apart each keep a picture`() =
-        runBlocking {
+        runBlocking<Unit> {
             Session("one").apply {
                 listOf("Delete" to "the note?", "Leave" to "without saving?", "Delete" to "the note?").forEachIndexed { index, (action, what) ->
                     step(tap(index + 1L), dialog("$action $what", action))
@@ -176,7 +176,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `the states of a saved map are those of its session, each with its picture`() =
-        runBlocking {
+        runBlocking<Unit> {
             loggingIn()
             val live = reader.map(of("one"), "")
             assertEquals(listOf("Checking", "Wrong password", "Locked"), live.said())
@@ -211,7 +211,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `states are merged and hidden, also for a session added later`() =
-        runBlocking {
+        runBlocking<Unit> {
             loggingIn()
             val store = store()
             store.add("shop", of("one"), "")
@@ -237,7 +237,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `typed text, links and other apps' screens are not saved`() =
-        runBlocking {
+        runBlocking<Unit> {
             Session("one").apply {
                 val link = AppCall.newBuilder().setOperation("open_link").setPackageName(APP).setUri("shop://secret-link")
                 call(LoggedEvent.newBuilder().setSeq(1).setApp(link).build())
@@ -258,7 +258,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `corrections also hold for a session added later`() =
-        runBlocking {
+        runBlocking<Unit> {
             shopping()
             val store = store()
             store.add("shop", of("one"), "")
@@ -281,7 +281,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `a look can be a screen of its own, and a hidden screen comes back`() =
-        runBlocking {
+        runBlocking<Unit> {
             Session("one").apply {
                 step(tap(1), page("Home"))
                 step(tap(2), page("Home") { node("View", "banner") })
@@ -310,7 +310,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `two devices and two languages are paths of one map`() =
-        runBlocking {
+        runBlocking<Unit> {
             Session("one", locales = "en-US").apply {
                 step(tap(1), page("Home"))
                 step(tap(2), dialog("Delete everything?", "Yes", "No"))
@@ -340,7 +340,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `a running session is followed step by step without reading it again`() =
-        runBlocking {
+        runBlocking<Unit> {
             val session = Session("one").apply { call(app(1, "launch")) }
             val following = reader.Following(of("one"), APP)
 
@@ -360,7 +360,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `what the last crawl did not open is on its screens`() =
-        runBlocking {
+        runBlocking<Unit> {
             fun report(
                 evidenceId: String,
                 control: String,
@@ -410,7 +410,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `what somebody opened after the crawl is no longer listed as not opened`() =
-        runBlocking {
+        runBlocking<Unit> {
             fun visit(
                 id: String,
                 atMs: Long,
@@ -445,7 +445,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `a map that does not fit is not changed`() =
-        runBlocking {
+        runBlocking<Unit> {
             shopping()
             store().add("shop", of("one"), "")
             val map = store().map("shop")
@@ -460,7 +460,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `what a stopped daemon left half-written is dropped`() =
-        runBlocking {
+        runBlocking<Unit> {
             shopping()
             store().add("shop", of("one"), "")
             Files.createDirectories(root.resolve(".pending-1/pictures"))
@@ -471,7 +471,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `a selection without the app, a wrong name and an unknown map are refused`() =
-        runBlocking {
+        runBlocking<Unit> {
             shopping()
             Session("calls").call(app(1, "launch"))
             val store = store()
@@ -503,7 +503,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `an exported map is the same map elsewhere, with its pictures and corrections`() =
-        runBlocking {
+        runBlocking<Unit> {
             shopping()
             shopping("two")
             val store = store()
@@ -536,7 +536,7 @@ class SavedMapsTest : KeptSessions() {
 
     @Test
     fun `an exported map from elsewhere is trimmed and cannot name a file`() =
-        runBlocking {
+        runBlocking<Unit> {
             Session("one").step(tap(1), page("Home") { node("EditText", "field", text = "secret") })
             val (call, kept) = sessions.getValue("one")
             val file = Files.createTempFile("evil", ".tapmap")

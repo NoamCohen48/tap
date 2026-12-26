@@ -15,7 +15,7 @@ class AttachmentTimingsTest {
 
     @Test
     fun `success preserves result and logs only duration and outcome`() =
-        runBlocking {
+        runBlocking<Unit> {
             val logs = mutableListOf<String>()
             val value = Any()
             assertSame(value, timings(logs::add).measure("daemon_attach_clock") { value })
@@ -24,7 +24,7 @@ class AttachmentTimingsTest {
 
     @Test
     fun `failure preserves the exception without logging its message`() =
-        runBlocking {
+        runBlocking<Unit> {
             val logs = mutableListOf<String>()
             val error = IllegalStateException("private failure text")
             assertSame(
@@ -38,7 +38,7 @@ class AttachmentTimingsTest {
 
     @Test
     fun `cancellation remains cancellation`() =
-        runBlocking {
+        runBlocking<Unit> {
             val logs = mutableListOf<String>()
             val error = CancellationException("private cancellation text")
             assertSame(
@@ -52,7 +52,7 @@ class AttachmentTimingsTest {
 
     @Test
     fun `throwing log sink cannot change success or replace a failure`() =
-        runBlocking {
+        runBlocking<Unit> {
             val value = Any()
             assertSame(value, timings { throw IllegalStateException("log failed") }.measure("daemon_attach_register") { value })
             val error = IllegalArgumentException("primary")

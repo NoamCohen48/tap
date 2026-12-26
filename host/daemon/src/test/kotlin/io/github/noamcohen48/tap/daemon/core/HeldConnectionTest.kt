@@ -67,7 +67,7 @@ class HeldConnectionTest {
 
     @Test
     fun `a held connection outlives the observe grace and ends after its idle timeout with its devices`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon(observeGraceMs = 50)
             val held = daemon.connectClient("agent", holdIdleMs = 400)
             call { daemon.attachDevice(held.id, "serial-a", options) }
@@ -81,7 +81,7 @@ class HeldConnectionTest {
 
     @Test
     fun `every call naming a held connection restarts its idle clock`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon()
             val held = daemon.connectClient("agent", holdIdleMs = 300)
             val device = call { daemon.attachDevice(held.id, "serial-a", options) }
@@ -95,7 +95,7 @@ class HeldConnectionTest {
 
     @Test
     fun `a held connection is not idle while a call naming it is still running`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon()
             val held = daemon.connectClient("agent", holdIdleMs = 200)
             val device = call { daemon.attachDevice(held.id, "serial-a", options) }
@@ -115,7 +115,7 @@ class HeldConnectionTest {
 
     @Test
     fun `a recording with a duration keeps its held connection until it ends`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon()
             val held = daemon.connectClient("agent", holdIdleMs = 200)
             val device = call { daemon.attachDevice(held.id, "serial-a", options) }
@@ -128,7 +128,7 @@ class HeldConnectionTest {
 
     @Test
     fun `a call that begins as the idle timer fires keeps the connection`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon()
             val held = daemon.connectClient("agent", holdIdleMs = 60_000)
             val timer = checkNotNull(held.idleReaper)
@@ -148,7 +148,7 @@ class HeldConnectionTest {
 
     @Test
     fun `a connection whose history is gone still gives its devices back`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon()
             val held = daemon.connectClient("agent", holdIdleMs = 60_000)
             call { daemon.attachDevice(held.id, "serial-a", options) }
@@ -165,7 +165,7 @@ class HeldConnectionTest {
 
     @Test
     fun `held names are unique among held connections and free again once it ends`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon()
             val first = daemon.connectClient("agent", holdIdleMs = 60_000)
             assertFailsWith<HeldNameTakenException> { daemon.connectClient("agent", holdIdleMs = 60_000) }
@@ -185,7 +185,7 @@ class HeldConnectionTest {
 
     @Test
     fun `connections lists each live connection with its hold and devices`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon()
             val held = daemon.connectClient("agent", holdIdleMs = 60_000)
             val device = call { daemon.attachDevice(held.id, "serial-a", options) }
@@ -199,7 +199,7 @@ class HeldConnectionTest {
 
     @Test
     fun `a gRPC call on a held connection ends with the call, so the connection still expires`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = daemon()
             // Allow cold gRPC class loading and CI scheduling inside the idle budget. The
             // repeated calls still span more than that budget, then awaitGone proves expiry.

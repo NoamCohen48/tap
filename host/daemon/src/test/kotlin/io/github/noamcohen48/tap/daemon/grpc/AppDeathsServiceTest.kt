@@ -96,7 +96,7 @@ class AppDeathsServiceTest {
 
     @Test
     fun `background crash and ANR survive named recording stop and release without device calls`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = Followed()
             AttachedHarness.with(adb) {
                 assertTrue(adb.started.await(2, TimeUnit.SECONDS))

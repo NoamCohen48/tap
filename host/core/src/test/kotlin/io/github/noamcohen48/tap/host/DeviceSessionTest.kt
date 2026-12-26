@@ -173,7 +173,7 @@ class DeviceSessionTest {
 
     @Test
     fun `cancelled instrumentation attempt cleans up its process and drain`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb =
                 FakeAdb(
                     mapOf(
@@ -217,7 +217,7 @@ class DeviceSessionTest {
 
     @Test
     fun `cancellation during instrumentation process start retains cleanup ownership`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb =
                 FakeAdb(
                     mapOf(
@@ -262,7 +262,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a driver that prints nothing in time is started once more on the same port`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb =
                 FakeAdb(
                     mapOf(
@@ -304,7 +304,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a driver that exits unready twice fails the start saying so and what it printed`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb =
                 FakeAdb(
                     mapOf(
@@ -334,7 +334,7 @@ class DeviceSessionTest {
 
     @Test
     fun `failed attempt aborts retries when child or drain cannot be reaped`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb =
                 FakeAdb(
                     mapOf(
@@ -377,7 +377,7 @@ class DeviceSessionTest {
 
     @Test
     fun `lifecycle diagnostics cover open and cleanup without changing ownership when logging fails`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-timings", 1, secret, acceptAnySession = true)
             try {
@@ -440,7 +440,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open cancelled after forward creation removes the forward and finalizes the journal`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-open", 1, secret, acceptAnySession = true)
             try {
@@ -484,7 +484,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open cancellation after ready cleans up before ownership transfer`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-ready-handoff", 1, secret, acceptAnySession = true)
             try {
@@ -535,7 +535,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open failing after forward creation cleans up and preserves the failure`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-open-fail", 1, secret, acceptAnySession = true)
             try {
@@ -577,7 +577,7 @@ class DeviceSessionTest {
 
     @Test
     fun `close is bounded when cleanup hangs and still quarantines`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-close", 1, secret, acceptAnySession = true)
             try {
@@ -609,7 +609,7 @@ class DeviceSessionTest {
 
     @Test
     fun `close maps an unreapable adb child to quarantine and still releases the lease`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-reap", 1, secret, acceptAnySession = true)
             // removeForward's drain ignores cancellation and stream closure; close must still
@@ -648,7 +648,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open failing with forward reap uncertainty quarantines even when cleanup succeeds`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-forward-uncertain", 1, secret, acceptAnySession = true)
             try {
@@ -682,7 +682,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open failing with later reap uncertainty still removes the known forward and quarantines`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-late-uncertain", 1, secret, acceptAnySession = true)
             try {
@@ -721,7 +721,7 @@ class DeviceSessionTest {
 
     @Test
     fun `active reap uncertainty poisons the session and close quarantines without regressing`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-active-poison", 1, secret, acceptAnySession = true)
             try {
@@ -767,7 +767,7 @@ class DeviceSessionTest {
 
     @Test
     fun `failed reusable startup restores its rotation baseline or quarantines it`() =
-        runBlocking {
+        runBlocking<Unit> {
             for (failRestore in listOf(false, true)) {
                 val secret = ByteArray(32).also(SecureRandom()::nextBytes)
                 val fake = FakeDriverServer("failed-open", 1, secret, acceptAnySession = true)
@@ -815,7 +815,7 @@ class DeviceSessionTest {
 
     @Test
     fun `rotation mutation captures once and close restores the initial lock`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-rotation", 1, secret, acceptAnySession = true)
             try {
@@ -888,7 +888,7 @@ class DeviceSessionTest {
 
     @Test
     fun `rotation is restored after instrumentation can no longer overwrite it`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state =
                 FakeDeviceState(mapOf(StateKey.ACCELEROMETER_ROTATION to "1", StateKey.USER_ROTATION to "2", StateKey.FONT_SCALE to "1.0"))
             openWithState("session-late-rotation", state) { session, adb ->
@@ -919,7 +919,7 @@ class DeviceSessionTest {
 
     @Test
     fun `rotation restore also restores SystemUI's copy of the lock so SystemUI cannot undo it`() =
-        runBlocking {
+        runBlocking<Unit> {
             val copy = StateKey.DEVICE_STATE_ROTATION_LOCK
             // Device state 0 unlocked (2): auto-rotate on, as the session found it.
             val state = FakeDeviceState(mapOf(StateKey.ACCELEROMETER_ROTATION to "1", StateKey.USER_ROTATION to "2", copy to "0:2"))
@@ -951,7 +951,7 @@ class DeviceSessionTest {
 
     @Test
     fun `uncertain instrumentation cleanup retains rotation in the quarantine journal`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(StateKey.ACCELEROMETER_ROTATION to "1", StateKey.USER_ROTATION to "2"))
             openWithState("session-uncertain-rotation", state) { session, adb ->
                 session.captureBeforeChange(StateKey.ROTATION)
@@ -983,7 +983,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a quarantined device is refused unless attached to inspect it, and goes back to quarantine`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(StateKey.FONT_SCALE to "1.3"))
             journalStore().write(
                 SessionJournal(
@@ -1041,7 +1041,7 @@ class DeviceSessionTest {
     ) = openWithDriver(name, state) { session, adb, _ -> block(session, adb) }
 
     @Test
-    fun `Android battery captures live baseline before changing and resets on close`() = runBlocking {
+    fun `Android battery captures live baseline before changing and resets on close`() = runBlocking<Unit> {
         openWithState("android-battery", FakeDeviceState(emptyMap())) { session, adb ->
             var simulated = false
             var level = 87
@@ -1071,7 +1071,7 @@ class DeviceSessionTest {
         }
     }
 
-    @Test fun `app usage reads one dump for the exact package`() = runBlocking {
+    @Test fun `app usage reads one dump for the exact package`() = runBlocking<Unit> {
         openWithDriver("usage", FakeDeviceState()) { session, adb, _ ->
             val base = adb.responder
             adb.responder = { serial, command ->
@@ -1100,7 +1100,7 @@ class DeviceSessionTest {
     }
 
     @Test
-    fun `fragment stack asks for a component prefix that Android cannot run as a command`() = runBlocking {
+    fun `fragment stack asks for a component prefix that Android cannot run as a command`() = runBlocking<Unit> {
         openWithState("fragment-stack", FakeDeviceState(emptyMap())) { session, adb ->
             val base = adb.responder
             adb.responder = { serial, command ->
@@ -1140,7 +1140,7 @@ class DeviceSessionTest {
 
     @Test
     fun `conditions capture the first value, journal it and close restores it`() =
-        runBlocking {
+        runBlocking<Unit> {
             val animations = StateKey.ANIMATIONS
             val state =
                 FakeDeviceState(
@@ -1198,7 +1198,7 @@ class DeviceSessionTest {
 
     @Test
     fun `network switches capture all three, airplane mode goes first and comes back first`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(FakeDeviceState.AIRPLANE to "0", FakeDeviceState.WIFI to "1", FakeDeviceState.DATA to "1"))
             openWithState("session-network", state) { session, adb ->
                 session.conditions.setNetwork(airplaneMode = true, wifi = true, mobileData = false)
@@ -1233,7 +1233,7 @@ class DeviceSessionTest {
 
     @Test
     fun `the device locale goes through the driver receiver, is read back and comes back on detach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(productLocale = "en-GB")
             openWithState("session-system-locale", state) { session, adb ->
                 session.conditions.setSystemLocales(listOf("fr-fr", "en-US"))
@@ -1252,7 +1252,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a locale the receiver refuses is a failure, and nothing changed stays captured`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(FakeDeviceState.SYSTEM_LOCALES to "en-US"), localeReceiverFails = true)
             openWithState("session-system-locale-refused", state) { session, _ ->
                 val error = assertFailsWith<AdbCommandException> { session.conditions.setSystemLocales(listOf("fr-FR")) }
@@ -1265,7 +1265,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a pushed file reads back, is pulled, never overwrites a device file and is removed on detach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState()
             state.files["/data/local/tmp/theirs.txt"] = "keep".toByteArray()
             state.files["/system/build.prop"] = "ro.build".toByteArray()
@@ -1307,7 +1307,7 @@ class DeviceSessionTest {
 
     @Test
     fun `media goes to the gallery folders, is indexed and leaves the device and the index on detach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState()
             val local = Files.createTempFile("tap-media", ".bin").also { Files.write(it, byteArrayOf(1, 2, 3)) }
             try {
@@ -1331,7 +1331,7 @@ class DeviceSessionTest {
 
     @Test
     fun `on API 29 media is indexed by the scan broadcast, which lands after it returns`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(apiLevel = 29).apply { broadcastScanQueries = 3 }
             val local = Files.createTempFile("tap-media", ".bin").also { Files.write(it, byteArrayOf(1)) }
             try {
@@ -1349,7 +1349,7 @@ class DeviceSessionTest {
 
     @Test
     fun `media the scanner does not index is a failure, and the file still leaves on detach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState().apply { mediaScannerIgnores = true }
             val local = Files.createTempFile("tap-media", ".bin").also { Files.write(it, byteArrayOf(1)) }
             try {
@@ -1365,7 +1365,7 @@ class DeviceSessionTest {
 
     @Test
     fun `mock providers read from both dumpsys layouts and keep the ones the device already had`() =
-        runBlocking {
+        runBlocking<Unit> {
             for (legacy in listOf(false, true)) {
                 val state = FakeDeviceState(mapOf(StateKey.DRIVER_MOCK_LOCATION to "allow")).apply { legacyLocationDump = legacy }
                 val adb = FakeAdb().apply { responder = { _, command -> state.answer(command) } }
@@ -1381,7 +1381,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a mock location makes the driver the mock app, turns location on and both come back on detach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(StateKey.LOCATION_MODE to "0"))
             openWithDriver("session-location", state) { session, _, fake ->
                 val setting = async(Dispatchers.IO) { session.conditions.setLocation(48.8584, 2.2945, 3.5f, null) }
@@ -1420,7 +1420,7 @@ class DeviceSessionTest {
 
     @Test
     fun `the soft keyboard setting is read back and restored`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(StateKey.SHOW_IME_WITH_HARD_KEYBOARD to "0"))
             openWithState("session-ime-with-hard-keyboard", state) { session, _ ->
                 session.conditions.setShowImeWithHardKeyboard(true)
@@ -1435,7 +1435,7 @@ class DeviceSessionTest {
 
     @Test
     fun `stay awake and the accessibility display settings are read back and restored`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(StateKey.STAY_AWAKE to "3"))
             openWithState("session-a11y-display", state) { session, _ ->
                 session.conditions.setStayAwake(false)
@@ -1472,7 +1472,7 @@ class DeviceSessionTest {
 
     @Test
     fun `notification access is given once and taken back on detach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState()
             openWithState("session-notification-listener", state) { session, _ ->
                 session.conditions.allowNotificationListener()
@@ -1489,7 +1489,7 @@ class DeviceSessionTest {
 
     @Test
     fun `notification access a device does not take is refused, and asked for again`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState()
             state.stuck += StateKey.DriverNotificationListener.id
             openWithState("session-notification-listener-stuck", state) { session, _ ->
@@ -1504,7 +1504,7 @@ class DeviceSessionTest {
 
     @Test
     fun `bold text below API 31 is refused before anything changes`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(apiLevel = 30)
             openWithState("session-bold-api", state) { session, _ ->
                 val refused =
@@ -1517,7 +1517,7 @@ class DeviceSessionTest {
 
     @Test
     fun `the foreground activity reads both dumpsys layouts and expands a short class name`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState()
             val adb = FakeAdb().apply { responder = { _, command -> state.answer(command) } }
             assertEquals(null, adb.foregroundActivity("serial"))
@@ -1532,7 +1532,7 @@ class DeviceSessionTest {
 
     @Test
     fun `wifi turned on under airplane mode is restored off under it`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(FakeDeviceState.AIRPLANE to "1", FakeDeviceState.WIFI to "0", FakeDeviceState.DATA to "0"))
             openWithState("session-network-airplane", state) { session, _ ->
                 session.conditions.setNetwork(airplaneMode = null, wifi = true, mobileData = null)
@@ -1553,7 +1553,7 @@ class DeviceSessionTest {
 
     @Test
     fun `wifi scan and inventory use the attachment while switching refuses network adb`() =
-        runBlocking {
+        runBlocking<Unit> {
             val deviceSerial = "192.0.2.14:5555"
             openWithDriver("session-wifi-scan", FakeDeviceState(apiLevel = 34), deviceSerial) { session, adb, _ ->
                 val responder = adb.responder
@@ -1578,7 +1578,7 @@ class DeviceSessionTest {
 
     @Test
     fun `saved wifi on an emulator enables the radio temporarily and taps a unique settings row`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(FakeDeviceState.AIRPLANE to "0", FakeDeviceState.WIFI to "0", FakeDeviceState.DATA to "1"), apiLevel = 34)
             openWithDriver("session-wifi-saved", state) { session, adb, fake ->
                 val responder = adb.responder
@@ -1616,7 +1616,7 @@ class DeviceSessionTest {
 
     @Test
     fun `an emulator that denies the shell join enters the password in settings`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(FakeDeviceState.AIRPLANE to "0", FakeDeviceState.WIFI to "1", FakeDeviceState.DATA to "1"), apiLevel = 34)
             openWithDriver("session-wifi-join-settings", state) { session, adb, fake ->
                 val responder = adb.responder
@@ -1668,7 +1668,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a usb device that denies the shell join is refused without touching settings`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(FakeDeviceState.AIRPLANE to "0", FakeDeviceState.WIFI to "1", FakeDeviceState.DATA to "1"), apiLevel = 34)
             openWithDriver("session-wifi-join-denied", state, "usb-device") { session, adb, _ ->
                 val responder = adb.responder
@@ -1685,7 +1685,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a condition below its API level is refused before anything is captured`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(apiLevel = 28)
             openWithState("session-conditions-api", state) { session, adb ->
                 val refused = assertFailsWith<UnsupportedApiException> { session.conditions.setDarkMode(true) }
@@ -1701,7 +1701,7 @@ class DeviceSessionTest {
 
     @Test
     fun `dark mode on a device that locks it is refused and says so`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(StateKey.NightMode.id to "no"), nightModeLocked = true)
             openWithState("session-conditions-night-locked", state) { session, _ ->
                 val refused = assertFailsWith<DeviceSettingException> { session.conditions.setDarkMode(true) }
@@ -1713,7 +1713,7 @@ class DeviceSessionTest {
 
     @Test
     fun `a value the device does not take is reported and the original still comes back`() =
-        runBlocking {
+        runBlocking<Unit> {
             val state = FakeDeviceState(mapOf(StateKey.FONT_SCALE to "1.0"))
             openWithState("session-conditions-stuck", state) { session, _ ->
                 state.stuck += StateKey.FONT_SCALE
@@ -1729,7 +1729,7 @@ class DeviceSessionTest {
 
     @Test
     fun `rotation restoration failure is visible and quarantines`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-rotation-failure", 1, secret, acceptAnySession = true)
             try {
@@ -1792,7 +1792,7 @@ class DeviceSessionTest {
 
     @Test
     fun `captured client after poison emits no frame`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-captured", 1, secret, acceptAnySession = true)
             try {
@@ -1834,7 +1834,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open failing at bootId quarantines with the unknown-boot sentinel and later open rejects without erasing it`() =
-        runBlocking {
+        runBlocking<Unit> {
             var bootIdAttempts = 0
             val adb = FakeAdb(mapOf("shell am force-stop $DRIVER_PACKAGE" to ok("")))
             adb.responder = { failSerial, command ->
@@ -1887,7 +1887,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open failing in closed-journal recovery quarantines and frees the lease`() =
-        runBlocking {
+        runBlocking<Unit> {
             // Seed an actual CLOSED journal: recovery must reconcile it (force-stop, forward
             // cleanup) rather than treat the device as never-opened, and the reap-uncertain
             // force-stop must still quarantine without losing the prior generation/identity.
@@ -1974,7 +1974,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open failing at wake-dismiss quarantines and frees the lease`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb =
                 FakeAdb(
                     mapOf(
@@ -2013,7 +2013,7 @@ class DeviceSessionTest {
 
     @Test
     fun `open failing at install quarantines and frees the lease`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb =
                 FakeAdb(
                     mapOf(
@@ -2059,7 +2059,7 @@ class DeviceSessionTest {
 
     @Test
     fun `close awaits an in-flight adb through its poison point and quarantines`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-close-race", 1, secret, acceptAnySession = true)
             try {
@@ -2114,7 +2114,7 @@ class DeviceSessionTest {
 
     @Test
     fun `gated guardAdb never poisons and the session still closes clean`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-gate-clean", 1, secret, acceptAnySession = true)
             try {
@@ -2154,7 +2154,7 @@ class DeviceSessionTest {
 
     @Test
     fun `cancelled guarded operation still releases its lease so close drains clean`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-op-lease", 1, secret, acceptAnySession = true)
             try {
@@ -2240,7 +2240,7 @@ class DeviceSessionTest {
 
     @Test
     fun `clearData stops the app first and returns only once its activity is destroyed too`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-clear-data", 1, secret, acceptAnySession = true)
             try {
@@ -2302,7 +2302,7 @@ class DeviceSessionTest {
 
     @Test
     fun `launch returns after am start without waiting on the driver`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-launch-deadline", 1, secret, acceptAnySession = true)
             try {
@@ -2327,7 +2327,7 @@ class DeviceSessionTest {
 
     @Test
     fun `foreground sends the launcher intent, openLink reports the started activity, the driver is no app`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-foreground-link", 1, secret, acceptAnySession = true)
             try {
@@ -2393,7 +2393,7 @@ class DeviceSessionTest {
 
     @Test
     fun `launch carries its extras, revokePermission is proven by dumpsys`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-extras-revoke", 1, secret, acceptAnySession = true)
             try {
@@ -2450,7 +2450,7 @@ class DeviceSessionTest {
 
     @Test
     fun `awaitAppVisible converts only WAIT_TIMEOUT to a host timeout`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-app-visible", 1, secret, acceptAnySession = true)
             try {
@@ -2485,7 +2485,7 @@ class DeviceSessionTest {
     @Test
     @OptIn(ValidationApi::class)
     fun `a poisoned client makes close journal BROKEN, never a clean CLOSED`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-poisoned", 1, secret, acceptAnySession = true)
             try {
@@ -2535,7 +2535,7 @@ class DeviceSessionTest {
 
     @Test
     fun `operation after close starts is rejected before touching adb`() =
-        runBlocking {
+        runBlocking<Unit> {
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-close-reject", 1, secret, acceptAnySession = true)
             try {

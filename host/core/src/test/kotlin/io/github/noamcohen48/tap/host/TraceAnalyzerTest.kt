@@ -44,7 +44,7 @@ class TraceAnalyzerTest {
 
     @Test
     fun `the named queries become startups, frames and heap classes`() =
-        runBlocking {
+        runBlocking<Unit> {
             val shell =
                 FakeShell(
                     mapOf(
@@ -118,7 +118,7 @@ class TraceAnalyzerTest {
 
     @Test
     fun `an SQL error is the caller's and still stops the shell`() =
-        runBlocking {
+        runBlocking<Unit> {
             val shell = FakeShell(emptyMap())
             val header = TraceAnalysisHeader.newBuilder().addSql("SELECT * FROM nope").build()
             assertFailsWith<TraceQueryException> { analyzer(shell).analyze(trace(), header, 10_000) }
@@ -127,7 +127,7 @@ class TraceAnalyzerTest {
 
     @Test
     fun `a slow analysis ends at its timeout`() =
-        runBlocking {
+        runBlocking<Unit> {
             val slow =
                 TraceAnalyzer("tp", open = { _, _, _ ->
                     Thread.sleep(5_000)
@@ -147,7 +147,7 @@ class TraceAnalyzerTest {
     /** Needs Perfetto's trace_processor_shell in `TAP_TRACE_PROCESSOR`; skipped without it. */
     @Test
     fun `a real trace processor answers queries over a hand-written trace`() =
-        runBlocking {
+        runBlocking<Unit> {
             val binary = System.getenv("TAP_TRACE_PROCESSOR")
             assumeTrue(!binary.isNullOrBlank(), "TAP_TRACE_PROCESSOR not set")
             val trace = Files.write(dir.resolve("tiny.perfetto-trace"), processTreeTrace(pid = 4242, cmdline = "com.example.app"))

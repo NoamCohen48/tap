@@ -16,7 +16,7 @@ class HeapLeakFinderTest {
 
     @Test
     fun `a file that is not a heap dump is the caller's error`() =
-        runBlocking {
+        runBlocking<Unit> {
             val file = Files.write(dir.resolve("not.hprof"), "hello".toByteArray())
             assertFailsWith<AnalysisInputException> { HeapLeakFinder.find(file, computeRetainedSize = true, timeoutMs = 60_000) }
             Unit
@@ -24,7 +24,7 @@ class HeapLeakFinderTest {
 
     @Test
     fun `a JVM heap dump has no Android metadata and is refused`() =
-        runBlocking {
+        runBlocking<Unit> {
             val file = dir.resolve("jvm.hprof")
             ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java).dumpHeap(file.toString(), true)
             val error = assertFailsWith<AnalysisInputException> { HeapLeakFinder.find(file, computeRetainedSize = false, timeoutMs = 120_000) }

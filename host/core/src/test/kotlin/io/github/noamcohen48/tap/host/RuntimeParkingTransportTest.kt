@@ -31,7 +31,7 @@ class RuntimeParkingTransportTest {
 
     @Test
     fun `acknowledged handoff closes old transport and new client starts at request one`() =
-        runBlocking {
+        runBlocking<Unit> {
             FakeDriverServer("old", 7, secret, acceptAnySession = true, allowReconnect = true).use { fake ->
                 val old = DriverClient.connect(fake.port, "old", 7, secret, heartbeatIntervalMs = 0)
                 try {
@@ -61,7 +61,7 @@ class RuntimeParkingTransportTest {
 
     @Test
     fun `pending work prevents parking without poisoning or transmitting a handoff`() =
-        runBlocking {
+        runBlocking<Unit> {
             FakeDriverServer("old", 7, secret).use { fake ->
                 val client = DriverClient.connect(fake.port, "old", 7, secret, heartbeatIntervalMs = 0)
                 try {
@@ -82,7 +82,7 @@ class RuntimeParkingTransportTest {
 
     @Test
     fun `wrong acknowledgement identity cannot be treated as successful reuse`() =
-        runBlocking {
+        runBlocking<Unit> {
             FakeDriverServer("old", 7, secret).use { fake ->
                 val client = DriverClient.connect(fake.port, "old", 7, secret, heartbeatIntervalMs = 0)
                 try {
@@ -105,7 +105,7 @@ class RuntimeParkingTransportTest {
 
     @Test
     fun `protocol 5_1 cannot opt into runtime parking even with an incorrect capability advert`() =
-        runBlocking {
+        runBlocking<Unit> {
             FakeDriverServer("old", 7, secret, supportedVersions = listOf(protocolVersion(5, 1))).use { fake ->
                 val client = DriverClient.connect(fake.port, "old", 7, secret, heartbeatIntervalMs = 0)
                 try {

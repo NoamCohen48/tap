@@ -24,7 +24,7 @@ class EmulatorControlsTest {
         }
     }
 
-    @Test fun `modem restore uses a named preset for paired rate and radio state`() = runBlocking {
+    @Test fun `modem restore uses a named preset for paired rate and radio state`() = runBlocking<Unit> {
         val serial = "emulator-5554"
         val commands = mutableListOf<List<String>>()
         val adb = object : Adb("adb", ProcessStarter { command ->
@@ -52,7 +52,7 @@ class EmulatorControlsTest {
         assertTrue(runningCameraHasVirtualScene(hardware))
     }
 
-    @Test fun `restore ends a guest ringing call when the modem list is empty`() = runBlocking {
+    @Test fun `restore ends a guest ringing call when the modem list is empty`() = runBlocking<Unit> {
         val number = "2025550148"
         val ringing = java.util.concurrent.atomic.AtomicBoolean(true)
         val adb = object : Adb("adb", ProcessStarter { command ->
@@ -74,7 +74,7 @@ class EmulatorControlsTest {
         assertFalse(guestHasEmulatorCall("Phone Id=0\nmCallState=1\nPhone Id=1\nmCallIncomingNumber=$number", number))
     }
 
-    @Test fun `inspection preserves original identity and still restores unrelated state after replacement`() = runBlocking {
+    @Test fun `inspection preserves original identity and still restores unrelated state after replacement`() = runBlocking<Unit> {
         val serial = "emulator-5554"
         val network = SavedState("emulator:latency", "0:0", emulatorInstanceId = "old-process")
         val setting = SavedState(StateKey.FONT_SCALE, "1.0")

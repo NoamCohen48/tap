@@ -24,7 +24,7 @@ class PassiveVideoTest {
     @TempDir lateinit var temp: Path
 
     @Test fun `pinned source decodes and cleans up on each approved serial`() =
-        runBlocking {
+        runBlocking<Unit> {
             assumeTrue(java.lang.Boolean.getBoolean("tap.passiveVideo"), "requires -Ptap.passiveVideo=true")
             val serials =
                 System
