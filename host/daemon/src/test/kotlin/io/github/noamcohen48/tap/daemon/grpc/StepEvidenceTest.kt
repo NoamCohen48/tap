@@ -256,9 +256,10 @@ class StepEvidenceTest {
             toasts = listOf(toast("Wrong code 4711", "com.shop"), toast("Pasted", "com.other"))
             val code = Commands.setText(Selectors.text("Code"), "4711")
             run(code.toBuilder().setSetText(code.setText.toBuilder().setSensitive(true)).build())
-            // Before the input, after it: only the first takes them from the driver.
-            assertEquals(listOf(false, true), captures().map { it.keepToasts })
             val kept = kept(2)
+            // Before the input, after it: only the first takes them from the driver. The one after is made
+            // once the input has answered, so both are asked for only when both are kept.
+            assertEquals(listOf(false, true), captures().map { it.keepToasts })
             assertEquals(listOf("Wrong code <redacted>"), get(kept.last().evidenceId).screen.toastsList.map { it.toast.text })
         }
 
