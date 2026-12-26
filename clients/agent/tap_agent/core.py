@@ -658,7 +658,7 @@ class Agent:
             except TapError:
                 if not self._attached(serial):
                     return f"session {self.session!r} ended; no {which}app died on {serial}"
-                raise AgentError(f"could not wait for app deaths on {serial}") from None
+                raise AgentError(f"could not wait for app deaths on {serial}: {error}") from error
             shown = [d for d in listed if all_apps or d.watched]
             if shown:
                 lines = [deaths_output.listing(d, None) for d in shown]
@@ -668,11 +668,13 @@ class Agent:
                 mark = max(d.sequence for d in listed)
 
     def _attached(self, serial: str) -> bool:
-        """Whether the session still holds ``serial``; False when it cannot be told."""
-        try:
-            return any(d.serial == serial for d in self._connection().attached_devices())
-        except Exception:
-            return False
+        """Whether the session still holds ``serial``."""
+
+        def step() -> bool:
+            entry = self._held()
+            return entry is not None and any(d.serial == serial for d in entry.attached_devices)
+
+        return self._run(step)
 
     def _held(self) -> ConnectionEntry | None:
         return next(
@@ -2006,6 +2008,11 @@ class Agent:
             raise AgentError("the key sequence must not exceed 30s (a long press counts 1.5s)", EXIT_USAGE)
         done = (f"{'long-pressed' if held else 'pressed'} {name}" + (f" for {format_duration(duration)}" if duration is not None else "")
                 + (f" x{count}" if count != 1 else ""))
+
+        try:
+            code = parse_key(name)
+        except UsageError as error:
+            raise AgentError(str(error), EXIT_USAGE) from error
 
         def step() -> str:
             code = parse_key(name)

@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest  # type: ignore[import-not-found]
 
 from tap_agent import AgentError, cli, steps
+from tap_agent.core import EXIT_NO_DAEMON
 from tap_e2e import proto as pb
 
 from .test_agent import _node, _screen
@@ -195,3 +196,32 @@ def test_waits_between_steps_read_no_screen_and_the_last_one_is_printed_once(fak
     assert output.splitlines()[:4] == ["1. text=Apps is visible", "2. found text=Apps inside id=list", "3. text=Apps is visible", ""]
     assert output.count('"Apps"') == 1
     assert len(fake.devices.snapshot_requests) == 1 and not fake.devices.peek_requests
+
+
+@pytest.mark.parametrize("bad", ["wait text=Save --state text", "key nokey", "tap text=OK --count 0", "tap text=OK --events nothing", "app launch com.example --extra novalue"])
+def test_an_argument_the_step_would_refuse_stops_all_of_them_before_any_runs(fake, agent, pages, bad):
+    with pytest.raises(AgentError, match="step 2") as failure:
+        steps.run(agent, ["tap text=Apps", bad])
+    assert failure.value.exit_code == 2 and _inputs(fake) == []
+
+
+def test_a_sensitive_line_that_cannot_be_read_does_not_show_its_text(agent, pages):
+    for line in ("fill id=password hunter2 extra words --sensitive --nope", "fill id=password 'hunter2 --sensitive", "fill id=password hunter2 --sens --nope"):
+        with pytest.raises(AgentError) as failure:
+            steps.run(agent, [line])
+        assert "hunter2" not in str(failure.value) and "sensitive" in str(failure.value)
+
+
+def test_a_daemon_lost_during_an_input_leaves_its_outcome_unknown(fake, agent, pages, monkeypatch):
+    from tap_e2e import Element, ServerError
+
+    def lost(*_args, **_options):
+        raise ServerError("UNAVAILABLE", "socket closed")
+
+    monkeypatch.setattr(Element, "tap", lost)
+    with pytest.raises(AgentError, match="may have been carried out") as failure:
+        agent.tap("text=Apps")
+    assert failure.value.exit_code == EXIT_NO_DAEMON
+    with pytest.raises(AgentError, match="do not repeat it") as failure:
+        steps.run(agent, ["tap text=Apps", 'tap "text=Default apps"'])
+    assert failure.value.exit_code == EXIT_NO_DAEMON
