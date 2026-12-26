@@ -11,4 +11,4 @@
 - [ ] Tests cover the new or fixed behaviour
 - [ ] Public API has KDoc / docstrings; the guide in `docs/` is updated if users will notice
 - [ ] `CHANGELOG.md` has a line under `## Unreleased` (user-visible changes)
-- [ ] Proto changes only add fields or values, and the Python stubs are regenerated
+- [ ] Proto changes: generated code is regenerated, and a breaking change moves `BREAKING_BASELINE`

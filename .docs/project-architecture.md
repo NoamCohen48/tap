@@ -51,7 +51,7 @@ the persistent RPC connection; Tap never launches an ADB process per action.
 
 ## 2. Design principles
 
-These are the invariants the code is organized around (see `CLAUDE.md` for the short list):
+These are the invariants the code is organized around (see `CONTRIBUTING.md` for the short list):
 
 | Principle | Where it is enforced |
 |---|---|

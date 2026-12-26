@@ -174,7 +174,7 @@ service SearchService {
 }
 ```
 
-Against the invariants in `CLAUDE.md`:
+Against the invariants in `CONTRIBUTING.md`:
 
 - **Never resend a mutation:** a repeat is a new run; an unknown outcome ends the try.
 - **Exactly one match:** search and replay use the normal calls. No match or several end the try
