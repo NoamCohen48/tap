@@ -5,7 +5,9 @@ host. Install the SDK Emulator and platform tools there and provision your AVD b
 it. Tap looks for the emulator under `ANDROID_HOME`, `ANDROID_SDK_ROOT`, then `PATH`. Device
 controls require local ADB, an authenticated emulator console, and an Android image that
 reports its AVD name in `ro.boot.qemu.avd_name`. The console must expose a discovery path for
-the running process. Tap checks the process identity during recovery, including after Quick Boot.
+the running process. After a server that died, Tap puts the controls back while the emulator process or
+its Android boot is still the one that was changed (a Quick Boot snapshot keeps the boot). A freshly booted emulator has none of
+them left, so there is nothing to restore.
 
 ## Start, wait, and stop
 

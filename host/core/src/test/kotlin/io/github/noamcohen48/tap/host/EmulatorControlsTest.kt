@@ -80,33 +80,44 @@ class EmulatorControlsTest {
         assertFalse(guestHasEmulatorCall("Phone Id=0\nmCallState=1\nPhone Id=1\nmCallIncomingNumber=$number", number))
     }
 
-    @Test fun `inspection preserves original identity and still restores unrelated state after replacement`() = runBlocking<Unit> {
+    @Test fun `emulator controls are restored while their process or boot lives and forgotten once both are new`() = runBlocking<Unit> {
         val serial = "emulator-5554"
         val network = SavedState("emulator:latency", "0:0", emulatorInstanceId = "old-process")
         val setting = SavedState(StateKey.FONT_SCALE, "1.0")
         val saved = inheritedState(SessionJournal(state = JournalState.QUARANTINED, serial = serial, bootId = "old-boot", sessionId = "session",
             generation = 1, devicePort = 8765, savedState = listOf(network, setting)))
         assertEquals("old-boot", saved.first().emulatorBootId)
-        for (boot in listOf("new-boot", "old-boot")) {
+
+        suspend fun restore(boot: String, process: String?): Pair<List<SavedState>, List<SavedState>> {
+            val written = mutableListOf<SavedState>()
             val cleared = mutableListOf<SavedState>()
             val adb = object : Adb() {
                 override suspend fun bootId(serial: String) = boot
                 override val emulator =
                     object : EmulatorConsole(this) {
-                        override suspend fun instance(serial: String) = "new-process"
+                        override suspend fun instance(serial: String) = process ?: throw EmulatorUnavailableException("unreadable")
                     }
                 override val state =
                     object : DeviceStateCommands(this) {
                         override suspend fun restore(serial: String, entries: List<SavedState>) {
-                            assertEquals(listOf(setting), entries)
+                            written += entries
                         }
                     }
             }
-            assertFailsWith<EmulatorUnavailableException> {
+            if (process == null) {
+                assertFailsWith<EmulatorUnavailableException> { restoreStateGroups(adb, serial, saved, boot) { cleared += it } }
+            } else {
                 restoreStateGroups(adb, serial, saved, boot) { cleared += it }
             }
-            assertEquals(listOf(setting), cleared)
+            return written to cleared
         }
+
+        val both = listOf(setting, saved.first())
+        assertEquals(both to both, restore("old-boot", "old-process"))
+        assertEquals(both to both, restore("new-boot", "old-process"), "Android rebooted; the emulator kept the control")
+        assertEquals(both to both, restore("old-boot", "new-process"), "a Quick Boot snapshot can carry the control over")
+        assertEquals(listOf(setting) to both, restore("new-boot", "new-process"))
+        assertEquals(listOf(setting) to listOf(setting), restore("new-boot", null), "an emulator that cannot be identified stays saved")
     }
 
     @Test fun `terminal KO is rejected even when adb exits successfully`() {
