@@ -40,8 +40,10 @@ The other two come from a look at the rest of the app, using the map:
 
 ## 1b. The life of the thing after saving
 
-Added after the third trial (`results-medtimer.md`), where this was the largest gap. Not yet tried on a
-new app.
+Added after the third trial (`results-medtimer.md`), where this was the largest gap. Tried on a fourth app
+(`results-tasks.md`): it named the right places but the total did not rise (31%). Too many cases do the
+right action and do not say every place to look at, or lack one value. For the same reason, write in each
+case *which* places to look at, and give every default its own case.
 
 What the form saves goes on to live: an event comes, a dose is taken, a card is archived. Make a table of
 its **states** and, for each, the **actions** it offers on every screen and in the notification. Read the
