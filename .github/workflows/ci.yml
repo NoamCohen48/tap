@@ -536,6 +536,11 @@ jobs:
           # Native SIGTERM must run the hook, not merely kill the process.
           test ! -e "${TAP_STATE_DIR:-$HOME/.tap}/daemon.json"
           trap - EXIT
+      - name: Build the tap-daemon wheel and install it as a user would
+        run: |
+          python scripts/build_daemon_wheel.py \
+            --binary host/daemon/build/native/nativeCompile/tap --out dist
+          .github/scripts/daemon-wheel-smoke.sh dist/tap_daemon-*.whl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tap-daemon-linux-x86_64

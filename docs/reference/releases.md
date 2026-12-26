@@ -8,6 +8,7 @@ but are no longer the release model.
 | Component | Artifacts on the shared release | Also published to |
 |---|---|---|
 | **Server** (`tap` with the bundled Android driver) | `tap-X.Y.Z-linux-x86_64`, `tap-X.Y.Z-macos-aarch64`, `tap-X.Y.Z-server-jvm.zip` | |
+| **Server for pip** (after 0.4.0) | `tap_daemon-X.Y.Z-py3-none-<platform>.whl` for Linux x86-64 and macOS Apple silicon | PyPI when enabled |
 | **Kotlin client and JUnit 5** | `tap-X.Y.Z-maven.zip`: `tap-schema`, `tap-api`, `tap-client`, `tap-junit5` | GitHub Packages (Maven) |
 | **Python client and pytest** | `tap_e2e-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **Tap agent** (experimental) | `tap_agent-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
