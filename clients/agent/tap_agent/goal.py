@@ -20,7 +20,7 @@ from . import render
 from .after_input import BETWEEN, Between
 from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_OK, EXIT_USAGE, Agent, AgentError, AppDiedStep
 from .deadline import Deadline
-from .flows import Face, Flow, Flows, flow
+from .flows import ANY_WORDS, Face, Flow, Flows, flow
 from .harness import DEFAULT, Conversation, Harness, Reply, Tool, open_harness
 from .routines import absent
 from .step_capture import may_have_run
@@ -206,7 +206,8 @@ class _Goal:
             until = time.monotonic() + min(FIND_TIMEOUT, self.deadline.left)
             while True:
                 now = Face.of(screen)
-                problem = None if now == then else now.differs(then) or absent(self.agent, step, self.device)
+                differs = now.elsewhere if step.args.verb in ANY_WORDS else now.differs
+                problem = None if now == then else differs(then) or absent(self.agent, step, self.device)
                 if problem is None or time.monotonic() >= until:
                     break
                 time.sleep(0.1)

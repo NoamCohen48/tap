@@ -186,17 +186,75 @@ def test_the_model_hears_which_steps_ran_when_the_check_rejects_a_replay(fake, a
 
 
 def test_an_answer_is_not_repeated_when_an_earlier_screen_says_something_else(fake, agent, codex, pages):
-    codex({"do": [["tap text=Apps", "tap text=Default apps"]], "say": "ok"}, YES)
-    goal.run(agent, "How many apps?")
-    _screen(fake, _node("e1", "Apps"), _node("e9", "Other"), _node("e10", "12 apps"))
+    """A scroll presses nothing, so other words do not stop it; the answer may have been among them."""
+    tapped = fake.devices.responder
+
+    def respond(command):
+        return pages() if command.WhichOneof("op") == "scroll" else tapped(command)
+
+    fake.devices.responder = respond
+
+    def start(says):
+        _screen(fake, _node("e1", "Apps"), _node("e9", "Other"), _node("e10", says))
+
+    start("11 apps")
+    steps = ["scroll text=Other down", "tap text=Apps"]
+    codex({"do": [steps], "say": "ok"}, YES)
+    assert goal.run(agent, "How many apps?").steps == steps
+    start("12 apps")
     received = codex({"call": [["earlier", {}]], "say": {"done": True, "answer": "12 apps", "reason": ""}})
     outcome = goal.run(agent, "How many apps?")
     assert outcome.replayed and outcome.answer == "12 apps" and outcome.usage["replies"] == 1
     assert "12 apps" in _results(received)[0]["contentItems"][0]["text"]
-    _screen(fake, _node("e1", "Apps"), _node("e9", "Other"), _node("e10", "12 apps"))
+    start("12 apps")
     codex()
     again = goal.run(agent, "How many apps?")
     assert again.answer == "12 apps" and again.usage == {}
+
+
+def _in_front(fake, package="com.example", popup=False):
+    fake.devices.snapshot.front.CopyFrom(pb.FrontWindow(package_name=package, popup=popup))
+
+
+@pytest.mark.parametrize("package, popup", [("com.bank", False), ("com.example", True)])
+def test_saved_steps_are_not_sent_to_another_app_or_window_with_the_same_controls(fake, agent, codex, pages, package, popup):
+    _in_front(fake)
+    codex({"do": [["tap text=Apps"]], "say": "ok"}, YES)
+    assert goal.run(agent, "Open apps").done
+    pages()
+    _in_front(fake, package, popup)
+    codex({"say": "BLOCKED: elsewhere"})
+    outcome = goal.run(agent, "Open apps")
+    assert outcome.reason == "elsewhere" and outcome.steps == [] and _taps(fake) == 1
+
+
+@pytest.mark.parametrize("popup", [True, False])
+def test_a_saved_step_is_not_sent_when_the_screen_asks_about_something_else(fake, agent, codex, monkeypatch, popup):
+    agent.attach("emulator-5554")
+    monkeypatch.setattr(goal, "FIND_TIMEOUT", 0.2)
+
+    def asks(amount):
+        words = _node("e5", f"Send {amount}?")
+        words.interactive = False
+        _screen(fake, _node("e1", "Send"), _node("e2", "Cancel"), words)
+        _in_front(fake, popup=popup)
+
+    asks("5 euros")
+    codex({"do": [["tap text=Send"]], "say": "ok"}, YES)
+    assert goal.run(agent, "Send it").done
+    asks("500 euros")
+    received = codex({"say": "BLOCKED: another amount"})
+    outcome = goal.run(agent, "Send it")
+    assert outcome.reason == "another amount" and outcome.steps == [] and _taps(fake) == 1
+    assert "does not say what it said" in _asked(received)[0]
+
+
+def test_steps_saved_in_an_older_format_are_not_used(fake, agent, codex, pages):
+    codex({"do": [["tap text=Apps"]], "say": "ok"}, YES)
+    goal.run(agent, "Open apps")
+    kept = next(agent.out_dir.joinpath("flows").iterdir())
+    kept.write_text(kept.read_text().replace("tap-flow/4", "tap-flow/3"))
+    assert Flows(agent.out_dir / "flows").load("Open apps", None) == []
 
 
 def test_a_saved_step_waits_for_its_target_and_is_not_sent_without_it(fake, agent, codex, pages, monkeypatch):

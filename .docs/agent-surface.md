@@ -102,7 +102,7 @@ picks a fast mode.
   - Left out: conditions, loops, repair, resuming in the middle, starting from the current screen,
     coordinates and positions, and conversion to or from Studio recordings (`tap-recording/2` has no
     facts about the screen). A routine is not a test; tests are SDK code.
-- **`goal`** (`goal.py`) gives a model three tools (`do`, `screen`, `screenshot`). The result is
+- **`goal`** (`goal.py`, experimental) gives a model three tools (`do`, `screen`, `screenshot`). The result is
   judged by a separate conversation, which gets the last reports and can ask for every earlier screen
   and picture. Once the device was touched, every end is an outcome with the steps that ran. It is a
   CLI verb only: an agent on MCP already is the model.
@@ -127,9 +127,11 @@ picks a fast mode.
   once starts from the screen that one left, instead of looking twice again. `--json` has a
   `timeline` of all this.
 - **Saved flows** (`flows.py`) replay the steps of a goal that passed the check. Refs become written
-  selectors that matched only their node; a step whose node has none makes the goal unrepeatable. A
-  step runs only on a screen that looks as it did, switches included, because a repeated tap on a
-  switch undoes the goal. The answer is repeated without a model only when every screen says exactly
+  selectors that matched only their node; a step whose node has none makes the goal unrepeatable. An
+  input runs only in the same app and window (page or popup), on a screen that says exactly what it
+  did, because a dialog with the same buttons can ask about another amount, and with the switches as
+  they were, because a repeated tap on a switch undoes the goal. A step that presses nothing (a wait,
+  a scroll, `app`) runs whatever the words are. No input is sent when the last look before it fails. The answer is repeated without a model only when every screen says exactly
   what it did. A goal keeps five flows, chosen by the first screen rather than by a device's
   identity. A detour is dropped only when its page was opened, scrolled at most, and left with Back:
   a second tap may have been half of the goal. The shorter way must pass a check once. A step that
