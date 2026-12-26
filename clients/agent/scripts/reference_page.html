@@ -234,7 +234,7 @@ td code, .basics code, .notes code, .summary code, .blurb code, .also code, .mcp
       <dt>Options on every step</dt>
       <dd id="common">
         <p><code>-s NAME</code> picks the session (default <code>$TAP_AGENT_SESSION</code>, else <code>agent</code>). <code>-d SERIAL</code> picks the device when the session holds several.</p>
-        <p>Steps that act also take <code>--settle</code> (wait for the screen to stop changing and print what changed), <code>--events KINDS</code> (print the device events seen during the step), <code>--expect KIND[:TEXT]</code> (require one, such as <code>toast:saved</code>), <code>--event-timeout</code> and <code>--expect-death</code> (the step must crash a watched app).</p>
+        <p>Steps that act also take <code>--settle</code> (print what changed on the screen, the default; <code>wait</code> and <code>scroll-until</code> take it too), <code>--events KINDS</code> (print the device events seen during the step), <code>--expect KIND[:TEXT]</code> (require one, such as <code>toast:saved</code>), <code>--event-timeout</code> and <code>--expect-death</code> (the step must crash a watched app).</p>
       </dd>
       <dt>Exit codes</dt>
       <dd><ul class="codes">{{EXIT_CODES}}</ul></dd>

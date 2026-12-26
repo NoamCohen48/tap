@@ -60,6 +60,10 @@ picks a fast mode.
   standing still also let the next input skip its own idle wait (`Command.responsive_ui`).
 - **CLI actions report the screen by default**, as MCP ones did; `--no-settle` opts out. A page, a
   dialog or a menu that replaced the screen prints whole, as `(new screen)`: its diff was longer.
+- **A `wait` and a `scroll-until` that succeed report it too**, against the last screen printed: peeks leave
+  that baseline alone, so it is what the agent knows even after a long wait. One read and no watch: there
+  is no input whose effect could be late, and both end on a check of a screen at rest. Inside `do` and `replay`
+  they read nothing, since those print the last screen themselves.
 - **`do` runs known steps in one call** (`steps.py`): the model's reply, about 1.5 s, was the largest
   part of a step. It takes `tap-agent` lines, so there is no second language to learn. All are
   parsed before the first runs. It stops at the first failure, dead app, input without effect or

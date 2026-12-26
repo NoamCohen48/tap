@@ -121,6 +121,11 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     settle.add_argument("--settle", action=argparse.BooleanOptionalAction, default=None,
                         help="print what the input changed on screen, as soon as it can be read (the default for an input; --no-settle returns at once)")
 
+    # A wait and the scroll loop print the screen too, but take no event options.
+    changes = argparse.ArgumentParser(add_help=False)
+    changes.add_argument("--settle", action=argparse.BooleanOptionalAction, default=None,
+                         help="on success, also print what changed on screen since it was last printed (the default; --no-settle leaves it out)")
+
     budget = argparse.ArgumentParser(add_help=False)
     budget.add_argument("--timeout", type=_command_duration, help="command budget, at most 120s")
 
@@ -449,7 +454,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
         if name != "fling":
             p.add_argument("--percent", type=int, default=80, help="distance across the node, 1..100")
 
-    p = verb("scroll-until", "bounded SDK scroll until a descendant target exists", on_device)
+    p = verb("scroll-until", "bounded SDK scroll until a descendant target exists, then print what changed", on_device, changes)
     p.add_argument("target", help="scroll container: " + TARGET_HELP)
     p.add_argument("destination", help="descendant to find: " + TARGET_HELP)
     p.add_argument("--direction", choices=("up", "down", "left", "right"), default="down")
@@ -568,7 +573,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p.add_argument("--text", help="with --until-first: part of the event's text, any case: a toast's message, a window's title or class, a click's label, an edit's text")
     p.add_argument("--timeout", type=_command_duration, default=None, help="with --until-first: at most 120s; default 10s")
 
-    p = verb("wait", "wait until a target is visible (or gone, or exactly one node)", on_device)
+    p = verb("wait", "wait until a target is visible (or gone, or exactly one node), then print what changed", on_device, changes)
     p.add_argument("target", help=TARGET_HELP)
     state = p.add_mutually_exclusive_group()
     state.add_argument("--gone", dest="state", action="store_const", const="gone", help="until nothing matches")
@@ -719,7 +724,7 @@ UNREPORTED = frozenset({"do", "replay", "watch", "attach", "sessions", "release"
 
 
 def _reports_screen(args: argparse.Namespace) -> bool:
-    """Whether to print what the step changed: asked for, or by default when it is an input."""
+    """Whether to print what the step changed: asked for, or by default when it is an input, a wait or a scroll loop."""
     asked = getattr(args, "settle", False)
     if asked is not None:
         return asked
@@ -892,7 +897,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     if v == "fling":
         return agent.fling(args.target, args.direction, device, settle=settle, timeout=args.timeout)
     if v == "scroll-until":
-        return agent.scroll_until(args.target, args.destination, args.direction, device, max_scrolls=args.max_scrolls, percent=args.percent, timeout=args.timeout)
+        return agent.scroll_until(args.target, args.destination, args.direction, device, settle, max_scrolls=args.max_scrolls, percent=args.percent, timeout=args.timeout)
     if v == "drag":
         return agent.drag(args.target, args.destination, device, settle=settle, timeout=args.timeout)
     if v == "pinch":
@@ -957,7 +962,7 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
     if v == "permission":
         return agent.permission(args.choice, device, args.timeout, settle=settle, accuracy=args.accuracy, as_json=args.as_json)
     if v == "wait":
-        return agent.wait(args.target, device, args.state or "visible", args.timeout, value=args.value, until=args.until, stable_for=args.stable_for)
+        return agent.wait(args.target, device, args.state or "visible", args.timeout, value=args.value, until=args.until, stable_for=args.stable_for, settle=settle)
     if v == "watch":  # --until-first; a plain watch streams from main
         if args.duration is not None or args.as_json or args.kinds:
             raise UsageError("--until-first KIND prints one event: it takes no other KIND, --for or --json")

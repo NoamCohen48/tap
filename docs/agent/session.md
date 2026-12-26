@@ -120,7 +120,7 @@ It can pick up the device with `client.resume("agent").attachedDevices()`. See t
 
 ## Catch toasts between actions
 
-Tap keeps listening while the agent thinks. `snapshot`, `settle` and actions
+Tap keeps listening while the agent thinks. `snapshot`, `settle`, `wait`, `scroll-until` and actions
 append unread toast observations, including toasts that have already disappeared. They are
 labeled as history, not current screen contents. Screen package/window filters do not filter
 the toast inbox. `snapshot --json` adds `toast_events` metadata.
@@ -315,6 +315,13 @@ s before it says so, because some apps save a setting before they move the switc
 bar appeared, and when the screen was still changing or loading as it was read; `wait` for what you
 need then. `--no-settle` (MCP `settle=false`) returns at once without looking.
 
+`wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) print the screen in the same form once they succeed.
+They compare it with the last screen Tap printed, however long ago that was, so the changes include
+everything that happened during the wait and before it; `(no change)` means that the screen is still as last printed.
+They do not wait for the screen to settle first. If the screen cannot be read, the wait or the scroll
+still counts as successful and the output says `! not read`. Neither prints a screen when it fails: the error
+names the saved evidence. `--no-settle` leaves the screen out here too.
+
 `app launch`, `cold-launch`, `foreground`, `open-link`, `rotate` and `screen` wait until the screen
 stands still instead, at most 3 s. If Android reports no focused app, settling fails with an
 actionable error instead of sending an empty package name. Use `snapshot` to inspect that state; do
@@ -472,10 +479,12 @@ your account. That includes what was typed, `--sensitive` or not, when it is par
 ```console
 $ tap-agent wait "text=Dark theme"
 text=Dark theme is visible
+# com.android.settings · window 1
++ @e31  [TextView]  "Dark theme"  id=android:id/title
 ```
 
 `wait` polls on the device until the target is visible (`--gone`, `--one`), up to `--timeout`
-(10 s by default, 1ms..120s). Use it instead of a sleep, and to confirm what an action was supposed to do.
+(10 s by default, 1ms..120s), then prints what changed on the screen. Use it instead of a sleep, and to confirm what an action was supposed to do.
 
 `inspect <target>` prints the exact node's snapshot line, then its package, bounds, state, the
 actions it offers and its range; `--json` returns the complete SDK state. No match or ambiguity

@@ -49,7 +49,10 @@ def test_page_has_every_verb_and_no_shared_option_rows(tmp_path):
     for verb in gen.ref.subparsers(cli.parser()):
         assert f'<section class="cmd" id="{verb}"' in page
         assert f'<li><a href="#{verb}">{verb}</a></li>' in page
-    assert "<td><code>--settle</code></td>" not in page
+    assert "--no-settle</code></td>" not in page
+    assert page.count("<td><code>--settle</code></td>") == 1  # `run` has one of its own, off by default
+    wait = page.split('<section class="cmd" id="wait"', 1)[1].split("</section>", 1)[0]
+    assert "<code>--no-settle</code>.</p>" in wait and "--expect" not in wait  # only the shared options it takes
     assert "{{" not in page
 
 
