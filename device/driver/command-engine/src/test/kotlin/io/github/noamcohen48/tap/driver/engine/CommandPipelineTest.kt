@@ -50,6 +50,8 @@ class CommandPipelineTest {
     private val pingOnFirstChunk = AtomicBoolean(false)
     /** When set, writing an event batch waits for it: a busy writer while events pile up. */
     private val eventGate = java.util.concurrent.atomic.AtomicReference<CountDownLatch?>(null)
+    /** While set, every event batch that is written brings the next event: they never stop coming. */
+    private val endlessEvents = AtomicBoolean(false)
     /** Each `onExecuted` call: the request, its error code, and whether nothing had been written yet. */
     private val executed = LinkedBlockingQueue<Triple<Long, ErrorCode?, Boolean>>()
     private val listener = object : PipelineListener {
@@ -62,6 +64,7 @@ class CommandPipelineTest {
             if (failWrites.get()) throw IllegalStateException("transport down")
             written.put(message)
             if (message is Outbound.Events) eventGate.get()?.await(5, TimeUnit.SECONDS)
+            if (message is Outbound.Events && endlessEvents.get()) pipeline.event(deviceEvent(0))
             if (message is Outbound.BlobChunkFrame && cancelOnFirstChunk.compareAndSet(true, false)) {
                 pipeline.cancel(message.requestId)
             }
@@ -109,6 +112,27 @@ class CommandPipelineTest {
         val sequences = batches.flatMap { batch -> batch.batch.eventsList.map { it.sequence } }
         assertEquals(((1L + extra)..(CommandPipeline.MAX_PENDING_EVENTS + extra).toLong()).toList(), sequences)
         assertNull(written.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun eventsThatKeepComingHoldBackNeitherAResponseNorAPong() {
+        endlessEvents.set(true)
+        try {
+            pipeline.event(deviceEvent(0))
+            pipeline.submit(1, 5_000) { ok() }
+            pipeline.pong(7)
+            val answers = mutableSetOf<Any>()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (answers.size < 2 && System.nanoTime() < deadline) {
+                when (val message = written.poll(1, TimeUnit.SECONDS)) {
+                    is Outbound.TerminalResponse, is Outbound.Pong -> answers += message
+                    else -> Unit
+                }
+            }
+            assertEquals(2, answers.size, "wrote $answers")
+        } finally {
+            endlessEvents.set(false)
+        }
     }
 
     @Test
