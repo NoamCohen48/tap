@@ -18,6 +18,7 @@ import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.MediaClock
 import io.github.noamcohen48.tap.host.MicrophoneInput
 import io.github.noamcohen48.tap.host.MicrophonePreset
+import io.github.noamcohen48.tap.host.withOpened
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
@@ -205,10 +206,10 @@ internal class MicrophoneHandlers(
         file: Path,
         write: suspend (ByteArray) -> Unit,
     ) {
-        withContext(Dispatchers.IO) { Files.newInputStream(file) }.use { input ->
+        withOpened({ Files.newInputStream(file) }) { input ->
             while (true) {
                 val chunk = withContext(Dispatchers.IO) { input.readNBytes(MicrophoneInput.MAX_CHUNK_BYTES) }
-                if (chunk.isEmpty()) return
+                if (chunk.isEmpty()) return@withOpened
                 write(chunk)
             }
         }

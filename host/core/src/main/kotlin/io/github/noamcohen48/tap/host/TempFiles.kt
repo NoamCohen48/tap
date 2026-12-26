@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.host
 
+import java.io.Closeable
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
@@ -27,5 +28,22 @@ suspend fun <T> withTempFile(
         return block(checkNotNull(file))
     } finally {
         withContext(NonCancellable + Dispatchers.IO) { file?.let(Files::deleteIfExists) }
+    }
+}
+
+/**
+ * Opens a file with [open], runs [block] on it and closes it however that ends. Like
+ * [withTempFile], it remembers what was opened before a cancellation can lose it.
+ */
+suspend fun <C : Closeable, T> withOpened(
+    open: () -> C,
+    block: suspend (C) -> T,
+): T {
+    var opened: C? = null
+    try {
+        withContext(Dispatchers.IO) { opened = open() }
+        return block(checkNotNull(opened))
+    } finally {
+        withContext(NonCancellable + Dispatchers.IO) { opened?.close() }
     }
 }

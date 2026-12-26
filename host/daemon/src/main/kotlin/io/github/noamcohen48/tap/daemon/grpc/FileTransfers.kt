@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.DeviceFiles
 import io.github.noamcohen48.tap.host.withTempFile
+import io.github.noamcohen48.tap.host.withOpened
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
@@ -36,7 +37,7 @@ internal class FileTransfers(
         val digest = MessageDigest.getInstance("SHA-256")
         var size = 0L
         val buffer = ByteArray(PULL_CHUNK_BYTES)
-        withContext(Dispatchers.IO) { Files.newInputStream(file) }.use { input ->
+        withOpened({ Files.newInputStream(file) }) { input ->
             while (true) {
                 val read = withContext(Dispatchers.IO) { input.read(buffer) }
                 if (read < 0) break

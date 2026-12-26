@@ -29,8 +29,8 @@ name the components affected. Earlier releases used independent version lines. T
     - A crash read again from the log hours later is no longer reported as a new one.
     - A timeout over 120 s for a command says so (`INVALID_ARGUMENT`) instead of failing as an internal error.
     - A system trace or app profile that starts during a detach is stopped, uploads leave no temporary file when they are
-      cancelled, a full screen cache no longer holds up the history, and a test saved as a file no longer
-      misses log lines written while the list of apps was read.
+      cancelled, a cancelled download closes the file it had just opened, a full screen cache no longer holds up the
+      history, and a test saved as a file no longer misses log lines written while the list of apps was read.
 - **SDKs, server and tap-agent**: every Tap exception has `outcome` (`CallOutcome`): `NOT_STARTED` when nothing that could
   change the device was sent, `FAILED_AFTER_START`, or `UNKNOWN`. The server now records what each call sent and reports it
   with the failure (`Failure.outcome`). `tap-agent` guessed it from the error code, so it called some calls refused that
