@@ -38,6 +38,21 @@ The other two come from a look at the rest of the app, using the map:
   setting of the phone, a permission, the clock, another screen that edits or deletes what the form
   refers to.
 
+## 1b. The life of the thing after saving
+
+Added after the third trial (`results-medtimer.md`), where this was the largest gap. Not yet tried on a
+new app.
+
+What the form saves goes on to live: an event comes, a dose is taken, a card is archived. Make a table of
+its **states** and, for each, the **actions** it offers on every screen and in the notification. Read the
+actions from the screen in each state; do not guess them. Then:
+
+- each action from each state;
+- each two actions in a row, also there and back (taken, raised again, taken);
+- the same action on two places at once: the notification and the app;
+- one of several shown together, while the others wait;
+- after each: every place that shows it, every count, and the next alarm.
+
 ## 2. Make the cases, in this order
 
 | Rule | Cases |

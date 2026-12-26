@@ -10,7 +10,6 @@ form is compared before and after. Needs a `tap-agent` session. It never taps wh
 import argparse, json, re, subprocess, sys, time
 
 INPUTS = ("EditText", "AutoCompleteTextView")
-SWITCHES = ("Switch", "CheckBox", "ToggleButton", "Chip")
 OK = re.compile(r"^(ok|done|set|save|select|apply|confirm)$", re.I)
 NO = re.compile(r"^(cancel|close|back|navigate up|dismiss|no)$", re.I)
 
