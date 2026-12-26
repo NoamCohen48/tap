@@ -22,6 +22,26 @@ class LogRedactorTest {
     }
 
     @Test
+    fun `a quoted secret is redacted up to its closing quote`() {
+        val cases =
+            mapOf(
+                """{"password":"correct horse battery staple","user":"noam"}""" to """{"password":"<redacted>","user":"noam"}""",
+                """{"token":"ab&cd,ef;gh}ij", "ttl": 60}""" to """{"token":"<redacted>", "ttl": 60}""",
+                """{"secret":"say \"hi\" now","n":1}""" to """{"secret":"<redacted>","n":1}""",
+                """{'password': 'a b', 'n': 1}""" to """{'password': '<redacted>', 'n': 1}""",
+                """password = "a b" done""" to """password = "<redacted>" done""",
+                """body: "{\"password\":\"a \\\"b\\\" c\",\"n\":1}" done""" to """body: "{\"password\":\"<redacted>\",\"n\":1}" done""",
+                """{"password":"cut off in the mid""" to """{"password":"<redacted>""",
+                """{"password":"","n":"1 2"}""" to """{"password":"","n":"1 2"}""",
+            )
+        for ((text, redacted) in cases) {
+            assertEquals(redacted, redactor.redact(text))
+            assertEquals(redacted, redactor.redact(redacted), "stored text is redacted again when it is read")
+        }
+        assertEquals("""{"password":"<redacted>"}""", redactor.redact("""{"password":"${"a \\\" ".repeat(50_000)}"}"""))
+    }
+
+    @Test
     fun `bearer tokens and json web tokens are redacted wherever they stand`() {
         assertEquals("sent bearer <redacted> to server", redactor.redact("sent bearer abcdefgh12345 to server"))
         assertEquals("jwt <redacted> ok", redactor.redact("jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl ok"))
