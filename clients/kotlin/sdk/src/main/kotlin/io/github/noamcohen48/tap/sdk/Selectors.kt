@@ -232,7 +232,10 @@ class Selector internal constructor(
     fun first(): Selector = Selector(proto.toBuilder().setFirst(First.getDefaultInstance()).build())
 
     /** Accept the [index]-th match (0-based) in accessibility order instead of requiring exactly one. */
-    fun at(index: Int): Selector = Selector(proto.toBuilder().setAt(At.newBuilder().setIndex(index)).build())
+    fun at(index: Int): Selector {
+        require(index in 0 until Int.MAX_VALUE) { "index must be in 0..${Int.MAX_VALUE - 1}" }
+        return Selector(proto.toBuilder().setAt(At.newBuilder().setIndex(index)).build())
+    }
 
     /**
      * The selector as one-line protobuf text, exactly the tree the device will see (for example

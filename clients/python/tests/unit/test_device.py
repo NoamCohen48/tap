@@ -98,6 +98,17 @@ def test_device_wait_timeouts_carry_the_reason_and_match_count(fake, device):
     assert not sent[-1].wait_visible.exactly_one
 
 
+@pytest.mark.parametrize("picked", [text("Row").first(), text("Row").at(2)])
+def test_one_refuses_a_picked_selector_which_visible_waits_for(fake, device, picked):
+    sent = []
+    fake.devices.responder = lambda command: sent.append(command)
+    with pytest.raises(ValueError, match="visible\\(\\), not one\\(\\)"):
+        device.screen.element(picked).wait().one()
+    assert not sent
+    device.screen.element(picked).wait().visible()
+    assert sent[-1].wait_visible == pb.WaitVisible(selector=picked._proto)
+
+
 def test_zero_timeout_is_not_replaced_by_the_default(fake, device):
     device._execute(0, device_info=pb.DeviceInfoQuery())
     device.dump_hierarchy(timeout=0)

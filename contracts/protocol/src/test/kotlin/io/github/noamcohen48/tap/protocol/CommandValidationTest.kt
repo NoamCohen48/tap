@@ -31,7 +31,9 @@ import io.github.noamcohen48.tap.api.v1.TextProperty
 import io.github.noamcohen48.tap.api.v1.StandardAction
 import io.github.noamcohen48.tap.api.v1.PerformAccessibilityAction
 import io.github.noamcohen48.tap.api.v1.LocationAccuracy
+import io.github.noamcohen48.tap.api.v1.WaitStable
 import io.github.noamcohen48.tap.api.v1.WaitState
+import io.github.noamcohen48.tap.api.v1.WaitVisible
 import io.github.noamcohen48.tap.wire.v1.Request
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,6 +74,17 @@ class CommandValidationTest {
     @Test
     fun bulkReadsRejectPicksAndMissingSelectors() {
         CommandValidation.validate(Commands.snapshots(button))
+        for (picked in listOf(button.pickFirst(), button.pickAt(2))) {
+            val wait = WaitVisible.newBuilder().setSelector(picked)
+            CommandValidation.validate(Command.newBuilder().setWaitVisible(wait).build())
+            val one = wait.setExactlyOne(true).build()
+            assertInvalid(ErrorCode.ERR_INVALID_REQUEST) { CommandValidation.validate(Command.newBuilder().setWaitVisible(one).build()) }
+            assertInvalid(ErrorCode.ERR_INVALID_REQUEST) {
+                val stable = WaitStable.newBuilder().setStableForMs(100).setVisible(one)
+                CommandValidation.validate(Command.newBuilder().setWaitStable(stable).build())
+            }
+        }
+        assertInvalid(ErrorCode.ERR_INVALID_REQUEST) { CommandValidation.validateSelector(button.pickAt(Int.MAX_VALUE)) }
         for (picked in listOf(button.pickFirst(), button.pickAt(0))) {
             assertInvalid(ErrorCode.ERR_INVALID_REQUEST) { CommandValidation.validate(Commands.snapshots(picked)) }
         }

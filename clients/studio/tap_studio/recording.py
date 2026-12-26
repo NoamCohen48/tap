@@ -297,8 +297,8 @@ def _selector_problems(step: studio.Step) -> list[str]:
         if isinstance(message, (tap.Selector, tap.Node)):
             if message.ByteSize() > 65536:
                 return ["selector exceeds 64 KiB"]
-            if isinstance(message, tap.Selector) and message.WhichOneof("pick") == "at" and message.at.index > 2147483647:
-                return ["selector index must be 0..2147483647"]
+            if isinstance(message, tap.Selector) and message.WhichOneof("pick") == "at" and message.at.index > 2147483646:
+                return ["selector index must be 0..2147483646"]
             nodes = [(message.node if isinstance(message, tap.Selector) else message, 1)]
             count = 0
             while nodes:

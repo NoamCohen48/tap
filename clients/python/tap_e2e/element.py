@@ -471,7 +471,10 @@ class ElementWait:
     def one(self) -> Element:
         """Wait until exactly one node matches — what a mutation such as ``tap()`` needs; polled
         on the device in one RPC. A timeout's ``reason`` is ``NO_MATCH`` or ``AMBIGUOUS`` with
-        ``match_count`` from the last poll."""
+        ``match_count`` from the last poll. Refused for a selector picked with ``first()`` or ``at(n)``,
+        which already names one match: use ``visible()``."""
+        if self.selector._has_pick:
+            raise ValueError(f"{self.selector.render()} is picked by position; wait for it with visible(), not one()")
         self._device_wait(
             f"{self.selector.render()} to match exactly one node",
             wait_visible=pb.WaitVisible(selector=self.selector._proto, exactly_one=True),

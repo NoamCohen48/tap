@@ -48,6 +48,7 @@ _QUALIFIED_ID = re.compile(r"([\w.]+):id/(.+)")
 FLAGS = ("enabled", "checked", "checkable", "clickable", "focused", "focusable", "long_clickable", "scrollable", "selected", "editable")
 SELECTOR_KEYS = "id, text, text~, desc, desc~, class, hint, pkg, index; boolean flags; text/desc/hint/class/pkg:MODE; text/desc/hint[:MODE]:ignore_case"
 MAX_TARGET_BYTES = 65536
+MAX_INDEX = 2**31 - 2
 MODES = {mode.name.lower(): mode for mode in MatchMode}
 
 
@@ -173,8 +174,8 @@ def _structured(spec: Any, depth: int = 1) -> Selector:
         raise UsageError("choose index or first, not both")
     if "index" in spec:
         index = spec["index"]
-        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < 2**31:
-            raise UsageError("index must be an integer in 0..2147483647")
+        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index <= MAX_INDEX:
+            raise UsageError(f"index must be an integer in 0..{MAX_INDEX}")
         selector = selector.at(index)
     if "first" in spec:
         if spec["first"] is not True:
@@ -201,16 +202,16 @@ def _bounded(selector: Selector) -> Selector:
     return selector
 
 
-def parse_int32(value: object, name: str) -> int:
+def parse_int32(value: object, name: str, maximum: int = 2**31 - 1) -> int:
     """A bounded decimal integer, rejecting bools, digit-like Unicode and oversized strings."""
-    message = f"{name} must be an integer in 0..2147483647"
+    message = f"{name} must be an integer in 0..{maximum}"
     if isinstance(value, bool) or not isinstance(value, (str, int)):
         raise UsageError(message)
     if isinstance(value, str):
         if re.fullmatch(r"[0-9]{1,10}", value) is None:
             raise UsageError(message)
         value = int(value)
-    if not 0 <= value < 2**31:
+    if not 0 <= value <= maximum:
         raise UsageError(message)
     return value
 
@@ -259,7 +260,7 @@ def parse_target(spec: str) -> Target:
         elif key == "index":
             if index is not None:
                 raise UsageError("index must be given once")
-            index = parse_int32(value, "index")
+            index = parse_int32(value, "index", MAX_INDEX)
         else:
             terms.append(_term(key, value))
     if not terms:

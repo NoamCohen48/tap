@@ -80,6 +80,13 @@ class WaitsTest : TapClientFixture() {
         assertTrue(failure.message!!.contains("AMBIGUOUS (3 matches)"), failure.message)
         assertTrue(fakeDevices.executeRequests.any { it.command.waitVisible.exactlyOne })
 
+        for (picked in listOf(text("Row").first(), text("Row").at(2))) {
+            fakeDevices.executeRequests.clear()
+            val refused = waitMappingWith({ CommandResult.newBuilder().setError(ambiguous).build() }) { it.screen.await(picked).one() }
+            assertIs<IllegalArgumentException>(refused)
+            assertTrue(fakeDevices.executeRequests.none { it.command.hasWaitVisible() })
+        }
+
         val unknown = ambiguous.clone().setDetail("SOMETHING_NEW").clearMatchCount()
         val later = waitMappingWith({ CommandResult.newBuilder().setError(unknown).build() }) { it.screen.await(text("Row")).gone() }
         assertIs<WaitTimeoutException>(later)
@@ -424,7 +431,7 @@ class WaitsTest : TapClientFixture() {
                 tapScope {
                     val device = connection.attachDevice("emulator-5554")
                     try {
-                        assertFailsWith<TapException> { call(device) }
+                        assertFailsWith<RuntimeException> { call(device) }
                     } finally {
                         device.detach()
                     }

@@ -263,6 +263,8 @@ class Selector:
 
     def at(self, index: int) -> Selector:
         """Accept the ``index``-th match (0-based) in accessibility order instead of requiring exactly one."""
+        if not 0 <= index < 2**31 - 1:
+            raise ValueError("index must be in 0..2147483646")
         copy = pb.Selector()
         copy.CopyFrom(self._proto)
         copy.at.index = index
