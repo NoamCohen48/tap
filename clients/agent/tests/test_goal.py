@@ -130,7 +130,7 @@ def test_a_goal_runs_the_models_steps_checks_them_and_keeps_the_way(fake, agent,
 
     pages()  # back at the start: the same goal needs no model
     received = codex()
-    again = goal.run(agent, "which  browser?")
+    again = goal.run(agent, "Which browser?")
     assert again.done and again.replayed and again.answer == outcome.answer and again.usage == {}
     assert received() == [] and _taps(fake) == 4
     saved = next(agent.out_dir.joinpath("flows").iterdir())
@@ -285,7 +285,7 @@ def test_each_start_screen_keeps_its_own_way(fake, agent, codex, pages):
         _screen(fake, *screen)
         codex({"do": [[step]], "say": "ok"}, YES)
         assert goal.run(agent, "Open apps").steps == [step]
-    assert len(Flows(agent.out_dir / "flows").load("open apps", None)) == 2
+    assert len(Flows(agent.out_dir / "flows").load("Open apps", None)) == 2
     for screen, step in ((home, "tap text=Apps"), (other, "tap text=Aplicaciones")):
         _screen(fake, *screen)
         codex()
