@@ -1,7 +1,7 @@
 package io.github.noamcohen48.tap.sdk
 
 import io.github.noamcohen48.tap.api.v1.StartRecordingRequest
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
+import io.github.noamcohen48.tap.api.v1.StopRecordingRequest
 import java.io.OutputStream
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -96,7 +96,7 @@ internal class DeviceRecordings(
         ensureTapBound("Device.stopRecording")
         return device.admitted("Device.stopRecording") {
             val request =
-                StopRecordingStreamRequest
+                StopRecordingRequest
                     .newBuilder()
                     .setClientConnectionId(ownerConnection.id)
                     .setAttachedDeviceId(attachedDeviceId)
@@ -104,7 +104,7 @@ internal class DeviceRecordings(
                     .build()
             val response =
                 client.devices
-                    .stopRecordingStream(request)
+                    .stopRecording(request)
                     .writeVerified(out, "recording", serial, { if (it.hasResult()) it.result else null }, { it.chunk }, { it.sha256 })
             check(response.format in RECORDING_FORMATS) { "Unknown recording format: ${response.format}" }
             response.recordingInfo()

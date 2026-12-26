@@ -12,10 +12,9 @@ import io.github.noamcohen48.tap.api.v1.PcmFormat
 import io.github.noamcohen48.tap.api.v1.RecordingTimeline
 import io.github.noamcohen48.tap.api.v1.StartRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StartRecordingResponse
+import io.github.noamcohen48.tap.api.v1.RecordingResult
 import io.github.noamcohen48.tap.api.v1.StopRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamResponse
 import io.github.noamcohen48.tap.daemon.core.AttachedDevice
 import io.github.noamcohen48.tap.daemon.core.AudioUpdate
 import io.github.noamcohen48.tap.daemon.core.OpusPcm
@@ -66,23 +65,7 @@ internal class RecordingHandlers(
             StartRecordingResponse.newBuilder().apply { source?.let { audioSource = it } }.build()
         }
 
-    /** The whole recording in one reply, up to [ScrcpyRecorder.UNARY_MAX_BYTES]. */
-    suspend fun stopRecording(request: StopRecordingRequest): StopRecordingResponse =
-        reply {
-            val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
-            attached.recording.finish(request.name) { file, format, timeline, level ->
-                val bytes =
-                    withContext(Dispatchers.IO) {
-                        ScrcpyRecorder.checkUnarySize(Files.size(file), attached.deviceSession.serial)
-                        Files.readAllBytes(file)
-                    }
-                recordingResult(attached, format, timeline, level, MessageDigest.getInstance("SHA-256").digest(bytes))
-                    .setData(ByteString.copyFrom(bytes))
-                    .build()
-            }
-        }
-
-    fun stopRecordingStream(request: StopRecordingStreamRequest): Flow<StopRecordingStreamResponse> =
+    fun stopRecording(request: StopRecordingRequest): Flow<StopRecordingResponse> =
         flow {
             val attached = daemon.attachedDevice(request.attachedDeviceId, request.clientConnectionId, requireDriver = false)
             attached.recording.finish(request.name) { file, format, timeline, level ->
@@ -93,10 +76,10 @@ internal class RecordingHandlers(
                         val read = withContext(Dispatchers.IO) { input.read(buffer) }
                         if (read < 0) break
                         digest.update(buffer, 0, read)
-                        emit(StopRecordingStreamResponse.newBuilder().setChunk(ByteString.copyFrom(buffer, 0, read)).build())
+                        emit(StopRecordingResponse.newBuilder().setChunk(ByteString.copyFrom(buffer, 0, read)).build())
                     }
                 }
-                emit(StopRecordingStreamResponse.newBuilder().setResult(recordingResult(attached, format, timeline, level, digest.digest())).build())
+                emit(StopRecordingResponse.newBuilder().setResult(recordingResult(attached, format, timeline, level, digest.digest())).build())
             }
         }.replies()
 
@@ -106,8 +89,8 @@ internal class RecordingHandlers(
         timeline: RecordingTimeline?,
         level: AudioLevel?,
         sha256: ByteArray,
-    ): StopRecordingResponse.Builder =
-        StopRecordingResponse
+    ): RecordingResult.Builder =
+        RecordingResult
             .newBuilder()
             .setFormat(format)
             .setSha256(sha256.joinToString("") { "%02x".format(it) })

@@ -42,7 +42,7 @@ class ScrcpyRecorderTest {
         assertEquals("emulator-5554", args[2])
         assertTrue("--audio-dup" in args)
         assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "mic", maxDurationMs = 10_000) }
-        assertContentEquals(byteArrayOf(1, 2, 3), recorder.stop().bytes)
+        assertContentEquals(byteArrayOf(1, 2, 3), recorder.finish { file, _ -> Files.readAllBytes(file) })
         assertFalse(child.isAlive)
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
         recorder.close()
@@ -64,13 +64,14 @@ class ScrcpyRecorderTest {
         assertTrue("--no-video" !in args && "--no-audio" !in args)
         assertTrue(args.last().endsWith(".mkv"))
         assertFailsWith<RecordingException> { recorder.start(video = false, audioSource = "mic", maxDurationMs = 10_000) }
-        val media = recorder.stop()
-        assertEquals("mkv", media.format)
-        assertContentEquals(byteArrayOf(4, 5), media.bytes)
+        recorder.finish { file, format ->
+            assertEquals("mkv", format)
+            assertContentEquals(byteArrayOf(4, 5), Files.readAllBytes(file))
+        }
         assertFalse(child.isAlive)
     }
 
-    @Test fun `video streams beyond the old size limit with no default time limit`() = runBlocking<Unit> {
+    @Test fun `video of any size is kept with no default time limit`() = runBlocking<Unit> {
         var args = emptyList<String>()
         val recorder = ScrcpyRecorder("emulator-5554", directory, launch = { cmd, _ ->
             args = cmd
@@ -90,7 +91,7 @@ class ScrcpyRecorderTest {
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
     }
 
-    @Test fun `audio only runs until stopped and streams past the unary limit, which names the streaming download`() = runBlocking<Unit> {
+    @Test fun `audio only runs until stopped or for the time asked`() = runBlocking<Unit> {
         var args = emptyList<String>()
         val recorder = ScrcpyRecorder("emulator-5554", directory, launch = { cmd, _ ->
             args = cmd
@@ -105,8 +106,7 @@ class ScrcpyRecorderTest {
         }
         recorder.start(video = false, audioSource = "mic", maxDurationMs = 3_600_000)
         assertTrue("--time-limit=3600" in args, args.toString())
-        val tooBig = assertFailsWith<RecordingException> { recorder.stop() }
-        assertTrue("StopRecordingStream" in tooBig.message.orEmpty(), tooBig.message)
+        recorder.finish { _, _ -> }
         assertEquals(0L, Files.list(directory.resolve("recordings")).use { it.count() })
     }
 

@@ -102,8 +102,6 @@ import io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureRequest
 import io.github.noamcohen48.tap.api.v1.StopPerformanceCaptureResponse
 import io.github.noamcohen48.tap.api.v1.StopRecordingRequest
 import io.github.noamcohen48.tap.api.v1.StopRecordingResponse
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamResponse
 import io.github.noamcohen48.tap.api.v1.StopSystemTraceRequest
 import io.github.noamcohen48.tap.api.v1.StopSystemTraceResponse
 import io.github.noamcohen48.tap.api.v1.UnquarantineRequest
@@ -192,9 +190,7 @@ class DeviceService(
 
     override fun listenAudio(request: ListenAudioRequest): Flow<ListenAudioResponse> = recordings.listenAudio(request)
 
-    override suspend fun stopRecording(request: StopRecordingRequest): StopRecordingResponse = recordings.stopRecording(request)
-
-    override fun stopRecordingStream(request: StopRecordingStreamRequest): Flow<StopRecordingStreamResponse> = recordings.stopRecordingStream(request)
+    override fun stopRecording(request: StopRecordingRequest): Flow<StopRecordingResponse> = recordings.stopRecording(request)
 
     override suspend fun driverLog(request: DriverLogRequest): DriverLogResponse = logs.driverLog(request)
 

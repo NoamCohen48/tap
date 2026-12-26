@@ -115,7 +115,6 @@ object DeviceCapabilities {
                     CAPABILITY_RECORD_AUDIO_MIC,
                 ),
             "StopRecording" to setOf(CAPABILITY_STOP_RECORDING),
-            "StopRecordingStream" to setOf(CAPABILITY_STOP_RECORDING),
             "StartPerformanceCapture" to setOf(CAPABILITY_PERFORMANCE_FRAMES, CAPABILITY_PERFORMANCE_MEMORY, CAPABILITY_PERFORMANCE_PROCESS),
             "StopPerformanceCapture" to setOf(CAPABILITY_STOP_PERFORMANCE_CAPTURE),
             "StartSystemTrace" to setOf(CAPABILITY_SYSTEM_TRACE, CAPABILITY_NATIVE_HEAP_PROFILE, CAPABILITY_JAVA_HEAP_GRAPH),

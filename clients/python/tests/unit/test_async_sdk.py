@@ -208,10 +208,10 @@ class FakeDaemon(
         self.recorded.append(request)
         return pb.StartRecordingResponse(audio_source=request.audio_source and pb.AUDIO_SOURCE_PLAYBACK)
 
-    async def StopRecordingStream(self, request, context):
+    async def StopRecording(self, request, context):
         assert request.name == self.recorded[-1].name
-        yield pb.StopRecordingStreamResponse(chunk=b"media")
-        yield pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(
+        yield pb.StopRecordingResponse(chunk=b"media")
+        yield pb.StopRecordingResponse(result=pb.RecordingResult(
             format="mp4", sha256=hashlib.sha256(b"media").hexdigest(), audio_level=pb.AudioLevel(peak_dbfs=-3, rms_dbfs=-9)))
 
     async def ListenAudio(self, request, context):

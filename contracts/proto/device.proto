@@ -70,9 +70,8 @@ service DeviceService {
   // daemon host records. FAILED_PRECONDITION / RECORDING_ACTIVE when `name` is already recording,
   // UNSUPPORTED_API when the device is too old for the audio source.
   rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
-  rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
   // Finalizes the recording and transfers it in chunks, followed by its format and checksum.
-  rpc StopRecordingStream(StopRecordingStreamRequest) returns (stream StopRecordingStreamResponse);
+  rpc StopRecording(StopRecordingRequest) returns (stream StopRecordingResponse);
   // One performance capture per attachment (`performance.proto`): the app's frame timings,
   // memory and CPU, sampled by `adb shell` loops on the device until Stop. Read-only: nothing on
   // the device or in the app changes, and the app needs no changes or debuggable build. A second
@@ -414,12 +413,6 @@ message StartRecordingResponse {
   AudioSource audio_source = 1; // the source AUTO chose, or the requested one
 }
 
-message StopRecordingRequest {
-  string client_connection_id = 1;
-  string attached_device_id = 2;
-  string name = 3; // as started
-}
-
 // A sample linking a daemon receipt time to the corresponding video presentation time.
 message RecordingAnchor {
   int64 host_monotonic_ns = 1;
@@ -439,24 +432,23 @@ message RecordingTimeline {
   uint32 audio_interruptions = 7;
 }
 
-message StopRecordingResponse {
-  bytes data = 1; // Unary response: ≤16 MiB, any format; larger files need StopRecordingStream.
-  string format = 2; // mp4, mkv, opus
-  string sha256 = 3;
-  RecordingTimeline timeline = 4;
-  AudioLevel audio_level = 5; // Host-muxed recordings with audio.
+message RecordingResult {
+  string format = 1; // mp4, mkv, opus
+  string sha256 = 2;
+  RecordingTimeline timeline = 3;
+  AudioLevel audio_level = 4; // Host-muxed recordings with audio.
 }
 
-message StopRecordingStreamRequest {
+message StopRecordingRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
   string name = 3; // as started
 }
 
-message StopRecordingStreamResponse {
+message StopRecordingResponse {
   oneof part {
     bytes chunk = 1;
-    StopRecordingResponse result = 2; // Format, SHA-256 and optional timeline. Sent after the final chunk.
+    RecordingResult result = 2; // Format, SHA-256 and optional timeline. Sent after the final chunk.
   }
 }
 

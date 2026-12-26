@@ -11,7 +11,7 @@ import io.github.noamcohen48.tap.api.v1.ListenAudioRequest
 import io.github.noamcohen48.tap.api.v1.ListenAudioResponse
 import io.github.noamcohen48.tap.api.v1.MicrophonePreset
 import io.github.noamcohen48.tap.api.v1.PcmFormat
-import io.github.noamcohen48.tap.api.v1.StopRecordingStreamRequest
+import io.github.noamcohen48.tap.api.v1.StopRecordingRequest
 import io.github.noamcohen48.tap.daemon.core.OpusTone
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AudioPacket
@@ -161,8 +161,8 @@ class ListenAudioServiceTest {
                 withTimeout(5_000) { while (heard.size < 4) delay(5) }
                 val recorded = java.io.ByteArrayOutputStream()
                 devices
-                    .stopRecordingStream(
-                        StopRecordingStreamRequest
+                    .stopRecording(
+                        StopRecordingRequest
                             .newBuilder()
                             .setClientConnectionId(connectionId)
                             .setAttachedDeviceId(attached.id)

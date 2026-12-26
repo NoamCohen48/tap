@@ -1444,7 +1444,7 @@ class Device:
     def _download_recording(self, write: Callable[[bytes], object], name: str) -> RecordingInfo:
         download = _recording.Download(self.serial, write)
         with mapped_errors(self.serial):
-            parts = self.client.device_stub.StopRecordingStream(pb.StopRecordingStreamRequest(name=name, **self._identity()))
+            parts = self.client.device_stub.StopRecording(pb.StopRecordingRequest(name=name, **self._identity()))
             try:
                 for part in parts:
                     download.add(part)

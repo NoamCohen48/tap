@@ -23,10 +23,10 @@ class Stub:
         self.media_started = (request, timeout)
         return pb.StartRecordingResponse(audio_source=request.audio_source)
 
-    def StopRecordingStream(self, request):
+    def StopRecording(self, request):
         self.media_stopped = request
-        parts = [pb.StopRecordingStreamResponse(chunk=data) for data in (self.payload[:3], self.payload[3:])]
-        parts.append(pb.StopRecordingStreamResponse(result=pb.StopRecordingResponse(format="mkv", sha256=self.hash, timeline=self.timeline, audio_level=self.level)))
+        parts = [pb.StopRecordingResponse(chunk=data) for data in (self.payload[:3], self.payload[3:])]
+        parts.append(pb.StopRecordingResponse(result=pb.RecordingResult(format="mkv", sha256=self.hash, timeline=self.timeline, audio_level=self.level)))
         return RecordingCall(parts)
 
 

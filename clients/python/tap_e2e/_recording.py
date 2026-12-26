@@ -41,7 +41,7 @@ def chosen_source(response: pb.StartRecordingResponse) -> str | None:
 
 
 class Download:
-    """The parts of one ``StopRecordingStream``, checked against their digest."""
+    """The parts of one ``StopRecording``, checked against their digest."""
 
     def __init__(self, serial: str, write: Callable[[bytes], object]) -> None:
         self._serial = serial
@@ -49,7 +49,7 @@ class Download:
         self._digest = hashlib.sha256()
         self._result: Any = None
 
-    def add(self, part: pb.StopRecordingStreamResponse) -> None:
+    def add(self, part: pb.StopRecordingResponse) -> None:
         if self._result is not None:
             raise TapError(f"unexpected data after recording checksum for {self._serial}")
         if part.HasField("result"):
