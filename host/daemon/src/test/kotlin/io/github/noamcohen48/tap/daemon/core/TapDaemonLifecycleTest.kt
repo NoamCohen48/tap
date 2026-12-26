@@ -189,7 +189,7 @@ private class SlowExitProcess(
 class TapDaemonLifecycleTest {
     @Test
     fun `only the owning connection can use or detach an attached device`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val daemon = TapDaemon(testConfig(), opener)
             val owner = daemon.connectClient("owner")
@@ -205,7 +205,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `a driver whose installed APKs differ from the daemon's is reinstalled within the attach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val dir = Files.createTempDirectory("tap-daemon-driver")
             val apk = Files.write(dir.resolve("driver.apk"), byteArrayOf(1, 2, 3))
             val testApk = Files.write(dir.resolve("driver-test.apk"), byteArrayOf(4, 5))
@@ -255,7 +255,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `digest cancellation and runner safety failures abort attach without reinstalling`() =
-        runBlocking {
+        runBlocking<Unit> {
             val dir = Files.createTempDirectory("tap-daemon-driver-failure")
             val driver =
                 DriverApks.override(
@@ -301,7 +301,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `a slow scrcpy stop on detach leaves the driver close its full budget`() =
-        runBlocking {
+        runBlocking<Unit> {
             val device = FakeDevice(serial = "recording-serial")
             val opener = FakeOpener().apply { queue.add(device) }
             val scrcpy = SlowExitProcess(exitAfterMs = 700)
@@ -318,7 +318,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `unreadable journals are quarantined and offline or unauthorized devices are listed as unavailable`() =
-        runBlocking {
+        runBlocking<Unit> {
             val dir = Files.createTempDirectory("tap-daemon-journal")
             val adb =
                 object : Adb("fake-adb") {
@@ -345,7 +345,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `a quarantine over settings that did not read back is listed as retried on attach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val dir = Files.createTempDirectory("tap-daemon-journal")
             val adb =
                 object : Adb("fake-adb") {
@@ -478,7 +478,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `a connection that never opens Observe is reaped with its devices`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = TapDaemon(testConfig(), FakeOpener(), observeGraceMs = 100)
             val silent = daemon.connectClient("silent")
             val device = daemon.attachDevice(silent.id, "serial-a", testOptions()).deviceSession as FakeDevice
@@ -512,7 +512,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `connection disconnect scans globally owned attached devices`() =
-        runBlocking {
+        runBlocking<Unit> {
             val device = FakeDevice("index-mismatch")
             val opener = FakeOpener().also { it.queue.add(device) }
             val daemon = TapDaemon(testConfig(), opener)
@@ -526,7 +526,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `disconnect between observe registration and heartbeat ends the stream with no leak`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val daemon = TapDaemon(testConfig(), opener)
             val connection = daemon.connectClient("t1")
@@ -572,7 +572,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `duplicate observe is FAILED_PRECONDITION and keeps the valid stream`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val daemon = TapDaemon(testConfig(), opener)
             val connection = daemon.connectClient("t2")
@@ -605,7 +605,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `observe termination detaches its device exactly once`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val device = FakeDevice(serial = "detach")
             opener.queue.add(device)
@@ -633,7 +633,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `cancelling the clock probe releases the open lease before registration`() =
-        runBlocking {
+        runBlocking<Unit> {
             val serial = "clock-probe"
             val clockEntered = CompletableDeferred<Unit>()
             val clockGate = CompletableDeferred<Unit>()
@@ -679,7 +679,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `cancelling an attach while its log capture is set up releases the registered device`() =
-        runBlocking {
+        runBlocking<Unit> {
             val packagesEntered = CompletableDeferred<Unit>()
             val adb =
                 object : Adb("fake-adb") {
@@ -707,7 +707,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `disconnect winning over a suspended attach closes the orphan and registers nothing`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val daemon = TapDaemon(testConfig(), opener)
             val connection = daemon.connectClient("t3")
@@ -743,7 +743,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `attached devices appear and disappear atomically with exact-once cleanup`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val daemon = TapDaemon(testConfig(), opener)
             val connection = daemon.connectClient("t4")
@@ -776,7 +776,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `administrative disconnect reports cleanup issues without skipping other devices`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val broken = FakeDevice("broken", closeError = IllegalStateException("restoration failed"))
             val healthy = FakeDevice("healthy")
@@ -805,7 +805,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `racing device detach and client disconnect clean up exactly once`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val device = FakeDevice(serial = "race", closeGate = CompletableDeferred())
             opener.queue.add(device)
@@ -827,7 +827,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `a hanging cleanup cannot exceed the shutdown budget and later attached devices are still cleaned up`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val attempts = AtomicInteger(0)
             val firstCloseGate = CompletableDeferred<Unit>()
@@ -866,7 +866,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `connection budget exhaustion detaches with full session deadline`() =
-        runBlocking {
+        runBlocking<Unit> {
             val sessionDeadlineMs = 5_000L
             // Distinct from shutdownAttachedDeviceMs so a perSessionMs leak fails the timeout assertion.
             val perSessionMs = 37L
@@ -923,7 +923,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `exhausted shutdown detaches everything launches every cleanup and admits nothing new`() =
-        runBlocking {
+        runBlocking<Unit> {
             val innerBudgetMs = 25L
             val sessionDeadlineMs = 5_000L
             val opener = FakeOpener()
@@ -1197,7 +1197,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `poisoned attached device rejects direct command paths but still detaches`() =
-        runBlocking {
+        runBlocking<Unit> {
             val opener = FakeOpener()
             val daemon = TapDaemon(testConfig(), opener)
             val connection = daemon.connectClient("poison-conn")
@@ -1224,7 +1224,7 @@ class TapDaemonLifecycleTest {
 
     @Test
     fun `daemon lookup then poison before submit rejects through the DeviceSession gate`() =
-        runBlocking {
+        runBlocking<Unit> {
             val serial = "lookup-poison-serial"
             val secret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("lookup-poison", 1, secret, acceptAnySession = true)

@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 class DeviceBarrierTest {
     @Test
     fun `two parties release each other`() =
-        runBlocking {
+        runBlocking<Unit> {
             val barrier = DeviceBarrier(2)
             val secondArrived = CompletableDeferred<Unit>()
             val first =
@@ -40,7 +40,7 @@ class DeviceBarrierTest {
 
     @Test
     fun `reusable barrier trips every round`() =
-        runBlocking {
+        runBlocking<Unit> {
             val barrier = DeviceBarrier(2)
             repeat(3) {
                 val a = async { barrier.await() }
@@ -54,7 +54,7 @@ class DeviceBarrierTest {
 
     @Test
     fun `one-shot barrier passes late arrivals through`() =
-        runBlocking {
+        runBlocking<Unit> {
             val barrier = DeviceBarrier(2, oneShot = true)
             val a = async { barrier.await() }
             val b = async { barrier.await() }
@@ -69,7 +69,7 @@ class DeviceBarrierTest {
 
     @Test
     fun `one-shot waiting resets after release`() =
-        runBlocking {
+        runBlocking<Unit> {
             val barrier = DeviceBarrier(2, oneShot = true)
             val a = async { barrier.await() }
             val b = async { barrier.await() }
@@ -87,7 +87,7 @@ class DeviceBarrierTest {
 
     @Test
     fun `cancelled waiter leaves the barrier intact`() =
-        runBlocking {
+        runBlocking<Unit> {
             val barrier = DeviceBarrier(2)
             val waiter =
                 async {
@@ -109,7 +109,7 @@ class DeviceBarrierTest {
 
     @Test
     fun `sibling failure cancels a parked waiter`() =
-        runBlocking {
+        runBlocking<Unit> {
             val barrier = DeviceBarrier(2)
             val parkedCancelled = CompletableDeferred<Unit>()
             val failure =
@@ -135,7 +135,7 @@ class DeviceBarrierTest {
 
     @Test
     fun `three parties need all three`() =
-        runBlocking {
+        runBlocking<Unit> {
             val barrier = DeviceBarrier(3)
             val a = async { barrier.await() }
             val b = async { barrier.await() }

@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 class MicrophoneInputTest {
     @Test
     fun `only a root ADB shell counts as root, and a failed probe is an error`() =
-        runBlocking {
+        runBlocking<Unit> {
             assertTrue(FakeAdb(mapOf("shell id -u" to ok("0\n"))).shellIsRoot("s"))
             assertEquals(false, FakeAdb(mapOf("shell id -u" to ok("2000"))).shellIsRoot("s"))
             assertFailsWith<AdbCommandException> { FakeAdb(mapOf("shell id -u" to Adb.Result(1, "error: closed"))).shellIsRoot("s") }
@@ -166,7 +166,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `a stream authorizes the helper, frames its PCM and confirms every frame`() =
-        runBlocking {
+        runBlocking<Unit> {
             lateinit var child: PipedChild
             child = PipedChild(helper = conformingHelper { child })
             val stream = MicrophoneInput(child, token)
@@ -179,7 +179,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `the frames played so far follow the helper's reports, and only its own`() =
-        runBlocking {
+        runBlocking<Unit> {
             val resume = CountDownLatch(1)
             val child =
                 PipedChild { input, out ->
@@ -207,7 +207,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `reaping a killed helper whose stdin cannot be closed still succeeds`() =
-        runBlocking {
+        runBlocking<Unit> {
             lateinit var child: PipedChild
             child = PipedChild(stdinFailsAfterExit = true, helper = conformingHelper { child })
             val stream = MicrophoneInput(child, token)
@@ -219,7 +219,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `a helper that exits on its own is reported by awaitStopped`() =
-        runBlocking {
+        runBlocking<Unit> {
             val child =
                 PipedChild { input, out ->
                     out.println("TAP_MIC_BOOT $token 9")
@@ -236,7 +236,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `cancelling a write blocked on a helper that reads nothing returns at once and kills the child`() =
-        runBlocking {
+        runBlocking<Unit> {
             val child =
                 PipedChild { input, out ->
                     out.println("TAP_MIC_BOOT $token 9")
@@ -259,7 +259,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `invalid chunks are refused before the helper sees them, and an empty stream ends with no frames`() =
-        runBlocking {
+        runBlocking<Unit> {
             lateinit var child: PipedChild
             child = PipedChild(helper = conformingHelper { child })
             val stream = MicrophoneInput(child, token)
@@ -272,7 +272,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `a helper failure before readiness is reported with its own message`() =
-        runBlocking {
+        runBlocking<Unit> {
             val child =
                 PipedChild { _, out ->
                     out.println("Tap microphone injection: java.lang.IllegalStateException: Android refused the audio policy (-1)")
@@ -284,7 +284,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `a helper that never becomes ready is killed at the bound`() =
-        runBlocking {
+        runBlocking<Unit> {
             val child =
                 PipedChild { input, _ ->
                     try {
@@ -300,7 +300,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `a status for another token is not accepted`() =
-        runBlocking {
+        runBlocking<Unit> {
             val child =
                 PipedChild { _, out ->
                     out.println("TAP_MIC_BOOT ffffffffffffffffffffffff 1")
@@ -312,7 +312,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `a helper that confirms fewer frames than were sent fails the finish`() =
-        runBlocking {
+        runBlocking<Unit> {
             val child =
                 PipedChild { input, out ->
                     out.println("TAP_MIC_BOOT $token 7")
@@ -331,7 +331,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `cancelling the caller during start kills the child instead of leaving the read blocked`() =
-        runBlocking {
+        runBlocking<Unit> {
             val child =
                 PipedChild { input, _ ->
                     try {
@@ -347,7 +347,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `more than 60 s of PCM goes through, the host sets no duration limit`() =
-        runBlocking {
+        runBlocking<Unit> {
             lateinit var child: PipedChild
             child = PipedChild(helper = conformingHelper { child })
             val stream = MicrophoneInput(child, token)
@@ -361,7 +361,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `keepalives keep a helper alive through a pause far longer than its silence bound`() =
-        runBlocking {
+        runBlocking<Unit> {
             val keepalives = java.util.Collections.synchronizedList(mutableListOf<Long>())
             val child = PipedChild(helper = livenessHelper(silenceMs = 300, keepalives = keepalives))
             val stream = MicrophoneInput(child, token, keepaliveMs = 50)
@@ -376,7 +376,7 @@ class MicrophoneInputTest {
 
     @Test
     fun `a host that stops talking is dropped by the helper, and awaitStopped reports it`() =
-        runBlocking {
+        runBlocking<Unit> {
             // Keepalives slower than the helper's bound: what a wedged or dead host looks like to it.
             val child = PipedChild(helper = livenessHelper(silenceMs = 200))
             val stream = MicrophoneInput(child, token, keepaliveMs = 60_000)

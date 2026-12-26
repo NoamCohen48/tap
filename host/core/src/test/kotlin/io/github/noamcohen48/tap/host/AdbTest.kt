@@ -61,7 +61,7 @@ class AdbTest {
 
     @Test
     fun `wifi connection sends credentials through stdin of the configured serial specific adb`() =
-        runBlocking {
+        runBlocking<Unit> {
             val password = "secret with 'quotes'"
             val child = FakeProcess(stdout = "Connection initiated\n")
             val adb = Adb("configured-adb", ProcessStarter { command ->
@@ -109,7 +109,7 @@ class AdbTest {
 
     @Test
     fun `device states keep offline unauthorized and other rows`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb =
                 scriptedAdb(
                     """
@@ -168,7 +168,7 @@ class AdbTest {
 
     @Test
     fun `a failing adb devices is a typed command failure`() =
-        runBlocking {
+        runBlocking<Unit> {
             val failure = assertFailsWith<AdbCommandException> { scriptedAdb("error: protocol fault", exitCode = 1).deviceStates() }
             assertNull(failure.serial)
             assertEquals(1, failure.exitCode)
@@ -177,7 +177,7 @@ class AdbTest {
 
     @Test
     fun `a non-zero exit carries serial command exit code and output`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = scriptedAdb("Failure [DELETE_FAILED_INTERNAL_ERROR]", exitCode = 1)
             val failure = assertFailsWith<AdbCommandException> { adb.uninstall(serial, "com.example") }
             assertEquals(serial, failure.serial)
@@ -188,7 +188,7 @@ class AdbTest {
 
     @Test
     fun `an exiting activity or an emptied task still counts until it is gone`() =
-        runBlocking {
+        runBlocking<Unit> {
             // API 34 after `pm clear`: the process is dead, the task and its record linger.
             val exiting =
                 """
@@ -287,7 +287,7 @@ class AdbTest {
 
     @Test
     fun `shell arguments from callers are quoted`() =
-        runBlocking {
+        runBlocking<Unit> {
             val commands = mutableListOf<List<String>>()
             val adb = scriptedAdb("Status: ok", commands = commands)
             adb.startActivity(serial, "com.example/.Outer\$Inner", 5_000)
@@ -371,7 +371,7 @@ class AdbTest {
 
     @Test
     fun `a driver signed by another build or newer is uninstalled and reinstalled, anything else fails`() =
-        runBlocking {
+        runBlocking<Unit> {
             val apk = Files.createTempFile("tap-driver", ".apk")
 
             fun adbWith(
@@ -418,7 +418,7 @@ class AdbTest {
 
     @Test
     fun `rotation state captures an absent setting and restores it by deleting it`() =
-        runBlocking {
+        runBlocking<Unit> {
             val settings = mutableMapOf("accelerometer_rotation" to "1")
             val adb =
                 testAdb(
@@ -469,7 +469,7 @@ class AdbTest {
 
     @Test
     fun `device state writes are quoted and null removes`() =
-        runBlocking {
+        runBlocking<Unit> {
             val commands = mutableListOf<List<String>>()
             val adb = scriptedAdb("", commands = commands)
             adb.writeState(serial, StateKey.FONT_SCALE, "1.3")
@@ -499,7 +499,7 @@ class AdbTest {
 
     @Test
     fun `media is scanned by its canonical path and found where a gallery looks`() =
-        runBlocking {
+        runBlocking<Unit> {
             val commands = mutableListOf<List<String>>()
             val adb =
                 testAdb(
@@ -544,7 +544,7 @@ class AdbTest {
 
     @Test
     fun `restored rotation that another writer changes back is written again until it holds`() =
-        runBlocking {
+        runBlocking<Unit> {
             val settings = mutableMapOf("accelerometer_rotation" to "0", "user_rotation" to "1")
             val writes = mutableListOf<String>()
             // A late writer (UiAutomation's snapshot, SystemUI's lock sync) locks rotation once,
@@ -600,7 +600,7 @@ class AdbTest {
 
     @Test
     fun `restoring rotation locked locks it before writing the numeric rotation`() =
-        runBlocking {
+        runBlocking<Unit> {
             val settings = mutableMapOf("accelerometer_rotation" to "1", "user_rotation" to "1")
             val writes = mutableListOf<String>()
             val adb =
@@ -634,7 +634,7 @@ class AdbTest {
 
     @Test
     fun `restoring state writes newest first and reads everything back`() =
-        runBlocking {
+        runBlocking<Unit> {
             val settings = mutableMapOf("accelerometer_rotation" to "0", "user_rotation" to "1", "font_scale" to "1.3")
             val writes = mutableListOf<String>()
             var stuck: String? = null
@@ -704,7 +704,7 @@ class AdbTest {
 
     @Test
     fun `a driver receiver broadcast that reached no receiver is sent again, a receiver failure is not`() =
-        runBlocking {
+        runBlocking<Unit> {
             var locale = "de-DE"
             val answers = ArrayDeque<String>()
             var broadcasts = 0
@@ -756,7 +756,7 @@ class AdbTest {
 
     @Test
     fun `package presence accepts only successful paths or the known empty absence`() =
-        runBlocking {
+        runBlocking<Unit> {
             val commands = mutableListOf<List<String>>()
             assertFalse(scriptedAdb("", exitCode = 1, commands = commands).isInstalled(serial, "com.example"))
             assertEquals(listOf("fake-adb", "-s", serial, "shell", "pm", "path", "com.example"), commands.single())
@@ -774,7 +774,7 @@ class AdbTest {
 
     @Test
     fun `the version of an updated system app is the installed one`() =
-        runBlocking {
+        runBlocking<Unit> {
             val commands = mutableListOf<List<String>>()
             val dumpsys =
                 """
@@ -796,7 +796,7 @@ class AdbTest {
 
     @Test
     fun `a permission reads as granted only from its own granted line`() =
-        runBlocking {
+        runBlocking<Unit> {
             val dumpsys =
                 """
                 install permissions:
@@ -814,7 +814,7 @@ class AdbTest {
 
     @Test
     fun `installed APK digests hash every path pm lists and are empty when not installed`() =
-        runBlocking {
+        runBlocking<Unit> {
             val digest = "a".repeat(64)
             val split = "b".repeat(64)
             val commands = mutableListOf<List<String>>()
@@ -840,7 +840,7 @@ class AdbTest {
 
     @Test
     fun `without a working sha256sum the APKs are pulled and hashed on the host`() =
-        runBlocking {
+        runBlocking<Unit> {
             val apk = byteArrayOf(1, 2, 3)
             for ((output, code) in listOf("/system/bin/sh: sha256sum: not found" to 127, "sha256sum: base.apk: Permission denied" to 0)) {
                 val commands = mutableListOf<List<String>>()
@@ -897,7 +897,7 @@ class AdbTest {
 
     @Test
     fun `combined shell preserves paths and listing status and needs one round trip`() =
-        runBlocking {
+        runBlocking<Unit> {
             val dir = Files.createTempDirectory("tap APK's ")
             val apk = Files.write(dir.resolve("base.apk"), byteArrayOf(1, 2, 3))
             try {
@@ -939,7 +939,7 @@ class AdbTest {
 
     @Test
     fun `instrumentation arguments reach the device shell quoted`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = FakeAdb()
             val captured = CompletableDeferred<List<String>>()
             val starter =
@@ -1048,7 +1048,7 @@ class AdbTest {
     @Test
     @OptIn(RawAdb::class)
     fun `local timeout keeps the documented message and reaps the child`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1071,7 +1071,7 @@ class AdbTest {
 
     @Test
     fun `enclosing timeout stays cancellation and still reaps the child`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1092,7 +1092,7 @@ class AdbTest {
 
     @Test
     fun `cancellation during process start cannot discard the created child`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1123,7 +1123,7 @@ class AdbTest {
     @Test
     @OptIn(RawAdb::class)
     fun `successful process returns trimmed output through the real path`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1134,7 +1134,7 @@ class AdbTest {
 
     @Test
     fun `cancelled call with a blocking drain returns within the aggregate reap bound as uncertain`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1209,7 +1209,7 @@ class AdbTest {
 
     @Test
     fun `unreaped drain gates further starts until it completes then recovers`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1269,7 +1269,7 @@ class AdbTest {
 
     @Test
     fun `concurrent starters never exceed the fixed residual cap and permits recover without ABA`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1350,7 +1350,7 @@ class AdbTest {
 
     @Test
     fun `queued admission is cancellable before process start`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1385,7 +1385,7 @@ class AdbTest {
     @Test
     @OptIn(RawAdb::class)
     fun `a cancelled emulator mutation cannot dispatch after the serial lane becomes free`() =
-        runBlocking {
+        runBlocking<Unit> {
             val hooks = TestAdbHooks()
             val enteredAdmissionWait = CompletableDeferred<Unit>()
             val enteredStart = java.util.concurrent.CountDownLatch(1)
@@ -1417,7 +1417,7 @@ class AdbTest {
     @Test
     @OptIn(RawAdb::class)
     fun `a residual gates only its own serial and another serial keeps running`() =
-        runBlocking {
+        runBlocking<Unit> {
             val serialA = "serial-A"
             val serialB = "serial-B"
             val starter = SwitchableProcessStarter { error("no process expected yet") }
@@ -1471,7 +1471,7 @@ class AdbTest {
     @Test
     @OptIn(RawAdb::class)
     fun `different serials run concurrently while one serial stays single-flight`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1509,7 +1509,7 @@ class AdbTest {
     @Test
     @OptIn(RawAdb::class)
     fun `a global cap held only by residuals rejects further serials`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1541,7 +1541,7 @@ class AdbTest {
 
     @Test
     fun `cancelled proven reap still releases its exact token`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)
@@ -1590,7 +1590,7 @@ class AdbTest {
 
     @Test
     fun `cancelled uncertain reap transfers its exact token to the residual gate`() =
-        runBlocking {
+        runBlocking<Unit> {
             val starter = SwitchableProcessStarter { error("no process expected yet") }
             val adbHooks = TestAdbHooks()
             val adb = testAdb(starter, adbHooks)

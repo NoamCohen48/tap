@@ -18,7 +18,7 @@ class ScrcpyVideoSourceTest {
     @TempDir lateinit var temp: Path
 
     @Test fun `interrupt unblocks idle video and reaps only its own namespace`() =
-        runBlocking {
+        runBlocking<Unit> {
             val calls = CopyOnWriteArrayList<String>()
             val child = FakeProcess(stdout = "TAP_VIDEO_PID=1234\n", exitDelayMs = FakeProcess.NEVER)
             ServerSocket(0).use { listener ->
@@ -121,7 +121,7 @@ class ScrcpyVideoSourceTest {
         }
 
     @Test fun `missing optional server performs no adb calls`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = ScrcpyVideoSource(Adb("not-an-executable"), "serial", temp.resolve("missing"))
             val failure = runCatching { source.run {} }.exceptionOrNull()
             assertInstanceOf(VideoException::class.java, failure)
@@ -129,7 +129,7 @@ class ScrcpyVideoSourceTest {
         }
 
     @Test fun `a newer compatible server is relaunched once with the version it names`() =
-        runBlocking {
+        runBlocking<Unit> {
             val versions = CopyOnWriteArrayList<String>()
             val closed = ServerSocket(0).use { it.localPort } // nothing listens: the refused launch never connects
             ServerSocket(0).use { listener ->
@@ -210,7 +210,7 @@ class ScrcpyVideoSourceTest {
         }
 
     @Test fun `a cleanup that failed can be repeated and does only what is left`() =
-        runBlocking {
+        runBlocking<Unit> {
             val calls = CopyOnWriteArrayList<String>()
             val adb =
                 object : Adb() {

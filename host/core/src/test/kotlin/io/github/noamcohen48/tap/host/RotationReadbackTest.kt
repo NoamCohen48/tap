@@ -54,7 +54,7 @@ class RotationReadbackTest {
 
     @Test
     fun `locked restore keeps the original write ordering and full stability interval`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RotationAdb()
             val started = System.nanoTime()
             adb.restoreState(serial, saved)
@@ -68,7 +68,7 @@ class RotationReadbackTest {
 
     @Test
     fun `a late writer still rewrites every rotation setting and restarts the stable interval`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RotationAdb()
             var changedOnce = false
             adb.onObservation = { keys ->
@@ -87,7 +87,7 @@ class RotationReadbackTest {
 
     @Test
     fun `final verification is fresh and cannot reuse the successful settle snapshot`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RotationAdb()
             var stableObserved = false
             adb.onObservation = { keys ->
@@ -102,7 +102,7 @@ class RotationReadbackTest {
 
     @Test
     fun `non rotation cleanup retains its typed reads and writes without a rotation batch`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RotationAdb()
             val entry = SavedState(StateKey.FONT_SCALE, "1.0")
             adb.restoreState(serial, listOf(entry))
@@ -113,7 +113,7 @@ class RotationReadbackTest {
 
     @Test
     fun `read only matching distinguishes absent keys and changed values without writing`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = RotationAdb()
             adb.values.putAll(saved.associate { it.key to it.value })
             assertTrue(adb.rotationSettingsHold(serial, saved))

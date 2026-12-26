@@ -77,7 +77,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `sessions of a learned app are added once, each with what is new`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store()
             val learner = learner(maps)
             learner.pass()
@@ -113,7 +113,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `what a stopped daemon did not add yet is added by the next one`() =
-        runBlocking {
+        runBlocking<Unit> {
             learner().on()
             now += 5
             val session = shopping("one")
@@ -132,7 +132,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `a path that was not learned for a while is not joined over the gap`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store()
             val learner = learner(maps)
             learner.on()
@@ -156,7 +156,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `other apps, other readers' screens and pictures nobody wants stay out`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store()
             val learner = learner(maps)
             learner.on { pictures = false }
@@ -172,7 +172,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `a path somebody adds by hand is kept whole from then on`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store()
             learner(maps).run {
                 on()
@@ -190,7 +190,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `an exported map says which paths were learned`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store()
             learner(maps).run {
                 on()
@@ -207,7 +207,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `learning that cannot go on says why, and goes on by itself`() =
-        runBlocking {
+        runBlocking<Unit> {
             var free = Long.MAX_VALUE
             val maps = store(free = { free })
             val learner = learner(maps)
@@ -232,7 +232,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `the app is captured as it was switched on last`() =
-        runBlocking {
+        runBlocking<Unit> {
             val learner = learner()
             assertEquals(emptyMap(), learner.apps.active())
             learner.on { pictures = false }
@@ -244,7 +244,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `an app is learned into one map, and a map is of one app`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store()
             val learner = learner(maps)
             shopping("one")
@@ -292,7 +292,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `a gap in what was learned is no reason for a state`() =
-        runBlocking {
+        runBlocking<Unit> {
             val learner = learner(store())
             learner.on()
             val session = Session("one", startMs = now)
@@ -422,7 +422,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `a map that is full loses no screen, way, state, exit or correction, and gains none`() =
-        runBlocking {
+        runBlocking<Unit> {
             for (seed in 1..12) {
                 val random = Random(seed)
                 val ids = (1..14).map { wander("seed$seed-$it", random, version = it / 4, answers = true).id }
@@ -494,7 +494,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `sessions that come one after the other keep a map at its size`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store(maxLearned = 800, maxLanes = 60)
             val learner = learner(maps)
             learner.on()
@@ -518,7 +518,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `a map that only has what nothing else shows is full`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store(maxLearned = 10)
             val learner = learner(maps)
             learner.on()
@@ -540,7 +540,7 @@ class LearnedMapsTest : KeptSessions() {
 
     @Test
     fun `what a crawl left and somebody opened since stays opened`() =
-        runBlocking {
+        runBlocking<Unit> {
             val maps = store(maxLearned = 300)
             val crawl = wander("crawl", Random(1), version = 1, steps = 20)
             val first = reader.map(of(crawl.id), APP).lanesList.single().visitsList.first()

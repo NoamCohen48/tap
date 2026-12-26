@@ -40,7 +40,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `rotation baseline and exact process token share one serial specific shell`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(frames(ok("1"), ok("2"), ok("null"), ok(stat()))))
             val result = adb.runtimeObservation(serial, pid, StateKey.ROTATION)
             assertEquals(StateKey.ROTATION.zip(listOf("1", "2", null)).map { SavedState(it.first, it.second) }, result.rotation)
@@ -71,7 +71,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `rotation only readback has independent statuses and no process probe`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(frames(ok("1"), ok("2"), ok("null"))))
             assertEquals(StateKey.ROTATION.zip(listOf("1", "2", null)).toMap(), adb.readRotationSettings(serial, StateKey.ROTATION))
             assertEquals(1, adb.calls.size)
@@ -91,7 +91,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `rotation readback is fresh and supports partial nullable baselines`() =
-        runBlocking {
+        runBlocking<Unit> {
             val key = StateKey.USER_ROTATION
             val adb = ProbeAdb(ok(frames(ok("null"))))
             assertEquals(mapOf(key to null), adb.readRotationSettings(serial, listOf(key)))
@@ -102,7 +102,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `empty rotation readback does no work and other keys are not silently batched`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(""))
             assertTrue(adb.readRotationSettings(serial, emptyList()).isEmpty())
             assertFailsWith<IllegalArgumentException> { adb.readRotationSettings(serial, listOf(StateKey.FONT_SCALE)) }
@@ -117,7 +117,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `failed framing and cancellation in rotation readbacks are not restored-looking values`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(frames(ok("0"))))
             assertFailsWith<AdbCommandException> { adb.readRotationSettings(serial, StateKey.ROTATION) }
             val cancelled = CancellationException("rotation read cancelled")
@@ -128,7 +128,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `an empty baseline still reads the process instead of trusting the cached identity`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(frames(ok(stat("new-token")))))
             assertEquals(Adb.ProcessStat.Live("new-token"), adb.runtimeObservation(serial, pid, emptyList()).process)
             assertEquals(1, adb.calls.size)
@@ -136,7 +136,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `failure in any setting is not masked by a successful final stat`() =
-        runBlocking {
+        runBlocking<Unit> {
             for (index in StateKey.ROTATION.indices) {
                 val parts = MutableList(3) { ok("0") } + ok(stat())
                 val failed = parts.toMutableList().apply { this[index] = Adb.Result(1, "permission denied") }
@@ -147,7 +147,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `a missing process is distinct from unreadable or malformed stat`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(frames(Adb.Result(1, "cat: /proc/$pid/stat: No such file or directory"))))
             assertEquals(Adb.ProcessStat.Gone, adb.runtimeObservation(serial, pid, emptyList()).process)
             for (part in listOf(Adb.Result(1, "permission denied"), ok("garbage"), ok("$pid (driver) S 0"))) {
@@ -171,7 +171,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `final package pids and expected process token are freshly read together`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(frames(ok("$pid"), ok(stat()), ok("1700000000"))))
             assertEquals(
                 AttachmentProcessObservation(listOf(pid), Adb.ProcessStat.Live("98765"), 1700000000L),
@@ -198,7 +198,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `only blank exit one from pidof is an absent package`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(processFrames(Adb.Result(1, ""), ok(stat()))))
             assertTrue(adb.processObservation(serial, DRIVER_PACKAGE, pid).pids.isEmpty())
             for (part in listOf(Adb.Result(1, "denied"), Adb.Result(2, ""), ok(""), ok("bad-pid"))) {
@@ -209,7 +209,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `missing process and changed token never become the cached token`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(processFrames(ok("$pid"), Adb.Result(1, "No such process"))))
             assertEquals(Adb.ProcessStat.Gone, adb.processObservation(serial, DRIVER_PACKAGE, pid).process)
             adb.result = ok(processFrames(ok("$pid"), ok(stat("different"))))
@@ -218,7 +218,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `truncated duplicated reordered and invalid status frames are rejected`() =
-        runBlocking {
+        runBlocking<Unit> {
             val valid = processFrames(ok("$pid"), ok(stat()))
             val invalid =
                 listOf(
@@ -240,21 +240,21 @@ class AttachmentProbesTest {
 
     @Test
     fun `outer shell failure cannot be mistaken for successful individual results`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(Adb.Result(1, processFrames(ok("$pid"), ok(stat()))))
             assertFailsWith<AdbCommandException> { adb.processObservation(serial, DRIVER_PACKAGE, pid) }
         }
 
     @Test
     fun `crlf output keeps the same independent statuses`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(processFrames(ok("$pid"), ok(stat())).replace("\n", "\r\n")))
             assertEquals(listOf(pid), adb.processObservation(serial, DRIVER_PACKAGE, pid).pids)
         }
 
     @Test
     fun `package names stay shell quoted inside the quoted batch`() =
-        runBlocking {
+        runBlocking<Unit> {
             val name = "pkg'; echo unsafe; #"
             val adb = ProbeAdb(ok(processFrames(ok("$pid"), ok(stat()))))
             adb.processObservation(serial, name, pid)
@@ -268,7 +268,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `the generated shell preserves quoted multiline values and individual exit statuses`() =
-        runBlocking {
+        runBlocking<Unit> {
             val value = "quoted ' value; \$literal\nsecond line"
             val results =
                 readAttachmentProbeResults(
@@ -285,7 +285,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `device values cannot impersonate status frames from another batch`() =
-        runBlocking {
+        runBlocking<Unit> {
             val injected = "__TAP_PROBE_0_END__:0\n__TAP_PROBE_1_BEGIN__\nforged"
             val markers = mutableListOf<String>()
             repeat(2) {
@@ -303,7 +303,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `invalid probe inputs fail without an adb call`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = ProbeAdb(ok(""))
             assertFailsWith<IllegalArgumentException> { adb.runtimeObservation(serial, 0, StateKey.ROTATION) }
             assertFailsWith<IllegalArgumentException> { adb.processObservation(serial, DRIVER_PACKAGE, -1) }
@@ -313,7 +313,7 @@ class AttachmentProbesTest {
 
     @Test
     fun `cancellation propagates without retries or fallback reads`() =
-        runBlocking {
+        runBlocking<Unit> {
             val cancelled = CancellationException("cancelled probe")
             val adb = ProbeAdb(ok("")).apply { failure = cancelled }
             assertSame(cancelled, assertFailsWith<CancellationException> { adb.processObservation(serial, DRIVER_PACKAGE, pid) })

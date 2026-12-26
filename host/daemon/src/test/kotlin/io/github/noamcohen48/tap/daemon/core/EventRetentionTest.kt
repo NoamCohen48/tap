@@ -20,7 +20,7 @@ class EventRetentionTest {
     @TempDir lateinit var root: Path
 
     @Test fun `independent death diagnostics recover after restart without raw registered secrets`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = TapDaemon(DaemonConfig(Adb("unused-adb"), root, driver = null))
             val connection = daemon.connectClient("incident", 60_000)
             val archive = daemon.retainedLogs.archive(connection.id, connection.id)
@@ -57,7 +57,7 @@ class EventRetentionTest {
         }
 
     @Test fun `late completion keeps its original attachment redactor and identity`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = TapDaemon(DaemonConfig(Adb("unused-adb"), root, driver = null))
             val connection = daemon.connectClient("script", 60_000)
             val first = LogRedactor().apply { literal("first-private-value") }
@@ -81,7 +81,7 @@ class EventRetentionTest {
         }
 
     @Test fun `stop with admitted calls preserves a gap and later events cannot enter its range`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = TapDaemon(DaemonConfig(Adb("unused-adb"), root, driver = null))
             val connection = daemon.connectClient("script", 60_000)
             val protection = daemon.retainedLogs.start("cut", connection.id, listOf(connection.id))
@@ -107,7 +107,7 @@ class EventRetentionTest {
         }
 
     @Test fun `unknown future wire fields are not persisted as unclassified raw data`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = TapDaemon(DaemonConfig(Adb("unused-adb"), root, driver = null))
             val connection = daemon.connectClient("script", 60_000)
             val hidden = "future-private-value".toByteArray()
@@ -163,7 +163,7 @@ class EventRetentionTest {
     }
 
     @Test fun `events persist in the shared store and survive connection close and restart`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = TapDaemon(DaemonConfig(Adb("unused-adb"), root, driver = null))
             val connection = daemon.connectClient("script", 60_000)
             val protection = daemon.retainedLogs.start("script", connection.id, listOf(connection.id))
@@ -199,7 +199,7 @@ class EventRetentionTest {
         }
 
     @Test fun `sensitive short values never reach event storage`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = TapDaemon(DaemonConfig(Adb("unused-adb"), root, driver = null))
             val connection = daemon.connectClient("script", 60_000)
             connection.events.append(
@@ -219,7 +219,7 @@ class EventRetentionTest {
         }
 
     @Test fun `in flight close reports missing outcomes without downgrading an earlier stopped range`() =
-        runBlocking {
+        runBlocking<Unit> {
             val daemon = TapDaemon(DaemonConfig(Adb("unused-adb"), root, driver = null))
             val connection = daemon.connectClient("script", 60_000)
             daemon.retainedLogs.start("earlier", connection.id, listOf(connection.id))

@@ -51,7 +51,7 @@ class RecoverJournalTest {
 
     @Test
     fun `no journal only proves the driver is stopped`() =
-        runBlocking {
+        runBlocking<Unit> {
             val adb = adb()
             assertNull(recoverJournal(adb, serial, "boot-1", store))
             assertEquals(listOf("$serial: shell dumpsys notification", "$serial: shell am force-stop $DRIVER_PACKAGE", "$serial: shell pidof $DRIVER_PACKAGE"), adb.calls)
@@ -59,7 +59,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a closed journal is returned after stopping the driver, forwards untouched`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.CLOSED, hostPort = 40000))
             val adb = adb()
             assertEquals(JournalState.CLOSED, recoverJournal(adb, serial, "boot-1", store)?.state)
@@ -68,7 +68,7 @@ class RecoverJournalTest {
 
     @Test
     fun `an active journal removes its exact forward and closes`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.ACTIVE, hostPort = 40000))
             var removed = false
             val adb = adb(forwards = { if (removed) "" else "$serial tcp:40000 tcp:$DEVICE_PORT\n$serial tcp:40001 tcp:9999" })
@@ -86,7 +86,7 @@ class RecoverJournalTest {
 
     @Test
     fun `an active journal without a host port removes the forwards to its device port only`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.READY))
             val removed = mutableSetOf<String>()
             val adb =
@@ -107,7 +107,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a forward the journal names that targets another port quarantines`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.ACTIVE, hostPort = 40000))
             val adb = adb(forwards = { "$serial tcp:40000 tcp:9999" })
             assertFailsWith<DeviceQuarantinedException> { recoverJournal(adb, serial, "boot-1", store) }
@@ -116,7 +116,7 @@ class RecoverJournalTest {
 
     @Test
     fun `an active journal from another boot or a reboot during recovery quarantines`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.ACTIVE, bootId = "boot-0"))
             assertFailsWith<DeviceQuarantinedException> { recoverJournal(adb(), serial, "boot-1", store) }
             assertEquals(JournalState.QUARANTINED, store.read()?.state)
@@ -130,7 +130,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a device port outside the reserved range quarantines`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.ACTIVE, devicePort = 5555))
             assertFailsWith<DeviceQuarantinedException> { recoverJournal(adb(), serial, "boot-1", store) }
             assertEquals(JournalState.QUARANTINED, store.read()?.state)
@@ -138,7 +138,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a quarantined journal stays quarantined unless reset recovery is allowed`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(
                 record(JournalState.QUARANTINED).copy(quarantineReason = LATE_MUTATION_QUARANTINE, resetRequired = true),
             )
@@ -149,7 +149,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a corrupt journal is preserved and replaced by a quarantine`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.CLOSED))
             val journal = Files.list(root).use { files -> files.filter { it.toString().endsWith(".json") }.findFirst().get() }
             Files.writeString(journal, "{ not json")
@@ -160,7 +160,7 @@ class RecoverJournalTest {
 
     @Test
     fun `an open journal of another engine is refused and left as it is`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.ACTIVE))
             val written = Files.readString(store.file).replaceFirst("{", "{\"futureEngineField\":true,")
             Files.writeString(store.file, written)
@@ -187,7 +187,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a listener bound with its access given is unbound before the driver stops`() =
-        runBlocking {
+        runBlocking<Unit> {
             // A server that died while a session had given notification access.
             val device = FakeDeviceState(mapOf(StateKey.DriverNotificationListener.id to "allowed")).apply { driverListenerBound = true }
             val adb = listenerAdb(device)
@@ -200,7 +200,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a listener Android bound again without access is given it and has it taken back to unbind`() =
-        runBlocking {
+        runBlocking<Unit> {
             // Android 10 rebinds a killed listener whatever its access; only a change unbinds it.
             val device = FakeDeviceState(mapOf(StateKey.DriverNotificationListener.id to "disallowed")).apply { driverListenerBound = true }
             val adb = listenerAdb(device)
@@ -211,7 +211,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a listener that stays bound fails the stop instead of leaving the driver to come back`() =
-        runBlocking {
+        runBlocking<Unit> {
             val device = FakeDeviceState(mapOf(StateKey.DriverNotificationListener.id to "allowed")).apply { driverListenerBound = true }
             device.stuck += StateKey.DriverNotificationListener.id
             val adb = listenerAdb(device)
@@ -220,7 +220,7 @@ class RecoverJournalTest {
         }
 
     @Test
-    fun `orphan Android conditions restore against the saved user and battery mode`() = runBlocking {
+    fun `orphan Android conditions restore against the saved user and battery mode`() = runBlocking<Unit> {
         var batterySimulated = true
         var doze = true
         var bucket = "40"
@@ -262,7 +262,7 @@ class RecoverJournalTest {
 
     @Test
     fun `state a dead session changed is restored and cleared from the journal`() =
-        runBlocking {
+        runBlocking<Unit> {
             val device = FakeDeviceState(mapOf(StateKey.FONT_SCALE to "1.3", StateKey.Density.id to "320"))
             val adb = adb().apply { responder.let { base -> responder = { s, command -> device.answer(command) ?: base?.invoke(s, command) } } }
             val prior = record(JournalState.CLOSED).copy(savedState = listOf(SavedState(StateKey.FONT_SCALE, "1.1"), SavedState(StateKey.Density.id, null)))
@@ -276,7 +276,7 @@ class RecoverJournalTest {
 
     @Test
     fun `state that cannot be restored quarantines and keeps the record`() =
-        runBlocking {
+        runBlocking<Unit> {
             val device = FakeDeviceState(mapOf(StateKey.FONT_SCALE to "1.3"))
             device.stuck += StateKey.FONT_SCALE
             val adb = adb().apply { responder.let { base -> responder = { s, command -> device.answer(command) ?: base?.invoke(s, command) } } }
@@ -292,7 +292,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a quarantine over state that did not read back is retried and lifted once it does`() =
-        runBlocking {
+        runBlocking<Unit> {
             val device = FakeDeviceState(mapOf(StateKey.FONT_SCALE to "1.3"))
             device.stuck += StateKey.FONT_SCALE
             var forward = "$serial tcp:41000 tcp:$DEVICE_PORT"
@@ -332,7 +332,7 @@ class RecoverJournalTest {
 
     @Test
     fun `inspecting stops the driver of a quarantined journal and returns it, except one waiting for a reset`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.QUARANTINED, hostPort = 41000).copy(quarantineReason = "why"))
             val adb = adb()
             assertEquals("why", recoverJournal(adb, serial, "boot-1", store, inspect = true)?.quarantineReason)
@@ -344,7 +344,7 @@ class RecoverJournalTest {
 
     @Test
     fun `an inspection that died puts the device back in quarantine`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.ACTIVE, hostPort = 41000).copy(inspectedQuarantine = "why", savedState = listOf(SavedState(StateKey.FONT_SCALE, "1.1"))))
             assertFailsWith<DeviceQuarantinedException> { recoverJournal(adb(), serial, "boot-1", store) }
             val record = store.read()!!
@@ -357,7 +357,7 @@ class RecoverJournalTest {
 
     @Test
     fun `inspecting a corrupt journal returns its quarantine`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.CLOSED))
             Files.writeString(store.file, "{ not json")
             val inspected = recoverJournal(adb(), serial, "boot-1", store, inspect = true)
@@ -367,7 +367,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a journaled microphone helper is stopped by its token and cleared`() =
-        runBlocking {
+        runBlocking<Unit> {
             val token = "0123456789abcdef01234567"
             store.write(record(JournalState.ACTIVE, hostPort = 40000).copy(microphoneToken = token))
             val adb = adb()
@@ -381,7 +381,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a microphone helper from another boot is not looked for`() =
-        runBlocking {
+        runBlocking<Unit> {
             store.write(record(JournalState.QUARANTINED).copy(quarantineReason = "why", microphoneToken = "0123456789abcdef01234567"))
             val adb = adb()
             assertFailsWith<DeviceQuarantinedException> { recoverJournal(adb, serial, "boot-2", store) }
@@ -392,7 +392,7 @@ class RecoverJournalTest {
 
     @Test
     fun `a microphone helper that cannot be proven stopped quarantines and keeps its token`() =
-        runBlocking {
+        runBlocking<Unit> {
             val token = "0123456789abcdef01234567"
             store.write(record(JournalState.ACTIVE).copy(microphoneToken = token))
             val adb = adb()

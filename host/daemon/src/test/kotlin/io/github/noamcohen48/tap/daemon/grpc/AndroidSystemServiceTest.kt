@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class AndroidSystemServiceTest {
-    @Test fun `Android system reads reject a foreign attachment before consulting ADB`() = runBlocking {
+    @Test fun `Android system reads reject a foreign attachment before consulting ADB`() = runBlocking<Unit> {
         AttachedHarness.with(FakeAdb()) {
             val other = daemon.connectClient("foreign")
             val error = assertFailsWith<StatusException> {

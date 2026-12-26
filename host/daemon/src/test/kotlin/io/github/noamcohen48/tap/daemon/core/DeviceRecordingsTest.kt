@@ -49,7 +49,7 @@ class DeviceRecordingsTest {
         }
 
     @Test fun `names keep recordings apart, a taken name and a fifth recording are refused`() =
-        runBlocking {
+        runBlocking<Unit> {
             val recordings = recordings()
             recordings.start(video = false, audioSource = "mic")
             recordings.start(video = false, audioSource = "mic", name = "steps")
@@ -71,7 +71,7 @@ class DeviceRecordingsTest {
         }
 
     @Test fun `only a running recording with a duration has a limit`() =
-        runBlocking {
+        runBlocking<Unit> {
             val recordings = recordings()
             recordings.start(video = false, audioSource = "mic")
             assertTrue(recordings.limits.isEmpty())
@@ -83,7 +83,7 @@ class DeviceRecordingsTest {
         }
 
     @Test fun `a start that fails frees its name`() =
-        runBlocking {
+        runBlocking<Unit> {
             val recordings = recordings()
             refuse = true
             assertFailsWith<RecordingException> { recordings.start(video = false, audioSource = "mic", name = "a") }

@@ -13,7 +13,7 @@ import kotlin.test.assertFalse
 
 class BulkReadServiceTest {
     @Test fun `bulk values survive driver transport and Execute without losing order or text presence`() =
-        runBlocking {
+        runBlocking<Unit> {
             AttachedHarness.with(Adb("must-not-be-invoked")) {
                 val values =
                     ElementSnapshotList

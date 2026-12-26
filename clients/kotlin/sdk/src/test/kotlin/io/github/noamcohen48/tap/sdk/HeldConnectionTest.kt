@@ -74,7 +74,7 @@ class HeldConnectionTest {
 
     @Test
     fun `connect with a hold sends it and opens no liveness stream`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("agent", hold = 15.minutes)
             val request = connections.connects.single()
             assertEquals("agent", request.name)
@@ -87,7 +87,7 @@ class HeldConnectionTest {
 
     @Test
     fun `connections maps held and observed entries`() =
-        runBlocking {
+        runBlocking<Unit> {
             connections.listed += held("conn-held", "agent", device("dev-1", "emulator-5554", 3))
             connections.listed += ConnectionEntryProto.newBuilder().setClientConnectionId("conn-obs").setName("test").setIdleMs(0).build()
             val listed = client().connections()
@@ -101,7 +101,7 @@ class HeldConnectionTest {
 
     @Test
     fun `resume finds the held connection by name and drives its devices without attaching`() =
-        runBlocking {
+        runBlocking<Unit> {
             connections.listed += ConnectionEntryProto.newBuilder().setClientConnectionId("conn-obs").setName("agent").build()
             connections.listed += held("conn-held", "agent", device("dev-1", "emulator-5554", 3))
             val connection = client().resume("agent")
@@ -121,7 +121,7 @@ class HeldConnectionTest {
 
     @Test
     fun `resume of an unknown or observed name fails`() =
-        runBlocking {
+        runBlocking<Unit> {
             connections.listed += ConnectionEntryProto.newBuilder().setClientConnectionId("conn-obs").setName("test").build()
             assertFailsWith<TapException> { client().resume("test") }
             assertFailsWith<TapException> { client().resume("missing") }
@@ -130,7 +130,7 @@ class HeldConnectionTest {
 
     @Test
     fun `attachedDevices fails once the connection is gone and close disconnects it`() =
-        runBlocking {
+        runBlocking<Unit> {
             connections.listed += held("conn-held", "agent")
             val connection = client().resume("agent")
             connections.listed.clear()

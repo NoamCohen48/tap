@@ -156,7 +156,7 @@ class DeviceCapabilitiesTest {
     }
 
     @Test fun `host inspection reads presence only never launches or creates recorder state`() =
-        runBlocking {
+        runBlocking<Unit> {
             val executable = Files.writeString(directory.resolve("scrcpy"), "not an executable program\n")
             assertFalse(executableAvailable("scrcpy", directory.toString())!!)
             assertTrue(executable.toFile().setExecutable(true))

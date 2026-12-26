@@ -25,7 +25,7 @@ class DeviceCapabilitiesServiceTest {
     }
 
     @Test fun `discovery uses handshake facts without a driver command and checks ownership`() =
-        runBlocking {
+        runBlocking<Unit> {
             AttachedHarness.with(Adb("must-not-be-invoked")) {
                 val request =
                     GetDeviceCapabilitiesRequest

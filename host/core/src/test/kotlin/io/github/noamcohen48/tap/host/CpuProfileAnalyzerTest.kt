@@ -126,7 +126,7 @@ class CpuProfileAnalyzerTest {
 
     @Test
     fun `samples are summed per function, thread and stack`() =
-        runBlocking {
+        runBlocking<Unit> {
             val response = analyzer().analyze(profile(), header { stacks = true }, 10_000)
             assertEquals(
                 listOf(
@@ -155,7 +155,7 @@ class CpuProfileAnalyzerTest {
 
     @Test
     fun `the header picks the event and the main thread`() =
-        runBlocking {
+        runBlocking<Unit> {
             val main = analyzer().analyze(profile(), header { mainThreadOnly = true }, 10_000)
             assertEquals(listOf(10), main.threadsList.map { it.threadId })
             assertEquals(250L, main.eventCount)
@@ -168,7 +168,7 @@ class CpuProfileAnalyzerTest {
 
     @Test
     fun `a report cut short or of another format is not guessed at`() =
-        runBlocking {
+        runBlocking<Unit> {
             assertFailsWith<AnalysisException> { analyzer(recorded.copyOf(recorded.size - 9)).analyze(profile(), header(), 10_000) }
             val other = recorded.copyOf().also { it[10] = 2 }
             assertTrue(assertFailsWith<AnalysisException> { analyzer(other).analyze(profile(), header(), 10_000) }.message!!.contains("version 2"))
@@ -182,7 +182,7 @@ class CpuProfileAnalyzerTest {
 
     @Test
     fun `simpleperf's refusal, a missing binary and a timeout are told apart`() =
-        runBlocking {
+        runBlocking<Unit> {
             val refuses =
                 script(
                     """[ "${'$'}1" = --version ] && { echo "simpleperf I command.cpp:262] Simpleperf version 1.build.7" >&2; exit 0; }

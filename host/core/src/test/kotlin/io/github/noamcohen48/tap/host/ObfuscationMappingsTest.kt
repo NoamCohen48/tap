@@ -48,7 +48,7 @@ class ObfuscationMappingsTest {
 
     @Test
     fun `heap classes carry the mapping's names`() =
-        runBlocking {
+        runBlocking<Unit> {
             val rows = QueryRows(listOf("name", "heap_type", "instances", "shallow", "native"), listOf(listOf("a.b", "app", 1L, 72L, 0L)))
             val shell =
                 object : TraceQueries {

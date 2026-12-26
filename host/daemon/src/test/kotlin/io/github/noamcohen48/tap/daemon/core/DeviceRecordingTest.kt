@@ -181,7 +181,7 @@ class DeviceRecordingTest {
     }
 
     @Test fun `a recording shares the watched producer, starts after its first frame and stops to an MP4`() =
-        runBlocking {
+        runBlocking<Unit> {
             val settings = CopyOnWriteArrayList<VideoSettings>()
             val source = Source()
             val hub =
@@ -223,7 +223,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `the first live frame keeps its receipt anchor when later frames arrive within the sampling interval`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub)
@@ -251,7 +251,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `a muxer failure stops the capture and prevents a successful download`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub)
@@ -276,7 +276,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `a recording keeps its file across a lost stream and re-joins the device`() =
-        runBlocking {
+        runBlocking<Unit> {
             val sources = Channel<Source>(Channel.UNLIMITED)
             val hub =
                 SharedVideo { _, _ ->
@@ -302,7 +302,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `no first frame fails the start and leaves nothing behind`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub, firstFrameMs = 300)
@@ -317,7 +317,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `the duration limit releases a static video stream before stop`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub)
@@ -337,7 +337,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `cancelling a start before the first frame cleans up the recording`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val recording = recording(hub)
@@ -354,7 +354,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `capability discovery checks the configured server without a scrcpy executable`() =
-        runBlocking {
+        runBlocking<Unit> {
             val server = temp.resolve("scrcpy-server.jar")
             val recording = DeviceRecording(
                 "serial",
@@ -373,7 +373,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `a second recording on the same device is refused and another size gets its own encoder`() =
-        runBlocking {
+        runBlocking<Unit> {
             val settings = CopyOnWriteArrayList<VideoSettings>()
             val sources = Channel<Source>(Channel.UNLIMITED)
             val hub =
@@ -399,7 +399,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `video and audio go into one MP4, and start waits until the audio has started`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val audio = Audio()
@@ -434,7 +434,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `sound stays with the picture when the first frame is late`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val audio = Audio()
@@ -460,7 +460,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `audio that cannot start fails the start and leaves nothing behind`() =
-        runBlocking {
+        runBlocking<Unit> {
             val recording =
                 recording(null) {
                     object : AudioStreamSource {
@@ -476,7 +476,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `audio only runs past a minute when no limit was given`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Audio()
             val recording = recording(null) { source }
             val started = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
@@ -492,7 +492,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `audio only is relaunched after a lost stream and keeps one file`() =
-        runBlocking {
+        runBlocking<Unit> {
             val sources = Channel<Audio>(Channel.UNLIMITED)
             val recording = recording(null) { Audio().also { sources.trySend(it) } }
             val started = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
@@ -519,7 +519,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `audio packets follow each other by their own length despite jittery device timestamps`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Audio()
             val recording = recording(null) { source }
             val started = async { recording.start(video = false, audioSource = "mic", maxDurationMs = 0) }
@@ -545,7 +545,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `stop returns without waiting for the audio server's cleanup, and close waits for it`() =
-        runBlocking {
+        runBlocking<Unit> {
             val cleanup = CompletableDeferred<Unit>()
             val source = Audio(cleanup)
             val recording = recording(null) { source }
@@ -566,7 +566,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `a new recording waits until the previous audio server is cleaned up`() =
-        runBlocking {
+        runBlocking<Unit> {
             val cleanup = CompletableDeferred<Unit>()
             val sources = Channel<Audio>(Channel.UNLIMITED)
             var first = true
@@ -591,7 +591,7 @@ class DeviceRecordingTest {
         }
 
     @Test fun `a recording reports how loud its audio was`() =
-        runBlocking {
+        runBlocking<Unit> {
             lateinit var source: Audio
             val recording = recording(null) { source }
             for ((amplitude, peak) in listOf(0.0 to -100.0..-90.0, 0.5 to -9.0..-3.0)) {

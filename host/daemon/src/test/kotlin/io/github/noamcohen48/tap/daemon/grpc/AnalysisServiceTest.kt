@@ -101,7 +101,7 @@ class AnalysisServiceTest {
 
     @Test
     fun `a chunked upload is analysed and deleted`() =
-        runBlocking {
+        runBlocking<Unit> {
             val response = analysis.analyzeTrace(trace(header(5).addSql("SELECT 7 AS n").build(), byteArrayOf(1, 2), byteArrayOf(3, 4, 5)))
             assertContentEquals(byteArrayOf(1, 2, 3, 4, 5), uploaded)
             assertEquals(listOf("SELECT 7 AS n"), queries)
@@ -112,7 +112,7 @@ class AnalysisServiceTest {
 
     @Test
     fun `an upload that does not match its size is refused and deleted`() =
-        runBlocking {
+        runBlocking<Unit> {
             val short = status { analysis.analyzeTrace(trace(header(5).addSql("SELECT 1").build(), byteArrayOf(1))) }
             assertEquals(Status.Code.INVALID_ARGUMENT, short.status.code)
             assertTrue(short.status.description!!.contains("ended after 1 of 5"))
@@ -124,7 +124,7 @@ class AnalysisServiceTest {
 
     @Test
     fun `the header is checked before the upload`() =
-        runBlocking {
+        runBlocking<Unit> {
             val nothing = status { analysis.analyzeTrace(trace(header(1).build(), byteArrayOf(1))) }
             assertEquals(Status.Code.INVALID_ARGUMENT, nothing.status.code)
             assertTrue(nothing.status.description!!.contains("at least one of"))
@@ -139,7 +139,7 @@ class AnalysisServiceTest {
 
     @Test
     fun `a mapping is a second file of the same upload`() =
-        runBlocking {
+        runBlocking<Unit> {
             fun request(
                 header: TraceAnalysisHeader.Builder,
                 mapping: String,
@@ -169,7 +169,7 @@ class AnalysisServiceTest {
 
     @Test
     fun `a server without Trace Processor fails the precondition and says how to configure it`() =
-        runBlocking {
+        runBlocking<Unit> {
             val name = InProcessServerBuilder.generateName()
             val server =
                 InProcessServerBuilder
@@ -191,7 +191,7 @@ class AnalysisServiceTest {
 
     @Test
     fun `a CPU profile needs a simpleperf and says how to configure it`() =
-        runBlocking {
+        runBlocking<Unit> {
             fun request(id: String) =
                 flowOf(
                     AnalyzeCpuProfileRequest.newBuilder().setHeader(CpuProfileHeader.newBuilder().setClientConnectionId(id).setSizeBytes(1)).build(),
@@ -206,7 +206,7 @@ class AnalysisServiceTest {
 
     @Test
     fun `a file that is not a heap dump is the caller's error`() =
-        runBlocking {
+        runBlocking<Unit> {
             val bytes = "not a heap dump".toByteArray()
             val error =
                 status {

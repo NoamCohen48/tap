@@ -77,7 +77,7 @@ class DriverClientTest {
 
     @Test
     fun responsesAreDemultiplexedByRequestIdRegardlessOfOrder() =
-        runBlocking {
+        runBlocking<Unit> {
             val first = client.submit(Commands.exists(selector))
             val second = client.submit(Commands.exists(selector))
             val frames = listOf(driver.nextFrame(), driver.nextFrame())
@@ -94,7 +94,7 @@ class DriverClientTest {
 
     @Test
     fun cancelWritesCancelFrameAndReturnsDriverTerminalResponse() =
-        runBlocking {
+        runBlocking<Unit> {
             val wait = client.submit(Commands.waitVisible(selector), timeoutMs = 30_000)
             assertEquals(FrameType.REQUEST, driver.nextFrame().type)
 
@@ -110,7 +110,7 @@ class DriverClientTest {
 
     @Test
     fun cancellationAlwaysWinsOverATerminalInstalledAtTheRacePoint() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector))
             assertEquals(FrameType.REQUEST, driver.nextFrame().type)
             // Installed synchronously inside await()'s cancellation path, after CANCEL is queued
@@ -148,7 +148,7 @@ class DriverClientTest {
 
     @Test
     fun awaitingCoroutineCancelPropagatesPromptlyWhileTerminalIsStillRecorded() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector))
             assertEquals(FrameType.REQUEST, driver.nextFrame().type)
 
@@ -174,7 +174,7 @@ class DriverClientTest {
 
     @Test
     fun enclosingDeadlineCancelsPromptlyWithoutPoisoning() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector), timeoutMs = 30_000)
             assertEquals(FrameType.REQUEST, driver.nextFrame().type)
 
@@ -201,7 +201,7 @@ class DriverClientTest {
 
     @Test
     fun abandonedCommandIsPoisonedWhenItsPrivateBudgetExpires() =
-        runBlocking {
+        runBlocking<Unit> {
             val abandonedSecret = ByteArray(32).also(SecureRandom()::nextBytes)
             val abandonedDriver = FakeDriverServer("session-abandoned", 1, abandonedSecret)
             val quick =
@@ -237,7 +237,7 @@ class DriverClientTest {
 
     @Test
     fun genuinePrivateBudgetTimeoutStillPoisonsTheClient() =
-        runBlocking {
+        runBlocking<Unit> {
             val timeoutSecret = ByteArray(32).also(SecureRandom()::nextBytes)
             val timeoutDriver = FakeDriverServer("session-timeout", 1, timeoutSecret)
             val quick =
@@ -264,7 +264,7 @@ class DriverClientTest {
 
     @Test
     fun writtenNeverRegressesTerminalResponseWhenReaderCompletesBeforeWriterCas() =
-        runBlocking {
+        runBlocking<Unit> {
             val reachedTransition = CountDownLatch(1)
             val terminalInstalled = CountDownLatch(1)
             val releaseTransition = CountDownLatch(1)
@@ -292,7 +292,7 @@ class DriverClientTest {
 
     @Test
     fun awaitCancellationIsPromptWhileCancelWaitsForTransportMutex() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector))
             assertEquals(FrameType.REQUEST, driver.nextFrame().type)
             // The queued CANCEL owns the transport lock but is parked before its physical write,
@@ -322,7 +322,7 @@ class DriverClientTest {
 
     @Test
     fun cancelledWriteBeforePhysicalStartLeavesTransportIntact() =
-        runBlocking {
+        runBlocking<Unit> {
             val gate = CompletableDeferred<Unit>()
             hooks.onBeforePhysicalWrite = { gate.await() }
             try {
@@ -348,7 +348,7 @@ class DriverClientTest {
 
     @Test
     fun cancelledWriteAfterPhysicalStartIsTransportLoss() =
-        runBlocking {
+        runBlocking<Unit> {
             val blockedSecret = ByteArray(32).also(SecureRandom()::nextBytes)
             val blockedDriver = FakeDriverServer("session-blocked", 1, blockedSecret)
             val blockedHooks = TestTransportHooks()
@@ -395,7 +395,7 @@ class DriverClientTest {
 
     @Test
     fun writeTimeoutHasBoundedCleanup() =
-        runBlocking {
+        runBlocking<Unit> {
             val stuckSecret = ByteArray(32).also(SecureRandom()::nextBytes)
             val stuckDriver = FakeDriverServer("session-stuck", 1, stuckSecret)
             val stuckHooks = TestTransportHooks()
@@ -429,7 +429,7 @@ class DriverClientTest {
 
     @Test
     fun idleClientSendsHeartbeatPingsAndPoisonsWhenUnanswered() =
-        runBlocking {
+        runBlocking<Unit> {
             val heartbeatSecret = ByteArray(32).also(SecureRandom()::nextBytes)
             val fake = FakeDriverServer("session-2", 1, heartbeatSecret)
             try {
@@ -462,7 +462,7 @@ class DriverClientTest {
 
     @Test
     fun screenshotReassemblesAndVerifiesTheBlob() =
-        runBlocking {
+        runBlocking<Unit> {
             val bytes = ByteArray(MAX_BLOB_CHUNK_BYTES * 2 + 5) { (it * 7).toByte() }
             val pending = async(Dispatchers.IO) { client.screenshot() }
             val request = driver.nextFrame()
@@ -478,7 +478,7 @@ class DriverClientTest {
 
     @Test
     fun corruptedBlobsBecomeArtifactTransferFailed() =
-        runBlocking {
+        runBlocking<Unit> {
             val bytes = ByteArray(MAX_BLOB_CHUNK_BYTES + 1) { it.toByte() }
             val expectations =
                 mapOf(
@@ -503,7 +503,7 @@ class DriverClientTest {
 
     @Test
     fun driverFailureAfterPartialBlobIsKept() =
-        runBlocking {
+        runBlocking<Unit> {
             val command = client.submit(Requests.screenshot())
             val requestId = driver.nextFrame().requestId
             val blobId = java.util.UUID.randomUUID()
@@ -527,7 +527,7 @@ class DriverClientTest {
 
     @Test
     fun cancelAfterMutationYieldsDriverDefinitiveResult() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector))
             driver.nextFrame()
             assertTrue(tap.cancel())
@@ -540,7 +540,7 @@ class DriverClientTest {
 
     @Test
     fun pingRoundTripsOnConnectionLevelFrames() =
-        runBlocking {
+        runBlocking<Unit> {
             val latency = async(Dispatchers.IO) { client.ping() }
             val ping = driver.nextFrame()
             assertEquals(FrameType.PING, ping.type)
@@ -551,7 +551,7 @@ class DriverClientTest {
 
     @Test
     fun transportLossClassifiesInFlightCommandsByMutation() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector))
             val exists = client.submit(Commands.exists(selector))
             driver.nextFrame()
@@ -572,7 +572,7 @@ class DriverClientTest {
 
     @Test
     fun unknownResponseIdPoisonsTheConnection() =
-        runBlocking {
+        runBlocking<Unit> {
             val exists = client.submit(Commands.exists(selector))
             driver.nextFrame()
 
@@ -584,7 +584,7 @@ class DriverClientTest {
 
     @Test
     fun malformedCommandsAreRejectedBeforeAnyRequestId() =
-        runBlocking {
+        runBlocking<Unit> {
             // A fresh client: nothing allocated yet.
             val idBefore = 1L
             val noSelector = assertFailsWith<InvalidCommandException> { client.submit(Commands.tap(Selector.getDefaultInstance())) }
@@ -607,7 +607,7 @@ class DriverClientTest {
 
     @Test
     fun requestIdsAreStrictlyIncreasingAcrossConcurrentSubmitters() =
-        runBlocking {
+        runBlocking<Unit> {
             val commands =
                 coroutineScope {
                     (1..8).map { async { client.submit(Requests.health()) } }.awaitAll()
@@ -621,7 +621,7 @@ class DriverClientTest {
 
     @Test
     fun sessionGateRejectionEmitsNoFrameAndConsumesNoRequestId() =
-        runBlocking {
+        runBlocking<Unit> {
             var rejecting = true
             client.bindSessionGate { check(!rejecting) { "session is closing" } }
             assertFailsWith<IllegalStateException> { client.submit(Requests.health()) }
@@ -636,7 +636,7 @@ class DriverClientTest {
     @Test
     @OptIn(ValidationApi::class)
     fun validationRequestsCarryExplicitIdsAndRawPayloads() =
-        runBlocking {
+        runBlocking<Unit> {
             // A request with only its envelope: no operation, which the driver answers UNSUPPORTED.
             val rawPayload = Request.newBuilder().setSessionId("session-1").setGeneration(7).setTimeoutMs(5_000).build().toByteArray()
             val response =
@@ -658,7 +658,7 @@ class DriverClientTest {
 
     @Test
     fun awaitOrThrowRaisesTypedRemoteException() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector), timeoutMs = 7_000)
             driver.nextFrame()
             driver.respond(
@@ -682,7 +682,7 @@ class DriverClientTest {
 
     @Test
     fun executeOrThrowCarriesDetailAndRetryability() =
-        runBlocking {
+        runBlocking<Unit> {
             val pending =
                 async(Dispatchers.IO) {
                     runCatching { client.execute(Commands.scroll(selector, Direction.DIR_DOWN)) }
@@ -699,7 +699,7 @@ class DriverClientTest {
 
     @Test
     fun transportExceptionsCarrySelectorAndTimeout() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector), timeoutMs = 1_234)
             driver.nextFrame()
             driver.dropConnection()
@@ -713,7 +713,7 @@ class DriverClientTest {
 
     @Test
     fun driverCloseFailsInFlightWorkWithItsReason() =
-        runBlocking {
+        runBlocking<Unit> {
             val tap = client.submit(Commands.tap(selector))
             driver.nextFrame()
             driver.write(Frame(FrameType.CLOSE, 0, "DUPLICATE_OR_STALE: request ID 1".encodeToByteArray()))
@@ -726,7 +726,7 @@ class DriverClientTest {
 
     @Test
     fun connectDeadlineBoundsOnlyTheHandshake() =
-        runBlocking {
+        runBlocking<Unit> {
             val shortDriver = FakeDriverServer("session-2", 7, secret)
             val shortLived =
                 DriverClient.connect(
@@ -752,7 +752,7 @@ class DriverClientTest {
 
     @Test
     fun connectWithRetryDoesNotRetryAnAuthenticationFailure() =
-        runBlocking {
+        runBlocking<Unit> {
             val wrongSecret = ByteArray(32).also(SecureRandom()::nextBytes)
             val otherDriver = FakeDriverServer("session-3", 7, wrongSecret)
             try {
@@ -778,7 +778,7 @@ class DriverClientTest {
 
     @Test
     fun aDriverWithNoCommonProtocolVersionSaysSo() =
-        runBlocking {
+        runBlocking<Unit> {
             val future = ProtocolVersion.newBuilder().setMajor(99).setMinor(0).build()
             val newer = FakeDriverServer("session-5", 7, secret, supportedVersions = listOf(future))
             try {
@@ -802,7 +802,7 @@ class DriverClientTest {
 
     @Test
     fun aDriverOfAnotherBuildFailsTheHandshake() =
-        runBlocking {
+        runBlocking<Unit> {
             val stale = FakeDriverServer("session-4", 7, secret, driverTestApkBuildId = "0.0.9")
             try {
                 val failure =
@@ -828,7 +828,7 @@ class DriverClientTest {
 
     @Test
     fun theNextCommandIsSentOnlyWhenTheEvidenceCaptureEnded() =
-        runBlocking {
+        runBlocking<Unit> {
             val capture = client.submitEvidence(afterRequestId = 4, image = true)
             val (frame, request) = driver.nextRequest()
             assertEquals(4, request.captureEvidence.afterRequestId)
@@ -847,7 +847,7 @@ class DriverClientTest {
 
     @Test
     fun aCaptureWaitsForTheOneBeforeItAndHasTimeToSettle() =
-        runBlocking {
+        runBlocking<Unit> {
             val first = client.submitEvidence(afterRequestId = 4, image = true)
             val (frame, plain) = driver.nextRequest()
             val second = async(Dispatchers.IO) { client.submitEvidence(afterRequestId = 5, image = true, maxImageEdge = 640, settleMs = 1_000) }
@@ -863,7 +863,7 @@ class DriverClientTest {
 
     @Test
     fun aCaptureTheDriverNeverReachesIsCancelledAndTheTransportLives() =
-        runBlocking {
+        runBlocking<Unit> {
             val capture = client.submitEvidence(afterRequestId = 0, image = false)
             val (frame, _) = driver.nextRequest()
             assertNull(withTimeout(10_000) { capture.await() })
@@ -886,7 +886,7 @@ class DriverClientTest {
 
     @Test
     fun closeSendsCloseFrame() =
-        runBlocking {
+        runBlocking<Unit> {
             client.close()
             assertEquals(FrameType.CLOSE, driver.nextFrame().type)
         }

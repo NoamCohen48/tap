@@ -16,7 +16,7 @@ import kotlin.test.assertFalse
 
 class HistoryTest {
     @Test
-    fun `history reads retained pages and resumes with just the cursor and limit`() = runBlocking {
+    fun `history reads retained pages and resumes with just the cursor and limit`() = runBlocking<Unit> {
         val requests = mutableListOf<ReadHistoryRequest>()
         val service = object : HistoryServiceGrpcKt.HistoryServiceCoroutineImplBase() {
             override suspend fun readHistory(request: ReadHistoryRequest): ReadHistoryResponse {

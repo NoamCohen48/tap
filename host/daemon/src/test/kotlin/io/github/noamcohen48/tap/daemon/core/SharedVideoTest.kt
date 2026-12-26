@@ -48,7 +48,7 @@ class SharedVideoTest {
     }
 
     @Test fun `readers share one producer and cancelling one leaves the other alive`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val opened = CompletableDeferred<Unit>()
             val count = AtomicInteger()
@@ -95,7 +95,7 @@ class SharedVideoTest {
         }
 
     @Test fun `a joining reader gets the header and only the current GOP`() =
-        runBlocking {
+        runBlocking<Unit> {
             val source = Source()
             val hub = SharedVideo { _, _ -> source }
             val live = Channel<WatchVideoResponse>(Channel.UNLIMITED)
@@ -122,7 +122,7 @@ class SharedVideoTest {
         }
 
     @Test fun `a viewer that returns while the capture ends waits for a new one`() =
-        runBlocking {
+        runBlocking<Unit> {
             val ending = CompletableDeferred<Unit>()
             val ended = CompletableDeferred<Unit>()
             val count = AtomicInteger()
@@ -162,7 +162,7 @@ class SharedVideoTest {
         }
 
     @Test fun `cleanup failure gates restart instead of launching another encoder`() =
-        runBlocking {
+        runBlocking<Unit> {
             val count = AtomicInteger()
             val hub =
                 SharedVideo { _, _ ->

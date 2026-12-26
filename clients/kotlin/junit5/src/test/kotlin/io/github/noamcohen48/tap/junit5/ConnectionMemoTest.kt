@@ -88,7 +88,7 @@ class ConnectionMemoTest {
 
     @Test
     fun `a usable connection is reused`() =
-        runBlocking {
+        runBlocking<Unit> {
             val memo = memo()
             val first = memo.connection()
             assertSame(first, memo.connection())
@@ -98,7 +98,7 @@ class ConnectionMemoTest {
 
     @Test
     fun `a connection whose liveness stream ended is replaced with a new client`() =
-        runBlocking {
+        runBlocking<Unit> {
             val memo = memo()
             val first = memo.connection()
             fake.drop(first.id)
@@ -114,7 +114,7 @@ class ConnectionMemoTest {
 
     @Test
     fun `a connection closed elsewhere is replaced`() =
-        runBlocking {
+        runBlocking<Unit> {
             val memo = memo()
             val first = memo.connection()
             first.close()
@@ -126,7 +126,7 @@ class ConnectionMemoTest {
 
     @Test
     fun `concurrent first gets share one connection`() =
-        runBlocking {
+        runBlocking<Unit> {
             val memo = memo()
             val all = (1..16).map { async(Dispatchers.Default) { memo.connection() } }.awaitAll()
             assertEquals(1, all.toSet().size)
@@ -136,7 +136,7 @@ class ConnectionMemoTest {
 
     @Test
     fun `a failed connect closes its client and the next get retries`() =
-        runBlocking {
+        runBlocking<Unit> {
             val memo = memo()
             fake.failNextConnect = true
             assertFailsWith<Exception> { memo.connection() }
@@ -147,7 +147,7 @@ class ConnectionMemoTest {
 
     @Test
     fun `shutdown closes everything once and stops only a daemon it started`() =
-        runBlocking {
+        runBlocking<Unit> {
             val memo = memo(manageDaemon = true)
             val connection = memo.connection()
             memo.shutdown()

@@ -191,7 +191,7 @@ class TapClientTest {
     }
 
     @Test
-    fun `Android intents cross the SDK transport with the attachment identity`() = runBlocking {
+    fun `Android intents cross the SDK transport with the attachment identity`() = runBlocking<Unit> {
         withDevice { device ->
             val result = device.android.startIntentActivity(
                 AndroidIntent(dataUri = "content://fixture/item", extras = mapOf("text" to "payload")),
@@ -201,7 +201,7 @@ class TapClientTest {
     }
 
     @Test
-    fun `app usage reads keep what Android left out apart from zero`() = runBlocking {
+    fun `app usage reads keep what Android left out apart from zero`() = runBlocking<Unit> {
         withDevice { device ->
             assertEquals(
                 AndroidAudioUsage(emptyList(), emptyList(), listOf(AndroidAudioFocus("GAIN", null))),
@@ -215,7 +215,7 @@ class TapClientTest {
     }
 
     @Test
-    fun `fragment stack maps absent managers, tags and children to null`() = runBlocking {
+    fun `fragment stack maps absent managers, tags and children to null`() = runBlocking<Unit> {
         withDevice { device ->
             val (top, unloaded) = device.android.fragmentStack("test.app")
             val fragment = checkNotNull(top.fragmentManager).fragments.single()
@@ -236,7 +236,7 @@ class TapClientTest {
 
     @Test
     fun `capabilities names the owner and attachment without Execute and rejects after detach`() =
-        runBlocking {
+        runBlocking<Unit> {
             val connection = client().connect("capabilities")
             try {
                 tapScope {
@@ -537,7 +537,7 @@ class TapClientTest {
 
     @Test
     fun `private bytes and WAL bundles stream with owner and overwrite policy`() =
-        runBlocking {
+        runBlocking<Unit> {
             withPrivateApp { app ->
                 val payload = ByteArray((2 shl 20) + 7) { it.toByte() }
                 assertTrue(app.data.capabilities().available)
@@ -577,7 +577,7 @@ class TapClientTest {
 
     @Test
     fun `private downloads reject chunks without a header and incomplete responses`() =
-        runBlocking {
+        runBlocking<Unit> {
             withPrivateApp { app ->
                 fakeAppData.response = emptyList()
                 assertFailsWith<IllegalStateException> { app.data.read("files/a") }
@@ -1093,7 +1093,7 @@ class TapClientTest {
 
     @Test
     fun `driver startup policy is independent of installation and reuse provenance is optional`() =
-        runBlocking {
+        runBlocking<Unit> {
             client().connect("runtime policy").use { connection ->
                 tapScope("runtime policy") {
                     fakeDevices.reusedReply = true
@@ -1433,7 +1433,7 @@ class TapClientTest {
     }
 
     @Test
-    fun `bounded scan collects overlapping viewports including final edge`() = runBlocking {
+    fun `bounded scan collects overlapping viewports including final edge`() = runBlocking<Unit> {
         var scrolls = 0
         fun row(value: String) = ElementSnapshot.newBuilder().setContentDescription(value).setText(value).build()
         fakeDevices.executeResponder = { request ->
@@ -1476,7 +1476,7 @@ class TapClientTest {
     }
 
     @Test
-    fun `bounded scan limits no progress collisions and command failures stay explicit`() = runBlocking {
+    fun `bounded scan limits no progress collisions and command failures stay explicit`() = runBlocking<Unit> {
         var collide = false
         var fail = false
         fakeDevices.executeResponder = { request ->
@@ -1580,7 +1580,7 @@ class TapClientTest {
     }
 
     @Test
-    fun `count waits fall back to the legacy count command after unsupported`() = runBlocking {
+    fun `count waits fall back to the legacy count command after unsupported`() = runBlocking<Unit> {
         val connection = client().connect("legacy")
         try {
             fakeDevices.executeResponder = { request ->
@@ -1889,7 +1889,7 @@ class TapClientTest {
 
     @Test
     fun `counted taps and timed presses are single bounded commands`() =
-        runBlocking {
+        runBlocking<Unit> {
             fakeDevices.executeResponder = { CommandResult.newBuilder().setDone(Done.getDefaultInstance()).build() }
             val connection = client().connect("timed-touch")
             try {
@@ -1956,7 +1956,7 @@ class TapClientTest {
 
     @Test
     fun `tapOutsidePanel sends one command naming the panel's node`() =
-        runBlocking {
+        runBlocking<Unit> {
             fakeDevices.executeResponder = {
                 CommandResult.newBuilder().setOutsideTouch(OutsideTouch.newBuilder().setX(540).setY(1519).setPanel("window [28,943][1052,1456], below")).build()
             }
