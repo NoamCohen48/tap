@@ -24,7 +24,7 @@ from . import render
 from .steps import MAX_STEPS, Ran, parse
 from .targets import UsageError, parse_target
 
-FORMAT = "tap-flow/2"
+FORMAT = "tap-flow/3"
 ALIKE = 0.6
 """How much of a screen must be as it was for the next step to be tried on it."""
 
@@ -214,7 +214,8 @@ class Flows:
         self.directory = directory
 
     def _path(self, goal: str, app: str | None) -> pathlib.Path:
-        key = json.dumps([" ".join(goal.split()).casefold(), app or ""])
+        # The goal exactly as written: case and spaces can be part of what is to be typed.
+        key = json.dumps([goal, app or ""])
         return self.directory / f"{hashlib.sha256(key.encode()).hexdigest()[:32]}.json"
 
     def load(self, goal: str, app: str | None) -> list[Flow]:
@@ -224,7 +225,7 @@ class Flows:
 
         try:
             data = json.loads(self._path(goal, app).read_text(encoding="utf-8"))
-            if data["format"] != FORMAT:
+            if (data["format"], data["goal"], data["app"]) != (FORMAT, goal, app):
                 return []
             found = [
                 Flow(goal, app, tuple(one["steps"]), tuple(map(face, one["before"])), face(one["end"]), one["answer"], one["settled"] is True)
