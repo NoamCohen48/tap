@@ -26,6 +26,10 @@ name the components affected. Earlier releases used independent version lines. T
   `tap` does. `count` still counts all matches.
 - **Driver**: `is_reachable` and gestures see what covers an element on another display (Android 11 and later).
   A location permission's accuracy and choice must be in the same dialog.
+- **Python and Kotlin SDKs** (breaking): the second positional argument of an element's `type_text` / `typeText` is now the
+  timeout, as everywhere else; in Python `await_focus` is keyword-only. New: `focus_timeout` / `focusTimeout`.
+- **Python and Kotlin SDKs**: `scroll_until` / `scrollUntil` refuses a container picked with `first()` or `at(n)`; it
+  could return an element outside it.
 - **SDKs**: `AttachedDevice` tells whether learning is allowed on it (`learn`), also while no app is learned.
   `tap-agent attach --no-learn` refuses a device that is already attached with learning on.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when

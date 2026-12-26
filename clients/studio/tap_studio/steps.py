@@ -10,7 +10,6 @@ the studio and replaying its commands elsewhere send the same messages
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import replace
 from typing import cast
 
 from tap_e2e import (
@@ -380,13 +379,8 @@ def _type(device: Device, step: studio.TypeStep, secret_value: str | None) -> No
     value = secret_value if step.WhichOneof("input") == "secret" else step.text
     wait = device.screen.wait(Selector.from_proto(step.selector), _seconds_field(step, "precondition_timeout_ms"))
     element = wait.visible() if picks(step.selector) else wait.one()
-    original = device.timeouts
-    try:
-        if step.HasField("focus_timeout_ms"):
-            device.timeouts = replace(original, wait=seconds_from_ms(step.focus_timeout_ms))
-        element.type_text(value or "", await_focus=not step.skip_focus_wait, timeout=_seconds(step), sensitive=step.WhichOneof("input") == "secret")
-    finally:
-        device.timeouts = original
+    focus = {"focus_timeout": seconds_from_ms(step.focus_timeout_ms)} if step.HasField("focus_timeout_ms") else {}
+    element.type_text(value or "", timeout=_seconds(step), await_focus=not step.skip_focus_wait, sensitive=step.WhichOneof("input") == "secret", **focus)
 
 
 def _seconds_field(message, field: str) -> float | None:

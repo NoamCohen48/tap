@@ -64,7 +64,6 @@ def test_name(name: str) -> str:
 class _Writer:
     def __init__(self) -> None:
         self.tap: set[str] = set()
-        self.needs_replace = False
         self.needs_selector_text = False
 
     def name(self, symbol: str) -> str:
@@ -279,19 +278,8 @@ def _type(writer: _Writer, step: studio.TypeStep) -> list[str]:
     value = _value(step.text if which == "text" else None, step.secret if which == "secret" else None, step.parameter if which == "parameter" else None)
     arrive = "visible" if picks(step.selector) else "one"
     element = f"device.screen.wait({writer.selector(step.selector)}, {_seconds(step, 'precondition_timeout_ms')}).{arrive}()"
-    call = f".type_text({value}, await_focus={not step.skip_focus_wait!r}, timeout={_seconds(step)}, sensitive={which == 'secret'!r})"
-    if not step.HasField("focus_timeout_ms"):
-        return [f"{element}{call}"]
-    writer.needs_replace = True
-    return [
-        f"element = {element}",
-        "original = device.timeouts",
-        "try:",
-        f"    device.timeouts = replace(original, wait={_seconds(step, 'focus_timeout_ms')})",
-        f"    element{call}",
-        "finally:",
-        "    device.timeouts = original",
-    ]
+    focus = f", focus_timeout={_seconds(step, 'focus_timeout_ms')}" if step.HasField("focus_timeout_ms") else ""
+    return [f"{element}.type_text({value}, timeout={_seconds(step)}, await_focus={not step.skip_focus_wait!r}{focus}, sensitive={which == 'secret'!r})"]
 
 
 _WAITS = {
@@ -480,12 +468,10 @@ def to_pytest(recording: studio.Recording, name: str = "recording") -> str:
     head += ['"""', "", "from __future__ import annotations", ""]
     if secrets:
         head.append("import os")
-    if writer.needs_replace:
-        head.append("from dataclasses import replace")
     if writer.needs_selector_text:
         head.append("from google.protobuf import text_format")
         writer.tap.add("Selector")
-    if secrets or writer.needs_replace or writer.needs_selector_text:
+    if secrets or writer.needs_selector_text:
         head.append("")
     head.append("from tap_e2e import (" + ", ".join(sorted(writer.tap)) + ")" if writer.tap else "")
     if writer.needs_selector_text:
