@@ -103,16 +103,14 @@ class AppDataService(
 
     private fun read(request: ReadFileRequest): Flow<AppDataPart> =
         flow {
-            reply {
-                AppPrivateData.validatePath(request.path)
-                data(request.app) // authorize before allocating/spooling
-                spool { directory ->
-                    val file = directory.resolve("download")
-                    val size = logged(request.app, "app_data_read") { it.read(request.path, file) }
-                    send(request.app, request.path, file, size)
-                }
+            AppPrivateData.validatePath(request.path)
+            data(request.app) // authorize before allocating/spooling
+            spool { directory ->
+                val file = directory.resolve("download")
+                val size = logged(request.app, "app_data_read") { it.read(request.path, file) }
+                send(request.app, request.path, file, size)
             }
-        }
+        }.replies()
 
     override suspend fun deleteFile(request: DeleteFileRequest): DeleteFileResponse =
         reply {
@@ -136,15 +134,13 @@ class AppDataService(
 
     private fun export(request: ExportDatabaseRequest): Flow<AppDataPart> =
         flow {
-            reply {
-                AppPrivateData.validateDatabaseName(request.name)
-                data(request.app)
-                spool { directory ->
-                    val files = logged(request.app, "app_data_export_database") { it.exportDatabase(request.name, directory) }
-                    files.forEach { send(request.app, "databases/${it.name}", it.path, it.sizeBytes) }
-                }
+            AppPrivateData.validateDatabaseName(request.name)
+            data(request.app)
+            spool { directory ->
+                val files = logged(request.app, "app_data_export_database") { it.exportDatabase(request.name, directory) }
+                files.forEach { send(request.app, "databases/${it.name}", it.path, it.sizeBytes) }
             }
-        }
+        }.replies()
 
     override suspend fun importDatabase(requests: Flow<ImportDatabaseRequest>): ImportDatabaseResponse =
         reply {

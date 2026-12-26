@@ -1,6 +1,8 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
 import io.grpc.StatusRuntimeException
+import io.github.noamcohen48.tap.api.v1.CallOutcome
+import io.github.noamcohen48.tap.host.DeviceEffect
 import io.github.noamcohen48.tap.host.HostWaitTimeoutException
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import io.github.noamcohen48.tap.api.v1.Command
@@ -15,6 +17,7 @@ import io.github.noamcohen48.tap.protocol.ActionLog
 import io.github.noamcohen48.tap.protocol.isMutation
 import io.github.noamcohen48.tap.protocol.label
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import io.github.noamcohen48.tap.api.v1.Error as CommandError
 
 /**
@@ -147,11 +150,11 @@ internal suspend fun <T> AttachedDevice.recorded(
             finish()
             throw cancelled
         } catch (error: Throwable) {
-            val status = withEvidence(error, error.toStatus(), step)
+            val status = withEvidence(error, error.toStatus(currentCoroutineContext()[DeviceEffect]), step)
             val failure = status.trailers?.get(FAILURE_TRAILER)
             if (failure != null) {
                 event.failure = failure
-                event.indeterminate = failure.isIndeterminateOutcome()
+                event.indeterminate = failure.outcome == CallOutcome.CALL_OUTCOME_UNKNOWN || failure.outcome == CallOutcome.CALL_OUTCOME_UNSPECIFIED
             } else {
                 event.indeterminate = true
             }

@@ -20,11 +20,9 @@ import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.daemon.snapshot.HierarchyParser
 import io.github.noamcohen48.tap.host.MediaClock
 import io.github.noamcohen48.tap.protocol.Commands
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.withLock
@@ -60,7 +58,7 @@ class WatchService(
             } finally {
                 daemon.activity.release(subscription)
             }
-        }.mapErrors()
+        }.replies()
 
     override fun watchVideo(request: WatchVideoRequest): Flow<WatchVideoResponse> =
         flow {
@@ -72,7 +70,7 @@ class WatchService(
             argument(device != null) { "${request.serial} is not in the device inventory" }
             argument(device!!.status !is DeviceStatus.Unavailable) { "${request.serial} is not online" }
             emitAll(daemon.video.watch(request.serial))
-        }.mapErrors()
+        }.replies()
 
     override fun watchHierarchy(request: WatchHierarchyRequest): Flow<WatchHierarchyResponse> =
         flow {
@@ -115,7 +113,7 @@ class WatchService(
                 emit(sample)
                 delay(HIERARCHY_INTERVAL_MS)
             }
-        }.mapErrors()
+        }.replies()
 
     override fun watchLog(request: WatchLogRequest): Flow<WatchLogResponse> =
         flow {
@@ -140,16 +138,11 @@ class WatchService(
             } finally {
                 log.release(subscription)
             }
-        }.mapErrors()
+        }.replies()
 
     override fun watchPerformance(request: WatchPerformanceRequest): Flow<WatchPerformanceResponse> =
         flow {
             argument(request.attachedDeviceId.isNotBlank()) { "attached_device_id is required" }
             emitAll(daemon.watchedAttachment(request.attachedDeviceId).performance.watch())
-        }.mapErrors()
-
-    private fun <T> Flow<T>.mapErrors(): Flow<T> =
-        catch { error ->
-            throw if (error is CancellationException) error else error.toStatus()
-        }
+        }.replies()
 }

@@ -38,6 +38,7 @@ from ._events import (
     AppDeathKind,
     CommandEvidence,
     EventLog,
+    CallOutcome,
     InputOutcome,
     LoggedEvent,
 )
@@ -118,6 +119,7 @@ __all__ = [
     "FrontWindow",
     "Hierarchy",
     "ImageFormat",
+    "CallOutcome",
     "InputOutcome",
     "LocationAccuracy",
     "LoggedEvent",

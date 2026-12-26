@@ -21,7 +21,6 @@ import io.github.noamcohen48.tap.host.MicrophonePreset
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -85,7 +84,7 @@ internal class MicrophoneHandlers(
             // Only now: the helper is stopped, the device is back to its real microphone.
             send(InjectMicrophoneResponse.newBuilder().setFinished(playedFrames(played)).build())
         }.buffer(Channel.RENDEZVOUS)
-            .catch { error -> throw if (error is CancellationException) error else error.toStatus() }
+            .replies()
 
     /**
      * Takes all of the PCM first, into an owner-only file, then plays it from there: the client

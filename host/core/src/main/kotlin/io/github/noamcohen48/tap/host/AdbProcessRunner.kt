@@ -240,6 +240,7 @@ internal class AdbProcessRunner(
         val token = admit(attemptSerial)
         var transferred = false
         lateinit var process: Process
+        val effect = currentCoroutineContext()[DeviceEffect]?.takeUnless { currentCoroutineContext()[AttachmentRead] != null || isDeviceRead(command) }
         // Install cleanup ownership before returning to the caller's cancellable context. A
         // cancellation while start() is returning cannot discard an already-created child.
         try {
@@ -248,7 +249,7 @@ internal class AdbProcessRunner(
                 process = withContext(Dispatchers.IO) {
                     beforeProcessStart?.invoke()
                     caller.ensureActive()
-                    processStarter.start(command)
+                    processStarter.start(command).also { effect?.sent() }
                 }
             }
         } catch (error: Throwable) {
@@ -306,6 +307,8 @@ internal class AdbProcessRunner(
                         throw error
                     }
                 outcome = process.exitValue() to text
+                // adb's own `error:` (the device went away) is not the device's answer.
+                if (process.exitValue() == 0 || !text.trimStart().startsWith("error:")) effect?.answered()
             }
             try {
                 if (completeAfterDispatch) {

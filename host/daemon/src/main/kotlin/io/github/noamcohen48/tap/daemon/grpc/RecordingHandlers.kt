@@ -33,7 +33,6 @@ import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.OperationRequirements
 import java.nio.file.Files
 import java.security.MessageDigest
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -99,9 +98,7 @@ internal class RecordingHandlers(
                 }
                 emit(StopRecordingStreamResponse.newBuilder().setResult(recordingResult(attached, format, timeline, level, digest.digest())).build())
             }
-        }.catch { error ->
-            throw if (error is CancellationException) error else error.toStatus()
-        }
+        }.replies()
 
     private fun recordingResult(
         attached: AttachedDevice,
@@ -165,13 +162,8 @@ internal class RecordingHandlers(
             }
             detach.cancel()
         }.buffer(Channel.RENDEZVOUS)
-            .catch { error ->
-                throw when (error) {
-                    is CancellationException -> error
-                    is VideoException -> AudioCaptureException(error.message ?: "The audio capture failed", error).toStatus()
-                    else -> error.toStatus()
-                }
-            }
+            .catch { error -> throw if (error is VideoException) AudioCaptureException(error.message ?: "The audio capture failed", error) else error }
+            .replies()
 
     /** The source [wanted] means on this device (AUTO picks one); [UnsupportedApiException] when it is too old for it. */
     private suspend fun audioSource(

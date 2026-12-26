@@ -509,7 +509,7 @@ class Element internal constructor(
             lastObservation = observation,
             evidenceId = asked.id,
             evidenceMissing = asked.missing,
-        )
+        ).also { it.outcome = if (scrolls > 0) CallOutcome.FAILED_AFTER_START else CallOutcome.NOT_STARTED }
     }
 
     // --- Derived elements ---------------------------------------------------------------------

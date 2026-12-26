@@ -19,11 +19,14 @@ internal class FileTransfers(
 ) {
     fun uploadFile(prefix: String): Path = Files.createTempFile(Files.createDirectories(daemon.config.uploads), prefix, ".bin")
 
-    /** [block] with an owner-only file under the state dir, deleted however it ends. */
+    /**
+     * [block] with an owner-only file under the state dir, deleted however it ends. It has no [reply] of
+     * its own: [block] may send a response stream, whose parts must leave in the context the stream has.
+     */
     suspend fun <T> withUpload(
         prefix: String,
         block: suspend (Path) -> T,
-    ): T = reply { withTempFile(prefix, ".bin", daemon.config.uploads, block) }
+    ): T = withTempFile(prefix, ".bin", daemon.config.uploads, block)
 
     /** [file] in pieces of at most [PULL_CHUNK_BYTES]; its size and SHA-256. */
     suspend fun chunks(

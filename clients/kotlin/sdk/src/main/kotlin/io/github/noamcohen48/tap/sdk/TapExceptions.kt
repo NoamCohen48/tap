@@ -6,7 +6,44 @@ import io.github.noamcohen48.tap.api.v1.CommandResult
 open class TapException(
     message: String,
     cause: Throwable? = null,
-) : RuntimeException(message, cause)
+) : RuntimeException(message, cause) {
+    /**
+     * What the failed call did to the device. Only [CallOutcome.NOT_STARTED] says that nothing was
+     * changed; after anything else look at the device before you repeat the call.
+     */
+    var outcome: CallOutcome = CallOutcome.UNKNOWN
+        internal set
+}
+
+/** What a failed call did to the device ([TapException.outcome]). */
+enum class CallOutcome {
+    /** Nothing that could change the device was sent: the call can be repeated. */
+    NOT_STARTED,
+
+    /** The device was changed, or answered a request to change it, and the call failed after that. */
+    FAILED_AFTER_START,
+
+    /**
+     * A change may have been sent and nothing says what became of it. Also what an exception has
+     * when the server never answered.
+     */
+    UNKNOWN,
+}
+
+/** What a failed driver command did, from the server's word on its input. */
+private fun commandOutcome(
+    evidence: CommandEvidence?,
+    code: ErrorCode? = null,
+): CallOutcome =
+    when {
+        evidence == null || code == ErrorCode.INDETERMINATE -> CallOutcome.UNKNOWN
+        else ->
+            when (evidence.inputOutcome) {
+                InputOutcome.NOT_SENT, InputOutcome.NOT_APPLICABLE -> CallOutcome.NOT_STARTED
+                InputOutcome.COMPLETED -> CallOutcome.FAILED_AFTER_START
+                InputOutcome.UNKNOWN -> CallOutcome.UNKNOWN
+            }
+    }
 
 /**
  * The host server rejected or failed a call (unknown connection or device, bad argument, driver
@@ -54,6 +91,10 @@ open class CommandException(
             if (narrowing != null) append('\n').append(narrowing.explain())
         },
     ) {
+    init {
+        outcome = commandOutcome(evidence, code)
+    }
+
     val inputOutcome: InputOutcome get() = evidence?.inputOutcome ?: InputOutcome.UNKNOWN
 
     /** The screen this command left when it failed, for [Device.evidence]; null when none was captured. */
@@ -93,7 +134,7 @@ open class CommandException(
                 AppNotInstalledException(result, operation, serial, selector, selectors)
             } else {
                 CommandException(result, operation, serial, selector, selectors)
-            }
+            }.also { if (it.evidence == null && result.hasMutationStarted() && !result.mutationStarted) it.outcome = CallOutcome.NOT_STARTED }
     }
 }
 
@@ -159,6 +200,10 @@ class WaitTimeoutException(
         },
         cause,
     ) {
+    init {
+        outcome = commandOutcome(evidence)
+    }
+
     internal companion object {
         /** From a device `WAIT_TIMEOUT` result: its `detail`, `match_count` and `last_state`. */
         fun of(

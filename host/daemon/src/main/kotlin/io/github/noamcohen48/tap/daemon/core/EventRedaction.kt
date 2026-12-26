@@ -252,6 +252,7 @@ internal fun redactFailure(value: io.github.noamcohen48.tap.api.v1.Failure, reda
         setErrorCodeValue(value.getErrorCodeValue())
         setDetail(redactedString(value.getDetail(), redact))
         if (value.hasEvidenceId()) setEvidenceId(redactedString(value.getEvidenceId(), redact))
+        setOutcomeValue(value.getOutcomeValue())
     }.build()
 
 internal fun redactFirst(value: io.github.noamcohen48.tap.api.v1.First, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.First =

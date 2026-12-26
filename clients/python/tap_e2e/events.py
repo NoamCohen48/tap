@@ -16,6 +16,7 @@ import grpc
 from . import _gen as pb
 from .client import _map_rpc_error
 from .errors import TapError, WaitTimeoutError
+from .models import CallOutcome
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -436,6 +437,7 @@ class ExpectedEvent(Generic[E]):
                     int((time.monotonic() - started) * 1000),
                     polls=self._seen,
                     last=f"{self._seen} events of that kind did not match" if self._seen else "no events of that kind",
+                    outcome=CallOutcome.NOT_STARTED,
                     **self._device._timeout_evidence(),
                 )
             self._matched.wait(min(remaining, 0.05))

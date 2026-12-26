@@ -37,6 +37,7 @@ from .models import (
     FailureReason,
     FrontWindow,
     ImageFormat,
+    CallOutcome,
     InputOutcome,
     LoggedEvent,
     Long,
@@ -182,6 +183,10 @@ def error_code(number: int) -> ErrorCode:
 
 def failure_reason(number: int) -> FailureReason:
     return _named(FailureReason, pb.FailureReason, number, "FAILURE_REASON_", FailureReason.UNSPECIFIED)
+
+
+def call_outcome(number: int) -> CallOutcome:
+    return _named(CallOutcome, pb.CallOutcome, number, "CALL_OUTCOME_", CallOutcome.UNKNOWN)
 
 
 def device_state(number: int) -> DeviceState:

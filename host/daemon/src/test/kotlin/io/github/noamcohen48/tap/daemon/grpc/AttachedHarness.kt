@@ -33,6 +33,7 @@ import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.host.FakeDriverServer
+import io.github.noamcohen48.tap.host.HeapDumpFile
 import io.github.noamcohen48.tap.host.MicrophonePreset
 import io.github.noamcohen48.tap.host.MicrophoneStream
 import io.github.noamcohen48.tap.protocol.Responses
@@ -174,6 +175,7 @@ internal class AttachedHarness private constructor(
         private val apps: (String) -> AppLifecycle,
         private val microphone: (MicrophonePreset) -> MicrophoneStream,
         private val adb: Adb,
+        private val heap: (java.nio.file.Path) -> HeapDumpFile,
         private val onClose: suspend () -> Unit,
     ) : DaemonDeviceSession {
         override val serial = SERIAL
@@ -186,6 +188,12 @@ internal class AttachedHarness private constructor(
         override suspend fun appVersion(packageName: String): Pair<String, Long>? = adb.packages.appVersion(serial, packageName)
 
         override suspend fun startMicrophoneInjection(preset: MicrophonePreset) = microphone(preset)
+
+        override suspend fun dumpHeap(
+            packageName: String,
+            collectGarbage: Boolean,
+            target: java.nio.file.Path,
+        ): HeapDumpFile = heap(target)
 
         override fun checkUsable() = Unit
 
@@ -200,6 +208,8 @@ internal class AttachedHarness private constructor(
             adb: Adb,
             apps: (String) -> AppLifecycle = { error("no app in this fake") },
             microphone: (MicrophonePreset) -> MicrophoneStream = { error("no microphone in this fake") },
+            /** Writes a heap dump. */
+            heap: (java.nio.file.Path) -> HeapDumpFile = { error("no heap in this fake") },
             /** Runs as the session closes (detach, connection loss), as the real session stops its helpers. */
             onClose: suspend () -> Unit = {},
             captureLogs: Boolean = false,
@@ -235,7 +245,7 @@ internal class AttachedHarness private constructor(
                     )
                 val opener =
                     object : DeviceSessionOpener {
-                        override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone, adb, onClose)
+                        override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession = Session(client, apps, microphone, adb, heap, onClose)
                     }
                 val daemon = TapDaemon(config, io.github.noamcohen48.tap.daemon.core.DaemonDeps(opener, scrcpyLaunch = scrcpyLaunch, audioSource = audioSource, learning = learning))
                 val connection = daemon.connectClient("harness", holdIdleMs)

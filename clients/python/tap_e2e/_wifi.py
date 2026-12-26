@@ -36,5 +36,5 @@ def call(device: Device, operation: str, rpc, request_type, wait_timeout: float,
             raise ValueError(error.details) from error
         if error.reason in (FailureReason.DEVICE_SETTING, FailureReason.ADB_FAILED, FailureReason.ADB_TIMEOUT,
                             FailureReason.UNSUPPORTED_API, FailureReason.DRIVER_COMMAND):
-            raise WifiError(error.details) from error
+            raise WifiError(error.details, error.outcome) from error
         raise

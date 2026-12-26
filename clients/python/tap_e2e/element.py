@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from . import _gen as pb
 from . import _proto
 from .errors import CommandError, ServerError, WaitTimeoutError
-from .models import Direction, ElementSnapshot, FailureReason, OutsideTouch, StandardAction
+from .models import CallOutcome, Direction, ElementSnapshot, FailureReason, OutsideTouch, StandardAction
 from .scanning import K, ScanResult, ScrollEdge, ScrollResult
 from .selectors import Selector
 
@@ -404,6 +404,7 @@ class Element:
             waited_ms,
             polls=scrolls,
             last=observation,
+            outcome=CallOutcome.FAILED_AFTER_START if scrolls else CallOutcome.NOT_STARTED,
             **self.device._timeout_evidence(),
         )
 

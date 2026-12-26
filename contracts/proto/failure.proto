@@ -93,6 +93,19 @@ enum FailureReason {
   FAILURE_REASON_APP_MAP = 33;
 }
 
+// What a failed call did to the device. Only NOT_STARTED makes it safe to repeat blindly.
+enum CallOutcome {
+  // The server does not say. Take it for UNKNOWN.
+  CALL_OUTCOME_UNSPECIFIED = 0;
+  // Nothing that could change the device was sent.
+  CALL_OUTCOME_NOT_STARTED = 1;
+  // The device carried out or answered at least one change, and the call failed after it: `pm clear`
+  // succeeded, for example, and the app was then not seen to stop.
+  CALL_OUTCOME_FAILED_AFTER_START = 2;
+  // A change was sent and its answer never came.
+  CALL_OUTCOME_UNKNOWN = 3;
+}
+
 message Failure {
   FailureReason reason = 1;
   // The device the failure is about, when there is one.
@@ -105,4 +118,6 @@ message Failure {
   // HOST_WAIT_TIMEOUT: the screen when the wait gave up (`EvidenceService.GetEvidence`). Absent
   // when the attachment's EvidencePolicy.on_failure is off.
   optional string evidence_id = 6;
+  // Whether the call may have changed the device before it failed.
+  CallOutcome outcome = 7;
 }

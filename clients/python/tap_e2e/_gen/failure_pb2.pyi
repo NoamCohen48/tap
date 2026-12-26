@@ -43,6 +43,13 @@ class FailureReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     FAILURE_REASON_CAPTURE_BACKEND_MISSING: _ClassVar[FailureReason]
     FAILURE_REASON_AUDIO_CAPTURE: _ClassVar[FailureReason]
     FAILURE_REASON_APP_MAP: _ClassVar[FailureReason]
+
+class CallOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CALL_OUTCOME_UNSPECIFIED: _ClassVar[CallOutcome]
+    CALL_OUTCOME_NOT_STARTED: _ClassVar[CallOutcome]
+    CALL_OUTCOME_FAILED_AFTER_START: _ClassVar[CallOutcome]
+    CALL_OUTCOME_UNKNOWN: _ClassVar[CallOutcome]
 FAILURE_REASON_UNSPECIFIED: FailureReason
 FAILURE_REASON_INTERNAL: FailureReason
 FAILURE_REASON_INVALID_ARGUMENT: FailureReason
@@ -77,19 +84,25 @@ FAILURE_REASON_RECORDING: FailureReason
 FAILURE_REASON_CAPTURE_BACKEND_MISSING: FailureReason
 FAILURE_REASON_AUDIO_CAPTURE: FailureReason
 FAILURE_REASON_APP_MAP: FailureReason
+CALL_OUTCOME_UNSPECIFIED: CallOutcome
+CALL_OUTCOME_NOT_STARTED: CallOutcome
+CALL_OUTCOME_FAILED_AFTER_START: CallOutcome
+CALL_OUTCOME_UNKNOWN: CallOutcome
 
 class Failure(_message.Message):
-    __slots__ = ("reason", "serial", "waited_ms", "error_code", "detail", "evidence_id")
+    __slots__ = ("reason", "serial", "waited_ms", "error_code", "detail", "evidence_id", "outcome")
     REASON_FIELD_NUMBER: _ClassVar[int]
     SERIAL_FIELD_NUMBER: _ClassVar[int]
     WAITED_MS_FIELD_NUMBER: _ClassVar[int]
     ERROR_CODE_FIELD_NUMBER: _ClassVar[int]
     DETAIL_FIELD_NUMBER: _ClassVar[int]
     EVIDENCE_ID_FIELD_NUMBER: _ClassVar[int]
+    OUTCOME_FIELD_NUMBER: _ClassVar[int]
     reason: FailureReason
     serial: str
     waited_ms: int
     error_code: _command_pb2.ErrorCode
     detail: str
     evidence_id: str
-    def __init__(self, reason: _Optional[_Union[FailureReason, str]] = ..., serial: _Optional[str] = ..., waited_ms: _Optional[int] = ..., error_code: _Optional[_Union[_command_pb2.ErrorCode, str]] = ..., detail: _Optional[str] = ..., evidence_id: _Optional[str] = ...) -> None: ...
+    outcome: CallOutcome
+    def __init__(self, reason: _Optional[_Union[FailureReason, str]] = ..., serial: _Optional[str] = ..., waited_ms: _Optional[int] = ..., error_code: _Optional[_Union[_command_pb2.ErrorCode, str]] = ..., detail: _Optional[str] = ..., evidence_id: _Optional[str] = ..., outcome: _Optional[_Union[CallOutcome, str]] = ...) -> None: ...

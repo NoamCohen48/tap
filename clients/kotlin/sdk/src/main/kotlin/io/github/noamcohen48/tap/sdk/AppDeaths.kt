@@ -272,6 +272,7 @@ internal suspend fun <T> guarded(
     if (deaths.isEmpty()) return outcome.getOrThrow()
     throw AppDiedException(deaths, cause = failure.takeIf { carried != null }).apply {
         if (failure != null && carried == null) addSuppressed(failure)
+        (failure as? TapException)?.let { this.outcome = it.outcome }
     }
 }
 

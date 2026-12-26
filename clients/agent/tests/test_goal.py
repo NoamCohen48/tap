@@ -16,7 +16,9 @@ from tap_agent import AgentError, cli, goal
 from tap_agent.deadline import Deadline
 from tap_agent.flows import Flows, durable
 from tap_agent.render import ScreenSnapshot
+from tap_agent.step_capture import sending
 from tap_agent.steps import execute, parse
+from tap_e2e import ServerError
 from tap_e2e import proto as pb
 
 from .test_agent import _node, _screen
@@ -519,7 +521,10 @@ def test_steps_with_an_unknown_effect_are_not_kept(fake, agent, codex, pages, mo
 
     def uncertain(*args, **kwargs):
         report = real(*args, **kwargs)
-        report.failure = AgentError("INDETERMINATE: the device went away")
+        report.failure = AgentError("the device went away")
+        with pytest.raises(ServerError) as lost, sending():
+            raise ServerError("UNAVAILABLE", "lost")
+        report.failure.__cause__ = lost.value
         return report
 
     monkeypatch.setattr(goal, "execute", uncertain)

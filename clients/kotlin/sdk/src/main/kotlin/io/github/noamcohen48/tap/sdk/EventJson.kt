@@ -263,6 +263,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Failure): JsonObj
     if (value.getErrorCodeValue() != 0) put("error_code", if (value.getErrorCode().name == "UNRECOGNIZED") JsonPrimitive(value.getErrorCodeValue()) else JsonPrimitive(value.getErrorCode().name))
     if (!value.getDetail().isEmpty()) put("detail", JsonPrimitive(value.getDetail()))
     if (value.hasEvidenceId()) put("evidence_id", JsonPrimitive(value.getEvidenceId()))
+    if (value.getOutcomeValue() != 0) put("outcome", if (value.getOutcome().name == "UNRECOGNIZED") JsonPrimitive(value.getOutcomeValue()) else JsonPrimitive(value.getOutcome().name))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.First): JsonObject = buildJsonObject {

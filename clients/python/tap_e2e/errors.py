@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from . import _proto
-from .models import AppDeath, CommandEvidence, ConditionPart, ElementSnapshot, ErrorCode, FailureReason, InputOutcome, SelectorNarrowing, WaitReason
+from .models import AppDeath, CallOutcome, CommandEvidence, ConditionPart, ElementSnapshot, ErrorCode, FailureReason, InputOutcome, SelectorNarrowing, WaitReason
 
 if TYPE_CHECKING:
     from . import _gen as pb
@@ -16,6 +16,10 @@ if TYPE_CHECKING:
 
 class TapError(Exception):
     """Base class for everything this package raises deliberately."""
+
+    outcome: CallOutcome = CallOutcome.UNKNOWN
+    """What the failed call did to the device. Only ``CallOutcome.NOT_STARTED`` says that nothing was
+    changed; after anything else look at the device before you repeat the call."""
 
     scan_partial: ScanResult | None = None
     """Detached partial observations when raised during a scan; otherwise None."""
@@ -32,6 +36,9 @@ class SettingsRestorationError(TapError):
 
     def __init__(self, failures: Sequence[tuple[str, BaseException]]):
         self.failures = tuple(failures)
+        # Settings stay changed, whatever the last attempt to put one back did.
+        unknown = any(getattr(error, "outcome", CallOutcome.UNKNOWN) is CallOutcome.UNKNOWN for _, error in self.failures)
+        self.outcome = CallOutcome.UNKNOWN if unknown else CallOutcome.FAILED_AFTER_START
         super().__init__(
             "Could not restore temporary settings: "
             + "; ".join(f"{name}: {type(error).__name__}: {error}" for name, error in self.failures)
@@ -41,6 +48,10 @@ class SettingsRestorationError(TapError):
 class WifiError(TapError):
     """A Wi-Fi operation failed on the selected device or timed out waiting for results."""
 
+    def __init__(self, message: str, outcome: CallOutcome = CallOutcome.UNKNOWN):
+        super().__init__(message)
+        self.outcome = outcome
+
 
 class ServerError(TapError):
     """The host server rejected or failed a call (unknown connection or device, bad argument,
@@ -49,12 +60,17 @@ class ServerError(TapError):
     from the daemon."""
 
     def __init__(
-        self, code: str, details: str, reason: FailureReason = FailureReason.UNSPECIFIED
+        self,
+        code: str,
+        details: str,
+        reason: FailureReason = FailureReason.UNSPECIFIED,
+        outcome: CallOutcome = CallOutcome.UNKNOWN,
     ):
         super().__init__(f"{code}: {details}")
         self.code = code
         self.details = details
         self.reason = reason
+        self.outcome = outcome
 
 
 class CommandError(TapError):
@@ -79,6 +95,7 @@ class CommandError(TapError):
         evidence: CommandEvidence | None = None,
     ):
         self.code = code
+        self.outcome = _command_outcome(evidence, code)
         self.detail = detail
         self.driver_message = driver_message
         self.operation = operation
@@ -135,6 +152,8 @@ class CommandError(TapError):
             _proto.app_death(error.app_death, serial) if error.HasField("app_death") else None,
             _proto.command_evidence(result),
         )
+        if failure.evidence is None and result.HasField("mutation_started") and not result.mutation_started:
+            failure.outcome = CallOutcome.NOT_STARTED
         if isinstance(failure, AppNotInstalledError):
             failure.package_name = error.package_name
         return failure
@@ -162,6 +181,7 @@ class AppDiedError(TapError):
         """The deaths, oldest first."""
         self.failure = failure
         """What the block (or test) raised, if anything."""
+        self.outcome = getattr(failure, "outcome", CallOutcome.UNKNOWN)
         first = self.deaths[0]
         def located(death: AppDeath) -> str:
             return f"[{death.serial}] {death.summary}"
@@ -199,7 +219,9 @@ class WaitTimeoutError(TapError):
         evidence: CommandEvidence | None = None,
         evidence_id: str | None = None,
         evidence_missing: str | None = None,
+        outcome: CallOutcome | None = None,
     ):
+        self.outcome = outcome or _command_outcome(evidence)
         self.evidence = evidence
         self.evidence_id = evidence_id or (evidence.after_evidence_id if evidence is not None else None)
         """The screen as it was when the wait gave up: ``Device.evidence(error)`` reads it. None
@@ -275,6 +297,17 @@ class WaitTimeoutError(TapError):
             narrowing=_proto.selector_narrowing(error, selectors),
             evidence=_proto.command_evidence(result),
         )
+
+
+def _command_outcome(evidence: CommandEvidence | None, code: ErrorCode | None = None) -> CallOutcome:
+    """What a failed driver command did, from the server's word on its input."""
+    if evidence is None or code is ErrorCode.INDETERMINATE:
+        return CallOutcome.UNKNOWN
+    return {
+        InputOutcome.NOT_SENT: CallOutcome.NOT_STARTED,
+        InputOutcome.NOT_APPLICABLE: CallOutcome.NOT_STARTED,
+        InputOutcome.COMPLETED: CallOutcome.FAILED_AFTER_START,
+    }.get(evidence.input_outcome, CallOutcome.UNKNOWN)
 
 
 def _explained(narrowing: SelectorNarrowing | None) -> str:

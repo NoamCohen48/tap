@@ -39,8 +39,8 @@ TOKEN = "ab" * 32
 
 
 def fail(context, code, reason, message: str, serial: str = "") -> None:
-    """Aborts like the daemon: the status plus a ``tap-failure-bin`` trailer."""
-    failure = pb.Failure(reason=reason, serial=serial)
+    """Refuses like the daemon: the status plus a ``tap-failure-bin`` trailer, with nothing sent."""
+    failure = pb.Failure(reason=reason, serial=serial, outcome=pb.CALL_OUTCOME_NOT_STARTED)
     context.set_trailing_metadata((("tap-failure-bin", failure.SerializeToString()),))
     context.abort(code, message)
 
@@ -185,6 +185,13 @@ _EVENT_TYPES = {
     "view_scrolled": pb.DEVICE_EVENT_VIEW_SCROLLED,
     "text_changed": pb.DEVICE_EVENT_TEXT_CHANGED,
 }
+
+
+# The codes after which the server calls a command's input not sent (`ErrorCode.mayHaveMutated`).
+_NOTHING_SENT = frozenset({
+    pb.ERR_INVALID_REQUEST, pb.ERR_INVALID_SELECTOR, pb.ERR_UNSUPPORTED, pb.ERR_NOT_FOUND, pb.ERR_AMBIGUOUS,
+    pb.ERR_NOT_INTERACTABLE, pb.ERR_STALE_BEFORE_INPUT, pb.ERR_WAIT_TIMEOUT, pb.ERR_DEADLINE_EXCEEDED, pb.ERR_TRANSPORT_LOST,
+})
 
 
 class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
@@ -390,6 +397,10 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
                   if request.command.HasField("read_toast_history") else pb.CommandResult(done=pb.Done()))
         if self.responder is not None:
             result = self.responder(request.command) or result
+        if result.HasField("error") and not result.HasField("evidence"):  # as the server says it
+            result.evidence.input_outcome = (
+                pb.INPUT_OUTCOME_NOT_SENT if result.error.code in _NOTHING_SENT else pb.INPUT_OUTCOME_UNKNOWN
+            )
         if self.log is not None and request.command.WhichOneof("op") not in ("device_info", "dump_hierarchy"):
             error = {"error": result.error} if result.HasField("error") else {}
             serial = request.attached_device_id.removeprefix("attached-")

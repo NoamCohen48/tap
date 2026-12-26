@@ -308,9 +308,15 @@ def _failure(error: grpc.RpcError) -> pb.Failure:
 
 def _map_rpc_error(error: grpc.RpcError, serial: str | None = None) -> TapError:
     """Switches on the daemon's failure reason; the status message is carried for humans only."""
+    failure = _failure(error)
+    mapped = _mapped(error, failure, serial)
+    mapped.outcome = _proto.call_outcome(failure.outcome)
+    return mapped
+
+
+def _mapped(error: grpc.RpcError, failure: pb.Failure, serial: str | None) -> TapError:
     code = error.code()
     details = error.details() or ""
-    failure = _failure(error)
     reason = _proto.failure_reason(failure.reason)
     failed_serial = failure.serial or serial or "?"
     if reason is FailureReason.UNAUTHENTICATED:

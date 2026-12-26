@@ -16,9 +16,8 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from warnings import warn
 
 from tap_e2e import (
+    CallOutcome,
     CommandError,
-    DeviceBusyError,
-    DeviceQuarantinedError,
     ErrorCode,
     FailureReason,
     ServerError,
@@ -134,28 +133,6 @@ CURRENT: contextvars.ContextVar[Capture | None] = contextvars.ContextVar("tap_ag
 FINISHED: contextvars.ContextVar[list[tuple[str, int]] | None] = contextvars.ContextVar("tap_agent_finished", default=None)
 
 
-# Driver codes the protocol contract marks "may have mutated: no": nothing was sent, or the
-# command was refused before its input. Every other code, including AUT_CRASHED (which replaces
-# a no-mutation code when the app died) and INDETERMINATE, leaves the outcome unknown.
-_NO_INPUT_CODES = frozenset({
-    "INVALID_REQUEST", "INVALID_SELECTOR", "UNSUPPORTED", "UNAUTHENTICATED", "SESSION_MISMATCH",
-    "DUPLICATE_OR_STALE", "OVERLOADED", "AUT_MISMATCH", "NOT_FOUND", "AMBIGUOUS", "NOT_INTERACTABLE",
-    "STALE_BEFORE_INPUT", "WAIT_TIMEOUT", "CANCELLED", "DEADLINE_EXCEEDED", "AUT_NOT_INSTALLED",
-    "SYNC_PROVIDER_UNAVAILABLE", "DRIVER_UNHEALTHY", "TRANSPORT_LOST",
-})
-# Server refusals made before the call touches the device (server-api.md, status mapping).
-# DEVICE_SETTING, DEVICE_FILE, APP_LIFECYCLE, APP_DATA, DRIVER_COMMAND, timeouts and transport
-# failures can follow a change, and a status without the daemon's reason came from elsewhere.
-_NO_INPUT_REASONS = frozenset({
-    FailureReason.INVALID_ARGUMENT, FailureReason.UNAUTHENTICATED, FailureReason.UNKNOWN_CLIENT_CONNECTION,
-    FailureReason.UNKNOWN_ATTACHED_DEVICE, FailureReason.NOT_OWNER, FailureReason.DEVICE_BUSY,
-    FailureReason.DEVICE_QUARANTINED, FailureReason.DRIVER_BUILD_MISMATCH, FailureReason.DAEMON_PRECONDITION,
-    FailureReason.UNKNOWN_REF, FailureReason.REF_NOT_ADDRESSABLE, FailureReason.UNSUPPORTED_API,
-    # Checked before every call once the driver connection is lost (DeviceSession.checkUsable).
-    FailureReason.SESSION_UNUSABLE,
-})
-
-
 def _tap_error(error: BaseException | None) -> TapError | None:
     """The SDK error behind the agent's wrapping, if any."""
     for _ in range(8):
@@ -186,29 +163,19 @@ def command_evidence(error: BaseException) -> CommandEvidence | None:
 
 
 def sent_nothing(error: BaseException) -> bool:
-    """Whether a typed error code proves the one command sent changed nothing. Reads only codes
-    and reasons, never exception text or command output."""
+    """Whether the server says that the one call sent changed nothing."""
     cause = _tap_error(error)
-    if isinstance(cause, (WaitTimeoutError, DeviceBusyError, DeviceQuarantinedError)):
-        return True
-    if isinstance(cause, CommandError):
-        # The recorded step describes device state, which a watched app death can change
-        # independently of whether the command dispatched any input.
-        if cause.code in (ErrorCode.AUT_CRASHED, ErrorCode.AUT_ANR):
-            return False
-        evidence = getattr(cause, "evidence", None)
-        if evidence is not None:
-            return evidence.input_outcome == "not_sent"
-        return getattr(cause.code, "name", None) in _NO_INPUT_CODES
-    if isinstance(cause, ServerError):
-        return cause.reason in _NO_INPUT_REASONS
-    return False
+    # The recorded step describes device state, which a watched app's death changes whether or not
+    # the command sent any input.
+    if isinstance(cause, CommandError) and cause.code in (ErrorCode.AUT_CRASHED, ErrorCode.AUT_ANR):
+        return False
+    return cause is not None and cause.outcome is CallOutcome.NOT_STARTED
 
 
 def outcome(kind: str, failure: BaseException | None, capture: Capture) -> str:
     """A recorded step's status. ``failed`` promises that the device was not changed, so an
-    action is ``failed`` only when it sent one plain command and the error code proves that
-    command had no effect; with nothing sent it was ``rejected_before_input``; any other failure
+    action is ``failed`` only when it sent one plain command and the server says that nothing
+    changed; with nothing sent it was ``rejected_before_input``; any other failure
     of an action is ``unknown``: the input may have happened, so it must not be repeated blindly."""
     if failure is None:
         return "succeeded"
@@ -250,12 +217,11 @@ def lost_answer(error: BaseException) -> bool:
     return isinstance(error, ServerError) and error.code in ("UNAVAILABLE", "DEADLINE_EXCEEDED") and error.reason is FailureReason.UNSPECIFIED
 
 
-def may_have_run(error: TapError) -> bool:
+def may_have_run(error: BaseException | None) -> bool:
     """Whether the call that failed may have changed the device, so that repeating it could do it
-    twice: it was wrapped in :func:`sending`, and nothing proves that it had no effect."""
-    if isinstance(error, CommandError) and error.code is ErrorCode.INDETERMINATE:
-        return True
-    return getattr(error, _IN_INPUT, False) and (lost_answer(error) or (isinstance(error, CommandError) and not sent_nothing(error)))
+    twice: it was wrapped in :func:`sending`, and the server does not say that it sent nothing."""
+    cause = _tap_error(error)
+    return cause is not None and getattr(cause, _IN_INPUT, False) and not sent_nothing(cause)
 
 
 def _wrap(method: Callable[..., str]) -> Callable[..., str]:

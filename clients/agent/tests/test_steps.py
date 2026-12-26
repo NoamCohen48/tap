@@ -212,6 +212,17 @@ def test_a_sensitive_line_that_cannot_be_read_does_not_show_its_text(agent, page
         assert "hunter2" not in str(failure.value) and "sensitive" in str(failure.value)
 
 
+def test_steps_stop_at_a_call_the_server_lost_after_sending_it(agent, pages, monkeypatch):
+    from tap_e2e import Element, FailureReason, ServerError
+
+    def lost(*_args, **_options):
+        raise ServerError("UNAVAILABLE", "lost", FailureReason.DAEMON_PRECONDITION)
+
+    monkeypatch.setattr(Element, "tap", lost)
+    with pytest.raises(AgentError, match="step 1 may or may not have reached the device"):
+        steps.run(agent, ["tap text=Apps", 'tap "text=Default apps"'])
+
+
 def test_a_daemon_lost_during_an_input_leaves_its_outcome_unknown(fake, agent, pages, monkeypatch):
     from tap_e2e import Element, ServerError
 

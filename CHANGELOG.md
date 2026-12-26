@@ -25,6 +25,10 @@ name the components affected. Earlier releases used independent version lines. T
     - A system trace or app profile that starts during a detach is stopped, uploads leave no temporary file when they are
       cancelled, a full screen cache no longer holds up the history, and a test saved as a file no longer
       misses log lines written while the list of apps was read.
+- **SDKs, server and tap-agent**: every Tap exception has `outcome` (`CallOutcome`): `NOT_STARTED` when nothing that could
+  change the device was sent, `FAILED_AFTER_START`, or `UNKNOWN`. The server now records what each call sent and reports it
+  with the failure (`Failure.outcome`). `tap-agent` guessed it from the error code, so it called some calls refused that
+  had already changed the device, such as a `clear_data` that timed out after the clear, and a retry could repeat them.
 - **Server**: `app("A").install(...)` refuses the APK of another app before it installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again
   (`AppLifecycleException`, Python `AppLifecycleError`) instead of a failed ADB command.
