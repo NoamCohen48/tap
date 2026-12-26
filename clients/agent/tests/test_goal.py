@@ -464,7 +464,7 @@ def test_an_input_starts_from_the_screen_the_step_before_left(fake, agent, pages
         return len(fake.devices.peek_requests) - before
 
     at_once = looks()
-    monkeypatch.setattr("tap_agent.core.AT_ONCE", 0.0)
+    monkeypatch.setattr("tap_agent.core.screen.AT_ONCE", 0.0)
     assert looks() - at_once == 2
 
 
