@@ -47,6 +47,8 @@ name the components affected. Earlier releases used independent version lines. T
   (`AppLifecycleException`, Python `AppLifecycleError`) instead of a failed ADB command.
 - **Driver** (changes results): `exists` and the waits for visible and gone now honour `at(n)`: they ask for that match, as
   `tap` does. `count` still counts all matches.
+- **Driver** (changes results): opening a notification by a button title that two of its buttons have fails with
+  `AMBIGUOUS` before anything is sent. It pressed the first one.
 - **Driver**: `tap_outside_panel` looks at the control drawn on top of its point. Between overlapping ones with the same drawing
   order it looked at the covered one, and could press the other.
 - **Driver**: device events that arrive without a pause no longer hold back the answers to commands and heartbeats.

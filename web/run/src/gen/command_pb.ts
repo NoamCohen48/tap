@@ -1257,8 +1257,8 @@ export const ListNotificationsSchema: GenMessage<ListNotifications> = /*@__PURE_
  * Opens the one matching notification as a tap on it in the shade does: sends its content
  * intent and, when it auto-cancels, removes it. With `action` (≤ 1024 chars), sends the intent
  * of its action button with exactly that title instead, and the notification stays. NOT_FOUND /
- * AMBIGUOUS, or ACTION_REJECTED (ACTION_NOT_OFFERED) when it has no content intent or no such
- * action, before anything is sent.
+ * AMBIGUOUS (also when two buttons have that title), or ACTION_REJECTED (ACTION_NOT_OFFERED) when
+ * it has no content intent or no such action, before anything is sent.
  *
  * @generated from message tap.v1.OpenNotification
  */

@@ -1018,7 +1018,8 @@ class Device:
         on it in the shade does: send its content intent and, when it auto-cancels, remove it.
 
         With ``action``, press its action button with exactly that title instead; the notification
-        stays. No match or several matches raise ``CommandError`` (``NOT_FOUND`` / ``AMBIGUOUS``),
+        stays. No match or several matches, of the notification or of its button, raise
+        ``CommandError`` (``NOT_FOUND`` / ``AMBIGUOUS``),
         and a notification that opens nothing or has no such action ``ACTION_REJECTED``
         (``ACTION_NOT_OFFERED``), before anything is sent. What the app does then is for the test
         to assert (an activity, say: ``foreground_activity()``).

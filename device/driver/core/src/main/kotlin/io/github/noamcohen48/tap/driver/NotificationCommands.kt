@@ -68,8 +68,9 @@ internal class NotificationCommands(
         val notification = target.notification.notification
         val intent =
             if (command.hasAction()) {
-                val action = notification.actions?.firstOrNull { it.title?.toString() == command.action }
-                action?.actionIntent ?: throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, ErrorDetail.ACTION_NOT_OFFERED, "The notification has no action '${command.action}'")
+                val actions = notification.actions.orEmpty()
+                actions[button(actions.map { it.title?.toString() }, command.action)].actionIntent
+                    ?: throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, ErrorDetail.ACTION_NOT_OFFERED, "The notification's action '${command.action}' does nothing")
             } else {
                 notification.contentIntent ?: throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, ErrorDetail.ACTION_NOT_OFFERED, "The notification opens nothing (no content intent)")
             }
@@ -168,6 +169,19 @@ internal class NotificationCommands(
         const val LISTENER_CLASS = "io.github.noamcohen48.tap.driver.TapNotificationListener"
         private const val CONNECT_MS = 5_000L
         private const val POLL_MS = 100L
+
+        /** The one button titled [wanted]: which of two with that title is meant is not for the driver to guess. */
+        fun button(
+            titles: List<String?>,
+            wanted: String,
+        ): Int {
+            val matching = titles.indices.filter { titles[it] == wanted }
+            return when (matching.size) {
+                1 -> matching.single()
+                0 -> throw CommandFailure(ErrorCode.ERR_ACTION_REJECTED, ErrorDetail.ACTION_NOT_OFFERED, "The notification has no action '$wanted'")
+                else -> throw CommandFailure(ErrorCode.ERR_AMBIGUOUS, message = "The notification has ${matching.size} actions '$wanted'", matchCount = matching.size)
+            }
+        }
 
         fun describe(notification: StatusBarNotification): DeviceNotification {
             val extras = notification.notification.extras
