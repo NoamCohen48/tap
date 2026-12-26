@@ -322,11 +322,11 @@ async def test_mcp_workflow_schema_and_forwarding(fake, agent):
         assert not result.is_error
         assert _last(fake, "scroll").scroll.distance_percent == 45
         assert _last(fake, "scroll").timeout_ms == 4000
-        result = await client.call_tool("settle", {"package": "com.example", "signal": "pixels", "stable_for": .1})
+        result = await client.call_tool("settle", {"package": "com.example", "signal": "pixels", "stable_for_seconds": .1})
         assert not result.is_error
         assert fake.devices.commands[-2].wait_screen_stable.signal == pb.STABILITY_PIXELS
         assert _last(fake, "read_toast_history") is not None
-        result = await client.call_tool("type_text", {"text": "hello", "target": "id=input", "await_focus": False})
+        result = await client.call_tool("type", {"text": "hello", "target": "id=input", "await_focus": False})
         assert not result.is_error
         assert _last(fake, "type_text") is not None
         result = await client.call_tool("detach", {})

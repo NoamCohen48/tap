@@ -378,7 +378,7 @@ history does not keep them; pictures can still show them.
 ## Let your agent ask the map
 
 A coding agent on [Tap agent](../agent/index.md) can ask a saved map instead of looking for its way:
-`tap-agent map path "Your order"` (MCP: `app_map`) says how somebody came to that screen, and
+`tap-agent map path "Your order"` (MCP: `map`) says how somebody came to that screen, and
 `tap-agent map where` which screen the device shows. `tap-agent map show "Log in"` tells what the screen showed
 after an action, such as the error for a wrong password. An agent can also do what the crawler left alone:
 `tap-agent map blocked` lists it with the reasons, and tells the agent to ask you first about anything

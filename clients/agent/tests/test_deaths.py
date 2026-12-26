@@ -349,3 +349,25 @@ def test_a_death_goes_to_the_step_that_reported_it_not_the_latest_one(fake, agen
     assert len(failures) == 1
     steps = json.loads(agent.history(as_json=True))["steps"]
     assert [bool(step.get("app_deaths")) for step in steps] == [True, False]
+
+
+@pytest.mark.anyio
+async def test_a_read_only_mcp_tool_names_a_death_and_leaves_it_to_the_next_step(fake, tmp_path):
+    with TapClient.create(fake.address, TOKEN) as tap:
+        agents: dict[str, Agent] = {}
+
+        def agent_for(session: str) -> Agent:
+            return agents.setdefault(session, Agent(session, client=tap, out_dir=tmp_path / session))
+
+        async with Client(create_server(agent_for, default_session="agent"), mode="legacy") as client:
+            assert not (await client.call_tool("attach", {"serial": "emulator-5554"})).is_error
+            before = {path for path in tmp_path.rglob("*") if "deaths" in path.name}
+            fake.devices.deaths.append(death(1))
+            for _ in range(2):
+                read = await client.call_tool("count", {"target": "text=Pay"})
+                assert not read.is_error and f"{PKG} crashed" in read.content[0].text and "the next step reports it" in read.content[0].text
+            assert fake.devices.acknowledged == []
+            assert {path for path in tmp_path.rglob("*") if "deaths" in path.name} == before
+            acted = await client.call_tool("tap", {"target": "text=Pay"})
+            assert acted.is_error and "full trace" in acted.content[0].text and fake.devices.acknowledged == [1]
+            assert PKG not in (await client.call_tool("count", {"target": "text=Pay"})).content[0].text

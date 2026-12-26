@@ -539,6 +539,26 @@ class Agent:
             raise AppDiedStep(output)
         return output
 
+    def noting_deaths(self, step: Callable[[], str]) -> str:
+        """``reporting_deaths`` for a call that promises to change nothing (MCP's read-only tools):
+        names the watched deaths not reported yet and leaves them to the next step that takes them."""
+        try:
+            return _lines(step(), self._noted_deaths())
+        except AgentError as error:
+            raise AgentError(_lines(str(error), self._noted_deaths()), error.exit_code) from error
+
+    def _noted_deaths(self) -> str:
+        try:
+            devices = self._session_devices() or []
+            seen = deaths_output.Cursors(self.out_dir, self.session).load()
+            open_ = [(d, death) for d in devices for death in d.app_deaths(seen.get(d.attached_device_id, 0)) if death.watched and not death.handled]
+        except Exception as error:  # noqa: BLE001 - the read itself is answered
+            return f"WARNING: app deaths could not be checked ({error}); `deaths` lists them"
+        return "\n".join(
+            f"! {deaths_output.listing(death, d.serial if len(devices) > 1 else None)}; the next step reports it, `deaths` has the stack trace"
+            for d, death in open_
+        )
+
     def _session_devices(self) -> list[Device] | None:
         """The held session's devices; None when there is no session."""
         entry = self._held()
@@ -655,7 +675,7 @@ class Agent:
                 return f"no {which}app died on {serial} within {format_duration(timeout or 0)}"
             try:
                 listed = selected.await_app_deaths(mark, min(left, DEATH_WAIT_CHUNK), package_name=package)
-            except TapError:
+            except TapError as error:
                 if not self._attached(serial):
                     return f"session {self.session!r} ended; no {which}app died on {serial}"
                 raise AgentError(f"could not wait for app deaths on {serial}: {error}") from error
@@ -1844,7 +1864,7 @@ class Agent:
         self, target: str, text: str, device: str | None = None, settle: bool = False, sensitive: bool = False, *, timeout: float | None = None
     ) -> str:
         """Replaces the node's text (accessibility SET_TEXT, no key events). ``sensitive``: the
-        daemon logs the call without the text."""
+        daemon logs the call without the text, so ``history`` never shows it."""
         timeout = command_timeout(timeout)
         return self._act(device, target, "filled", lambda e: e.set_text(text, timeout, sensitive=sensitive), settle)
 
@@ -2015,7 +2035,6 @@ class Agent:
             raise AgentError(str(error), EXIT_USAGE) from error
 
         def step() -> str:
-            code = parse_key(name)
             d = self._device(device)
             gap = 0.1 if interval is None else interval
             before = self._before_input(d, settle)
