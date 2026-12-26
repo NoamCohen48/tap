@@ -548,7 +548,7 @@ def _value(value: Any) -> str:
 
 def release(agent: Agent) -> str:
     """Release the held connection and stop keeping the session's kept range, if one is open."""
-    from .core import _ended
+    from .core.deaths import _ended
 
     def run() -> str:
         entry = agent._held()

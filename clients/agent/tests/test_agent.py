@@ -1000,7 +1000,7 @@ def _interrupt_sleeps(monkeypatch):
         def sleep(self, _):
             raise KeyboardInterrupt
 
-    monkeypatch.setattr("tap_agent.core.time", Time())
+    monkeypatch.setattr("tap_agent.core.media.time", Time())
 
 
 def test_mic_play_stops_the_sound_when_interrupted(fake, agent, tmp_path, monkeypatch):
@@ -1266,7 +1266,7 @@ def test_a_screen_that_cannot_be_read_after_input_is_reported_not_raised(fake, a
     agent.attach("emulator-5554")
     _screen(fake, _node("e1", "OK"))
     with monkeypatch.context() as patched:
-        patched.setattr("tap_agent.core.watch", lambda *_, **__: (_ for _ in ()).throw(AgentError("no hierarchy")))
+        patched.setattr("tap_agent.core.screen.watch", lambda *_, **__: (_ for _ in ()).throw(AgentError("no hierarchy")))
         output = agent.tap("text=OK", settle=True)
     assert output.splitlines()[0] == "tapped text=OK"
     assert "! not read (" in output and "do not repeat the step" in output
@@ -1393,7 +1393,7 @@ def test_keyboard_hide_reads_back_once_the_keyboard_has_gone(fake, agent, monkey
         return None
 
     fake.devices.responder = respond
-    monkeypatch.setattr("tap_agent.core.time.sleep", lambda _: None)
+    monkeypatch.setattr("tap_agent.core.input.time.sleep", lambda _: None)
     assert agent.keyboard("hide") == "keyboard hidden"
     assert reads["after_hide"] == 3
     assert sum(c.WhichOneof("op") == "hide_keyboard" for c in fake.devices.commands) == 1
@@ -1404,8 +1404,8 @@ def test_keyboard_hide_says_when_the_keyboard_stays(fake, agent, monkeypatch):
     fake.devices.responder = lambda command: (pb.CommandResult(device_info=pb.DeviceInfo(keyboard_shown=True))
                                               if command.WhichOneof("op") == "device_info" else None)
     clock = iter(range(0, 1000))
-    monkeypatch.setattr("tap_agent.core.time.monotonic", lambda: float(next(clock)))
-    monkeypatch.setattr("tap_agent.core.time.sleep", lambda _: None)
+    monkeypatch.setattr("tap_agent.core.input.time.monotonic", lambda: float(next(clock)))
+    monkeypatch.setattr("tap_agent.core.input.time.sleep", lambda _: None)
     assert agent.keyboard("hide").startswith("keyboard still shown 2s after Back; read it again")
 
 
