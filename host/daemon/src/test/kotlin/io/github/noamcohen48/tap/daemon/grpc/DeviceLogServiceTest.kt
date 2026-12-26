@@ -78,7 +78,7 @@ class DeviceLogServiceTest {
                         ).recording.id
                 log.line(line("inside"))
                 val saved = history.stopHistoryRecording(StopHistoryRecordingRequest.newBuilder().setRecordingId(id).build()).recording
-                assertTrue(saved.issuesList.isEmpty())
+                assertEquals(emptyList(), saved.issuesList.toList())
                 log.line(line("after"))
                 daemon.disconnectClient(connectionId, "test release")
                 val response =
@@ -91,7 +91,7 @@ class DeviceLogServiceTest {
                     )
                 assertEquals(listOf("inside"), response.entriesList.filter { it.hasLine() }.map { it.line.message })
                 assertTrue(response.sourcesList.all { it.clockId.isNotEmpty() })
-                assertTrue(response.issuesList.isEmpty())
+                assertEquals(emptyList(), response.issuesList.toList())
                 assertEquals(
                     "flow",
                     history
