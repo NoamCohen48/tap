@@ -310,7 +310,7 @@ def _unreachable(error: Exception) -> bool:
     """The server could not be asked at all (not a refusal of this read)."""
     from .core import EXIT_NO_DAEMON, AgentError
     if isinstance(error, AgentError):
-        return error.exit_code == EXIT_NO_DAEMON
+        return error.exit_code == EXIT_NO_DAEMON or (isinstance(error.__cause__, ServerError) and _unreachable(error.__cause__))
     if isinstance(error, ServerError):
         return error.code in ("UNAVAILABLE", "DEADLINE_EXCEEDED") and error.reason is FailureReason.UNSPECIFIED
     return isinstance(error, OSError)

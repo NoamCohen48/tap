@@ -17,10 +17,13 @@ from dataclasses import dataclass, field
 
 from tap_e2e import CommandError, ErrorCode, ScreenSnapshot
 
+from . import events as device_events
 from . import render
 from .after_input import BETWEEN, Between, Shown
-from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep, NotSent
+from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep, NotSent, command_timeout
 from .deadline import Deadline, OutOfTime
+from .records import RecordStore
+from .step_capture import CURRENT, Capture
 from .targets import UsageError, parse_target
 
 MAX_STEPS = 20
@@ -139,8 +142,47 @@ def _fitted(step: Step, screen: ScreenSnapshot | None) -> Step:
     return step
 
 
+class _Checked(Exception):
+    """A step's arguments are good: the method was about to turn to the device."""
+
+
+class _Check(Agent):
+    """Runs an agent method as far as its own checks of its arguments, which all come before it asks
+    for the client or a device."""
+
+    @property
+    def client(self):
+        raise _Checked
+
+    def _run(self, step):
+        raise _Checked
+
+    def observing_events(self, step, *, device=None, events=(), expect=(), timeout=None):
+        command_timeout(timeout)
+        device_events.kinds(events)
+        for spec in expect:
+            device_events.Expectation.parse(spec)
+        return step()
+
+
+def _check(args: argparse.Namespace) -> None:
+    """Raises what running the step would raise about its arguments, without touching a device."""
+    from .cli import _observed
+
+    # Inside a step already, a method is not recorded as one of its own.
+    token = CURRENT.set(Capture(RecordStore(""), "", 0, True, ""))
+    try:
+        _observed(args, _Check("check"))
+    except _Checked:
+        pass
+    except AgentError as error:
+        raise UsageError(str(error)) from None
+    finally:
+        CURRENT.reset(token)
+
+
 def parse(lines: Sequence[str]) -> list[Step]:
-    """Every line checked before the first one runs: a typo in the last must not leave the app
+    """Every line checked before the first one runs: a mistake in the last must not leave the app
     halfway through."""
     if not lines:
         raise UsageError("no steps; give each as one argument: do 'tap text=Apps' 'wait text=Default'")
@@ -161,9 +203,11 @@ def parse(lines: Sequence[str]) -> list[Step]:
             unquoted = verb == "fill" and len(given) > 2 and _WORDED.match(given[0]) is not None
             step = Step(line, args, tuple(given) if unquoted else ())
             step.refs  # noqa: B018 - a target that cannot be read fails here
+            _check(args)
         except ValueError as error:  # UsageError, or a quote that is not closed
-            shown = "sensitive" if "--sensitive" in line else line
-            raise UsageError(f"step {number} ({shown}): {error}") from None
+            if "--sen" in line:  # argparse takes the option shortened too; its message can quote the text
+                raise UsageError(f"step {number} (sensitive): its arguments cannot be read; quote the text: `fill id=password 'the text' --sensitive`") from None
+            raise UsageError(f"step {number} ({line}): {error}") from None
         steps.append(step)
     return steps
 
