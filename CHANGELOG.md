@@ -6,10 +6,10 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
-- **tap-agent**: the skill `tap-agent skill` prints is about a quarter of its old length: the everyday
-  loop, and a list of reference topics the agent reads with `tap-agent skill TOPIC`. A new
+- **tap-agent**: the skill `tap-agent skill` prints is a fraction of its old length: the everyday loop
+  and its rules, and a list of short reference topics the agent reads with `tap-agent skill TOPIC`. A new
   `tap-agent skill install` writes it to `.claude/skills` (`--user` for every project, `--dir` for another
-  agent's folder); run it again to replace a copy you saved.
+  agent's folder); run it again to replace a copy you saved. The MCP server's instructions are shorter too.
 - **Server:** notifications an app posted right after `cold_launch` could disappear on a busy device, because
   Android delivered the notice of the force-stop late. On Android 14 and later, force-stop, cold launch and
   clear data now wait up to 10 seconds for that notice.

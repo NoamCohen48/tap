@@ -59,8 +59,10 @@ Drive an Android device through a running Tap daemon (`tap start`), one step per
   tap-agent release
 
 A target is a ref from `snapshot` (@e3) or key=value terms joined by commas, all of which must
-match: {SELECTOR_KEYS}. Exit codes: 0 ok, 1 the step failed, 2 usage, 3 no daemon, 4 the step ran
-but a watched app crashed or stopped responding.
+match: {SELECTOR_KEYS}. Exit codes: 0 ok, 1 the step failed, 2 usage, 3 no answer from the daemon
+(an input may still have reached the device), 4 the step ran but a watched app crashed or stopped responding.
+
+`tap-agent skill` prints the guide for an agent.
 """
 
 TARGET_HELP = "a ref (@e3), comma-joined selector terms, or a JSON selector (all/any, relations, flags, text modes)"
@@ -324,7 +326,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
 
     p = verb("do", "run several steps in one call, stopping at the first surprise; prints a line per step and the screen they led to", on_device)
     p.add_argument("steps", nargs="+", metavar="STEP",
-                   help="a tap-agent command line as one argument, e.g. 'tap text=Apps' 'fill id=search maps' 'key enter': input verbs, wait, settle and scroll-until")
+                   help="a tap-agent command line as one argument, e.g. 'tap text=Apps' 'fill id=search maps' 'key enter': input verbs, wait, settle and scroll-until, with their own options; at most 20")
     p.add_argument("--save", metavar="NAME", help="keep the steps as a routine for `replay` when every one ran: from `app cold-launch PACKAGE` to a `wait` "
                                                   "for what shows that it worked. It runs them for real, like any `do`")
     p.add_argument("--about", default="", metavar="TEXT", help="with --save: what the routine does, for the list")
@@ -363,7 +365,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p = verb("fill", "replace a field's text (no key events)", on_device, settle, budget)
     p.add_argument("target", help=TARGET_HELP)
     p.add_argument("text")
-    p.add_argument("--sensitive", action="store_true", help="a secret: the session log and export never hold the text")
+    p.add_argument("--sensitive", action="store_true", help="a secret: the session log never holds the text")
 
     p = verb("type", "type into the focused field, or into TARGET after tapping it and waiting for its focus", on_device, settle)
     p.add_argument("target", nargs="?", help="optional, first as for fill: " + TARGET_HELP)
@@ -371,7 +373,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p.add_argument("--no-await-focus", action="store_false", dest="await_focus", help="with a target: explicitly skip its SDK focus wait")
     p.add_argument("--timeout", type=_command_duration, help="per tap/type budget, at most 120s (not an overall deadline)")
     p.add_argument("--focus-timeout", type=_command_duration, help="target focus wait budget; SDK default 10s, at most 120s")
-    p.add_argument("--sensitive", action="store_true", help="a secret: the session log and export never hold the text")
+    p.add_argument("--sensitive", action="store_true", help="a secret: the session log never holds the text")
 
     p = verb("clear", "clear a field's text", on_device, settle, budget)
     p.add_argument("target", help=TARGET_HELP)
@@ -569,8 +571,8 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p = verb("wait", "wait until a target is visible (or gone, or exactly one node)", on_device)
     p.add_argument("target", help=TARGET_HELP)
     state = p.add_mutually_exclusive_group()
-    state.add_argument("--gone", dest="state", action="store_const", const="gone")
-    state.add_argument("--one", dest="state", action="store_const", const="one")
+    state.add_argument("--gone", dest="state", action="store_const", const="gone", help="until nothing matches")
+    state.add_argument("--one", dest="state", action="store_const", const="one", help="until exactly one node matches")
     state.add_argument("--state", choices=WAIT_STATES, help="visibility, state, text, or count condition")
     state.add_argument(
         "--until", metavar="CONDITION",
@@ -626,7 +628,7 @@ def parser(kind: type[argparse.ArgumentParser] = argparse.ArgumentParser) -> arg
     p.add_argument("--all", dest="all_captures", action="store_true", help="clean: every bundle")
     p.add_argument("--json", dest="as_json", action="store_true", help="list/show: structured JSON instead of text")
 
-    p = verb("app", "app lifecycle: " + ", ".join(APP_ACTIONS) + " (visible waits until the app owns the focused window)", on_device, settle)
+    p = verb("app", "app lifecycle: " + ", ".join(APP_ACTIONS) + " (foreground brings a running app back, background sends it away, visible waits until it owns the focused window)", on_device, settle)
     p.add_argument("action", choices=APP_ACTIONS)
     p.add_argument("package", help="the app's package name, e.g. com.example.app")
     p.add_argument("argument", nargs="?", help="activity (launch), URI (open-link), APK path (install), permission (grant, revoke, granted) or languages (locale: fr-FR,en or system)")
