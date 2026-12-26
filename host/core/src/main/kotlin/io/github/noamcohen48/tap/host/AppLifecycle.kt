@@ -97,13 +97,31 @@ class AppLifecycle internal constructor(
             syncIdentity = null
         }
 
-    /** `am force-stop` plus proof that no process, task or activity of the package remains. */
+    /**
+     * `am force-stop` plus proof that no process, task or activity of the package remains, then
+     * [awaitStopDelivered].
+     */
     suspend fun forceStop(timeoutMs: Long) = session.appDataMutex.withLock { forceStopUnlocked(timeoutMs) }
 
     private suspend fun forceStopUnlocked(timeoutMs: Long) {
+        val deadline = deadlineAfter(timeoutMs)
         session.guardAdb { adb.forceStop(serial, packageName) }
         awaitStopped(timeoutMs, "force-stop")
         syncIdentity = null
+        awaitStopDelivered(deadline)
+    }
+
+    /**
+     * Android tells itself about a stopped or cleared package with a broadcast, which a busy
+     * device delivers seconds later. The notification service then cancels every notification of
+     * the package, those a following launch has posted included, so wait for delivery first.
+     * The wait is capped and never fails the operation: after a locale change the queue can take
+     * longer than that. Below API 34 Android has no such wait, and nothing is done.
+     */
+    private suspend fun awaitStopDelivered(deadline: Long) {
+        if (session.apiLevel() < BROADCAST_BARRIER_API) return
+        val seconds = (remainingMs(deadline) / 1_000).coerceIn(1, MAX_BARRIER_SECONDS)
+        session.guardAdb { adb.awaitBroadcastBarrier(serial, seconds) }
     }
 
     /**
@@ -123,6 +141,7 @@ class AppLifecycle internal constructor(
             if ("Success" !in output) throw AppLifecycleException("pm clear $packageName failed on $serial: $output")
             awaitStopped(remainingMs(deadline), "pm clear")
             syncIdentity = null
+            awaitStopDelivered(deadline)
         }
 
     /** `pm grant`, then proof from `dumpsys package` that the permission reads as granted. */
@@ -474,6 +493,12 @@ internal object AmStartOutput {
 
 /** Android 13 added per-app languages (`LocaleManager`, `cmd locale`). */
 const val APP_LOCALES_API = 33
+
+/** The first Android whose `am` can wait for the broadcasts queued so far. */
+private const val BROADCAST_BARRIER_API = 34
+
+/** The longest a stop or clear waits for Android to deliver its notice of it. */
+private const val MAX_BARRIER_SECONDS = 10L
 
 /** At most this many languages per app. */
 const val MAX_APP_LOCALES = 16

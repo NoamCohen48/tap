@@ -34,6 +34,12 @@ need. Lifecycle failures raise `AppLifecycleError`.
 | `process()` | | the single current `AppProcess` |
 | `is_running()` | | any process of the package |
 
+On Android 14 and later, `force_stop()`, `cold_launch()` and `clear_data()` also wait for Android to
+deliver its own notice that the app stopped (`am wait-for-broadcast-barrier`). A busy device delivers
+it seconds late, and it then cancels the notifications the relaunched app has already posted. The
+wait is at most 10 seconds and never fails the call. A late notice can still remove a notification
+on a device slower than that, and on older Android, which has no such wait.
+
 `force_stop()` and `clear_data()` stop the app's own activities only. A screen of another app
 that the app opened in its own task, such as an unanswered permission dialog, is not part of the
 app: Android leaves it in that task, and it can still be on screen afterwards.

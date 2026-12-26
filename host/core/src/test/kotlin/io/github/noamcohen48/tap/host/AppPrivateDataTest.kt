@@ -231,6 +231,8 @@ class AppPrivateDataTest {
                         "shell cat /proc/sys/kernel/random/boot_id" to ok("boot-1"),
                         "shell am force-stop $DRIVER_PACKAGE" to ok(""),
                         "shell input keyevent KEYCODE_WAKEUP" to ok(""),
+                        "shell getprop ro.build.version.sdk" to ok("34"),
+                        "shell timeout 1 am wait-for-broadcast-barrier" to ok(""),
                         "shell wm dismiss-keyguard" to ok(""),
                         "forward tcp:0 tcp:$DEVICE_PORT" to ok(driver.port.toString()),
                         "forward --remove tcp:${driver.port}" to ok(""),
