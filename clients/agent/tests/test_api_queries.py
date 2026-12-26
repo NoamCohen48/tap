@@ -107,7 +107,7 @@ def test_reachable_is_a_query_and_a_wait_state(fake, agent):
     parser = cli.parser()
     assert cli.run(parser.parse_args(["exists", "text=Cart", "--reachable"]), agent) == "no"
     assert fake.devices.commands[-1].WhichOneof("op") == "reachable"
-    assert "reachable" in cli.run(parser.parse_args(["wait", "text=Cart", "--state", "reachable"]), agent)
+    assert "reachable" in cli.run(parser.parse_args(["wait", "text=Cart", "--state", "reachable", "--no-settle"]), agent)
     assert fake.devices.commands[-1].WhichOneof("op") == "wait_reachable"
 
 
@@ -256,7 +256,7 @@ def test_history_marks_redacts_and_refuses_mixed_arguments(fake, agent):
 def test_wait_stable_gone_sends_a_single_device_wait(fake, agent):
     agent.attach("emulator-5554")
     parser = cli.parser()
-    cli.run(parser.parse_args(["wait", "id=spinner", "--gone", "--stable-for", "300ms"]), agent)
+    cli.run(parser.parse_args(["wait", "id=spinner", "--gone", "--stable-for", "300ms", "--no-settle"]), agent)
     command, = fake.devices.commands
     assert command.wait_stable.HasField("gone")
     assert command.wait_stable.stable_for_ms == 300

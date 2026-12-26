@@ -43,8 +43,9 @@ tap-agent release                            # when done: undoes settings and pu
 Text is cut at 80 characters (`…`): match such a node by ref or `text~=`.
 
 An input, and `app launch|cold-launch|foreground|open-link`, prints what it changed (`+` added, `-` removed)
-or the `(new screen)`; `=` marks a node shown only for context. Go on from that, without a `snapshot`, `settle` or
-screenshot. `wait`, `scroll-until` and `condition` print no screen: take a `snapshot` after them.
+or the `(new screen)`; `=` marks a node shown only for context. `wait` and `scroll-until` print what changed since
+the last screen you were shown. Go on from that, without a `snapshot`, `settle` or screenshot. `condition` prints
+no screen: take a `snapshot` after it.
 
 ## Targets
 

@@ -1541,3 +1541,85 @@ async def test_android_intent_cli_and_mcp_share_the_typed_rpc(fake, server, agen
         assert json.loads(response.content[0].text)["activity"]["class_name"] == "test.app.Entry"
     assert len(fake.android.intents) == 2
     assert all(call.intent.extras[0].string_value == "hello" for call in fake.android.intents)
+
+
+WAITS = [
+    (["wait", "text=Hi"], "text=Hi is visible"),
+    (["wait", "text=Hi", "--gone"], "text=Hi is gone"),
+    (["wait", "text=Hi", "--one"], "text=Hi is exactly one node"),
+    (["wait", "text=Hi", "--state", "enabled"], "text=Hi is enabled"),
+    (["wait", "text=Hi", "--state", "count", "--value", "2"], "text=Hi is count '2'"),
+    (["wait", "text=Hi", "--until", "enabled=true"], "text=Hi satisfies enabled=true"),
+    (["scroll-until", "id=list", "text=Hi"], "found text=Hi inside id=list"),
+]
+
+
+def _holding(fake):
+    """Every condition a wait or a scroll loop asks for holds."""
+    fake.devices.responder = lambda c: {
+        "exists": pb.CommandResult(bool=True), "count": pb.CommandResult(count=2),
+    }.get(c.WhichOneof("op"))
+
+
+@pytest.mark.parametrize("argv,said", WAITS)
+def test_a_wait_and_a_scroll_loop_print_what_changed_unless_told_not_to(fake, agent, argv, said):
+    agent.attach("emulator-5554")
+    _holding(fake)
+    parser = cli.parser()
+    _screen(fake, _node("e1", "OK", pb.NODE_UNCHANGED), _node("e4", "Done", pb.NODE_ADDED))
+    assert cli.run(parser.parse_args(argv), agent) == f'{said}\n# com.example\n+ @e4  [Button]  "Done"  accepts=tap'
+    # One read at once, and none of the watching or settling that follows an input.
+    (request,) = fake.devices.snapshot_requests
+    assert request.responsive_ui and not fake.devices.peek_requests
+    assert not any(c.HasField("wait_screen_stable") for c in fake.devices.commands)
+    assert cli.run(parser.parse_args([*argv, "--no-settle"]), agent) == said
+    assert len(fake.devices.snapshot_requests) == 1
+
+
+def test_a_wait_prints_a_screen_that_replaced_the_last_one_whole(fake, agent):
+    agent.attach("emulator-5554")
+    gone = [_node(f"e{i}", f"Old {i}", pb.NODE_REMOVED) for i in range(1, 5)]
+    _screen(fake, _node("e9", "Welcome", pb.NODE_ADDED), removed=gone)
+    assert agent.wait("text=Welcome", settle=True) == (
+        'text=Welcome is visible\n(new screen)\n# com.example\n@e9  [Button]  "Welcome"  accepts=tap'
+    )
+
+
+@pytest.mark.parametrize("argv,said", [WAITS[0], WAITS[5], WAITS[6]])
+def test_a_wait_or_scroll_loop_holds_when_the_screen_cannot_be_read_after_it(fake, agent, monkeypatch, argv, said):
+    agent.attach("emulator-5554")
+    _holding(fake)
+
+    def unreadable(*_, **__):
+        raise ServerError("UNAVAILABLE", "no hierarchy")
+
+    monkeypatch.setattr("tap_e2e.Device.screen_snapshot", unreadable)
+    output = cli.run(cli.parser().parse_args(argv), agent)
+    assert output.startswith(f"{said}\n! not read (") and "use snapshot, do not repeat" in output
+    (step,) = [line for line in agent.history().splitlines() if " step " in line]
+    assert step.endswith("→ succeeded")
+
+
+@pytest.mark.parametrize("argv", [["wait", "text=Hi", "--timeout", "100ms"], ["scroll-until", "id=list", "text=Hi", "--max-scrolls", "1"]])
+def test_a_wait_or_scroll_loop_that_fails_reads_no_screen(fake, agent, argv):
+    agent.attach("emulator-5554")
+    fake.devices.responder = lambda c: (
+        pb.CommandResult(error=pb.Error(code=pb.ERR_WAIT_TIMEOUT)) if c.HasField("wait_visible")
+        else pb.CommandResult(bool=False) if c.HasField("exists") else None
+    )
+    with pytest.raises(AgentError):
+        cli.run(cli.parser().parse_args(argv), agent)
+    assert not fake.devices.snapshot_requests
+
+
+@pytest.mark.anyio
+async def test_mcp_waits_and_scroll_loops_return_what_changed_by_default(fake, server):
+    async with Client(server, mode="legacy") as client:
+        await client.call_tool("attach", {"serial": "emulator-5554"})
+        _holding(fake)
+        _screen(fake, _node("e4", "Done", pb.NODE_ADDED))
+        for tool, arguments in (("wait_for", {"target": "text=Hi"}), ("scroll_until", {"target": "id=list", "destination": "text=Hi"})):
+            result = await client.call_tool(tool, arguments)
+            assert not result.is_error and '\n+ @e4  [Button]  "Done"' in result.content[0].text
+            result = await client.call_tool(tool, {**arguments, "settle": False})
+            assert not result.is_error and "\n" not in result.content[0].text

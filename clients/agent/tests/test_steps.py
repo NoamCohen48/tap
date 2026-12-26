@@ -186,3 +186,12 @@ def test_a_screen_that_cannot_be_read_before_a_step_is_an_ordinary_stop(fake, ag
     monkeypatch.setattr("tap_agent.steps._run_step", lambda *_, **__: "done")
     report = steps.execute(agent, steps.parse(["key back", "key back"]), check=lambda *_: None)
     assert report.ran == 1 and "stopped before step 2, which was not sent: the screen could not be read (the hierarchy went away)" in report.text
+
+
+def test_waits_between_steps_read_no_screen_and_the_last_one_is_printed_once(fake, agent, pages):
+    advance = fake.devices.responder
+    fake.devices.responder = lambda c: pb.CommandResult(bool=True) if c.HasField("exists") else advance(c)
+    output = steps.run(agent, ["wait text=Apps", "scroll-until id=list text=Apps", "wait text=Apps --settle"])
+    assert output.splitlines()[:4] == ["1. text=Apps is visible", "2. found text=Apps inside id=list", "3. text=Apps is visible", ""]
+    assert output.count('"Apps"') == 1
+    assert len(fake.devices.snapshot_requests) == 1 and not fake.devices.peek_requests

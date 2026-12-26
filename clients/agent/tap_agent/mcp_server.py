@@ -46,8 +46,8 @@ Flow: devices -> attach(serial="SERIAL") -> app(action="cold-launch", package="c
 unless `pkg=` names a package, and an action needs exactly one match.
 snapshot prints one line per node: `@e3  [Button]  "Log in"  id=login_button  accepts=tap` (accepts: tap, long-tap,
 edit, scroll, actions). Pass `@e3` as `target` while the node is on the screen, or write a selector.
-An action returns what it changed (+ added, - removed) or the new screen, so do not call snapshot or settle after it.
-That it succeeded means it was sent: check the result on the screen.
+An action, wait_for and scroll_until return what changed (+ added, - removed) or the new screen, so do not call
+snapshot or settle after them. That an action succeeded means it was sent: check the result on the screen.
 When you know the next steps, give them to `do` in one call, each a command line
 (`do(steps=['fill id=name "Ada Lovelace"', 'tap text=Save'])`); it stops at the first surprise. attach lists the
 project's saved routines, which replay runs in one call.
@@ -73,6 +73,7 @@ Target = Annotated[
 ]
 Device = Annotated[str, Field(description="Serial; needed only when the session has several devices.")]
 Settle = Annotated[bool, Field(description="Return what the action changed on screen, as soon as it can be read (default true; false to return at once).")]
+Changes = Annotated[bool, Field(description="On success, also return what changed on screen since it was last returned (default true).")]
 ExpectDeath = Annotated[
     bool,
     Field(description="The step must make a watched app crash or stop responding (within 10 s); a command failing because of it is no failure."),
@@ -619,12 +620,12 @@ def create_server(
     async def scroll_until(
         target: Target, destination: Target, direction: Direction = "down",
         max_scrolls: Annotated[StrictInt, Field(ge=1, le=1000)] = 20,
-        percent: Percent = 80, timeout_seconds: Budget = None,
+        percent: Percent = 80, timeout_seconds: Budget = None, settle: Changes = True,
         session: Session = "", device: Device = "",
     ) -> CallToolResult:
-        """Bounded SDK container/descendant scroll-until. No movement/end-of-list guarantee;
-        count and deadline bound the loop. Never replay a mutation after transport loss."""
-        return await call(session, lambda a: a.scroll_until(target, destination, direction, device or None, max_scrolls=max_scrolls, percent=percent, timeout=timeout_seconds))
+        """Bounded SDK container/descendant scroll-until, then what changed on screen. No movement/end-of-list
+        guarantee; count and deadline bound the loop. Never replay a mutation after transport loss."""
+        return await call(session, lambda a: a.scroll_until(target, destination, direction, device or None, settle, max_scrolls=max_scrolls, percent=percent, timeout=timeout_seconds))
 
     @mcp.tool(name="snapshot", annotations=WRITES_FILES)
     async def snapshot(
@@ -1215,7 +1216,7 @@ def create_server(
             session, expect_death=expect_death, observe=(device, events, expect_events, event_timeout_seconds), step=lambda a: a.permission(choice or None, device or None, timeout_seconds, settle=settle, accuracy=accuracy, as_json=as_json)
         )
 
-    @mcp.tool(name="wait_for", annotations=READ_ONLY)
+    @mcp.tool(name="wait_for", annotations=WRITES_FILES)
     async def wait_for(
         target: Target,
         state: Annotated[
@@ -1229,11 +1230,13 @@ def create_server(
             Field(description="Instead of state: a condition in the target grammar (enabled=true,text=Pay or a JSON selector) the target's one node must satisfy, all parts at once."),
         ] = "",
         stable_for_seconds: Annotated[float | None, Field(ge=0.001, le=120, description="Require consecutive matches for this duration.")] = None,
+        settle: Changes = True,
         session: Session = "",
         device: Device = "",
     ) -> CallToolResult:
-        """Wait for visibility, state, text, count or a condition through SDK waits. Never sends input."""
-        return await call(session, lambda a: a.wait(target, device or None, state, timeout_seconds, value=value, until=until or None, stable_for=stable_for_seconds))
+        """Wait for visibility, state, text, count or a condition through SDK waits, then return what changed on
+        screen and unread historical toast observations. Never sends input."""
+        return await call(session, lambda a: a.wait(target, device or None, state, timeout_seconds, value=value, until=until or None, stable_for=stable_for_seconds, settle=settle))
 
     @mcp.tool(name="watch", annotations=READ_ONLY)
     async def watch(

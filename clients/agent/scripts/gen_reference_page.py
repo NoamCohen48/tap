@@ -32,7 +32,7 @@ TEMPLATE = HERE / "reference_page.html"
 ROOT = HERE.parents[2]
 
 # Options documented once under "Options on every step" instead of in every table.
-SHARED_FLAGS = {"--events", "--expect", "--event-timeout", "--expect-death", "--settle", "--no-settle"}
+SHARED_FLAGS = {"--events", "--expect", "--event-timeout", "--expect-death", "--no-settle"}
 SHARED_USAGE = re.compile(
     r" ?\[(-s SESSION|-d DEVICE|--events KINDS|--expect KIND\[:TEXT\]|--event-timeout DURATION|--expect-death|--settle \| --no-settle)\]"
 )
@@ -82,10 +82,11 @@ def wrap_usage(text: str, width: int = 78) -> str:
     return "\n".join(lines)
 
 
-def options(parser: argparse.ArgumentParser) -> tuple[str, bool]:
-    """The options table, and whether the verb also takes the shared step options."""
+def options(parser: argparse.ArgumentParser) -> tuple[str, list[str]]:
+    """The options table, and which of the shared step options the verb also takes."""
     actions = [a for a in parser._actions if a.dest not in ref.COMMON_DESTS]
-    shared = any(SHARED_FLAGS & set(a.option_strings) for a in actions)
+    taken = {flag for a in actions for flag in a.option_strings}
+    shared = [flag for flag in ("--no-settle", "--events", "--expect", "--expect-death") if flag in taken]
     actions = [a for a in actions if not SHARED_FLAGS & set(a.option_strings)]
     actions.sort(key=lambda a: bool(a.option_strings))
     if not actions:
@@ -141,7 +142,7 @@ def search_text(verb: str, parser: argparse.ArgumentParser) -> str:
 def command(verb: str, parser: argparse.ArgumentParser, tools: dict) -> str:
     table, shared = options(parser)
     also = ('<p class="also">Also takes the <a href="#common">options every step takes</a>: '
-            "<code>--no-settle</code>, <code>--events</code>, <code>--expect</code>, <code>--expect-death</code>.</p>"
+            f"{', '.join(f'<code>{flag}</code>' for flag in shared)}.</p>"
             if shared else "")
     examples = "".join(example(c, o) for c, o in EXAMPLES[verb])
     notes = "".join(f"<li>{inline(n)}</li>" for n in NOTES.get(verb, []))

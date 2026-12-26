@@ -6,6 +6,9 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+- **tap-agent**: `wait` and `scroll-until` (MCP `wait_for`, `scroll_until`) now print what changed on the screen when
+  they succeed, or the whole new screen, as inputs do, so no `snapshot` is needed after them. `--no-settle`
+  (MCP `settle=false`) leaves it out.
 - **tap-agent**: the skill `tap-agent skill` prints is a fraction of its old length: the everyday loop
   and its rules, and a list of short reference topics the agent reads with `tap-agent skill TOPIC`. A new
   `tap-agent skill install` writes it to `.claude/skills` (`--user` for every project, `--dir` for another

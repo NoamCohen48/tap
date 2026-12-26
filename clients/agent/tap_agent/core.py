@@ -839,6 +839,18 @@ class Agent:
         except (AgentError, TapError) as error:
             return f"! not read ({error}); the input was sent: use snapshot, do not repeat the step"
 
+    def _with_changes(self, device: Device, text: str, settle: bool, repeat: str) -> str:
+        """``text``, then what is different from the last screen the agent was given, for a wait or
+        a scroll loop that succeeded. Nothing is waited for: both end on a check of a screen at rest.
+        The success stands when the screen cannot be read; ``repeat`` says what not to do again.
+        Between the steps of ``steps`` nothing is read: whoever runs them reads the last screen."""
+        if not settle or BETWEEN.get() is not None:
+            return text
+        try:
+            return f"{text}\n{self._with_toasts(device, render.changes_text(device.screen_snapshot(responsive=True)))}"
+        except (AgentError, TapError) as error:
+            return f"{text}\n! not read ({error}); {repeat}"
+
     def _screen_text(self, device_serial: str | None, snapshot: ScreenSnapshot | None = None) -> str:
         """The whole screen (``snapshot`` when it was just taken), for a step that ends a series."""
 
@@ -1766,8 +1778,9 @@ class Agent:
                 return analyse(connection)
         return self._run(step)
 
-    def scroll_until(self, target: str, destination: str, direction: str = "down", device: str | None = None, *, max_scrolls: int = 20, percent: int = 80, timeout: float | None = None) -> str:
-        """Use the bounded SDK container/descendant loop, never transport-level mutation replay."""
+    def scroll_until(self, target: str, destination: str, direction: str = "down", device: str | None = None, settle: bool = False, *, max_scrolls: int = 20, percent: int = 80, timeout: float | None = None) -> str:
+        """Use the bounded SDK container/descendant loop, never transport-level mutation replay.
+        ``settle`` adds what changed on the screen since it was last printed."""
         resolved = _direction(direction)
         _integer(max_scrolls, "max_scrolls", 1, 1000)
         _integer(percent, "percent", 1, 100)
@@ -1778,7 +1791,8 @@ class Agent:
             wanted, destination_description = self._element(d, destination, slot="destination")
             with sending(compound=True):
                 container.scroll_until(wanted.selector, resolved, max_scrolls, percent, timeout)
-            return f"found {destination_description} inside {described}"
+            return self._with_changes(d, f"found {destination_description} inside {described}", settle,
+                                      "the target was found: use snapshot, do not repeat the scroll")
         return self._run(step)
 
     # --- actions --------------------------------------------------------------------------------
@@ -2765,14 +2779,18 @@ class Agent:
 
     def wait(
         self, target: str, device: str | None = None, state: str = "visible", timeout: float = DEFAULT_WAIT, *,
-        value: str | int | None = None, until: str | None = None, stable_for: float | None = None,
+        value: str | int | None = None, until: str | None = None, stable_for: float | None = None, settle: bool = False,
     ) -> str:
         """Wait for visibility, uniqueness, state, text or count using SDK waits (no input). With
         ``until`` (a condition in the target grammar, such as ``enabled=true,text=Pay``), wait until
-        the one node the target picks satisfies it: ``ElementWait.until``, polled on the device."""
+        the one node the target picks satisfies it: ``ElementWait.until``, polled on the device.
+        ``settle`` adds what changed on the screen since it was last printed."""
         command_timeout(timeout)
         if stable_for is not None and not 0.001 <= stable_for <= timeout:
             raise AgentError("stable duration must be at least 1 ms and fit within the wait timeout", EXIT_USAGE)
+
+        def held(d: Device, text: str) -> str:
+            return self._with_changes(d, text, settle, "the wait succeeded: use snapshot, do not repeat it")
 
         def wait_for(element):
             wait = element.wait(timeout)
@@ -2787,9 +2805,10 @@ class Agent:
                 raise AgentError(f"--until: {error}", EXIT_USAGE) from error
 
             def satisfied() -> str:
-                element, described = self._element(self._device(device), target)
+                d = self._device(device)
+                element, described = self._element(d, target)
                 wait_for(element).until(condition)
-                return f"{described} satisfies {until}"
+                return held(d, f"{described} satisfies {until}")
 
             return self._run(satisfied)
         if state not in WAIT_STATES:
@@ -2808,7 +2827,8 @@ class Agent:
             raise AgentError(f"wait {state} does not take a value", EXIT_USAGE)
 
         def step() -> str:
-            element, described = self._element(self._device(device), target)
+            d = self._device(device)
+            element, described = self._element(d, target)
             waiting = wait_for(element)
             if state == "count":
                 assert count_value is not None
@@ -2820,7 +2840,7 @@ class Agent:
             else:
                 getattr(waiting, state)()
             label = 'exactly one node' if state == 'one' else state
-            return f"{described} is {label}" + (f" {value!r}" if value is not None else "")
+            return held(d, f"{described} is {label}" + (f" {value!r}" if value is not None else ""))
 
         return self._run(step)
 

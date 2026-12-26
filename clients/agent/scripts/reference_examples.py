@@ -142,10 +142,15 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
         ("tap-agent settle --signal pixels --stable-for 1", "(no change)"),
     ],
     "wait": [
-        ("tap-agent wait text~=Receipt", "text~=Receipt is visible"),
-        ("tap-agent wait text=Loading --gone", "text=Loading is gone"),
-        ("tap-agent wait id=pay --state enabled", "id=pay is enabled"),
-        ("tap-agent wait id=pay --until enabled=true,text~=Pay", "id=pay satisfies enabled=true,text~=Pay"),
+        ("tap-agent wait text~=Receipt",
+         "text~=Receipt is visible\n"
+         "# com.shop · window 1\n"
+         '+ @e6  [TextView]  "Paid. Receipt #4471"\n'
+         "# removed\n"
+         '- @e5  [TextView]  "Paying…"'),
+        ("tap-agent wait text=Loading --gone --no-settle", "text=Loading is gone"),
+        ("tap-agent wait id=pay --state enabled", "id=pay is enabled\n(no change)"),
+        ("tap-agent wait id=pay --until enabled=true,text~=Pay --no-settle", "id=pay satisfies enabled=true,text~=Pay"),
     ],
     "activity": [("tap-agent activity", "com.shop/com.shop.CheckoutActivity")],
     "screenshot": [("tap-agent screenshot -o checkout.png", "checkout.png")],
@@ -310,7 +315,12 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     # Gestures
     "scroll": [("tap-agent scroll id=feed down", "scrolled down (finger up) id=feed; more to scroll")],
     "scroll-until": [
-        ("tap-agent scroll-until id=feed text~=Receipt", "found text~=Receipt inside id=feed"),
+        ("tap-agent scroll-until id=feed text~=Receipt", 
+         "found text~=Receipt inside id=feed\n"
+         "# com.shop · window 1\n"
+         '+ @e52  [TextView]  "Receipt #4471"  id=title\n'
+         "# removed\n"
+         '- @e44  [TextView]  "Today"  id=title'),
     ],
     "swipe": [("tap-agent swipe id=card --finger left", "swiped finger left id=card")],
     "fling": [("tap-agent fling id=feed down", "flung down (finger up) id=feed; at the end")],
@@ -449,6 +459,13 @@ NOTES: dict[str, list[str]] = {
         "whole new screen when it opened one. `--no-settle` returns at once.",
         "A refusal says what to do next, for example `several nodes match; use a ref from snapshot or a "
         "narrower selector`. Nothing is sent to the device.",
+    ],
+    "wait": [
+        "Once the condition holds, prints what changed since the screen was last printed, or the whole new screen. "
+        "`--no-settle` leaves it out. When the screen cannot be read then, the wait still succeeds and says so.",
+    ],
+    "scroll-until": [
+        "Prints what changed on the screen, as `wait` does. `--no-settle` leaves it out.",
     ],
     "do": [
         "Each step is a tap-agent command line in one argument, so quote what has spaces inside it: "
