@@ -655,3 +655,19 @@ def screen_snapshot(response: pb.ScreenSnapshotResponse) -> ScreenSnapshot:
         density_dpi=response.density_dpi,
         front=FrontWindow(front.package_name, front.popup, front.title or None, front.text or None, front.moving) if response.HasField("front") else None,
     )
+
+
+def notification_match(
+    title: str | None, text: str | None, mode: MatchMode, package_name: str | None, ignore_case: bool
+) -> pb.NotificationMatch:
+    match = pb.NotificationMatch()
+    if title is not None:
+        match.title = title
+    if text is not None:
+        match.text = text
+    if title is not None or text is not None:
+        match.mode = match_mode(mode)
+        match.ignore_case = ignore_case
+    if package_name is not None:
+        match.package_name = package_name
+    return match

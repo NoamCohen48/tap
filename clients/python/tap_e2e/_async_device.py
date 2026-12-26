@@ -18,9 +18,9 @@ from . import _audio, _gen as pb, _microphone, _proto, _recording
 from ._audio import AsyncAudioListener, AudioSource, Encoding, HeardAudio
 from ._async_cleanup import _await_rpc, _finish
 from ._recording import ActiveRecording
+from ._timeouts import RPC_DEADLINE_SLACK, Timeouts, _or
 from .capabilities import Capability, DeviceCapabilities, _from_proto as _capabilities_from_proto
 from .client import _map_rpc_error
-from .device import RPC_DEADLINE_SLACK, Timeouts, _or
 from .element import _tap_command
 from .errors import CommandError, DeviceOperationInProgressError, TapError, WaitTimeoutError
 from .evidence import CAPTURE_TIMEOUT, GET_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, _policy_for_command

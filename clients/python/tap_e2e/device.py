@@ -3,30 +3,29 @@
 
 from __future__ import annotations
 
-import concurrent.futures
-import hashlib
 import logging
 import math
 import os
 import pathlib
-import tempfile
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
 from . import _gen as pb
-from . import _audio, _deaths, _microphone, _proto, _recording
+from . import _audio, _capture, _deaths, _downloads, _files, _microphone, _profiling, _proto, _recording, _settings, _wifi
 from ._async_cleanup import _record_cleanup
+from ._attach import _attach_request
 from ._audio import AudioListener, AudioSource, Encoding, HeardAudio
 from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
+from ._files import FILE_CHUNK_BYTES, FILE_DEADLINE, MAX_FILE_BYTES  # noqa: F401 - part of this module
 from ._microphone import Audio, Microphone
 from ._recording import ActiveRecording
+from ._responsive import _RESPONSIVE_OPERATIONS, _responsive_device_commands, _responsive_ui  # noqa: F401
+from ._timeouts import RPC_DEADLINE_SLACK, Timeouts, _or
 from .app import App
 from .capabilities import Capability, DeviceCapabilities, _from_proto as _capabilities_from_proto
-from .errors import CommandError, DeviceQuarantinedError, ServerError, SettingsRestorationError, TapError, WaitTimeoutError, WifiError
+from .errors import CommandError, DeviceQuarantinedError, TapError, WaitTimeoutError
 from .models import (
     AppDeath,
     AppDeathKind,
@@ -36,7 +35,6 @@ from .models import (
     DisplayRotation,
     DeviceLogs,
     DriverLog,
-    FailureReason,
     ForegroundActivity,
     Hierarchy,
     Orientation,
@@ -75,92 +73,8 @@ if TYPE_CHECKING:
     # typing.Self is 3.11+; the annotation is never evaluated at runtime (PEP 563).
     from typing_extensions import Self
 
-@dataclass(frozen=True)
-class Timeouts:
-    """Per-device defaults in seconds. Every call also accepts an explicit timeout."""
-
-    action: float = 10.0
-    wait: float = 10.0
-    lifecycle: float = 30.0
-    poll_interval: float = 0.1
-
-
-# Extra seconds a device RPC's gRPC deadline allows past the command's own timeout, so that a
-# command timeout arrives as a device result rather than a client-side DEADLINE_EXCEEDED.
-RPC_DEADLINE_SLACK = 60.0
-
-MAX_FILE_BYTES = 512 << 20
-"""Largest file ``push_file``, ``pull_file`` and ``add_media`` move (512 MiB)."""
-
-FILE_CHUNK_BYTES = 1 << 20
-"""Size of each chunk the file uploads stream."""
-
 _log = logging.getLogger(__name__)
 _T = TypeVar("_T")
-
-FILE_DEADLINE = 600.0
-"""A file transfer's whole-call deadline: the server's 5-minute adb transfer plus the upload."""
-
-
-
-def _or(value: float | None, default: float) -> float:
-    """``value`` unless it is None (0 is a real timeout, not "use the default")."""
-    return default if value is None else value
-
-
-def _attach_request(
-    connection_id: str, serial: str, timeouts: Timeouts, *, skip_driver_install: bool,
-    wait_for_device: float, inspect_quarantined: bool, capture_logs: bool, driver_start: Literal["auto", "cold"],
-    evidence: EvidencePolicy | None = None, learn: bool = True,
-) -> pb.AttachRequest:
-    if driver_start not in ("auto", "cold"):
-        raise ValueError("driver_start must be 'auto' or 'cold'")
-    request = pb.AttachRequest(
-        client_connection_id=connection_id, serial=serial, default_timeout_ms=int(timeouts.action * 1000),
-        driver_start=pb.DRIVER_START_COLD if driver_start == "cold" else pb.DRIVER_START_AUTO,
-    )
-    if wait_for_device > 0:
-        request.lease_timeout_ms = int(wait_for_device * 1000)
-    if skip_driver_install:
-        request.skip_driver_install = True
-    if inspect_quarantined:
-        request.inspect_quarantined = True
-    if not capture_logs:
-        request.capture_logs = False
-    if evidence is not None:
-        request.evidence.CopyFrom(_proto.evidence_policy_message(evidence))
-    if not learn:
-        request.learn = False
-    return request
-
-
-def _wifi_timeout_ms(seconds: float) -> int:
-    if not 0.001 <= seconds <= 120:
-        raise ValueError("Wi-Fi timeout must be between 0.001 and 120 seconds")
-    return round(seconds * 1000)
-
-
-def _wifi_table(output: str) -> str:
-    return "".join(char if char.isprintable() or char in "\n\t" else ascii(char)[1:-1] for char in output)
-
-
-_responsive_ui: ContextVar[bool] = ContextVar("tap_responsive_ui", default=False)
-_RESPONSIVE_OPERATIONS = {
-    "tap", "set_text", "scroll", "long_tap", "double_tap", "multi_tap", "hold", "tap_outside_panel", "drag",
-    "swipe", "fling", "pinch", "type_text", "clear_text", "perform_accessibility_action", "perform_ime_action", "set_progress",
-    "snapshots",
-}
-
-
-@contextmanager
-def _responsive_device_commands() -> Iterator[None]:
-    """Inputs sent within skip UiAutomator's idle wait. For a caller that has itself seen the
-    controls stand still (Tap Agent)."""
-    token = _responsive_ui.set(True)
-    try:
-        yield
-    finally:
-        _responsive_ui.reset(token)
 
 
 class Device:
@@ -508,67 +422,8 @@ class Device:
             with device.temporary_settings(dark_mode=True, font_scale=1.3):
                 app.wait(text("Large text")).visible()
         """
-        if dark_mode is None and font_scale is None and animations is None:
-            raise ValueError("set at least one of dark_mode, font_scale or animations")
-        if dark_mode is not None and not isinstance(dark_mode, bool):
-            raise TypeError("dark_mode must be a bool")
-        if animations is not None and not isinstance(animations, bool):
-            raise TypeError("animations must be a bool")
-        if font_scale is not None and not 0.5 <= font_scale <= 2.0:
-            raise ValueError("font_scale must be 0.5 to 2.0")
-
-        before = self.info()
-        changes: list[tuple[str, Callable[[], None], Callable[[], None]]] = []
-        if animations is not None:
-            changes.append((
-                "animations",
-                lambda: self.set_animations(animations),
-                lambda: self.set_animations(before.animations_enabled),
-            ))
-        if dark_mode is not None:
-            changes.append((
-                "dark_mode",
-                lambda: self.set_dark_mode(dark_mode),
-                lambda: self.set_dark_mode(before.dark_mode),
-            ))
-        if font_scale is not None:
-            changes.append((
-                "font_scale",
-                lambda: self.set_font_scale(font_scale),
-                lambda: self.set_font_scale(before.font_scale),
-            ))
-
-        attempted: list[tuple[str, Callable[[], None]]] = []
-        primary: BaseException | None = None
-        try:
-            for name, apply, restore in changes:
-                # A setter can mutate the device before failing its read-back or transport.
-                attempted.append((name, restore))
-                apply()
+        with _settings.temporary(self, dark_mode, font_scale, animations):
             yield
-        except BaseException as error:
-            primary = error
-            raise
-        finally:
-            failures: list[tuple[str, BaseException]] = []
-            for name, restore in reversed(attempted):
-                try:
-                    restore()
-                except BaseException as error:
-                    failures.append((name, error))
-            if failures:
-                restoration = SettingsRestorationError(failures)
-                if primary is None:
-                    raise restoration from failures[0][1]
-                # Retain failures from inner scopes when the same exception crosses nesting.
-                previous = getattr(primary, "settings_restoration_error", None)
-                if isinstance(previous, SettingsRestorationError):
-                    restoration = SettingsRestorationError((*previous.failures, *failures))
-                primary.settings_restoration_error = restoration
-                if hasattr(primary, "add_note"):
-                    primary.add_note(str(SettingsRestorationError(failures)))
-                else:
-                    _log.error("%s", restoration)
 
     def set_animations(self, enabled: bool) -> None:
         """Turn the window, transition and animator animations off (all three scales 0) or on
@@ -630,9 +485,9 @@ class Device:
         Nearby results can be cached and can contain multiple access points with the same SSID.
         Requires Android 11+. The daemon queries the attached device through its configured ADB.
         """
-        result = self._wifi_call("list_wifi_networks", self.client.device_stub.ListWifiNetworks,
+        result = _wifi.call(self, "list_wifi_networks", self.client.device_stub.ListWifiNetworks,
                                  pb.ListWifiNetworksRequest, 0, saved=saved)
-        return _wifi_table(result.networks)
+        return _wifi.table(result.networks)
 
     def scan_wifi(self, *, wait: bool = False, timeout: float = 30.0) -> str | None:
         """Request a Wi-Fi scan. With ``wait=True``, return the table of fresh access points.
@@ -641,10 +496,10 @@ class Device:
         if Android reports no fresh access points within ``timeout`` seconds. Requires Android
         11+. The optional wait is between 0.001 and 120 seconds.
         """
-        budget = _wifi_timeout_ms(timeout) if wait else None
-        result = self._wifi_call("scan_wifi", self.client.device_stub.ScanWifi, pb.ScanWifiRequest,
+        budget = _wifi.timeout_ms(timeout) if wait else None
+        result = _wifi.call(self, "scan_wifi", self.client.device_stub.ScanWifi, pb.ScanWifiRequest,
                                  timeout if wait else 0, wait_timeout_ms=budget)
-        return _wifi_table(result.networks) if result.HasField("networks") else None
+        return _wifi.table(result.networks) if result.HasField("networks") else None
 
     def connect_wifi(
         self, ssid: str, *, security: str | None = None, password: str | None = None,
@@ -661,25 +516,10 @@ class Device:
         keeps its saved profiles after detach. If Tap enabled Wi-Fi to connect, detach restores
         the original Wi-Fi switch state. A failed or unverified switch raises ``WifiError``.
         """
-        budget = _wifi_timeout_ms(timeout)
-        self._wifi_call("connect_wifi", self.client.device_stub.ConnectWifi, pb.ConnectWifiRequest,
+        budget = _wifi.timeout_ms(timeout)
+        _wifi.call(self, "connect_wifi", self.client.device_stub.ConnectWifi, pb.ConnectWifiRequest,
                         timeout + self.timeouts.lifecycle, ssid=ssid, security=security,
                         password=password, verification_timeout_ms=budget)
-
-    def _wifi_call(self, operation: str, rpc, request_type, wait_timeout: float, **fields):
-        self._ensure_usable(operation)
-        request = request_type(client_connection_id=self.owner_connection.id,
-                               attached_device_id=self.attached_device_id, **fields)
-        try:
-            with mapped_errors(self.serial):
-                return rpc(request, timeout=wait_timeout + RPC_DEADLINE_SLACK)
-        except ServerError as error:
-            if error.reason is FailureReason.INVALID_ARGUMENT:
-                raise ValueError(error.details) from error
-            if error.reason in (FailureReason.DEVICE_SETTING, FailureReason.ADB_FAILED, FailureReason.ADB_TIMEOUT,
-                                FailureReason.UNSUPPORTED_API, FailureReason.DRIVER_COMMAND):
-                raise WifiError(error.details) from error
-            raise
 
     def set_system_locales(self, locales: Sequence[str]) -> None:
         """Set the device's languages (Settings › Languages) until ``detach()``, see
@@ -805,14 +645,14 @@ class Device:
         never overwrites the device's own files; the size is read back. The file is deleted on
         ``detach()``.
         """
-        size, chunks = _file_source(source)
+        size, chunks = _files.source(source)
         header = pb.PushFileHeader(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
             device_path=device_path,
             size_bytes=size,
         )
-        parts = _upload(pb.PushFileRequest(header=header), chunks, lambda c: pb.PushFileRequest(chunk=c))
+        parts = _files.upload(pb.PushFileRequest(header=header), chunks, lambda c: pb.PushFileRequest(chunk=c))
         self._file_call("push_file", lambda: self.client.device_stub.PushFile(parts, timeout=FILE_DEADLINE))
 
     @overload
@@ -831,28 +671,15 @@ class Device:
         )
 
         def pull(write: Callable[[bytes], object]) -> None:
-            expected, received = -1, 0
-            for part in self.client.device_stub.PullFile(request, timeout=FILE_DEADLINE):
-                if expected < 0:
-                    expected = part.size_bytes
-                received += len(part.chunk)
-                write(part.chunk)
-            if received != expected:
-                raise TapError(f"pulled {received} of {expected} bytes of {device_path} from {self.serial}")
+            self._file_call("pull_file", lambda: _files.receive(
+                self.client.device_stub.PullFile(request, timeout=FILE_DEADLINE), write, device_path, self.serial,
+            ))
 
         if to is None:
             chunks: list[bytes] = []
-            self._file_call("pull_file", lambda: pull(chunks.append))
+            pull(chunks.append)
             return b"".join(chunks)
-        target = os.path.abspath(os.fspath(to))
-        handle, partial = tempfile.mkstemp(prefix=os.path.basename(target), suffix=".part", dir=os.path.dirname(target))
-        try:
-            with os.fdopen(handle, "wb") as out:
-                self._file_call("pull_file", lambda: pull(out.write))
-            os.replace(partial, target)
-        finally:
-            if os.path.exists(partial):
-                os.remove(partial)
+        _files.replace(to, pull)
         return None
 
     def add_media(
@@ -875,14 +702,14 @@ class Device:
             if isinstance(source, (bytes, bytearray, memoryview)):
                 raise TypeError("add_media of bytes needs a file_name")
             file_name = os.path.basename(os.fspath(source))
-        size, chunks = _file_source(source)
+        size, chunks = _files.source(source)
         header = pb.AddMediaHeader(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
             file_name=file_name,
             size_bytes=size,
         )
-        parts = _upload(pb.AddMediaRequest(header=header), chunks, lambda c: pb.AddMediaRequest(chunk=c))
+        parts = _files.upload(pb.AddMediaRequest(header=header), chunks, lambda c: pb.AddMediaRequest(chunk=c))
         response = self._file_call("add_media", lambda: self.client.device_stub.AddMedia(parts, timeout=FILE_DEADLINE))
         return response.device_path
 
@@ -935,7 +762,7 @@ class Device:
         ``inject_microphone``, with an end: it is sent in full first."""
         first = _microphone.header(self, preset)
         _microphone.check(audio)
-        parts = _upload(
+        parts = _files.upload(
             pb.PlayMicrophoneRequest(header=first), lambda: _microphone.open_audio(audio), lambda c: pb.PlayMicrophoneRequest(pcm=c),
         )
         response = self._file_call("start_microphone", lambda: self.client.device_stub.PlayMicrophone(parts))
@@ -1158,7 +985,7 @@ class Device:
         (reason ``NO_NOTIFICATION``) when none matches.
         """
         timeout = self.timeouts.wait if timeout is None else timeout
-        match = _notification_match(title, text, mode, package_name, ignore_case)
+        match = _proto.notification_match(title, text, mode, package_name, ignore_case)
         result = self._execute(timeout, await_notification=pb.AwaitNotification(match=match))
         if result.HasField("error"):
             if result.error.code != pb.ERR_WAIT_TIMEOUT:
@@ -1195,7 +1022,7 @@ class Device:
         (``ACTION_NOT_OFFERED``), before anything is sent. What the app does then is for the test
         to assert (an activity, say: ``foreground_activity()``).
         """
-        request = pb.OpenNotification(match=_notification_match(title, text, mode, package_name, ignore_case))
+        request = pb.OpenNotification(match=_proto.notification_match(title, text, mode, package_name, ignore_case))
         if action is not None:
             request.action = action
         self._execute_or_raise(timeout, open_notification=request)
@@ -1214,7 +1041,7 @@ class Device:
         swipe does. No match or several matches raise ``CommandError`` (``NOT_FOUND`` /
         ``AMBIGUOUS``), and an ongoing notification ``ACTION_REJECTED`` (``NOT_CLEARABLE``),
         before anything changes."""
-        match = _notification_match(title, text, mode, package_name, ignore_case)
+        match = _proto.notification_match(title, text, mode, package_name, ignore_case)
         self._execute_or_raise(timeout, dismiss_notification=pb.DismissNotification(match=match))
 
     def type_text(
@@ -1282,30 +1109,11 @@ class Device:
         GL or Vulkan content. A meminfo dump makes the app's own process walk its memory: keep
         ``memory_interval`` long. Budgets and verdicts are the caller's."""
         self._ensure_usable("start_performance_capture")
-        if not (frames or memory_interval is not None or process_interval is not None):
-            raise ValueError("sample frames, memory or process")
-        if not 0.1 <= frame_interval <= 2:
-            raise ValueError("frame_interval must be 0.1 to 2 seconds")
-        if memory_interval is not None and not 0.25 <= memory_interval <= 60:
-            raise ValueError("memory_interval must be 0.25 to 60 seconds")
-        if process_interval is not None and not 0.05 <= process_interval <= 60:
-            raise ValueError("process_interval must be 0.05 to 60 seconds")
-        if not 1 <= max_seconds <= 3600:
-            raise ValueError("max_seconds must be 1 to 3600")
+        request = _profiling.capture_request(
+            package_name, frames, frame_interval, memory_interval, process_interval, max_seconds, self._identity()
+        )
         with mapped_errors(self.serial):
-            self.client.device_stub.StartPerformanceCapture(
-                pb.StartPerformanceCaptureRequest(
-                    client_connection_id=self.owner_connection.id,
-                    attached_device_id=self.attached_device_id,
-                    package_name=package_name,
-                    frames=frames,
-                    frame_interval_ms=round(frame_interval * 1000),
-                    memory_interval_ms=round(memory_interval * 1000) if memory_interval is not None else 0,
-                    process_interval_ms=round(process_interval * 1000) if process_interval is not None else 0,
-                    max_seconds=max_seconds,
-                ),
-                timeout=60,
-            )
+            self.client.device_stub.StartPerformanceCapture(request, timeout=60)
 
     def stop_performance_capture(self) -> PerformanceCapture:
         """End the running performance capture after one last frame read and return everything it
@@ -1356,33 +1164,10 @@ class Device:
         (``persist.traced.enable``) and restores it at detach. One trace per attached device at a
         time; detaching drops an unfinished one. Nothing in the app changes."""
         self._ensure_usable("start_system_trace")
-        if config_text is not None:
-            if (
-                app_packages or categories or buffer_size_kb != 32768 or max_seconds != 60
-                or native_heap_packages or java_heap_packages or native_heap_sampling_bytes != 4096
-            ):
-                raise ValueError("config_text replaces the built-in config's options")
-            request = pb.StartSystemTraceRequest(config_text=config_text)
-        else:
-            if any(isinstance(names, str) for names in (app_packages, categories, native_heap_packages, java_heap_packages)):
-                raise TypeError("app_packages, categories and the heap packages are sequences of names")
-            if not 1 <= native_heap_sampling_bytes <= 16777216:
-                raise ValueError("native_heap_sampling_bytes must be 1 to 16777216")
-            if not 1024 <= buffer_size_kb <= 524288:
-                raise ValueError("buffer_size_kb must be 1024 to 524288")
-            if not 1 <= max_seconds <= 3600:
-                raise ValueError("max_seconds must be 1 to 3600")
-            request = pb.StartSystemTraceRequest(
-                built_in=pb.BuiltInTraceConfig(
-                    app_packages=list(app_packages),
-                    atrace_categories=list(categories),
-                    buffer_size_kb=buffer_size_kb,
-                    max_seconds=max_seconds,
-                    native_heap_packages=list(native_heap_packages),
-                    native_heap_sampling_bytes=native_heap_sampling_bytes,
-                    java_heap_packages=list(java_heap_packages),
-                )
-            )
+        request = _profiling.trace_request(
+            app_packages, categories, buffer_size_kb, max_seconds, native_heap_packages,
+            native_heap_sampling_bytes, java_heap_packages, config_text,
+        )
         request.client_connection_id = self.owner_connection.id
         request.attached_device_id = self.attached_device_id
         with mapped_errors(self.serial):
@@ -1393,35 +1178,14 @@ class Device:
         (replaced only once the checksum matches). Raises when no trace is running on this
         attachment."""
         self._ensure_usable("stop_system_trace")
-        target = pathlib.Path(to).absolute()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        stream = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".tap-trace-", delete=False)
-        partial = pathlib.Path(stream.name)
         request = pb.StopSystemTraceRequest(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
         )
-        try:
-            digest = hashlib.sha256()
-            result = None
-            with stream, mapped_errors(self.serial):
-                parts = self.client.device_stub.StopSystemTrace(request)
-                try:
-                    for part in parts:
-                        if result is not None:
-                            raise TapError(f"unexpected data after the system trace checksum for {self.serial}")
-                        if part.HasField("result"):
-                            result = part.result
-                        else:
-                            digest.update(part.chunk)
-                            stream.write(part.chunk)
-                finally:
-                    parts.cancel()
-            if result is None or digest.hexdigest() != result.sha256:
-                raise TapError(f"system trace of {self.serial} failed its checksum")
-            os.replace(partial, target)
-        finally:
-            partial.unlink(missing_ok=True)
+        result, target = _downloads.save(
+            self.serial, lambda: self.client.device_stub.StopSystemTrace(request), to,
+            prefix=".tap-trace-", what="system trace", failed=f"system trace of {self.serial}",
+        )
         return SystemTrace._from_proto(result, target)
 
     def dump_heap(
@@ -1433,37 +1197,16 @@ class Device:
         raises. The app pauses while the dump is written, which can take seconds.
         ``collect_garbage`` runs a collection first, so the dump holds only reachable objects."""
         self._ensure_usable("dump_heap")
-        target = pathlib.Path(to).absolute()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        stream = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".tap-heap-", delete=False)
-        partial = pathlib.Path(stream.name)
         request = pb.DumpHeapRequest(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
             package_name=package_name,
             collect_garbage=collect_garbage,
         )
-        try:
-            digest = hashlib.sha256()
-            result = None
-            with stream, mapped_errors(self.serial):
-                parts = self.client.device_stub.DumpHeap(request)
-                try:
-                    for part in parts:
-                        if result is not None:
-                            raise TapError(f"unexpected data after the heap dump checksum for {self.serial}")
-                        if part.HasField("result"):
-                            result = part.result
-                        else:
-                            digest.update(part.chunk)
-                            stream.write(part.chunk)
-                finally:
-                    parts.cancel()
-            if result is None or digest.hexdigest() != result.sha256:
-                raise TapError(f"heap dump of {package_name} on {self.serial} failed its checksum")
-            os.replace(partial, target)
-        finally:
-            partial.unlink(missing_ok=True)
+        result, target = _downloads.save(
+            self.serial, lambda: self.client.device_stub.DumpHeap(request), to,
+            prefix=".tap-heap-", what="heap dump", failed=f"heap dump of {package_name} on {self.serial}",
+        )
         return HeapDump._from_proto(result, target)
 
     @contextmanager
@@ -1506,12 +1249,6 @@ class Device:
             raise
         run.trace = self.stop_system_trace(to)
 
-    _CALL_GRAPHS = {
-        "dwarf": pb.CpuSamplingConfig.CALL_GRAPH_DWARF,
-        "frame_pointer": pb.CpuSamplingConfig.CALL_GRAPH_FRAME_POINTER,
-        "none": pb.CpuSamplingConfig.CALL_GRAPH_NONE,
-    }
-
     def start_cpu_profile(
         self,
         package_name: str,
@@ -1533,23 +1270,7 @@ class Device:
         debuggable app on user builds; any other is refused. One app profile per attached device
         at a time; detaching drops an unfinished one. Nothing in the app changes."""
         self._ensure_usable("start_cpu_profile")
-        if not 1 <= frequency_hz <= 20000:
-            raise ValueError("frequency_hz must be 1 to 20000")
-        if not 1 <= max_seconds <= 3600:
-            raise ValueError("max_seconds must be 1 to 3600")
-        if call_graph not in self._CALL_GRAPHS:
-            raise ValueError("call_graph must be dwarf, frame_pointer or none")
-        self._start_app_profile(
-            pb.StartAppProfileRequest(
-                package_name=package_name,
-                cpu_sampling=pb.CpuSamplingConfig(
-                    frequency_hz=frequency_hz,
-                    event=event,
-                    call_graph=self._CALL_GRAPHS[call_graph],
-                    max_seconds=max_seconds,
-                ),
-            )
-        )
+        self._start_app_profile(_profiling.cpu_request(package_name, frequency_hz, event, call_graph, max_seconds))
 
     def start_method_trace(
         self, package_name: str, *, sampling_interval_us: int = 1000, every_call: bool = False
@@ -1561,14 +1282,7 @@ class Device:
         trace when ``stop_app_profile`` stops it, so a process that ends first leaves none. Same
         app and attachment rules as ``start_cpu_profile``."""
         self._ensure_usable("start_method_trace")
-        if not 100 <= sampling_interval_us <= 1_000_000:
-            raise ValueError("sampling_interval_us must be 100 to 1000000")
-        return self._start_app_profile(
-            pb.StartAppProfileRequest(
-                package_name=package_name,
-                method_trace=pb.MethodTraceConfig(sampling_interval_us=sampling_interval_us, every_call=every_call),
-            )
-        ).pid
+        return self._start_app_profile(_profiling.method_request(package_name, sampling_interval_us, every_call)).pid
 
     def _start_app_profile(self, request: pb.StartAppProfileRequest) -> pb.StartAppProfileResponse:
         request.client_connection_id = self.owner_connection.id
@@ -1581,35 +1295,14 @@ class Device:
         for it to be written and save it to ``to`` (replaced only once the checksum matches).
         Raises when no profile is running on this attachment."""
         self._ensure_usable("stop_app_profile")
-        target = pathlib.Path(to).absolute()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        stream = tempfile.NamedTemporaryFile(dir=target.parent, prefix=".tap-profile-", delete=False)
-        partial = pathlib.Path(stream.name)
         request = pb.StopAppProfileRequest(
             client_connection_id=self.owner_connection.id,
             attached_device_id=self.attached_device_id,
         )
-        try:
-            digest = hashlib.sha256()
-            result = None
-            with stream, mapped_errors(self.serial):
-                parts = self.client.device_stub.StopAppProfile(request)
-                try:
-                    for part in parts:
-                        if result is not None:
-                            raise TapError(f"unexpected data after the app profile checksum for {self.serial}")
-                        if part.HasField("result"):
-                            result = part.result
-                        else:
-                            digest.update(part.chunk)
-                            stream.write(part.chunk)
-                finally:
-                    parts.cancel()
-            if result is None or digest.hexdigest() != result.sha256:
-                raise TapError(f"app profile on {self.serial} failed its checksum")
-            os.replace(partial, target)
-        finally:
-            partial.unlink(missing_ok=True)
+        result, target = _downloads.save(
+            self.serial, lambda: self.client.device_stub.StopAppProfile(request), to,
+            prefix=".tap-profile-", what="app profile", failed=f"app profile on {self.serial}",
+        )
         return AppProfile._from_proto(result, target)
 
     @contextmanager
@@ -1932,38 +1625,7 @@ class Device:
         device: a part that fails or runs out of time is None in the result, with its cause in
         ``Capture.failures``. Use it wherever a test wants evidence (after a step, in an
         ``except``); the pytest plugin calls it for every failed test."""
-        parts: dict[str, Callable[[], object]] = {
-            Capture.SCREENSHOT: lambda: self.screenshot(timeout),
-            Capture.HIERARCHY: lambda: self.dump_hierarchy(timeout),
-            Capture.DEVICE_INFO: self.info,
-            Capture.DRIVER_LOG: self.driver_log,
-            Capture.LOGS: lambda: self.device_logs(timeout),
-        }
-        produced: dict[str, object] = {}
-        failures: dict[str, BaseException] = {}
-        # A straggler is abandoned, not joined: its own gRPC deadline ends it later.
-        pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(parts), thread_name_prefix="tap-capture")
-        try:
-            futures = {name: pool.submit(produce) for name, produce in parts.items()}
-            concurrent.futures.wait(futures.values(), timeout=timeout)
-            for name, future in futures.items():
-                if not future.done():
-                    failures[name] = TimeoutError(f"{name} of {self.serial} not produced within {timeout}s")
-                elif (error := future.exception()) is not None:
-                    failures[name] = error
-                else:
-                    produced[name] = future.result()
-        finally:
-            pool.shutdown(wait=False, cancel_futures=True)
-        return Capture(
-            self.serial,
-            produced.get(Capture.SCREENSHOT),  # type: ignore[arg-type]
-            produced.get(Capture.HIERARCHY),  # type: ignore[arg-type]
-            produced.get(Capture.DEVICE_INFO),  # type: ignore[arg-type]
-            produced.get(Capture.DRIVER_LOG),  # type: ignore[arg-type]
-            failures,
-            produced.get(Capture.LOGS),  # type: ignore[arg-type]
-        )
+        return _capture.capture(self, timeout)
 
     def evidence(self, source: str | EvidenceInfo | BaseException, timeout: float = 20.0) -> ScreenEvidence:
         """The screen as it was when a command failed or a wait gave up, by the error or by its
@@ -2138,55 +1800,3 @@ class Device:
 
     def __repr__(self) -> str:
         return f"Device({self.serial}, generation={self.generation})"
-
-
-def _file_source(
-    source: bytes | bytearray | memoryview | str | os.PathLike[str],
-) -> tuple[int, Callable[[], Iterator[bytes]]]:
-    """The size and a chunk reader of file content (bytes) or a local file (a path)."""
-    if isinstance(source, (bytes, bytearray, memoryview)):
-        data = bytes(source)
-        size = len(data)
-
-        def from_bytes() -> Iterator[bytes]:
-            for start in range(0, size, FILE_CHUNK_BYTES):
-                yield data[start : start + FILE_CHUNK_BYTES]
-
-        reader = from_bytes
-    elif isinstance(source, (str, os.PathLike)):
-        path = os.fspath(source)
-        size = os.path.getsize(path)  # raises for a missing file before any RPC
-
-        def from_file() -> Iterator[bytes]:
-            with open(path, "rb") as file:
-                while chunk := file.read(FILE_CHUNK_BYTES):
-                    yield chunk
-
-        reader = from_file
-    else:
-        raise TypeError(f"file content is bytes or a local path, not {type(source).__name__}")
-    if size > MAX_FILE_BYTES:
-        raise ValueError(f"at most {MAX_FILE_BYTES} bytes are sent, not {size}")
-    return size, reader
-
-
-def _notification_match(
-    title: str | None, text: str | None, mode: MatchMode, package_name: str | None, ignore_case: bool
-) -> pb.NotificationMatch:
-    match = pb.NotificationMatch()
-    if title is not None:
-        match.title = title
-    if text is not None:
-        match.text = text
-    if title is not None or text is not None:
-        match.mode = _proto.match_mode(mode)
-        match.ignore_case = ignore_case
-    if package_name is not None:
-        match.package_name = package_name
-    return match
-
-
-def _upload(header, chunks: Callable[[], Iterator[bytes]], part: Callable[[bytes], object]) -> Iterator:
-    yield header
-    for chunk in chunks():
-        yield part(chunk)
