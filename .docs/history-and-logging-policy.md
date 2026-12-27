@@ -189,6 +189,8 @@ and are not counted as daemon log storage.
   patterns and sensitive typed literals apply before storage. Live reads still apply current
   redaction before message filters. Late rules rewrite retained segments; a failed rewrite
   reports failure and prevents that archive from being exported as safely redacted evidence.
+  An empty `redacting` file marks the archive on disk before the first rewrite, so that one a killed daemon or a
+  full disk left half rewritten is withheld after a restart (`RetainedLogsTest`).
 - Redaction is best effort, not automatic classification of all app secrets. Previously
   unrecognized values may have existed on disk before a new rule was supplied; earlier files,
   backups and already delivered output cannot be securely erased by adding a pattern. Keep

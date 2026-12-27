@@ -139,6 +139,30 @@ class RetainedLogsTest {
         assertFailsWith<RedactionFailedException> { next.entries(next.archive(a.id, "owner")) }
     }
 
+    @Test fun `entries are withheld after a daemon that ended while it redacted them`() {
+        policy()
+        val store = store()
+        val a = store.open(UUID.randomUUID().toString(), "owner", "device")
+        append(store, a, 1, "secret-value")
+        // As a kill or a full disk leaves it: the rule is known, nothing was rewritten and nothing more could be saved.
+        store.redact(a) { entry ->
+            val left = store()
+            assertFailsWith<RedactionFailedException> { left.entries(left.archive(a.id, "owner")) }
+            entry
+        }
+    }
+
+    @Test fun `a finished redaction leaves the entries readable after a restart`() {
+        policy()
+        val store = store()
+        val a = store.open(UUID.randomUUID().toString(), "owner", "device")
+        append(store, a, 1, "secret-value")
+        store.redact(a) { it }
+        store.close(a)
+        val next = store()
+        assertEquals(1, next.entries(next.archive(a.id, "owner")).size)
+    }
+
     @Test fun `an interrupted write does not make withheld entries readable`() {
         policy()
         val store = store()
