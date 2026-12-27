@@ -109,6 +109,7 @@ name the components affected. Earlier releases used independent version lines. T
   An empty `--device ""` is refused; it cleaned the captures of every device.
 - **tap-agent** (breaking): an MCP tool refuses an argument it does not have. A misspelled one was ignored, so `sensitve=true`
   left a password in the history and `capture_clean` with `serial` instead of `device` cleaned every device's captures.
+- **tap-agent**: `snapshot --json` no longer shows the text of a password field in the selectors it lists for it.
 - **tap-agent**: `do` checks every step's arguments before the first one runs, and an error about a line with
   `--sensitive` never shows the line.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait`, `scroll_until`) now print what changed on the screen when

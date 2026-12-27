@@ -2,6 +2,7 @@
 # pyright: reportMissingImports=false, reportAttributeAccessIssue=false
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import re
@@ -12,12 +13,13 @@ import grpc
 import pytest
 from mcp import Client
 from tap_e2e._gen.engine_version import API_COMPATIBILITY
-from tap_e2e import TapError, res
-from tap_e2e import _gen as pb
+from tap_e2e import ElementSnapshot, ScreenNode, Selector, SelectorCandidate, TapError, res
+from tap_e2e import _gen as pb, _proto as proto
 
-from tap_agent import AgentError, cli
+from tap_agent import AgentError, cli, output
 from tap_agent.core import EXIT_USAGE
 from tap_agent.mcp_server import create_server
+from tap_agent.output import json_text
 
 
 def test_detach_preserves_other_devices_and_the_session(fake, agent):
@@ -33,6 +35,19 @@ def test_detach_preserves_other_devices_and_the_session(fake, agent):
     assert fake.devices.snapshot_requests[-1].attached_device_id == "attached-second"
     agent.detach()
     assert "no device" in agent.sessions()
+
+
+def test_the_snapshot_as_json_has_no_text_of_a_password_field():
+    selector = res("hunter2-pin")
+    node = dataclasses.replace(
+        proto.screen_node(pb.ScreenNode(ref="e1", text="hunter2-pin", password=True)),
+        selector=selector, candidates=(SelectorCandidate(selector, "text"),), hint="hunter2-pin", error="hunter2-pin",
+        content_description="hunter2-pin",
+    )
+    assert "hunter2" not in json_text(node)
+    assert "hunter2" in json_text(dataclasses.replace(node, password=False))
+    names = {field.name for field in dataclasses.fields(ScreenNode)} | {field.name for field in dataclasses.fields(ElementSnapshot)}
+    assert set(output.PASSWORD_FIELDS) <= names  # a renamed field would no longer be blanked
 
 
 def test_metadata_candidates_and_exported_calls(fake, agent):
