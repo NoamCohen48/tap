@@ -146,6 +146,24 @@ def test_every_test_can_be_saved(fake, project, monkeypatch):
     assert fake.tests.saved[0].outcome == test_pb2.TEST_OUTCOME_PASSED
 
 
+@pytest.mark.parametrize("which", ["failed", "all"])
+def test_a_strict_xfail_that_passes_is_saved_as_a_failed_test(fake, project, monkeypatch, which):
+    monkeypatch.setenv("TAP_RUN_FILE", which)
+    project.makepyfile("""
+import pytest
+
+@pytest.mark.xfail(strict=True, reason="bug 12")
+def test_fixed(tap_device):
+    tap_device.press_back()
+""")
+    project.runpytest_subprocess("-p", "tap_e2e.pytest_plugin", "-q").assert_outcomes(failed=1)
+    assert run_files(project) == {"test_fixed.html": FILE}
+    saved, = fake.tests.saved
+    assert saved.outcome == test_pb2.TEST_OUTCOME_FAILED and "bug 12" in saved.failure_text
+    assert not saved.HasField("failure")
+    assert fake.tests.ended[0].outcome == test_pb2.TEST_OUTCOME_FAILED
+
+
 def test_a_server_the_run_started_is_stopped_after_the_last_file(fake, project, monkeypatch):
     monkeypatch.setenv("TAP_RUN_FILE", "all")
     monkeypatch.setenv("TAP_MANAGE_DAEMON", "true")
