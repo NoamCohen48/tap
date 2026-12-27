@@ -382,6 +382,31 @@ class SavedMapsTest : KeptSessions() {
         }
 
     @Test
+    fun `a page opened from its own search keeps its title, and is the page the menu opens`() =
+        runBlocking<Unit> {
+            // Compose: nothing but its title tells one page from another.
+            fun settings(title: String) = screen { window { node("TextView", text = title) } }
+
+            fun menu() = page("Menu") { for (name in listOf("Display", "Sound")) node("Button", text = name, click = true) }
+            Session("one").apply {
+                step(type(1), search("", "Ready"))
+                step(tapText(2, "Display"), search("Display", "Ready", "Display"))
+                step(tapText(3, "Back"), settings("Display"))
+                step(type(4), search("", "Ready"))
+                step(tapText(5, "Sound"), search("Sound", "Ready", "Sound"))
+                step(tapText(6, "Menu"), settings("Sound"))
+                step(tapText(7, "Display"), menu())
+                step(null, settings("Display"))
+            }
+            val store = store()
+            store.add("settings", of("one"), "")
+            val map = store.map("settings")
+            assertEquals(1, map.screensList.count { it.name == "Display" }, map.screensList.map { it.name }.toString())
+            assertEquals(1, map.screensList.count { it.name == "Sound" })
+            assertTrue(map.screensList.none { "redacted" in it.name })
+        }
+
+    @Test
     fun `a text of the app that has the typed word in it stays, and typing is no state`() =
         runBlocking<Unit> {
             Session("one").apply {

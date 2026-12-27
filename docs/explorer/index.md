@@ -133,7 +133,9 @@ Says “Wrong password”
 ```
 
 Select a state to see its picture. Of a value that was typed, the map names only the field, and a message that
-repeats it reads "No results for …".
+repeats it reads "No results for …". A page whose title is exactly what was typed, such as one opened from its own
+search, keeps its title. This hiding is a best effort: type a real secret as
+[sensitive](../guide/logs.md#secrets).
 
 A state is the difference between the screens before and after one action. The server reports what it saw and does
 not judge it:
