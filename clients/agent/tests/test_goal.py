@@ -57,7 +57,7 @@ def serve(message):
     global threads, account
     method = message.get("method")
     if method == "initialize":
-        send({{"id": message["id"], "result": {{"userAgent": "tap-agent/" + os.environ.get("VERSION", "0.179.0") + " (Linux)"}}}})
+        send({{"id": message["id"], "result": {{"userAgent": "tap-agent/" + os.environ.get("FAKE_CODEX_VERSION", "0.179.0") + " (Linux)"}}}})
     elif method == "account/read":
         account = message["id"]  # answered late, as Codex does: after it was asked for a conversation
     elif method == "thread/start":
@@ -463,7 +463,7 @@ def test_codex_gets_nothing_of_the_users_own_setup(agent, codex, pages):
     assert [t["name"] for t in threads[0]["dynamicTools"]] == ["do", "screen", "screenshot"]
 
 
-@pytest.mark.parametrize(("name", "value", "says"), [("ACCOUNT", "apiKey", "codex login"), ("VERSION", "0.178.9", "0.179 or newer")])
+@pytest.mark.parametrize(("name", "value", "says"), [("ACCOUNT", "apiKey", "codex login"), ("FAKE_CODEX_VERSION", "0.178.9", "0.179 or newer")])
 def test_a_codex_that_cannot_be_used_is_refused_before_any_input(fake, agent, codex, pages, monkeypatch, name, value, says):
     monkeypatch.setenv(name, value)
     received = codex({"do": [["tap text=Apps"]], "say": "ok"}, YES)

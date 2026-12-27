@@ -237,7 +237,8 @@ jobs:
       - name: Test and build wheel and sdist
         env:
           PROJECT: ${{ matrix.project }}
-          VERSION: ${{ needs.resolve.outputs.python_version }}
+          # Not VERSION: the tests below inherit it, and a test took it for its own.
+          PACKAGE_VERSION: ${{ needs.resolve.outputs.python_version }}
         run: |
           generator=$(sed -n 's/^GENERATOR_VERSION = "\(.*\)"$/\1/p' \
             clients/python/scripts/gen_stubs.py)
@@ -260,10 +261,10 @@ jobs:
           esac
           # Build the wheel from the sdist too: both must be installable.
           python -m build --outdir build/assets "clients/$PROJECT"
-          wheel="build/assets/${package}-${VERSION}-py3-none-any.whl"
+          wheel="build/assets/${package}-${PACKAGE_VERSION}-py3-none-any.whl"
           python -m pip install --quiet --force-reinstall --no-deps "$wheel"
           python -c "import importlib.metadata as m; \
-            assert m.version('$package') == '$VERSION'"
+            assert m.version('$package') == '$PACKAGE_VERSION'"
           case "$PROJECT" in
             agent) tap-agent --help > /dev/null ;;
             studio|watcher|explorer|test) "tap-$PROJECT" --version ;;
