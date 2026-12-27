@@ -123,6 +123,8 @@ Jobs after the resolver:
   app and the test are not in the bundles (owner's decision, 2026-12-25). Publication needs this
   job, so a failure leaves no draft, no Maven or PyPI upload and no public release. The tag already
   exists by then: re-run the failed job after a runner problem, or bump the version after a fix.
+  The script and the test come from the workflow's commit, so a fault in them is fixed on `main` and the
+  same tag resumed.
   Its artifacts, server log and logcat are uploaded as `bundle-smoke-failure`. The macOS and JVM
   bundles are not run.
   0.5.0 is the one exception to bumping: this job stopped it before anything was published, and the
