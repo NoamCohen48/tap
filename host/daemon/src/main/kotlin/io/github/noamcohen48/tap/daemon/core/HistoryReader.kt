@@ -141,37 +141,30 @@ internal class HistoryReader(
             descriptor.issuesList.forEach { issue(it.sourceId, it.kind, it.message) }
             val lower = if (state.hasFromTimeMs()) state.fromTimeMs else null
             val span = recording?.spansList?.firstOrNull { it.sourceId == source.id }
-            val (firstKept, firstKeptAt) =
-                synchronized(store) { source.segments.firstOrNull()?.let { it.first to it.firstAt } ?: (source.cursor + 1 to Long.MAX_VALUE) }
+            val removed = synchronized(store) { source.removed() }.filter { it.first <= boundary.throughSequence }
             if (firstPage) {
-                // Entries the range asked for that retention already removed. A read without a
-                // start begins at the oldest kept entry, so only a bounded or recorded range loses any.
+                // Entries the range asked for that retention already removed.
                 val rangeFirst = (span?.afterCursor ?: 0) + 1
-                val removedInRange =
-                    when {
-                        firstKept <= rangeFirst || boundary.throughSequence < rangeFirst -> false
-                        span != null -> true
-                        lower == null -> false
-                        else -> lower <= synchronized(store) { source.removedAt }.takeIf { it > 0 }.let { it ?: firstKeptAt }
-                    }
-                if (removedInRange) {
+                for (gap in removed) {
+                    if (gap.last < rangeFirst) continue
+                    // What a recording lost counts from its start, whatever the clock said.
+                    if (!(span != null && gap.first <= rangeFirst) && !gap.mayTouch(lower, state.untilTimeMs)) continue
+                    val inside = (lower == null || gap.afterMs >= lower) && gap.beforeMs < state.untilTimeMs
                     issue(
                         source.id,
                         HistoryIssueKind.HISTORY_ISSUE_KIND_EXPIRED,
-                        "retention removed entries in the range, before ${java.time.Instant.ofEpochMilli(firstKeptAt)}",
-                        if (span != null) firstKept - rangeFirst else 0,
+                        "retention removed entries in the range, " +
+                            (if (gap.first > 1) "between ${java.time.Instant.ofEpochMilli(gap.afterMs)} and " else "before ") +
+                            java.time.Instant.ofEpochMilli(gap.beforeMs),
+                        if (span != null || (gap.first > 1 && inside)) minOf(gap.last, boundary.throughSequence) - maxOf(gap.first, rangeFirst) + 1 else 0,
                     )
                 }
-            } else if (firstKept > boundary.firstSequence && boundary.throughSequence >= boundary.firstSequence) {
+            } else {
+                val since = removedEntries(removed, boundary.throughSequence) - boundary.removedEntries
                 // A forward read already past the removed entries lost none of them.
-                val passed = !backwards && state.positioned && state.receivedAtMs >= firstKeptAt
-                if (!passed) {
-                    issue(
-                        source.id,
-                        HistoryIssueKind.HISTORY_ISSUE_KIND_EXPIRED,
-                        "retention removed older entries while paging",
-                        firstKept - boundary.firstSequence,
-                    )
+                val passed = !backwards && state.positioned && removed.none { state.receivedAtMs < it.beforeMs }
+                if (since > 0 && !passed) {
+                    issue(source.id, HistoryIssueKind.HISTORY_ISSUE_KIND_EXPIRED, "retention removed older entries while paging", since)
                 }
             }
             val protection = recording?.id
@@ -360,7 +353,8 @@ internal class HistoryReader(
             val selected =
                 sources(query.selection).filter { source ->
                     query.selection.sourceIdsCount > 0 || recording != null || source.error.isNotEmpty() ||
-                        source.segments.any { segment -> (from == null || segment.at >= from) && segment.firstAt < until }
+                        source.segments.any { segment -> (from == null || segment.at >= from) && segment.firstAt < until } ||
+                        source.removed().any { it.mayTouch(from, until) }
                 }
             require(selected.size <= MAX_SOURCES) { "too many history sources; narrow the time, connection or device selection" }
             StoredHistoryCursor
@@ -382,12 +376,18 @@ internal class HistoryReader(
                             .newBuilder()
                             .setSourceId(source.id)
                             .setThroughSequence(through)
-                            .setFirstSequence(source.segments.firstOrNull()?.first ?: source.cursor + 1)
+                            .setRemovedEntries(removedEntries(source.removed(), through))
                             .build()
                     },
                 ).build()
         }
     }
+
+    /** How many of [removed] are up to [through]. */
+    private fun removedEntries(
+        removed: List<RetainedLogs.Removed>,
+        through: Long,
+    ): Long = removed.sumOf { (minOf(it.last, through) - it.first + 1).coerceAtLeast(0) }
 
     /** The entry [id] names, as an entry key; its source need not be selected. */
     private fun entry(
@@ -512,17 +512,19 @@ internal class HistoryReader(
             .setSequence(sequence)
             .build()
 
-    private companion object {
+    companion object {
+        /** Raised when an older cursor would be read wrongly. */
+        const val CURSOR_VERSION = 3
+
         /** The read order: received time, then source, then sequence. */
-        val NATURAL = compareBy<HistoryEntry>({ it.receivedAtMs }, { it.sourceId }, { it.sequence })
-        const val CURSOR_VERSION = 2
-        const val DEFAULT_LIMIT = 200
-        const val MAX_LIMIT = 5000
-        const val MAX_SOURCES = 512
-        const val CANDIDATE_BYTES = 1536 * 1024
-        const val MAX_PAGE_BYTES = 3 * 1024 * 1024
-        val DRIVER_PACKAGES = setOf("io.github.noamcohen48.tap.driver", "io.github.noamcohen48.tap.driver.test")
-        val DRIVER_TAGS = setOf(io.github.noamcohen48.tap.protocol.ActionLog.TAG)
+        private val NATURAL = compareBy<HistoryEntry>({ it.receivedAtMs }, { it.sourceId }, { it.sequence })
+        private const val DEFAULT_LIMIT = 200
+        private const val MAX_LIMIT = 5000
+        private const val MAX_SOURCES = 512
+        private const val CANDIDATE_BYTES = 1536 * 1024
+        private const val MAX_PAGE_BYTES = 3 * 1024 * 1024
+        private val DRIVER_PACKAGES = setOf("io.github.noamcohen48.tap.driver", "io.github.noamcohen48.tap.driver.test")
+        private val DRIVER_TAGS = setOf(io.github.noamcohen48.tap.protocol.ActionLog.TAG)
     }
 
     /** The Tap driver's own logcat line: by its packages, or by its tags for lines saved without packages. */

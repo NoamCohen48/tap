@@ -143,6 +143,34 @@ class HistoryReaderTest {
         assertTrue(read { fromTimeMs = 11_000; includeLogs = true }.issuesList.isEmpty())
     }
 
+    @Test fun `entries removed between kept ones are reported to the reads they may belong to`() {
+        policy(age = 1_000)
+        val owner = id()
+        val device = store.open(id(), owner, "emu")
+        val before = store.start("checkout", owner, listOf(device.id))
+        device.line(10_000, "recorded")
+        store.stop(before.id)
+        device.line(12_000, "removed")
+        device.line(13_200, "kept")
+        now = 13_300
+        store.maintain()
+
+        fun expired(response: ReadHistoryResponse) = response.issuesList.filter { it.kind == HistoryIssueKind.HISTORY_ISSUE_KIND_EXPIRED }.map { it.missingEntries }
+
+        val all = read { includeLogs = true; limit = 1 }
+        assertEquals(listOf("recorded"), all.entriesList.map(::text))
+        assertEquals(listOf(1L), expired(all))
+        // Known since the first page, so not told again as if it had just happened.
+        val rest = read { cursor = all.page.nextCursor }
+        assertEquals(listOf("kept") to emptyList(), rest.entriesList.map(::text) to expired(rest))
+
+        val between = read { includeLogs = true; fromTimeMs = 11_900; untilTimeMs = 12_100 }
+        assertTrue(between.entriesList.isEmpty())
+        assertEquals(1, expired(between).size)
+        assertTrue(read { includeLogs = true; fromTimeMs = 13_100 }.issuesList.isEmpty())
+        assertTrue(read { includeLogs = true; selection = HistorySelection.newBuilder().setRecordingId(before.id).build() }.issuesList.isEmpty())
+    }
+
     @Test fun `entries past the retention age in a kept file are reported with their count`() {
         policy(age = 1_000)
         val device = store.open(id(), id(), "emu")

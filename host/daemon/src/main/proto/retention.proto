@@ -66,7 +66,8 @@ message StoredRecording {
 message StoredSourceBoundary {
   string source_id = 1;
   uint64 through_sequence = 2;
-  uint64 first_sequence = 3;
+  // How many of its entries retention had removed when the read began.
+  uint64 removed_entries = 3;
 }
 
 // An entry's place in the read order: received time, then source, then sequence.

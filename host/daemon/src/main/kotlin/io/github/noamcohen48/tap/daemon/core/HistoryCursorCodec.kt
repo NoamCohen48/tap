@@ -46,7 +46,7 @@ internal class HistoryCursorCodec(
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes.copyOfRange(0, NONCE_BYTES)))
             return StoredHistoryCursor.parseFrom(cipher.doFinal(bytes, NONCE_BYTES, bytes.size - NONCE_BYTES)).also {
-                require(it.version == 2) { "this history cursor is from an older daemon; start a new read" }
+                require(it.version == HistoryReader.CURSOR_VERSION) { "this history cursor is from an older daemon; start a new read" }
             }
         } catch (invalid: GeneralSecurityException) {
             throw IllegalArgumentException("invalid or expired history cursor", invalid)
