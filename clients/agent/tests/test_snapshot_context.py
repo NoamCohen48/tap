@@ -71,6 +71,13 @@ def test_dedup_passwords_hints_limits_and_scroll_containers():
     assert 'context="' + "x" * 79 + '…"' in render.snapshot_text(screen(root, long), render.INTERACTIVE)
 
 
+def test_a_password_that_another_text_of_its_field_repeats_is_hidden_there():
+    field = _node("e1", text="abc123", content_description="Login abc123", hint="Password", error="ABC123 is too short", password=True, interactive=True)
+    line = render.node_line(field)
+    assert "abc123" not in line.lower()
+    assert 'password  desc="Login …"' in line and 'hint="Password"' in line and 'error="… is too short"' in line
+
+
 def test_labeled_groups_survive_collapsed_wrappers():
     nodes = (
         _node("e1", depth=0, text="Connectivity"),

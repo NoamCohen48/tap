@@ -51,7 +51,8 @@ internal class Synthesised(
  *
  * Uniqueness is checked with [DumpMatcher] across all visible windows. Every emitted selector
  * includes the owning package as an ordinary predicate, passes shared [CommandValidation], and
- * compiles to the same plan the driver uses. A node with no string property gets no selector.
+ * compiles to the same plan the driver uses. A node with no string property gets no selector. What a password
+ * field holds is in none.
  */
 internal class SelectorSynthesis(
     hierarchy: Hierarchy,
@@ -91,9 +92,13 @@ internal class SelectorSynthesis(
     ): List<Synthesised> {
         val packageName = node.packageName ?: node.windowPackage
         val resource = resource(node.resourceName, packageName)
-        val text = node.text?.usable()?.let { Nodes.text(it) }
-        val description = node.contentDescription?.usable()?.let { Nodes.contentDescription(it) }
-        val hint = node.hint?.usable()?.let { Nodes.hint(it) }
+        // A selector is shown, saved and logged, also as the ancestor of another node's, so none looks for a password.
+        val secret = node.text?.takeIf { node.password && !node.showingHint && it.isNotEmpty() }
+
+        fun String.open(): String? = usable()?.takeUnless { secret != null && it.contains(secret, ignoreCase = true) }
+        val text = node.text?.open()?.let { Nodes.text(it) }
+        val description = node.contentDescription?.open()?.let { Nodes.contentDescription(it) }
+        val hint = node.hint?.open()?.let { Nodes.hint(it) }
         val className = node.className?.usable()?.let { Nodes.className(it) }
 
         fun pair(

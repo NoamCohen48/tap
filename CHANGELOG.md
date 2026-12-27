@@ -74,6 +74,8 @@ name the components affected. Earlier releases used independent version lines. T
   first, was on every page with one of them, and a saved capture had it twice. Later pages keep to `--step`, `--last` and
   the kept range; they could add other steps.
 - **tap-agent**: `history --since-marker` in a project without history says so. It searched the markers of every project.
+- **Security, server and tap-agent**: a snapshot no longer shows a password that the label, hint or error of its own field
+  repeats, and no selector the server suggests looks for one, also not as the parent of another element.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again

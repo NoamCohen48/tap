@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import re
 from dataclasses import dataclass
 
 from tap_e2e import ElementSnapshot, NodeChange, NodeFlag, ScreenNode, ScreenSnapshot, StandardAction, WindowKind
@@ -66,8 +68,19 @@ def accepts(node: ScreenNode) -> list[str]:
     return words
 
 
+def _without_password(node: ScreenNode) -> ScreenNode:
+    """A password field whose other texts repeat what it holds, without it there. Its label, hint and error
+    are otherwise what tells which field it is and what is wrong with it."""
+    if not node.password or node.showing_hint or not node.text:
+        return node
+    held = re.compile(re.escape(node.text), re.IGNORECASE)
+    return dataclasses.replace(node, content_description=node.content_description and held.sub("…", node.content_description),
+                               hint=node.hint and held.sub("…", node.hint), error=node.error and held.sub("…", node.error))
+
+
 def node_line(node: ScreenNode, context: str = "") -> str:
     """``@e3  [Button] "Log in"  id=login_button  focused``."""
+    node = _without_password(node)
     parts = [f"@{node.ref}"] if node.ref else []
     if node.class_name:
         parts.append(f"[{node.class_name.rsplit('.', 1)[-1]}]")
