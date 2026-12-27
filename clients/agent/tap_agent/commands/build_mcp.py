@@ -20,20 +20,27 @@ from ..core import EXIT_APP_DIED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError
 from ..targets import UsageError
 from . import COMMANDS
 from .common import SESSION, step_options
+from .more_tools import more_tools
 from .registry import READS, SECONDS, Arg, Command, Entry, Image, Param, Result
 
 STEP = Entry("mcp", step_options)
 
 
-def tools(agent_for: Callable[[str], Agent], *, allow_run: bool = False) -> list[Tool]:
-    built = []
+def tools(agent_for: Callable[[str], Agent], *, allow_run: bool = False, every: bool = False) -> list[Tool]:
+    """The everyday tools and the two that reach the others, or ``every`` tool. One that must be allowed is
+    listed when it is."""
+    built, listed = [], set()
     for command in COMMANDS.values():
         if "mcp" in command.entries and (allow_run or not command.opt_in):
             effect = command.effect
             hints = None if effect is None else ToolAnnotations(
                 read_only_hint=effect.read_only, destructive_hint=effect.destructive, idempotent_hint=effect.idempotent)
             built.append(_strict(Tool.from_function(_tool(command, agent_for), name=command.tool, description=command.about, annotations=hints)))
-    return built
+            if command.everyday or command.opt_in:
+                listed.add(command.tool)
+    if every:
+        return built
+    return [tool for tool in built if tool.name in listed] + [_strict(tool) for tool in more_tools({tool.name: tool for tool in built}, listed)]
 
 
 def _strict(tool: Tool) -> Tool:

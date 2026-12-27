@@ -76,7 +76,7 @@ async def test_mcp_overlay_uses_only_matching_refs_and_current_orientation_pixel
     )
     original = Image.new("RGBA", (120, 70), (255, 255, 255, 192))
     fake.devices.screenshot_responder = lambda request, context: response(original, snapshot=snapshot)
-    async with Client(create_server(lambda _: agent), mode="legacy") as client:
+    async with Client(create_server(lambda _: agent, every_tool=True), mode="legacy") as client:
         result = await client.call_tool("screenshot", {"overlay_refs": True, "save": False})
     assert not result.is_error
     assert fake.devices.screenshot_requests[0].include_snapshot

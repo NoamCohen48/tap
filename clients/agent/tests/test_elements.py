@@ -127,7 +127,7 @@ def test_cli_routes_state_text_projection_device_and_budget(fake, agent):
 async def test_mcp_tool_has_read_only_schema_and_forwards_the_same_options(fake, agent):
     agent.attach("emulator-5554")
     fake.devices.responder = _reply
-    async with Client(create_server(lambda _: agent), mode="legacy") as client:
+    async with Client(create_server(lambda _: agent, every_tool=True), mode="legacy") as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         tool = tools["elements"]
         assert tool.annotations.read_only_hint is True
@@ -154,7 +154,7 @@ async def test_mcp_tool_has_read_only_schema_and_forwards_the_same_options(fake,
 @pytest.mark.anyio
 async def test_mcp_rejects_refs_and_picks_and_reports_bulk_failures(fake, agent):
     agent.attach("emulator-5554")
-    async with Client(create_server(lambda _: agent), mode="legacy") as client:
+    async with Client(create_server(lambda _: agent, every_tool=True), mode="legacy") as client:
         before = len(fake.devices.commands)
         for target in ("@e7", "id=option,index=0"):
             result = await client.call_tool("elements", {"target": target})

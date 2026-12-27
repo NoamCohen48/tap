@@ -23,7 +23,7 @@ ReadJson = Annotated[bool, Arg("With a read (no action): structured JSON instead
 Towards = Annotated[Direction, Arg("The content to reveal (down: what is below; the finger moves up).")]
 
 
-@command("tap", help="Tap a node")
+@command("tap", everyday=True, help="Tap a node")
 def tap(
     agent: Agent, device: Device, target: Target, *,
     long: Annotated[bool, Arg("Long-press instead.", one_of="kind")] = False,
@@ -40,14 +40,14 @@ def tap(
                      allow_reach_below=allow_reach_below, count=count, interval=interval, duration=duration, timeout=timeout)
 
 
-@command("fill", help="Replace a field's text (no key events)")
+@command("fill", everyday=True, help="Replace a field's text (no key events)")
 def fill(agent: Agent, device: Device, target: Target, text: Annotated[str, Arg("The new text.")], *,
          timeout: Budget = None, sensitive: Sensitive = False, settle: Settle = None):
     """Replace a field's text (accessibility set-text; no key events)."""
     return agent.fill(target, text, device, settle=acts(settle), sensitive=sensitive, timeout=timeout)
 
 
-@command("type", help="Type into the focused field, or into TARGET after tapping it and waiting for its focus")
+@command("type", everyday=True, help="Type into the focused field, or into TARGET after tapping it and waiting for its focus")
 def type_text(
     agent: Agent, device: Device,
     target: Annotated[str | None, Arg("Optional ref or selector; SDK taps it and waits for focus first.", cli_help=f"Optional, first as for fill: {TARGET_ON_CLI}")],
@@ -112,7 +112,7 @@ def keyboard(
     return agent.keyboard(action, device, settle=acts(settle, action is not None), as_json=as_json)
 
 
-@command("scroll", help="Scroll a node towards a content edge (down reveals content below); says whether there is more")
+@command("scroll", everyday=True, help="Scroll a node towards a content edge (down reveals content below); says whether there is more")
 def scroll(agent: Agent, device: Device, target: Target, direction: Towards, *,
            percent: Percent = 80, timeout: Budget = None, settle: Settle = None):
     """One scroll gesture on a scrollable node; `down` reveals content below. The result says
@@ -120,7 +120,7 @@ def scroll(agent: Agent, device: Device, target: Target, direction: Towards, *,
     return agent.scroll(target, direction, device, settle=acts(settle), percent=percent, timeout=timeout)
 
 
-@command("scroll-until", help="Bounded SDK scroll until a descendant target exists, then print what changed")
+@command("scroll-until", everyday=True, help="Bounded SDK scroll until a descendant target exists, then print what changed")
 def scroll_until(
     agent: Agent, device: Device, target: Annotated[str, Arg(f"The scroll container. {TARGET}", cli_help=f"The scroll container: {TARGET_ON_CLI}")],
     destination: Annotated[str, Arg("The descendant to find: a ref (@e7) or selector terms, as for {target}.")], *,
@@ -132,7 +132,7 @@ def scroll_until(
     return agent.scroll_until(target, destination, direction, device, acts(settle), max_scrolls=max_scrolls, percent=percent, timeout=timeout)
 
 
-@command("swipe", help="Swipe across a node, the finger moving towards --finger")
+@command("swipe", everyday=True, help="Swipe across a node, the finger moving towards --finger")
 def swipe(agent: Agent, device: Device, target: Target, *,
           finger: Annotated[Direction, Arg("Where the finger moves; up reveals what is below (scroll down).")],
           percent: Percent = 80, timeout: Budget = None, settle: Settle = None):
@@ -164,7 +164,7 @@ def pinch(agent: Agent, device: Device, target: Target,
     return agent.pinch(target, how, percent, device, settle=acts(settle), timeout=timeout)
 
 
-@command("key", help="Press a key: any Android key name (back, home, enter, volume-up, media-play-pause, ...) or code:N",
+@command("key", everyday=True, help="Press a key: any Android key name (back, home, enter, volume-up, media-play-pause, ...) or code:N",
          deaths=lambda given: not given["list_keys"])  # a table, not a step: it works without `tap start`
 def key(
     agent: Agent, device: Device,

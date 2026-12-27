@@ -69,7 +69,8 @@ tap-agent release
   `tap-agent skill install [--user | --dir DIR]` writes `SKILL.md` into a skills folder (by default
   `.claude/skills` in the current directory).
 - `tap-agent mcp` serves the same steps as MCP tools over stdio, e.g. for Claude Code:
-  `claude mcp add tap -- tap-agent mcp`.
+  `claude mcp add tap -- tap-agent mcp`. A client is told about the everyday tools, `more_tools` and `use_tool`;
+  `--tools all` lists every tool.
 
 ## Experimental Wi-Fi commands
 

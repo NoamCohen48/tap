@@ -185,7 +185,7 @@ async def test_mcp_queries_and_budget_schema_match_core(fake, agent):
         return None
 
     fake.devices.responder = respond
-    async with Client(create_server(lambda _: agent), mode="legacy") as client:
+    async with Client(create_server(lambda _: agent, every_tool=True), mode="legacy") as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         for name in ("wait", "settle", "toast", "notification", "permission"):
             budget = tools[name].input_schema["properties"]["timeout_seconds"]

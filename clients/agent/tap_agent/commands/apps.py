@@ -9,7 +9,7 @@ from .input import ReadJson
 from .registry import Arg, command
 
 
-@command("app", help="App lifecycle: " + ", ".join(APP_ACTIONS) + " (foreground brings a running app back, background sends it away, visible waits until it owns the focused window)")
+@command("app", everyday=True, help="App lifecycle: " + ", ".join(APP_ACTIONS) + " (foreground brings a running app back, background sends it away, visible waits until it owns the focused window)")
 def app(
     agent: Agent, device: Device, action: Literal[APP_ACTIONS], package: Package,  # pyright: ignore[reportInvalidTypeForm]
     argument: Annotated[str | None, Arg("launch/cold-launch: activity (optional); open-link: URI; install: APK path; grant/revoke/granted: permission; "
@@ -32,7 +32,7 @@ def app(
                      settle=acts(settle, action in APP_SETTLES))
 
 
-@command("permission", help="List the permission dialog's buttons, or press one")
+@command("permission", everyday=True, help="List the permission dialog's buttons, or press one")
 def permission(
     agent: Agent, device: Device,
     choice: Annotated[Literal[PERMISSION_CHOICES] | None, Arg("The button to press; omit to list them.")] = None, *,  # pyright: ignore[reportInvalidTypeForm]

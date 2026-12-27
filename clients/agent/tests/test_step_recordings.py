@@ -485,7 +485,7 @@ async def test_the_mcp_tool_cleans_only_the_device_that_was_meant(fake, agent, t
     for serial in ("first", "second"):
         agent.attach(serial)
         agent.capture(name=f"on-{serial}", device=serial, out=tmp_path / serial)
-    async with Client(create_server(lambda session: agent), mode="legacy") as client:
+    async with Client(create_server(lambda session: agent, every_tool=True), mode="legacy") as client:
         for wrong in ({"device": ""}, {"serial": "second"}):  # neither may mean "every device"
             refused = await client.call_tool("capture_clean", {"all_captures": True, **wrong})
             assert refused.is_error, refused

@@ -13,7 +13,7 @@ from tap_agent.mcp_server import create_server
 
 @pytest.fixture
 def server(agent):
-    return create_server(lambda _: agent, default_session="agent")
+    return create_server(lambda _: agent, default_session="agent", every_tool=True)
 
 
 def test_cli_private_files_and_bundles_use_owner_only_outputs(fake, agent, tmp_path):

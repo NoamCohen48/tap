@@ -110,6 +110,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **tap-agent** (breaking): each project has a session of its own (`agent-<folder>-<hash>`) instead of one named `agent` for all.
   Agents of two projects shared that one, and could press buttons in each other's app without a word. `attach` prints the name, and
   says when the device was attached already and last used. `--session` and `TAP_AGENT_SESSION` work as before.
+- **tap-agent** (breaking): `tap-agent mcp` lists the 22 everyday tools instead of 95, which took about 30,000 tokens of the model's
+  context. Two new ones reach the rest: `more_tools` lists and describes them, `use_tool` runs one. `--tools all` lists every tool as before.
 - **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
   so one could type the other's value. Goals saved before are worked out again.
 - **tap-agent**: `goal` is marked experimental: its options, its output and what it keeps may change in any release.

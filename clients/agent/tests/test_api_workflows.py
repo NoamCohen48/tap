@@ -329,7 +329,7 @@ def test_cli_forwards_new_parameters(fake, agent):
 @pytest.mark.anyio
 async def test_mcp_workflow_schema_and_forwarding(fake, agent):
     agent.attach("first")
-    server = create_server(lambda _: agent, default_session="agent")
+    server = create_server(lambda _: agent, default_session="agent", every_tool=True)
     async with Client(server, mode="legacy") as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
         assert "installed" in tools["app"].input_schema["properties"]["action"]["enum"]

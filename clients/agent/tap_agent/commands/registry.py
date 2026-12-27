@@ -251,6 +251,9 @@ class Command:
     """An MCP tool only with ``tap-agent mcp --allow-run``."""
     picture: bool = False
     """The MCP tool returns an image, so it only names a new app death: an error would lose the image."""
+    everyday: bool = False
+    """An MCP client is told of it at the start; the others it finds with ``more_tools``. For what most tasks
+    need: each one costs every task its description."""
 
     def cli(self, function: Callable[..., Any]) -> "Command":
         """What the CLI calls instead of the command's function."""
@@ -274,19 +277,19 @@ COMMANDS: dict[str, Command] = {}
 def command(
     name: str, *, help: str | None = None, about: str | None = None, only: Surface | None = None, tool: str | None = None,
     under: str | None = None, effect: Effect | None = None, deaths: bool | Callable[[Mapping[str, Any]], bool] = True,
-    session: bool = True, opt_in: bool = False, picture: bool = False,
+    session: bool = True, opt_in: bool = False, picture: bool = False, everyday: bool = False,
 ) -> Callable[[Callable[..., Any]], Command]:
     """Declares a command. ``only``: it has one surface; so has one ``under`` a verb that covers it on
     the command line. ``help`` and ``about`` replace what the docstring says. ``deaths``: it reports
     app deaths after its output; not for one that needs no session, ends it, or reports them itself.
-    ``session=False``: it asks the server, so the MCP tool takes no session."""
+    ``session=False``: it asks the server, so the MCP tool takes no session. ``everyday``: see ``Command``."""
 
     def register(function: Callable[..., Any]) -> Command:
         described = about or inspect.cleandoc(function.__doc__ or "")
         surfaces: Sequence[Surface] = ("mcp",) if under else (only,) if only else ("cli", "mcp")
         made = Command(
             name, described, help or " ".join(described.split()), {surface: Entry(surface, function) for surface in surfaces},
-            effect, deaths, session, tool or name.replace("-", "_"), under, opt_in, picture,
+            effect, deaths, session, tool or name.replace("-", "_"), under, opt_in, picture, everyday,
         )
         if name in COMMANDS:
             raise ValueError(f"two commands are called {name}")

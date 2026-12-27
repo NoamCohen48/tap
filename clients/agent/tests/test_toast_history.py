@@ -98,7 +98,7 @@ def test_cli_and_mcp_take_the_same_match_options(fake, agent):
     assert (by_cli.title, by_cli.mode, by_cli.ignore_case) == (r"order \d+", pb.MATCH_REGEX, True)
 
     async def by_mcp():
-        async with Client(create_server(lambda _: agent)) as client:
+        async with Client(create_server(lambda _: agent, every_tool=True)) as client:
             toasts = await client.call_tool("toast", {"text": r"saved \w+", "mode": "regex", "ignore_case": True})
             await client.call_tool("notification", {"wait": True, "title": r"order \d+", "mode": "regex", "ignore_case": True})
             return toasts

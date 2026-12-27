@@ -214,7 +214,7 @@ async def test_mcp_steps_report_deaths_and_take_expect_death(fake, tmp_path):
         return agents[-1]
 
     try:
-        async with Client(create_server(agent_for, default_session="agent"), mode="legacy") as client:
+        async with Client(create_server(agent_for, default_session="agent", every_tool=True), mode="legacy") as client:
             assert not (await client.call_tool("attach", {"serial": "emulator-5554"})).is_error
             fake.devices.deaths.append(death(1))
             result = await client.call_tool("tap", {"target": "text=Pay"})
@@ -359,7 +359,7 @@ async def test_a_read_only_mcp_tool_names_a_death_and_leaves_it_to_the_next_step
         def agent_for(session: str) -> Agent:
             return agents.setdefault(session, Agent(session, client=tap, out_dir=tmp_path / session))
 
-        async with Client(create_server(agent_for, default_session="agent"), mode="legacy") as client:
+        async with Client(create_server(agent_for, default_session="agent", every_tool=True), mode="legacy") as client:
             assert not (await client.call_tool("attach", {"serial": "emulator-5554"})).is_error
             before = {path for path in tmp_path.rglob("*") if "deaths" in path.name}
             fake.devices.deaths.append(death(1))

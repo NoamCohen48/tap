@@ -120,7 +120,7 @@ def activity(agent: Agent, device: Device, *, as_json: AsJson = False):
     return agent.activity(device, as_json=as_json)
 
 
-@command("condition", help="Device conditions (animations, dark mode, font scale, density, network switches, languages, stay awake, accessibility display): print or change until release")
+@command("condition", everyday=True, help="Device conditions (animations, dark mode, font scale, density, network switches, languages, stay awake, accessibility display): print or change until release")
 def condition(
     agent: Agent, device: Device,
     name: Annotated[Literal[CONDITIONS] | None, Arg("The condition to read or change; omit to read them all.")] = None,  # pyright: ignore[reportInvalidTypeForm]

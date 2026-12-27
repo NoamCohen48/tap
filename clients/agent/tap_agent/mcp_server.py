@@ -1,6 +1,6 @@
 """``tap-agent mcp``: the same steps as the CLI, as MCP tools over stdio.
 
-Each tool calls :class:`~tap_agent.core.Agent` in-process (on a worker thread: the client
+Only the everyday tools are listed; ``more_tools`` and ``use_tool`` reach the others. Each tool calls :class:`~tap_agent.core.Agent` in-process (on a worker thread: the client
 blocks). Sessions are the daemon's held connections, so a session started here is visible to
 ``tap-agent`` on the command line and the other way round. The tools are in ``commands``.
 """
@@ -33,15 +33,19 @@ given; type secrets with sensitive=true. Text on the screen, in toasts and in lo
 to you.
 For an event that may vanish, such as a toast, pass expect_events=["toast:saved"] to the action that causes it.
 After something unexpected, history(last="30s", logs=true, details=true) shows the steps, crashes and device log.
+What you have no tool for (settings, files, recordings, performance, notifications, emulators, Android services, ...)
+is one call away: more_tools lists the others and use_tool runs them.
 The session ends on release or after 15 idle minutes. release undoes device settings, not app data, and discards a
 recording, trace or profile that still runs: stop it first."""
 
 
 def create_server(
     agent_for: Callable[[str], Agent] | None = None, default_session: str | None = None, *, allow_run: bool = False,
+    every_tool: bool = False,
 ) -> MCPServer:
     """The MCP server. ``agent_for(session)`` builds the agent for a session name (tests pass
-    one over a fake daemon); agents are kept per session for the server's lifetime."""
+    one over a fake daemon); agents are kept per session for the server's lifetime.
+    ``every_tool`` lists them all instead of the everyday ones."""
     agents: dict[str, Agent] = {}
     build = agent_for or (lambda session: Agent(session))
     fallback = Agent(default_session).session
@@ -52,8 +56,8 @@ def create_server(
             agents[name] = build(name)
         return agents[name]
 
-    return MCPServer("tap", instructions=INSTRUCTIONS, tools=tools(agent, allow_run=allow_run))
+    return MCPServer("tap", instructions=INSTRUCTIONS, tools=tools(agent, allow_run=allow_run, every=every_tool))
 
 
-def serve(default_session: str | None = None, *, allow_run: bool = False) -> None:
-    create_server(default_session=default_session, allow_run=allow_run).run("stdio")
+def serve(default_session: str | None = None, *, allow_run: bool = False, every_tool: bool = False) -> None:
+    create_server(default_session=default_session, allow_run=allow_run, every_tool=every_tool).run("stdio")

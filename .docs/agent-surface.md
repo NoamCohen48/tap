@@ -246,7 +246,12 @@ device at a time) and ignore the per-serial lock.
    had drifted apart in names, defaults and texts). To add a command, add its function to the
    module of its area and its verb to a group in `scripts/gen_reference.py`; `registry.py` says how
    types, `Arg`, `Settle` and `effect` map to each surface. What a surface must do differently is a
-   second function with `@name.cli` or `@name.mcp` (`mic`, `run`). No framework (Typer, Click)
+   second function with `@name.cli` or `@name.mcp` (`mic`, `run`).
+   An MCP client is told about the tools marked `everyday=True` and two that find and run the others
+   (`more_tools.py`, 2026-12-27): all 95 took 121 KB, about 30,000 tokens, of every task. `use_tool` runs a tool by its
+   name and JSON arguments, not a CLI line: a line would get around `--allow-run`, could read the stdin that MCP
+   itself uses, and has no pictures. What is lost is the per-tool hints: a client that asks before
+   tools that may destroy asks for every `use_tool` (`tests/test_more_tools.py`). No framework (Typer, Click)
    does both sides, and argparse keeps the CLI free of dependencies. The core is one module per
    area too (`tap_agent/core/`). The core is a client of the daemon through `tap-e2e`
    only, which gains what the agent needs and any Python user can use: held connections

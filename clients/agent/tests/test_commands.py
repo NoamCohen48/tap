@@ -93,7 +93,7 @@ def test_the_command_line_reads_what_the_function_takes(poke):
 @pytest.mark.anyio
 async def test_the_tool_takes_the_same_as_json(poke):
     agent = _Agent()
-    server = MCPServer("test", tools=build_mcp.tools(lambda session: agent))
+    server = MCPServer("test", tools=build_mcp.tools(lambda session: agent, every=True))
     async with Client(server, mode="legacy") as client:
         (tool,) = (await client.list_tools()).tools
         fields = tool.input_schema["properties"]

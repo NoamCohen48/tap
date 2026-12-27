@@ -56,10 +56,14 @@ def run_script(
 
 
 @command("mcp", help="Run the MCP server on stdio (same sessions as the CLI)", only="cli", deaths=False)
-def mcp(*, allow_run: Annotated[bool, Arg("Enable run_python, which executes Python on this host.")] = False):
+def mcp(
+    *, allow_run: Annotated[bool, Arg("Enable run_python, which executes Python on this host.")] = False,
+    tools: Annotated[Literal["everyday", "all"], Arg("everyday: what most tasks need, and two tools that find and run the others; "
+                                                     "all: every tool, about 30,000 tokens of the model's context.")] = "everyday",
+):
     from ..mcp_server import serve
 
-    serve(allow_run=allow_run)
+    serve(allow_run=allow_run, every_tool=tools == "all")
 
 
 def skill_topics() -> list[str]:

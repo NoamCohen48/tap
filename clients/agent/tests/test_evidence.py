@@ -140,7 +140,7 @@ def test_history_lists_and_saves_recorded_screens(fake, agent, tmp_path):
 
 @pytest.mark.anyio
 async def test_mcp_returns_the_picture_with_the_outline(fake, agent, failed):
-    async with Client(create_server(lambda _: agent), mode="legacy") as client:
+    async with Client(create_server(lambda _: agent, every_tool=True), mode="legacy") as client:
         result = await client.call_tool("evidence", {"evidence_id": "e1", "save": False})
         unknown = await client.call_tool("evidence", {"evidence_id": "gone"})
     assert not result.is_error and "Card declined" in result.content[0].text
