@@ -29,7 +29,12 @@ trap finish EXIT
 tap start
 tap status
 
+# A home screen that froze while the emulator booted leaves its "isn't responding" dialog over the app
+# under test. The setting only stops later ones; ending the launcher takes this one away.
 adb -s "$serial" shell settings put global hide_error_dialogs 1
+home="$(adb -s "$serial" shell cmd package resolve-activity --brief \
+  -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1 | cut -d/ -f1)"
+adb -s "$serial" shell am force-stop "$home"
 adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
 adb -s "$serial" shell wm dismiss-keyguard
 adb -s "$serial" install -r "$fixture_apk"
