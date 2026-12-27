@@ -95,6 +95,8 @@ name the components affected. Earlier releases used independent version lines. T
   second call failed. The server reads that screen (`AddToMapRequest.read_screens`), and the answer says when it could not.
 - **Python SDK**: an `AsyncMicrophone` that ends, as when the server or the device is lost, cancels the async sources it plays.
   They ran on, and one that waited never ended.
+- **Python SDK**: a value that a newer server adds no longer fails the whole answer. Performance events, launch reports and
+  `MicrophoneState` say `UNKNOWN`, an audio source `"unknown"`, and a window or content event leaves that change out.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again

@@ -249,7 +249,11 @@ def source_value(source: str) -> int:
 
 
 def source_name(value: int) -> str:
-    return pb.AudioSource.Name(value).removeprefix("AUDIO_SOURCE_").lower()
+    """The name of a source; ``unknown`` for one of a newer server."""
+    try:
+        return pb.AudioSource.Name(value).removeprefix("AUDIO_SOURCE_").lower()
+    except ValueError:
+        return "unknown"
 
 
 def milliseconds(seconds: float | None) -> int:

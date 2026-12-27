@@ -360,12 +360,12 @@ def header(device: Any, value: Any) -> pb.InjectMicrophoneHeader:
 
 
 def status(message: pb.MicrophoneStatus) -> Any:
+    from ._proto import _named
     from .models import MicrophonePreset, MicrophoneState, MicrophoneStatus
 
-    name = pb.MicrophonePreset.Name(message.preset).removeprefix("MICROPHONE_PRESET_")
     return MicrophoneStatus(
-        state=MicrophoneState(pb.MicrophoneState.Name(message.state).removeprefix("MICROPHONE_STATE_")),
-        preset=None if name == "UNSPECIFIED" else MicrophonePreset(name),
+        state=_named(MicrophoneState, pb.MicrophoneState, message.state, "MICROPHONE_STATE_", MicrophoneState.UNKNOWN),
+        preset=_named(MicrophonePreset, pb.MicrophonePreset, message.preset, "MICROPHONE_PRESET_", None),
         frames_played=message.frames_played,
         frames_total=message.frames_total,
         clock_id=message.clock_id,

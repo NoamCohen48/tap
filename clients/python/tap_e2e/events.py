@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 import grpc
 
 from . import _gen as pb
+from ._proto import _named
 from .client import _map_rpc_error
 from .errors import TapError, WaitTimeoutError
 from .models import CallOutcome
@@ -182,12 +183,18 @@ def _optional(message, field: str) -> int | None:
     return getattr(message, field) if message.HasField(field) else None
 
 
+def _changes(kind, proto_enum, values, prefix: str) -> frozenset:
+    """The changes this client knows: a newer server can name others."""
+    known = (_named(kind, proto_enum, value, prefix, None) for value in values)
+    return frozenset(change for change in known if change is not None)
+
+
 def _window_changes(values) -> frozenset[WindowChange]:
-    return frozenset(WindowChange[pb.WindowChange.Name(v).removeprefix("WINDOW_CHANGE_")] for v in values if v)
+    return _changes(WindowChange, pb.WindowChange, values, "WINDOW_CHANGE_")
 
 
 def _content_changes(values) -> frozenset[ContentChange]:
-    return frozenset(ContentChange[pb.ContentChange.Name(v).removeprefix("CONTENT_CHANGE_")] for v in values if v)
+    return _changes(ContentChange, pb.ContentChange, values, "CONTENT_CHANGE_")
 
 
 def _decode(event: pb.DeviceEvent) -> DeviceEvent | None:
