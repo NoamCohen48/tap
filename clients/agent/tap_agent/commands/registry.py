@@ -89,6 +89,9 @@ class Arg:
     """The choices MCP offers, when another tool has the rest."""
     blank: bool = False
     """An empty text is a value, not a left-out argument."""
+    narrows: bool = False
+    """Leaving it out does more, as with a filter of what is deleted. MCP refuses ``null`` and an empty text, which
+    elsewhere mean "left out": a caller whose value is missing would do the most without meaning it."""
     mcp_default: Any = None
     """What the MCP schema shows as the default of an argument whose ``None`` means "as usual"."""
     rest: bool = False

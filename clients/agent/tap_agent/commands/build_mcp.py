@@ -167,6 +167,8 @@ def _field(param: Param, entry: Entry) -> inspect.Parameter:
             default, extra = Field(default_factory=lambda: list(param.default or ())), [BeforeValidator(lambda value: value or [])]
     elif arg.mcp_default is not None:
         kind, default = bool, arg.mcp_default
+    elif arg.narrows:
+        return _narrowing_field(param.mcp_name, entry.told(arg.help))
     elif param.kind in ("str", "bytes") and param.optional and not arg.blank and arg.parse_mcp is None:
         default, extra = "", [BeforeValidator(lambda value: "" if value is None else value)]
     elif param.optional:
@@ -189,7 +191,15 @@ def _type(param: Param) -> Any:
     return param.type
 
 
+def _narrowing_field(name: str, help: str) -> inspect.Parameter:
+    """A text that is given or left out, never ``null`` or empty (``Arg.narrows``)."""
+    annotation = Annotated[str, Field(description=help, min_length=1, json_schema_extra=lambda schema: schema.pop("default", None))]
+    return inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=annotation)
+
+
 def _text_field(name: str, arg: Arg) -> inspect.Parameter:
+    if arg.narrows:
+        return _narrowing_field(name, arg.help)
     if arg.blank:
         return inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=Annotated[str | None, Field(description=arg.help)])
     annotation = Annotated[str, BeforeValidator(lambda value: "" if value is None else value), Field(description=arg.help)]

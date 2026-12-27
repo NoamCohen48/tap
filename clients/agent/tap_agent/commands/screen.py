@@ -209,9 +209,9 @@ def _capture_tool(
 # A tool of its own, so that a client asks its user before it deletes and not before it captures.
 @command("capture-clean", under="capture", effect=DESTROYS)
 def capture_clean(
-    agent: Agent, device: Annotated[str | None, Arg("Only this device's bundles; omit for those of every device.", blank=True)],
-    name: Annotated[str | None, Arg("One bundle: its name or id.")] = None, *,
-    older_than: Annotated[str | None, Arg("Every bundle taken longer ago than this duration, e.g. 2h.")] = None,
+    agent: Agent, device: Annotated[str | None, Arg("Only this device's bundles; omit for those of every device.", narrows=True)],
+    name: Annotated[str | None, Arg("One bundle: its name or id.", narrows=True)] = None, *,
+    older_than: Annotated[str | None, Arg("Every bundle taken longer ago than this duration, e.g. 2h.", narrows=True)] = None,
     all_captures: Annotated[bool, Arg("Every bundle.")] = False,
 ):
     """Delete evidence bundles that capture took: one by name, every one older_than, or

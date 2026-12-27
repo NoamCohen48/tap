@@ -543,10 +543,15 @@ async def test_the_mcp_tool_cleans_only_the_device_that_was_meant(fake, agent, t
         agent.attach(serial)
         agent.capture(name=f"on-{serial}", device=serial, out=tmp_path / serial)
     async with Client(create_server(lambda session: agent, every_tool=True), mode="legacy") as client:
-        for wrong in ({"device": ""}, {"serial": "second"}):  # neither may mean "every device"
-            refused = await client.call_tool("capture_clean", {"all_captures": True, **wrong})
-            assert refused.is_error, refused
-        assert "serial" in refused.content[0].text
+        for wrong in ({"device": ""}, {"device": None}, {"older_than": None}, {"name": None}, {"serial": "second"}):  # none may mean "every one"
+            arguments = {"all_captures": True, **wrong}
+            refused = await client.call_tool("capture_clean", arguments)
+            assert refused.is_error and next(iter(wrong)) in refused.content[0].text, refused
+            async with Client(create_server(lambda session: agent), mode="legacy") as short:
+                refused = await short.call_tool("use_tool", {"name": "capture_clean", "arguments": arguments})
+                assert refused.is_error and next(iter(wrong)) in refused.content[0].text, refused
+        (tool,) = [tool for tool in (await client.list_tools()).tools if tool.name == "capture_clean"]
+        assert "default" not in tool.input_schema["properties"]["device"] and tool.input_schema["properties"]["device"]["type"] == "string"
         assert (tmp_path / "first").is_dir() and (tmp_path / "second").is_dir()
         assert not (await client.call_tool("capture_clean", {"all_captures": True, "device": "second"})).is_error
         assert (tmp_path / "first").is_dir() and not (tmp_path / "second").exists()
