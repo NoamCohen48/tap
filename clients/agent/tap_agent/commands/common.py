@@ -51,7 +51,7 @@ MatchMode = Literal[tuple(MODES)]  # pyright: ignore[reportInvalidTypeForm]
 View = Literal["default", "interactive", "all"]
 
 SESSION = Arg("Session name; omit for the default one.", flags=("-s", "--session"),
-              cli_help="Session name (default: $TAP_AGENT_SESSION or 'agent')")
+              cli_help="Session name (default: $TAP_AGENT_SESSION, else one of this project's own)")
 DEVICE = Arg("Serial; needed only when the session has several devices.", flags=("-d", "--device"))
 Device = Annotated[str | None, DEVICE]
 

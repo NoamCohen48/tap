@@ -107,6 +107,9 @@ name the components affected. Earlier releases used independent version lines. T
     - CLI: `watch --until-first` reports app deaths like other commands (exit code 4). `history` takes only one starting point and
       checks `--priority` at once. `emulator-camera` with a file it cannot read is a usage error (exit code 2).
     - CLI: `attach --evidence-image` exists next to `--no-evidence-image`. `--help` shows the range and default of every number.
+- **tap-agent** (breaking): each project has a session of its own (`agent-<folder>-<hash>`) instead of one named `agent` for all.
+  Agents of two projects shared that one, and could press buttons in each other's app without a word. `attach` prints the name, and
+  says when the device was attached already and last used. `--session` and `TAP_AGENT_SESSION` work as before.
 - **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
   so one could type the other's value. Goals saved before are worked out again.
 - **tap-agent**: `goal` is marked experimental: its options, its output and what it keeps may change in any release.

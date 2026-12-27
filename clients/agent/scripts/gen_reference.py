@@ -30,7 +30,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "Sessions and devices",
         "A session is a held connection on the server: it outlives each CLI call, is shared by the "
-        "CLI and the MCP server, and ends on `release` or after 15 idle minutes. `--session NAME` "
+        "CLI and the MCP server, and ends on `release` or after 15 idle minutes. Each project has a "
+        "session of its own; `--session NAME` "
         "(or `TAP_AGENT_SESSION`) keeps several apart. A device is held by one session at a time, "
         "exactly as a test holds it.",
         ["devices", "attach", "sessions", "detach", "release", "server-info", "device-info", "capabilities", "run"],
@@ -288,7 +289,7 @@ def render(verbs: dict[str, argparse.ArgumentParser], tools: dict[str, Tool]) ->
         "| Target | A ref from `snapshot` (`@e12`), or `key=value` terms joined by commas, all of which "
         f"must match. Keys: {cell(SELECTOR_KEYS)}. `~=` means contains. A target matches anywhere on the "
         "screen; `pkg=` keeps it to one app's nodes. |",
-        "| `-s`, `--session NAME` | The session to use (default `$TAP_AGENT_SESSION`, else `agent`). Every verb but `mcp` and `skill` takes it. |",
+        "| `-s`, `--session NAME` | The session to use (default `$TAP_AGENT_SESSION`, else the project's own). Every verb but `mcp` and `skill` takes it. |",
         "| `-d`, `--device SERIAL` | Needed only when the session holds several devices. Every verb that runs on a device takes it. |",
         "| `--no-settle` | Return at once, without printing what changed on the screen (the default of an input, `wait` and `scroll-until`). |",
         "| Durations | `--timeout`, `--idle`, `--wait-for-device`: `500ms`, `10s`, `2m`, or a number of seconds. |",

@@ -37,7 +37,7 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "devices": [
         ("tap-agent devices",
          "85e49002  FREE  API 29  samsung SM-J810G  physical\n"
-         "emulator-5554  LEASED  API 34  Google sdk_gphone64_x86_64  emulator  held by 'agent'"),
+         "emulator-5554  LEASED  API 34  Google sdk_gphone64_x86_64  emulator  held by 'agent-shop-3f9a1c'"),
         ("tap-agent devices unquarantine 85e49002", "85e49002 is not quarantined; nothing to do"),
     ],
     "avds": [("tap-agent avds", "Medium_Phone")],
@@ -51,13 +51,13 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "emulator-camera": [("tap-agent emulator-camera table --png fixture.png --default-baseline", "set table camera poster")],
     "emulator-action": [("tap-agent emulator-action battery-capacity --capacity-percent 67", "")],
     "attach": [
-        ("tap-agent attach emulator-5554", "attached emulator-5554 to session 'agent', idle timeout 15m"),
+        ("tap-agent attach emulator-5554", "attached emulator-5554 to session 'agent-shop-3f9a1c', idle timeout 15m"),
         ("tap-agent attach 85e49002 --wait-for-device 2m --idle 30m",
-         "attached 85e49002 to session 'agent', idle timeout 30m"),
+         "attached 85e49002 to session 'agent-shop-3f9a1c', idle timeout 30m"),
     ],
-    "sessions": [("tap-agent sessions", "agent  idle 2s of 15m  emulator-5554\nci  idle 4m of 15m  85e49002")],
-    "detach": [("tap-agent detach -d 85e49002", "detached 85e49002 from session 'agent'")],
-    "release": [("tap-agent release", "released session 'agent' (detached emulator-5554)")],
+    "sessions": [("tap-agent sessions", "agent-shop-3f9a1c  idle 2s of 15m  emulator-5554\nci  idle 4m of 15m  85e49002")],
+    "detach": [("tap-agent detach -d 85e49002", "detached 85e49002 from session 'agent-shop-3f9a1c'")],
+    "release": [("tap-agent release", "released session 'agent-shop-3f9a1c' (detached emulator-5554)")],
     "run": [
         ("tap-agent run variables", ""),
         ("tap-agent run -c 'print([d.serial for d in devices])'", ""),

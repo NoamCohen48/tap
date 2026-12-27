@@ -79,7 +79,7 @@ and emulators. Your app stays as it is: Tap drives it from the outside.
 
     ```console
     $ tap-agent attach emulator-5554
-    attached emulator-5554 to session 'agent', idle timeout 15m
+    attached emulator-5554 to session 'agent-shop-3f9a1c', idle timeout 15m
     $ tap-agent app cold-launch com.android.settings
     cold-launched com.android.settings (pid 14853)
     $ tap-agent snapshot -i

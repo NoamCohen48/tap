@@ -267,6 +267,15 @@ snapshots, recording evidence video, and coordinate taps. Owned-device
 recording was subsequently approved and added in the SDK coverage follow-up above; it is not a
 passive watcher stream, and coordinate taps remain excluded.
 
+### The default session is the project's (December 2026)
+
+The default name is `agent-<folder>-<hash of the path>` of the Git checkout or working directory
+(`tap_agent/project.py`). One name for everybody meant that two agents of different projects shared a held
+connection: `attach` said "already attached" and the second one drove the first one's device. The CLI and an MCP
+server of one project still meet in one session. Two agents in one project are not told apart, because a CLI
+call has nothing that identifies its agent: `attach` says how long ago the session was used
+(`tests/test_project.py`).
+
 ### Python scripts and cross-SDK sessions
 
 `tap-agent run` runs Python files, inline source (`-c`), or source from stdin (`-`) in a
