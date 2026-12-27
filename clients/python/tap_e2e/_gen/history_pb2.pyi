@@ -89,13 +89,23 @@ class HistoryLogFilter(_message.Message):
     include_driver_lines: bool
     def __init__(self, packages: _Optional[_Iterable[str]] = ..., min_priority: _Optional[_Union[_device_log_pb2.LogPriority, str]] = ..., tags: _Optional[_Iterable[str]] = ..., message_regex: _Optional[str] = ..., exclude_actions: _Optional[bool] = ..., include_driver_lines: _Optional[bool] = ...) -> None: ...
 
+class HistoryEntryId(_message.Message):
+    __slots__ = ("source_id", "sequence")
+    SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    SEQUENCE_FIELD_NUMBER: _ClassVar[int]
+    source_id: str
+    sequence: int
+    def __init__(self, source_id: _Optional[str] = ..., sequence: _Optional[int] = ...) -> None: ...
+
 class ReadHistoryRequest(_message.Message):
-    __slots__ = ("selection", "from_time_ms", "from_marker", "until_time_ms", "until_marker", "step", "include_logs", "log_filter", "newest_first", "limit", "cursor", "include_learning")
+    __slots__ = ("selection", "from_time_ms", "from_marker", "from_entry", "until_time_ms", "until_marker", "until_entry", "step", "include_logs", "log_filter", "newest_first", "limit", "cursor", "include_learning")
     SELECTION_FIELD_NUMBER: _ClassVar[int]
     FROM_TIME_MS_FIELD_NUMBER: _ClassVar[int]
     FROM_MARKER_FIELD_NUMBER: _ClassVar[int]
+    FROM_ENTRY_FIELD_NUMBER: _ClassVar[int]
     UNTIL_TIME_MS_FIELD_NUMBER: _ClassVar[int]
     UNTIL_MARKER_FIELD_NUMBER: _ClassVar[int]
+    UNTIL_ENTRY_FIELD_NUMBER: _ClassVar[int]
     STEP_FIELD_NUMBER: _ClassVar[int]
     INCLUDE_LOGS_FIELD_NUMBER: _ClassVar[int]
     LOG_FILTER_FIELD_NUMBER: _ClassVar[int]
@@ -106,8 +116,10 @@ class ReadHistoryRequest(_message.Message):
     selection: HistorySelection
     from_time_ms: int
     from_marker: str
+    from_entry: HistoryEntryId
     until_time_ms: int
     until_marker: str
+    until_entry: HistoryEntryId
     step: str
     include_logs: bool
     log_filter: HistoryLogFilter
@@ -115,7 +127,7 @@ class ReadHistoryRequest(_message.Message):
     limit: int
     cursor: str
     include_learning: bool
-    def __init__(self, selection: _Optional[_Union[HistorySelection, _Mapping]] = ..., from_time_ms: _Optional[int] = ..., from_marker: _Optional[str] = ..., until_time_ms: _Optional[int] = ..., until_marker: _Optional[str] = ..., step: _Optional[str] = ..., include_logs: _Optional[bool] = ..., log_filter: _Optional[_Union[HistoryLogFilter, _Mapping]] = ..., newest_first: _Optional[bool] = ..., limit: _Optional[int] = ..., cursor: _Optional[str] = ..., include_learning: _Optional[bool] = ...) -> None: ...
+    def __init__(self, selection: _Optional[_Union[HistorySelection, _Mapping]] = ..., from_time_ms: _Optional[int] = ..., from_marker: _Optional[str] = ..., from_entry: _Optional[_Union[HistoryEntryId, _Mapping]] = ..., until_time_ms: _Optional[int] = ..., until_marker: _Optional[str] = ..., until_entry: _Optional[_Union[HistoryEntryId, _Mapping]] = ..., step: _Optional[str] = ..., include_logs: _Optional[bool] = ..., log_filter: _Optional[_Union[HistoryLogFilter, _Mapping]] = ..., newest_first: _Optional[bool] = ..., limit: _Optional[int] = ..., cursor: _Optional[str] = ..., include_learning: _Optional[bool] = ...) -> None: ...
 
 class HistoryDeath(_message.Message):
     __slots__ = ("attached_device_id", "serial", "death")

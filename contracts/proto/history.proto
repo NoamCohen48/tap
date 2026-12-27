@@ -104,6 +104,13 @@ message HistoryLogFilter {
   bool include_driver_lines = 6;
 }
 
+// One entry of one source, such as a marker (`MarkLogResponse.cursor` in the source of its
+// attached device id).
+message HistoryEntryId {
+  string source_id = 1;
+  uint64 sequence = 2;
+}
+
 message ReadHistoryRequest {
   HistorySelection selection = 1;
   // Where the read starts; absent = the oldest kept entry.
@@ -115,8 +122,11 @@ message ReadHistoryRequest {
     // devices the read starts at the earliest of them (`history mark` writes one per device).
     // Select a connection to leave out markers of other connections. NOT_FOUND when no selected
     // device has one. Entries received in the marker's millisecond are ordered by source id,
-    // then sequence, so some of them may fall before it.
+    // then sequence, so some of them may fall before it. A name with a secret in it is kept
+    // redacted, and only that redacted name finds it here: use `from_entry` for such a marker.
     string from_marker = 3;
+    // From this entry, included, whether or not its source is selected. NOT_FOUND when it is not kept.
+    HistoryEntryId from_entry = 13;
   }
   // Where the read ends; absent = the time of the first page's request, so paging never runs
   // into entries that arrive while it pages.
@@ -127,6 +137,8 @@ message ReadHistoryRequest {
     // several devices, through the latest of each device's newest such marker. NOT_FOUND when
     // none has one.
     string until_marker = 5;
+    // Through this entry, included.
+    HistoryEntryId until_entry = 14;
   }
   // Only what happened in this step (`LoggedEvent.step`): its calls; the deaths and gaps
   // received between the start of its first call and the end of its last; and device-log
@@ -169,7 +181,7 @@ message HistoryEntry {
     // Device-log sources: the source's serial is the device.
     LogLine line = 6;
     LogAction action = 7;
-    // The name given to `MarkLog`.
+    // The name given to `MarkLog`, redacted.
     string marker = 8;
     // Connection sources.
     LoggedEvent call = 9;

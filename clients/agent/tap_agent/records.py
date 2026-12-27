@@ -458,6 +458,20 @@ class RecordStore:
             connection.execute("INSERT INTO markers(record_id,after_seq,name,at,serial,cursor,batch_id,attached_device_id) VALUES(?,?,?,?,?,?,?,?)",
                 (recording["id"], after, name, at or _now(), serial, cursor, batch_id, attached_device_id))
 
+    def marker_cursors(self, attached_device_id: str) -> list[int]:
+        """The entries of this attachment's markers in its device log."""
+        if not self._exists():
+            return []
+        with self._db() as connection:
+            return [row[0] for row in connection.execute(
+                "SELECT cursor FROM markers WHERE attached_device_id=? AND cursor IS NOT NULL", (attached_device_id,))]
+
+    def rename_markers(self, attached_device_id: str, names: dict[int, str]) -> None:
+        """What a redaction made of the names of this attachment's markers, by their entry."""
+        with self._db(write=True) as connection:
+            connection.executemany("UPDATE markers SET name=? WHERE attached_device_id=? AND cursor=?",
+                [(name, attached_device_id, cursor) for cursor, name in names.items()])
+
     def device(self, identifier: str, sequence: int, serial: str, attached_device_id: str | None = None) -> None:
         with self._db(write=True, durable=False) as connection:
             previous = connection.execute("SELECT serial FROM steps WHERE record_id=? AND seq=?", (identifier, sequence)).fetchone()

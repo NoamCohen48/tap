@@ -38,8 +38,8 @@ class LogCaptureOffException(
 
 /** No marker with this name was written to the log. Maps to NOT_FOUND. */
 class UnknownLogMarkerException(
-    name: String,
-) : NoSuchElementException("No log marker named '$name'")
+    marker: String,
+) : NoSuchElementException("no log marker $marker; one whose name has a secret is found by what marking returned, or by the redacted name")
 
 /** A follower fell [LOG_READER_CAPACITY] entries behind; it reads again after the last cursor it got. */
 class LogReaderOverflowException : RuntimeException("log reader fell behind; read again after the last received cursor")
@@ -151,6 +151,9 @@ internal class DeviceLog(
     private val steps = LinkedHashMap<Long, String>()
     private var bytes = 0L
     private var lastCursor = 0L
+
+    /** The newest marker of each name as it was given, which nothing but memory has. */
+    private val marks = LinkedHashMap<String, Long>()
     private var dropped = 0L
 
     @Volatile private var closed = false
@@ -218,15 +221,18 @@ internal class DeviceLog(
         append(LogEntry.newBuilder().setGap(reason))
     }
 
-    /** Writes a marker; returns its cursor. */
+    /** Writes a marker; returns its entry, as reads show it. */
     @Synchronized
-    fun mark(name: String): Long {
+    fun mark(name: String): LogEntry {
         if (closed) throw DaemonPreconditionException("log capture closed before the marker could be retained")
         if (archive?.error.orEmpty().isNotEmpty()) throw DaemonPreconditionException("marker cannot be retained: ${archive?.error}")
         val cursor = append(LogEntry.newBuilder().setMarker(name))
         archive?.let { retained?.sync(it) } // acknowledged only once it is on disk
         if (archive?.error.orEmpty().isNotEmpty()) throw DaemonPreconditionException("marker could not be retained: ${archive?.error}")
-        return cursor
+        marks.remove(name)
+        marks[name] = cursor
+        if (marks.size > MAX_MARKS) marks.remove(marks.keys.first())
+        return redacted(entries.last { it.cursor == cursor })
     }
 
     /**
@@ -411,21 +417,20 @@ internal class DeviceLog(
     }
 
     /**
-     * The cursor of the newest marker named [name] among [kept]. Only memory has a name as it was given;
-     * an entry read from disk, where a name with a secret is masked, is found by the masked name.
+     * The cursor of the newest marker among [kept] that was given [name], or else that shows as [name].
+     * A name that was never given finds nothing, also when it would show like one that was.
      */
     internal fun markerCursor(
         name: String,
         kept: Sequence<LogEntry>,
     ): Long {
-        val exact = synchronized(this) { entries.lastOrNull { it.hasMarker() && it.marker == name }?.cursor }
-        val masked = redactor.redact(name)
-        var found: Long? = null
+        val given = synchronized(this) { marks[name] }
+        var shown: Long? = null
         for (entry in kept) {
-            if (entry.cursor == exact) return entry.cursor
-            if (entry.hasMarker() && redactor.redact(entry.marker) == masked) found = entry.cursor
+            if (entry.cursor == given) return entry.cursor
+            if (entry.hasMarker() && redactor.redact(entry.marker) == name) shown = entry.cursor
         }
-        return found ?: throw UnknownLogMarkerException(name)
+        return shown ?: throw UnknownLogMarkerException("named '$name'")
     }
 
     /** The follower's live entries, batched by what is already queued; ends the reader on exit. */
@@ -564,6 +569,9 @@ internal class DeviceLog(
 
         /** Driver requests whose step is remembered until their lines arrive. */
         private const val MAX_PENDING_STEPS = 1_024
+
+        /** Marker names remembered as they were given, the newest of each. */
+        private const val MAX_MARKS = 8_192
 
         fun priority(letter: Char): LogPriority =
             when (letter) {

@@ -50,7 +50,7 @@ internal class FakeDeviceLogService : DeviceLogServiceGrpcKt.DeviceLogServiceCor
     override suspend fun markLog(request: MarkLogRequest): MarkLogResponse {
         marks += request
         entries += LogEntry.newBuilder().setCursor(entries.size + 1L).setMarker(request.name).build()
-        return MarkLogResponse.newBuilder().setCursor(entries.size.toLong()).build()
+        return MarkLogResponse.newBuilder().setCursor(entries.size.toLong()).setName(request.name).setReceivedAtMs(5).build()
     }
 
     override suspend fun redactLog(request: RedactLogRequest): RedactLogResponse {

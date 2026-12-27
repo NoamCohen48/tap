@@ -25,7 +25,7 @@ from ._proto import app_death, describe_selector, logged_event
 from .client import mapped_errors
 from .errors import ServerError
 from .evidence import EvidenceInfo, EvidenceMoment, EvidenceStatus
-from .logs import LogAction, LogLine, LogPriority, log_action, log_line
+from .logs import LogAction, LogLine, LogMarker, LogPriority, log_action, log_line
 from .models import AppDeath, AppDeathKind, Artifact, FailureReason, LoggedEvent
 
 if TYPE_CHECKING:
@@ -520,8 +520,8 @@ class History:
         recording: HistoryRecording | str | None = None,
         since: float | datetime.datetime | str | None = None,
         until: float | datetime.datetime | str | None = None,
-        since_marker: str | None = None,
-        until_marker: str | None = None,
+        since_marker: str | LogMarker | None = None,
+        until_marker: str | LogMarker | None = None,
         step: str | None = None,
         logs: bool = False,
         packages: Iterable[str] = (),
@@ -543,10 +543,11 @@ class History:
 
         ``since`` / ``until``: a time, as Unix seconds, an aware ``datetime`` or an ISO 8601
         string with its offset (``"2026-11-21T12:00:00Z"``); ``since`` is included, ``until`` not.
-        ``since_marker`` / ``until_marker`` instead: from or through the newest marker with that
+        ``since_marker`` / ``until_marker`` instead: from or through one marker (what
+        ``device.logs.mark`` returned), or the newest marker with that
         name on each selected device, the marker included (``ServerError``
         ``UNKNOWN_LOG_MARKER`` when none). Select ``connections`` too to leave out other
-        connections' markers of the same name. Without an end the read ends when it starts, so
+        connections' markers of the same name. A name with a secret in it is kept redacted: read from the marker. Without an end the read ends when it starts, so
         its pages never move.
 
         ``step`` keeps what happened in that step (``tap_e2e.step``): its calls, the deaths and
@@ -569,7 +570,9 @@ class History:
             keyword = "since" if name == "from" else "until"
             if moment is not None and marker is not None:
                 raise ValueError(f"give {keyword} or {keyword}_marker, not both")
-            if marker is not None:
+            if isinstance(marker, LogMarker):
+                getattr(request, f"{name}_entry").CopyFrom(pb.HistoryEntryId(source_id=marker.source_id, sequence=marker.cursor))
+            elif marker is not None:
                 setattr(request, f"{name}_marker", marker)
             elif moment is not None:
                 setattr(request, f"{name}_time_ms", round(_seconds(keyword, moment) * 1000))

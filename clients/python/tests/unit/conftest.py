@@ -857,6 +857,7 @@ class FakeDeviceLog(device_log_pb2_grpc.DeviceLogServiceServicer):
         self.requests: list[object] = []
         self.live: queue.Queue[pb.LogEntry | None] = queue.Queue()
         self.capture_off = False
+        self.patterns: list[str] = []
         self.cancelled = threading.Event()
         self.capture_error = ""
         self.clock_id = ""
@@ -900,13 +901,23 @@ class FakeDeviceLog(device_log_pb2_grpc.DeviceLogServiceServicer):
 
     def MarkLog(self, request, context):
         self._check(request, context)
-        self.entries.append(pb.LogEntry(cursor=len(self.entries) + 1, marker=request.name,
-            host_time_ms=int(time.time() * 1000)))
-        return pb.MarkLogResponse(cursor=len(self.entries))
+        entry = pb.LogEntry(cursor=len(self.entries) + 1, marker=self.masked(request.name), host_time_ms=int(time.time() * 1000))
+        self.entries.append(entry)
+        return pb.MarkLogResponse(cursor=entry.cursor, name=entry.marker, received_at_ms=entry.host_time_ms)
 
     def RedactLog(self, request, context):
         self._check(request, context)
+        self.patterns += request.patterns
+        for entry in self.entries:
+            if entry.WhichOneof("kind") == "marker":
+                entry.marker = self.masked(entry.marker)
         return pb.RedactLogResponse()
+
+    def masked(self, text: str) -> str:
+        """``text`` without what the patterns match, as the server stores and shows it (markers only)."""
+        for pattern in self.patterns:
+            text = re.sub(pattern, "<redacted>", text)
+        return text
 
 
 class FakeHistory(history_pb2_grpc.HistoryServiceServicer):
@@ -1074,6 +1085,13 @@ class FakeHistory(history_pb2_grpc.HistoryServiceServicer):
                 if not newest:
                     fail(context, grpc.StatusCode.NOT_FOUND, pb.FAILURE_REASON_UNKNOWN_LOG_MARKER, f"no marker {getattr(query, bound)}")
                 markers[bound] = min(newest.values()) if bound == "from_marker" else max(newest.values())
+        for bound in ("from_entry", "until_entry"):
+            if query.HasField(bound):
+                wanted = getattr(query, bound)
+                found = [e for _, entries in self._sources() for e in entries if (e.source_id, e.sequence) == (wanted.source_id, wanted.sequence)]
+                if not found:
+                    fail(context, grpc.StatusCode.NOT_FOUND, pb.FAILURE_REASON_UNKNOWN_LOG_MARKER, "no such entry")
+                markers[bound.replace("entry", "marker")] = (found[0].received_at_ms, wanted.source_id, wanted.sequence)
         if len(markers) == 2 and markers["until_marker"] < markers["from_marker"]:
             fail(context, grpc.StatusCode.INVALID_ARGUMENT, pb.FAILURE_REASON_UNSPECIFIED,
                 "the end of the read precedes its start: the until marker is older than the from marker")

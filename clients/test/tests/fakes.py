@@ -181,7 +181,7 @@ class FakeDaemon(
 
     def MarkLog(self, request, context):
         self.keep(request.client_connection_id, marker=request.name)
-        return device_log_pb2.MarkLogResponse(cursor=1)
+        return device_log_pb2.MarkLogResponse(cursor=1, name=request.name, received_at_ms=1)
 
     def BeginTest(self, request, context):
         self.attempt = f"attempt-{next(self._numbers)}"

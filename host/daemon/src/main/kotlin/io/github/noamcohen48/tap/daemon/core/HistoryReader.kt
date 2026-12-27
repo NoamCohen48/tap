@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.daemon.core
 import io.github.noamcohen48.tap.api.v1.HistoryConnectionSource
 import io.github.noamcohen48.tap.api.v1.HistoryDeviceSource
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
+import io.github.noamcohen48.tap.api.v1.HistoryEntryId
 import io.github.noamcohen48.tap.api.v1.HistoryIssue
 import io.github.noamcohen48.tap.api.v1.HistoryIssueKind
 import io.github.noamcohen48.tap.api.v1.HistoryPageInfo
@@ -325,8 +326,17 @@ internal class HistoryReader(
         val recording = if (query.selection.hasRecordingId()) query.selection.recordingId else null
         val explicitUntil = if (query.endCase == ReadHistoryRequest.EndCase.UNTIL_TIME_MS) query.untilTimeMs else null
         val first =
-            if (query.hasFromMarker()) markers(query.fromMarker, candidates, recording, explicitUntil).minWith(NATURAL) else null
-        val last = if (query.hasUntilMarker()) markers(query.untilMarker, candidates, recording, null).maxWith(NATURAL) else null
+            when {
+                query.hasFromMarker() -> markers(query.fromMarker, candidates, recording, explicitUntil).minWith(NATURAL)
+                query.hasFromEntry() -> entry(query.fromEntry, recording)
+                else -> null
+            }
+        val last =
+            when {
+                query.hasUntilMarker() -> markers(query.untilMarker, candidates, recording, null).maxWith(NATURAL)
+                query.hasUntilEntry() -> entry(query.untilEntry, recording)
+                else -> null
+            }
         val from =
             when {
                 query.hasFromTimeMs() -> query.fromTimeMs
@@ -340,8 +350,8 @@ internal class HistoryReader(
                 else -> now().coerceAtMost(Long.MAX_VALUE - 1) + 1
             }
         require(from == null || until >= from && (first == null || last == null || NATURAL.compare(first, last) <= 0)) {
-            if (query.endCase == ReadHistoryRequest.EndCase.UNTIL_MARKER || query.startCase == ReadHistoryRequest.StartCase.FROM_MARKER) {
-                "the end of the read precedes its start: the until marker is older than the from marker"
+            if (first != null || last != null) {
+                "the end of the read precedes its start: the marker it ends at is older than its start"
             } else {
                 "until_time_ms must not precede from_time_ms"
             }
@@ -379,6 +389,35 @@ internal class HistoryReader(
         }
     }
 
+    /** The entry [id] names, as an entry key; its source need not be selected. */
+    private fun entry(
+        id: HistoryEntryId,
+        recording: String?,
+    ): HistoryEntry {
+        val source = synchronized(store) { store.archives("").firstOrNull { it.id == id.sourceId } }
+        val found =
+            source?.let {
+                try {
+                    val protection = recording?.takeIf { name -> store.get(name).spansList.any { span -> span.sourceId == id.sourceId } }
+                    store.snapshot(it, protection).use { snapshot -> snapshot.entries().firstOrNull { entry -> entry.cursor == id.sequence } }
+                } catch (_: RedactionFailedException) {
+                    null
+                }
+            } ?: throw UnknownLogMarkerException("${id.sequence} is kept in the source ${id.sourceId}")
+        return key(id.sourceId, found)
+    }
+
+    private fun key(
+        source: String,
+        entry: StoredEntry,
+    ): HistoryEntry =
+        HistoryEntry
+            .newBuilder()
+            .setReceivedAtMs(entry.hostTimeMs)
+            .setSourceId(source)
+            .setSequence(entry.cursor)
+            .build()
+
     /**
      * Each selected device's newest marker named [name], as an entry key: per serial, across that
      * serial's attachments in the selection. NOT_FOUND when no selected device has one.
@@ -388,23 +427,13 @@ internal class HistoryReader(
         sources: List<RetainedLogs.Archive>,
         recording: String?,
         untilTimeMs: Long?,
-    ): List<HistoryEntry> {
-        // On disk a name with a secret is masked. What else its attachment hid is not known here.
-        val names = setOf(name, LogRedactor().redact(name))
-        return sources
+    ): List<HistoryEntry> =
+        sources
             .filterNot { it.events }
             .mapNotNull { source ->
                 try {
                     store.snapshot(source, recording, untilTimeMs = untilTimeMs).use { snapshot ->
-                        snapshot.entries(reverse = true).firstOrNull { it.hasMarker() && it.marker in names }?.let { marker ->
-                            source.serial to
-                                HistoryEntry
-                                    .newBuilder()
-                                    .setReceivedAtMs(marker.hostTimeMs)
-                                    .setSourceId(source.id)
-                                    .setSequence(marker.cursor)
-                                    .build()
-                        }
+                        snapshot.entries(reverse = true).firstOrNull { it.hasMarker() && it.marker == name }?.let { source.serial to key(source.id, it) }
                     }
                 } catch (_: RedactionFailedException) {
                     null
@@ -412,8 +441,7 @@ internal class HistoryReader(
             }.groupBy({ it.first }, { it.second })
             .values
             .map { it.maxWith(NATURAL) }
-            .ifEmpty { throw UnknownLogMarkerException(name) }
-    }
+            .ifEmpty { throw UnknownLogMarkerException("named '$name'") }
 
     private fun canonical(request: ReadHistoryRequest): ReadHistoryRequest =
         request

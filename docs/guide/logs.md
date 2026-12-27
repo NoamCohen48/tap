@@ -54,11 +54,12 @@ Where a read starts (at most one; without any, at the oldest entry the server st
 | Argument | Starts at |
 |---|---|
 | `since="checkout"` | the newest marker with that name (an unknown name is an error) |
+| `since=marker` | exactly that marker: `marker = device.logs.mark("checkout")` |
 | `since=entry` or `since=entry.cursor` | what came after that entry |
 | `tail=50` | the newest 50 entries that pass the filters |
 | `since_last_action=True` | the start of the newest action |
 
-`until` ends the read there instead of now, that entry included: a marker's name (the newest
+`until` ends the read there instead of now, that entry included: a marker, a marker's name (the newest
 marker with it among the entries read), a cursor or an entry. `read(since="checkout",
 until="paid")` is the stretch between two markers; a marker that is not there raises
 `ValueError`.
@@ -152,7 +153,8 @@ with the same bounds and filters; `client.history.pages(...)` iterates all of th
 by time with `since=` / `until=` (Unix seconds, an aware `datetime` or an ISO 8601 string with
 its zone; `since` included, `until` not), or by marker with `since_marker=` / `until_marker=`:
 each selected device's newest marker with that name, the marker included. Select the
-connection too, so another connection's marker of the same name does not move the bound.
+connection too, so another connection's marker of the same name does not move the bound. Or give the marker
+that `device.logs.mark(...)` returned, which is always exactly that one.
 `newest_first=True` reads backwards from the end, for "what just happened". `step=` keeps one
 SDK step: its calls, the crashes and gaps while they ran, and the device log from its first
 action to its last.
@@ -205,8 +207,9 @@ stays readable. A new pattern also applies to lines logged before it was added, 
 failure artifacts. Late rules rewrite retained segments; a failed rewrite is reported and
 blocks that archive's retained reads. Previously unrecognized values may have been on disk
 before a rule was added, and earlier exports/backups cannot be securely erased this way.
-The name of a marker is redacted too. `since` still finds such a marker by the name you gave it. `until`, and the
-history after the device is released, see only the redacted name: use the cursor that `mark` returned.
+The name of a marker is redacted too. While the device is attached, `since` still finds such a marker by the name you
+gave it. `until` and the history see only the redacted name, which several markers can share: use what `mark`
+returned (`since=marker`, `since_marker=marker`). A name that no marker was given is an error.
 Sensitive typed literals shorter than four characters are not registered automatically. An attachment
 hides at most 4,096 different ones; typing one more fails before input, because it would be readable
 in the log. Attach the device again to go on.

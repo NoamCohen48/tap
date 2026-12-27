@@ -6,6 +6,7 @@ import io.github.noamcohen48.tap.api.v1.LogEntry as LogEntryProto
 import io.github.noamcohen48.tap.api.v1.LogLine as LogLineProto
 import io.github.noamcohen48.tap.api.v1.LogPriority as LogPriorityProto
 import io.github.noamcohen48.tap.api.v1.ReadLogRequest
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -130,7 +131,11 @@ class DeviceLogTest : TapClientFixture() {
     fun `a log read sends its starting point and filter`() {
         runBlocking {
             withDevice { device ->
-                assertEquals(1, device.logs.mark("checkout"))
+                val marker = device.logs.mark("checkout")
+                assertEquals(LogMarker("checkout", 1, device.attachedDeviceId, device.serial, Instant.ofEpochMilli(5)), marker)
+                device.logs.read(LogStart.From(marker))
+                assertEquals(0, fakeLogs.reads.removeAt(0).afterCursor)
+                assertFailsWith<IllegalArgumentException> { device.logs.read(LogStart.From(marker.copy(sourceId = "other"))) }
                 device.logs.read(
                     LogStart.Marker("checkout"),
                     LogFilter(listOf("com.shop"), LogPriority.WARN, listOf("Shop"), "pa.d", actions = false),

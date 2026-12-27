@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.daemon.core
 import io.github.noamcohen48.tap.api.v1.AppDeath
 import io.github.noamcohen48.tap.api.v1.HistoryDeath
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
+import io.github.noamcohen48.tap.api.v1.HistoryEntryId
 import io.github.noamcohen48.tap.api.v1.HistoryIssueKind
 import io.github.noamcohen48.tap.api.v1.HistorySelection
 import io.github.noamcohen48.tap.api.v1.LogAction
@@ -17,6 +18,7 @@ import java.nio.file.Path
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class HistoryReaderTest {
@@ -83,6 +85,23 @@ class HistoryReaderTest {
         current.line(5_100, "paid")
         val texts = read { fromMarker = "checkout"; includeLogs = true }.entriesList.map(::text)
         assertEquals(listOf("marker:checkout", "paid"), texts)
+    }
+
+    @Test fun `an entry bound is that marker, and a name that only shows alike finds none`() {
+        policy()
+        val source = store.open(id(), id(), "emu")
+        source.add(1_000) { setMarker("login token=<redacted>") }
+        source.line(1_100, "first")
+        source.add(2_000) { setMarker("login token=<redacted>") }
+        source.line(2_100, "second")
+
+        fun entry(sequence: Long) = HistoryEntryId.newBuilder().setSourceId(source.id).setSequence(sequence).build()
+        val all = read { fromEntry = entry(1); includeLogs = true }.entriesList.map(::text)
+        assertEquals(listOf("marker:login token=<redacted>", "first", "marker:login token=<redacted>", "second"), all)
+        assertEquals(2, read { fromEntry = entry(1); untilEntry = entry(3); includeLogs = true; newestFirst = true }.entriesList.count { it.hasMarker() })
+        assertEquals(listOf(3L, 4L), read { fromMarker = "login token=<redacted>"; includeLogs = true }.entriesList.map { it.sequence })
+        assertFailsWith<UnknownLogMarkerException> { read { fromMarker = "login token=other" } }
+        assertFailsWith<UnknownLogMarkerException> { read { fromEntry = entry(9) } }
     }
 
     @Test fun `a step read keeps its own runs, their deaths and the read's bounds`() {

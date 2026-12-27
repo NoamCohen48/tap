@@ -133,6 +133,23 @@ data class LogEntries(
     val messages: List<String> get() = lines.map { it.message }
 }
 
+/**
+ * One marker (what [DeviceLog.mark] returns), to read from or to: [LogStart.From], [HistoryBound.Entry]. It
+ * names exactly this marker, also after detach, when another has the same name and when the name has a
+ * secret in it, which reads show as `<redacted>`.
+ */
+data class LogMarker(
+    /** The name as reads show it, redacted. */
+    val name: String,
+    /** Its entry in the device log ([LogEntry.cursor]). */
+    val cursor: Long,
+    /** The device log it is in ([HistorySource.id]). */
+    val sourceId: String,
+    val serial: String,
+    /** When the server wrote it. */
+    val at: Instant,
+)
+
 /** Where a read of the device log starts. */
 sealed interface LogStart {
     /** The oldest entry the server still has. */
@@ -146,7 +163,12 @@ sealed interface LogStart {
         val name: String,
     ) : LogStart
 
-    /** What came after this cursor ([LogEntry.cursor], or what [DeviceLog.mark] returned). */
+    /** This marker, included. It must be of the same attachment; [TapClient.history] reads others. */
+    data class From(
+        val marker: LogMarker,
+    ) : LogStart
+
+    /** What came after this cursor ([LogEntry.cursor]). */
     data class After(
         val cursor: Long,
     ) : LogStart
@@ -222,6 +244,10 @@ class DeviceLog internal constructor(
                 when (start) {
                     LogStart.Oldest -> Unit
                     is LogStart.Marker -> marker = start.name
+                    is LogStart.From -> {
+                        require(start.marker.sourceId == device.attachedDeviceId) { "the marker is in the log of another attachment: read it with client.history" }
+                        afterCursor = start.marker.cursor - 1 // the marker included
+                    }
                     is LogStart.After -> afterCursor = start.cursor
                     is LogStart.Tail -> tail = start.count
                     LogStart.LastAction -> lastAction = true
@@ -287,14 +313,14 @@ class DeviceLog internal constructor(
         }
 
     /**
-     * Writes a named marker into the log, at the time the server gets the call, and returns its
-     * cursor. Read from it with [LogStart.Marker]; a later marker with the same name replaces it
-     * as the starting point. [name] is 1 to 200 characters on one line.
+     * Writes a named marker into the log, at the time the server gets the call, and returns
+     * it. Read from it with [LogStart.From], or by its name with [LogStart.Marker]; a later marker with
+     * the same name replaces it as what the name finds. [name] is 1 to 200 characters on one line.
      */
     suspend fun mark(
         name: String,
         timeout: Duration = 30.seconds,
-    ): Long {
+    ): LogMarker {
         ensureTapBound("Device.logs.mark")
         return device.admitted("Device.logs.mark") {
             mapped(device.serial) {
@@ -307,7 +333,7 @@ class DeviceLog internal constructor(
                             .setAttachedDeviceId(device.attachedDeviceId)
                             .setName(name)
                             .build(),
-                    ).cursor
+                    ).let { LogMarker(it.name, it.cursor, device.attachedDeviceId, device.serial, Instant.ofEpochMilli(it.receivedAtMs)) }
             }
         }
     }

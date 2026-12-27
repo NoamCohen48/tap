@@ -94,7 +94,7 @@ class RetainedLogsTest {
         val a = store.open(UUID.randomUUID().toString(), "owner", "device")
         val log = DeviceLog(retained = store, archive = a)
         log.mark("login password=secret-value")
-        val late = log.mark("pays with confidential-value")
+        val late = log.mark("pays with confidential-value").cursor
         log.redactor.literal("confidential-value")
         assertEquals(listOf("login password=<redacted>", "pays with <redacted>"), store.entries(a).map { it.marker })
         assertEquals(late, log.read(LogStart.Marker("pays with confidential-value")).backlog.single().cursor)

@@ -128,6 +128,7 @@
   {"name": "io.github.noamcohen48.tap.api.v1.ReadHistoryRequest", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.HistoryDeath", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.HistoryEntry", "allDeclaredFields": true},
+  {"name": "io.github.noamcohen48.tap.api.v1.HistoryEntryId", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.HistoryIssue", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.HistoryPageInfo", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.ReadHistoryResponse", "allDeclaredFields": true},

@@ -33,7 +33,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file history.proto.
  */
 export const file_history: GenFile = /*@__PURE__*/
-  fileDesc("Cg1oaXN0b3J5LnByb3RvEgZ0YXAudjEiWAoTSGlzdG9yeURldmljZVNvdXJjZRIVCg1jb25uZWN0aW9uX2lkGAEgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgCIAEoCRIOCgZzZXJpYWwYAyABKAkiMAoXSGlzdG9yeUNvbm5lY3Rpb25Tb3VyY2USFQoNY29ubmVjdGlvbl9pZBgBIAEoCSKEAgoNSGlzdG9yeVNvdXJjZRIKCgJpZBgBIAEoCRIxCgpkZXZpY2VfbG9nGAIgASgLMhsudGFwLnYxLkhpc3RvcnlEZXZpY2VTb3VyY2VIABI1Cgpjb25uZWN0aW9uGAMgASgLMh8udGFwLnYxLkhpc3RvcnlDb25uZWN0aW9uU291cmNlSAASEAoIY2xvY2tfaWQYBCABKAkSDgoGY2xvc2VkGAUgASgIEhUKDWxhc3Rfc2VxdWVuY2UYBiABKAQSFgoOcmV0YWluZWRfYnl0ZXMYByABKAQSJAoGaXNzdWVzGAggAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZUIGCgRraW5kInsKEEhpc3RvcnlTZWxlY3Rpb24SFgoOY29ubmVjdGlvbl9pZHMYASADKAkSEgoKc291cmNlX2lkcxgCIAMoCRIPCgdzZXJpYWxzGAMgAygJEhkKDHJlY29yZGluZ19pZBgEIAEoCUgAiAEBQg8KDV9yZWNvcmRpbmdfaWQiwgEKEEhpc3RvcnlMb2dGaWx0ZXISEAoIcGFja2FnZXMYASADKAkSKQoMbWluX3ByaW9yaXR5GAIgASgOMhMudGFwLnYxLkxvZ1ByaW9yaXR5EgwKBHRhZ3MYAyADKAkSGgoNbWVzc2FnZV9yZWdleBgEIAEoCUgAiAEBEhcKD2V4Y2x1ZGVfYWN0aW9ucxgFIAEoCBIcChRpbmNsdWRlX2RyaXZlcl9saW5lcxgGIAEoCEIQCg5fbWVzc2FnZV9yZWdleCLwAgoSUmVhZEhpc3RvcnlSZXF1ZXN0EisKCXNlbGVjdGlvbhgBIAEoCzIYLnRhcC52MS5IaXN0b3J5U2VsZWN0aW9uEhYKDGZyb21fdGltZV9tcxgCIAEoA0gAEhUKC2Zyb21fbWFya2VyGAMgASgJSAASFwoNdW50aWxfdGltZV9tcxgEIAEoA0gBEhYKDHVudGlsX21hcmtlchgFIAEoCUgBEhEKBHN0ZXAYBiABKAlIAogBARIUCgxpbmNsdWRlX2xvZ3MYByABKAgSLAoKbG9nX2ZpbHRlchgIIAEoCzIYLnRhcC52MS5IaXN0b3J5TG9nRmlsdGVyEhQKDG5ld2VzdF9maXJzdBgJIAEoCBINCgVsaW1pdBgKIAEoDRITCgZjdXJzb3IYCyABKAlIA4gBARIYChBpbmNsdWRlX2xlYXJuaW5nGAwgASgIQgcKBXN0YXJ0QgUKA2VuZEIHCgVfc3RlcEIJCgdfY3Vyc29yIlsKDEhpc3RvcnlEZWF0aBIaChJhdHRhY2hlZF9kZXZpY2VfaWQYASABKAkSDgoGc2VyaWFsGAIgASgJEh8KBWRlYXRoGAMgASgLMhAudGFwLnYxLkFwcERlYXRoItECCgxIaXN0b3J5RW50cnkSEQoJc291cmNlX2lkGAEgASgJEhAKCHNlcXVlbmNlGAIgASgEEhYKDnJlY2VpdmVkX2F0X21zGAMgASgDEh0KFXJlY2VpdmVkX21vbm90b25pY19ucxgEIAEoAxIfCgRsaW5lGAYgASgLMg8udGFwLnYxLkxvZ0xpbmVIABIjCgZhY3Rpb24YByABKAsyES50YXAudjEuTG9nQWN0aW9uSAASEAoGbWFya2VyGAggASgJSAASIwoEY2FsbBgJIAEoCzITLnRhcC52MS5Mb2dnZWRFdmVudEgAEiUKBWRlYXRoGAogASgLMhQudGFwLnYxLkhpc3RvcnlEZWF0aEgAEioKCGV2aWRlbmNlGAwgASgLMhYudGFwLnYxLlNjcmVlbkV2aWRlbmNlSAASDQoDZ2FwGAsgASgJSABCBgoEa2luZCJzCgxIaXN0b3J5SXNzdWUSEQoJc291cmNlX2lkGAEgASgJEiYKBGtpbmQYAiABKA4yGC50YXAudjEuSGlzdG9yeUlzc3VlS2luZBIPCgdtZXNzYWdlGAMgASgJEhcKD21pc3NpbmdfZW50cmllcxgEIAEoBCI/Cg9IaXN0b3J5UGFnZUluZm8SEwoLbmV4dF9jdXJzb3IYAiABKAkSFwoPdGhyb3VnaF90aW1lX21zGAMgASgDIrEBChNSZWFkSGlzdG9yeVJlc3BvbnNlEiYKB3NvdXJjZXMYASADKAsyFS50YXAudjEuSGlzdG9yeVNvdXJjZRIlCgdlbnRyaWVzGAIgAygLMhQudGFwLnYxLkhpc3RvcnlFbnRyeRIkCgZpc3N1ZXMYAyADKAsyFC50YXAudjEuSGlzdG9yeUlzc3VlEiUKBHBhZ2UYBCABKAsyFy50YXAudjEuSGlzdG9yeVBhZ2VJbmZvIkgKGUxpc3RIaXN0b3J5U291cmNlc1JlcXVlc3QSKwoJc2VsZWN0aW9uGAEgASgLMhgudGFwLnYxLkhpc3RvcnlTZWxlY3Rpb24iRAoaTGlzdEhpc3RvcnlTb3VyY2VzUmVzcG9uc2USJgoHc291cmNlcxgBIAMoCzIVLnRhcC52MS5IaXN0b3J5U291cmNlImwKC0hpc3RvcnlTcGFuEhEKCXNvdXJjZV9pZBgBIAEoCRIWCg5hZnRlcl9zZXF1ZW5jZRgCIAEoBBIdChB0aHJvdWdoX3NlcXVlbmNlGAMgASgESACIAQFCEwoRX3Rocm91Z2hfc2VxdWVuY2Ui6gEKEEhpc3RvcnlSZWNvcmRpbmcSCgoCaWQYASABKAkSFQoNY29ubmVjdGlvbl9pZBgCIAEoCRIMCgRuYW1lGAMgASgJEhUKDXN0YXJ0ZWRfYXRfbXMYBCABKAMSGgoNc3RvcHBlZF9hdF9tcxgFIAEoA0gAiAEBEiIKBXNwYW5zGAYgAygLMhMudGFwLnYxLkhpc3RvcnlTcGFuEiQKBmlzc3VlcxgHIAMoCzIULnRhcC52MS5IaXN0b3J5SXNzdWUSFgoOcmV0YWluZWRfYnl0ZXMYCCABKARCEAoOX3N0b3BwZWRfYXRfbXMiQwocU3RhcnRIaXN0b3J5UmVjb3JkaW5nUmVxdWVzdBIVCg1jb25uZWN0aW9uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkiTAodU3RhcnRIaXN0b3J5UmVjb3JkaW5nUmVzcG9uc2USKwoJcmVjb3JkaW5nGAEgASgLMhgudGFwLnYxLkhpc3RvcnlSZWNvcmRpbmciMwobU3RvcEhpc3RvcnlSZWNvcmRpbmdSZXF1ZXN0EhQKDHJlY29yZGluZ19pZBgBIAEoCSJLChxTdG9wSGlzdG9yeVJlY29yZGluZ1Jlc3BvbnNlEisKCXJlY29yZGluZxgBIAEoCzIYLnRhcC52MS5IaXN0b3J5UmVjb3JkaW5nIjYKHExpc3RIaXN0b3J5UmVjb3JkaW5nc1JlcXVlc3QSFgoOY29ubmVjdGlvbl9pZHMYASADKAkiTQodTGlzdEhpc3RvcnlSZWNvcmRpbmdzUmVzcG9uc2USLAoKcmVjb3JkaW5ncxgBIAMoCzIYLnRhcC52MS5IaXN0b3J5UmVjb3JkaW5nIjUKHURlbGV0ZUhpc3RvcnlSZWNvcmRpbmdSZXF1ZXN0EhQKDHJlY29yZGluZ19pZBgBIAEoCSIgCh5EZWxldGVIaXN0b3J5UmVjb3JkaW5nUmVzcG9uc2UqxQEKEEhpc3RvcnlJc3N1ZUtpbmQSIgoeSElTVE9SWV9JU1NVRV9LSU5EX1VOU1BFQ0lGSUVEEAASHgoaSElTVE9SWV9JU1NVRV9LSU5EX0VYUElSRUQQARIiCh5ISVNUT1JZX0lTU1VFX0tJTkRfVU5BVkFJTEFCTEUQAhIhCh1ISVNUT1JZX0lTU1VFX0tJTkRfSU5DT01QTEVURRADEiYKIkhJU1RPUllfSVNTVUVfS0lORF9QQUNLQUdFX1VOS05PV04QBDLNBAoOSGlzdG9yeVNlcnZpY2USWwoSTGlzdEhpc3RvcnlTb3VyY2VzEiEudGFwLnYxLkxpc3RIaXN0b3J5U291cmNlc1JlcXVlc3QaIi50YXAudjEuTGlzdEhpc3RvcnlTb3VyY2VzUmVzcG9uc2USRgoLUmVhZEhpc3RvcnkSGi50YXAudjEuUmVhZEhpc3RvcnlSZXF1ZXN0GhsudGFwLnYxLlJlYWRIaXN0b3J5UmVzcG9uc2USZAoVU3RhcnRIaXN0b3J5UmVjb3JkaW5nEiQudGFwLnYxLlN0YXJ0SGlzdG9yeVJlY29yZGluZ1JlcXVlc3QaJS50YXAudjEuU3RhcnRIaXN0b3J5UmVjb3JkaW5nUmVzcG9uc2USYQoUU3RvcEhpc3RvcnlSZWNvcmRpbmcSIy50YXAudjEuU3RvcEhpc3RvcnlSZWNvcmRpbmdSZXF1ZXN0GiQudGFwLnYxLlN0b3BIaXN0b3J5UmVjb3JkaW5nUmVzcG9uc2USZAoVTGlzdEhpc3RvcnlSZWNvcmRpbmdzEiQudGFwLnYxLkxpc3RIaXN0b3J5UmVjb3JkaW5nc1JlcXVlc3QaJS50YXAudjEuTGlzdEhpc3RvcnlSZWNvcmRpbmdzUmVzcG9uc2USZwoWRGVsZXRlSGlzdG9yeVJlY29yZGluZxIlLnRhcC52MS5EZWxldGVIaXN0b3J5UmVjb3JkaW5nUmVxdWVzdBomLnRhcC52MS5EZWxldGVIaXN0b3J5UmVjb3JkaW5nUmVzcG9uc2VCMgogaW8uZ2l0aHViLm5vYW1jb2hlbjQ4LnRhcC5hcGkudjFCDEhpc3RvcnlQcm90b1ABYgZwcm90bzM", [file_command, file_device_log, file_event_log, file_evidence]);
+  fileDesc("Cg1oaXN0b3J5LnByb3RvEgZ0YXAudjEiWAoTSGlzdG9yeURldmljZVNvdXJjZRIVCg1jb25uZWN0aW9uX2lkGAEgASgJEhoKEmF0dGFjaGVkX2RldmljZV9pZBgCIAEoCRIOCgZzZXJpYWwYAyABKAkiMAoXSGlzdG9yeUNvbm5lY3Rpb25Tb3VyY2USFQoNY29ubmVjdGlvbl9pZBgBIAEoCSKEAgoNSGlzdG9yeVNvdXJjZRIKCgJpZBgBIAEoCRIxCgpkZXZpY2VfbG9nGAIgASgLMhsudGFwLnYxLkhpc3RvcnlEZXZpY2VTb3VyY2VIABI1Cgpjb25uZWN0aW9uGAMgASgLMh8udGFwLnYxLkhpc3RvcnlDb25uZWN0aW9uU291cmNlSAASEAoIY2xvY2tfaWQYBCABKAkSDgoGY2xvc2VkGAUgASgIEhUKDWxhc3Rfc2VxdWVuY2UYBiABKAQSFgoOcmV0YWluZWRfYnl0ZXMYByABKAQSJAoGaXNzdWVzGAggAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZUIGCgRraW5kInsKEEhpc3RvcnlTZWxlY3Rpb24SFgoOY29ubmVjdGlvbl9pZHMYASADKAkSEgoKc291cmNlX2lkcxgCIAMoCRIPCgdzZXJpYWxzGAMgAygJEhkKDHJlY29yZGluZ19pZBgEIAEoCUgAiAEBQg8KDV9yZWNvcmRpbmdfaWQiwgEKEEhpc3RvcnlMb2dGaWx0ZXISEAoIcGFja2FnZXMYASADKAkSKQoMbWluX3ByaW9yaXR5GAIgASgOMhMudGFwLnYxLkxvZ1ByaW9yaXR5EgwKBHRhZ3MYAyADKAkSGgoNbWVzc2FnZV9yZWdleBgEIAEoCUgAiAEBEhcKD2V4Y2x1ZGVfYWN0aW9ucxgFIAEoCBIcChRpbmNsdWRlX2RyaXZlcl9saW5lcxgGIAEoCEIQCg5fbWVzc2FnZV9yZWdleCI1Cg5IaXN0b3J5RW50cnlJZBIRCglzb3VyY2VfaWQYASABKAkSEAoIc2VxdWVuY2UYAiABKAQizQMKElJlYWRIaXN0b3J5UmVxdWVzdBIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIWCgxmcm9tX3RpbWVfbXMYAiABKANIABIVCgtmcm9tX21hcmtlchgDIAEoCUgAEiwKCmZyb21fZW50cnkYDSABKAsyFi50YXAudjEuSGlzdG9yeUVudHJ5SWRIABIXCg11bnRpbF90aW1lX21zGAQgASgDSAESFgoMdW50aWxfbWFya2VyGAUgASgJSAESLQoLdW50aWxfZW50cnkYDiABKAsyFi50YXAudjEuSGlzdG9yeUVudHJ5SWRIARIRCgRzdGVwGAYgASgJSAKIAQESFAoMaW5jbHVkZV9sb2dzGAcgASgIEiwKCmxvZ19maWx0ZXIYCCABKAsyGC50YXAudjEuSGlzdG9yeUxvZ0ZpbHRlchIUCgxuZXdlc3RfZmlyc3QYCSABKAgSDQoFbGltaXQYCiABKA0SEwoGY3Vyc29yGAsgASgJSAOIAQESGAoQaW5jbHVkZV9sZWFybmluZxgMIAEoCEIHCgVzdGFydEIFCgNlbmRCBwoFX3N0ZXBCCQoHX2N1cnNvciJbCgxIaXN0b3J5RGVhdGgSGgoSYXR0YWNoZWRfZGV2aWNlX2lkGAEgASgJEg4KBnNlcmlhbBgCIAEoCRIfCgVkZWF0aBgDIAEoCzIQLnRhcC52MS5BcHBEZWF0aCLRAgoMSGlzdG9yeUVudHJ5EhEKCXNvdXJjZV9pZBgBIAEoCRIQCghzZXF1ZW5jZRgCIAEoBBIWCg5yZWNlaXZlZF9hdF9tcxgDIAEoAxIdChVyZWNlaXZlZF9tb25vdG9uaWNfbnMYBCABKAMSHwoEbGluZRgGIAEoCzIPLnRhcC52MS5Mb2dMaW5lSAASIwoGYWN0aW9uGAcgASgLMhEudGFwLnYxLkxvZ0FjdGlvbkgAEhAKBm1hcmtlchgIIAEoCUgAEiMKBGNhbGwYCSABKAsyEy50YXAudjEuTG9nZ2VkRXZlbnRIABIlCgVkZWF0aBgKIAEoCzIULnRhcC52MS5IaXN0b3J5RGVhdGhIABIqCghldmlkZW5jZRgMIAEoCzIWLnRhcC52MS5TY3JlZW5FdmlkZW5jZUgAEg0KA2dhcBgLIAEoCUgAQgYKBGtpbmQicwoMSGlzdG9yeUlzc3VlEhEKCXNvdXJjZV9pZBgBIAEoCRImCgRraW5kGAIgASgOMhgudGFwLnYxLkhpc3RvcnlJc3N1ZUtpbmQSDwoHbWVzc2FnZRgDIAEoCRIXCg9taXNzaW5nX2VudHJpZXMYBCABKAQiPwoPSGlzdG9yeVBhZ2VJbmZvEhMKC25leHRfY3Vyc29yGAIgASgJEhcKD3Rocm91Z2hfdGltZV9tcxgDIAEoAyKxAQoTUmVhZEhpc3RvcnlSZXNwb25zZRImCgdzb3VyY2VzGAEgAygLMhUudGFwLnYxLkhpc3RvcnlTb3VyY2USJQoHZW50cmllcxgCIAMoCzIULnRhcC52MS5IaXN0b3J5RW50cnkSJAoGaXNzdWVzGAMgAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZRIlCgRwYWdlGAQgASgLMhcudGFwLnYxLkhpc3RvcnlQYWdlSW5mbyJIChlMaXN0SGlzdG9yeVNvdXJjZXNSZXF1ZXN0EisKCXNlbGVjdGlvbhgBIAEoCzIYLnRhcC52MS5IaXN0b3J5U2VsZWN0aW9uIkQKGkxpc3RIaXN0b3J5U291cmNlc1Jlc3BvbnNlEiYKB3NvdXJjZXMYASADKAsyFS50YXAudjEuSGlzdG9yeVNvdXJjZSJsCgtIaXN0b3J5U3BhbhIRCglzb3VyY2VfaWQYASABKAkSFgoOYWZ0ZXJfc2VxdWVuY2UYAiABKAQSHQoQdGhyb3VnaF9zZXF1ZW5jZRgDIAEoBEgAiAEBQhMKEV90aHJvdWdoX3NlcXVlbmNlIuoBChBIaXN0b3J5UmVjb3JkaW5nEgoKAmlkGAEgASgJEhUKDWNvbm5lY3Rpb25faWQYAiABKAkSDAoEbmFtZRgDIAEoCRIVCg1zdGFydGVkX2F0X21zGAQgASgDEhoKDXN0b3BwZWRfYXRfbXMYBSABKANIAIgBARIiCgVzcGFucxgGIAMoCzITLnRhcC52MS5IaXN0b3J5U3BhbhIkCgZpc3N1ZXMYByADKAsyFC50YXAudjEuSGlzdG9yeUlzc3VlEhYKDnJldGFpbmVkX2J5dGVzGAggASgEQhAKDl9zdG9wcGVkX2F0X21zIkMKHFN0YXJ0SGlzdG9yeVJlY29yZGluZ1JlcXVlc3QSFQoNY29ubmVjdGlvbl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIkwKHVN0YXJ0SGlzdG9yeVJlY29yZGluZ1Jlc3BvbnNlEisKCXJlY29yZGluZxgBIAEoCzIYLnRhcC52MS5IaXN0b3J5UmVjb3JkaW5nIjMKG1N0b3BIaXN0b3J5UmVjb3JkaW5nUmVxdWVzdBIUCgxyZWNvcmRpbmdfaWQYASABKAkiSwocU3RvcEhpc3RvcnlSZWNvcmRpbmdSZXNwb25zZRIrCglyZWNvcmRpbmcYASABKAsyGC50YXAudjEuSGlzdG9yeVJlY29yZGluZyI2ChxMaXN0SGlzdG9yeVJlY29yZGluZ3NSZXF1ZXN0EhYKDmNvbm5lY3Rpb25faWRzGAEgAygJIk0KHUxpc3RIaXN0b3J5UmVjb3JkaW5nc1Jlc3BvbnNlEiwKCnJlY29yZGluZ3MYASADKAsyGC50YXAudjEuSGlzdG9yeVJlY29yZGluZyI1Ch1EZWxldGVIaXN0b3J5UmVjb3JkaW5nUmVxdWVzdBIUCgxyZWNvcmRpbmdfaWQYASABKAkiIAoeRGVsZXRlSGlzdG9yeVJlY29yZGluZ1Jlc3BvbnNlKsUBChBIaXN0b3J5SXNzdWVLaW5kEiIKHkhJU1RPUllfSVNTVUVfS0lORF9VTlNQRUNJRklFRBAAEh4KGkhJU1RPUllfSVNTVUVfS0lORF9FWFBJUkVEEAESIgoeSElTVE9SWV9JU1NVRV9LSU5EX1VOQVZBSUxBQkxFEAISIQodSElTVE9SWV9JU1NVRV9LSU5EX0lOQ09NUExFVEUQAxImCiJISVNUT1JZX0lTU1VFX0tJTkRfUEFDS0FHRV9VTktOT1dOEAQyzQQKDkhpc3RvcnlTZXJ2aWNlElsKEkxpc3RIaXN0b3J5U291cmNlcxIhLnRhcC52MS5MaXN0SGlzdG9yeVNvdXJjZXNSZXF1ZXN0GiIudGFwLnYxLkxpc3RIaXN0b3J5U291cmNlc1Jlc3BvbnNlEkYKC1JlYWRIaXN0b3J5EhoudGFwLnYxLlJlYWRIaXN0b3J5UmVxdWVzdBobLnRhcC52MS5SZWFkSGlzdG9yeVJlc3BvbnNlEmQKFVN0YXJ0SGlzdG9yeVJlY29yZGluZxIkLnRhcC52MS5TdGFydEhpc3RvcnlSZWNvcmRpbmdSZXF1ZXN0GiUudGFwLnYxLlN0YXJ0SGlzdG9yeVJlY29yZGluZ1Jlc3BvbnNlEmEKFFN0b3BIaXN0b3J5UmVjb3JkaW5nEiMudGFwLnYxLlN0b3BIaXN0b3J5UmVjb3JkaW5nUmVxdWVzdBokLnRhcC52MS5TdG9wSGlzdG9yeVJlY29yZGluZ1Jlc3BvbnNlEmQKFUxpc3RIaXN0b3J5UmVjb3JkaW5ncxIkLnRhcC52MS5MaXN0SGlzdG9yeVJlY29yZGluZ3NSZXF1ZXN0GiUudGFwLnYxLkxpc3RIaXN0b3J5UmVjb3JkaW5nc1Jlc3BvbnNlEmcKFkRlbGV0ZUhpc3RvcnlSZWNvcmRpbmcSJS50YXAudjEuRGVsZXRlSGlzdG9yeVJlY29yZGluZ1JlcXVlc3QaJi50YXAudjEuRGVsZXRlSGlzdG9yeVJlY29yZGluZ1Jlc3BvbnNlQjIKIGlvLmdpdGh1Yi5ub2FtY29oZW40OC50YXAuYXBpLnYxQgxIaXN0b3J5UHJvdG9QAWIGcHJvdG8z", [file_command, file_device_log, file_event_log, file_evidence]);
 
 /**
  * One attachment's device log: logcat lines, Tap's actions on the device and markers.
@@ -253,6 +253,31 @@ export const HistoryLogFilterSchema: GenMessage<HistoryLogFilter> = /*@__PURE__*
   messageDesc(file_history, 4);
 
 /**
+ * One entry of one source, such as a marker (`MarkLogResponse.cursor` in the source of its
+ * attached device id).
+ *
+ * @generated from message tap.v1.HistoryEntryId
+ */
+export type HistoryEntryId = Message<"tap.v1.HistoryEntryId"> & {
+  /**
+   * @generated from field: string source_id = 1;
+   */
+  sourceId: string;
+
+  /**
+   * @generated from field: uint64 sequence = 2;
+   */
+  sequence: bigint;
+};
+
+/**
+ * Describes the message tap.v1.HistoryEntryId.
+ * Use `create(HistoryEntryIdSchema)` to create a new message.
+ */
+export const HistoryEntryIdSchema: GenMessage<HistoryEntryId> = /*@__PURE__*/
+  messageDesc(file_history, 5);
+
+/**
  * @generated from message tap.v1.ReadHistoryRequest
  */
 export type ReadHistoryRequest = Message<"tap.v1.ReadHistoryRequest"> & {
@@ -281,12 +306,21 @@ export type ReadHistoryRequest = Message<"tap.v1.ReadHistoryRequest"> & {
      * devices the read starts at the earliest of them (`history mark` writes one per device).
      * Select a connection to leave out markers of other connections. NOT_FOUND when no selected
      * device has one. Entries received in the marker's millisecond are ordered by source id,
-     * then sequence, so some of them may fall before it.
+     * then sequence, so some of them may fall before it. A name with a secret in it is kept
+     * redacted, and only that redacted name finds it here: use `from_entry` for such a marker.
      *
      * @generated from field: string from_marker = 3;
      */
     value: string;
     case: "fromMarker";
+  } | {
+    /**
+     * From this entry, included, whether or not its source is selected. NOT_FOUND when it is not kept.
+     *
+     * @generated from field: tap.v1.HistoryEntryId from_entry = 13;
+     */
+    value: HistoryEntryId;
+    case: "fromEntry";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -313,6 +347,14 @@ export type ReadHistoryRequest = Message<"tap.v1.ReadHistoryRequest"> & {
      */
     value: string;
     case: "untilMarker";
+  } | {
+    /**
+     * Through this entry, included.
+     *
+     * @generated from field: tap.v1.HistoryEntryId until_entry = 14;
+     */
+    value: HistoryEntryId;
+    case: "untilEntry";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -374,7 +416,7 @@ export type ReadHistoryRequest = Message<"tap.v1.ReadHistoryRequest"> & {
  * Use `create(ReadHistoryRequestSchema)` to create a new message.
  */
 export const ReadHistoryRequestSchema: GenMessage<ReadHistoryRequest> = /*@__PURE__*/
-  messageDesc(file_history, 5);
+  messageDesc(file_history, 6);
 
 /**
  * A crash or ANR, with the attachment it happened in. `AppDeath.at_epoch_ms` is the device's
@@ -404,7 +446,7 @@ export type HistoryDeath = Message<"tap.v1.HistoryDeath"> & {
  * Use `create(HistoryDeathSchema)` to create a new message.
  */
 export const HistoryDeathSchema: GenMessage<HistoryDeath> = /*@__PURE__*/
-  messageDesc(file_history, 6);
+  messageDesc(file_history, 7);
 
 /**
  * @generated from message tap.v1.HistoryEntry
@@ -456,7 +498,7 @@ export type HistoryEntry = Message<"tap.v1.HistoryEntry"> & {
     case: "action";
   } | {
     /**
-     * The name given to `MarkLog`.
+     * The name given to `MarkLog`, redacted.
      *
      * @generated from field: string marker = 8;
      */
@@ -502,7 +544,7 @@ export type HistoryEntry = Message<"tap.v1.HistoryEntry"> & {
  * Use `create(HistoryEntrySchema)` to create a new message.
  */
 export const HistoryEntrySchema: GenMessage<HistoryEntry> = /*@__PURE__*/
-  messageDesc(file_history, 7);
+  messageDesc(file_history, 8);
 
 /**
  * @generated from message tap.v1.HistoryIssue
@@ -541,7 +583,7 @@ export type HistoryIssue = Message<"tap.v1.HistoryIssue"> & {
  * Use `create(HistoryIssueSchema)` to create a new message.
  */
 export const HistoryIssueSchema: GenMessage<HistoryIssue> = /*@__PURE__*/
-  messageDesc(file_history, 8);
+  messageDesc(file_history, 9);
 
 /**
  * @generated from message tap.v1.HistoryPageInfo
@@ -567,7 +609,7 @@ export type HistoryPageInfo = Message<"tap.v1.HistoryPageInfo"> & {
  * Use `create(HistoryPageInfoSchema)` to create a new message.
  */
 export const HistoryPageInfoSchema: GenMessage<HistoryPageInfo> = /*@__PURE__*/
-  messageDesc(file_history, 9);
+  messageDesc(file_history, 10);
 
 /**
  * @generated from message tap.v1.ReadHistoryResponse
@@ -601,7 +643,7 @@ export type ReadHistoryResponse = Message<"tap.v1.ReadHistoryResponse"> & {
  * Use `create(ReadHistoryResponseSchema)` to create a new message.
  */
 export const ReadHistoryResponseSchema: GenMessage<ReadHistoryResponse> = /*@__PURE__*/
-  messageDesc(file_history, 10);
+  messageDesc(file_history, 11);
 
 /**
  * @generated from message tap.v1.ListHistorySourcesRequest
@@ -618,7 +660,7 @@ export type ListHistorySourcesRequest = Message<"tap.v1.ListHistorySourcesReques
  * Use `create(ListHistorySourcesRequestSchema)` to create a new message.
  */
 export const ListHistorySourcesRequestSchema: GenMessage<ListHistorySourcesRequest> = /*@__PURE__*/
-  messageDesc(file_history, 11);
+  messageDesc(file_history, 12);
 
 /**
  * @generated from message tap.v1.ListHistorySourcesResponse
@@ -635,7 +677,7 @@ export type ListHistorySourcesResponse = Message<"tap.v1.ListHistorySourcesRespo
  * Use `create(ListHistorySourcesResponseSchema)` to create a new message.
  */
 export const ListHistorySourcesResponseSchema: GenMessage<ListHistorySourcesResponse> = /*@__PURE__*/
-  messageDesc(file_history, 12);
+  messageDesc(file_history, 13);
 
 /**
  * The part of one source a recording keeps: after `after_sequence`, through `through_sequence`
@@ -665,7 +707,7 @@ export type HistorySpan = Message<"tap.v1.HistorySpan"> & {
  * Use `create(HistorySpanSchema)` to create a new message.
  */
 export const HistorySpanSchema: GenMessage<HistorySpan> = /*@__PURE__*/
-  messageDesc(file_history, 13);
+  messageDesc(file_history, 14);
 
 /**
  * @generated from message tap.v1.HistoryRecording
@@ -728,7 +770,7 @@ export type HistoryRecording = Message<"tap.v1.HistoryRecording"> & {
  * Use `create(HistoryRecordingSchema)` to create a new message.
  */
 export const HistoryRecordingSchema: GenMessage<HistoryRecording> = /*@__PURE__*/
-  messageDesc(file_history, 14);
+  messageDesc(file_history, 15);
 
 /**
  * @generated from message tap.v1.StartHistoryRecordingRequest
@@ -753,7 +795,7 @@ export type StartHistoryRecordingRequest = Message<"tap.v1.StartHistoryRecording
  * Use `create(StartHistoryRecordingRequestSchema)` to create a new message.
  */
 export const StartHistoryRecordingRequestSchema: GenMessage<StartHistoryRecordingRequest> = /*@__PURE__*/
-  messageDesc(file_history, 15);
+  messageDesc(file_history, 16);
 
 /**
  * @generated from message tap.v1.StartHistoryRecordingResponse
@@ -770,7 +812,7 @@ export type StartHistoryRecordingResponse = Message<"tap.v1.StartHistoryRecordin
  * Use `create(StartHistoryRecordingResponseSchema)` to create a new message.
  */
 export const StartHistoryRecordingResponseSchema: GenMessage<StartHistoryRecordingResponse> = /*@__PURE__*/
-  messageDesc(file_history, 16);
+  messageDesc(file_history, 17);
 
 /**
  * @generated from message tap.v1.StopHistoryRecordingRequest
@@ -787,7 +829,7 @@ export type StopHistoryRecordingRequest = Message<"tap.v1.StopHistoryRecordingRe
  * Use `create(StopHistoryRecordingRequestSchema)` to create a new message.
  */
 export const StopHistoryRecordingRequestSchema: GenMessage<StopHistoryRecordingRequest> = /*@__PURE__*/
-  messageDesc(file_history, 17);
+  messageDesc(file_history, 18);
 
 /**
  * @generated from message tap.v1.StopHistoryRecordingResponse
@@ -804,7 +846,7 @@ export type StopHistoryRecordingResponse = Message<"tap.v1.StopHistoryRecordingR
  * Use `create(StopHistoryRecordingResponseSchema)` to create a new message.
  */
 export const StopHistoryRecordingResponseSchema: GenMessage<StopHistoryRecordingResponse> = /*@__PURE__*/
-  messageDesc(file_history, 18);
+  messageDesc(file_history, 19);
 
 /**
  * @generated from message tap.v1.ListHistoryRecordingsRequest
@@ -823,7 +865,7 @@ export type ListHistoryRecordingsRequest = Message<"tap.v1.ListHistoryRecordings
  * Use `create(ListHistoryRecordingsRequestSchema)` to create a new message.
  */
 export const ListHistoryRecordingsRequestSchema: GenMessage<ListHistoryRecordingsRequest> = /*@__PURE__*/
-  messageDesc(file_history, 19);
+  messageDesc(file_history, 20);
 
 /**
  * @generated from message tap.v1.ListHistoryRecordingsResponse
@@ -840,7 +882,7 @@ export type ListHistoryRecordingsResponse = Message<"tap.v1.ListHistoryRecording
  * Use `create(ListHistoryRecordingsResponseSchema)` to create a new message.
  */
 export const ListHistoryRecordingsResponseSchema: GenMessage<ListHistoryRecordingsResponse> = /*@__PURE__*/
-  messageDesc(file_history, 20);
+  messageDesc(file_history, 21);
 
 /**
  * @generated from message tap.v1.DeleteHistoryRecordingRequest
@@ -857,7 +899,7 @@ export type DeleteHistoryRecordingRequest = Message<"tap.v1.DeleteHistoryRecordi
  * Use `create(DeleteHistoryRecordingRequestSchema)` to create a new message.
  */
 export const DeleteHistoryRecordingRequestSchema: GenMessage<DeleteHistoryRecordingRequest> = /*@__PURE__*/
-  messageDesc(file_history, 21);
+  messageDesc(file_history, 22);
 
 /**
  * @generated from message tap.v1.DeleteHistoryRecordingResponse
@@ -870,7 +912,7 @@ export type DeleteHistoryRecordingResponse = Message<"tap.v1.DeleteHistoryRecord
  * Use `create(DeleteHistoryRecordingResponseSchema)` to create a new message.
  */
 export const DeleteHistoryRecordingResponseSchema: GenMessage<DeleteHistoryRecordingResponse> = /*@__PURE__*/
-  messageDesc(file_history, 22);
+  messageDesc(file_history, 23);
 
 /**
  * @generated from enum tap.v1.HistoryIssueKind

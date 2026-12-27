@@ -46,7 +46,8 @@ message ReadLogRequest {
   oneof from {
     // Entries after this cursor (`LogEntry.cursor`, or `MarkLogResponse.cursor`).
     uint64 after_cursor = 3;
-    // From the newest marker with this name, the marker included. NOT_FOUND when there is none.
+    // From the newest marker with this name, the marker included: the name it was given, or the
+    // redacted one that reads show. NOT_FOUND when there is none.
     string marker = 4;
     // The newest `tail` entries that pass the filters (1 to 100000). A selected tail over
     // 16 MiB is RESOURCE_EXHAUSTED; request fewer entries or narrower filters.
@@ -167,8 +168,13 @@ message MarkLogRequest {
 }
 
 message MarkLogResponse {
-  // The marker's entry.
+  // The marker's entry. With the attached device id as its source it names this one marker for
+  // good, also after detach (`HistoryEntryId`), whatever its name looks like once it is redacted.
   uint64 cursor = 1;
+  // The name as reads show it: redacted by the rules of now.
+  string name = 2;
+  // When the daemon wrote it, in Unix milliseconds.
+  int64 received_at_ms = 3;
 }
 
 message RedactLogRequest {
