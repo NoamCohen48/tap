@@ -34,6 +34,8 @@ name the components affected. Earlier releases used independent version lines. T
       included, no longer ends that connection. An upload for a device the caller may not use is refused before its bytes are sent.
     - A device that is unplugged, or an emulator that is stopped, within a minute after a clean detach can be attached again.
       The server put it out of service until someone repaired it by hand.
+    - A trace query with a huge result no longer takes the server's memory: an analysis returns at most 2,000,000 values
+      (rows times columns), and is stopped when it reaches that. An analysis that times out while the trace loads stops at once.
     - A viewer that leaves as the shared video or audio starts no longer blocks that device's stream for everyone after it.
     - The driver log and the device log can be read after the driver died.
     - A session closes on time while long ADB work runs, so the device's settings are restored.

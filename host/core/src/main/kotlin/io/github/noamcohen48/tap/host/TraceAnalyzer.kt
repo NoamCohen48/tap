@@ -67,6 +67,12 @@ object AnalysisLimits {
     /** Clients accept 64 MiB messages; this leaves room for the rest of the response. */
     const val MAX_RESPONSE_BYTES = 48 * 1024 * 1024
 
+    /** What one query may send back; a result takes a little more there than in the response. */
+    const val MAX_RESULT_BYTES = 64L * 1024 * 1024
+
+    /** Values (rows times columns) the queries of one analysis may return together: small ones take far more memory than bytes. */
+    const val MAX_CELLS = 2_000_000
+
     const val DEFAULT_TIMEOUT_MS = 600_000L
 }
 
@@ -276,22 +282,27 @@ class TraceProcessorShell private constructor(
 ) : TraceQueries {
     private val http: HttpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
 
+    private var cellsLeft = AnalysisLimits.MAX_CELLS
+
     override fun query(sql: String): QueryRows {
         val request =
             HttpRequest
                 .newBuilder(URI("http://127.0.0.1:$port/query"))
                 .POST(HttpRequest.BodyPublishers.ofByteArray(TraceProcessorWire.queryArgs(sql)))
                 .build()
-        val response =
-            try {
-                http.send(request, HttpResponse.BodyHandlers.ofByteArray())
-            } catch (e: IOException) {
-                throw AnalysisException("trace_processor_shell stopped answering: ${e.message}${tail()}", e)
+        try {
+            val response = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+            return response.body().use { body ->
+                if (response.statusCode() != 200) {
+                    throw AnalysisException("trace_processor_shell answered HTTP ${response.statusCode()} to a query${tail()}")
+                }
+                TraceProcessorWire.queryResult(body, cellsLeft).also { cellsLeft -= it.rows.size * it.columns.size }
             }
-        if (response.statusCode() != 200) {
-            throw AnalysisException("trace_processor_shell answered HTTP ${response.statusCode()} to a query${tail()}")
+        } catch (e: IOException) {
+            // The body's stream reports an interrupt, which is the caller's timeout, as an I/O error.
+            if (Thread.interrupted()) throw InterruptedException()
+            throw AnalysisException("trace_processor_shell stopped answering: ${e.message}${tail()}", e)
         }
-        return TraceProcessorWire.queryResult(response.body())
     }
 
     override fun close() {
@@ -316,7 +327,12 @@ class TraceProcessorShell private constructor(
                 // A file Trace Processor cannot read ends the shell before it serves.
                 throw AnalysisInputException("Trace Processor could not load the file (exit ${process.exitValue()})${tail()}")
             }
-            val ok = runCatching { http.send(status, HttpResponse.BodyHandlers.discarding()).statusCode() == 200 }.getOrDefault(false)
+            val ok =
+                try {
+                    http.send(status, HttpResponse.BodyHandlers.discarding()).statusCode() == 200
+                } catch (_: IOException) {
+                    false
+                }
             if (ok) return
             if (System.nanoTime() > deadline) throw AnalysisException("trace_processor_shell did not load the trace within $timeoutMs ms${tail()}")
             Thread.sleep(100)

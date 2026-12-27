@@ -589,8 +589,9 @@ names a client connection only to prove the caller is a client of this server.
 - Limits: uploads 1 B to 4 GiB; at most two analyses of each kind at once (each holds a trace or
   heap graph in memory); a timeout (default 10 minutes) covering load and queries or the leak
   search (`DEADLINE_EXCEEDED`; Shark stops through its progress listener, the shell is killed);
-  responses over 48 MiB are `RESOURCE_EXHAUSTED` (clients accept 64 MiB), asking for a narrower
-  query. Cancelling the call stops the work.
+  responses over 48 MiB, and trace queries over 2,000,000 values or 64 MiB, are `RESOURCE_EXHAUSTED`
+  (clients accept 64 MiB), asking for a narrower query. A query's result is counted while it is read, so a huge
+  one is not in memory first (`TraceProcessorWireTest`). Cancelling the call stops the work.
 - Clients: Kotlin `connection.analysis.trace(path, startups, framesOf, heapClasses, sql)` /
   `.leaks(path, computeRetainedSize)`, Python `connection.analysis.trace(...)` / `.leaks(...)`,
   tap-agent `analyze trace FILE --startups --frames PKG --heap-classes --sql SQL` /

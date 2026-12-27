@@ -133,8 +133,8 @@ message SqlResult {
   repeated SqlRow rows = 2;
 }
 
-// Each list is empty when the header did not ask for it. Larger than 48 MiB in all is
-// RESOURCE_EXHAUSTED: ask for less (a narrower SQL query, one package).
+// Each list is empty when the header did not ask for it. Larger than 48 MiB in all, or
+// more than 2,000,000 values, is RESOURCE_EXHAUSTED: ask for less (a narrower SQL query, one package).
 message AnalyzeTraceResponse {
   repeated AppStartup startups = 1; // in time order
   repeated PackageFrames frames = 2; // one per frame_packages entry, in its order

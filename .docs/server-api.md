@@ -883,8 +883,8 @@ live connection (`NOT_FOUND`), the size must fit and the query must ask for some
 (`INVALID_ARGUMENT`); a chunk first, missing or extra bytes are `INVALID_ARGUMENT`. `timeout_ms`
 (unset or 0 = 10 minutes) covers loading and every query, or the leak search: past it the work is
 stopped and the call is `DEADLINE_EXCEEDED` (`HOST_WAIT_TIMEOUT`, `waited_ms` = the timeout).
-At most two analyses of each kind run at once; others wait. A response over 48 MiB is
-`RESOURCE_EXHAUSTED`: ask a narrower query. Cancelling the call stops the work.
+At most two analyses of each kind run at once; others wait. A response over 48 MiB, or a
+trace analysis over 2,000,000 values (rows times columns), is `RESOURCE_EXHAUSTED`: ask a narrower query. Cancelling the call stops the work.
 
 | RPC | Semantics |
 |---|---|
