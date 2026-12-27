@@ -555,6 +555,8 @@ def test_an_input_starts_from_the_screen_the_step_before_left(fake, agent, pages
         assert execute(agent, parse(["tap text=Apps", "tap text=Default apps"])).failure is None
         return len(fake.devices.peek_requests) - before
 
+    # However slow the machine is, the second input follows at once.
+    monkeypatch.setattr("tap_agent.core.screen.AT_ONCE", 60.0)
     at_once = looks()
     monkeypatch.setattr("tap_agent.core.screen.AT_ONCE", 0.0)
     assert looks() - at_once == 2
