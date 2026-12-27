@@ -15,7 +15,12 @@ import io.github.noamcohen48.tap.protocol.mapInputSelectors
  * repeat a value of this screen or of the one before it ("No results for …").
  *
  * A text that showed before the field held the value is the app's own ("Add a note" with "a" typed) and
- * stays as it is. So a text says the same on two screens in a row, and typing alone changes none.
+ * stays as it is. So a text says the same on two screens in a row, and typing alone changes none. So is a
+ * text that is the value and nothing else once the field is gone: the title of a page that was opened from
+ * its own search. Without it that page had no name, and every page found by search was the same one.
+ *
+ * This is a best effort for what people type while they record. A real secret is typed as `sensitive`, and
+ * [LogRedactor] takes that out before anything is kept.
  */
 internal class TypedValues {
     /** What the fields held on the last step's screen and those kept since. */
@@ -42,10 +47,12 @@ internal class TypedValues {
         val typed = screen.nodesList.filter { ScreenLook.editable(it) && !it.showingHint && it.text.isNotBlank() }.mapTo(HashSet()) { it.text }
         val own = typed.mapTo(HashSet(), ScreenLook::line)
         val hide = hider(own + held)
+        val names = held - own
         val before = told
         val now = HashMap<String, String>()
 
-        fun text(text: String) = if (text.isBlank()) text else now.getOrPut(text) { before[text] ?: hide(text) }
+        fun text(text: String) =
+            if (text.isBlank()) text else now.getOrPut(text) { if (ScreenLook.line(text) in names) text else before[text] ?: hide(text) }
         val nodes = nodes(screen.nodesList, ::text)
         val toasts = screen.toastsList.map { it.toBuilder().setToast(it.toast.toBuilder().setText(text(it.toast.text))).build() }
         held = if (step) own else held + own
