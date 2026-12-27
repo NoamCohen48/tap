@@ -545,7 +545,8 @@ export const MapPassageSchema: GenMessage<MapPassage> = /*@__PURE__*/
  */
 export type MapLane = Message<"tap.v1.MapLane"> & {
   /**
-   * The attached device's id.
+   * The attached device's id. In a comparison with two paths of that device, the after side's ends in
+   * `/after`.
    *
    * @generated from field: string id = 1;
    */
@@ -856,7 +857,9 @@ export type CompareMapsResponse = Message<"tap.v1.CompareMapsResponse"> & {
   map?: AppMap | undefined;
 
   /**
-   * `MapLane.id`. A path that is on both sides is in both lists.
+   * `MapLane.id`. A path that is the same on both sides is drawn once and is in both lists. When a
+   * device's path differs, as that of a session that went on after it was saved to a map, each side's
+   * is a lane of its own.
    *
    * @generated from field: repeated string before_lane_ids = 2;
    */

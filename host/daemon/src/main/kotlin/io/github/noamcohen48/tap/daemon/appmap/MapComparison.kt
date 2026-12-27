@@ -20,7 +20,11 @@ import io.github.noamcohen48.tap.daemon.storage.StoredMerge
 /**
  * What differs between two sets of paths of [packageName]. Both are drawn as one map, so the rule and
  * a person's corrections say which screens are the same. Feed [before] whole, then [after], then ask
- * for the [result].
+ * for the [result]; [of] does that.
+ *
+ * Both sides can have the path of one device: a session, and a map it was saved to before it went on, or
+ * that was thinned since. Then each side's path is drawn, unless it is one of [drawnOnce], which are the
+ * same on both.
  *
  * A screen that a new version changed so much that the rule keeps it apart would be one new screen and
  * one that was not reached; two such screens are joined when they still look mostly alike.
@@ -28,6 +32,7 @@ import io.github.noamcohen48.tap.daemon.storage.StoredMerge
 internal class MapComparison(
     private val packageName: String,
     maxVisits: Int = MapFeed.MAX_VISITS,
+    private val drawnOnce: Set<String> = emptySet(),
 ) {
     /** A step's screen as far as a comparison needs it. */
     private class Seen(
@@ -50,6 +55,9 @@ internal class MapComparison(
         }
     private val feed = MapFeed(builder, packageName, maxVisits)
 
+    /** The after side's paths of the devices that the before side has too. */
+    private val again = MapFeed(builder, packageName, maxVisits, ::afterLane)
+
     /** Most visits of a screen show the same: one set for all of them. */
     @Suppress("UNCHECKED_CAST")
     private fun <T> shared(set: Set<T>): Set<T> = sets.getOrPut(set) { set } as Set<T>
@@ -57,15 +65,18 @@ internal class MapComparison(
     inner class Side(
         private val other: () -> Side?,
     ) {
-        /** The attached devices whose paths are on this side. */
-        val devices = LinkedHashSet<String>()
+        /** The paths of this side, by `MapLane.id`. */
+        val lanes = LinkedHashSet<String>()
 
         /** The corrections of a saved map on this side. */
         fun correct(map: StoredMap) {
             map.editsList.filterNot(edits::contains).forEach(edits::add)
             map.crawlsList.filterNot(crawls::contains).forEach(crawls::add)
             map.issuesList.forEach(builder::issue)
-            map.lanesList.associateByTo(stored) { it.attachedDeviceId }
+            for (lane in map.lanesList) {
+                stored.putIfAbsent(lane.attachedDeviceId, lane)
+                if (other() != null) stored[afterLane(lane.attachedDeviceId)] = lane
+            }
         }
 
         fun issue(issue: HistoryIssue) = builder.issue(issue)
@@ -78,9 +89,16 @@ internal class MapComparison(
         ): Boolean {
             if (!MapSteps.matters(entry)) return true
             val device = MapSteps.device(entry)
-            devices += device
-            // A path of both sides is drawn once.
-            return other()?.devices?.contains(device) == true || feed.take(entry, cut, content)
+            if (other()?.lanes?.contains(device) != true) {
+                lanes += device
+                return feed.take(entry, cut, content)
+            }
+            if (device in drawnOnce) {
+                lanes += device
+                return true
+            }
+            lanes += afterLane(device)
+            return again.take(entry, cut, content)
         }
     }
 
@@ -93,8 +111,19 @@ internal class MapComparison(
         val after: List<MapVisit>,
     )
 
-    fun result(): CompareMapsResponse {
+    private fun end() {
         feed.end()
+        again.end()
+    }
+
+    /** The devices whose paths were drawn for each side and differ in nothing. */
+    private fun same(): Set<String> {
+        end()
+        return before.lanes.filterTo(HashSet()) { afterLane(it) in after.lanes && builder.told(it) == builder.told(afterLane(it)) }
+    }
+
+    fun result(): CompareMapsResponse {
+        end()
         var map = builder.build()
         require(map, before, "before")
         require(map, after, "after")
@@ -109,8 +138,8 @@ internal class MapComparison(
         return CompareMapsResponse
             .newBuilder()
             .setMap(map.toBuilder().clearEdits())
-            .addAllBeforeLaneIds(drawn.filter { it in before.devices })
-            .addAllAfterLaneIds(drawn.filter { it in after.devices })
+            .addAllBeforeLaneIds(drawn.filter { it in before.lanes })
+            .addAllAfterLaneIds(drawn.filter { it in after.lanes })
             .addAllChanges(
                 map.screensList.filterNot { it.hidden }.mapNotNull { screen ->
                     val both = visits.getValue(screen.id)
@@ -124,13 +153,13 @@ internal class MapComparison(
         side: Side,
         name: String,
     ) {
-        if (map.lanesList.none { it.id in side.devices && it.visitsCount > 0 }) {
+        if (map.lanesList.none { it.id in side.lanes && it.visitsCount > 0 }) {
             throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "The $name side has no screen of $packageName")
         }
     }
 
     private fun visits(map: AppMap): Map<String, Visits> {
-        fun of(side: Side) = map.lanesList.filter { it.id in side.devices }.flatMap { it.visitsList }.groupBy { it.screenId }
+        fun of(side: Side) = map.lanesList.filter { it.id in side.lanes }.flatMap { it.visitsList }.groupBy { it.screenId }
         val before = of(before)
         val after = of(after)
         return map.screensList.associate { it.id to Visits(before[it.id].orEmpty(), after[it.id].orEmpty()) }
@@ -175,8 +204,8 @@ internal class MapComparison(
     private inner class StateChanges(
         tries: List<AppMapBuilder.Try>,
     ) {
-        private val before = tries.filter { it.passage.laneId in this@MapComparison.before.devices }.groupBy(::cause)
-        private val after = tries.filter { it.passage.laneId in this@MapComparison.after.devices }.groupBy(::cause)
+        private val before = tries.filter { it.passage.laneId in this@MapComparison.before.lanes }.groupBy(::cause)
+        private val after = tries.filter { it.passage.laneId in this@MapComparison.after.lanes }.groupBy(::cause)
 
         private fun cause(made: AppMapBuilder.Try) = Triple(made.screenId, made.action, made.filled)
 
@@ -250,9 +279,26 @@ internal class MapComparison(
     private fun example(visits: List<MapVisit>): String =
         (visits.firstOrNull { seen.getValue(it.evidenceId).hasPicture } ?: visits.firstOrNull())?.evidenceId.orEmpty()
 
-    private companion object {
-        const val SAME_TITLE = 0.5
-        const val OTHER_TITLE = 0.7
-        const val FEW_NAMES = 3
+    companion object {
+        private const val SAME_TITLE = 0.5
+        private const val OTHER_TITLE = 0.7
+        private const val FEW_NAMES = 3
+
+        private fun afterLane(device: String) = "$device/after"
+
+        /**
+         * Compares what [replay] gives to the two sides. It is called again when they share whole paths:
+         * whether a path is the same is only known at its end.
+         */
+        suspend fun of(
+            packageName: String,
+            maxVisits: Int = MapFeed.MAX_VISITS,
+            replay: suspend (MapComparison) -> Unit,
+        ): CompareMapsResponse {
+            val comparison = MapComparison(packageName, maxVisits).also { replay(it) }
+            val same = comparison.same()
+            if (same.isEmpty()) return comparison.result()
+            return MapComparison(packageName, maxVisits, same).also { replay(it) }.result()
+        }
     }
 }

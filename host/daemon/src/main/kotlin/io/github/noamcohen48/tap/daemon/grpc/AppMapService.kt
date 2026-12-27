@@ -123,10 +123,10 @@ class AppMapService(
                 val app =
                     names.firstOrNull() ?: sides.firstNotNullOfOrNull { reader.mainPackage(it.selection) }
                         ?: throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "The selected history kept no screen of any app")
-                val comparison = MapComparison(app)
-                replay(request.before, app, comparison.before)
-                replay(request.after, app, comparison.after)
-                comparison.result()
+                MapComparison.of(app) { comparison ->
+                    replay(request.before, app, comparison.before)
+                    replay(request.after, app, comparison.after)
+                }
             }
         }
 

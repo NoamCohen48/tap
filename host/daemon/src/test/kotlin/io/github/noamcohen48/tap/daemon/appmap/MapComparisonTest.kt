@@ -26,11 +26,11 @@ class MapComparisonTest : KeptSessions() {
         edits: List<StoredMapEdit> = emptyList(),
     ): CompareMapsResponse =
         runBlocking {
-            val comparison = MapComparison(APP)
-            comparison.before.correct(StoredMap.newBuilder().addAllEdits(edits).build())
-            reader.replay(of(*before.toTypedArray()), APP, versions.first, comparison.before)
-            reader.replay(of(*after.toTypedArray()), APP, versions.second, comparison.after)
-            comparison.result()
+            MapComparison.of(APP) { comparison ->
+                comparison.before.correct(StoredMap.newBuilder().addAllEdits(edits).build())
+                reader.replay(of(*before.toTypedArray()), APP, versions.first, comparison.before)
+                reader.replay(of(*after.toTypedArray()), APP, versions.second, comparison.after)
+            }
         }
 
     /** `Home: changed +save "Save" -undo`. */

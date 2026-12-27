@@ -11,12 +11,14 @@ import io.github.noamcohen48.tap.daemon.core.historyIssue
 
 /**
  * Turns history entries, from kept history or from a saved map, into the steps of an
- * [AppMapBuilder]: one lane per attached device, in the order the devices are first met.
+ * [AppMapBuilder]: one lane per attached device, in the order the devices are first met. [laneId] names
+ * the lane of a device.
  */
 internal class MapFeed(
     private val builder: AppMapBuilder,
     private val packageName: String,
     private val maxVisits: Int = MAX_VISITS,
+    private val laneId: (device: String) -> String = { it },
 ) {
     private val lanes = LinkedHashMap<String, Pairing>()
     private var visits = 0
@@ -42,7 +44,7 @@ internal class MapFeed(
             lanes.getOrPut(device) {
                 val serial = kept?.serial ?: entry.call.serial
                 val startedAtMs = if (entry.hasCall()) entry.call.atEpochMs else entry.receivedAtMs
-                Pairing(builder.lane(device, entry.sourceId, serial, startedAtMs))
+                Pairing(builder.lane(laneId(device), entry.sourceId, serial, startedAtMs, device))
             }
         if (cut) lane.cut()
         if (kept == null) {

@@ -747,7 +747,9 @@ unknown screen is `NOT_FOUND`. States are left out: a step says how to come to a
 `CompareMaps(before, after)` → `{map, before_lane_ids, after_lane_ids, changes}`. A side is a selection
 (with `package_name`, or the app of the other side) or a `map_name`, and with `app_version` only the
 paths of that version name or code. Both sides are drawn as one map with the edits of both, so a screen
-of both has one id; a screen only one side has and a like one only the other has are joined when they
+of both has one id. The path of one device can be on both sides, as a session and the map it was saved to: it is
+drawn once and is in both id lists when it is the same, and otherwise the after side's is a lane of its own,
+`<device>/after` (`MapComparison.of`, `SavedMapsTest`). A screen only one side has and a like one only the other has are joined when they
 share enough elements, more of them when their titles differ. `changes` lists the screens that differ:
 `NEW`, `NOT_REACHED` (never "gone") and `CHANGED`, whose `added` and `removed` are controls on every visit
 of one side and on no visit of the other. `new_state_ids` and `not_seen_state_ids` name the states that one side
