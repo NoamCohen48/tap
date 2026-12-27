@@ -10,7 +10,7 @@ import datetime
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, TypeVar
 
 from tap_e2e import Device
@@ -138,16 +138,13 @@ class _Maps:
     def save(self, name: str | None, package: str | None) -> str:
         name = name or self._only(self._saved())
         # A screen is recorded with the next input made on it. The one the last input led to is what
-        # an agent most often came to save, and switching the recording off reads it.
-        for device in self._agent._connection().attached_devices():
-            policy = device.evidence_policy
-            if policy is not None and policy.before_input:
-                device.set_evidence_policy(replace(policy, before_input=False))
-                device.set_evidence_policy(policy)
-        request = pb.AddToMapRequest(map_name=name, selection=self._session(), package_name=package or "")
+        # an agent most often came to save, so the server reads it now.
+        request = pb.AddToMapRequest(map_name=name, selection=self._session(), package_name=package or "", read_screens=True)
         done = self._call(lambda: self._stub.AddToMap(request, timeout=TIMEOUT))
         added = f"saved {_count(done.added_visits, 'new step')} of this session" if done.added_visits else "every step of this session was saved before"
-        return f"{added}: {done.map.name} · {done.map.package_name} · {_count(done.map.lanes, 'path')}, {_count(done.map.visits, 'step')}"
+        lines = [f"{added}: {done.map.name} · {done.map.package_name} · {_count(done.map.lanes, 'path')}, {_count(done.map.visits, 'step')}"]
+        lines += [f"The screen {one.serial} shows now was not saved: {one.detail}." for one in done.unread_screens]
+        return "\n".join(lines)
 
     def draw(self, name: str | None, this_session: bool, package: str | None) -> _Drawn:
         if this_session:

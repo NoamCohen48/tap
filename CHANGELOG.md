@@ -91,6 +91,8 @@ name the components affected. Earlier releases used independent version lines. T
   It said so only for entries deleted before the oldest kept one, so a missing crash looked like none.
 - **Server**: a comparison of a running session with its saved map leaves out the steps made while it is compared. They could
   show as steps of both.
+- **tap-agent**: `map save` no longer switches `record-screens` off and on to read the last screen, which left it off when the
+  second call failed. The server reads that screen (`AddToMapRequest.read_screens`), and the answer says when it could not.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again

@@ -414,6 +414,10 @@ message AddToMapRequest {
   string package_name = 3;
   // These sessions are a crawl, and this is its result. Sent again, it replaces the earlier one.
   CrawlReport crawl = 4;
+  // First keeps the screen that each device of the selection's connections shows now, when its
+  // `EvidencePolicy.before_input` is on. A screen is otherwise kept with the next input made on it, so
+  // the one that the last input led to would be missing.
+  bool read_screens = 5;
 }
 
 // What a crawler left alone. At most 2000 controls.
@@ -449,6 +453,14 @@ message AddToMapResponse {
   SavedMap map = 1;
   // Visits that were not in the map before.
   int32 added_visits = 2;
+  // The screens that `read_screens` asked for and could not keep. The steps are saved without them.
+  repeated UnreadScreen unread_screens = 3;
+}
+
+message UnreadScreen {
+  string serial = 1;
+  EvidenceMissingReason reason = 2;
+  string detail = 3;
 }
 
 message ListMapsRequest {}

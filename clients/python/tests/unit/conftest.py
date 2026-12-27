@@ -1337,6 +1337,7 @@ class FakeAppMaps(app_map_pb2_grpc.AppMapServiceServicer):
         self.located = app_map_pb2.LocateScreenResponse()
         self.way = app_map_pb2.FindWayResponse()
         self.requests: list = []
+        self.unread_screens: list[app_map_pb2.UnreadScreen] = []
 
     def _map(self, name: str, context) -> app_map_pb2.AppMap:
         if name not in self.maps:
@@ -1364,7 +1365,7 @@ class FakeAppMaps(app_map_pb2_grpc.AppMapServiceServicer):
     def AddToMap(self, request, context):
         self.requests.append(request)
         saved = app_map_pb2.SavedMap(name=request.map_name, package_name=request.package_name or "com.shop", lanes=2, visits=6)
-        return app_map_pb2.AddToMapResponse(map=saved, added_visits=2)
+        return app_map_pb2.AddToMapResponse(map=saved, added_visits=2, unread_screens=self.unread_screens)
 
 
 class FakeTests(test_pb2_grpc.TestServiceServicer):
