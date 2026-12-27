@@ -61,6 +61,8 @@ internal class RetainedLogs(
         val events: Boolean = false,
         /** The newest receipt time retention removed from this source; 0 when nothing was removed. */
         var removedAt: Long = 0,
+        /** When it was opened; 0 when an older daemon did not say. */
+        val openedAt: Long = 0,
     ) {
         val segments = mutableListOf<Segment>()
 
@@ -69,6 +71,23 @@ internal class RetainedLogs(
 
         /** A redaction failed here once: nothing kept is readable again, whatever else fails later. */
         val withheld: Boolean get() = error == REDACTION_FAILED
+
+        /** What retention removed: before, between and after the kept segments. */
+        fun removed(): List<Removed> =
+            buildList {
+                var next = 1L
+                var after = openedAt
+                // Nothing was removed later than [removedAt].
+                val latest = if (removedAt > 0) removedAt else Long.MAX_VALUE
+                for (segment in segments) {
+                    if (segment.first > next) add(Removed(next, segment.first - 1, after, minOf(latest, segment.firstAt)))
+                    next = segment.last + 1
+                    after = segment.at
+                }
+                // Capture stops at the first error: what came after it was never kept.
+                val end = if (error.isEmpty()) cursor else minOf(cursor, errorAt - 1)
+                if (removedAt > 0 && end >= next) add(Removed(next, end, after, latest))
+            }
 
         /** Segments written since the last [sync]. */
         val unsynced = mutableSetOf<Path>()
@@ -92,6 +111,25 @@ internal class RetainedLogs(
         var bytes: Long,
         var firstAt: Long,
     )
+
+    /** The entries [first] to [last] of a source, received between [afterMs] and [beforeMs] at the widest. */
+    internal data class Removed(
+        val first: Long,
+        val last: Long,
+        val afterMs: Long,
+        val beforeMs: Long,
+    ) {
+        val count: Long get() = last - first + 1
+
+        /**
+         * Whether some may be of the time from [fromMs] until [untilMs]. A read without a start begins at the
+         * oldest kept entry, and so misses nothing before that one.
+         */
+        fun mayTouch(
+            fromMs: Long?,
+            untilMs: Long,
+        ): Boolean = (if (fromMs == null) first > 1 else beforeMs >= fromMs) && afterMs < untilMs
+    }
 
     init {
         privateDirectory(root)
@@ -157,6 +195,7 @@ internal class RetainedLogs(
                 p.getProperty("last_at", "0").toLong(),
                 events = p.getProperty("events", "false").toBooleanStrict(),
                 removedAt = p.getProperty("removed_at", "0").toLong(),
+                openedAt = p.getProperty("opened_at", "0").toLong(),
             )
         if (!archive.closed) {
             archive.closed = true
@@ -257,7 +296,7 @@ internal class RetainedLogs(
             }
         }
         privateDirectory(directory)
-        return Archive(id, owner, serial, directory, lastAt = now(), events = events).also {
+        return Archive(id, owner, serial, directory, lastAt = now(), events = events, openedAt = now()).also {
             save(it)
             archives[id] = it
             joinActiveProtections(it)
@@ -1189,6 +1228,7 @@ internal class RetainedLogs(
                     setProperty("last_at", archive.lastAt.toString())
                     setProperty("events", archive.events.toString())
                     setProperty("removed_at", archive.removedAt.toString())
+                    setProperty("opened_at", archive.openedAt.toString())
                 },
             )
         }
