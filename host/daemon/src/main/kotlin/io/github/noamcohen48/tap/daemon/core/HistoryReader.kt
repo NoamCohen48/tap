@@ -388,13 +388,15 @@ internal class HistoryReader(
         sources: List<RetainedLogs.Archive>,
         recording: String?,
         untilTimeMs: Long?,
-    ): List<HistoryEntry> =
-        sources
+    ): List<HistoryEntry> {
+        // On disk a name with a secret is masked. What else its attachment hid is not known here.
+        val names = setOf(name, LogRedactor().redact(name))
+        return sources
             .filterNot { it.events }
             .mapNotNull { source ->
                 try {
                     store.snapshot(source, recording, untilTimeMs = untilTimeMs).use { snapshot ->
-                        snapshot.entries(reverse = true).firstOrNull { it.hasMarker() && it.marker == name }?.let { marker ->
+                        snapshot.entries(reverse = true).firstOrNull { it.hasMarker() && it.marker in names }?.let { marker ->
                             source.serial to
                                 HistoryEntry
                                     .newBuilder()
@@ -411,6 +413,7 @@ internal class HistoryReader(
             .values
             .map { it.maxWith(NATURAL) }
             .ifEmpty { throw UnknownLogMarkerException(name) }
+    }
 
     private fun canonical(request: ReadHistoryRequest): ReadHistoryRequest =
         request

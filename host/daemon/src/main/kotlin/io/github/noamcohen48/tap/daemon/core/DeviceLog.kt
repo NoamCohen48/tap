@@ -380,12 +380,7 @@ internal class DeviceLog(
                 }
 
                 is LogStart.Marker -> {
-                    (
-                        entries.lastOrNull { it.hasMarker() && it.marker == start.name } ?: throw UnknownLogMarkerException(
-                            start.name,
-                        )
-                    ).cursor -
-                        1
+                    markerCursor(start.name, entries.asSequence()) - 1
                 }
 
                 LogStart.LastAction -> {
@@ -413,6 +408,24 @@ internal class DeviceLog(
         val missed = if (start is LogStart.Tail || upper < lower) 0 else ((upper - lower + 1) - available).coerceAtLeast(0)
         val live = if (follow) Channel<LogEntry>(readerCapacity).also { if (closed) it.close() else readers[it] = filter } else null
         return Subscription(backlog, missed, live)
+    }
+
+    /**
+     * The cursor of the newest marker named [name] among [kept]. Only memory has a name as it was given;
+     * an entry read from disk, where a name with a secret is masked, is found by the masked name.
+     */
+    internal fun markerCursor(
+        name: String,
+        kept: Sequence<LogEntry>,
+    ): Long {
+        val exact = synchronized(this) { entries.lastOrNull { it.hasMarker() && it.marker == name }?.cursor }
+        val masked = redactor.redact(name)
+        var found: Long? = null
+        for (entry in kept) {
+            if (entry.cursor == exact) return entry.cursor
+            if (entry.hasMarker() && redactor.redact(entry.marker) == masked) found = entry.cursor
+        }
+        return found ?: throw UnknownLogMarkerException(name)
     }
 
     /** The follower's live entries, batched by what is already queued; ends the reader on exit. */
@@ -520,6 +533,10 @@ internal class DeviceLog(
                     .setAction(
                         entry.action.toBuilder().setTarget(redactor.redact(entry.action.target)),
                     ).build()
+            }
+
+            entry.hasMarker() -> {
+                entry.toBuilder().setMarker(redactor.redact(entry.marker)).build()
             }
 
             entry.hasGap() -> {

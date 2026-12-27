@@ -8,7 +8,6 @@ import io.github.noamcohen48.tap.daemon.core.LogFilter
 import io.github.noamcohen48.tap.daemon.core.LogReadSelectionLimitException
 import io.github.noamcohen48.tap.daemon.core.LogStart
 import io.github.noamcohen48.tap.daemon.core.RetainedLogs
-import io.github.noamcohen48.tap.daemon.core.UnknownLogMarkerException
 import io.github.noamcohen48.tap.daemon.core.deviceLog
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -42,10 +41,7 @@ internal suspend fun FlowCollector<ReadLogResponse>.retainedLog(
             }
 
             is LogStart.Marker -> {
-                (
-                    entries().lastOrNull { it.hasMarker() && it.marker == start.name }
-                        ?: throw UnknownLogMarkerException(start.name)
-                ).cursor - 1
+                log.markerCursor(start.name, entries()) - 1
             }
 
             LogStart.LastAction -> {

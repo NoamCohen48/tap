@@ -803,7 +803,8 @@ the attachment to be live; HistoryService above reads what was kept after it end
   DeviceService calls that change the device run on the host over ADB, so the daemon writes
   their start and finish entries itself (`operation` = the call in snake_case, `target` = the
   package). An action never carries an argument: no typed text, clipboard or file contents.
-- **Redaction** happens before persistence and again on read. Late rules rewrite retained
+- **Redaction** happens before persistence and again on read, for lines, action targets, markers and gaps.
+  `ReadLog(marker)` looks for the name as it was given in memory, then for its redacted form among what is on disk. Late rules rewrite retained
   segments; an unsuccessful rewrite is explicit and blocks retained reads of that archive.
   Earlier unrecognized values may already have existed on disk; no secure-erasure guarantee.
   Always replaced by `<redacted>`: the value of `Authorization` / `Proxy-Authorization` /

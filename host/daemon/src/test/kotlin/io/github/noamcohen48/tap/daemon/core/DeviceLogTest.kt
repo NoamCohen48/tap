@@ -122,6 +122,22 @@ class DeviceLogTest {
     }
 
     @Test
+    fun `a marker is masked where it is read and still found by its name`() {
+        log.mark("test[password=one]")
+        val first = log.mark("test[hunter2]")
+        log.line(line("between"))
+        val second = log.mark("test[correct]")
+        log.redactor.literal("hunter2")
+        log.redactor.literal("correct")
+
+        assertEquals(listOf("marker:test[password=<redacted>", "marker:test[<redacted>]", "between", "marker:test[<redacted>]"), log.messages())
+        // Two names that look the same once masked are still told apart.
+        assertEquals(first, log.read(LogStart.Marker("test[hunter2]")).backlog.first().cursor)
+        assertEquals(second, log.read(LogStart.Marker("test[correct]")).backlog.first().cursor)
+        assertEquals(second, log.read(LogStart.Marker("test[<redacted>]")).backlog.first().cursor)
+    }
+
+    @Test
     fun `the oldest entries are dropped past the size limit and a read says how many it missed`() {
         val small = DeviceLog(maxBytes = 400)
         repeat(10) { small.line(line("message number $it")) }
