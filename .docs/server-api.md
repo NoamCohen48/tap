@@ -944,7 +944,8 @@ failure, a client-side deadline).
 `outcome` says what the call had done to the device when it failed. `reply { }` installs a `DeviceEffect` in the call's
 coroutine context; `AdbProcessRunner` and `DriverClient` count each command they send that is not known to only read
 (`isDeviceRead`, an allowlist: a command nobody recognises is a change) and each answer. Nothing sent: `NOT_STARTED`;
-all answered: `FAILED_AFTER_START`; one unanswered: `UNKNOWN`. Failures of processes the counters do not see (the
+all answered: `FAILED_AFTER_START`; one unanswered: `UNKNOWN`. An adb command that failed without output, was killed by a signal or
+ended with adb's own `error:` is unanswered (`isDeviceAnswer`). Failures of processes the counters do not see (the
 driver's start, recordings, traces, profiles, the emulator, the microphone), uncertain effects the host core names
 itself, and `INTERNAL` are `UNKNOWN`. Response streams do the same (`Flow.replies()`). Clients take `UNSPECIFIED`, and a
 status without the trailer, for `UNKNOWN`. For a driver command answered with an error result, clients derive the same from

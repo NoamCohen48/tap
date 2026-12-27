@@ -48,6 +48,24 @@ class DeviceEffect : AbstractCoroutineContextElement(DeviceEffect) {
 }
 
 /**
+ * Whether an adb command that ended with [exitCode] and [output] brought the device's answer. adb's own
+ * `error:` (the device went away, also after some output) does not, and neither does an adb that was
+ * killed by a signal or failed without a word: the device may be carrying out the command all the same.
+ */
+internal fun isDeviceAnswer(
+    exitCode: Int,
+    output: String,
+): Boolean =
+    exitCode == 0 ||
+        (exitCode !in KILLED_BY_SIGNAL && output.isNotBlank() && output.lineSequence().none { ADB_ERROR.containsMatchIn(it) })
+
+/** 128 and the signal's number, as Java and shells report it. */
+private val KILLED_BY_SIGNAL = 129..192
+
+/** Case matters: a device's shell commands write `Error:`. */
+private val ADB_ERROR = Regex("""^\s*(?:adb: )?error:|^adb: device """)
+
+/**
  * Whether [command] (`adb -s SERIAL …`) only reads the device. Knows the reads a call makes around its
  * changes; whatever else it is given, a shell script included, is taken for a change.
  */

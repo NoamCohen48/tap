@@ -43,6 +43,11 @@ class DeviceEffectTest {
             assertEquals(DeviceEffect.Outcome.FAILED_AFTER_START, after(FakeProcess()))
             assertEquals(DeviceEffect.Outcome.FAILED_AFTER_START, after(FakeProcess("Error: no such user", exitCode = 255)))
             assertEquals(DeviceEffect.Outcome.UNKNOWN, after(FakeProcess("error: closed", exitCode = 1)))
+            // The adb process ended, and nothing says that the device did what it was told.
+            assertEquals(DeviceEffect.Outcome.UNKNOWN, after(FakeProcess("", exitCode = 1)))
+            assertEquals(DeviceEffect.Outcome.UNKNOWN, after(FakeProcess("Stopping", exitCode = 137)))
+            assertEquals(DeviceEffect.Outcome.UNKNOWN, after(FakeProcess("Stopping\nadb: error: closed", exitCode = 1)))
+            assertEquals(DeviceEffect.Outcome.UNKNOWN, after(FakeProcess("Stopping\nerror: device offline", exitCode = 1)))
 
             // Given up on before it ended.
             val hung = DeviceEffect()

@@ -307,8 +307,7 @@ internal class AdbProcessRunner(
                         throw error
                     }
                 outcome = process.exitValue() to text
-                // adb's own `error:` (the device went away) is not the device's answer.
-                if (process.exitValue() == 0 || !text.trimStart().startsWith("error:")) effect?.answered()
+                if (isDeviceAnswer(process.exitValue(), text)) effect?.answered()
             }
             try {
                 if (completeAfterDispatch) {

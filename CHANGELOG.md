@@ -46,6 +46,7 @@ name the components affected. Earlier releases used independent version lines. T
   had already changed the device, such as a `clear_data` that timed out after the clear, and a retry could repeat them.
   It is about the whole call: `type_text`, `scroll_until` and `scan` that fail after their first input are never `NOT_STARTED`,
   and a timeout of `await_until`, whose condition is your code, is `UNKNOWN`.
+  So is a call whose `adb` on your computer was killed, failed without a word or lost the device half-way.
 - **Server API** (breaking): `StopRecording` streams the recording, as `StopRecordingStream` did, which is gone. The old
   `StopRecording` answered in one message and lost a recording over 16 MiB. The SDKs already used the stream. API epoch 4: upgrade the server
   and every client together.
