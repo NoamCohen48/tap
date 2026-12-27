@@ -1123,8 +1123,10 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
     report = outcome.get_result()
     if (run_file := item.stash.get(_RUN_FILE, None)) is not None:
         # An app's death at the end is known already, from the devices.
-        if report.failed and call.excinfo is not None and not (call.when == "teardown" and isinstance(call.excinfo.value, AppDiedError)):
-            _run_file(item, lambda file: file.failed(call.excinfo.value, report.longreprtext))
+        # A test that passed against its strict xfail fails without an exception.
+        error = call.excinfo.value if call.excinfo is not None else None
+        if report.failed and not (call.when == "teardown" and isinstance(error, AppDiedError)):
+            _run_file(item, lambda file: file.failed(error, report.longreprtext))
         elif not report.failed:
             run_file.outcomes.append(report.outcome)
         if call.when == "teardown":

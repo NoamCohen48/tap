@@ -83,6 +83,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Python SDK**: `stop()` on a microphone playback works while its source has nothing to give, such as an assistant that
   is thinking: the next audio plays and the microphone closes. Both hung until the source gave its next chunk.
   `AsyncMicrophone.play` opens a named pipe once, and off the event loop.
+- **Python SDK**: `tap_run_file` saves a test that passed against its strict `xfail` as failed, as pytest reports it. It was
+  saved as passed, and with `failed` not at all.
 - **Python SDK**: `guard()` and `allow_deaths()` no longer hide the error of their block when the check for app deaths
   fails after it.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a
