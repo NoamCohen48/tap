@@ -78,6 +78,7 @@ internal class DeviceEvidenceHandlers(
                     daemon.config.adb,
                     attachedDevice.deviceSession.serial,
                     attachedDevice.attachedAtEpochSeconds,
+                    attachedDevice.eventRedactor,
                     DeviceEvidence.partTimeoutMs(remainingMs),
                     attachedDevice.logs,
                 )
