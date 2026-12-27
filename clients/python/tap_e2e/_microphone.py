@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import io
 import os
+import stat
 import sys
 import threading
 from array import array
@@ -306,23 +307,39 @@ async def async_pieces(audio: Any) -> AsyncIterator[bytes]:
             for piece in pieces(chunk):
                 yield piece
         return
-    source = open_audio(audio)
     if isinstance(audio, (bytes, bytearray, memoryview)):
-        for piece in source:
+        for piece in open_audio(audio):
             yield piece
         return
+    source: Any = None
+    left = False
+
+    def read() -> bytes | None:
+        nonlocal source
+        if source is None:
+            source = open_audio(audio)
+        try:
+            return next(source, None)
+        finally:
+            if left:  # nobody waits for it any more
+                source.close()
+
     try:
-        while (piece := await asyncio.to_thread(next, source, None)) is not None:
+        while (piece := await asyncio.to_thread(read)) is not None:
             yield piece
     finally:
-        with contextlib.suppress(ValueError):  # still running on its thread: the loop is shutting down
-            source.close()  # type: ignore[attr-defined]
+        left = True
+        if source is not None:
+            with contextlib.suppress(ValueError):  # still running on its thread, which closes it
+                source.close()
 
 
 def check(audio: Any) -> None:
-    """``ValueError`` (or ``OSError``) now for a WAV or PCM bytes ``play`` could not use."""
+    """``ValueError`` (or ``OSError``) now for a WAV or PCM bytes ``play`` could not use. A pipe is
+    read once only, and opening it waits for its writer: that one fails while it plays."""
     if isinstance(audio, (str, os.PathLike)):
-        WavReader.open(audio).close()
+        if not stat.S_ISFIFO(os.stat(audio).st_mode):
+            WavReader.open(audio).close()
     elif isinstance(audio, (bytes, bytearray, memoryview)):
         chunks(audio)
 
@@ -370,6 +387,7 @@ class _Playback:
     def __init__(self) -> None:
         self._first = self._last = -1  # stream positions in frames; -1 until known
         self._stopping = False
+        self._turn: object | None = None  # its place among the writers, until nothing more of it is sent
         self._failure: BaseException | None = None
         self.frames = 0
         """Frames sent to the device so far."""
@@ -407,6 +425,7 @@ class _Injection:
         self._aborted = False
         self._ended = False
         self._error: BaseException | None = None
+        self._source_failure: BaseException | None = None
 
     @property
     def frames_played(self) -> int:
@@ -430,12 +449,34 @@ class _Injection:
     def _mark(self, now_ns: int) -> None:
         for playback in list(self._playbacks):
             first, last = playback._first, playback._last
-            if playback.started_monotonic_ns is None and first >= 0 and self._played > first:
+            if playback.started_monotonic_ns is None and playback.frames and self._played > first:
                 since = (self._played - first) * 1_000_000_000 // SAMPLE_RATE
                 playback.started_monotonic_ns = max(self.started_monotonic_ns, now_ns - since)
             if last >= 0 and self._played >= last:
                 playback.finished_monotonic_ns = now_ns
                 self._playbacks.remove(playback)
+
+    def _finish(self, playback: _Playback, failure: BaseException | None = None) -> None:
+        """Nothing more of ``playback`` is sent: it ends with what was, and the next writer goes on.
+        Once only, so what a stopped source still gives or raises changes nothing."""
+        turn, playback._turn = playback._turn, None
+        if turn is None:
+            return
+        self._turns.remove(turn)
+        if self._ended:
+            return
+        if playback._first < 0:
+            playback._first = self._written
+        if failure is not None:
+            playback._failure = failure
+            self._source_failure = self._source_failure or failure
+            self._playbacks.remove(playback)
+            return
+        # Its own last frame: another writer may be ahead of one that was stopped before its turn.
+        playback._last = playback._first + playback.frames
+        if self._played >= playback._last:  # no later report will say so
+            playback.finished_monotonic_ns = max(self._played_ns, self.started_monotonic_ns)
+            self._playbacks.remove(playback)
 
     def _fail(self, error: BaseException | None) -> None:
         """The call ended; ``error`` unless it finished normally."""
@@ -483,11 +524,17 @@ class Playback(_Playback):
         return finished
 
     def stop(self) -> None:
-        """Sends no more of it. What the device already has (up to half a second) still plays;
-        ``Microphone.abort`` cuts that too, and ends the microphone."""
-        with self._microphone._changed:
+        """Sends no more of it, also while its source has nothing to give. What the device already
+        has (up to half a second) still plays; ``Microphone.abort`` cuts that too, and ends the
+        microphone.
+
+        Python cannot interrupt your iterator: one that is waiting goes on in its background thread
+        until it gives its next chunk, which is dropped, and is closed then."""
+        microphone = self._microphone
+        with microphone._changed:
             self._stopping = True
-            self._microphone._changed.notify_all()
+            microphone._finish(self)
+            microphone._changed.notify_all()
 
 
 class Microphone(_Injection):
@@ -507,7 +554,6 @@ class Microphone(_Injection):
         self._changed = threading.Condition()
         self._queue: deque[object] = deque()
         self._mapped = mapped
-        self._source_failure: BaseException | None = None
         self._call: Any = None
         with mapped():
             self._call = start(self._requests(first))
@@ -590,19 +636,10 @@ class Microphone(_Injection):
             if close is not None:
                 close()
         with self._changed:
-            self._changed.wait_for(lambda: self._ended or self._turns[0] is turn)
-            if playback._first < 0:
-                playback._first = self._written
-            if failure is not None and not self._ended:
-                playback._failure = failure
-                self._source_failure = self._source_failure or failure
-                self._playbacks.remove(playback)
-            elif not self._ended:
-                playback._last = self._written
-                if self._played >= playback._last:  # no later report will say so
-                    playback.finished_monotonic_ns = max(self._played_ns, self.started_monotonic_ns)
-                    self._playbacks.remove(playback)
-        self._leave(turn)
+            self._changed.wait_for(lambda: self._ended or playback._turn is None or self._turns[0] is turn)
+            self._finish(playback, failure)
+            self._changed.notify_all()
+        failure = None  # its traceback holds this frame, and so the caller's source
 
     def _turn(self, playback: Playback | None = None) -> object:
         turn = object()
@@ -610,6 +647,7 @@ class Microphone(_Injection):
             self._writable()
             self._turns.append(turn)
             if playback is not None:
+                playback._turn = turn
                 self._playbacks.append(playback)
         return turn
 
@@ -698,6 +736,7 @@ class AsyncPlayback(_Playback):
     def __init__(self, microphone: AsyncMicrophone) -> None:
         super().__init__()
         self._microphone = microphone
+        self._feeding: asyncio.Task[None] | None = None
 
     async def wait(self) -> None:
         """Waits until every frame of it played; raises why it could not. Bound it with
@@ -707,9 +746,14 @@ class AsyncPlayback(_Playback):
             raise self._failure
 
     def stop(self) -> None:
-        """Sends no more of it; what the device already has (up to half a second) still plays."""
+        """Sends no more of it; what the device already has (up to half a second) still plays. An
+        async source is cancelled; one that is not runs on in its thread until its next chunk,
+        which is dropped."""
         self._stopping = True
+        self._microphone._finish(self)
         self._microphone._wake()
+        if self._feeding is not None:
+            self._feeding.cancel()
 
 
 class AsyncMicrophone(_Injection):
@@ -727,7 +771,6 @@ class AsyncMicrophone(_Injection):
         self._queue: deque[object] = deque()
         self._waiting: set[asyncio.Future[None]] = set()
         self._tasks: set[asyncio.Task[None]] = set()
-        self._source_failure: BaseException | None = None
 
     def _wake(self) -> None:
         for waiter in self._waiting:
@@ -774,10 +817,11 @@ class AsyncMicrophone(_Injection):
         self._wake()
         self._on_done()
 
-    def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         task = asyncio.ensure_future(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
 
     async def open(self) -> AsyncMicrophone:
         """Starts it and returns once apps hear it; ``async with`` does this."""
@@ -812,7 +856,7 @@ class AsyncMicrophone(_Injection):
         self._writable()
         check(audio)
         playback = AsyncPlayback(self)
-        self._spawn(self._feed(audio, playback, self._turn(playback)))
+        playback._feeding = self._spawn(self._feed(audio, playback, self._turn(playback)))
         return playback
 
     async def _feed(self, audio: Any, playback: AsyncPlayback, turn: object) -> None:
@@ -826,19 +870,10 @@ class AsyncMicrophone(_Injection):
             failure = error
         finally:
             await parts.aclose()  # type: ignore[attr-defined]
-        await self._until(lambda: self._ended or self._turns[0] is turn)
-        if playback._first < 0:
-            playback._first = self._written
-        if failure is not None and not self._ended:
-            playback._failure = failure
-            self._source_failure = self._source_failure or failure
-            self._playbacks.remove(playback)
-        elif not self._ended:
-            playback._last = self._written
-            if self._played >= playback._last:
-                playback.finished_monotonic_ns = max(self._played_ns, self.started_monotonic_ns)
-                self._playbacks.remove(playback)
-        self._leave(turn)
+        await self._until(lambda: self._ended or playback._turn is None or self._turns[0] is turn)
+        self._finish(playback, failure)
+        self._wake()
+        failure = None  # its traceback holds this frame, and so the caller's source
 
     def _turn(self, playback: AsyncPlayback | None = None) -> object:
         if self._call is None:
@@ -847,6 +882,7 @@ class AsyncMicrophone(_Injection):
         turn = object()
         self._turns.append(turn)
         if playback is not None:
+            playback._turn = turn
             self._playbacks.append(playback)
         return turn
 
