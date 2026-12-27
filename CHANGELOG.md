@@ -71,7 +71,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Python and Kotlin SDKs**: `stop_daemon` (Kotlin `TapDaemonProcess.stop`) waits as long as `tap stop` does. It gave
   up 5 s earlier and failed on a slow, clean stop.
 - **Python SDK**: a recording, system trace, app profile or heap dump whose file cannot be written is refused
-  before it starts. It was found out at the end, and could leave the recording running on the device.
+  before it starts, also when a folder is in its place. It was found out at the end, and could leave the recording
+  running on the device.
 - **Python SDK**: `guard()` and `allow_deaths()` no longer hide the error of their block when the check for app deaths
   fails after it.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a

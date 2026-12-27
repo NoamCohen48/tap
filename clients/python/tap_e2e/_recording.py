@@ -68,7 +68,7 @@ class Download:
 
 def finish(destination: Destination, info: RecordingInfo, fit_name: bool) -> RecordingInfo:
     """``fit_name``: the path gets the recording's own extension, whatever format the server recorded."""
-    path = destination.finish(info.format, FORMATS) if fit_name else destination.finish()
+    path = destination.finish(info.format) if fit_name else destination.finish()
     return dataclasses.replace(info, path=path)
 
 

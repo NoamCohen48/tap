@@ -303,7 +303,7 @@ class AsyncDevice:
             print(recording.path)
         """
         active = ActiveRecording(None)
-        with _downloads.Destination(path) as destination:
+        with _downloads.Destination(path, _recording.FORMATS) as destination:
             active.audio = await self.start_recording(video=video, audio=audio, seconds=seconds, max_size=max_size, name=active.name)
             try:
                 yield active
