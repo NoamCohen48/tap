@@ -367,7 +367,7 @@ log lines, a crash of the app (its `FATAL EXCEPTION` and stack trace) or an ANR,
 activity and windows were on screen. They start when the device was attached, keep going across app restarts, and are capped at the
 newest 4 MiB of log. `logcat.txt` is the [device log](logs.md) the server captured for the whole
 attachment: the app's lines with Tap's own actions and the test's markers between them (lines
-starting with `──`), secrets redacted. `device.device_logs()` (Kotlin `deviceLogs()`) returns
+starting with `──`). [Secrets](logs.md#secrets) are redacted in every part. `device.device_logs()` (Kotlin `deviceLogs()`) returns
 the same parts on their own; `device.logs` reads part of the log during the test.
 
 Each manifest entry names the test/attempt, role, serial, generation, media type, relative

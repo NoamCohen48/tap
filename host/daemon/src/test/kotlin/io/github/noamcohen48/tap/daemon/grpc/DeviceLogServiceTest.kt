@@ -648,6 +648,12 @@ class DeviceLogServiceTest {
                             .build(),
                     )
                 assertEquals("ring buffer token=<redacted>", evidence.logcat.trim())
+
+                // What was typed as a secret is hidden without capture too.
+                attached.eventRedactor.literal("ring buffer")
+                val later =
+                    devices.deviceLogs(DeviceLogsRequest.newBuilder().setClientConnectionId(connectionId).setAttachedDeviceId(attached.id).build())
+                assertEquals("<redacted> token=<redacted>", later.logcat.trim())
             }
             assertTrue(device.children.isEmpty(), "no logcat child without capture")
         }

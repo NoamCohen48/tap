@@ -10,7 +10,7 @@ import kotlin.math.min
 /**
  * What a device itself recorded since an attachment opened (`DeviceService.DeviceLogs`): the
  * failure evidence the driver cannot see. The log is the attachment's captured one ([DeviceLog])
- * when it has one, the device's ring buffers otherwise; either way secrets are redacted. Every part is read independently, at once, with its
+ * when it has one, the device's ring buffers otherwise. Every part has its secrets redacted and is read independently, at once, with its
  * own deadline; a part that fails or runs out of time holds one `<unavailable: …>` line instead
  * of failing the others.
  */
@@ -40,15 +40,14 @@ internal data class DeviceEvidence(
             adb: Adb,
             serial: String,
             sinceEpochSeconds: Long?,
+            /** The attachment's, which knows its sensitive texts also when it captures no log. */
+            redactor: LogRedactor,
             partTimeoutMs: Long = PART_TIMEOUT_MS,
             captured: DeviceLog? = null,
         ): DeviceEvidence =
             coroutineScope {
-                suspend fun part(read: suspend () -> String) = part(partTimeoutMs, read)
-                val redactor = captured?.redactor ?: LogRedactor()
-
-                suspend fun logPart(read: suspend () -> String) =
-                    part { read().lineSequence().joinToString("\n", transform = redactor::redact) }
+                suspend fun part(read: suspend () -> String) =
+                    part(partTimeoutMs, read).lineSequence().joinToString("\n", transform = redactor::redact)
                 val logcat =
                     async {
                         if (captured !=
@@ -56,14 +55,14 @@ internal data class DeviceEvidence(
                         ) {
                             captured(captured)
                         } else {
-                            logPart {
+                            part {
                                 adb.log.dump(serial, listOf("main", "system", "crash"), sinceEpochSeconds)
                             } to false
                         }
                     }
-                val crashBuffer = async { logPart { adb.log.dump(serial, listOf("crash"), sinceEpochSeconds) } }
+                val crashBuffer = async { part { adb.log.dump(serial, listOf("crash"), sinceEpochSeconds) } }
                 val events =
-                    async { logPart { adb.log.dump(serial, listOf("events"), sinceEpochSeconds, tags = listOf("am_crash", "am_anr")) } }
+                    async { part { adb.log.dump(serial, listOf("events"), sinceEpochSeconds, tags = listOf("am_crash", "am_anr")) } }
                 val activities = async { part { adb.dumpsys(serial, "activity", "activities") } }
                 val windows = async { part { adb.dumpsys(serial, "window", "windows") } }
                 val (full, forgotten) = logcat.await()

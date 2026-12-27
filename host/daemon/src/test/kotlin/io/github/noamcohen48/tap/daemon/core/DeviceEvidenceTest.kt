@@ -47,7 +47,7 @@ class DeviceEvidenceTest {
                             "ACTIVITY MANAGER ACTIVITIES"
                         }
                 }
-            val evidence = DeviceEvidence.collect(adb, "emulator-5554", 1_700_000_000L)
+            val evidence = DeviceEvidence.collect(adb, "emulator-5554", 1_700_000_000L, LogRedactor())
             assertEquals("I ActivityManager: Start proc com.example\n", evidence.logcat)
             assertFalse(evidence.logcatTruncated)
             assertEquals(banner + "E AndroidRuntime: FATAL EXCEPTION: main\n", evidence.crashes)
@@ -55,6 +55,35 @@ class DeviceEvidenceTest {
             assertTrue(evidence.windows.startsWith("<unavailable: dumpsys window failed"), evidence.windows)
             assertTrue(calls.all { "since=1700000000" in it }, calls.toString())
             assertTrue("logcat [events] since=1700000000 tags=[am_crash, am_anr]" in calls, calls.toString())
+        }
+
+    @Test
+    fun `every part hides what the attachment knows as a secret, an unavailable one too`(): Unit =
+        runBlocking {
+            val secret = "correct horse"
+            val adb =
+                object : Adb("fake-adb") {
+                    override val log =
+                        object : AdbLogcat(this) {
+                            override suspend fun dump(
+                                serial: String,
+                                buffers: List<String>,
+                                sinceEpochSeconds: Long?,
+                                tags: List<String>,
+                            ): String = "$buffers says $secret\n"
+                        }
+
+                    override suspend fun dumpsys(
+                        serial: String,
+                        vararg arguments: String,
+                    ): String = if (arguments.first() == "window") error("no $secret") else "one\n  title=$secret\ntwo"
+                }
+            val redactor = LogRedactor().apply { literal(secret) }
+            val evidence = DeviceEvidence.collect(adb, "emulator-5554", null, redactor)
+            assertEquals("[main, system, crash] says <redacted>\n", evidence.logcat)
+            assertEquals("[crash] says <redacted>\n\n[events] says <redacted>\n", evidence.crashes)
+            assertEquals("one\n  title=<redacted>\ntwo", evidence.activities)
+            assertEquals("<unavailable: no <redacted>>", evidence.windows)
         }
 
     @Test
@@ -80,7 +109,7 @@ class DeviceEvidenceTest {
                         return "ACTIVITIES"
                     }
                 }
-            val evidence = DeviceEvidence.collect(adb, "emulator-5554", null, partTimeoutMs = 50)
+            val evidence = DeviceEvidence.collect(adb, "emulator-5554", null, LogRedactor(), partTimeoutMs = 50)
             assertEquals("line\n", evidence.logcat)
             assertEquals("ACTIVITIES", evidence.activities)
             assertEquals("<unavailable: not read within 50 ms>", evidence.windows)
