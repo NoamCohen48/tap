@@ -139,6 +139,50 @@ class SavedMapsTest : KeptSessions() {
             }
         }
 
+    /** The files of the map, by name. */
+    private fun files() = root.resolve("shop").toFile().walk().filter { it.isFile }.associate { it.name to it.readBytes().toList() }
+
+    @Test
+    fun `a save that fails half-way leaves the map as it was`() =
+        runBlocking<Unit> {
+            val one = shopping()
+            val store = store()
+            store.add("shop", of("one"), "")
+            val map = store.map("shop")
+            val before = files()
+            one.step(tap(9), page("Help"))
+            Session("two").step(tap(1), page("Account"))
+            // The new file of the first path can be written, that of the second cannot.
+            val obstacle = Files.createDirectories(root.resolve("shop/lane-2.pb.gz/full"))
+            assertEquals(SavedMapException.Problem.STORAGE, assertFailsWith<SavedMapException> { store.add("shop", of("one", "two"), "") }.problem)
+            for (reader in listOf(store, store())) {
+                assertEquals(map, reader.map("shop"))
+                assertEquals(before, files())
+            }
+            Files.delete(obstacle)
+            Files.delete(obstacle.parent)
+            assertEquals(2, store.add("shop", of("one", "two"), "").second)
+            assertEquals(reader.map(of("one", "two"), "").toBuilder().setName("shop").build(), store.map("shop"))
+            assertEquals(setOf("lane-1-1.pb.gz", "lane-2.pb.gz"), files().keys.filter { it.startsWith("lane") }.toSet())
+        }
+
+    @Test
+    fun `what an interrupted save left is deleted at the next start and never exported`() =
+        runBlocking<Unit> {
+            shopping()
+            store().add("shop", of("one"), "")
+            val before = files()
+            Files.copy(root.resolve("shop/lane-1.pb.gz"), root.resolve("shop/lane-1-1.pb.gz"))
+            Files.writeString(root.resolve("shop/pictures/${"a".repeat(64)}.jpg"), "a picture of the step that was not saved")
+            val store = store()
+            assertEquals(3, store.map("shop").lanesList.single().visitsCount)
+            assertEquals(before, files())
+            Files.writeString(root.resolve("shop/pictures/${"b".repeat(64)}.jpg"), "a picture of no step")
+            var parts = 0
+            store.export("shop") { file -> MessageReader(file, ExportedMapPart.parser()).use { reader -> while (true) if ((reader.next() ?: break).hasPicture()) parts++ } }
+            assertEquals(before.keys.count { it.endsWith(".jpg") }, parts)
+        }
+
     @Test
     fun `a path is saved with its first screen of the app`() =
         runBlocking<Unit> {

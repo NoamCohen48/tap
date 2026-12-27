@@ -759,7 +759,9 @@ sides have only controls with a resource name are. States are then not compared.
 screen, or without the version, is `FAILED_PRECONDITION`.
 
 Storage: `<state-dir>/app-maps/<name>/` (0700, files 0600): `map.pb` (written last, atomically),
-`lane-<n>.pb.gz` per attachment and `pictures/<sha256>.jpg`. The maps are redrawn by the current rule,
+`lane-<n>.pb.gz` per attachment and `pictures/<sha256>.jpg`. A path that changes is written to a new file
+(`lane-<n>-<revision>.pb.gz`) that only the new `map.pb` names, so a save that fails or is interrupted at any point
+leaves the map as it was; the files no `map.pb` names are deleted then or at the next start (`SavedMapsTest`). The maps are redrawn by the current rule,
 never stored drawn. Limits: 512 MiB together with 256 MiB left free on the disk, 5000 attachments and
 1000 edits per map, 10,000 visits drawn. What a stopped daemon left half-written is dropped on the
 first use. Redaction rules made after a step was added do not reach the saved map.

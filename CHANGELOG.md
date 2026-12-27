@@ -40,6 +40,8 @@ name the components affected. Earlier releases used independent version lines. T
       an internal error, also for a saved map that had such a step.
     - Comparing a saved map with a session that is in it tells what the session did since. It left the second path of the
       same device out, and so said that nothing differs. A comparison can now have two lanes of one device.
+    - A save into an app map that fails half-way, or is interrupted, leaves the map as it was. It could keep some of the new
+      paths and not others. An export holds only the pictures that the map uses.
     - A viewer that leaves as the shared video or audio starts no longer blocks that device's stream for everyone after it.
     - The driver log and the device log can be read after the driver died.
     - A session closes on time while long ADB work runs, so the device's settings are restored.
