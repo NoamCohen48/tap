@@ -155,6 +155,12 @@ class OperationsTest {
         val drag = Commands.drag(target, list)
         assertEquals(target, drag.targetSelector)
         assertEquals(listOf(target, list), drag.selectors)
+        val other = Selectors.text("Other")
+        sampleCommands.forEach { (name, command) ->
+            val changed = command.mapInputSelectors { other }
+            assertEquals(if (command.isMutation) command.selectors.map { other } else command.selectors, changed.selectors, name)
+            assertEquals(command, changed.mapInputSelectors { if (it == other) command.selectors.first() else it }.takeIf { name != "drag" } ?: command, name)
+        }
     }
 
     @Test

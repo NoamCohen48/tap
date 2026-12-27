@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.daemon.appmap
 
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AppMap
+import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.CrawlReport
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.EvidenceScreen
@@ -9,6 +10,7 @@ import io.github.noamcohen48.tap.api.v1.HistoryEntry
 import io.github.noamcohen48.tap.api.v1.HistoryIssue
 import io.github.noamcohen48.tap.api.v1.HistoryIssueKind
 import io.github.noamcohen48.tap.api.v1.HistorySelection
+import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.MapScreen
 import io.github.noamcohen48.tap.api.v1.MapSignKind
 import io.github.noamcohen48.tap.api.v1.MapState
@@ -595,6 +597,17 @@ internal class SavedMaps(
             private val toasts = Toasts(app)
             private val pictured = HashSet<Any>()
             private var at: Triple<Card, ScreenLook, ScreenFacts>? = null
+            private val typed = TypedValues()
+
+            /** The screens that were here before, since the last new one. */
+            private val passed = mutableListOf<Pair<HistoryEntry, () -> EvidenceScreen?>>()
+
+            /** A call that looks for a text, until its screen says whether that was typed, and what came after it. */
+            private var waiting: Pair<LoggedEvent, (LoggedEvent) -> Unit>? = null
+            private val behind = mutableListOf<() -> Unit>()
+
+            /** The screen of a call that came before the call. */
+            private var early: Pair<Long, TypedValues.Read>? = null
             var visits = 0
             var added = 0
             val new: Path = pending.resolve("new-${stored.number}")
@@ -608,6 +621,51 @@ internal class SavedMaps(
                         true
                     }
                 }
+            }
+
+            /** Passes over [entry], which is no new one; what was typed there can still show on the next. */
+            fun passed(
+                entry: HistoryEntry,
+                content: () -> EvidenceScreen?,
+            ) {
+                if (entry.hasEvidence()) passed += entry to content
+            }
+
+            /** Gives [store] the screen or the call of [entry] without what was typed, in the order the entries come. */
+            fun take(
+                entry: HistoryEntry,
+                content: () -> EvidenceScreen?,
+                store: (EvidenceScreen?, LoggedEvent?) -> Unit,
+            ) {
+                passed.forEach { (before, screen) -> screen()?.let { typed.read(it, MapFeed.step(before.evidence)) } }
+                passed.clear()
+                if (entry.hasCall()) {
+                    release(TypedValues::hideAll)
+                    val call = entry.call
+                    val read = early?.takeIf { it.first == call.seq }?.second
+                    when {
+                        !call.hasCommand() || TypedValues.hideAll(call.command) == call.command -> store(null, call)
+                        read != null -> store(null, call.toBuilder().setCommand(read.hide(call.command)).build())
+                        else -> waiting = call to { store(null, it) }
+                    }
+                    return
+                }
+                val kept = entry.evidence
+                val read = content()?.let { typed.read(it, MapFeed.step(kept)) }
+                if (MapFeed.step(kept) && kept.hasCallSeq()) {
+                    early = read?.let { kept.callSeq to it }
+                    if (read != null && waiting?.first?.seq == kept.callSeq) release(read::hide)
+                }
+                if (waiting == null) store(read?.screen, null) else behind += { store(read?.screen, null) }
+            }
+
+            /** Lets the call that waits go, as [hide] makes it. */
+            fun release(hide: (Command) -> Command) {
+                val (call, store) = waiting ?: return
+                waiting = null
+                store(call.toBuilder().setCommand(hide(call.command)).build())
+                behind.forEach { it() }
+                behind.clear()
             }
 
             /** Whether [entry] was here before; a screen between two steps that said nothing was left out then. */
@@ -710,8 +768,8 @@ internal class SavedMaps(
         private val evidenceIds = HashSet<String>()
 
         /** Whether the selection had a screen of the app, new or not. */
-        var shown = false
-            private set
+        val shown: Boolean get() = lanes.values.forEach { it.release(TypedValues::hideAll) }.let { showed }
+        private var showed = false
         var visits = 0
             private set
 
@@ -745,22 +803,32 @@ internal class SavedMaps(
             val device = MapSteps.device(entry)
             val lane = lanes.getOrPut(device) { lane(device) }
             if (lane.has(entry)) {
-                shown = shown || lane.visits > 0
+                showed = showed || lane.visits > 0
+                lane.passed(entry, content)
                 return
             }
-            if (learned != null && entry.sequence <= lane.thinnedThrough) return
-            var trimmed = MapSteps.trim(entry, content(), app)
-            if (cutAfter > 0) trimmed = trimmed.toBuilder().setCutAfter(cutAfter).build()
+            if (learned != null && entry.sequence <= lane.thinnedThrough) return lane.passed(entry, content)
+            lane.take(entry, content) { screen, call ->
+                val trimmed = MapSteps.trim(call?.let { entry.toBuilder().setCall(it).build() } ?: entry, screen, app)
+                store(lane, if (cutAfter > 0) trimmed.toBuilder().setCutAfter(cutAfter).build() else trimmed, keepPicture)
+            }
+        }
+
+        private fun store(
+            lane: Lane,
+            trimmed: StoredMapStep,
+            keepPicture: (StoredMapStep) -> Boolean,
+        ) {
             val before = lane.visits
             val step = lane.seen(trimmed) { visit, signs -> if (learned == null) keepPicture(trimmed) else learned.picture(trimmed, visit, signs) { keepPicture(trimmed) } }
             if (lane.visits > before) {
-                shown = true
+                showed = true
                 visits++
             }
             if (step == null) return
             val writer = writers[lane] ?: MessageWriter(lane.new).also { writers[lane] = it }
             writer.write(step)
-            lane.known += entry.sequence
+            lane.known += trimmed.entry.sequence
             lane.added++
         }
 
