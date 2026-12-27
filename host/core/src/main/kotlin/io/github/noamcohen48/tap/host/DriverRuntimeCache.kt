@@ -4,14 +4,17 @@ import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.protocol.MAX_RUNTIME_IDLE_MS
 import io.github.noamcohen48.tap.protocol.MIN_RUNTIME_IDLE_MS
 import io.github.noamcohen48.tap.wire.v1.ParkRuntime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.nio.file.Path
 import java.security.SecureRandom
 import java.util.UUID
@@ -124,56 +127,29 @@ class DriverRuntimeCache(
             }
         return withContext(NonCancellable) {
             try {
-                val finished =
-                    kotlinx.coroutines.withTimeoutOrNull(budgetMs.coerceAtLeast(1)) {
-                        if (!entries.remove(serial, entry)) return@withTimeoutOrNull true
-                        val current = store.read()
-                        if (entry.matches(current)) {
-                            try {
-                                val pid = entry.record.driverPid!!
-                                // A stale timer must not kill a new process, even if its PID was reused.
-                                if (adb.bootId(serial) == entry.record.bootId &&
-                                    adb.processStat(serial, pid) == Adb.ProcessStat.Live(entry.record.driverStartToken!!)
-                                ) {
-                                    forceStopDriverAndVerify(adb, serial, pid, entry.record.driverStartToken)
-                                }
-                                val forward =
-                                    adb.forwards(serial).any {
-                                        it.serial == serial && it.hostPort == entry.record.hostPort &&
-                                            it.devicePort == entry.record.devicePort
-                                    }
-                                if (forward) adb.removeForward(serial, entry.record.hostPort!!)
-                                store.write(current!!.copy(runtimeIdle = false, updatedAtEpochMs = System.currentTimeMillis()))
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                store.write(
-                                    current!!.copy(
-                                        state = JournalState.QUARANTINED,
-                                        runtimeIdle = false,
-                                        quarantineReason = "RUNTIME_CLEANUP_UNCERTAIN: ${failure.message}",
-                                    ),
-                                )
-                                throw failure
-                            }
-                        }
-                        cleanupInstrumentationProcess(serial, entry.running)
-                        true
-                    }
-                if (finished == null) {
-                    val current = store.read()
-                    if (entry.matches(current)) {
+                if (!entries.remove(serial, entry)) return@withContext true
+                val current = store.read()?.takeIf(entry::matches)
+                val left = current?.let { stopOnDevice(entry, budgetMs) }
+                val survived = failureOf { cleanupInstrumentationProcess(serial, entry.running) }
+                if (current != null) {
+                    // Only a child of this daemon that may still act on the device puts it out of service.
+                    val unproven = left as? AdbReapUncertainException ?: survived
+                    if (unproven != null) {
                         store.write(
-                            current!!.copy(
+                            current.copy(
                                 state = JournalState.QUARANTINED,
                                 runtimeIdle = false,
-                                quarantineReason = "RUNTIME_CLEANUP_TIMEOUT",
+                                quarantineReason = "RUNTIME_CLEANUP_UNCERTAIN: ${unproven.message}",
                             ),
                         )
+                    } else if (left == null) {
+                        store.write(current.copy(runtimeIdle = false, updatedAtEpochMs = System.currentTimeMillis()))
                     }
+                    // Else the record stays idle, and the next attach stops what is left before it starts.
                 }
+                (left ?: survived)?.let { log("idle runtime cleanup failed on $serial: ${it.javaClass.simpleName}") }
                 true
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 runCatching { log("idle runtime cleanup failed on $serial: ${failure.javaClass.simpleName}") }
@@ -183,6 +159,41 @@ class DriverRuntimeCache(
             }
         }
     }
+
+    /** Stops the driver of [entry] and removes its forward; returns why not, such as a device that is unplugged. */
+    private suspend fun stopOnDevice(
+        entry: IdleDriverRuntime,
+        budgetMs: Long,
+    ): Exception? {
+        val serial = entry.record.serial
+        val pid = entry.record.driverPid!!
+        val token = entry.record.driverStartToken!!
+        return failureOf {
+            withTimeout(budgetMs.coerceAtLeast(1)) {
+                // A stale timer must not kill a new process, even if its PID was reused.
+                if (adb.bootId(serial) == entry.record.bootId && adb.processStat(serial, pid) == Adb.ProcessStat.Live(token)) {
+                    forceStopDriverAndVerify(adb, serial, pid, token)
+                }
+                val forward =
+                    adb.forwards(serial).any {
+                        it.serial == serial && it.hostPort == entry.record.hostPort && it.devicePort == entry.record.devicePort
+                    }
+                if (forward) adb.removeForward(serial, entry.record.hostPort!!)
+            }
+        }
+    }
+
+    private suspend fun failureOf(block: suspend () -> Unit): Exception? =
+        try {
+            block()
+            null
+        } catch (late: TimeoutCancellationException) {
+            late
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            failure
+        }
 
     /** Prevent active sessions from caching themselves while the daemon is shutting down. */
     fun stopAccepting() {

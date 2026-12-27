@@ -113,6 +113,9 @@ between independent attachments for up to 60 seconds by default. Set
   touching the device. Eviction checks the old entry against the live journal and process
   start token; it cannot kill a newer generation or a reused PID. An active foreign owner
   makes eviction defer, not force its way in. Cleanup removes only the exact owned forward.
+  A device that cannot be reached then (unplugged, stopped, hanging) keeps its idle record: nothing of a test is
+  left on it, and the next attach stops the driver and removes the forward before it starts. Only an ADB command or an
+  instrumentation child of this host that cannot be reaped quarantines it (`DriverRuntimeCacheTest`).
 - Cold policy, changed APKs/boot/identity/forward/rotation baseline, inspection, startup overrides,
   synchronization use, poison, incomplete work or failed restore refuse reuse. A warm setup
   failure before exposure may cold-open once; no client input has run and no mutation is replayed.
