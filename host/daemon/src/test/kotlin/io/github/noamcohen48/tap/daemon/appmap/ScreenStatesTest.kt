@@ -125,6 +125,20 @@ class ScreenStatesTest {
         assertEquals(2, map.lanesList.single().visitsCount)
     }
 
+    @Test fun `an error that changed the screen for a moment before another one came is a state of its own screen`() {
+        val broken = page("Home", toasts = listOf(toast("No connection", 1))) { node("View", "error_banner") }
+        val map =
+            map({
+                act(page("Home"))
+                between(broken)
+                end(page("Help"))
+            })
+        assertEquals(listOf("Home: MESSAGE No connection <- tap id=\"com.example.shop:id/any\" []x1"), map.said())
+        assertEquals(broken.evidenceId, map.screensList.first().statesList.single().evidenceId)
+        assertEquals(listOf(1, 1), map.screensList.map { it.looksCount }, "it is no look of a step")
+        assertEquals(listOf("Home", "Help"), map.lanesList.single().visitsList.map { visit -> map.screensList.first { it.id == visit.screenId }.name })
+    }
+
     @Test fun `a toast is shown by the screen kept right after the action, an error by the next one`() {
         val after = login(error = "Wrong password")
         val next = login(error = "Wrong password")

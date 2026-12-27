@@ -120,9 +120,8 @@ internal class AppMapBuilder(
         val card: Card,
         val look: ScreenLook,
         val facts: ScreenFacts,
-    ) {
-        val place = Place(card.index, look.hash)
-    }
+        val place: Place = Place(card.index, look.hash),
+    )
 
     /** What a screen said that was kept between an input and the next. */
     private class Said(
@@ -274,7 +273,9 @@ internal class AppMapBuilder(
             if (through.isNotEmpty() || (input != null && input != move.callSeq)) return
             val look = ScreenLook.of(screen, packageName) ?: return
             val card = cards.find(look, null, "") ?: from.card.takeIf { ScreenCards.stays(from.look, look) } ?: return
-            val now = At(card, look, checkNotNull(ScreenLook.facts(screen, packageName, toasts.new(screen))))
+            // Only a look that a step was made on has a place on the map; this one may never be one.
+            val seen = look.hash.takeIf { it in card.looks } ?: if (card === from.card) from.look.hash else card.looks.keys.first()
+            val now = At(card, look, checkNotNull(ScreenLook.facts(screen, packageName, toasts.new(screen))), Place(card.index, seen))
             val signs = now.facts.signsSince(from, now, scrolled = true).filter { it.kind in PASSING }
             if (signs.isNotEmpty()) said += Said(now, screen, signs)
         }

@@ -36,6 +36,8 @@ name the components affected. Earlier releases used independent version lines. T
       The server put it out of service until someone repaired it by hand.
     - A trace query with a huge result no longer takes the server's memory: an analysis returns at most 2,000,000 values
       (rows times columns), and is stopped when it reaches that. An analysis that times out while the trace loads stops at once.
+    - An app map can be drawn when an error changed a screen for a moment and another screen came right after it. It failed as
+      an internal error, also for a saved map that had such a step.
     - A viewer that leaves as the shared video or audio starts no longer blocks that device's stream for everyone after it.
     - The driver log and the device log can be read after the driver died.
     - A session closes on time while long ADB work runs, so the device's settings are restored.
