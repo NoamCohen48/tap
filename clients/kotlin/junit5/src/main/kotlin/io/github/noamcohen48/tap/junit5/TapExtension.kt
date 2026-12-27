@@ -4,7 +4,6 @@ import io.github.noamcohen48.tap.sdk.AppDeath
 import io.github.noamcohen48.tap.sdk.AppDiedException
 import io.github.noamcohen48.tap.sdk.CommandException
 import io.github.noamcohen48.tap.sdk.Device
-import io.github.noamcohen48.tap.sdk.DeviceBusyException
 import io.github.noamcohen48.tap.sdk.DeviceEntry
 import io.github.noamcohen48.tap.sdk.DeviceOptions
 import io.github.noamcohen48.tap.sdk.DeviceQuarantinedException
@@ -502,10 +501,9 @@ class TapExtension :
     }
 
     /**
-     * Opens one unpinned [role] on the first of [candidates] that is free right now (no wait),
-     * trying the next when one is busy or quarantined. When none is free it waits for the first
-     * busy one, bounded by `tap.acquireTimeoutSeconds`, as a multi-role test does; when all are
-     * quarantined it fails with the first's [DeviceQuarantinedException].
+     * Opens one unpinned [role] on the first of [candidates] that is free, or the one that comes free
+     * first, bounded by `tap.acquireTimeoutSeconds`; when all are quarantined it fails with the
+     * first's [DeviceQuarantinedException].
      */
     internal suspend fun openSingle(
         connection: io.github.noamcohen48.tap.sdk.TapConnection,
@@ -513,23 +511,8 @@ class TapExtension :
         candidates: List<String>,
         config: TapConfig,
     ): Map<String, Device> {
-        val busy = mutableListOf<String>()
-        var quarantined: DeviceQuarantinedException? = null
-        if (candidates.size > 1) {
-            for (serial in candidates) {
-                try {
-                    return mapOf(role to connection.attachDevice(serial, options = DeviceOptions(evidence = evidencePolicy(config))))
-                } catch (_: DeviceBusyException) {
-                    // Held by another session right now: try the next device.
-                    busy += serial
-                } catch (failure: DeviceQuarantinedException) {
-                    quarantined = quarantined ?: failure
-                }
-            }
-            if (busy.isEmpty()) quarantined?.let { throw it }
-        }
         val options = DeviceOptions(waitForDevice = config.acquireTimeout, evidence = evidencePolicy(config))
-        return mapOf(role to connection.attachDevice(busy.firstOrNull() ?: candidates.first(), options = options))
+        return mapOf(role to connection.attachDevice(candidates, options = options))
     }
 
     /**

@@ -53,10 +53,11 @@ internal class AttachmentHandlers(
     suspend fun attach(request: AttachRequest): AttachResponse =
         attachmentReply(request.serial) {
             argument(request.serial.isNotBlank()) { "serial is required" }
+            argument(request.alternativeSerialsList.none { it.isBlank() }) { "alternative_serials must not be blank" }
             val attachedDevice =
-                daemon.attachDevice(
+                daemon.attachFirstFree(
                     request.clientConnectionId,
-                    request.serial,
+                    (listOf(request.serial) + request.alternativeSerialsList).distinct(),
                     TapDaemon.AttachDeviceOptions(
                         skipDriverInstall = request.hasSkipDriverInstall() && request.skipDriverInstall,
                         defaultTimeoutMs =
@@ -96,7 +97,7 @@ internal class AttachmentHandlers(
             // Attachment is registered by now; a failed first command must not leave it behind.
             val info =
                 try {
-                    daemon.measureAttachmentStage(request.serial, "daemon_attach_initial_info") {
+                    daemon.measureAttachmentStage(attachedDevice.deviceSession.serial, "daemon_attach_initial_info") {
                         attachedDevice.deviceSession.client
                             .execute(Commands.deviceInfo(), timeoutMs = Defaults.ACTION_TIMEOUT_MS)
                             .deviceInfo

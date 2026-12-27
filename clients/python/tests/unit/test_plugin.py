@@ -50,7 +50,7 @@ def test_capture_mode_parses_on_failure_and_off_only():
         _capture_mode("always")
 
 
-def test_single_role_moves_past_a_busy_device_and_waits_only_when_all_are(fake):
+def test_a_single_role_asks_for_any_of_its_devices(fake):
     config = TapConfig(
         serials=[],
         artifacts=pathlib.Path("tap-artifacts"),
@@ -64,19 +64,8 @@ def test_single_role_moves_past_a_busy_device_and_waits_only_when_all_are(fake):
         fake.devices.busy.add("serial-aaa")
         device = _attach_single(connection, config, ["serial-aaa", "serial-bbb"])
         assert device.serial == "serial-bbb"
-        assert fake.devices.attaches == [("serial-aaa", 0), ("serial-bbb", 0)]
-        device.detach()
-
-        fake.devices.attaches.clear()
-        fake.devices.busy.add("serial-bbb")
-        device = _attach_single(connection, config, ["serial-bbb", "serial-aaa"])
-        # Every device busy: the first candidate again, now waiting.
-        assert device.serial == "serial-bbb"
-        assert fake.devices.attaches == [
-            ("serial-bbb", 0),
-            ("serial-aaa", 0),
-            ("serial-bbb", 7000),
-        ]
+        # One request: the server waits for whichever comes free first.
+        assert fake.devices.attaches == [("serial-aaa", "serial-bbb", 7000)]
         device.detach()
     finally:
         connection.close()
@@ -93,11 +82,6 @@ def test_single_role_moves_past_a_quarantined_device(fake):
         fake.devices.quarantined.update({"serial-aaa": "stuck", "serial-ccc": "stuck too"})
         device = _attach_single(connection, config, ["serial-aaa", "serial-bbb"])
         assert device.serial == "serial-bbb"
-        device.detach()
-        # The one worth waiting for is the busy one.
-        fake.devices.busy.add("serial-bbb")
-        device = _attach_single(connection, config, ["serial-aaa", "serial-bbb", "serial-ccc"])
-        assert device.serial == "serial-bbb" and fake.devices.attaches[-1] == ("serial-bbb", 7000)
         device.detach()
         with pytest.raises(DeviceQuarantinedError, match="stuck"):
             _attach_single(connection, config, ["serial-aaa", "serial-ccc"])

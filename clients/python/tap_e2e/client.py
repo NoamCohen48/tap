@@ -23,7 +23,7 @@ import shutil
 import subprocess
 import threading
 import uuid
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -760,7 +760,7 @@ class TapConnection:
 
     def attach_device(
         self,
-        serial: str,
+        serial: str | Sequence[str],
         *,
         timeouts: Timeouts | None = None,
         skip_driver_install: bool = False,
@@ -774,6 +774,8 @@ class TapConnection:
         """Attach ``serial`` with a fresh session, checking/installing the driver unless
         ``skip_driver_install`` is set. ``timeouts`` are this device's defaults;
         ``wait_for_device`` > 0 waits that many seconds for another session to release it.
+        Given several serials it attaches the first that is free, in their order, or while waiting the
+        one that comes free first; it passes over quarantined ones. ``Device.serial`` says which it was.
         ``capture_logs=False`` turns the device log off (``Device.logs``): the server then runs
         no ``logcat`` for this attachment, and failure artifacts hold what the device's own ring
         buffer still has.

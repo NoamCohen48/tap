@@ -280,7 +280,8 @@ message AttachRequest {
   // already has the right one.
   optional bool skip_driver_install = 4;
   optional int64 default_timeout_ms = 7;
-  // How long to wait for another session's lock on the serial; absent = fail at once.
+  // How long to wait for another session's lock on the serial; absent = fail at once. With
+  // `alternative_serials`, for the lock on any of them.
   optional int64 lease_timeout_ms = 8;
   // Attach a QUARANTINED device to inspect and fix it (an agent or person deciding whether to
   // unquarantine it). Without it a quarantined device is refused (DEVICE_QUARANTINED). The
@@ -299,6 +300,10 @@ message AttachRequest {
   // learned (`AppMapService.SetLearning`); absent = true. False for a run that would only bring junk
   // into them, whatever is switched on or off meanwhile.
   optional bool learn = 13;
+  // Devices that do as well as `serial`. The first that is free is attached, in this order after
+  // `serial`; when none is, the one that comes free first. Quarantined ones are passed over, and
+  // when only those are left the call fails as for the first of them. AttachResponse.serial says which it was.
+  repeated string alternative_serials = 14;
 }
 
 message AttachResponse {

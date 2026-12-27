@@ -260,7 +260,7 @@ class ListDevicesResponse(_message.Message):
     def __init__(self, devices: _Optional[_Iterable[_Union[DeviceEntry, _Mapping]]] = ...) -> None: ...
 
 class AttachRequest(_message.Message):
-    __slots__ = ("client_connection_id", "serial", "skip_driver_install", "default_timeout_ms", "lease_timeout_ms", "inspect_quarantined", "capture_logs", "driver_start", "evidence", "learn")
+    __slots__ = ("client_connection_id", "serial", "skip_driver_install", "default_timeout_ms", "lease_timeout_ms", "inspect_quarantined", "capture_logs", "driver_start", "evidence", "learn", "alternative_serials")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     SERIAL_FIELD_NUMBER: _ClassVar[int]
     SKIP_DRIVER_INSTALL_FIELD_NUMBER: _ClassVar[int]
@@ -271,6 +271,7 @@ class AttachRequest(_message.Message):
     DRIVER_START_FIELD_NUMBER: _ClassVar[int]
     EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     LEARN_FIELD_NUMBER: _ClassVar[int]
+    ALTERNATIVE_SERIALS_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     serial: str
     skip_driver_install: bool
@@ -281,7 +282,8 @@ class AttachRequest(_message.Message):
     driver_start: DriverStartPolicy
     evidence: _command_pb2.EvidencePolicy
     learn: bool
-    def __init__(self, client_connection_id: _Optional[str] = ..., serial: _Optional[str] = ..., skip_driver_install: _Optional[bool] = ..., default_timeout_ms: _Optional[int] = ..., lease_timeout_ms: _Optional[int] = ..., inspect_quarantined: _Optional[bool] = ..., capture_logs: _Optional[bool] = ..., driver_start: _Optional[_Union[DriverStartPolicy, str]] = ..., evidence: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ..., learn: _Optional[bool] = ...) -> None: ...
+    alternative_serials: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, client_connection_id: _Optional[str] = ..., serial: _Optional[str] = ..., skip_driver_install: _Optional[bool] = ..., default_timeout_ms: _Optional[int] = ..., lease_timeout_ms: _Optional[int] = ..., inspect_quarantined: _Optional[bool] = ..., capture_logs: _Optional[bool] = ..., driver_start: _Optional[_Union[DriverStartPolicy, str]] = ..., evidence: _Optional[_Union[_command_pb2.EvidencePolicy, _Mapping]] = ..., learn: _Optional[bool] = ..., alternative_serials: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class AttachResponse(_message.Message):
     __slots__ = ("attached_device_id", "serial", "generation", "device_info", "quarantine_reason", "driver_reused", "learned_packages")

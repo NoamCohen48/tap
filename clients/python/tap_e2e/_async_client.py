@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -269,11 +269,12 @@ class AsyncTapConnection:
 
     @asynccontextmanager
     async def attach_device(
-        self, serial: str, *, timeouts: Timeouts | None = None, skip_driver_install: bool = False,
+        self, serial: str | Sequence[str], *, timeouts: Timeouts | None = None, skip_driver_install: bool = False,
         wait_for_device: float = 0, inspect_quarantined: bool = False, capture_logs: bool = True,
         driver_start: Literal["auto", "cold"] = "auto", evidence: EvidencePolicy | None = None, learn: bool = True,
     ) -> AsyncIterator[AsyncDevice]:
-        """Lease a serial until scope exit. An ambiguous attach closes the connection."""
+        """Lease a serial, or the first free one of several as ``TapConnection.attach_device`` does, until
+        scope exit. An ambiguous attach closes the connection."""
         self._ensure_usable()
         timeouts = timeouts or Timeouts()
         request = _attach_request(
@@ -286,7 +287,7 @@ class AsyncTapConnection:
             try:
                 response = await _await_rpc(call, self._attach_stopped)
             except grpc.aio.AioRpcError as error:
-                raise _map_rpc_error(error, serial) from error
+                raise _map_rpc_error(error, serial if isinstance(serial, str) else None) from error
         except BaseException as error:
             if not _definitive_attach_rejection(error):
                 await _finish(self._start_close(), error)

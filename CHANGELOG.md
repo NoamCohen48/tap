@@ -81,6 +81,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server, Python SDK and tap-agent** (breaking): the Wi-Fi calls return objects instead of the text Android prints.
   `wifi_access_points()` and `saved_wifi_networks()` replace `list_wifi_networks(saved=)`, `scan_wifi(wait=True)` returns access points,
   and `connect_wifi` takes a `WifiSecurity` instead of a word. `tap-agent wifi list` has one line for each network, or `--json`.
+- **Server, Python and Kotlin SDKs, pytest and JUnit**: `attach_device` takes several serials and attaches the first that is free, or
+  the one that comes free first. A test whose devices were all in use waited for one of them, also when another came free.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again

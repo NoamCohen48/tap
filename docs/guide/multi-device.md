@@ -37,6 +37,10 @@ locks in the same order, so two tests that both want the same two devices cannot
 second simply waits for the first to finish. A test that needs more devices than the server
 lists is skipped.
 
+A test with one role takes the first device that is free. When all are in use, it takes the one that
+comes free first. `attach_device(["a", "b"], wait_for_device=60)` (Kotlin: `attachDevice(listOf("a", "b"), …)`)
+does the same.
+
 ## Which serial plays which role
 
 Decided by the client, in this order:

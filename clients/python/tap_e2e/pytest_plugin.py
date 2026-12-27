@@ -880,27 +880,9 @@ def _attach_options(config: TapConfig) -> dict[str, EvidencePolicy]:
 def _attach_single(
     connection: TapConnection, config: TapConfig, candidates: list[str]
 ) -> Device:
-    """Attaches the first of ``candidates`` that is free right now, trying the next when one is
-    busy or quarantined; when none is free, waits for the first busy one (up to
+    """Attaches the first of ``candidates`` that is free, or the one that comes free first (up to
     ``tap_acquire_timeout``). Fails with ``DeviceQuarantinedError`` when all are quarantined."""
-    busy = candidates[0]
-    if len(candidates) > 1:
-        waiting: list[str] = []
-        quarantined: DeviceQuarantinedError | None = None
-        for serial in candidates:
-            try:
-                return connection.attach_device(serial, **_attach_options(config))
-            except DeviceBusyError:
-                waiting.append(serial)  # held by another session right now: try the next device
-            except DeviceQuarantinedError as error:
-                quarantined = quarantined or error
-        if not waiting:
-            assert quarantined is not None
-            raise quarantined
-        busy = waiting[0]
-    return connection.attach_device(
-        busy, wait_for_device=config.acquire_timeout, **_attach_options(config)
-    )
+    return connection.attach_device(candidates, wait_for_device=config.acquire_timeout, **_attach_options(config))
 
 
 def _attach_all(
