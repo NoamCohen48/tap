@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.daemon.appmap
 
+import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
 import io.github.noamcohen48.tap.api.v1.EvidenceScreen
 import io.github.noamcohen48.tap.api.v1.EvidenceStatus
@@ -50,10 +51,10 @@ internal class MapFeed(
         if (kept == null) {
             lane.call(entry.call)
         } else if (kept.moment in BETWEEN) {
-            screen(kept, content(), packageName)?.let { lane.between(kept, it) }
+            screen(kept, lane.typed, content(), packageName)?.let { lane.between(kept, it) }
         } else {
             if (kept.packageName == packageName && kept.hasAppVersion()) lane.steps.version(kept.appVersion)
-            lane.screen(kept.callSeq.takeIf { kept.hasCallSeq() }, screen(kept, content(), packageName))
+            lane.screen(kept.callSeq.takeIf { kept.hasCallSeq() }, screen(kept, lane.typed, content(), packageName))
             visits++
         }
         return true
@@ -68,6 +69,7 @@ internal class MapFeed(
     private class Pairing(
         val steps: AppMapBuilder.Lane,
     ) {
+        val typed = TypedValues()
         private var call: LoggedEvent? = null
         private val early = LinkedHashMap<Long, StepScreen?>()
         private val earlyBetween = HashMap<Long, Pair<ScreenEvidence, StepScreen>>()
@@ -137,10 +139,25 @@ internal class MapFeed(
         /** The screen [entry] keeps, when a map is drawn from it; else null. */
         fun kept(entry: HistoryEntry): ScreenEvidence? = entry.evidence.takeIf { entry.hasEvidence() && (it.moment in STEPS || it.moment in BETWEEN) }
 
+        /** Whether an input was made on the screen, or it is the last one. */
+        fun step(kept: ScreenEvidence): Boolean = kept.moment in STEPS
+
+        /** The next screen of a path as a map shows it, without what was [typed]. */
+        private fun screen(
+            kept: ScreenEvidence,
+            typed: TypedValues,
+            content: EvidenceScreen?,
+            packageName: String,
+        ): StepScreen? {
+            val read = content?.let { typed.read(it, step(kept)) } ?: return screen(kept, null, packageName)
+            return screen(kept, read.screen, packageName, read::hide)
+        }
+
         fun screen(
             kept: ScreenEvidence,
             content: EvidenceScreen?,
             packageName: String,
+            hide: (Command) -> Command = { it },
         ): StepScreen? {
             if (content == null) {
                 return kept.packageName.takeIf { it.isNotEmpty() && it != packageName }?.let { StepScreen.otherApp(kept.evidenceId, it) }
@@ -158,6 +175,7 @@ internal class MapFeed(
                 nightMode = content.nightMode,
                 fontScale = content.fontScale,
                 toasts = content.toastsList,
+                hide = hide,
             )
         }
     }

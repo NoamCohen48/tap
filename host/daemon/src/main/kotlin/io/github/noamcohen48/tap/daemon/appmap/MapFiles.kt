@@ -13,7 +13,6 @@ import io.github.noamcohen48.tap.api.v1.Failure
 import io.github.noamcohen48.tap.api.v1.HistoryEntry
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.ScreenEvidence
-import io.github.noamcohen48.tap.daemon.core.LogRedactor
 import io.github.noamcohen48.tap.daemon.storage.StoredMapStep
 import io.github.noamcohen48.tap.protocol.isMutation
 import java.io.BufferedInputStream
@@ -129,8 +128,9 @@ internal object MapSteps {
     fun device(entry: HistoryEntry): String = if (entry.hasEvidence()) entry.evidence.attachedDeviceId else entry.call.attachedDeviceId
 
     /**
-     * [entry] and its [screen] without what a map is not drawn from: typed text, links, intent
+     * [entry] and its [screen] without what a map is not drawn from: the text of a typing call, links, intent
      * extras, and the content of a screen that is not [packageName]'s. Its picture counts as kept.
+     * What was typed is out of the screen and the call's selectors already ([TypedValues]).
      */
     fun trim(
         entry: HistoryEntry,
@@ -213,21 +213,10 @@ internal object MapSteps {
             .toBuilder()
             .clearNodes()
             .addAllNodes(
-                screen.nodesList.map { node ->
-                    if (!node.hasSelector() && !ScreenLook.editable(node)) return@map node
-                    val field = ScreenLook.editable(node) && !node.showingHint
-                    node
-                        .toBuilder()
-                        .clearSelector()
-                        .apply { if (field && node.text.isNotEmpty()) text = FILLED }
-                        .build()
-                },
+                screen.nodesList.map { if (it.hasSelector()) it.toBuilder().clearSelector().build() else it },
             ).clearToasts()
             .addAllToasts(screen.toastsList.filter { it.toast.packageName == packageName })
             .build()
-
-    /** In place of what a field holds: that it holds something can be the reason for what a step led to. */
-    const val FILLED = LogRedactor.REDACTED
 
     fun pictured(step: StoredMapStep): Boolean = step.entry.evidence.image.status == EvidenceStatus.EVIDENCE_STATUS_CAPTURED
 

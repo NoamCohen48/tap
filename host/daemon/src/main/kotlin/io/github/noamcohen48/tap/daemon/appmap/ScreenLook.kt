@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.daemon.appmap
 
 import io.github.noamcohen48.tap.api.v1.Bounds
+import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.FrontWindow
 import io.github.noamcohen48.tap.api.v1.NodeFlag
 import io.github.noamcohen48.tap.api.v1.ScreenNode
@@ -26,6 +27,8 @@ internal class StepScreen(
     val otherPackage: String? = null,
     /** Since the screen before the previous input. */
     val toasts: List<ToastEvent> = emptyList(),
+    /** An action that was made here, without what was typed ([TypedValues]). */
+    val hide: (Command) -> Command = { it },
 ) {
 
     // A dump without the display size: no window reaches past the display, so the largest edges are close.

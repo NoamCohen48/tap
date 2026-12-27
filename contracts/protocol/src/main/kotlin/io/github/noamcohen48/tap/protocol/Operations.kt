@@ -239,6 +239,52 @@ val Request.targetSelector: Selector? get() = if (bodyCase == BodyCase.COMMAND) 
 val Command.selectors: List<Selector>
     get() = if (opCase == OpCase.DRAG) listOf(drag.selector, drag.target) else listOfNotNull(targetSelector)
 
+/** The input command with every selector it carries as [change] makes it; a query or a wait stays as it is. */
+fun Command.mapInputSelectors(change: (Selector) -> Selector): Command =
+    when (opCase) {
+        OpCase.TAP -> toBuilder().setTap(tap.toBuilder().setSelector(change(tap.selector))).build()
+
+        OpCase.LONG_TAP -> toBuilder().setLongTap(longTap.toBuilder().setSelector(change(longTap.selector))).build()
+
+        OpCase.MULTI_TAP -> toBuilder().setMultiTap(multiTap.toBuilder().setSelector(change(multiTap.selector))).build()
+
+        OpCase.HOLD -> toBuilder().setHold(hold.toBuilder().setSelector(change(hold.selector))).build()
+
+        OpCase.TAP_OUTSIDE_PANEL -> toBuilder().setTapOutsidePanel(tapOutsidePanel.toBuilder().setSelector(change(tapOutsidePanel.selector))).build()
+
+        OpCase.SET_TEXT -> toBuilder().setSetText(setText.toBuilder().setSelector(change(setText.selector))).build()
+
+        OpCase.CLEAR_TEXT -> toBuilder().setClearText(clearText.toBuilder().setSelector(change(clearText.selector))).build()
+
+        OpCase.SWIPE -> toBuilder().setSwipe(swipe.toBuilder().setSelector(change(swipe.selector))).build()
+
+        OpCase.SCROLL -> toBuilder().setScroll(scroll.toBuilder().setSelector(change(scroll.selector))).build()
+
+        OpCase.DOUBLE_TAP -> toBuilder().setDoubleTap(doubleTap.toBuilder().setSelector(change(doubleTap.selector))).build()
+
+        OpCase.PINCH -> toBuilder().setPinch(pinch.toBuilder().setSelector(change(pinch.selector))).build()
+
+        OpCase.FLING -> toBuilder().setFling(fling.toBuilder().setSelector(change(fling.selector))).build()
+
+        OpCase.PERFORM_IME_ACTION -> toBuilder().setPerformImeAction(performImeAction.toBuilder().setSelector(change(performImeAction.selector))).build()
+
+        OpCase.PERFORM_ACCESSIBILITY_ACTION -> toBuilder().setPerformAccessibilityAction(performAccessibilityAction.toBuilder().setSelector(change(performAccessibilityAction.selector))).build()
+
+        OpCase.SET_PROGRESS -> toBuilder().setSetProgress(setProgress.toBuilder().setSelector(change(setProgress.selector))).build()
+
+        OpCase.DRAG -> toBuilder().setDrag(drag.toBuilder().setSelector(change(drag.selector)).setTarget(change(drag.target))).build()
+
+        OpCase.EXISTS, OpCase.COUNT, OpCase.SNAPSHOT, OpCase.SNAPSHOTS, OpCase.REACHABLE, OpCase.WAIT_REACHABLE, OpCase.WAIT_VISIBLE,
+        OpCase.WAIT_GONE, OpCase.WAIT_COUNT, OpCase.WAIT_STATE, OpCase.WAIT_STABLE,
+        OpCase.DEVICE_INFO, OpCase.PRESS_KEY, OpCase.TYPE_TEXT, OpCase.DUMP_HIERARCHY, OpCase.WAIT_APP_VISIBLE,
+        OpCase.WAIT_SCREEN_STABLE, OpCase.OPEN_SYSTEM_PANEL, OpCase.SET_ORIENTATION,
+        OpCase.SET_DISPLAY_ROTATION, OpCase.UNFREEZE_ROTATION, OpCase.DISMISS_KEYGUARD,
+        OpCase.WAIT_PERMISSION_PROMPT, OpCase.CHOOSE_PERMISSION, OpCase.HIDE_KEYBOARD, OpCase.SET_CLIPBOARD,
+        OpCase.GET_CLIPBOARD, OpCase.AWAIT_TOAST, OpCase.READ_TOAST_HISTORY, OpCase.SET_LOCATION, OpCase.AWAIT_NOTIFICATION,
+        OpCase.LIST_NOTIFICATIONS, OpCase.OPEN_NOTIFICATION, OpCase.DISMISS_NOTIFICATION, OpCase.OP_NOT_SET, null,
+        -> this
+    }
+
 /** Public commands. Optional arguments left `null` are absent on the wire (the driver's default). */
 object Commands {
     fun deviceInfo(): Command = Command.newBuilder().setDeviceInfo(DeviceInfoQuery.getDefaultInstance()).build()

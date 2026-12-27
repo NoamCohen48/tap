@@ -186,7 +186,8 @@ tap-explorer delete shop
 
 Adding a session twice changes nothing, so a session that still runs can be added again later. The
 server copies the structure of the app's screens and one picture for each appearance and state of a screen and device path. It does
-not copy typed text, links, or the screens of other apps. Saved maps are private files of the server
+not copy links, the screens of other apps, or what was typed into a field, also where another text repeats it ("No results
+for …"). Pictures still show what was on the screen. Saved maps are private files of the server
 and share a limit of 512 MiB. A map draws at most 10,000 steps.
 
 !!! warning "Pictures and texts stay in a saved map"

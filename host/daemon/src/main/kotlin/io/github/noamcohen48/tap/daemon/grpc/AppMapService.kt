@@ -11,6 +11,7 @@ import io.github.noamcohen48.tap.api.v1.DeleteMapRequest
 import io.github.noamcohen48.tap.api.v1.DeleteMapResponse
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.EditMapResponse
+import io.github.noamcohen48.tap.api.v1.EvidenceScreen
 import io.github.noamcohen48.tap.api.v1.ExportMapRequest
 import io.github.noamcohen48.tap.api.v1.ExportMapResponse
 import io.github.noamcohen48.tap.api.v1.FindWayRequest
@@ -38,6 +39,7 @@ import io.github.noamcohen48.tap.daemon.appmap.SavedMapException
 import io.github.noamcohen48.tap.daemon.appmap.SavedMaps
 import io.github.noamcohen48.tap.daemon.appmap.ScreenLook
 import io.github.noamcohen48.tap.daemon.appmap.StepScreen
+import io.github.noamcohen48.tap.daemon.appmap.TypedValues
 import io.github.noamcohen48.tap.daemon.core.EvidenceStore
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.withTempFile
@@ -93,7 +95,7 @@ class AppMapService(
             val snapshot =
                 device.screen.latest(request.snapshotId)
                     ?: throw SavedMapException(SavedMapException.Problem.NOT_APPLICABLE, "${request.snapshotId} is not the device's latest screen snapshot")
-            val screen = StepScreen("", snapshot.nodesList, snapshot.displayWidth, snapshot.displayHeight)
+            val screen = StepScreen("", TypedValues().read(EvidenceScreen.newBuilder().addAllNodes(snapshot.nodesList).build(), step = true).screen.nodesList, snapshot.displayWidth, snapshot.displayHeight)
             val reply = LocateScreenResponse.newBuilder()
             val located =
                 if (request.mapName.isEmpty()) {

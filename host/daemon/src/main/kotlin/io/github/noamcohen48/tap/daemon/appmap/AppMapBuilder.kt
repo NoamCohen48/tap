@@ -738,7 +738,7 @@ internal class AppMapBuilder(
             if (screen == null) return ActionLog.target(command)
             // A field without a name can only be found by what is in it.
             val typed = screen.nodes.filter { ScreenLook.editable(it) && !it.showingHint && it.text.isNotEmpty() }.mapTo(HashSet()) { it.text }
-            val selector = ActionLog.target(command, typed)
+            val selector = ActionLog.target(screen.hide(command), typed)
             val node = targetNode(screen) ?: return selector
             // A field's own text is what someone typed.
             val field = ScreenLook.editable(node) || command.hasSetText() || command.hasTypeText() || command.hasClearText()

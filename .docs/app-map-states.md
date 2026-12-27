@@ -49,7 +49,13 @@ came there and that were not empty: "with a value in Password".
 
 A typed value is never told: not as a text of its own, not where a sentence repeats it ("No results for …"), and
 not in the selector of the action. Only the fields of the two screens are known, so a value that shows up after
-its field is gone ("Hello, …") is told like any text.
+its field is gone ("Hello, …") is told like any text, unless it still stands there from then.
+
+`TypedValues` takes the values out of the screens of a path before a map is drawn from them, and before a saved map
+keeps them, so the two cannot differ (`SavedMapsTest`). A text that showed before the field held the value is the app's
+own ("Add a note" with "a" typed) and stays. A number of fewer than four digits stays in a sentence: a counter would
+be another text with each value. A selector that looks for a text is saved once its screen says whether that was typed;
+without that screen, its texts are not saved.
 
 ## Decisions
 

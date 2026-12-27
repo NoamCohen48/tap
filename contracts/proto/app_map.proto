@@ -6,7 +6,8 @@
 // keeps the steps and pictures of any number of sessions, past the history's retention and until
 // the map is deleted. People correct a saved map (EditMap), and a correction also holds for the
 // sessions added later. A saved map holds what was on the screens, redacted as the history was
-// when it was added; typed text is not saved.
+// when it was added; what was typed into a field is not saved, nor is the text that repeats it there or
+// on the next screen. Pictures and other texts of the app can still show it.
 //
 // A map needs the screens kept with each step. Sessions that ran without them are listed with an
 // issue, never drawn as if the app had no screens.

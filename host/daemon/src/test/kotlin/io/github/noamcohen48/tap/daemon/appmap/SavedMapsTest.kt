@@ -12,6 +12,7 @@ import io.github.noamcohen48.tap.api.v1.MergeStates
 import io.github.noamcohen48.tap.api.v1.RenameScreen
 import io.github.noamcohen48.tap.api.v1.ScreenChangeKind
 import io.github.noamcohen48.tap.api.v1.SeparateLook
+import io.github.noamcohen48.tap.api.v1.ToastEvent
 import io.github.noamcohen48.tap.api.v1.UnopenedControl
 import io.github.noamcohen48.tap.api.v1.UnopenedReason
 import io.github.noamcohen48.tap.daemon.storage.ExportedMapHeader
@@ -329,6 +330,72 @@ class SavedMapsTest : KeptSessions() {
             assertEquals(1, reader.map(of("one"), APP).screensList.first().exitsCount)
             assertEquals(reader.map(of("one"), APP).toBuilder().setName("shop").build(), store.map("shop"))
             assertEquals(2, Files.list(root.resolve("shop/pictures")).use { it.count() }, "no picture of the browser")
+        }
+
+    /** A search page whose field holds [value], with the text that shows it as Compose has it. */
+    private fun search(
+        value: String,
+        says: String,
+        vararg rows: String,
+        toasts: List<ToastEvent> = emptyList(),
+    ) = screen(toasts = toasts) {
+        window {
+            node("TextView", "title", text = "Search")
+            node("TextView", "help", text = "Add a note for alice")
+            node("EditText", text = value) { if (value.isNotEmpty()) node("TextView", text = value) }
+            node("TextView", "answer", text = says)
+            rows.forEach { node("TextView", text = it) }
+        }
+    }
+
+    private fun tapText(
+        seq: Long,
+        text: String,
+    ): LoggedEvent = tap(seq).toBuilder().setCommand(Commands.tap(Selectors.text(text))).build()
+
+    @Test
+    fun `what a field held is saved nowhere that repeats it, and the saved map is the live one`() =
+        runBlocking<Unit> {
+            val session = Session("one")
+            session.step(type(1), search("", "Ready"))
+            session.step(tapText(2, "Liddell"), search("Liddell", "No results for “Liddell”", "Liddell", toasts = listOf(toast("Looked for Liddell", 1))))
+            // The field is gone, and what it held still shows.
+            session.step(tapText(3, "Results for Liddell"), page("Results") { node("TextView", "found", text = "Results for Liddell") })
+            session.step(tapText(4, "Cart"), page("Results") { node("TextView", "found", text = "Results for Liddell") })
+            val store = store()
+            store.add("shop", of("one"), "")
+            val live = reader.map(of("one"), "")
+            assertEquals(live.toBuilder().setName("shop").build(), store.map("shop"))
+            assertFalse("Liddell" in live.toString(), live.toString())
+
+            fun kept(file: Path) = GZIPInputStream(Files.newInputStream(file)).readBytes().decodeToString()
+            val kept = kept(root.resolve("shop/lane-1.pb.gz"))
+            assertFalse("Liddell" in kept, kept)
+            for (text in listOf("No results for “…”", "Looked for …", "Results for …", "Add a note for alice", "Cart")) assertTrue(text in kept, text)
+            store.export("shop") { assertFalse("Liddell" in kept(it)) }
+
+            // The next save goes on from the last screen.
+            session.step(null, page("Results") { node("TextView", "found", text = "Results for Liddell") })
+            store.add("shop", of("one"), "")
+            assertFalse("Liddell" in kept(root.resolve("shop/lane-1-1.pb.gz")))
+            assertEquals(reader.map(of("one"), "").toBuilder().setName("shop").build(), store.map("shop"))
+        }
+
+    @Test
+    fun `a text of the app that has the typed word in it stays, and typing is no state`() =
+        runBlocking<Unit> {
+            Session("one").apply {
+                step(type(1), search("", "Ready"))
+                step(type(2), search("a", "Ready"))
+                step(type(3), search("alice", "Ready"))
+                step(null, search("note", "Ready"))
+            }
+            val store = store()
+            store.add("shop", of("one"), "")
+            val map = store.map("shop")
+            assertEquals(reader.map(of("one"), "").toBuilder().setName("shop").build(), map)
+            assertEquals(0, map.screensList.single().statesCount)
+            assertTrue("Add a note for alice" in GZIPInputStream(Files.newInputStream(root.resolve("shop/lane-1.pb.gz"))).readBytes().decodeToString())
         }
 
     @Test

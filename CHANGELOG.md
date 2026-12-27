@@ -24,6 +24,9 @@ name the components affected. Earlier releases used independent version lines. T
   `user_password`, and one redaction rule no longer hides from another what that one needs to see a secret.
 - **Security, server**: app learning no longer puts screens of apps your evidence rules leave out into the history,
   and a test saved as a file no longer has screens the history withheld.
+- **Security, server**: a saved app map, and its export, no longer keep what was typed into a field where another text
+  repeats it: the text inside a Compose field, "No results for …", a toast, or the selector of an action. Maps that you saved
+  earlier keep what they have: delete them and save them again if that matters. Pictures still show what was on the screen.
 - **Server**:
     - A command cancelled at the moment it is sent to the device no longer costs the device connection: the server cancels
       it on the device, as it does a moment later, and the next command works.
