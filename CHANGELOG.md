@@ -70,6 +70,10 @@ name the components affected. Earlier releases used independent version lines. T
   A name that no marker was given is an error, also when it looks the same as another one once both are redacted: a check
   could read the wrong lines and pass. `tap-agent history mark` with a secret in the name failed after it had written the
   marker, and left the other devices without one. `history redact` also hides the names of earlier markers in the agent's own history.
+- **tap-agent**: `history` shows a step on one page only. A step of several calls, such as typing into a field that is tapped
+  first, was on every page with one of them, and a saved capture had it twice. Later pages keep to `--step`, `--last` and
+  the kept range; they could add other steps.
+- **tap-agent**: `history --since-marker` in a project without history says so. It searched the markers of every project.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again

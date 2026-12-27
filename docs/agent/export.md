@@ -23,12 +23,13 @@ A window that ends now (no start, `--last`, `--last-action`) shows its newest en
 `older: --after POSITION` reads the page before, so the crash at the end of a busy window is on
 the first page. An explicit start (`--from`, `--since-marker`, `--step`) reads forward and
 prints `next: --after POSITION`. `--after` takes no other bound or filter: the position carries
-them, `--device` included. In `--json` the position is `next`. `--json` returns `tap-history/2` on stdout; nothing writes an implicit file.
+them, `--device`, `--step` and `--last` included. A position works only with the Tap version that printed it. In `--json` the position is `next`. `--json` returns `tap-history/2` on stdout; nothing writes an implicit file.
 
 `--limit` counts the server's entries of one timeline merged across devices and the connection,
 ordered by the time the server received them. A step replaces its calls with one line, such as
 `step 2: tap text("Pay") & app("com.shop") count=2 → succeeded` (the target as a test would
-write it, options only when they differ from the default), on the page that has its first call.
+write it, options only when they differ from the default), on the first page you read that has one of its calls. No
+other page repeats it.
 A step that made no call (refused before input) and capture bundles are placed by time, on the
 one page whose time slice holds them, so a page can show a few lines more or fewer than
 `--limit`. Markers you wrote with `history mark` are shown without `--logs`. Only actions and
@@ -41,7 +42,7 @@ invented intent. A page is a bounded view, not proof that nothing else happened.
 exclusive. `--last 30s` is the window ending when the command starts (`500ms`, `30s`, `5m`) and
 takes no other start or `--until`. Markers (`history mark NAME`) are resolved by the server
 among this session's connections: each device's newest marker with that name, the marker
-included by `--since-marker` and by `--until-marker`. `--step` reads one step: its calls, the
+included by `--since-marker` and by `--until-marker`. A project that has no history yet has no markers either. `--step` reads one step: its calls, the
 crashes and gaps while they ran and, with `--logs`, its device-log span.
 
 Time bounds read **everything the server kept in the window**, also when no agent step ran, no

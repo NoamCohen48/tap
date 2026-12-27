@@ -125,7 +125,7 @@ def test_one_limit_pages_the_merged_timeline_and_log_filters_imply_logs(fake, ag
         for c in range(1, 6)]
     newest = json.loads(agent.history(logs=True, limit=2, as_json=True))
     assert [e["line"]["message"] for e in newest["entries"]] == ["line 4", "line 5"]  # the newest, oldest first
-    assert newest["next"].startswith("bl:") and fake.history.requests[-1].newest_first
+    assert  fake.history.requests[-1].newest_first
     text = agent.history(logs=True, limit=2)
     assert text.splitlines()[-1] == f"older: --after {newest['next']}"
     older = json.loads(agent.history(after=newest["next"], limit=2, as_json=True))
@@ -133,7 +133,7 @@ def test_one_limit_pages_the_merged_timeline_and_log_filters_imply_logs(fake, ag
     forward = json.loads(agent.history(start="2026-01-01T00:00:00Z", tags=["Shop"], limit=3, as_json=True))
     request = fake.history.requests[-1]
     assert request.include_logs and list(request.log_filter.tags) == ["Shop"] and not request.newest_first
-    assert [e["line"]["message"] for e in forward["entries"]] == ["line 1", "line 2", "line 3"] and forward["next"].startswith("fl:")
+    assert [e["line"]["message"] for e in forward["entries"]] == ["line 1", "line 2", "line 3"]
     agent.history(driver_lines=True)
     assert fake.history.requests[-1].log_filter.include_driver_lines
     with pytest.raises(AgentError, match="--after continues"):
@@ -395,6 +395,63 @@ def test_capture_history_merges_every_page_once(fake, agent):
     assert [s["id"] for s in paged["steps"]] == [s["id"] for s in whole["steps"]]
     assert len(paged["entries"]) == len(whole["entries"]) and paged["next"] is None
     assert paged_text == whole_text
+
+
+def test_a_step_of_two_calls_is_saved_once_and_read_on_one_page(fake, agent):
+    from tap_agent.history import complete
+    agent.attach("first")
+    agent.type("hello", target="id=name", await_focus=False)  # a tap and the typing
+    agent.tap("id=pay")
+    device = agent._device(None)
+    text, saved = complete(agent, device.owner_connection.id, "first", limit=1)
+    assert [step["action"] for step in saved["steps"]] == ["type", "tap"] and len(saved["entries"]) == 3
+    assert text.count("step 1: type") == 1 and "call type" not in text
+    for bounds in ({}, {"start": "2020-01-01T00:00:00Z"}):  # newest first, then oldest first
+        steps, entries, after = [], 0, None
+        while True:
+            page = json.loads(agent.history(as_json=True, limit=1, **({"after": after} if after else bounds)))
+            steps += [step["action"] for step in page["steps"]]
+            entries += len(page["entries"])
+            after = page["next"]
+            if after is None:
+                break
+        assert sorted(steps) == ["tap", "type"] and entries == 3
+        first = agent.history(limit=1, **bounds)
+        assert " step " in first
+        if not bounds:
+            continue
+        assert "only more calls of a step" in agent.history(after=first.splitlines()[-1].split("--after ")[1], limit=1)
+
+
+def test_later_pages_keep_the_step_and_the_start_of_the_read(fake, agent):
+    agent.attach("first")
+    agent.tap("id=old")
+    agent.type("hello", target="id=name", await_focus=False)
+    agent.tap("id=pay")
+    wanted = document(agent)["steps"][1]["id"]
+    page = json.loads(agent.history(step=wanted, limit=1, as_json=True))
+    assert [step["id"] for step in page["steps"]] == [wanted]
+    while page["next"]:
+        page = json.loads(agent.history(after=page["next"], limit=1, as_json=True))
+        assert page["steps"] == []  # shown, and no other step is taken for a part of it
+
+
+
+def test_later_pages_of_the_last_minutes_do_not_go_back_further(fake, agent):
+    agent.attach("first")
+    with pytest.raises(AgentError):
+        agent.tap("id=x", count=0)  # made no call, so only its time places it
+    with agent.records._db(write=True) as connection:
+        connection.execute("UPDATE steps SET started_at='2020-01-01T00:00:00.000Z', finished_at='2020-01-01T00:00:01.000Z'")
+    agent.tap("id=a")
+    agent.tap("id=b")
+    page, steps = json.loads(agent.history(last="5m", limit=1, as_json=True)), []
+    while True:
+        steps += [step["cursor"] for step in page["steps"]]
+        if not page["next"]:
+            break
+        page = json.loads(agent.history(after=page["next"], limit=1, as_json=True))
+    assert steps == [3, 2]
 
 
 def test_capture_history_bound_and_a_failed_read(fake, agent, tmp_path, monkeypatch):

@@ -7,7 +7,6 @@ parameters and targets) and the capture bundles it saved. Nothing here replays i
 from __future__ import annotations
 
 import argparse
-import base64
 import datetime
 import inspect
 import json
@@ -31,6 +30,7 @@ from tap_e2e import (
 from tap_e2e import _gen as pb
 from tap_e2e._proto import describe_selector
 
+from .history_pages import Reading, View, at, seconds, view
 from .records import RecordError, UnknownHistoryError
 from .output import json_text
 from .targets import UsageError, parse_duration
@@ -39,26 +39,6 @@ if TYPE_CHECKING:
     from .core import Agent
 
 FORMAT = "tap-history/2"
-
-
-def _position(cursor: str, *, backward: bool, logs: bool, edge: float, devices: tuple[str, ...]) -> str:
-    """What ``--after`` takes: the order and whether logs are in, the time where this page ended
-    (so the next one shows exactly the agent's steps between there and its own end), the
-    ``--device`` selection (serials may hold colons, so it is base64) and the server's cursor."""
-    selected = base64.urlsafe_b64encode(",".join(devices).encode()).decode().rstrip("=") if devices else "-"
-    return ("b" if backward else "f") + ("l" if logs else "") + f":{round(edge * 1000)}:{selected}:" + cursor
-
-
-def _resumed(after: str) -> tuple[str, float, tuple[str, ...], str]:
-    """``--after``'s parts: mode, edge (seconds), devices and the server's cursor."""
-    mode, edge, selected, cursor = (after.split(":", 3) + ["", "", ""])[:4]
-    try:
-        devices = tuple(base64.urlsafe_b64decode(selected + "=" * (-len(selected) % 4)).decode().split(",")) if selected != "-" else ()
-    except (ValueError, UnicodeDecodeError):
-        devices = None  # type: ignore[assignment]
-    if mode not in ("f", "fl", "b", "bl") or not edge.isdecimal() or devices is None or not cursor:
-        _usage("--after needs the position a previous history printed after next: or older:")
-    return mode, int(edge) / 1000, devices, cursor
 
 
 def _usage(message: str) -> NoReturn:
@@ -70,17 +50,6 @@ def _flags(**values: bool) -> None:
     for name, value in values.items():
         if not isinstance(value, bool):
             _usage(f"{name} is a flag")
-
-
-def _at(seconds: float | None) -> str:
-    if seconds is None:
-        return "-"
-    moment = datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc)  # noqa: UP017 -- Python 3.10
-    return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def _seconds(value: str) -> float:
-    return datetime.datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
 
 
 def _time(flag: str, value: str) -> float:
@@ -149,8 +118,8 @@ def keep(agent: Agent, action: str | None, name: str | None, *, long: bool = Fal
                     rows.append(row.name)
                     continue
                 state = "keeping" if row.active else "stopped"
-                rows.append(f"{row.name}  {state}  id={row.id}  connection={row.connection_id}  started={_at(row.started_at)}  "
-                    f"stopped={_at(row.stopped_at)}  disk={row.retained_bytes}B" + "".join(f"  [{issue}]" for issue in row.issues))
+                rows.append(f"{row.name}  {state}  id={row.id}  connection={row.connection_id}  started={at(row.started_at)}  "
+                    f"stopped={at(row.stopped_at)}  disk={row.retained_bytes}B" + "".join(f"  [{issue}]" for issue in row.issues))
             if long and rows:
                 rows.append("Disk counts the stored files a kept range needs; others may share them, so cleaning it can free less.")
             return "\n".join(rows) or "no kept ranges"
@@ -251,28 +220,27 @@ def history(agent: Agent, action: str = "read", value: str | None = None, *, sta
     def run() -> str:
         agent._end_ended_histories()
         if after is not None:
-            mode, edge, selected, cursor = _resumed(after)
-            page = agent.client.history.resume(cursor, limit=limit)
-            return _render(agent, page, backward=mode.startswith("b"), devices=selected, low=None, wanted_step=None,
-                logs=mode.endswith("l"), as_json=as_json, details=details, edge=edge, save_screens=save_screens)
+            reading, cursor = Reading.resumed(after)
+            seen = view(agent, agent.client.history.resume(cursor, limit=limit), reading)
+            return _document(seen, save_screens=save_screens) if as_json else _text(seen, details=details, save_screens=save_screens)
         since: float | None = None
         upper: float | None = None
         wanted = None
         connections: list[str] = []
-        if since_marker is not None or until_marker is not None:
+        if recording is None and (since_marker is not None or until_marker is not None):
             # A marker name is per session: another session's (or yesterday's) marker of the same
-            # name must not move this read's bounds.
-            connections = agent.records.connections(agent.session)
+            # name must not move this read's bounds. A kept range has the markers of its own session.
+            connections = _own_connections(agent)
         if start is not None:
             since = _time("--from", start)
         elif last is not None:
             try:
-                seconds = parse_duration(last)
+                length = parse_duration(last)
             except (UsageError, OverflowError, ValueError) as error:
                 _usage(str(error))
-            if seconds <= 0:
+            if length <= 0:
                 _usage("--last must be positive")
-            since = datetime.datetime.now(datetime.timezone.utc).timestamp() - seconds  # noqa: UP017 -- Python 3.10
+            since = datetime.datetime.now(datetime.timezone.utc).timestamp() - length  # noqa: UP017 -- Python 3.10
         elif step is not None:
             row = _step(agent, step)
             if devices and row["serial"] not in devices:
@@ -282,7 +250,7 @@ def history(agent: Agent, action: str = "read", value: str | None = None, *, sta
             newest = agent.records.timeline(limit=1, devices=devices)["steps"]
             if not newest:
                 _usage("no step has run yet" + (" on the selected devices" if devices else ""))
-            since = _seconds(newest[-1]["started_at"])
+            since = seconds(newest[-1]["started_at"])
         if until is not None:
             upper = _time("--until", until)
         if since is not None and upper is not None and upper < since:
@@ -301,9 +269,21 @@ def history(agent: Agent, action: str = "read", value: str | None = None, *, sta
             agent._forget_client()
             recorded = None
             page = _offline(error, upper)
-        return _render(agent, page, backward=backward, devices=devices, low=since,
-            wanted_step=wanted, logs=logs, as_json=as_json, details=details, recording=recorded, save_screens=save_screens)
+        reading = Reading(backward, logs, tuple(devices), low=since, step=wanted).within(recorded)
+        seen = view(agent, page, reading)
+        if as_json:
+            return _document(seen, recording=recorded, save_screens=save_screens)
+        return _text(seen, details=details, recording=recorded, save_screens=save_screens)
     return agent._run(run)
+
+
+def _own_connections(agent: Agent) -> list[str]:
+    """The connections of this session, never none: the server would take that for all it keeps."""
+    held = agent._held()
+    own = list(dict.fromkeys([*([held.id] if held is not None else []), *agent.records.connections(agent.session)]))
+    if not own:
+        _usage(f"session {agent.session!r} has no history yet, so no marker either")
+    return own
 
 
 def _unreachable(error: Exception) -> bool:
@@ -333,15 +313,6 @@ def _step(agent: Agent, step: str | int) -> dict[str, Any]:
         _usage(str(error))
 
 
-def _span(page: HistoryPage, *, backward: bool, low: float | None, edge: float | None) -> tuple[float | None, float]:
-    """The time slice a page owns, so consecutive pages split the agent's steps exactly once."""
-    times = [entry.at for entry in page.entries]
-    if backward:
-        return (min(times) if page.next_cursor and times else low), (edge if edge is not None else page.through)
-    span_low = edge if edge is not None else low if low is not None else (min(times) if times else None)
-    return span_low, (max(times) + 0.001 if page.next_cursor and times else page.through)
-
-
 def complete(agent: Agent, connection_id: str, serial: str, since: float | None = None, *, limit: int = 5000) -> tuple[str, dict[str, Any]]:
     """Everything kept of one connection on one device from ``since`` (default: all of it),
     oldest first across every page: the server's calls, crashes, ANRs, gaps and device log merged
@@ -349,13 +320,13 @@ def complete(agent: Agent, connection_id: str, serial: str, since: float | None 
     one ``tap-history/2`` document."""
     texts: list[str] = []
     document: dict[str, Any] = {}
-    page = agent.client.history.read(connections=[connection_id], serials=[serial], since=since, logs=True, limit=limit)
-    low: float | None = since if since is not None else 0.0  # the agent's steps before the first entry belong here
-    edge: float | None = None
-    while True:
-        options = dict(backward=False, devices=(serial,), low=low, wanted_step=None, logs=True, details=True, edge=edge)
-        texts += [line for line in _render(agent, page, as_json=False, **options).splitlines() if not line.startswith("next: ")]
-        part = json.loads(_render(agent, page, as_json=True, **options))
+    page: HistoryPage | None = agent.client.history.read(connections=[connection_id], serials=[serial], since=since, logs=True, limit=limit)
+    # The agent's steps before the first entry belong here too.
+    reading = Reading(backward=False, logs=True, devices=(serial,), low=since if since is not None else 0.0)
+    while page is not None:
+        seen = view(agent, page, reading)
+        texts += [line for line in _text(seen, details=True).splitlines() if not line.startswith("next: ")]
+        part = json.loads(_document(seen))
         if not document:
             document = {**part, "next": None}
         else:
@@ -365,109 +336,65 @@ def complete(agent: Agent, connection_id: str, serial: str, since: float | None 
             document["sources"] = document.get("sources", []) + [s for s in part.get("sources", []) if s.get("id") not in known]
             document["issues"] = document.get("issues", []) + [i for i in part.get("issues", []) if i not in document.get("issues", [])]
             document["through"] = part.get("through")
-        if page.next_cursor is None:
-            break
-        edge = _span(page, backward=False, low=low, edge=edge)[1]
-        low = None
-        resumed = page.next_page()
-        if resumed is None:
-            break
-        page = resumed
+        reading, page = seen.next, page.next_page()
     return "\n".join(texts) + "\n", document
 
 
-def _render(agent: Agent, page: HistoryPage, *, backward: bool, devices: tuple[str, ...], low: float | None,
-            wanted_step: str | None, logs: bool, as_json: bool, details: bool,
-            recording: HistoryRecording | None = None, edge: float | None = None,
-            save_screens: str | os.PathLike[str] | None = None) -> str:
-    """The page, oldest first, with the agent's steps and captures of the same span merged in.
-    Consecutive pages own adjacent time slices (``edge`` is where the previous one ended), so a
-    step without a call on any page is still shown exactly once."""
-    entries = list(reversed(page.entries)) if backward else list(page.entries)
-    span_low, span_high = _span(page, backward=backward, low=low, edge=edge)
-    if recording is not None:  # a recording owns only the steps taken while it was recording
-        span_low = recording.started_at if span_low is None else max(span_low, recording.started_at)
-        if recording.stopped_at is not None:
-            span_high = min(span_high, recording.stopped_at)
-    owners = {source.connection_id for source in page.sources}
-    local = agent.records.timeline(start=_at(span_low) if span_low is not None else None, until=_at(span_high),
-        limit=5000, devices=devices)
-    called = list(dict.fromkeys(e.call.step for e in entries if e.call is not None and e.call.step))
-    steps = {s["id"]: s for s in local["steps"] if s["id"] in called or _inside(s, span_high)}
-    for identifier in called:  # a step that started before the page but made a call on it
-        if identifier not in steps:
-            try:
-                steps[identifier] = agent.records.resolve_step(identifier)
-            except RecordError:
-                pass  # a call of another client's step, or of one no longer kept
-    steps = sorted((s for s in steps.values() if (not owners or s["connection_id"] in owners)
-        and (wanted_step is None or s["id"] == wanted_step)), key=lambda s: s["cursor"])
-    markers = [] if logs else [m for m in local["markers"] if (not owners or m.get("connection_id") in owners)
-        and (wanted_step is None or any(_during(m, s) for s in steps))]
-    artifacts = [a for a in agent.records.artifact_references(start=_at(span_low) if span_low is not None else None,
-        until=_at(span_high), devices=devices) if not owners or a["connection_id"] in owners]
-    position = None
-    if page.next_cursor:
-        position = _position(page.next_cursor, backward=backward, logs=logs,
-            edge=(span_low if backward else span_high) or page.through, devices=devices)
-    saved = page.save_evidence(save_screens) if save_screens is not None else None
-    if as_json:
-        document = page.to_dict()
-        del document["next_cursor"]  # `next` is what --after takes
-        document["entries"] = [entry.to_dict() for entry in entries]
-        document.update(steps=steps, markers=markers, artifacts=artifacts, next=position,
-            order="oldest_first", kept=recording.to_dict() if recording is not None else None)
-        if saved is not None:
-            document["saved_screens"] = [str(path) for path in saved]
-        return json_text(document)
-    by_id = {step["id"]: step for step in steps if step.get("id")}
+def _document(seen: View, *, recording: HistoryRecording | None = None, save_screens: str | os.PathLike[str] | None = None) -> str:
+    """The page as ``tap-history/2``, oldest first."""
+    document = seen.page.to_dict()
+    del document["next_cursor"]  # `next` is what --after takes
+    document["entries"] = [entry.to_dict() for entry in seen.entries]
+    document.update(steps=seen.steps, markers=seen.markers, artifacts=seen.artifacts, next=seen.position,
+        order="oldest_first", kept=recording.to_dict() if recording is not None else None)
+    if save_screens is not None:
+        document["saved_screens"] = [str(path) for path in seen.page.save_evidence(save_screens)]
+    return json_text(document)
+
+
+def _text(seen: View, *, details: bool, recording: HistoryRecording | None = None,
+          save_screens: str | os.PathLike[str] | None = None) -> str:
+    """The page as text, oldest first, each step in place of its calls."""
+    page = seen.page
+    by_id = {step["id"]: step for step in seen.steps if step.get("id")}
     rows: list[tuple[float, int, str]] = []  # (time, server order, text)
     placed: set[str] = set()
-    for order, entry in enumerate(entries):
+    for order, entry in enumerate(seen.entries):
         step = by_id.get(entry.call.step) if entry.call is not None and entry.call.step else None
         if step is None:
-            rows.append((entry.at, order, entry.text(details=details)))
+            if entry.call is None or entry.call.step not in seen.continued:
+                rows.append((entry.at, order, entry.text(details=details)))
         elif step["id"] not in placed:  # a step replaces its calls, at the first of them
             placed.add(step["id"])
             rows.append((entry.at, order, _step_text(step)))
-    for step in steps:
+    for step in seen.steps:
         if step.get("id") not in placed:  # it made no call (or none is kept)
-            rows.append((_seconds(step["started_at"]), -1, _step_text(step)))
-    for marker in markers:
-        rows.append((_seconds(marker["at"]), -1, f"{marker['at']}  {marker.get('serial') or '-'}  ── marker {marker['name']}"))
-    for artifact in artifacts:
+            rows.append((seconds(step["started_at"]), -1, _step_text(step)))
+    for marker in seen.markers:
+        rows.append((seconds(marker["at"]), -1, f"{marker['at']}  {marker.get('serial') or '-'}  ── marker {marker['name']}"))
+    for artifact in seen.artifacts:
         failures = artifact.get("failures", {})
         missing = f"; unavailable: {', '.join(sorted(failures))}" if failures else ""
         label = artifact.get("name") or artifact["id"][:8]
         state = f" (cleaned {artifact['cleaned_at']})" if artifact.get("cleaned_at") else ""
-        rows.append((_seconds(artifact["at"]), -1,
+        rows.append((seconds(artifact["at"]), -1,
             f"{artifact['at']}  {artifact['serial']}  CAPTURE {label} saved to {artifact['directory']}{state}{missing}"))
     rows.sort(key=lambda row: (row[0], row[1]))
     lines = [text for _, _, text in rows]
+    if not lines and seen.continued:
+        lines.append("only more calls of a step that an earlier page shows")
     if recording is not None:
         lines.insert(0, f"kept range {recording.name} ({'keeping' if recording.active else 'stopped'})")
     lines += [f"WARNING: {issue}" for issue in page.issues]
     if recording is not None:
         lines += [f"WARNING: {issue}" for issue in recording.issues]
-    if saved is not None:
+    if save_screens is not None:
+        saved = page.save_evidence(save_screens)
         lines.append(f"saved {len(saved)} files of the screens above to {save_screens}" if saved
             else "no screens on this page to save (`record-screens on` records them)")
-    if position is not None:
-        lines.append(f"{'older' if backward else 'next'}: --after {position}")
+    if seen.position is not None:
+        lines.append(f"{'older' if seen.next.backward else 'next'}: --after {seen.position}")
     return "\n".join(lines) if lines else "nothing happened in this range (or none of it is kept)"
-
-
-def _inside(step: dict[str, Any], span_high: float | None) -> bool:
-    """A step with no call on the page is shown on it only when it ended inside the page: one
-    that ran on past the page's end has its calls, and its line, on the next page."""
-    end = step.get("finished_at")
-    return span_high is None or (end is not None and _seconds(end) < span_high)
-
-
-def _during(marker: dict[str, Any], step: dict[str, Any]) -> bool:
-    """The marker was written while the step ran (a step still running has no end yet)."""
-    at = _seconds(marker["at"])
-    return _seconds(step["started_at"]) <= at and (not step.get("finished_at") or at <= _seconds(step["finished_at"]))
 
 
 def _step_text(step: dict[str, Any]) -> str:
