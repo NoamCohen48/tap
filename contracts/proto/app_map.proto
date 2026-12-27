@@ -239,7 +239,8 @@ message MapPassage {
 
 // The path of one attached device.
 message MapLane {
-  // The attached device's id.
+  // The attached device's id. In a comparison with two paths of that device, the after side's ends in
+  // `/after`.
   string id = 1;
   string connection_id = 2;
   string serial = 3;
@@ -320,7 +321,9 @@ message CompareMapsResponse {
   // Both sides drawn as one map with the corrections of both, so a screen of both is one screen. It
   // has no name and lists no edits.
   AppMap map = 1;
-  // `MapLane.id`. A path that is on both sides is in both lists.
+  // `MapLane.id`. A path that is the same on both sides is drawn once and is in both lists. When a
+  // device's path differs, as that of a session that went on after it was saved to a map, each side's
+  // is a lane of its own.
   repeated string before_lane_ids = 2;
   repeated string after_lane_ids = 3;
   // Only the screens that differ, in the order of the map. Hidden screens are left out.

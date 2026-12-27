@@ -10,6 +10,7 @@ import io.github.noamcohen48.tap.api.v1.LoggedEvent
 import io.github.noamcohen48.tap.api.v1.MergeScreens
 import io.github.noamcohen48.tap.api.v1.MergeStates
 import io.github.noamcohen48.tap.api.v1.RenameScreen
+import io.github.noamcohen48.tap.api.v1.ScreenChangeKind
 import io.github.noamcohen48.tap.api.v1.SeparateLook
 import io.github.noamcohen48.tap.api.v1.UnopenedControl
 import io.github.noamcohen48.tap.api.v1.UnopenedReason
@@ -106,6 +107,36 @@ class SavedMapsTest : KeptSessions() {
             assertEquals(reader.map(of("one"), "").toBuilder().setName("shop").build(), map)
             assertEquals(0, store.add("shop", of("one"), "").second)
             assertEquals(map, store.map("shop"))
+        }
+
+    @Test
+    fun `a saved map and its session that went on are compared as two paths`() =
+        runBlocking<Unit> {
+            val session = Session("one")
+            session.step(tap(1), page("Home"))
+            session.step(tap(2), page("Cart"))
+            val store = store()
+            store.add("shop", of("one"), "")
+
+            suspend fun compare(savedFirst: Boolean) =
+                MapComparison.of(APP) { comparison ->
+                    val (saved, live) = if (savedFirst) comparison.before to comparison.after else comparison.after to comparison.before
+                    if (savedFirst) store.replay("shop", "", saved)
+                    reader.replay(of("one"), APP, "", live)
+                    if (!savedFirst) store.replay("shop", "", saved)
+                }
+            val same = compare(savedFirst = true)
+            assertEquals(emptyList(), same.changesList)
+            assertEquals(listOf(listOf("one-device"), listOf("one-device")), listOf(same.beforeLaneIdsList, same.afterLaneIdsList))
+            assertEquals(1, same.map.lanesCount)
+
+            session.step(tap(3), page("Paid"))
+            for ((savedFirst, kind) in listOf(true to ScreenChangeKind.SCREEN_CHANGE_KIND_NEW, false to ScreenChangeKind.SCREEN_CHANGE_KIND_NOT_REACHED)) {
+                val changed = compare(savedFirst)
+                assertEquals(listOf(changed.map.id("Paid") to kind), changed.changesList.map { it.screenId to it.kind })
+                assertEquals(listOf(listOf("one-device"), listOf("one-device/after")), listOf(changed.beforeLaneIdsList, changed.afterLaneIdsList))
+                assertEquals(3, changed.map.screensCount)
+            }
         }
 
     @Test

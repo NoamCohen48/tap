@@ -55,6 +55,9 @@ internal class AppMapBuilder(
 ) {
     private val cards = ScreenCards()
     private val lanes = mutableListOf<Lane>()
+
+    /** The attached device of each lane, by the lane's id. */
+    private val devices = HashMap<String, String>()
     private val issues = mutableListOf<HistoryIssue>()
     private val transitions = mutableListOf<Transition>()
     private val exits = mutableListOf<Exit>()
@@ -130,22 +133,32 @@ internal class AppMapBuilder(
         val signs: List<Sign>,
     )
 
+    /** The path of [device], whose id is [id] unless the map has two of them. */
     fun lane(
         id: String,
         connectionId: String,
         serial: String,
         startedAtMs: Long,
-    ): Lane =
-        Lane(
+        device: String = id,
+    ): Lane {
+        devices[id] = device
+        return Lane(
             MapLane
                 .newBuilder()
                 .setId(id)
                 .setConnectionId(connectionId)
                 .setSerial(serial)
                 .setStartedAtMs(stored[id]?.startedAtMs?.takeIf { it > 0 } ?: startedAtMs)
-                .setCrawled(crawls.any { id in it.attachedDeviceIdsList })
+                .setCrawled(crawls.any { device in it.attachedDeviceIdsList })
                 .setLearned(stored[id]?.learned ?: false),
         ).also(lanes::add)
+    }
+
+    /** What the map tells of the path [laneId], the same for two paths that differ in nothing. */
+    fun told(laneId: String): List<Any> =
+        lanes.filter { it.id == laneId }.flatMap { it.told() } +
+            transitions.filter { it.passage.laneId == laneId }.map { listOf(it.visit, it.action, it.through, it.passage.callSeq, it.passage.uncertain) } +
+            states.filter { it.passage.laneId == laneId }.map { seen -> listOf(seen.visit, seen.evidenceId, seen.signs.map { it.kind to it.text }) }
 
     fun issue(issue: HistoryIssue) {
         issues += issue
@@ -187,6 +200,9 @@ internal class AppMapBuilder(
         private var missing = 0
         private var cut = false
         private val visits = mutableListOf<Pair<Place, MapVisit>>()
+        val id: String get() = lane.id
+
+        fun told(): List<MapVisit> = visits.map { it.second }
 
         /** Steps were left out here: what comes next does not follow from what came before. */
         fun cut() {
@@ -501,7 +517,7 @@ internal class AppMapBuilder(
                         .build()
                 },
             ).addAllLanes(drawn)
-            .addAllIssues(issues)
+            .addAllIssues(issues.distinct())
             .addAllEdits(edits.map { MapEdit.newBuilder().setId(it.id).setAtMs(it.atMs).setSummary(it.summary).build() })
             .build()
     }
@@ -557,7 +573,8 @@ internal class AppMapBuilder(
             screen: Screen,
             left: UnopenedControl,
         ): Boolean {
-            val end = crawl.attachedDeviceIdsList.maxOfOrNull { started[it] ?: 0 } ?: return false
+            if (crawl.attachedDeviceIdsCount == 0) return false
+            val end = drawn.filter { devices[it.id] in crawl.attachedDeviceIdsList }.maxOfOrNull { it.startedAtMs } ?: 0
 
             fun MapAction?.isOnIt() = this?.target.equals(left.control, ignoreCase = true)
             val opened =
@@ -571,7 +588,7 @@ internal class AppMapBuilder(
         }
         val newest = HashMap<String, StoredCrawl>()
         for (crawl in crawls) {
-            drawn.filter { it.id in crawl.attachedDeviceIdsList }.flatMap { it.visitsList }.forEach { newest[it.screenId] = crawl }
+            drawn.filter { devices[it.id] in crawl.attachedDeviceIdsList }.flatMap { it.visitsList }.forEach { newest[it.screenId] = crawl }
         }
         return screens.values.distinct().associateWith { screen ->
             val crawl = newest[screen.id] ?: return@associateWith emptyList()
