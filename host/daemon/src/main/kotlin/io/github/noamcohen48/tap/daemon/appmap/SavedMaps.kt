@@ -53,8 +53,8 @@ class SavedMapException(
  * redrawing anything, the pictures of its looks and its edits (`maps.proto`). A map is drawn from
  * them each time by the same rule as one from history, so a better rule improves old maps too.
  *
- * What a call writes becomes part of the map with its last file, `map.pb`; before that it is in a
- * directory of its own, or a lane file that says more than `map.pb` knows, which adding again repeats.
+ * What a call writes becomes part of the map with its last file, `map.pb`: a path that changes gets a
+ * new lane file, and until `map.pb` names that the map is as it was. See [publish].
  */
 internal class SavedMaps(
     private val root: Path,
@@ -251,22 +251,66 @@ internal class SavedMaps(
             val lanes =
                 map.lanesList.mapNotNull { lane ->
                     val keep = kept[lane.attachedDeviceId] ?: return@mapNotNull lane
-                    keep.write(lane, lane(map.name, lane), pending.resolve(laneFile(lane)))
+                    keep.write(lane, lane(map.name, lane), pending.resolve("${lane.number}"))?.let { if (it === lane) it else it.changed() }
                 }
-            val files = lanes.associate { it.number to pending.resolve(laneFile(it)).let { file -> if (Files.exists(file)) file else lane(map.name, it) } }
+            val shorter = lanes.associateWith { pending.resolve("${it.number}") }.filterValues { Files.exists(it) }
             val thinner = map.toBuilder().clearLanes().addAllLanes(lanes).build()
-            val after = draw(thinner, cache = false, limit = Int.MAX_VALUE) { files.getValue(it.number) }
+            val after = draw(thinner, cache = false, limit = Int.MAX_VALUE) { shorter[it] ?: lane(map.name, it) }
             if (MapThinning.outline(before.map) != MapThinning.outline(after.map)) throw full("no step can be left out without losing a screen or a way")
-            // The map first: with the longer paths it is the same map, only larger.
-            writeMap(thinner)
-            drawn.remove(map.name)
-            files.filterValues { it.parent == pending }.values.forEach {
-                Files.move(it, directory(map.name).resolve(it.fileName.toString()), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            }
-            map.lanesList.filter { it.number !in files }.forEach { Files.deleteIfExists(lane(map.name, it)) }
-            val used = after.pictures.values.toHashSet()
-            pictures(directory(map.name)).filter { it.fileName.toString().removeSuffix(".jpg") !in used }.forEach(Files::deleteIfExists)
+            publish(thinner, shorter, emptyList())
+            runCatching { clean(map.name) }
         }
+    }
+
+    /**
+     * Makes [map] what is on disk, with the new [lanes] and [pictures]: they come under names that the
+     * old `map.pb` does not know, so a failure at any point leaves the old map whole.
+     */
+    private fun publish(
+        map: StoredMap,
+        lanes: Map<StoredMapLane, Path>,
+        pictures: List<Path>,
+    ) {
+        val target = directory(map.name)
+        drawn.remove(map.name)
+        try {
+            privateDirectory(target)
+            privateDirectory(target.resolve(PICTURES))
+            // Lanes before pictures: a lane file that no map names says that there may be such pictures, too.
+            lanes.forEach { (lane, file) -> Files.move(file, lane(map.name, lane), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
+            pictures.forEach { Files.move(it, target.resolve(PICTURES).resolve(it.fileName.toString()), StandardCopyOption.REPLACE_EXISTING) }
+            writeMap(map)
+        } catch (failed: Throwable) {
+            runCatching { clean(map.name) }
+            throw failed
+        }
+    }
+
+    /** The lane files of [map] that it does not name. */
+    private fun leftovers(map: StoredMap): List<Path> {
+        val named = map.lanesList.mapTo(HashSet(), ::laneFile)
+        return Files.list(directory(map.name)).use { files -> files.filter { it.fileName.toString().let { name -> name.startsWith(LANE) && name !in named } }.sorted().toList() }
+    }
+
+    /** Deletes the lanes that map [name] does not name, and the pictures that came or went with them. */
+    private fun clean(name: String) {
+        val map = find(name) ?: return deleteTree(directory(name))
+        val left = leftovers(map).ifEmpty { return }
+        val used = pictured(map)
+        pictures(directory(name)).filter { it.fileName.toString().removeSuffix(JPG) !in used }.forEach(Files::deleteIfExists)
+        left.forEach(Files::deleteIfExists)
+    }
+
+    /** The hashes of the pictures that the steps of [map] have. */
+    private fun pictured(map: StoredMap): Set<String> {
+        val hashes = HashSet<String>()
+        for (lane in map.lanesList) {
+            MessageReader.steps(lane(map.name, lane)) { step ->
+                if (MapSteps.pictured(step)) hashes += step.entry.evidence.imageSha256
+                true
+            }
+        }
+        return hashes
     }
 
     private fun pendingDirectory(use: (Path) -> Unit) {
@@ -445,7 +489,8 @@ internal class SavedMaps(
                 val map = load(name)
                 MessageWriter(file).use { out ->
                     out.write(part { header = ExportedMapHeader.newBuilder().setFormat(FORMAT).setMap(map).build() })
-                    pictures(directory(name)).forEach { out.write(part { picture = ByteString.copyFrom(Files.readAllBytes(it)) }) }
+                    val used = pictured(map)
+                    pictures(directory(name)).filter { it.fileName.toString().removeSuffix(JPG) in used }.forEach { out.write(part { picture = ByteString.copyFrom(Files.readAllBytes(it)) }) }
                     for (lane in map.lanesList) {
                         MessageReader.steps(lane(name, lane)) { step ->
                             out.write(part { this.step = step })
@@ -621,9 +666,12 @@ internal class SavedMaps(
                 return if (gap) step.toBuilder().setCutAfter(maxOf(step.cutAfter, step.entry.sequence - 1)).build() else step
             }
 
+            /** The lane as the map will name it. */
+            fun result(): StoredMapLane = stored.toBuilder().setVisits(visits).build().let { if (saved != null && added > 0) it.changed() else it }
+
             /** A new file for the lane with the steps so far and the new ones, in the order of their sequence. */
             fun merge(expired: Boolean): Path {
-                val target = pending.resolve(laneFile(stored))
+                val target = pending.resolve("${stored.number}")
                 MessageWriter(target).use { out ->
                     MessageReader(new, StoredMapStep.parser()).use { fresh ->
                         var next = fresh.next()
@@ -726,7 +774,7 @@ internal class SavedMaps(
             val number = 1 + (stored.values.map { it.number } + lanes.values.map { it.stored.number }).maxOrZero()
             if (stored.size + lanes.keys.count { it !in stored } >= MAX_LANES) throw SavedMapException(SavedMapException.Problem.STORAGE, "Map $name has the paths of $MAX_LANES devices, which is the most")
             return Lane(
-                (imported[device]?.toBuilder() ?: StoredMapLane.newBuilder().setLearned(learned != null))
+                (imported[device]?.toBuilder()?.clearRevision() ?: StoredMapLane.newBuilder().setLearned(learned != null))
                     .setNumber(number)
                     .setAttachedDeviceId(device)
                     .build(),
@@ -766,26 +814,22 @@ internal class SavedMaps(
             val expired = issues.any { it.kind == HistoryIssueKind.HISTORY_ISSUE_KIND_EXPIRED }
             val merged = changed.map { it to it.merge(expired) }
             merged.forEach { (lane, file) -> written += Files.size(file) - (lane.saved?.let(Files::size) ?: 0) }
-            checkSpace(written)
             val map = old?.toBuilder() ?: StoredMap.newBuilder().setName(name).setPackageName(app).setCreatedAtMs(now())
             val untouched = stored.values.filter { it.attachedDeviceId !in lanes }
             map
                 .setUpdatedAtMs(now())
                 .clearLanes()
-                .addAllLanes((untouched + shown.map { it.stored.toBuilder().setVisits(it.visits).build() }).sortedBy { it.number })
+                .addAllLanes((untouched + shown.map { it.result() }).sortedBy { it.number })
             val known = (map.issuesList + issues).distinct().take(MAX_ISSUES)
             map.clearIssues().addAllIssues(known).apply(change)
             crawl?.let { crawled(map, shown.map { it.stored.attachedDeviceId }, it) }
-            val target = directory(name)
-            privateDirectory(target)
-            privateDirectory(target.resolve(PICTURES))
-            pictures(pending).forEach { Files.move(it, target.resolve(PICTURES).resolve(it.fileName.toString()), StandardCopyOption.REPLACE_EXISTING) }
-            merged.forEach { (lane, file) -> Files.move(file, lane(name, lane.stored), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
-            drawn.remove(name)
-            return map.build().let {
-                writeMap(it)
-                saved(it)
-            }
+            val result = map.build()
+            written += result.serializedSize - (old?.serializedSize ?: 0)
+            checkSpace(written)
+            publish(result, merged.associate { (lane, file) -> lane.result() to file }, pictures(pending))
+            // Nothing refers to the shorter paths; if they cannot be deleted now, the next start does it.
+            runCatching { leftovers(result).forEach(Files::deleteIfExists) }
+            return saved(result)
         }
 
         /** The newest crawl of [devices] replaces what older ones of theirs said. */
@@ -901,7 +945,10 @@ internal class SavedMaps(
         lane: StoredMapLane,
     ): Path = directory(name).resolve(laneFile(lane))
 
-    private fun laneFile(lane: StoredMapLane) = "lane-${lane.number}.pb.gz"
+    private fun laneFile(lane: StoredMapLane) = LANE + lane.number + (if (lane.revision > 0) "-${lane.revision}" else "") + ".pb.gz"
+
+    /** The lane with a file name of its own, for a path that is not what it was. */
+    private fun StoredMapLane.changed(): StoredMapLane = toBuilder().setRevision(revision + 1).build()
 
     private fun names(): List<String> =
         Files.list(root).use { paths -> paths.map { it.fileName.toString() }.filter { NAME.matches(it) && Files.exists(root.resolve(it).resolve(MAP)) }.toList() }
@@ -927,6 +974,8 @@ internal class SavedMaps(
     /** Deletes what a daemon that stopped in the middle left. */
     private fun recover() {
         Files.list(root).use { paths -> paths.filter { it.fileName.toString().startsWith(PENDING) || !Files.exists(it.resolve(MAP), NOFOLLOW_LINKS) }.toList() }.forEach(::deleteTree)
+        // A map that cannot be read says so when it is asked for.
+        names().forEach { runCatching { clean(it) } }
         recovered = true
     }
 
@@ -958,7 +1007,9 @@ internal class SavedMaps(
         private const val CACHED = 4
         private const val FORMAT = 1
         private const val MAP = "map.pb"
+        private const val LANE = "lane-"
         private const val PICTURES = "pictures"
+        private const val JPG = ".jpg"
         private const val PENDING = ".pending-"
         private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
         private val HASH = Regex("[0-9a-f]{64}")
