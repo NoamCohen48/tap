@@ -177,11 +177,14 @@ class _Goal:
         self.mark("first screen")
         self.seen.append(f"The first screen:\n{render.snapshot_text(self.screen)}")
 
-    def do(self, steps: list[Step], check: Callable[[int, Step, ScreenSnapshot], str | ScreenSnapshot | None] | None = None) -> Report:
+    def do(
+        self, steps: list[Step], check: Callable[[int, Step, ScreenSnapshot], str | ScreenSnapshot | None] | None = None,
+        differs: Callable[[Step, ScreenSnapshot, ScreenSnapshot], str | None] | None = None,
+    ) -> Report:
         for step in steps:
             self.say(f"· {step.said}")
         self.mark("steps")
-        report = execute(self.agent, steps, self.device, screen=self.screen, check=check, deadline=self.deadline, past_idle=check is not None)
+        report = execute(self.agent, steps, self.device, screen=self.screen, check=check, deadline=self.deadline, past_idle=check is not None, differs=differs)
         self.mark(f"{report.ran} of {len(steps)} steps ran")
         self.ran += report.passed
         self.screen = report.screen
@@ -220,7 +223,10 @@ class _Goal:
                 self.seen.append(f"The screen before step {index + 1}:\n{render.snapshot_text(screen)}")
             return problem or screen
 
-        report = self.do(parse(known.steps), check)
+        def differs(step: Step, now: ScreenSnapshot, checked: ScreenSnapshot) -> str | None:
+            return None if step.args.verb in ANY_WORDS else Face.of(now).differs(Face.of(checked))
+
+        report = self.do(parse(known.steps), check, differs)
         return report, same
 
     def show(self) -> str:

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import pathlib
 import stat
@@ -14,7 +15,7 @@ import pytest  # type: ignore[import-not-found]
 
 from tap_agent import AgentError, cli, goal
 from tap_agent.deadline import Deadline
-from tap_agent.flows import Flows, durable
+from tap_agent.flows import Face, Flows, durable
 from tap_agent.render import ScreenSnapshot
 from tap_agent.step_capture import sending
 from tap_agent.steps import execute, parse
@@ -253,7 +254,7 @@ def test_steps_saved_in_an_older_format_are_not_used(fake, agent, codex, pages):
     codex({"do": [["tap text=Apps"]], "say": "ok"}, YES)
     goal.run(agent, "Open apps")
     kept = next(agent.out_dir.joinpath("flows").iterdir())
-    kept.write_text(kept.read_text().replace("tap-flow/4", "tap-flow/3"))
+    kept.write_text(kept.read_text().replace("tap-flow/5", "tap-flow/4"))
     assert Flows(agent.out_dir / "flows").load("Open apps", None) == []
 
 
@@ -656,3 +657,65 @@ def test_a_saved_step_finds_a_field_by_its_hint(fake, agent):
     _screen(fake, phone, name)
     screen = agent._screen_now(None)
     assert [durable(node, screen) for node in screen.nodes] == ["hint=Phone,pkg=com.example", "hint=First name,pkg=com.example"]
+
+
+def _transfer(fake, sender, recipient, popup=True):
+    """Labels that say who pays whom: only the order and the ids tell the two names apart."""
+    def says(ref, text, name):
+        node = _node(ref, text)
+        node.interactive, node.resource_name = False, name
+        return node
+
+    _screen(fake, _node("e1", "Send"), _node("e2", "Cancel"), says("e5", sender, "from"), says("e6", recipient, "to"))
+    _in_front(fake, popup=popup)
+    fake.devices.snapshot.front.text = f"{sender}\n{recipient}"
+
+
+def test_a_saved_step_is_not_sent_when_two_values_changed_places(fake, agent, codex, monkeypatch):
+    agent.attach("emulator-5554")
+    monkeypatch.setattr(goal, "FIND_TIMEOUT", 0.2)
+    _transfer(fake, "Alice", "Bob")
+    codex({"do": [["tap text=Send"]], "say": "ok"}, YES)
+    assert goal.run(agent, "Pay").done
+    _transfer(fake, "Bob", "Alice")
+    codex({"say": "BLOCKED: the other way round"})
+    outcome = goal.run(agent, "Pay")
+    assert outcome.reason == "the other way round" and _taps(fake) == 1
+
+
+def test_the_same_words_in_another_order_are_another_screen(fake, agent):
+    agent.attach("emulator-5554")
+    _transfer(fake, "Alice", "Bob")
+    then = Face.of(agent._screen_now(None))
+    assert then.differs(then) is None
+    assert "does not say" in (dataclasses.replace(then, text=then.text[::-1]).differs(then) or "")
+
+
+def test_the_id_of_what_says_a_text_counts_too(fake, agent):
+    agent.attach("emulator-5554")
+    _transfer(fake, "Alice", "Bob")
+    then = Face.of(agent._screen_now(None))
+    fake.devices.snapshot.nodes[2].resource_name, fake.devices.snapshot.nodes[3].resource_name = "to", "from"
+    assert "does not say" in (Face.of(agent._screen_now(None)).differs(then) or "")
+
+
+@pytest.mark.parametrize("settle", ["", " --no-settle"])
+def test_a_saved_step_is_not_sent_when_the_dialog_changes_just_after_the_check(fake, agent, codex, monkeypatch, settle):
+    agent.attach("emulator-5554")
+    monkeypatch.setattr(goal, "FIND_TIMEOUT", 0.2)
+    monkeypatch.setattr("tap_agent.steps.FIND_TIMEOUT", 0.2)
+    _transfer(fake, "Alice", "Bob")
+    codex({"do": [[f"tap text=Send{settle}"]], "say": "ok"}, YES)
+    assert goal.run(agent, "Pay").done
+    _transfer(fake, "Alice", "Bob")
+    read = Device.screen_snapshot
+
+    def late(self, *args, **kwargs):
+        if kwargs.get("peek"):  # the last look before the input
+            _transfer(fake, "Alice", "Charlie")
+        return read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Device, "screen_snapshot", late)
+    codex({"say": "BLOCKED: somebody else"})
+    outcome = goal.run(agent, "Pay")
+    assert outcome.reason == "somebody else" and _taps(fake) == 1

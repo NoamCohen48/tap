@@ -338,6 +338,7 @@ def execute(
     agent: Agent, steps: Sequence[Step], device: str | None = None, *, screen: ScreenSnapshot | None = None,
     check: Callable[[int, Step, ScreenSnapshot], str | ScreenSnapshot | None] | None = None, expected: Container[int] = (),
     deadline: Deadline | None = None, past_idle: bool = False,
+    differs: Callable[[Step, ScreenSnapshot, ScreenSnapshot], str | None] | None = None,
 ) -> Report:
     """Runs ``steps`` in order and says how far it came; ``run`` is the same for a caller that wants
     an error for a stop. ``screen`` is the device's current one when the caller has just read it.
@@ -348,7 +349,8 @@ def execute(
     does not wait for its own result to hold still. At the ``deadline`` no further step starts, and a
     step's own ``--timeout`` is cut to the time left. ``past_idle`` goes on after an input that changed
     nothing: for a ``check`` that compares the whole next screen, when the step may have shown nothing
-    then too."""
+    then too. ``differs(step, now, checked)`` compares the last look before an input with the screen the
+    check let the step run on, and may name a reason to check it again instead of sending it."""
     for step in steps:
         step.args.device = device
     steps = list(steps)
@@ -401,12 +403,13 @@ def execute(
                 ahead = _judge(check, index + 1, following, shown.snapshot)
 
         def send(screen: ScreenSnapshot | None) -> str:
-            """The step. When the window changed between the check and the input, nothing was sent,
+            """The step. When the screen changed between the check and the input, nothing was sent,
             and the step is checked again: a page may still have been on its way."""
             nonlocal between
             until = time.monotonic() + (FIND_TIMEOUT if deadline is None else min(FIND_TIMEOUT, deadline.left))
             while True:
-                between = Between(screen, index + 1 in expected, shown)
+                again = None if differs is None or screen is None else functools.partial(differs, step, checked=screen)
+                between = Between(screen, again, index + 1 in expected, shown)
                 token = BETWEEN.set(between)
                 try:
                     return _run_step(agent, step, waits=index > 0 and check is None, then=look_ahead if between.expected else None)
@@ -416,14 +419,14 @@ def execute(
                 finally:
                     BETWEEN.reset(token)
                 try:
-                    again = _judge(check, index, step, agent._screen_now(device))
+                    found = _judge(check, index, step, agent._screen_now(device))
                 except AgentError as error:
-                    again = error
-                if isinstance(again, AgentError):
-                    raise NotSent(f"the screen could not be read ({again})", again.exit_code) from again
-                if isinstance(again, str):
-                    raise NotSent(again)
-                screen = again
+                    found = error
+                if isinstance(found, AgentError):
+                    raise NotSent(f"the screen could not be read ({found})", found.exit_code) from found
+                if isinstance(found, str):
+                    raise NotSent(found)
+                screen = found
 
         before, screen, done = screen, None, index + 1
         try:

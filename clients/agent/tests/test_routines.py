@@ -6,12 +6,14 @@ from __future__ import annotations
 import json
 import re
 import time
+from types import SimpleNamespace
 
 import pytest  # type: ignore[import-not-found]
 
 from tap_agent import AgentError, cli, routines
 from tap_agent.core import AppDiedStep
 from tap_agent.steps import execute, parse
+from tap_e2e import FrontWindow
 from tap_e2e import proto as pb
 
 PACKAGE = "com.shop"
@@ -971,3 +973,16 @@ def test_a_step_that_was_checked_again_ran_on_the_screen_it_was_sent_on(agent, s
     report = execute(agent, steps, check=check)
     assert report.failure is None and len(seen) == 2
     assert report.passed[0].before is seen[1] and seen[1].front.title == "Hello"
+
+
+def test_a_dialog_that_says_something_else_just_after_the_check_gets_no_input(agent, shop):
+    """The same dialog, title and buttons; only the last look before the input sees the new text."""
+    def shown(text, title="Pay?", popup=True):
+        front = FrontWindow("com.shop", popup, title, text)
+        return SimpleNamespace(front=front)
+
+    step = parse(["tap id=ok"])[0]
+    assert routines._dialog_differs(step, shown("To Bob"), shown("To Bob")) is None
+    assert "To Charlie" in routines._dialog_differs(step, shown("To Charlie"), shown("To Bob"))
+    assert routines._dialog_differs(step, shown("2 left", popup=False), shown("3 left", popup=False)) is None
+    assert routines._dialog_differs(parse(["wait id=ok"])[0], shown("a"), shown("b")) is None
