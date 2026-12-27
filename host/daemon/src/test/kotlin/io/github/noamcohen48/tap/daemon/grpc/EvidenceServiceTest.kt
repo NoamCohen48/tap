@@ -388,7 +388,8 @@ class EvidenceServiceTest {
             assertEquals(listOf("Card <redacted>", "<redacted>", "Visible", "code <redacted>"), response.screen.nodesList.map { it.text })
             val text = response.screen.toString()
             for (secret in listOf("4111", "hunter2", "9876")) assertFalse(secret in text, text)
-            assertEquals(listOf(false, false, true, false), response.screen.nodesList.map { it.hasSelector() })
+            // The password field is found by something else than what it holds.
+            assertEquals(listOf(false, true, true, false), response.screen.nodesList.map { it.hasSelector() })
         }
 
     @Test

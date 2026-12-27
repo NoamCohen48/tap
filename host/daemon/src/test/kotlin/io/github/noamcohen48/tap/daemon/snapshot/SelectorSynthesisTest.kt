@@ -60,6 +60,21 @@ class SelectorSynthesisTest {
     }
 
     @Test
+    fun `no selector looks for what a password field holds, not even that of a node inside it`() {
+        fun field(secret: String) =
+            node(
+                className = "android.widget.EditText", text = secret, desc = "Password $secret", hint = "Password", password = true,
+                children = node(className = "android.widget.ImageButton", text = "Show"),
+            )
+        val hierarchy = HierarchyParser.parse(wrap(node(className = "android.widget.FrameLayout", children = field("abc123") + field("xyz789"))))
+        for (candidates in listOf(SelectorSynthesis(hierarchy).candidates(), synthesise(hierarchy).map { listOfNotNull(it) })) {
+            assertTrue(candidates.any { it.isNotEmpty() })
+            val written = candidates.flatten().joinToString { it.selector.render() }
+            assertTrue("abc123" !in written && "xyz789" !in written, written)
+        }
+    }
+
+    @Test
     fun `an id of the node's own package is package-less, a testTag stays raw`() {
         for (name in Dumps.names.filter { it.endsWith("MainActivity") }) {
             val hierarchy = Dumps.hierarchy(name)
