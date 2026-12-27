@@ -1,4 +1,5 @@
 """The device log API over a real gRPC channel: requests, decoding and the live stream."""
+import dataclasses
 import datetime
 import threading
 
@@ -129,7 +130,7 @@ def test_bad_arguments_are_refused_before_any_call(fake, device):
         device.logs.read(packages="com.shop")
     with pytest.raises(ValueError, match="unknown log priority"):
         device.logs.read(min_priority="loud")
-    with pytest.raises(TypeError, match="marker name"):
+    with pytest.raises(TypeError, match="marker or its name"):
         device.logs.read(since=1.5)
     assert fake.device_log.requests == []
 
@@ -145,13 +146,30 @@ def test_an_unknown_marker_and_a_capture_that_is_off_carry_their_reason(fake, de
     assert off.value.reason is FailureReason.DAEMON_PRECONDITION
 
 
-def test_mark_returns_the_cursor_and_redact_sends_the_patterns(fake, device):
-    assert device.logs.mark("checkout") == 1
-    assert device.logs.mark("paid") == 2
+def test_mark_returns_the_marker_and_redact_sends_the_patterns(fake, device):
+    checkout, paid = device.logs.mark("checkout"), device.logs.mark("paid")
+    assert (checkout.name, checkout.cursor, checkout.source_id, checkout.serial) == ("checkout", 1, device.attached_device_id, device.serial)
+    assert paid.cursor == 2 and paid.at >= checkout.at > 0
     device.logs.redact(r"session=(\w+)", "4111[0-9]{12}")
 
     assert [r.name for r in fake.device_log.requests[:2]] == ["checkout", "paid"]
     assert list(fake.device_log.requests[2].patterns) == [r"session=(\w+)", "4111[0-9]{12}"]
+
+
+def test_a_marker_is_a_bound_whatever_its_name_shows_as(fake, device):
+    first = device.logs.mark("login secret-one")
+    device.logs.redact("secret-[a-z]+")
+    second = device.logs.mark("login secret-two")
+    assert first.name == "login secret-one" and second.name == "login <redacted>"
+
+    assert [entry.cursor for entry in device.logs.read(since=second)] == [2]
+    assert [entry.cursor for entry in device.logs.read(since=first, until=first)] == [1]
+    page = device.client.history.read(since_marker=second, until_marker=second, logs=True)
+    assert [(entry.sequence, entry.marker) for entry in page if entry.marker] == [(2, "login <redacted>")]
+    request = fake.history.requests[-1]
+    assert request.from_entry.source_id == second.source_id and request.from_entry.sequence == 2
+    with pytest.raises(ValueError, match="another attachment"):
+        device.logs.read(since=dataclasses.replace(second, source_id="other"))
 
 
 def test_follow_yields_the_backlog_then_live_entries_until_closed(fake, device):

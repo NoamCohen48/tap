@@ -64,6 +64,12 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server API** (breaking): `StopRecording` streams the recording, as `StopRecordingStream` did, which is gone. The old
   `StopRecording` answered in one message and lost a recording over 16 MiB. The SDKs already used the stream. API epoch 4: upgrade the server
   and every client together.
+- **Server, SDKs and tap-agent** (breaking): `device.logs.mark(name)` returns the marker (`LogMarker`: name, cursor, log, time)
+  instead of its cursor. `logs.read(since=marker)` and `history.read(since_marker=marker)` (Kotlin `LogStart.From`,
+  `HistoryBound.Entry`) start at exactly that one, also after detach and when its name has a secret in it.
+  A name that no marker was given is an error, also when it looks the same as another one once both are redacted: a check
+  could read the wrong lines and pass. `tap-agent history mark` with a secret in the name failed after it had written the
+  marker, and left the other devices without one. `history redact` also hides the names of earlier markers in the agent's own history.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again

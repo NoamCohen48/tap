@@ -245,7 +245,7 @@ def test_history_marks_redacts_and_refuses_mixed_arguments(fake, agent):
     saved = json.loads(agent.history("mark", "checkout", as_json=True))
     assert saved["devices"][0]["cursor"] == "attached-emulator-5554:1"
     agent.history("redact", r"session=(\w+)")
-    assert list(fake.device_log.requests[-1].patterns) == [r"session=(\w+)"]
+    assert fake.device_log.patterns == [r"session=(\w+)"]
     for kwargs in ({"action": "mark"}, {"action": "mark", "value": "x", "limit": 3},
                    {"action": "read", "value": "x"}, {"start": "2026-01-01T00:00:00Z", "last_action": True},
                    {"priority": "loud"}, {"limit": 0}, {"action": "driver"}):

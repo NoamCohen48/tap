@@ -10,6 +10,7 @@ import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,6 +36,7 @@ class HistoryTest {
                 HistoryQuery(
                     selection = HistorySelection(serials = listOf("phone"), recordingId = "retained"),
                     from = HistoryBound.Marker("checkout"),
+                    until = HistoryBound.Entry(LogMarker("paid", 7, "log", "phone", Instant.EPOCH)),
                     includeLogs = true,
                     logFilter = HistoryLogFilter(minPriority = LogPriority.WARN, messageRegex = "network"),
                     limit = 1,
@@ -45,6 +47,7 @@ class HistoryTest {
             assertEquals(listOf("phone"), first.selection.serialsList)
             assertEquals("retained", first.selection.recordingId)
             assertEquals("checkout", first.fromMarker)
+            assertEquals("log" to 7L, first.untilEntry.sourceId to first.untilEntry.sequence)
             assertEquals(PriorityProto.LOG_PRIORITY_WARN, first.logFilter.minPriority)
             assertEquals("network", first.logFilter.messageRegex)
             assertEquals("next", next.cursor)

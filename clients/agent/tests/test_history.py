@@ -135,6 +135,23 @@ def test_markers_show_without_logs(fake, agent):
     assert lines[-1].endswith("── marker paid") and "step 1: tap" in lines[0]
 
 
+def test_a_marker_with_a_secret_in_its_name_reaches_every_device(fake, agent):
+    agent.attach("first")
+    agent.attach("second")
+    agent.history("redact", "secret-[a-z]+")
+    said = agent.history("mark", "login secret-one").splitlines()
+    assert len(said) == 2 and all("'login <redacted>'" in line for line in said)
+    assert agent.history().count("── marker login <redacted>") == 2
+
+
+def test_a_later_pattern_also_hides_the_name_of_an_earlier_marker(fake, agent):
+    agent.attach("first")
+    agent.history("mark", "login secret-one")
+    assert "secret-one" in agent.history()
+    agent.history("redact", "secret-[a-z]+")
+    assert "secret-one" not in agent.history() and "── marker login <redacted>" in agent.history()
+
+
 def test_a_marker_bound_reads_only_this_session_s_connections(fake, client, agent, tmp_path):
     other = Agent("other", client=client, out_dir=tmp_path / "other")
     agent.attach("first")

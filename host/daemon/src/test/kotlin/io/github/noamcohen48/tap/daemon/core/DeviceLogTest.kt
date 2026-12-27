@@ -40,7 +40,7 @@ class DeviceLogTest {
     @Test
     fun `entries are numbered in arrival order whatever their kind`() {
         log.line(line("one"))
-        val marker = log.mark("checkout")
+        val marker = log.mark("checkout").cursor
         log.interrupted("logcat ended")
         log.line(line("two"))
 
@@ -95,7 +95,7 @@ class DeviceLogTest {
         log.line(line("one"))
         log.mark("step")
         log.line(line("two"))
-        val second = log.mark("step")
+        val second = log.mark("step").cursor
         log.line(line("three"))
         log.line(line("> #1 tap", uid = DRIVER, tag = "Tap"))
         log.line(line("four"))
@@ -124,9 +124,9 @@ class DeviceLogTest {
     @Test
     fun `a marker is masked where it is read and still found by its name`() {
         log.mark("test[password=one]")
-        val first = log.mark("test[hunter2]")
+        val first = log.mark("test[hunter2]").cursor
         log.line(line("between"))
-        val second = log.mark("test[correct]")
+        val second = log.mark("test[correct]").cursor
         log.redactor.literal("hunter2")
         log.redactor.literal("correct")
 
@@ -135,6 +135,8 @@ class DeviceLogTest {
         assertEquals(first, log.read(LogStart.Marker("test[hunter2]")).backlog.first().cursor)
         assertEquals(second, log.read(LogStart.Marker("test[correct]")).backlog.first().cursor)
         assertEquals(second, log.read(LogStart.Marker("test[<redacted>]")).backlog.first().cursor)
+        // A name nobody gave finds nothing, also when it would show like one that was given.
+        assertFailsWith<UnknownLogMarkerException> { log.read(LogStart.Marker("test[password=two]")) }
     }
 
     @Test

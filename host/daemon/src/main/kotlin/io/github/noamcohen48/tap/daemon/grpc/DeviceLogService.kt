@@ -109,7 +109,13 @@ class DeviceLogService(
             argument(request.name.length in 1..MAX_MARKER_CHARS && request.name.none { it.isISOControl() }) {
                 "name must be 1 to $MAX_MARKER_CHARS characters with no line breaks"
             }
-            MarkLogResponse.newBuilder().setCursor(log(request.attachedDeviceId, request.clientConnectionId).mark(request.name)).build()
+            val marker = log(request.attachedDeviceId, request.clientConnectionId).mark(request.name)
+            MarkLogResponse
+                .newBuilder()
+                .setCursor(marker.cursor)
+                .setName(marker.marker)
+                .setReceivedAtMs(marker.hostTimeMs)
+                .build()
         }
 
     override suspend fun redactLog(request: RedactLogRequest): RedactLogResponse =

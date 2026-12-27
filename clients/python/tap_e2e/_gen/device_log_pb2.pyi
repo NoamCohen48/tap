@@ -138,10 +138,14 @@ class MarkLogRequest(_message.Message):
     def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
 class MarkLogResponse(_message.Message):
-    __slots__ = ("cursor",)
+    __slots__ = ("cursor", "name", "received_at_ms")
     CURSOR_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    RECEIVED_AT_MS_FIELD_NUMBER: _ClassVar[int]
     cursor: int
-    def __init__(self, cursor: _Optional[int] = ...) -> None: ...
+    name: str
+    received_at_ms: int
+    def __init__(self, cursor: _Optional[int] = ..., name: _Optional[str] = ..., received_at_ms: _Optional[int] = ...) -> None: ...
 
 class RedactLogRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "patterns")

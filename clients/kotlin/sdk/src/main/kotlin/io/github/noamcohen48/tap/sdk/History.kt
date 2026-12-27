@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.sdk
 
 import io.github.noamcohen48.tap.api.v1.DeleteHistoryRecordingRequest
 import io.github.noamcohen48.tap.api.v1.HistoryEntry as EntryProto
+import io.github.noamcohen48.tap.api.v1.HistoryEntryId
 import io.github.noamcohen48.tap.api.v1.HistoryIssue as IssueProto
 import io.github.noamcohen48.tap.api.v1.HistoryLogFilter as FilterProto
 import io.github.noamcohen48.tap.api.v1.HistoryRecording as RecordingProto
@@ -36,6 +37,9 @@ sealed interface HistoryBound {
 
     /** The newest matching marker on each selected device. */
     data class Marker(val name: String) : HistoryBound
+
+    /** Exactly this marker, included ([DeviceLog.mark]). A name with a secret in it is kept redacted, and only this finds it. */
+    data class Entry(val marker: LogMarker) : HistoryBound
 }
 
 data class HistoryLogFilter(
@@ -123,6 +127,9 @@ data class HistoryRecording(
     val retainedBytes: ULong,
 )
 
+private fun HistoryBound.Entry.toProto(): HistoryEntryId =
+    HistoryEntryId.newBuilder().setSourceId(marker.sourceId).setSequence(marker.cursor).build()
+
 /** Read the daemon's retained activity, including after detach, without opening a session. */
 class History internal constructor(private val client: TapClient) {
     suspend fun read(query: HistoryQuery = HistoryQuery(), timeout: Duration = 30.seconds): HistoryPage {
@@ -132,11 +139,13 @@ class History internal constructor(private val client: TapClient) {
             when (val from = query.from) {
                 is HistoryBound.Time -> fromTimeMs = from.at.toEpochMilli()
                 is HistoryBound.Marker -> fromMarker = from.name
+                is HistoryBound.Entry -> fromEntry = from.toProto()
                 null -> Unit
             }
             when (val end = query.until) {
                 is HistoryBound.Time -> untilTimeMs = end.at.toEpochMilli()
                 is HistoryBound.Marker -> untilMarker = end.name
+                is HistoryBound.Entry -> untilEntry = end.toProto()
                 null -> Unit
             }
             query.step?.let(::setStep)

@@ -151,6 +151,23 @@ class LogEntry:
         return ""
 
 
+@dataclass(frozen=True)
+class LogMarker:
+    """One marker (what ``DeviceLog.mark`` returns), to read from or to: ``logs.read(since=marker)``,
+    ``client.history.read(since_marker=marker)``. It names exactly this marker, also after detach, when another has the same name and
+    when the name has a secret in it, which reads show as ``<redacted>``."""
+
+    name: str
+    """The name as reads show it, redacted."""
+    cursor: int
+    """Its entry in the device log (``LogEntry.cursor``)."""
+    source_id: str
+    """The device log it is in (``HistorySource.id``)."""
+    serial: str
+    at: float
+    """When the server wrote it (Unix seconds)."""
+
+
 class LogEntries(list[LogEntry]):
     """What ``DeviceLog.read`` returns: the entries, oldest first."""
 
@@ -181,16 +198,16 @@ class LogEntries(list[LogEntry]):
         return [line.message for line in self.lines]
 
 
-def _until_index(entries: list[LogEntry], until: str | int | LogEntry) -> int:
+def _until_index(entries: list[LogEntry], until: str | int | LogEntry | LogMarker) -> int:
     """The index of the last entry a read ending at ``until`` keeps."""
     if isinstance(until, str):
         found = [index for index, entry in enumerate(entries) if entry.marker == until]
         if not found:
             raise ValueError(f"no log marker named {until!r} among the entries read")
         return found[-1]
-    cursor = until.cursor if isinstance(until, LogEntry) else until
+    cursor = until.cursor if isinstance(until, (LogEntry, LogMarker)) else until
     if not isinstance(cursor, int) or isinstance(cursor, bool):
-        raise TypeError("until is a marker name, a cursor or a LogEntry")
+        raise TypeError("until is a marker or its name, a cursor or a LogEntry")
     if entries and cursor < entries[0].cursor:
         raise ValueError(f"until cursor {cursor} is before the first entry read ({entries[0].cursor})")
     return max((index for index, entry in enumerate(entries) if entry.cursor <= cursor), default=-1)
@@ -313,14 +330,18 @@ class DeviceLog:
         )
         if isinstance(since, LogEntry):
             request.after_cursor = since.cursor
+        elif isinstance(since, LogMarker):
+            if since.source_id != self._device.attached_device_id:
+                raise ValueError(f"the marker {since.name!r} is in the log of another attachment: read it with client.history")
+            request.after_cursor = since.cursor - 1  # the marker included
         elif isinstance(since, bool):
-            raise TypeError("since is a marker name, a cursor or a LogEntry")
+            raise TypeError("since is a marker or its name, a cursor or a LogEntry")
         elif isinstance(since, int):
             request.after_cursor = since
         elif isinstance(since, str):
             request.marker = since
         elif since is not None:
-            raise TypeError("since is a marker name, a cursor or a LogEntry")
+            raise TypeError("since is a marker or its name, a cursor or a LogEntry")
         if tail is not None:
             request.tail = tail
         if since_last_action:
@@ -336,7 +357,7 @@ class DeviceLog:
     def read(
         self,
         *,
-        since: str | int | LogEntry | None = None,
+        since: str | int | LogEntry | LogMarker | None = None,
         tail: int | None = None,
         since_last_action: bool = False,
         packages: Iterable[str] = (),
@@ -345,14 +366,14 @@ class DeviceLog:
         grep: str | None = None,
         actions: bool = True,
         step: str | None = None,
-        until: str | int | LogEntry | None = None,
+        until: str | int | LogEntry | LogMarker | None = None,
         timeout: float = 30.0,
     ) -> LogEntries:
         """The entries so far, oldest first.
 
         Where to start (at most one; none = the oldest entry the server still has): ``since`` a
-        marker's name (from the newest marker with that name, raising ``ServerError`` with
-        ``FailureReason.UNKNOWN_LOG_MARKER`` when there is none), a cursor or a ``LogEntry``
+        marker (what ``mark`` returned) or a marker's name (from the newest marker with that name, raising ``ServerError`` with
+        ``FailureReason.UNKNOWN_LOG_MARKER`` when there is none), the marker included, a cursor or a ``LogEntry``
         (what came after it); ``tail`` the newest N entries that pass the filters;
         ``since_last_action`` from the start of the newest action.
 
@@ -365,9 +386,9 @@ class DeviceLog:
         ``step`` narrows the read to one step (the id ``tap_e2e.step`` yielded): the entries
         from the step's first action to its last, nothing when it ran no action.
 
-        ``until`` ends the read there instead of now, that entry included: a marker's name (the
-        newest marker with it among the entries read), a cursor or a ``LogEntry``. A marker
-        that is not among them (one whose name was redacted is not: use the cursor ``mark`` returned), or a cursor before the first entry read, raises ``ValueError``;
+        ``until`` ends the read there instead of now, that entry included: a marker, a marker's name (the
+        newest marker that shows with it among the entries read), a cursor or a ``LogEntry``. A name
+        that is not among them (one with a secret is not: use what ``mark`` returned), or a cursor before the first entry read, raises ``ValueError``;
         so ``read(since="checkout", until="paid")`` is the stretch between two markers."""
         self._device._ensure_usable("logs.read")
         request = self._request(since, tail, since_last_action, False, packages, min_priority, tags, grep, actions, step)
@@ -389,7 +410,7 @@ class DeviceLog:
     def follow(
         self,
         *,
-        since: str | int | LogEntry | None = None,
+        since: str | int | LogEntry | LogMarker | None = None,
         tail: int | None = None,
         since_last_action: bool = False,
         packages: Iterable[str] = (),
@@ -413,21 +434,22 @@ class DeviceLog:
         request = self._request(since, tail, since_last_action, True, packages, min_priority, tags, grep, actions)
         return LogFollower(self._device.client.device_log.ReadLog(request), self._device.serial)
 
-    def mark(self, name: str, timeout: float = 30.0) -> int:
+    def mark(self, name: str, timeout: float = 30.0) -> LogMarker:
         """Writes a named marker into the log, at the time the server gets the call, and
-        returns its cursor. Read from it with ``read(since=name)``; a later marker with the
-        same name replaces it as the starting point. ``name`` is 1 to 200 characters on one
+        returns it. Read from it with ``read(since=marker)`` or ``read(since=name)``; a later marker with the
+        same name replaces it as what the name finds. ``name`` is 1 to 200 characters on one
         line. The server answers only once it has stored the marker."""
         self._device._ensure_usable("logs.mark")
         with mapped_errors(self._device.serial):
-            return self._device.client.device_log.MarkLog(
+            marker = self._device.client.device_log.MarkLog(
                 pb.MarkLogRequest(
                     client_connection_id=self._device.owner_connection.id,
                     attached_device_id=self._device.attached_device_id,
                     name=name,
                 ),
                 timeout=timeout,
-            ).cursor
+            )
+        return LogMarker(marker.name, marker.cursor, self._device.attached_device_id, self._device.serial, marker.received_at_ms / 1000)
 
     def redact(self, *patterns: str, timeout: float = 30.0) -> None:
         """Adds regular expressions (Java syntax) whose matches are replaced by ``<redacted>``

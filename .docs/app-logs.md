@@ -115,7 +115,8 @@ Owner approved (2026-11-14): the agent's step recording and the device log are o
   name (client-side; with no start it reads everything kept), and `log --json` returns the
   entries in the shape history exports use, plus the steps they name.
 - **Markers on both.** `log mark NAME` calls `MarkLog` and stores the marker in the history
-  (after which step, device, cursor). History pagination uses stable step cursors or times.
+  (after which step, device, cursor), under the redacted name the server answers with. `history redact` renames
+  those already stored. History pagination uses stable step cursors or times.
 - **Two stores, merged when read.** The steps stay in the agent's SQLite store (they survive
   release and need no daemon); redacted logs stay in the daemon's durable store under policy.
   `history --logs` and `record export NAME --logs` read retained ranges after release/restart.
