@@ -14,6 +14,7 @@ import io.github.noamcohen48.tap.api.v1.TestFailure
 import io.github.noamcohen48.tap.api.v1.TestOutcome
 import io.github.noamcohen48.tap.api.v1.WatchRequest
 import io.github.noamcohen48.tap.daemon.core.EvidenceRules
+import io.github.noamcohen48.tap.daemon.core.TestRecords
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbLogcat
 import io.github.noamcohen48.tap.host.AdbPackages
@@ -195,6 +196,28 @@ class TestServiceTest {
                 end(attempt, TestOutcome.TEST_OUTCOME_FAILED, TestFailure.newBuilder().setMessage("expected hunter2-pin").build())
                 val finished = daemon.activity.subscribe(0).backlog.last { it.hasTestFinished() }.testFinished
                 assertEquals("expected <redacted>", finished.failure.message)
+            }
+        }
+
+    @Test
+    fun `a secret at the place where a failure is cut is hidden whole`(): Unit =
+        runBlocking {
+            AttachedHarness.with(Adb("fake-adb")) {
+                val attempt = begin("a")
+                attached.eventRedactor.literal("hunter2-pin")
+                val message = "x".repeat(8_192 - 7) + "hunter2-pin"
+                end(attempt, TestOutcome.TEST_OUTCOME_FAILED, TestFailure.newBuilder().setMessage(message).build())
+                val finished = daemon.activity.subscribe(0).backlog.last { it.hasTestFinished() }.testFinished
+                assertFalse("hunter2" in finished.failure.message)
+                assertEquals(8_192, finished.failure.message.length)
+                val saved =
+                    save(attempt) {
+                        setFailure(TestFailure.newBuilder().setMessage(message))
+                        // Cut at its start: the last characters are kept.
+                        failureText = "hunter2-pin" + "y".repeat(TestRecords.MAX_FAILURE_CHARS - 4)
+                    }
+                assertFalse("hunter2" in saved.failure.message)
+                assertEquals("ted>" + "y".repeat(TestRecords.MAX_FAILURE_CHARS - 4), saved.failureText)
             }
         }
 

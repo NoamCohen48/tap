@@ -1045,7 +1045,8 @@ def _failure(error: BaseException, root: SourceRoot) -> test_pb2.TestFailure:
 def _message(error: BaseException) -> str:
     """``str(error)`` as a protobuf string, whatever the test's own exception class does."""
     try:
-        return str(error)[:8192].encode("utf-8", "replace").decode()
+        # More than the server keeps, which hides secrets first and then cuts: a secret cut in two is not recognized.
+        return str(error)[:262_144].encode("utf-8", "replace").decode()
     except Exception as broken:  # noqa: BLE001
         return f"<{type(error).__name__}.__str__ raised {type(broken).__name__}>"
 

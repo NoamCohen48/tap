@@ -84,8 +84,8 @@ internal class TestRecords(
                 record.outcome == TestOutcome.TEST_OUTCOME_PASSED -> null
                 else -> test.failure
             }
-        failure?.let { record.failure = it.toBuilder().setMessage(test.redact(it.message)).build() }
-        record.failureText = test.redact(request.failureText.takeLast(MAX_FAILURE_CHARS))
+        failure?.let { record.failure = test.redact(it) }
+        record.failureText = test.redact(request.failureText).takeLast(MAX_FAILURE_CHARS)
         request.sourcesList.forEach { record.addSources(it.toBuilder().setText(test.redact(it.text))) }
     }
 
@@ -256,7 +256,7 @@ internal class TestRecords(
             ByteString.EMPTY
         }
 
-    private companion object {
+    internal companion object {
         /** The last screen is read while the device is given back, so it can come this long after the test. */
         const val CLOSING_MS = 5_000L
         const val DEVICE_MS = 3_000L
