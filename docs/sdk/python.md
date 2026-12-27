@@ -97,8 +97,9 @@ async def smoke():
 and give each task its own device. Acquire multiple leases in serial order when waiting for
 them. Each attachment accepts one command at a time, including reads and waits. A second
 command raises `DeviceOperationInProgressError` before sending an RPC. Await dependent commands
-in order. If a dispatched command is cancelled and its outcome is unconfirmed, detach and
-attach again before issuing more commands. Tap never replays input.
+in order. A read or a wait can be cancelled, for example by `asyncio.wait_for`, and the next
+command runs. If a command that can change the device is cancelled, its outcome is unconfirmed:
+detach and attach again before issuing more commands. Tap never replays input.
 
 Device event streams can run alongside a command. Enter the stream's context before triggering
 the event. The stream is ready when entry completes and closes when you leave the block.

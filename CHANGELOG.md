@@ -97,6 +97,8 @@ name the components affected. Earlier releases used independent version lines. T
   They ran on, and one that waited never ended.
 - **Python SDK**: a value that a newer server adds no longer fails the whole answer. Performance events, launch reports and
   `MicrophoneState` say `UNKNOWN`, an audio source `"unknown"`, and a window or content event leaves that change out.
+- **Python SDK**: a cancelled read or wait of an `AsyncDevice` no longer refuses every later command until the device is attached
+  again. Only a command that can change the device does.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again

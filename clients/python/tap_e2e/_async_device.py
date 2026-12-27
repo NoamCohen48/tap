@@ -36,6 +36,12 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 _E = TypeVar("_E", bound=DeviceEvent)
 _DETACH_TIMEOUT = 120.0
+# Calls that change nothing on the device: it does not matter whether a lost one ran.
+_READS = frozenset({
+    "device_info", "exists", "snapshot", "screenshot", "wait_app_visible", "wait_visible", "wait_state",
+    "ActivityStack", "FragmentStack", "ListServices", "ListJobs", "ListAlarms", "ListExitReasons", "ListWakeLocks",
+    "AudioUsage", "ListLocationRequests", "ListSensorListeners", "ListAppOps",
+})
 
 
 class AsyncDevice:
@@ -86,7 +92,7 @@ class AsyncDevice:
             return await _await_rpc(call, self._command_stopped)
         except asyncio.CancelledError:
             if not self._stopped:
-                self._uncertain = True
+                self._lost(operation)
             raise
         except grpc.aio.AioRpcError as error:
             # A proxy, channel failure, or elapsed client deadline can hide a terminal reply.
@@ -94,10 +100,15 @@ class AsyncDevice:
                 grpc.StatusCode.CANCELLED, grpc.StatusCode.DEADLINE_EXCEEDED,
                 grpc.StatusCode.INTERNAL, grpc.StatusCode.UNKNOWN, grpc.StatusCode.UNAVAILABLE,
             } and not any(key == "tap-failure-bin" for key, _ in (error.trailing_metadata() or ())):
-                self._uncertain = True
+                self._lost(operation)
             raise _map_rpc_error(error, self.serial) from error
         finally:
             self._active = None
+
+    def _lost(self, operation: str) -> None:
+        """Nobody knows whether ``operation`` ran: what comes after an input would build on a guess."""
+        if operation not in _READS:
+            self._uncertain = True
 
     async def _execute(
         self, timeout: float | None, selector: Selector | None = None, *,
