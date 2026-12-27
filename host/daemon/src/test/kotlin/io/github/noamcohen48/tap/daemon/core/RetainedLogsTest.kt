@@ -88,6 +88,25 @@ class RetainedLogsTest {
         }
     }
 
+    @Test fun `a marker is stored masked and a late rule rewrites it`() {
+        policy()
+        val store = store()
+        val a = store.open(UUID.randomUUID().toString(), "owner", "device")
+        val log = DeviceLog(retained = store, archive = a)
+        log.mark("login password=secret-value")
+        val late = log.mark("pays with confidential-value")
+        log.redactor.literal("confidential-value")
+        assertEquals(listOf("login password=<redacted>", "pays with <redacted>"), store.entries(a).map { it.marker })
+        assertEquals(late, log.read(LogStart.Marker("pays with confidential-value")).backlog.single().cursor)
+        log.close()
+        Files.walk(root).use { files ->
+            files.filter(Files::isRegularFile).forEach {
+                val kept = String(Files.readAllBytes(it))
+                assertFalse(kept.contains("secret-value") || kept.contains("confidential-value"))
+            }
+        }
+    }
+
     @Test fun `a rule added while an entry is being redacted reaches that entry`() {
         policy()
         val store = store()

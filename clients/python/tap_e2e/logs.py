@@ -367,7 +367,7 @@ class DeviceLog:
 
         ``until`` ends the read there instead of now, that entry included: a marker's name (the
         newest marker with it among the entries read), a cursor or a ``LogEntry``. A marker
-        that is not among them, or a cursor before the first entry read, raises ``ValueError``;
+        that is not among them (one whose name was redacted is not: use the cursor ``mark`` returned), or a cursor before the first entry read, raises ``ValueError``;
         so ``read(since="checkout", until="paid")`` is the stretch between two markers."""
         self._device._ensure_usable("logs.read")
         request = self._request(since, tail, since_last_action, False, packages, min_priority, tags, grep, actions, step)

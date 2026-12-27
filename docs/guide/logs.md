@@ -205,6 +205,8 @@ stays readable. A new pattern also applies to lines logged before it was added, 
 failure artifacts. Late rules rewrite retained segments; a failed rewrite is reported and
 blocks that archive's retained reads. Previously unrecognized values may have been on disk
 before a rule was added, and earlier exports/backups cannot be securely erased this way.
+The name of a marker is redacted too. `since` still finds such a marker by the name you gave it. `until`, and the
+history after the device is released, see only the redacted name: use the cursor that `mark` returned.
 Sensitive typed literals shorter than four characters are not registered automatically. An attachment
 hides at most 4,096 different ones; typing one more fails before input, because it would be readable
 in the log. Attach the device again to go on.

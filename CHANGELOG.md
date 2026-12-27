@@ -14,6 +14,8 @@ name the components affected. Earlier releases used independent version lines. T
   cut short, after the first 256 texts typed with `sensitive`, and in the failure message of a test.
   A quoted secret with a space or one of `& , ; }` in it (`"password": "correct horse"`) was readable from there on.
   Past 4,096 such texts, typing one more now fails before input.
+- **Security, server**: names of log markers are redacted like the lines, also in the history. The pytest plugin puts test
+  names, with their parameters, in them.
 - **Security, server**: the failure message and text of a test no longer show part of a secret where they are cut to their
   limit, or when the test used two devices and one's secret was part of the other's.
 - **Security, server**: `device_logs()`, and so `logcat.txt`, `activities.txt` and `windows.txt` of a failure, hide what
