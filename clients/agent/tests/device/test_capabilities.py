@@ -93,7 +93,7 @@ def test_capabilities_on_real_device_preserve_state_and_send_no_driver_command(t
             assert json.loads(cli.stdout) == expected
 
             async def mcp_report():
-                async with Client(create_server(lambda _: agent)) as mcp:
+                async with Client(create_server(lambda _: agent, every_tool=True)) as mcp:
                     result = await mcp.call_tool("capabilities", {"session": name, "device": SERIAL})
                     assert not result.is_error
                     assert isinstance(result.content[0], TextContent)

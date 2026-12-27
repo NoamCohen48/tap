@@ -7,7 +7,7 @@ from .common import AsJson, Device
 from .registry import READS, Arg, Misuse, command
 
 
-@command("devices", help="List devices, properties and who holds them; or unquarantine SERIAL: put a checked quarantined device back in service (retries its cleanup first)",
+@command("devices", everyday=True, help="List devices, properties and who holds them; or unquarantine SERIAL: put a checked quarantined device back in service (retries its cleanup first)",
          effect=READS, deaths=False, session=False)
 def devices(agent: Agent, action: Annotated[Literal["unquarantine"] | None, Arg("Omit to list.", only="cli")] = None,
             serial: Annotated[str | None, Arg("unquarantine: the device's serial.", only="cli")] = None, *,
@@ -30,7 +30,7 @@ def unquarantine(agent: Agent, serial: Annotated[str, Arg("Serial of a QUARANTIN
     return agent.unquarantine(serial)
 
 
-@command("attach", help="Attach a device to the session (created if needed)", deaths=False)
+@command("attach", everyday=True, help="Attach a device to the session (created if needed)", deaths=False)
 def attach(
     agent: Agent, serial: Annotated[str, Arg("Device serial from `devices`.")], *,
     idle: Annotated[float | None, Arg("End a new session after this long unused (15 minutes by default).", unit="minutes", gt=0)] = None,
@@ -61,7 +61,7 @@ def detach(agent: Agent, device: Device):
     return agent.detach(device)
 
 
-@command("release", help="End the session and detach its devices", deaths=False)
+@command("release", everyday=True, help="End the session and detach its devices", deaths=False)
 def release(agent: Agent):
     """End the session and finalize protected capture; history remains available after release."""
     return agent.release()

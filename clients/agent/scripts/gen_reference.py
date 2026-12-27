@@ -168,7 +168,7 @@ COMMON_DESTS = {"help", "session", "device"}
 
 
 def mcp_tools() -> dict[str, Tool]:
-    server = create_server(default_session="agent", allow_run=True)
+    server = create_server(default_session="agent", allow_run=True, every_tool=True)
     return {tool.name: tool for tool in anyio.run(server.list_tools)}
 
 
@@ -295,6 +295,8 @@ def render(verbs: dict[str, argparse.ArgumentParser], tools: dict[str, Tool]) ->
         "| Durations | `--timeout`, `--idle`, `--wait-for-device`: `500ms`, `10s`, `2m`, or a number of seconds. |",
         "| Files | `screenshot`, `capture` and `pull` write under `.tap/agent/` unless `-o` says otherwise, and print the path. |",
         "| Exit codes | `0` ok, `1` the step failed (the reason is on stderr), `2` usage, `3` no server running (`tap start`), `4` a watched app crashed or stopped responding during the step. |",
+        "| MCP tools | A client is told of the everyday ones, marked ★ below, so that the rest do not fill the model's context: `more_tools` lists "
+        "and describes the others, and `use_tool(name, arguments)` runs them. `tap-agent mcp --tools all` lists all. |",
         "| MCP | Every tool also takes `session`; tools that run on a device take `device`. Actions, `wait` and `scroll_until` take `settle`. |",
         "",
         "## At a glance",
@@ -306,7 +308,7 @@ def render(verbs: dict[str, argparse.ArgumentParser], tools: dict[str, Tool]) ->
         for verb in names:
             description = sentence(verbs[verb].description)
             tool = mcp_name(verb)
-            out.append(f"| [`{verb}`](#{verb}) | {cell(description)} | {f'`{tool}`' if tool else '—'} |")
+            out.append(f"| [`{verb}`](#{verb}) | {cell(description)} | {f'`{tool}`' + (' ★' if COMMANDS[verb].everyday else '') if tool else '—'} |")
     out.append("")
     for title, intro, names in GROUPS:
         out += [f"## {title}", "", intro, ""]

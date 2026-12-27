@@ -106,7 +106,7 @@ def test_inbox_failure_is_explicit_and_preserves_successful_snapshot(fake, agent
 async def test_mcp_snapshot_and_cli_snapshot_share_delivery(fake, agent):
     agent.attach("emulator-5554")
     fake.devices.responder = responder
-    async with Client(create_server(lambda _: agent), mode="legacy") as client:
+    async with Client(create_server(lambda _: agent, every_tool=True), mode="legacy") as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         assert "events" not in tools
         assert tools["snapshot"].annotations.read_only_hint is False

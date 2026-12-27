@@ -12,7 +12,7 @@ WindowView = Literal[WINDOW_VIEWS]  # pyright: ignore[reportInvalidTypeForm]
 WaitState = Literal[WAIT_STATES]  # pyright: ignore[reportInvalidTypeForm]
 
 
-@command("snapshot", help="Print the screen, one node per line with its ref", effect=WRITES_FILES)
+@command("snapshot", everyday=True, help="Print the screen, one node per line with its ref", effect=WRITES_FILES)
 def snapshot(
     agent: Agent, device: Device, *,
     level: Annotated[View, view("interactive: controls with descendant context and labeled groups; all: layout containers too.", mcp_name="view")] = "default",
@@ -68,7 +68,7 @@ def elements(
     return agent.elements(target, device, timeout, texts=texts, as_json=as_json)
 
 
-@command("wait", help="Wait until a target is visible (or gone, or exactly one node), then print what changed", effect=WRITES_FILES)
+@command("wait", everyday=True, help="Wait until a target is visible (or gone, or exactly one node), then print what changed", effect=WRITES_FILES)
 def wait(
     agent: Agent, device: Device, target: Target, *,
     state: Annotated[WaitState, Arg(
@@ -100,7 +100,7 @@ def settle(
     return agent.settle(device, full=full, timeout=timeout, package=package, stable_for=stable_for, signal=signal)
 
 
-@command("screenshot", help="Save a PNG and print its path", effect=WRITES_FILES, picture=True)
+@command("screenshot", everyday=True, help="Save a PNG and print its path", effect=WRITES_FILES, picture=True)
 def screenshot(
     agent: Agent, device: Device, *,
     out: Annotated[str | None, Arg("New file for the PNG, never overwritten; under .tap/agent by default.", flags=("-o", "--out"), mcp_name="path")] = None,
@@ -117,7 +117,7 @@ def screenshot(
     return Result((Image(shot.image.bytes, "image/png"), *said), data=shot.metadata() if crop_on or overlay_refs or not save else None)
 
 
-@command("evidence", help="Show the screen as it was when a command failed, by the id its error printed (or a recorded screen, by the id `history` prints), and save its picture",
+@command("evidence", everyday=True, help="Show the screen as it was when a command failed, by the id its error printed (or a recorded screen, by the id `history` prints), and save its picture",
          effect=WRITES_FILES, deaths=False)
 def evidence(
     agent: Agent, evidence_id: Annotated[str, Arg("The id a failed step or `history` printed.", metavar="ID")], *,

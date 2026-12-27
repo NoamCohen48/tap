@@ -16,7 +16,7 @@ Harness = Literal[tuple(harnesses.HARNESSES)]  # pyright: ignore[reportInvalidTy
 Effort = Literal[harnesses.EFFORTS]  # pyright: ignore[reportInvalidTypeForm]
 
 
-@command("do", help="Run several steps in one call, stopping at the first surprise; prints a line per step and the screen they led to", deaths=False)
+@command("do", everyday=True, help="Run several steps in one call, stopping at the first surprise; prints a line per step and the screen they led to", deaths=False)
 def do(
     agent: Agent, device: Device,
     steps: Annotated[list[str], Arg(
@@ -46,7 +46,7 @@ def do(
     return step_lines.run(agent, steps, device)
 
 
-@command("replay", help="Run a saved routine again in one call, stopping before anything that is not as it was; without a name, list them", deaths=False)
+@command("replay", everyday=True, help="Run a saved routine again in one call, stopping before anything that is not as it was; without a name, list them", deaths=False)
 def replay(
     agent: Agent, device: Device, name: Annotated[str, Arg("The routine; empty lists them all.")] = "", *,
     values: Annotated[dict[str, str] | None, Arg(

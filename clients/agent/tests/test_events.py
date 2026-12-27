@@ -216,7 +216,7 @@ def server(fake, tmp_path):
         agents.append(Agent(session, client=TapClient.create(fake.address, TOKEN), out_dir=tmp_path / "mcp"))
         return agents[-1]
 
-    yield create_server(agent_for, default_session="agent")
+    yield create_server(agent_for, default_session="agent", every_tool=True)
     for agent in agents:
         agent.client.close()
 

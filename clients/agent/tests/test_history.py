@@ -206,7 +206,7 @@ async def test_mcp_history_keep_is_its_own_tool(fake, agent):
     from tap_agent.mcp_server import create_server
 
     agent.attach("first")
-    async with Client(create_server(lambda _: agent), mode="legacy") as client:
+    async with Client(create_server(lambda _: agent, every_tool=True), mode="legacy") as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         assert "name" not in tools["history"].input_schema["properties"]
         assert "keep" not in tools["history"].input_schema["properties"]["action"]["enum"]

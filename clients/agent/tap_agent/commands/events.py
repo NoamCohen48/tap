@@ -30,7 +30,7 @@ def notification(
                               timeout=timeout, settle=acts(settle, action is not None), wait=wait, as_json=as_json)
 
 
-@command("toast", help="Read retained toasts (oldest first, never consumes), or --wait for one", effect=READS)
+@command("toast", everyday=True, help="Read retained toasts (oldest first, never consumes), or --wait for one", effect=READS)
 def toast(
     agent: Agent, device: Device,
     text: Annotated[str | None, Arg("Part of the toast's text, any case, or what {mode} says; omit for any toast.")] = None, *,

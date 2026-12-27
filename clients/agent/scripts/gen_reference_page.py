@@ -123,7 +123,8 @@ def mcp_line(verb: str, tools: dict) -> str:
     for n in names:
         params = [p for p in (tools[n].input_schema or {}).get("properties", {}) if p != "session"]
         calls.append(f"<code>{esc(n)}({esc(', '.join(params))})</code>")
-    return f'<p class="mcp">MCP: {", ".join(calls)}</p>'
+    how = "" if ref.COMMANDS[verb].everyday else ", with <code>use_tool</code>"
+    return f'<p class="mcp">MCP: {", ".join(calls)}{how}</p>'
 
 
 def search_text(verb: str, parser: argparse.ArgumentParser) -> str:

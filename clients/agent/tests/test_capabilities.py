@@ -41,7 +41,7 @@ async def test_mcp_reports_identical_json_and_is_read_only(fake, agent):
     _report(fake)
     expected = json.loads(agent.capabilities(as_json=True))
     commands = list(fake.devices.commands)
-    async with Client(create_server(lambda _: agent)) as client:
+    async with Client(create_server(lambda _: agent, every_tool=True)) as client:
         tools = await client.list_tools()
         capability = next(tool for tool in tools.tools if tool.name == "capabilities")
         assert capability.annotations is not None

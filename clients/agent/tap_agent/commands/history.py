@@ -19,7 +19,7 @@ def _priority(text: str) -> str:
         raise UsageError(str(error)) from None
 
 
-@command("history", help="What happened: calls, crashes, ANRs and (with --logs) device logs, with this agent's steps; or mark/redact held devices, or keep a named range past retention",
+@command("history", everyday=True, help="What happened: calls, crashes, ANRs and (with --logs) device logs, with this agent's steps; or mark/redact held devices, or keep a named range past retention",
          deaths=False)
 def history(
     agent: Agent,
@@ -97,7 +97,7 @@ def deaths(
     return agent.deaths(device, package=package, all_apps=all_apps, trace=trace, as_json=as_json)
 
 
-@command("map", help="Ask the app maps the server keeps: which screens an app has, how to come to one, where the device is, what a crawl left out; or save this session's recorded screens as a map",
+@command("map", everyday=True, help="Ask the app maps the server keeps: which screens an app has, how to come to one, where the device is, what a crawl left out; or save this session's recorded screens as a map",
          deaths=False)
 def app_map(
     agent: Agent, device: Device,

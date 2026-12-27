@@ -174,8 +174,8 @@ child.wait()
 
 @pytest.mark.anyio
 async def test_mcp_run_is_opt_in_and_captures_both_output_streams(fake, agent):
-    assert "run_python" not in {tool.name for tool in await create_server().list_tools()}
-    async with Client(create_server(lambda _: agent, allow_run=True), mode="legacy") as client:
+    assert "run_python" not in {tool.name for tool in await create_server(every_tool=True).list_tools()}
+    async with Client(create_server(lambda _: agent, every_tool=True, allow_run=True), mode="legacy") as client:
         result = await client.call_tool("run_python", {
             "code": "import sys; print(device.serial); print('err', file=sys.stderr); sys.exit(19)",
             "device": "first",

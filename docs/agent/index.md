@@ -66,6 +66,10 @@ tap start
     The file holds the everyday loop. It lists topics, such as `performance` or `history`, that the
     agent reads with `tap-agent skill TOPIC` only when a task needs them.
 
+Over MCP the agent is told about the everyday tools only, because each one takes room in its context.
+Two more, `more_tools` and `use_tool`, find and run the others. To list every tool, start the server with
+`tap-agent mcp --tools all`: for a client that asks you before each tool by name, or one that loads tools as it needs them.
+
 Then ask for something concrete: *"On the emulator, open the Settings app, search for dark
 mode and tell me which settings come up."*
 
