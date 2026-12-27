@@ -7,7 +7,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.DataInputStream
 import java.net.InetSocketAddress
@@ -186,7 +185,15 @@ internal class ScrcpyServerSession(
                     }
                 }
                 // A fast socket must not race the PID drain: never publish before we can target cleanup.
-                withTimeout(5000) { reportedPid.await() }
+                // Not `withTimeout`, whose exception would end the caller as if it had been cancelled.
+                withTimeoutOrNull(5000) {
+                    while (!reportedPid.isCompleted && process?.isAlive == true) delay(10)
+                    if (!reportedPid.isCompleted) drains.forEach { it.join(500) } // it exited: read all it said
+                }
+                if (!reportedPid.isCompleted) {
+                    if (process?.isAlive != true) throw exitedException(log)
+                    throw VideoException("$kind capture did not report its process on $serial: ${logTail(log)}")
+                }
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
                 var connected: Socket? = null
                 while (connected == null && System.nanoTime() < deadline) {
