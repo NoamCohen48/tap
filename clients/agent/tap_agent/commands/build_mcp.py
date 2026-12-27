@@ -51,8 +51,18 @@ def _strict(tool: Tool) -> Tool:
         pass
 
     tool.fn_metadata.arg_model = Arguments
-    tool.parameters["additionalProperties"] = False
+    tool.parameters = {**_plain(tool.parameters), "additionalProperties": False}
     return tool
+
+
+def _plain(schema: Any) -> Any:
+    """The schema without the titles that only repeat the names, which older versions of the library add."""
+    if isinstance(schema, list):
+        return [_plain(one) for one in schema]
+    if not isinstance(schema, dict):
+        return schema
+    return {key: {name: _plain(one) for name, one in value.items()} if key == "properties" else _plain(value)
+            for key, value in schema.items() if key != "title"}
 
 
 def _tool(command: Command, agent_for: Callable[[str], Agent]) -> Callable[..., Any]:
