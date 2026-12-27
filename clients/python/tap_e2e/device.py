@@ -1376,7 +1376,7 @@ class Device:
         and is saved also when the block raises; its exception then stays the one you see.
         Blocks may overlap or nest."""
         active = ActiveRecording(None)
-        with _downloads.Destination(path) as destination:
+        with _downloads.Destination(path, _recording.FORMATS) as destination:
             active.audio = self.start_recording(video=video, audio=audio, seconds=seconds, max_size=max_size, name=active.name)
 
             def end() -> None:

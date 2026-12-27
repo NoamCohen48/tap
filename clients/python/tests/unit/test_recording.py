@@ -169,6 +169,31 @@ def test_a_path_that_cannot_be_written_is_refused_before_anything_starts(tmp_pat
     assert stub.media_started is None
 
 
+@pytest.mark.parametrize("taken, path", [("out.mp4", "out.mp4"), ("out.mkv", "out.mp4"), ("out.opus", "out")])
+def test_a_recording_to_the_place_of_a_folder_is_refused_before_it_starts(tmp_path, taken, path):
+    device, stub = attached()
+    (tmp_path / taken).mkdir()
+    with pytest.raises(IsADirectoryError):
+        with device.record(tmp_path / path):
+            raise AssertionError("the block must not run")
+    assert stub.media_started is None and [p.name for p in tmp_path.iterdir()] == [taken]
+
+
+def test_a_trace_to_an_existing_folder_is_refused_before_it_starts(tmp_path):
+    device, _ = attached()
+    with pytest.raises(IsADirectoryError):
+        with device.system_trace(tmp_path):
+            raise AssertionError("the block must not run")
+
+
+def test_a_recording_can_have_the_name_of_a_folder_next_to_it(tmp_path):
+    device, _ = attached()
+    (tmp_path / "clip").mkdir()
+    with device.record(tmp_path / "clip") as recording:
+        pass
+    assert recording.path == tmp_path / "clip.mkv"
+
+
 def test_a_recording_is_saved_where_it_was_asked_even_when_the_block_changes_directory(tmp_path, monkeypatch):
     device, stub = attached()
     (tmp_path / "other").mkdir()

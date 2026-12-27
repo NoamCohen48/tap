@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import logging
 import os
@@ -23,20 +24,27 @@ class Destination:
     what will be saved, so that a path that cannot be written fails while nothing runs yet. The
     path is made absolute then too: the test may change its directory meanwhile."""
 
-    def __init__(self, path: str | os.PathLike[str]) -> None:
+    def __init__(self, path: str | os.PathLike[str], extensions: tuple[str, ...] = ()) -> None:
+        """``extensions``: the ones ``finish`` may give the file, by its content."""
         self._target = pathlib.Path(path).absolute()
+        self._extensions = extensions
+        for target in [self._named(extension) for extension in extensions] or [self._target]:
+            if target.is_dir():
+                raise IsADirectoryError(errno.EISDIR, "a folder is in the place of the file", str(target))
         self._target.parent.mkdir(parents=True, exist_ok=True)
         self.stream: IO[bytes] = tempfile.NamedTemporaryFile(dir=self._target.parent, prefix=".tap-", delete=False)  # noqa: SIM115
         self._partial = pathlib.Path(self.stream.name)
 
-    def finish(self, extension: str | None = None, known: tuple[str, ...] = ()) -> pathlib.Path:
-        """Puts the file in its place. ``extension``: the one its content needs, instead of one of
-        the ``known`` ones the path has, else added to it."""
-        self.stream.close()
+    def _named(self, extension: str) -> pathlib.Path:
+        """The path with ``extension``, instead of a known one it has, else added to it."""
         target = self._target
-        if extension is not None:
-            replaces = target.suffix[1:].lower() in known
-            target = target.with_suffix(f".{extension}") if replaces else target.with_name(f"{target.name}.{extension}")
+        replaces = target.suffix[1:].lower() in self._extensions
+        return target.with_suffix(f".{extension}") if replaces else target.with_name(f"{target.name}.{extension}")
+
+    def finish(self, extension: str | None = None) -> pathlib.Path:
+        """Puts the file in its place, with the ``extension`` its content needs."""
+        self.stream.close()
+        target = self._target if extension is None else self._named(extension)
         os.replace(self._partial, target)
         return target
 
