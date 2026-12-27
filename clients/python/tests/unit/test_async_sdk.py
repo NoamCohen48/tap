@@ -157,6 +157,9 @@ class FakeDaemon(
     async def Execute(self, request, context):
         serial, operation = request.attached_device_id, request.command.WhichOneof("op")
         self.calls.append((operation, serial))
+        if operation == "wait_visible":
+            self.commands.put_nowait(serial)
+            await self.command_gate.wait()
         if operation == "tap":
             assert dict(context.invocation_metadata())["authorization"] == "Bearer token"
             assert dict(context.invocation_metadata())["tap-step"] == "parallel"
@@ -305,6 +308,19 @@ def test_cancelled_command_was_sent_once_and_requires_reattach():
                     assert fake.calls == [("tap", "phone")]
                 async with connection.attach_device("phone") as device:
                     assert await device.screen.element(text("Save")).exists()
+    run(test)
+
+
+def test_after_a_cancelled_read_the_device_takes_the_next_command():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address, "token", step_id="parallel") as client:
+            async with client.connect("test") as connection, connection.attach_device("phone") as device:
+                with pytest.raises(asyncio.TimeoutError):
+                    await asyncio.wait_for(device.screen.wait(text("Saved"), timeout=30).visible(), 0.2)
+                assert await fake.commands.get() == "phone"
+                assert await device.screen.element(text("Save")).exists()
+                fake.command_gate.set()
+                await device.screen.element(text("Save")).tap()
     run(test)
 
 
