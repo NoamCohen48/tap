@@ -34,7 +34,7 @@ after the device booted), so open it before the app starts to listen.
 
 | Inside the block | |
 |---|---|
-| `mic.play(audio)` | plays `audio` in the background and returns a `Playback` at once: `wait()` for its end, `stop()` it early, `done` |
+| `mic.play(audio)` | plays `audio` in the background and returns a `Playback` at once: `wait()` for its end, `stop()` it early, also while its source is waiting, `done` |
 | `mic.write(pcm)` | sends PCM your code produces, and returns about as fast as the device plays it |
 | `mic.wait_played()` | waits until everything so far was heard |
 | `mic.abort()` | cuts the sound now and gives the device its microphone back |

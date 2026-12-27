@@ -80,6 +80,9 @@ name the components affected. Earlier releases used independent version lines. T
   running on the device.
 - **Server**: a recording, live view or listener whose scrcpy server does not start fails with what scrcpy said, at once
   when it exited. It looked like a cancelled call after 5 s.
+- **Python SDK**: `stop()` on a microphone playback works while its source has nothing to give, such as an assistant that
+  is thinking: the next audio plays and the microphone closes. Both hung until the source gave its next chunk.
+  `AsyncMicrophone.play` opens a named pipe once, and off the event loop.
 - **Python SDK**: `guard()` and `allow_deaths()` no longer hide the error of their block when the check for app deaths
   fails after it.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a

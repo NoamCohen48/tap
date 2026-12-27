@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import os
 import threading
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -678,6 +679,47 @@ def test_async_microphone_streams_writes_alongside_commands_and_stops_on_detach(
                     await live.wait()
                     assert song.done and mic.frames_played == 9_701
                     assert song.finished_monotonic_ns <= live.started_monotonic_ns
+
+                # A source that has nothing to give, async or on a thread, can be stopped.
+                cancelled, answer = asyncio.Event(), threading.Event()
+
+                async def paused():
+                    yield bytes(400)
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        cancelled.set()
+
+                closed = threading.Event()
+
+                def blocked():
+                    try:
+                        answer.wait(20)
+                        yield bytes(400)
+                    finally:
+                        closed.set()
+
+                async with device.microphone() as mic:
+                    async_source, thread_source = mic.play(paused()), mic.play(blocked())
+                    while not async_source.frames:
+                        await asyncio.sleep(0.01)
+                    async_source.stop()
+                    thread_source.stop()
+                    for ended in (async_source.wait(), thread_source.wait(), mic.play(bytes(4)).wait(), cancelled.wait()):
+                        await asyncio.wait_for(ended, 5)
+                    answer.set()
+                    assert await asyncio.to_thread(closed.wait, 5)
+                assert mic.frames == 101
+
+                # A named pipe is opened once, off the event loop: its writer comes later.
+                pipe = tmp_path / "live.wav"
+                os.mkfifo(pipe)
+                async with device.microphone() as mic:
+                    live = mic.play(pipe)
+                    await asyncio.sleep(0.05)
+                    await asyncio.to_thread(pipe.write_bytes, wav.read_bytes())
+                    await live.wait()
+                assert mic.frames == 9_600
 
                 # Cancelled while it plays out: nothing more is played.
                 fake.microphone_gate.clear()

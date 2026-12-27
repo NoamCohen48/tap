@@ -320,6 +320,41 @@ def test_stopping_a_playback_drops_the_rest_of_it_only(fake, device):
     assert closed == [True]
 
 
+def test_stopping_a_playback_whose_source_waits_lets_everything_go_on(fake, device):
+    import threading
+
+    thinking, answer, closed = threading.Event(), threading.Event(), threading.Event()
+
+    def paused():
+        try:
+            yield b"\x01" * 400
+            thinking.set()
+            answer.wait(20)
+            yield b"\x02" * 400
+        finally:
+            closed.set()
+
+    try:
+        with device.microphone() as mic:
+            assistant = mic.play(paused())
+            after = mic.play(b"\x07" * 400)
+            waiting = mic.play(b"\x08" * 400)
+            assert thinking.wait(5)
+            waiting.stop()  # before its turn
+            assistant.stop()
+            assert assistant.wait(5) and after.wait(5) and waiting.wait(5)
+            assert (assistant.frames, waiting.frames, waiting.started_monotonic_ns) == (100, 0, None)
+            assert not closed.is_set()
+            assistant.stop()
+            answer.set()
+            assert closed.wait(5)  # by its own thread, when it came back
+            mic.write(b"\x03" * 8)
+    finally:
+        answer.set()
+    assert mic.frames == 202
+    assert b"".join(fake.devices.microphone[-1][1]) == b"\x01" * 400 + b"\x07" * 400 + b"\x03" * 8
+
+
 def test_a_playback_that_cannot_be_read_fails_its_wait_and_the_block(fake, device, tmp_path):
     def broken():
         yield bytes(400)
