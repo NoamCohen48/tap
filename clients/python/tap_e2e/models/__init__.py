@@ -85,9 +85,12 @@ from ._system import (
     ForegroundActivity,
     Notification,
     PermissionPrompt,
+    SavedWifiNetwork,
     Toast,
     ToastEvent,
     ToastHistory,
+    WifiAccessPoint,
+    WifiSecurity,
 )
 
 __all__ = [
@@ -142,6 +145,7 @@ __all__ = [
     "RecordingAnchor",
     "RecordingInfo",
     "RecordingTimeline",
+    "SavedWifiNetwork",
     "ScreenNode",
     "ScreenSnapshot",
     "Screenshot",
@@ -159,5 +163,7 @@ __all__ = [
     "ToastHistory",
     "UnquarantineResult",
     "WaitReason",
+    "WifiAccessPoint",
+    "WifiSecurity",
     "WindowKind",
 ]

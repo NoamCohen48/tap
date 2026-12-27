@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.host
 
+import io.github.noamcohen48.tap.api.v1.WifiSecurity
 import io.github.noamcohen48.tap.protocol.Responses
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
@@ -23,13 +24,14 @@ class WifiSwitchTest : DeviceSessionFixture() {
                 adb.responder = { requestSerial, command ->
                     assertEquals(deviceSerial, requestSerial)
                     when (command) {
-                        "shell cmd wifi list-networks" -> ok("Lab Wi-Fi")
+                        "shell cmd wifi list-networks" -> ok("Network Id      SSID                         Security type\n4            Lab Wi-Fi                        wpa2-psk/wpa3-sae^")
                         "shell cmd wifi start-scan" -> ok("")
                         "shell cmd wifi list-scan-results" -> ok("No scan results")
                         else -> responder?.invoke(requestSerial, command)
                     }
                 }
-                assertEquals("Lab Wi-Fi", session.wifi.listNetworks(saved = true))
+                assertEquals("Lab Wi-Fi", session.wifi.savedNetworks().single().ssid)
+                assertEquals(emptyList(), session.wifi.accessPoints())
                 assertNull(session.wifi.scan(waitTimeoutMs = null))
                 assertFailsWith<DeviceSettingException> { session.wifi.scan(waitTimeoutMs = 10) }
                 val refused = assertFailsWith<DeviceSettingException> { session.wifi.connect("Lab Wi-Fi", null, null, 5_000) }
@@ -97,7 +99,7 @@ class WifiSwitchTest : DeviceSessionFixture() {
                         else -> responder?.invoke(requestSerial, command)
                     }
                 }
-                val switching = async(Dispatchers.IO) { session.wifi.connect("Lab Wi-Fi", "wpa2", "secret pass", 5_000) }
+                val switching = async(Dispatchers.IO) { session.wifi.connect("Lab Wi-Fi", WifiSecurity.WIFI_SECURITY_WPA2_PERSONAL, "secret pass", 5_000) }
                 val (rowWaitFrame, rowWait) = fake.nextRequest(timeoutMs = 5_000)
                 val row = rowWait.command.waitVisible.selector
                 assertTrue(row.node.allOf.nodesList.any { it.match.value == "Lab Wi-Fi" })
@@ -139,7 +141,7 @@ class WifiSwitchTest : DeviceSessionFixture() {
                 adb.responder = { requestSerial, command ->
                     if (command == "shell cmd wifi status") ok("Wifi is enabled\nWifi is not connected") else responder?.invoke(requestSerial, command)
                 }
-                val refused = assertFailsWith<DeviceSettingException> { session.wifi.connect("Lab Wi-Fi", "open", null, 5_000) }
+                val refused = assertFailsWith<DeviceSettingException> { session.wifi.connect("Lab Wi-Fi", WifiSecurity.WIFI_SECURITY_OPEN, null, 5_000) }
                 assertTrue("did not permit" in refused.message.orEmpty())
                 assertTrue(adb.calls.none { "WIFI_SETTINGS" in it }, "${adb.calls}")
                 session.close(timeoutMs = 5_000)

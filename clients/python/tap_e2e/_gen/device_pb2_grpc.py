@@ -232,10 +232,15 @@ class DeviceServiceStub:
                 request_serializer=device__pb2.SetNetworkRequest.SerializeToString,
                 response_deserializer=device__pb2.SetNetworkResponse.FromString,
                 _registered_method=True)
-        self.ListWifiNetworks = channel.unary_unary(
-                '/tap.v1.DeviceService/ListWifiNetworks',
-                request_serializer=device__pb2.ListWifiNetworksRequest.SerializeToString,
-                response_deserializer=device__pb2.ListWifiNetworksResponse.FromString,
+        self.ListWifiAccessPoints = channel.unary_unary(
+                '/tap.v1.DeviceService/ListWifiAccessPoints',
+                request_serializer=device__pb2.ListWifiAccessPointsRequest.SerializeToString,
+                response_deserializer=device__pb2.ListWifiAccessPointsResponse.FromString,
+                _registered_method=True)
+        self.ListSavedWifiNetworks = channel.unary_unary(
+                '/tap.v1.DeviceService/ListSavedWifiNetworks',
+                request_serializer=device__pb2.ListSavedWifiNetworksRequest.SerializeToString,
+                response_deserializer=device__pb2.ListSavedWifiNetworksResponse.FromString,
                 _registered_method=True)
         self.ScanWifi = channel.unary_unary(
                 '/tap.v1.DeviceService/ScanWifi',
@@ -625,9 +630,15 @@ class DeviceServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ListWifiNetworks(self, request, context):
-        """Android 11+. Tables are the attached device's Android Wi-Fi shell output.
+    def ListWifiAccessPoints(self, request, context):
+        """Android 11+, read from `cmd wifi`. The access points are Android's latest scan results, which can be old.
         """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListSavedWifiNetworks(self, request, context):
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -971,10 +982,15 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     request_deserializer=device__pb2.SetNetworkRequest.FromString,
                     response_serializer=device__pb2.SetNetworkResponse.SerializeToString,
             ),
-            'ListWifiNetworks': grpc.unary_unary_rpc_method_handler(
-                    servicer.ListWifiNetworks,
-                    request_deserializer=device__pb2.ListWifiNetworksRequest.FromString,
-                    response_serializer=device__pb2.ListWifiNetworksResponse.SerializeToString,
+            'ListWifiAccessPoints': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListWifiAccessPoints,
+                    request_deserializer=device__pb2.ListWifiAccessPointsRequest.FromString,
+                    response_serializer=device__pb2.ListWifiAccessPointsResponse.SerializeToString,
+            ),
+            'ListSavedWifiNetworks': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListSavedWifiNetworks,
+                    request_deserializer=device__pb2.ListSavedWifiNetworksRequest.FromString,
+                    response_serializer=device__pb2.ListSavedWifiNetworksResponse.SerializeToString,
             ),
             'ScanWifi': grpc.unary_unary_rpc_method_handler(
                     servicer.ScanWifi,
@@ -2116,7 +2132,7 @@ class DeviceService:
             _registered_method=True)
 
     @staticmethod
-    def ListWifiNetworks(request,
+    def ListWifiAccessPoints(request,
             target,
             options=(),
             channel_credentials=None,
@@ -2129,9 +2145,36 @@ class DeviceService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/tap.v1.DeviceService/ListWifiNetworks',
-            device__pb2.ListWifiNetworksRequest.SerializeToString,
-            device__pb2.ListWifiNetworksResponse.FromString,
+            '/tap.v1.DeviceService/ListWifiAccessPoints',
+            device__pb2.ListWifiAccessPointsRequest.SerializeToString,
+            device__pb2.ListWifiAccessPointsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListSavedWifiNetworks(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/ListSavedWifiNetworks',
+            device__pb2.ListSavedWifiNetworksRequest.SerializeToString,
+            device__pb2.ListSavedWifiNetworksResponse.FromString,
             options,
             channel_credentials,
             insecure,

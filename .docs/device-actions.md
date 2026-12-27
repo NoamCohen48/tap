@@ -49,6 +49,9 @@ the passphrase to the ADB shell on stdin. A local emulator whose image denies th
 password with a sensitive text command. Other devices report the denial. The daemon records the
 operation name without the SSID or credentials. A connection request that loses its ADB result is indeterminate.
 
+`WifiTables` reads the two tables of `cmd wifi` by their columns, which are the same from Android 11 to 16, so a
+name can hold spaces or brackets; the tests are in `WifiTablesTest`. Output of another shape is an error, not an empty list.
+
 Scanning and listing require Android 11+. Switching supports USB ADB and local Android emulators.
 Both transports stay available when Wi-Fi changes. Connect verifies the primary Wi-Fi SSID. The
 journal restores the Wi-Fi radio switch if Tap enabled it. Android retains the saved network profile.

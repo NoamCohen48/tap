@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import math
 import os
 import pathlib
 from collections.abc import Callable
 from typing import Any
 
-from tap_e2e import Device  # pyright: ignore[reportMissingImports]
+from tap_e2e import Device, WifiAccessPoint, WifiSecurity  # pyright: ignore[reportMissingImports]
 
 from ..output import json_text
 from ..step_capture import sending
@@ -29,6 +30,26 @@ CONDITION_FIELDS = {
     "high-contrast-text": "high_contrast_text", "color-inversion": "color_inversion", "bold-text": "bold_text",
 }
 """The `DeviceInfo` field each condition reads; `condition` and `device-info` print them alike."""
+
+WIFI_SECURITY = {
+    "open": WifiSecurity.OPEN, "owe": WifiSecurity.OWE, "wpa2": WifiSecurity.WPA2_PERSONAL, "wpa3": WifiSecurity.WPA3_PERSONAL,
+}
+"""What `wifi connect --security` takes; `wifi list` prints the same words."""
+
+
+def _quoted(text: str) -> str:
+    return json.dumps(text, ensure_ascii=not text.isprintable())
+
+
+def _securities(kinds: tuple[WifiSecurity, ...]) -> str:
+    words = {kind: word for word, kind in WIFI_SECURITY.items()}
+    return "/".join(words.get(kind, kind.value.lower()) for kind in kinds)
+
+
+def _access_point_line(point: WifiAccessPoint) -> str:
+    name = _quoted(point.ssid) if point.ssid else "(hidden)"
+    age = "age unknown" if point.age_ms is None else f"{point.age_ms / 1000:.1f}s ago"
+    return f"{name}  {_securities(point.security)}  {point.signal_dbm} dBm  {point.frequency_mhz} MHz  {point.bssid}  {age}"
 
 
 class System(AgentBase):
@@ -97,16 +118,31 @@ class System(AgentBase):
 
         return self._run(step)
 
-    def scan_wifi(self, device: str | None = None, *, wait_timeout: float | None = None) -> str:
+    def scan_wifi(self, device: str | None = None, *, wait_timeout: float | None = None, as_json: bool = False) -> str:
         def step() -> str:
             attached = self._device(device)
-            output = attached.scan_wifi() if wait_timeout is None else attached.scan_wifi(wait=True, timeout=wait_timeout)
-            return "Wi-Fi scan requested" if output is None else output
+            if wait_timeout is None:
+                attached.scan_wifi()
+                return "Wi-Fi scan requested"
+            found = attached.scan_wifi(wait=True, timeout=wait_timeout) or ()
+            return json_text(found) if as_json else "\n".join(map(_access_point_line, found))
 
         return self._run(step)
 
-    def wifi_networks(self, device: str | None = None, *, saved: bool = False) -> str:
-        return self._run(lambda: self._device(device).list_wifi_networks(saved=saved))
+    def wifi_networks(self, device: str | None = None, *, saved: bool = False, as_json: bool = False) -> str:
+        def step() -> str:
+            attached = self._device(device)
+            if saved:
+                networks = attached.saved_wifi_networks()
+                lines = [f"{_quoted(network.ssid)}  {_securities(network.security)}" for network in networks]
+            else:
+                networks = attached.wifi_access_points()
+                lines = [_access_point_line(point) for point in networks]
+            if as_json:
+                return json_text(networks)
+            return "\n".join(lines) or ("no saved Wi-Fi networks" if saved else "no Wi-Fi networks in the latest scan")
+
+        return self._run(step)
 
     def connect_wifi(
         self, ssid: str, device: str | None = None, *, security: str | None = None,
@@ -116,7 +152,7 @@ class System(AgentBase):
             d = self._device(device)
             try:
                 with sending():
-                    d.connect_wifi(ssid, security=security, password=password, timeout=timeout)
+                    d.connect_wifi(ssid, security=None if security is None else WIFI_SECURITY[security], password=password, timeout=timeout)
             except ValueError as error:
                 raise UsageError(str(error)) from error
             return f"connected to Wi-Fi {ssid!r}"

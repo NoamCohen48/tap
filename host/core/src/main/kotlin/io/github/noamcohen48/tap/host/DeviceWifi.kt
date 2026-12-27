@@ -2,9 +2,12 @@ package io.github.noamcohen48.tap.host
 
 import io.github.noamcohen48.tap.api.v1.Command
 import io.github.noamcohen48.tap.api.v1.NodeFlag
+import io.github.noamcohen48.tap.api.v1.SavedWifiNetwork
 import io.github.noamcohen48.tap.api.v1.Selector
 import io.github.noamcohen48.tap.api.v1.SetText
 import io.github.noamcohen48.tap.api.v1.WaitVisible
+import io.github.noamcohen48.tap.api.v1.WifiAccessPoint
+import io.github.noamcohen48.tap.api.v1.WifiSecurity
 import io.github.noamcohen48.tap.protocol.Commands
 import io.github.noamcohen48.tap.protocol.Nodes
 import io.github.noamcohen48.tap.protocol.Selectors
@@ -19,12 +22,27 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
     private val serial get() = session.serial
     private val switches = Mutex()
 
-    suspend fun listNetworks(saved: Boolean): String = session.guardAdb {
+    /** Android's latest scan results, which can be old. */
+    suspend fun accessPoints(): List<WifiAccessPoint> = session.guardAdb {
         session.requireApi(WIFI_API, "Wi-Fi networks")
-        adb.wifi.networks(serial, saved, ADB_TIMEOUT_MS)
+        readAccessPoints(ADB_TIMEOUT_MS)
     }
 
-    suspend fun scan(waitTimeoutMs: Long?): String? = session.guardAdb {
+    suspend fun savedNetworks(): List<SavedWifiNetwork> = session.guardAdb {
+        session.requireApi(WIFI_API, "Wi-Fi networks")
+        readSavedNetworks()
+    }
+
+    private suspend fun readAccessPoints(timeoutMs: Long): List<WifiAccessPoint> =
+        WifiTables.accessPoints(adb.wifi.networks(serial, saved = false, timeoutMs = timeoutMs)) ?: throw unreadable()
+
+    private suspend fun readSavedNetworks(): List<SavedWifiNetwork> =
+        WifiTables.savedNetworks(adb.wifi.networks(serial, saved = true, timeoutMs = ADB_TIMEOUT_MS)) ?: throw unreadable()
+
+    private fun unreadable() = DeviceSettingException(serial, "Android did not return a recognized Wi-Fi network list")
+
+    /** Those heard since the request, or null without a wait. */
+    suspend fun scan(waitTimeoutMs: Long?): List<WifiAccessPoint>? = session.guardAdb {
         require(waitTimeoutMs == null || waitTimeoutMs in 1..MAX_WAIT_MS) { "Wi-Fi scan wait must be 1 to $MAX_WAIT_MS milliseconds" }
         session.requireApi(WIFI_API, "Wi-Fi scans")
         val requestedAt = TimeSource.Monotonic.markNow()
@@ -33,23 +51,23 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
 
         awaitWifi(waitTimeoutMs, "Android did not report fresh Wi-Fi scan results within ${waitTimeoutMs / 1000.0}s") { timeoutMs ->
             // Before the read is a conservative lower bound for when Android calculated the ages.
-            val maxAge = requestedAt.elapsedNow().inWholeMilliseconds / 1000.0 - 0.002
-            freshWifiNetworks(adb.wifi.networks(serial, saved = false, timeoutMs = timeoutMs), maxAge)
+            val maxAgeMs = requestedAt.elapsedNow().inWholeMilliseconds - 2
+            readAccessPoints(timeoutMs).filter { it.hasAgeMs() && it.ageMs < maxAgeMs }.ifEmpty { null }
         }
     }
 
     /** Select a saved SSID in Settings, or give Android credentials for an open/Personal network. */
-    suspend fun connect(ssid: String, security: String?, password: String?, verificationTimeoutMs: Long) {
+    suspend fun connect(ssid: String, security: WifiSecurity?, password: String?, verificationTimeoutMs: Long) {
         require(ssid.encodeToByteArray().size in 1..32 && ssid.none { it.isISOControl() || it == '\u2028' || it == '\u2029' }) {
             "SSID must be printable text between 1 and 32 UTF-8 bytes"
         }
-        require(security == null || security in setOf("open", "owe", "wpa2", "wpa3")) { "security must be open, owe, wpa2 or wpa3" }
-        if (security == "wpa2" || security == "wpa3") {
+        val shellName = security?.let { requireNotNull(JOINABLE[it]) { "security must be OPEN, OWE, WPA2_PERSONAL or WPA3_PERSONAL" } }
+        if (security == WifiSecurity.WIFI_SECURITY_WPA2_PERSONAL || security == WifiSecurity.WIFI_SECURITY_WPA3_PERSONAL) {
             require(!password.isNullOrEmpty() && password.encodeToByteArray().size <= 64 && '\u0000' !in password) {
-                "a valid Wi-Fi password is required for wpa2 or wpa3"
+                "a valid Wi-Fi password is required for WPA2 or WPA3 Personal"
             }
         } else {
-            require(password == null) { "a Wi-Fi password applies only to wpa2 or wpa3" }
+            require(password == null) { "a Wi-Fi password applies only to WPA2 or WPA3 Personal" }
         }
         require(verificationTimeoutMs in 1..MAX_WAIT_MS) { "Wi-Fi verification wait must be 1 to $MAX_WAIT_MS milliseconds" }
 
@@ -67,9 +85,9 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
                         if (WIFI_ENABLED in status(timeoutMs).lineSequence()) Unit else null
                     }
                 }
-                if (security == null) {
+                if (shellName == null) {
                     selectSaved(ssid)
-                } else if (!adb.wifi.requestConnection(serial, ssid, security, password)) {
+                } else if (!adb.wifi.requestConnection(serial, ssid, shellName, password)) {
                     if (!serial.startsWith("emulator-")) {
                         throw DeviceSettingException(serial, "Android did not permit the Wi-Fi shell join command")
                     }
@@ -83,11 +101,7 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
     }
 
     private suspend fun selectSaved(ssid: String) {
-        val networks = adb.wifi.networks(serial, saved = true, timeoutMs = ADB_TIMEOUT_MS)
-        // AOSP pads the network ID to 12 columns and places the security type last.
-        val saved = networks.lineSequence().filter { it.take(12).trim().toIntOrNull() != null }
-            .map { it.drop(13).trimEnd().substringBeforeLast(' ').trimEnd(' ') }
-        if (ssid.trimEnd(' ') !in saved) throw DeviceSettingException(serial, "The requested SSID is absent from Android's saved Wi-Fi networks")
+        if (readSavedNetworks().none { it.ssid == ssid.trimEnd(' ') }) throw DeviceSettingException(serial, "The requested SSID is absent from Android's saved Wi-Fi networks")
         tapWifiRow(ssid)
     }
 
@@ -140,19 +154,16 @@ class DeviceWifi internal constructor(private val session: DeviceSession) {
         private const val ADB_TIMEOUT_MS = 10_000L
         private const val WIFI_ENABLED = "Wifi is enabled"
         private const val WIFI_DISABLED = "Wifi is disabled"
-    }
-}
 
-private val wifiScanAge = Regex("""^\s*(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\s+\d+\s+-?\d+(?:\([^)]*\))?\s+(\d+[.,]\d+)\s""")
-
-internal fun freshWifiNetworks(output: String, maxAgeSeconds: Double): String? {
-    val lines = output.lines()
-    val header = lines.first().takeIf { "Age(sec)" in it } ?: return null
-    val fresh = lines.drop(1).filter { line ->
-        val age = wifiScanAge.find(line)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
-        age != null && age < maxAgeSeconds
+        /** What `cmd wifi connect-network` calls each security type it can join with. */
+        private val JOINABLE =
+            mapOf(
+                WifiSecurity.WIFI_SECURITY_OPEN to "open",
+                WifiSecurity.WIFI_SECURITY_OWE to "owe",
+                WifiSecurity.WIFI_SECURITY_WPA2_PERSONAL to "wpa2",
+                WifiSecurity.WIFI_SECURITY_WPA3_PERSONAL to "wpa3",
+            )
     }
-    return if (fresh.isEmpty()) null else (listOf(header) + fresh).joinToString("\n")
 }
 
 private val connectedSsid = Regex("""^Wifi is connected to "(.*)"$""")

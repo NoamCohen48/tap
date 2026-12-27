@@ -3,8 +3,10 @@ package io.github.noamcohen48.tap.daemon.grpc
 import io.github.noamcohen48.tap.api.v1.ConnectWifiRequest
 import io.github.noamcohen48.tap.api.v1.ConnectWifiResponse
 import io.github.noamcohen48.tap.api.v1.DeviceCall
-import io.github.noamcohen48.tap.api.v1.ListWifiNetworksRequest
-import io.github.noamcohen48.tap.api.v1.ListWifiNetworksResponse
+import io.github.noamcohen48.tap.api.v1.ListSavedWifiNetworksRequest
+import io.github.noamcohen48.tap.api.v1.ListSavedWifiNetworksResponse
+import io.github.noamcohen48.tap.api.v1.ListWifiAccessPointsRequest
+import io.github.noamcohen48.tap.api.v1.ListWifiAccessPointsResponse
 import io.github.noamcohen48.tap.api.v1.ScanWifiRequest
 import io.github.noamcohen48.tap.api.v1.ScanWifiResponse
 import io.github.noamcohen48.tap.api.v1.SetAccessibilityDisplayRequest
@@ -185,19 +187,23 @@ internal class ConditionHandlers(
         attachedDevice.recorded({ setDevice(logged) }) { block(attachedDevice.deviceSession.conditions) }
     }
 
-    suspend fun listWifiNetworks(request: ListWifiNetworksRequest): ListWifiNetworksResponse =
+    suspend fun listWifiAccessPoints(request: ListWifiAccessPointsRequest): ListWifiAccessPointsResponse =
         reply {
-            val networks = wifi(request.clientConnectionId, request.attachedDeviceId, "list_wifi_networks") {
-                it.listNetworks(request.saved)
-            }
-            ListWifiNetworksResponse.newBuilder().setNetworks(networks).build()
+            val found = wifi(request.clientConnectionId, request.attachedDeviceId, "list_wifi_access_points") { it.accessPoints() }
+            ListWifiAccessPointsResponse.newBuilder().addAllAccessPoints(found).build()
+        }
+
+    suspend fun listSavedWifiNetworks(request: ListSavedWifiNetworksRequest): ListSavedWifiNetworksResponse =
+        reply {
+            val saved = wifi(request.clientConnectionId, request.attachedDeviceId, "list_saved_wifi_networks") { it.savedNetworks() }
+            ListSavedWifiNetworksResponse.newBuilder().addAllNetworks(saved).build()
         }
 
     suspend fun scanWifi(request: ScanWifiRequest): ScanWifiResponse =
         reply {
             val timeout = if (request.hasWaitTimeoutMs()) request.waitTimeoutMs else null
-            val networks = wifi(request.clientConnectionId, request.attachedDeviceId, "scan_wifi") { it.scan(timeout) }
-            ScanWifiResponse.newBuilder().apply { networks?.let(::setNetworks) }.build()
+            val found = wifi(request.clientConnectionId, request.attachedDeviceId, "scan_wifi") { it.scan(timeout) }
+            ScanWifiResponse.newBuilder().addAllAccessPoints(found.orEmpty()).build()
         }
 
     suspend fun connectWifi(request: ConnectWifiRequest): ConnectWifiResponse =

@@ -45,6 +45,12 @@ def fail(context, code, reason, message: str, serial: str = "") -> None:
     context.abort(code, message)
 
 
+def wifi_access_point(**fields) -> pb.WifiAccessPoint:
+    return pb.WifiAccessPoint(**{
+        "ssid": "Lab Wi-Fi", "bssid": "02:15:b2:00:00:01", "frequency_mhz": 2437, "signal_dbm": -50,
+        "security": [pb.WIFI_SECURITY_WPA2_PERSONAL, pb.WIFI_SECURITY_WPA3_PERSONAL], "capabilities": "[RSN-PSK+SAE-CCMP][ESS]", **fields})
+
+
 class FakeConnections(client_connection_pb2_grpc.ClientConnectionServiceServicer):
     """Connect/Observe/Disconnect/Info. ``observe_mode``: "hello" (``observing``, then
     ``extra_events`` heartbeats, then park until ``drop`` or ``close_with``), "empty" (end at
@@ -510,13 +516,19 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         if self.wifi_failure is not None:
             fail(context, *self.wifi_failure)
 
-    def ListWifiNetworks(self, request, context):
-        self._wifi("list_wifi_networks", request, context)
-        return pb.ListWifiNetworksResponse(networks="Lab Wi-Fi (saved)" if request.saved else "Lab Wi-Fi (nearby)")
+    def ListWifiAccessPoints(self, request, context):
+        self._wifi("list_wifi_access_points", request, context)
+        return pb.ListWifiAccessPointsResponse(access_points=[
+            wifi_access_point(age_ms=250), wifi_access_point(ssid="", security=[pb.WIFI_SECURITY_OPEN], capabilities="[ESS]")])
+
+    def ListSavedWifiNetworks(self, request, context):
+        self._wifi("list_saved_wifi_networks", request, context)
+        return pb.ListSavedWifiNetworksResponse(networks=[
+            pb.SavedWifiNetwork(network_id=4, ssid="Lab Wi-Fi", security=[pb.WIFI_SECURITY_WPA2_PERSONAL, 99])])
 
     def ScanWifi(self, request, context):
         self._wifi("scan_wifi", request, context)
-        return pb.ScanWifiResponse(networks="Lab Wi-Fi (fresh)" if request.HasField("wait_timeout_ms") else None)
+        return pb.ScanWifiResponse(access_points=[wifi_access_point(age_ms=20)] if request.HasField("wait_timeout_ms") else [])
 
     def ConnectWifi(self, request, context):
         self._wifi("connect_wifi", request, context)

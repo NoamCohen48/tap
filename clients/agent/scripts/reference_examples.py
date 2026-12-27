@@ -371,9 +371,8 @@ EXAMPLES: dict[str, list[tuple[str, str]]] = {
     "wifi": [
         ("tap-agent wifi scan", "Wi-Fi scan requested"),
         ("tap-agent wifi scan --wait --timeout 15s",
-         "BSSID              Frequency      RSSI      Age(sec)  SSID       Flags\n"
-         "02:15:b2:00:00:01   2437           -50       0.273     Lab Wi-Fi  [ESS]"),
-        ("tap-agent wifi list --saved", "Network Id SSID Security type\n4            Lab Wi-Fi                        WPA2"),
+         '"Lab Wi-Fi"  wpa2/wpa3  -50 dBm  2437 MHz  02:15:b2:00:00:01  0.3s ago'),
+        ("tap-agent wifi list --saved", '"Lab Wi-Fi"  wpa2/wpa3'),
         ("tap-agent wifi connect 'Lab Wi-Fi'", "connected to Wi-Fi 'Lab Wi-Fi'"),
     ],
     # Notifications, toasts and the clipboard

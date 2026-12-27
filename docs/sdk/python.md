@@ -45,20 +45,28 @@ On Android 11+, the Python SDK can query and scan for Wi-Fi networks on an attac
 The Tap daemon uses its configured ADB connection for each operation.
 
 ```python
-print(device.list_wifi_networks())            # Android's latest nearby scan results
-print(device.list_wifi_networks(saved=True))  # saved networks, including those out of range
-device.scan_wifi()                            # request a scan and return immediately
-print(device.scan_wifi(wait=True, timeout=15))  # wait for fresh results from a scan request
+from tap_e2e import WifiSecurity
+
+for point in device.wifi_access_points():    # Android's latest scan, which can be old
+    print(point.ssid, point.signal_dbm, point.age_ms, point.security)
+saved = device.saved_wifi_networks()         # including those out of range
+device.scan_wifi()                           # request a scan and return immediately
+fresh = device.scan_wifi(wait=True, timeout=15)  # the access points heard since
+assert any(WifiSecurity.WPA3_PERSONAL in point.security for point in fresh)
 ```
+
+A `WifiAccessPoint` has `ssid`, `bssid`, `frequency_mhz`, `signal_dbm`, `age_ms`, `security` and the raw
+`capabilities`. A `SavedWifiNetwork` has `network_id`, `ssid` and `security`. Android does not print spaces
+at the end of a name, so `ssid` never has them.
 
 To switch networks, attach an unlocked device over USB ADB or a local emulator on the Tap daemon host:
 
 ```python
 device.connect_wifi("Lab Wi-Fi")  # select a saved network visible in Android Settings
-device.connect_wifi("Guest Wi-Fi", security="open")
+device.connect_wifi("Guest Wi-Fi", security=WifiSecurity.OPEN)
 ```
 
-For WPA2 or WPA3 Personal, pass `security="wpa2"` or `security="wpa3"` and a `password`
+For WPA2 or WPA3 Personal, pass `WifiSecurity.WPA2_PERSONAL` or `WPA3_PERSONAL` and a `password`
 from your secret source. `connect_wifi` waits up to `timeout` seconds to verify the SSID
 after requesting the connection. Android keeps the saved profiles after detach. If Tap
 enabled Wi-Fi for the connection, detach restores the original Wi-Fi switch state. Catch
