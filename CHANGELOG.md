@@ -102,6 +102,9 @@ name the components affected. Earlier releases used independent version lines. T
 - **tap-agent**: `capture clean` deletes only folders that belong to the bundle it removes, and with `--device` only that
   device's. It could delete another bundle that had taken the folder's place. Bundles taken before this release stay
   on disk. On MCP it is a tool of its own, `capture_clean`, marked as destructive.
+  An empty `--device ""` is refused; it cleaned the captures of every device.
+- **tap-agent** (breaking): an MCP tool refuses an argument it does not have. A misspelled one was ignored, so `sensitve=true`
+  left a password in the history and `capture_clean` with `serial` instead of `device` cleaned every device's captures.
 - **tap-agent**: `do` checks every step's arguments before the first one runs, and an error about a line with
   `--sensitive` never shows the line.
 - **tap-agent**: `wait` and `scroll-until` (MCP `wait`, `scroll_until`) now print what changed on the screen when

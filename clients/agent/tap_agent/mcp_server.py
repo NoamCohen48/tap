@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 from mcp.server.mcpserver import MCPServer  # pyright: ignore[reportMissingImports]
 
-from .commands.build_mcp import add_tools
+from .commands.build_mcp import tools
 from .core import Agent
 
 INSTRUCTIONS = """\
@@ -52,9 +52,7 @@ def create_server(
             agents[name] = build(name)
         return agents[name]
 
-    server: MCPServer = MCPServer("tap", instructions=INSTRUCTIONS)
-    add_tools(server, agent, allow_run=allow_run)
-    return server
+    return MCPServer("tap", instructions=INSTRUCTIONS, tools=tools(agent, allow_run=allow_run))
 
 
 def serve(default_session: str | None = None, *, allow_run: bool = False) -> None:

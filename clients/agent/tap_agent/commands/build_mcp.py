@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator, Mapping
 from typing import Annotated, Any, Literal
 
 import anyio  # pyright: ignore[reportMissingImports]
-from mcp.server.mcpserver import MCPServer  # pyright: ignore[reportMissingImports]
+from mcp.server.mcpserver.tools import Tool  # pyright: ignore[reportMissingImports]
 from mcp_types import (  # pyright: ignore[reportMissingImports]
     CallToolResult,
     ContentBlock,
@@ -25,13 +25,27 @@ from .registry import READS, SECONDS, Arg, Command, Entry, Image, Param, Result
 STEP = Entry("mcp", step_options)
 
 
-def add_tools(server: MCPServer, agent_for: Callable[[str], Agent], *, allow_run: bool = False) -> None:
+def tools(agent_for: Callable[[str], Agent], *, allow_run: bool = False) -> list[Tool]:
+    built = []
     for command in COMMANDS.values():
         if "mcp" in command.entries and (allow_run or not command.opt_in):
             effect = command.effect
             hints = None if effect is None else ToolAnnotations(
                 read_only_hint=effect.read_only, destructive_hint=effect.destructive, idempotent_hint=effect.idempotent)
-            server.tool(name=command.tool, description=command.about, annotations=hints)(_tool(command, agent_for))
+            built.append(_strict(Tool.from_function(_tool(command, agent_for), name=command.tool, description=command.about, annotations=hints)))
+    return built
+
+
+def _strict(tool: Tool) -> Tool:
+    """The tool, refusing arguments it does not have. The library drops them: a misspelled ``device`` would
+    clean every device's captures, and a misspelled ``sensitive`` would leave a password in the history."""
+
+    class Arguments(tool.fn_metadata.arg_model, extra="forbid"):  # type: ignore[name-defined, misc]
+        pass
+
+    tool.fn_metadata.arg_model = Arguments
+    tool.parameters["additionalProperties"] = False
+    return tool
 
 
 def _tool(command: Command, agent_for: Callable[[str], Agent]) -> Callable[..., Any]:
@@ -50,7 +64,9 @@ def _tool(command: Command, agent_for: Callable[[str], Agent]) -> Callable[..., 
             values = {param.name: _value(param, given[param.mcp_name]) for param in params}
             step = {param.name: values.pop(param.name) for param in STEP.params} if entry.observes else {}
             agent = agent_for(given.get("session", ""))
-            device = given.get("device") or None
+            device = given.get("device")
+            if not device and not (entry.device is not None and entry.device.blank):
+                device = None
             return await anyio.to_thread.run_sync(lambda: _run(command, entry, agent, device, values, step))
         except AgentError as error:
             return _error(error)
@@ -167,6 +183,8 @@ def _type(param: Param) -> Any:
 
 
 def _text_field(name: str, arg: Arg) -> inspect.Parameter:
+    if arg.blank:
+        return inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=Annotated[str | None, Field(description=arg.help)])
     annotation = Annotated[str, BeforeValidator(lambda value: "" if value is None else value), Field(description=arg.help)]
     return inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default="", annotation=annotation)
 

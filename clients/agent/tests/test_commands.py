@@ -92,8 +92,8 @@ def test_the_command_line_reads_what_the_function_takes(poke):
 
 @pytest.mark.anyio
 async def test_the_tool_takes_the_same_as_json(poke):
-    server, agent = MCPServer("test"), _Agent()
-    build_mcp.add_tools(server, lambda session: agent)
+    agent = _Agent()
+    server = MCPServer("test", tools=build_mcp.tools(lambda session: agent))
     async with Client(server, mode="legacy") as client:
         (tool,) = (await client.list_tools()).tools
         fields = tool.input_schema["properties"]
@@ -116,6 +116,8 @@ async def test_the_tool_takes_the_same_as_json(poke):
         for wrong in ({}, {"target": "x", "how": "gently"}, {"target": "x", "within_seconds": 121}, {"target": "x", "events": ["nothing"]}):
             assert (await client.call_tool("poke_it", wrong)).is_error
         assert poke == []
+        misspelled = await client.call_tool("poke_it", {"target": "x", "setle": False})
+        assert misspelled.is_error and "setle" in misspelled.content[0].text and poke == []
 
 
 def cli_parser():
