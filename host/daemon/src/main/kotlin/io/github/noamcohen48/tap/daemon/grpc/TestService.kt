@@ -84,7 +84,6 @@ class TestService internal constructor(
         return failure
             .toBuilder()
             .setType(failure.type.take(MAX_TYPE_CHARS))
-            .setMessage(failure.message.take(MAX_MESSAGE_CHARS))
             .build()
     }
 
@@ -93,7 +92,6 @@ class TestService internal constructor(
         const val MAX_SOURCE_CHARS = 1024 * 1024
         const val MAX_ID_CHARS = 2_048
         const val MAX_TYPE_CHARS = 256
-        const val MAX_MESSAGE_CHARS = 8_192
         val REPORTED = setOf(TestOutcome.TEST_OUTCOME_PASSED, TestOutcome.TEST_OUTCOME_FAILED, TestOutcome.TEST_OUTCOME_SKIPPED)
     }
 }

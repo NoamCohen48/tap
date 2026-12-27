@@ -8,6 +8,15 @@ class LogRedactorTest {
     private val redactor = LogRedactor()
 
     @Test
+    fun `the secrets of two devices are hidden whole whichever comes first`() {
+        val short = LogRedactor().apply { literal("horse") }
+        val long = LogRedactor().apply { literal("correct horse battery") }
+        for (order in listOf(listOf(short, long), listOf(long, short))) {
+            assertEquals("typed <redacted>.", LogRedactor.redact("typed correct horse battery.", order))
+        }
+    }
+
+    @Test
     fun `auth headers lose their value and keep their name`() {
         assertEquals("Authorization: <redacted>", redactor.redact("Authorization: Bearer abc.def.ghi"))
         assertEquals("--> Cookie: <redacted>", redactor.redact("--> Cookie: session=1; theme=dark"))

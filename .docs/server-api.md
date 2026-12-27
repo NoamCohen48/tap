@@ -386,7 +386,7 @@ calls, the kept screens and their trees, the log of its apps, the failure, and t
 since the daemon reads no project files. The page (`web/run`) is bundled in the daemon like the driver, and the
 file is that page with a gzipped `TestRecord` in it. Its content security policy allows no request. At most
 25 MB: the pictures of the oldest calls go first, and `TestRecord.omitted` says so. Pictures are not redacted, so the file warns
-about passwords; texts are masked as in the history. `NOT_FOUND`: the daemon does not know the test (it
+about passwords; texts are masked as in the history, with the secrets of all the test's devices together, before they are cut. `NOT_FOUND`: the daemon does not know the test (it
 remembers the newest 500 until it stops). `FAILED_PRECONDITION`: the test still runs, or the daemon was built without the page.
 
 **Source lines.** A client may send the header `tap-source-bin`, a serialized `SourceStack`: up to 8

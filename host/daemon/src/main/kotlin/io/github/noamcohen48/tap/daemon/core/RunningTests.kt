@@ -23,13 +23,22 @@ internal class EndedTest(
     val startedAtMs: Long,
     val endedAtMs: Long,
     val outcome: TestOutcome,
-    val failure: TestFailure?,
+    failure: TestFailure?,
     /** The apps whose screens its devices kept ([EvidenceRules.packages]). */
     val packages: Set<String>,
     private val redactors: List<LogRedactor>,
 ) {
+    val failure: TestFailure? = failure?.let(::redact)
+
     /** [text] without the secrets the test's devices know. */
-    fun redact(text: String): String = redactors.fold(text) { masked, redactor -> redactor.redact(masked) }
+    fun redact(text: String): String = LogRedactor.redact(text, redactors)
+
+    /** [failure] with its message masked, and only then cut to its limit: a secret cut in two is not recognized. */
+    fun redact(failure: TestFailure): TestFailure = failure.toBuilder().setMessage(redact(failure.message).take(MAX_MESSAGE_CHARS)).build()
+
+    private companion object {
+        const val MAX_MESSAGE_CHARS = 8_192
+    }
 }
 
 /**
@@ -99,10 +108,8 @@ internal class RunningTests(
         val attempt = attempts[attemptId]?.takeIf { it.connectionId == connectionId } ?: return false
         attempts.remove(attemptId)
         val redactors = attempt.devices.map { it.eventRedactor.copy() }
-        // A client's message can quote what a test typed: activity readers get it without the secrets.
-        val shown = failure?.toBuilder()?.setMessage(redactors.fold(failure.message) { text, redactor -> redactor.redact(text) })?.build()
         attempt.devices.forEach { if (it.testAttemptId == attemptId) it.testAttemptId = null }
-        ended[attemptId] =
+        val end =
             EndedTest(
                 attemptId,
                 connectionId,
@@ -112,12 +119,14 @@ internal class RunningTests(
                 attempt.startedAtMs,
                 System.currentTimeMillis(),
                 outcome,
-                shown,
+                failure,
                 attempt.devices.flatMapTo(attempt.packages) { it.evidenceRules.packages },
                 redactors,
             )
+        ended[attemptId] = end
         val finished = TestFinished.newBuilder().setTestAttemptId(attemptId).setTest(attempt.test).setOutcome(outcome)
-        shown?.let(finished::setFailure)
+        // A client's message can quote what a test typed: activity readers get it without the secrets.
+        end.failure?.let(finished::setFailure)
         activity.append(Activity.newBuilder().setClientConnectionId(connectionId).setTestFinished(finished))
         return true
     }

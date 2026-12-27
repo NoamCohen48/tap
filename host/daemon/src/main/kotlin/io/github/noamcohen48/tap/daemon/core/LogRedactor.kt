@@ -86,10 +86,14 @@ internal class LogRedactor {
         }
 
     /** [text] with every secret replaced. */
-    fun redact(text: String): String {
-        if (text.isEmpty()) return text
+    fun redact(text: String): String = redact(text, listOf(this))
+
+    /** Where [text] has a secret of this attachment. */
+    private fun find(
+        text: String,
+        secrets: MutableList<IntRange>,
+    ) {
         val (literals, patterns) = synchronized(lock) { literals to patterns }
-        val secrets = mutableListOf<IntRange>()
         for (literal in literals) {
             var at = text.indexOf(literal)
             while (at >= 0) {
@@ -98,35 +102,48 @@ internal class LogRedactor {
             }
         }
         for (pattern in patterns) find(pattern, text, group = 1, secrets)
-        for ((pattern, group) in BUILT_IN) find(pattern, text, group, secrets)
-        if (secrets.isEmpty()) return text
-        secrets.sortBy { it.first }
-        val result = StringBuilder(text.length)
-        var copied = 0
-        for (secret in secrets) {
-            // One that starts inside the last only makes it longer.
-            if (copied == 0 || secret.first > copied) result.append(text, copied, secret.first).append(REDACTED)
-            copied = maxOf(copied, secret.last + 1)
-        }
-        return result.append(text, copied, text.length).toString()
-    }
-
-    private fun find(
-        pattern: Pattern,
-        text: String,
-        group: Int,
-        into: MutableList<IntRange>,
-    ) {
-        val matcher = pattern.matcher(text)
-        while (matcher.find()) {
-            val grouped = matcher.groupCount() >= group && matcher.start(group) >= 0
-            val start = if (grouped) matcher.start(group) else matcher.start()
-            val end = if (grouped) matcher.end(group) else matcher.end()
-            if (end > start) into += start until end
-        }
     }
 
     companion object {
+        /**
+         * [text] with every secret replaced that any of [redactors] knows. They look at it together: one
+         * after the other, a secret that is part of another's would leave the rest of that one readable.
+         */
+        fun redact(
+            text: String,
+            redactors: List<LogRedactor>,
+        ): String {
+            if (text.isEmpty()) return text
+            val secrets = mutableListOf<IntRange>()
+            for (redactor in redactors) redactor.find(text, secrets)
+            for ((pattern, group) in BUILT_IN) find(pattern, text, group, secrets)
+            if (secrets.isEmpty()) return text
+            secrets.sortBy { it.first }
+            val result = StringBuilder(text.length)
+            var copied = 0
+            for (secret in secrets) {
+                // One that starts inside the last only makes it longer.
+                if (copied == 0 || secret.first > copied) result.append(text, copied, secret.first).append(REDACTED)
+                copied = maxOf(copied, secret.last + 1)
+            }
+            return result.append(text, copied, text.length).toString()
+        }
+
+        private fun find(
+            pattern: Pattern,
+            text: String,
+            group: Int,
+            into: MutableList<IntRange>,
+        ) {
+            val matcher = pattern.matcher(text)
+            while (matcher.find()) {
+                val grouped = matcher.groupCount() >= group && matcher.start(group) >= 0
+                val start = if (grouped) matcher.start(group) else matcher.start()
+                val end = if (grouped) matcher.end(group) else matcher.end()
+                if (end > start) into += start until end
+            }
+        }
+
         const val REDACTED = "<redacted>"
         const val MIN_LITERAL_CHARS = 4
         const val MAX_LITERALS = 4_096
