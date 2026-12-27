@@ -17,6 +17,10 @@ from google.protobuf.message import Message
 from tap_e2e import Selector  # pyright: ignore[reportMissingImports]
 
 
+PASSWORD_FIELDS = ("text", "hint", "error", "content_description", "selector", "candidates")
+"""What an SDK value of a password field may say of its content."""
+
+
 def json_value(value: Any) -> Any:
     """Convert SDK values to JSON data, never implicitly decoding artifact bytes."""
     if isinstance(value, Selector):
@@ -28,7 +32,7 @@ def json_value(value: Any) -> Any:
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         result = {field.name: json_value(getattr(value, field.name)) for field in dataclasses.fields(value)}
         if result.get("password") is True:
-            for key in ("text", "hint", "error", "content_description", "selector", "selector_candidates"):
+            for key in PASSWORD_FIELDS:
                 if key in result:
                     result[key] = None
         return result
