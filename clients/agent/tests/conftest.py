@@ -25,6 +25,8 @@ fake = fake_daemon.fake  # the fixture
 def private_default_agent_storage(monkeypatch, tmp_path):
     """CLI tests must not read or change the developer's default history catalog."""
     monkeypatch.setenv("TAP_AGENT_DIR", str(tmp_path / "agent-default"))
+    # The CLI's own name for this checkout is another one than the ``agent`` fixture's.
+    monkeypatch.setenv("TAP_AGENT_SESSION", "agent")
 
 
 @pytest.fixture

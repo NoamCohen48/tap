@@ -10,7 +10,8 @@ tap-agent emulator-stop LAUNCH_ID             # after release
 ## Several devices
 
 `attach` each one, then add `--device SERIAL` to every step. `detach --device SERIAL` frees one and keeps the rest.
-`--session NAME` keeps independent work apart. When somebody else holds a device, take another or wait with
+Each project has its own session; `--session NAME` keeps two agents in one project apart, also when `attach` says
+that the device was already attached and it was not you. When somebody else holds a device, take another or wait with
 `attach SERIAL --wait-for-device 5m`; never end a session that is not yours.
 
 ## Quarantined devices

@@ -47,10 +47,12 @@ class Sessions(Deaths):
             if evidence not in (None, "on-failure", "off"):
                 raise AgentError("evidence must be on-failure or off", EXIT_USAGE)
             entry = self._held()
-            created = entry is None
+            created, used = entry is None, ""
             if entry is None:
                 connection = self.client.connect(self.session, hold=DEFAULT_IDLE if idle is None else idle)
             else:
+                # Its last call may have been another agent's of this project.
+                used = f"last used {format_duration(round(entry.idle))} ago; if that was not you, use a session name of your own"
                 if idle is not None and entry.hold is not None and round(idle * 1000) != round(entry.hold * 1000):
                     raise AgentError(
                         f"session {self.session!r} already has an idle timeout of {format_duration(entry.hold)}; "
@@ -68,7 +70,7 @@ class Sessions(Deaths):
                             f"{'with' if now.image else 'without'} pictures; detach it first to change that", EXIT_USAGE)
                     if not learn and attached.learn:
                         raise AgentError(f"{serial} is already attached with learning on; detach it first to change that", EXIT_USAGE)
-                    return f"{serial} is already attached to session {self.session!r}"
+                    return f"{serial} is already attached to session {self.session!r}, {used}"
             try:
                 device = connection.attach_device(
                     serial, wait_for_device=wait_for_device, inspect_quarantined=inspect_quarantined,
@@ -85,6 +87,8 @@ class Sessions(Deaths):
                 f"attached {serial} to session {self.session!r}, "
                 f"idle timeout {format_duration(connection.hold or idle)}"
             )
+            if entry is not None and entry.attached_devices:
+                text += f"\nthe session already had {', '.join(d.serial for d in entry.attached_devices)}, {used}"
             if device.quarantine_reason is not None:
                 text += (
                     f"\n{serial} is quarantined ({device.quarantine_reason}): inspect and fix it; "

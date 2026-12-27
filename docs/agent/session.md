@@ -10,13 +10,17 @@ $ tap-agent devices
 85e49002  FREE
 emulator-5554  FREE
 $ tap-agent attach emulator-5554
-attached emulator-5554 to session 'agent', idle timeout 15m
+attached emulator-5554 to session 'agent-shop-3f9a1c', idle timeout 15m
 ```
 
 A **session** is a held connection on the server. It outlives each CLI call, is shared by the
 CLI and the MCP server, and holds the device exclusively, as a test does, until `release` or
-15 idle minutes (a `listen --for` counts as use for as long as it runs). `--session NAME` (or
-`TAP_AGENT_SESSION`) keeps several apart.
+15 idle minutes (a `listen --for` counts as use for as long as it runs).
+
+Each project has a session of its own, named after the root of its Git checkout (outside one, the
+working directory), so agents of two projects cannot drive each other's device. The CLI and an MCP
+server started in the same project share it. Two agents in one project need `--session NAME` (or
+`TAP_AGENT_SESSION`, MCP `session`): `attach` says when the device was already attached, and when it was last used.
 
 ### Force a fresh driver
 
@@ -40,7 +44,7 @@ reason. An agent can look at it and fix it before it goes back into service:
 
 ```console
 $ tap-agent attach 85e49002 --quarantined
-attached 85e49002 to session 'agent', idle timeout 15m
+attached 85e49002 to session 'agent-shop-3f9a1c', idle timeout 15m
 85e49002 is quarantined (BOOT_CHANGED: the device rebooted during a session): inspect and fix it; it stays quarantined after detach until `devices unquarantine 85e49002`
 $ tap-agent screenshot          # snapshot, act, as usual
 $ tap-agent detach
@@ -115,7 +119,7 @@ you trust to execute Python on the MCP host. The tool accepts `code` or `path`, 
 stdout and stderr, capped at 64 KiB each, along with the summary and exit code.
 
 For Kotlin, attach with `tap-agent attach SERIAL` and then run your Kotlin program normally.
-It can pick up the device with `client.resume("agent").attachedDevices()`. See the
+It can pick up the device with `client.resume(NAME).attachedDevices()`, with the session name `attach` printed. See the
 [Kotlin session example](../sdk/kotlin.md#join-a-tap-agent-session).
 
 ## Catch toasts between actions

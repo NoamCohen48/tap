@@ -197,7 +197,7 @@ using the same device.
 @OptIn(ExperimentalTapApi::class)
 fun main() = runBlocking {
     TapClient.create().use { client ->
-        val connection = client.resume("agent")
+        val connection = client.resume("agent-shop-3f9a1c") // the name `tap-agent attach` printed
         val device = connection.attachedDevices().single { it.serial == "emulator-5554" }
         tapScope { device.pressBack() }
     }

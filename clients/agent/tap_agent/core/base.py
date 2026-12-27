@@ -19,12 +19,12 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
     TapError,
 )
 
+from .. import project
 from ..records import RecordError, RecordStore
 from ..step_capture import CURRENT, lost_answer, may_have_run, one_step, sent_nothing
 from ..targets import Target, UsageError, parse_target
 from .common import EXIT_NO_DAEMON, EXIT_USAGE, MAY_HAVE_RUN, AgentError, _hint
 
-DEFAULT_SESSION = "agent"
 T = TypeVar("T")
 
 
@@ -38,7 +38,7 @@ class AgentBase:
         client: TapClient | None = None,
         out_dir: str | os.PathLike[str] | None = None,
     ):
-        self.session = session or os.environ.get("TAP_AGENT_SESSION") or DEFAULT_SESSION
+        self.session = session or os.environ.get("TAP_AGENT_SESSION") or project.session_name()
         self._client = client
         self._owns_client = client is None
         self.out_dir = pathlib.Path(out_dir or os.environ.get("TAP_AGENT_DIR") or ".tap/agent")
@@ -124,7 +124,9 @@ class AgentBase:
     def _connection(self) -> TapConnection:
         entry = self._held()
         if entry is None:
-            raise AgentError(f"no session {self.session!r}; start one with `attach <serial>`")
+            others = sorted(repr(c.name) for c in self.client.connections() if c.hold is not None)
+            raise AgentError(f"no session {self.session!r}; start one with `attach <serial>`"
+                             + (f"\nother sessions, which may be another agent's: {', '.join(others)}" if others else ""))
         return TapConnection(self.client, entry.id, name=entry.name, hold=entry.hold)
 
     def _attached(self, serial: str) -> bool:

@@ -25,6 +25,7 @@ from typing import Any
 from tap_e2e import ElementSnapshot, ErrorCode, FrontWindow, NodeFlag, ScreenNode, ScreenSnapshot
 from tap_e2e.device import _responsive_device_commands
 
+from . import project
 from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep
 from .steps import FIND_TIMEOUT, IN_PLACE, INPUTS, PERMISSION_BUTTON, Report, Step, _code, execute, parse
 from .targets import UsageError, _split, parse_key, parse_target
@@ -557,8 +558,7 @@ def _other_target(step: Step, now: Facts, then: Facts) -> str | None:
 
 def folder() -> pathlib.Path:
     """``tap-routines`` at the root of the Git checkout, or in the working directory outside one."""
-    here = pathlib.Path.cwd()
-    return next((place for place in (here, *here.parents) if (place / ".git").exists()), here) / DIRECTORY
+    return project.root() / DIRECTORY
 
 
 def _path(name: str) -> pathlib.Path:
