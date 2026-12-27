@@ -339,8 +339,11 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         return self.capabilities
 
     def Attach(self, request, context):
-        self.attach_requests.append(request)
-        self.attaches.append((request.serial, request.lease_timeout_ms))
+        self.attach_requests.append(pb.AttachRequest.FromString(request.SerializeToString()))
+        serials = [request.serial, *request.alternative_serials]
+        self.attaches.append((*serials, request.lease_timeout_ms))
+        usable = [serial for serial in serials if serial not in self.quarantined]
+        request.serial = next((serial for serial in usable if serial not in self.busy), usable[0] if usable else serials[0])
         if request.serial in self.busy and not request.HasField("lease_timeout_ms"):
             fail(
                 context,

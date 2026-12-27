@@ -14,12 +14,15 @@ import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.AudioSettings
 import io.github.noamcohen48.tap.host.DEVICE_SESSION_CLOSE_TIMEOUT_MS
+import io.github.noamcohen48.tap.host.DeviceBusyException
 import io.github.noamcohen48.tap.host.DeviceDoctor
+import io.github.noamcohen48.tap.host.DeviceQuarantinedException
 import io.github.noamcohen48.tap.host.DeviceSession
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
 import io.github.noamcohen48.tap.host.LogcatCapture
 import io.github.noamcohen48.tap.host.ScrcpyAudioSource
 import io.github.noamcohen48.tap.host.ScrcpyVideoSource
+import io.github.noamcohen48.tap.host.SessionJournalStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -57,6 +60,9 @@ const val DAEMON_SHUTDOWN_TOTAL_MS = 30_000L
 
 /** What learning may take of [TapDaemon.close]; the next start adds the rest. */
 private const val LEARN_ON_CLOSE_MS = 5_000L
+
+/** How often an attach that waits for any of several devices looks whether one is free. */
+private const val FREE_POLL_MS = 200L
 
 /** How long a new connection may go without an Observe stream before it is reaped. */
 const val OBSERVE_GRACE_MS = 30_000L
@@ -652,6 +658,40 @@ class TapDaemon internal constructor(
         stage: String,
         block: suspend () -> T,
     ): T = AttachmentTimings(serial, config.log).measure(stage, block)
+
+    /**
+     * Attaches the first of [serials] that is free. When none is, waits up to [AttachDeviceOptions.leaseTimeoutMs]
+     * for whichever another session lets go of first. Quarantined ones are passed over, until no other is left.
+     */
+    suspend fun attachFirstFree(
+        ownerConnectionId: String,
+        serials: List<String>,
+        options: AttachDeviceOptions,
+    ): AttachedDevice {
+        serials.singleOrNull()?.let { return attachDevice(ownerConnectionId, it, options) }
+        val deadlineNanos = deadlineAfterMs(options.leaseTimeoutMs)
+        val candidates = serials.toMutableList()
+        var quarantined: DeviceQuarantinedException? = null
+        while (true) {
+            for (serial in candidates.toList()) {
+                try {
+                    return attachDevice(ownerConnectionId, serial, options.copy(leaseTimeoutMs = 0))
+                } catch (_: DeviceBusyException) {
+                    // Held by another session: try the next.
+                } catch (error: DeviceQuarantinedException) {
+                    quarantined = quarantined ?: error
+                    candidates -= serial
+                }
+            }
+            if (candidates.isEmpty()) throw checkNotNull(quarantined)
+            if (remainingMs(deadlineNanos) <= 0) throw DeviceBusyException(candidates.first(), options.leaseTimeoutMs)
+            // Reads who holds each lock without taking it, so that waiting never makes another attach fail as busy.
+            val locks = candidates.map { SessionJournalStore(config.journalRoot, it) }
+            do {
+                delay(remainingMs(deadlineNanos).coerceIn(1, FREE_POLL_MS))
+            } while (remainingMs(deadlineNanos) > 0 && locks.all { it.isLeased() })
+        }
+    }
 
     suspend fun attachDevice(
         ownerConnectionId: String,

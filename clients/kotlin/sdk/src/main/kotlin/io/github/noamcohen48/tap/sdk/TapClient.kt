@@ -545,9 +545,21 @@ class TapConnection internal constructor(
         serial: String,
         timeouts: Timeouts = Timeouts(),
         options: DeviceOptions = DeviceOptions(),
+    ): Device = attachDevice(listOf(serial), timeouts, options)
+
+    /**
+     * Attach the first of [serials] that is free, in their order, or while waiting
+     * ([DeviceOptions.waitForDevice]) the one that comes free first. Quarantined ones are passed
+     * over. [Device.serial] says which it was.
+     */
+    suspend fun attachDevice(
+        serials: List<String>,
+        timeouts: Timeouts = Timeouts(),
+        options: DeviceOptions = DeviceOptions(),
     ): Device {
+        require(serials.isNotEmpty()) { "attachDevice needs at least one serial" }
         ensureUsable("Device.attachDevice")
-        val device = Device.attachDevice(this, serial, timeouts, options, deviceBounds)
+        val device = Device.attachDevice(this, serials, timeouts, options, deviceBounds)
         val terminal: Throwable? =
             stateMutex.withLock {
                 liveDevices.add(device)

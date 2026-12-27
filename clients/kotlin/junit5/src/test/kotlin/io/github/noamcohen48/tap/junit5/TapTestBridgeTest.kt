@@ -700,7 +700,7 @@ class TapTestBridgeTest {
     }
 
     @Test
-    fun `a single role moves past a busy device and waits only when all are busy`() =
+    fun `a single role asks for any of its devices`() =
         runBlocking<Unit> {
             val connection = client().connect("test")
             try {
@@ -715,26 +715,12 @@ class TapTestBridgeTest {
                 fakeDevices.busySerials.add("serial-aaa")
                 val moved = tapScope { extension.openSingle(connection, "device", listOf("serial-aaa", "serial-bbb"), config) }
                 assertEquals("serial-bbb", moved.getValue("device").serial)
-                assertEquals(listOf("serial-aaa", "serial-bbb"), fakeDevices.opens.toList())
-                assertEquals(listOf(0L, 0L), fakeDevices.waits.toList())
+                // One request: the server waits for whichever comes free first.
+                assertEquals(listOf("serial-aaa,serial-bbb"), fakeDevices.opens.toList())
+                assertEquals(listOf(7_000L), fakeDevices.waits.toList())
                 tapScope { moved.getValue("device").detach() }
 
-                fakeDevices.opens.clear()
-                fakeDevices.waits.clear()
-                fakeDevices.busySerials.add("serial-bbb")
-                val waited = tapScope { extension.openSingle(connection, "device", listOf("serial-bbb", "serial-aaa"), config) }
-                // Every device busy: the first candidate is attached again, now with the wait.
-                assertEquals("serial-bbb", waited.getValue("device").serial)
-                assertEquals(listOf("serial-bbb", "serial-aaa", "serial-bbb"), fakeDevices.opens.toList())
-                assertEquals(listOf(0L, 0L, 7_000L), fakeDevices.waits.toList())
-                tapScope { waited.getValue("device").detach() }
-
-                // A quarantined device is moved past too; the one worth waiting for is the busy one.
-                fakeDevices.busySerials.remove("serial-aaa")
                 fakeDevices.quarantinedSerials.add("serial-aaa")
-                val past = tapScope { extension.openSingle(connection, "device", listOf("serial-aaa", "serial-bbb"), config) }
-                assertEquals("serial-bbb" to 7_000L, past.getValue("device").serial to fakeDevices.waits.last())
-                tapScope { past.getValue("device").detach() }
                 assertFailsWith<DeviceQuarantinedException> {
                     tapScope { extension.openSingle(connection, "device", listOf("serial-aaa", "serial-aaa"), config) }
                 }
@@ -879,12 +865,14 @@ class TapTestBridgeTest {
         val waits = CopyOnWriteArrayList<Long>()
 
         override suspend fun attach(request: AttachRequest): AttachResponse {
-            opens.add(request.serial)
+            val serials = listOf(request.serial) + request.alternativeSerialsList
+            opens.add(serials.joinToString(","))
+            val serial = serials.firstOrNull { it !in quarantinedSerials && it !in busySerials } ?: request.serial
             waits.add(request.leaseTimeoutMs)
             val reason =
                 when {
-                    request.serial in quarantinedSerials -> io.github.noamcohen48.tap.api.v1.FailureReason.FAILURE_REASON_DEVICE_QUARANTINED
-                    request.serial in busySerials && !request.hasLeaseTimeoutMs() -> io.github.noamcohen48.tap.api.v1.FailureReason.FAILURE_REASON_DEVICE_BUSY
+                    serial in quarantinedSerials -> io.github.noamcohen48.tap.api.v1.FailureReason.FAILURE_REASON_DEVICE_QUARANTINED
+                    serial in busySerials && !request.hasLeaseTimeoutMs() -> io.github.noamcohen48.tap.api.v1.FailureReason.FAILURE_REASON_DEVICE_BUSY
                     else -> null
                 }
             if (reason != null) {
@@ -892,17 +880,17 @@ class TapTestBridgeTest {
                     io.github.noamcohen48.tap.api.v1.Failure
                         .newBuilder()
                         .setReason(reason)
-                        .setSerial(request.serial)
+                        .setSerial(serial)
                         .build()
                 val trailers = io.grpc.Metadata().apply { put(FAILURE_TRAILER, failure) }
                 throw io.grpc.Status.FAILED_PRECONDITION
-                    .withDescription("device ${request.serial} cannot be attached: $reason")
+                    .withDescription("device ${serial} cannot be attached: $reason")
                     .asException(trailers)
             }
             return AttachResponse
                 .newBuilder()
-                .setAttachedDeviceId("sess-${request.serial}")
-                .setSerial(request.serial)
+                .setAttachedDeviceId("sess-${serial}")
+                .setSerial(serial)
                 .setGeneration(1)
                 .build()
         }

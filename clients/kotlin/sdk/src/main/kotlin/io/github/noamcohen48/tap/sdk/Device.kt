@@ -1846,7 +1846,7 @@ class Device internal constructor(
     companion object {
         internal suspend fun attachDevice(
             connection: TapConnection,
-            serial: String,
+            serials: List<String>,
             timeouts: Timeouts,
             options: DeviceOptions,
             bounds: DeviceBounds = DeviceBounds(),
@@ -1857,7 +1857,8 @@ class Device internal constructor(
                 AttachRequest
                     .newBuilder()
                     .setClientConnectionId(connection.id)
-                    .setSerial(serial)
+                    .setSerial(serials.first())
+                    .addAllAlternativeSerials(serials.drop(1))
                     .setDefaultTimeoutMs(timeouts.action.inWholeMilliseconds)
                     .setDriverStart(
                         if (options.driverStart == DriverStart.COLD) {
@@ -1876,7 +1877,7 @@ class Device internal constructor(
                         if (!options.learn) setLearn(false)
                     }.build()
             val response =
-                mapped(serial) {
+                mapped(serials.singleOrNull()) {
                     connection.client.devices
                         .withDeadlineAfter(180 + options.waitForDevice.inWholeSeconds, TimeUnit.SECONDS)
                         .attach(request)

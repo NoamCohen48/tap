@@ -130,7 +130,7 @@ class Device:
     def _attach_device(
         cls,
         owner_connection: TapConnection,
-        serial: str,
+        serial: str | Sequence[str],
         timeouts: Timeouts | None = None,
         skip_driver_install: bool = False,
         wait_for_device: float = 0,
@@ -151,7 +151,7 @@ class Device:
             wait_for_device=wait_for_device, inspect_quarantined=inspect_quarantined,
             capture_logs=capture_logs, driver_start=driver_start, evidence=evidence, learn=learn,
         )
-        with mapped_errors(serial):
+        with mapped_errors(serial if isinstance(serial, str) else None):
             response = owner_connection.client.device_stub.Attach(
                 request, timeout=180 + wait_for_device
             )

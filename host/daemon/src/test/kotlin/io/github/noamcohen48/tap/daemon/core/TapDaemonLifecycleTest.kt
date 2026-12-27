@@ -57,6 +57,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import io.github.noamcohen48.tap.host.DeviceBusyException
+import io.github.noamcohen48.tap.host.DeviceQuarantinedException
+import io.github.noamcohen48.tap.host.SessionJournalStore
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -398,6 +401,40 @@ class TapDaemonLifecycleTest {
                 assertFailsWith<io.github.noamcohen48.tap.host.DeviceBusyException> { daemon.unquarantine("held1") }
             }
             assertNull(daemon.unquarantine("fresh1"))
+        }
+
+    @Test
+    fun `attaching any of several devices takes the one that comes free first`(): Unit =
+        runBlocking {
+            val config = testConfig()
+            val attempts = java.util.concurrent.CopyOnWriteArrayList<String>()
+            // Takes the serial's lock as DeviceSession.open does, for the length of the attempt.
+            val opener =
+                object : DeviceSessionOpener {
+                    override suspend fun open(config: DeviceSessionConfig): DaemonDeviceSession {
+                        attempts += config.serial
+                        if (config.serial.startsWith("broken")) throw DeviceQuarantinedException(config.serial, "why")
+                        SessionJournalStore(config.journalRoot, config.serial).acquireLease(config.leaseTimeoutMs).close()
+                        return FakeDevice(config.serial)
+                    }
+                }
+            val daemon = TapDaemon(config, opener)
+            val owner = daemon.connectClient("owner")
+            val locks = listOf("first", "second").associateWith { SessionJournalStore(config.journalRoot, it).acquireLease(0) }
+            val any = listOf("broken", "first", "second")
+            val busy = assertFailsWith<DeviceBusyException> { daemon.attachFirstFree(owner.id, any, testOptions()) }
+            assertEquals("first", busy.serial)
+
+            val waiting = async { daemon.attachFirstFree(owner.id, any, testOptions().copy(leaseTimeoutMs = 20_000)) }
+            delay(300)
+            locks.getValue("second").close()
+            assertEquals("second", withTimeout(10_000) { waiting.await() }.deviceSession.serial)
+            // The quarantined one is not asked again while waiting, and the wait opens nothing.
+            assertEquals(listOf("broken", "first", "second", "broken", "first", "second", "first", "second"), attempts)
+            locks.getValue("first").close()
+
+            assertFailsWith<DeviceQuarantinedException> { daemon.attachFirstFree(owner.id, listOf("broken", "broken-too"), testOptions()) }
+            daemon.close(5_000)
         }
 
     @Test
