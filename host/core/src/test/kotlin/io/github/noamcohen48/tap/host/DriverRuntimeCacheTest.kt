@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.host
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -66,7 +67,14 @@ class DriverRuntimeCacheTest {
         internal override suspend fun runtimeObservation(serial: String, pid: Int, rotationKeys: List<String>) =
             RuntimeObservation(rotationKeys.map { SavedState(it, state.read(serial, it)) }, processStat(serial, pid))
 
-        override suspend fun bootId(serial: String) = "boot"
+        /** What happens to a call for a device that is not there. */
+        var unplugged: (suspend () -> Nothing)? = null
+        var boot = "boot"
+
+        override suspend fun bootId(serial: String): String {
+            unplugged?.invoke()
+            return boot
+        }
 
         override suspend fun processIds(
             serial: String,
@@ -268,6 +276,37 @@ class DriverRuntimeCacheTest {
                 entry.running.process.destroyForcibly()
                 entry.running.drainScope.coroutineContext[kotlinx.coroutines.Job]
                     ?.cancel()
+            }
+        }
+
+    @Test
+    fun `a device that is unplugged or hangs while it is idle attaches again later`() =
+        runBlocking<Unit> {
+            val ways =
+                listOf<suspend () -> Nothing>(
+                    { throw AdbCommandException(serial, listOf("shell"), 1, "error: device 'phone' not found") },
+                    { awaitCancellation() },
+                )
+            for (way in ways) {
+                val adb = RuntimeAdb().apply { unplugged = way }
+                val cache = DriverRuntimeCache(adb, root, 60_000)
+                val old = record()
+                store().write(old)
+                val entry =
+                    IdleDriverRuntime(old, running(), cache.nextSession(old.generation), System.nanoTime() + 60_000_000_000L, emptyList())
+                assertTrue(cache.offer(entry))
+                cache.close(timeoutMs = 100)
+                assertFalse(entry.running.process.isAlive)
+                // Not CLOSED without the mark: the driver and its forward may still be there.
+                assertEquals(old, store().read())
+
+                adb.unplugged = null
+                adb.boot = "after-reboot"
+                val recovered = recoverJournal(adb, serial, adb.boot, store())
+                assertEquals(JournalState.CLOSED, recovered?.state)
+                assertEquals(false, recovered?.runtimeIdle)
+                assertFalse(adb.present)
+                assertFalse(adb.forward)
             }
         }
 }
