@@ -317,8 +317,8 @@ class PerformanceCapture:
             process=tuple(_process(p) for p in capture.process),
             events=tuple(
                 PerformanceEvent(
-                    _enum(PerformanceEventKind, pb.PerformanceEventKind.Name(e.kind), "PERFORMANCE_EVENT_"),
-                    _enum(PerformanceSource, pb.PerformanceSource.Name(e.source), "PERFORMANCE_SOURCE_"),
+                    _enum(PerformanceEventKind, pb.PerformanceEventKind, e.kind, "PERFORMANCE_EVENT_"),
+                    _enum(PerformanceSource, pb.PerformanceSource, e.source, "PERFORMANCE_SOURCE_"),
                     e.host_monotonic_ns,
                     e.pid,
                     e.detail,
@@ -358,11 +358,10 @@ def _opt(message, name: str):
     return getattr(message, name) if message.HasField(name) else None
 
 
-def _enum(kind, name: str, prefix: str):
-    try:
-        return kind(name.removeprefix(prefix))
-    except ValueError:
-        return kind.UNKNOWN
+def _enum(kind, proto_enum, number: int, prefix: str):
+    from ._proto import _named
+
+    return _named(kind, proto_enum, number, prefix, kind.UNKNOWN)
 
 
 def _frame(f: pb.FrameTiming, windows: tuple[str, ...]) -> FrameTiming:
@@ -486,7 +485,7 @@ class LaunchReport:
     @staticmethod
     def _from_proto(report: pb.LaunchReport) -> LaunchReport:
         return LaunchReport(
-            kind=_enum(LaunchReportKind, pb.LaunchReportKind.Name(report.kind), "LAUNCH_REPORT_KIND_"),
+            kind=_enum(LaunchReportKind, pb.LaunchReportKind, report.kind, "LAUNCH_REPORT_KIND_"),
             package_name=report.package_name,
             activity=report.activity,
             duration_ms=report.duration_ms,

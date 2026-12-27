@@ -37,6 +37,8 @@ class MicrophoneState(enum.Enum):
     """By ``stop_microphone``."""
     FAILED = "FAILED"
     """See ``MicrophoneStatus.error``."""
+    UNKNOWN = "UNKNOWN"
+    """A state this client does not know: the server is newer."""
 
 
 @dataclass(frozen=True)
