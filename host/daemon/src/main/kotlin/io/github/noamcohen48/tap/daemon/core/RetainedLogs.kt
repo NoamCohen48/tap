@@ -194,6 +194,11 @@ internal class RetainedLogs(
                 }
             }
         }
+        // The daemon ended, or could write nothing more, while it rewrote these entries: some may still hold the secret.
+        if (Files.exists(archive.directory.resolve(REDACTING), NOFOLLOW_LINKS)) {
+            archive.error = REDACTION_FAILED
+            archive.errorAt = 0
+        }
         archive.evidence.recover()
         archives[archive.id] = archive
         return archive
@@ -688,6 +693,24 @@ internal class RetainedLogs(
             }
     }
 
+    /**
+     * Notes on disk that a new rule is not yet applied to what [archive] kept, until [redact] is done: a daemon
+     * that ends before then leaves entries the next one withholds. An empty file, which a full disk still takes.
+     */
+    @Synchronized
+    fun beginRedaction(archive: Archive) {
+        if (!archive.persisted) return
+        val mark = archive.directory.resolve(REDACTING)
+        if (Files.exists(mark, NOFOLLOW_LINKS)) return
+        Files.createFile(mark, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        syncDirectory(archive.directory)
+    }
+
+    private fun syncDirectory(directory: Path) =
+        java.nio.channels.FileChannel
+            .open(directory, java.nio.file.StandardOpenOption.READ)
+            .use { it.force(true) }
+
     /** Apply new rules to previously persisted entries; no secret rules themselves are persisted. */
     @Synchronized
     fun redact(
@@ -695,6 +718,7 @@ internal class RetainedLogs(
         redact: (LogEntry) -> LogEntry,
     ) {
         try {
+            beginRedaction(archive)
             archive.segments.forEach { segment ->
                 val original = readSegment(segment.path)
                 val entries = original.map(redact)
@@ -705,6 +729,8 @@ internal class RetainedLogs(
                 archive.evidence.dropUnused()
                 evidenceChanged = true
             }
+            // Not after an earlier failure: what that one left is still there.
+            if (archive.persisted && !archive.withheld) Files.deleteIfExists(archive.directory.resolve(REDACTING))
         } catch (error: Exception) {
             // Fail closed: the caller must not believe its new rule reached durable evidence.
             fail(archive, REDACTION_FAILED, error)
@@ -1110,6 +1136,7 @@ internal class RetainedLogs(
             dirty.remove(archive)
             try {
                 archive.evidence.deleteAll()
+                Files.deleteIfExists(archive.directory.resolve(REDACTING))
                 Files.deleteIfExists(archive.directory.resolve("archive.properties"))
                 Files.deleteIfExists(archive.directory)
             } catch (error: Exception) {
@@ -1226,6 +1253,9 @@ internal class RetainedLogs(
     companion object {
         /** The source error after a failed redaction: its kept entries are withheld from every read. */
         const val REDACTION_FAILED = "a redaction could not be applied to the kept entries; they are withheld"
+
+        /** In an archive's directory while a redaction rewrites it. */
+        private const val REDACTING = "redacting"
         private const val SEGMENT_BYTES = 256 * 1024L
         private const val MAX_ENTRY_BYTES = 1024 * 1024
         private const val METADATA_RESERVE = 4096L

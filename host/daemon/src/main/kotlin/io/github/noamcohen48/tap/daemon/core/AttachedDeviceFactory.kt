@@ -88,11 +88,13 @@ internal class AttachedDeviceFactory(
         }
         val previousRedaction = redactor.changed
         redactor.changed = {
+            val connectionArchive = retainedLogs.archive(owner.id, owner.id)
+            // Before the other archive is rewritten, so that a daemon that ends in between leaves this one withheld.
+            runCatching { retainedLogs.beginRedaction(connectionArchive) }
             try {
                 previousRedaction()
             } finally {
                 // One archive that failed must not leave the other with the secret.
-                val connectionArchive = retainedLogs.archive(owner.id, owner.id)
                 retainedLogs.redact(connectionArchive) { entry ->
                     if (entry.hasEvent() &&
                         entry.event.attachedDeviceId == attachedId
