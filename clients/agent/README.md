@@ -79,7 +79,8 @@ The [Python SDK](../../docs/sdk/python.md#wi-fi-networks) also exposes these act
 On an attached Android 11+ device, `tap-agent wifi list` shows Android's latest
 nearby scan results. Results may be cached, and one SSID can appear multiple times if several
 access points broadcast it. Use `tap-agent wifi list --saved` to see saved profiles, including
-networks that are out of range.
+networks that are out of range. Each line has the name and how the network is protected; `--json` prints
+the same as data.
 
 Run `tap-agent wifi scan` to ask Android for a fresh scan and return immediately. Use
 `tap-agent wifi scan --wait` to print access points observed after the request. The wait defaults

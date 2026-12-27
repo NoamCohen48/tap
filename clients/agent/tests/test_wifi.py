@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 
 import grpc
 import pytest
@@ -23,10 +24,11 @@ def wifi_cli(fake, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(("args", "output", "fields"), [
-    (["list"], "Lab Wi-Fi (nearby)", {"saved": False}),
-    (["list", "--saved"], "Lab Wi-Fi (saved)", {"saved": True}),
+    (["list"], '"Lab Wi-Fi"  wpa2/wpa3  -50 dBm  2437 MHz  02:15:b2:00:00:01  0.2s ago\n'
+               "(hidden)  open  -50 dBm  2437 MHz  02:15:b2:00:00:01  age unknown", {}),
+    (["list", "--saved"], '"Lab Wi-Fi"  wpa2/other', {}),
     (["scan"], "Wi-Fi scan requested", {}),
-    (["scan", "--wait", "--timeout", "1s"], "Lab Wi-Fi (fresh)", {"wait_timeout_ms": 1000}),
+    (["scan", "--wait", "--timeout", "1s"], '"Lab Wi-Fi"  wpa2/wpa3  -50 dBm  2437 MHz  02:15:b2:00:00:01  0.0s ago', {"wait_timeout_ms": 1000}),
     (["connect", "Lab Wi-Fi"], "connected to Wi-Fi 'Lab Wi-Fi'", {"ssid": "Lab Wi-Fi"}),
 ])
 def test_wifi_cli_routes_actions_to_the_daemon(wifi_cli, capsys, args, output, fields):
@@ -40,6 +42,13 @@ def test_wifi_cli_routes_actions_to_the_daemon(wifi_cli, capsys, args, output, f
         assert not request.HasField("wait_timeout_ms")
 
 
+def test_wifi_lists_print_as_json(wifi_cli, capsys):
+    assert cli.main(["wifi", "list", "--saved", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == [{"network_id": 4, "ssid": "Lab Wi-Fi", "security": ["WPA2_PERSONAL", "OTHER"]}]
+    assert cli.main(["wifi", "scan", "--wait", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)[0]["age_ms"] == 20
+
+
 @pytest.mark.parametrize("failure", [False, True])
 def test_wifi_password_from_stdin_is_omitted_from_cli_output(wifi_cli, monkeypatch, capsys, failure):
     password = "secret '$name' with spaces"
@@ -50,14 +59,14 @@ def test_wifi_password_from_stdin_is_omitted_from_cli_output(wifi_cli, monkeypat
     code = cli.main(["wifi", "connect", "Lab Wi-Fi", "--security", "wpa2", "--password-stdin"])
     captured = capsys.readouterr()
     [request] = wifi_cli.wifi_requests
-    assert request.password == password and request.security == "wpa2"
+    assert request.password == password and request.security == pb.WIFI_SECURITY_WPA2_PERSONAL
     assert code == (EXIT_FAILED if failure else 0)
     assert password not in captured.out + captured.err
     if failure:
         assert "outcome is unknown" in captured.err
 
 
-@pytest.mark.parametrize("args", [["scan", "--timeout", "1s"], ["list", "--wait"], ["connect"]])
+@pytest.mark.parametrize("args", [["scan", "--timeout", "1s"], ["list", "--wait"], ["scan", "--json"], ["connect"]])
 def test_wifi_rejects_flags_for_other_actions(wifi_cli, capsys, args):
     assert cli.main(["wifi", *args]) == EXIT_USAGE
     assert not wifi_cli.wifi_requests

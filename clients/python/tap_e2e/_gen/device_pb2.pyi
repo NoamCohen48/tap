@@ -69,6 +69,17 @@ class WindowKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WINDOW_KIND_STATUS_BAR: _ClassVar[WindowKind]
     WINDOW_KIND_NAVIGATION_BAR: _ClassVar[WindowKind]
 
+class WifiSecurity(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WIFI_SECURITY_UNSPECIFIED: _ClassVar[WifiSecurity]
+    WIFI_SECURITY_OPEN: _ClassVar[WifiSecurity]
+    WIFI_SECURITY_OWE: _ClassVar[WifiSecurity]
+    WIFI_SECURITY_WEP: _ClassVar[WifiSecurity]
+    WIFI_SECURITY_WPA2_PERSONAL: _ClassVar[WifiSecurity]
+    WIFI_SECURITY_WPA3_PERSONAL: _ClassVar[WifiSecurity]
+    WIFI_SECURITY_ENTERPRISE: _ClassVar[WifiSecurity]
+    WIFI_SECURITY_OTHER: _ClassVar[WifiSecurity]
+
 class MicrophonePreset(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     MICROPHONE_PRESET_UNSPECIFIED: _ClassVar[MicrophonePreset]
@@ -148,6 +159,14 @@ WINDOW_KIND_SPLIT_SCREEN_DIVIDER: WindowKind
 WINDOW_KIND_MAGNIFICATION_OVERLAY: WindowKind
 WINDOW_KIND_STATUS_BAR: WindowKind
 WINDOW_KIND_NAVIGATION_BAR: WindowKind
+WIFI_SECURITY_UNSPECIFIED: WifiSecurity
+WIFI_SECURITY_OPEN: WifiSecurity
+WIFI_SECURITY_OWE: WifiSecurity
+WIFI_SECURITY_WEP: WifiSecurity
+WIFI_SECURITY_WPA2_PERSONAL: WifiSecurity
+WIFI_SECURITY_WPA3_PERSONAL: WifiSecurity
+WIFI_SECURITY_ENTERPRISE: WifiSecurity
+WIFI_SECURITY_OTHER: WifiSecurity
 MICROPHONE_PRESET_UNSPECIFIED: MicrophonePreset
 MICROPHONE_PRESET_MIC: MicrophonePreset
 MICROPHONE_PRESET_CAMCORDER: MicrophonePreset
@@ -798,21 +817,61 @@ class SetNetworkResponse(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
-class ListWifiNetworksRequest(_message.Message):
-    __slots__ = ("client_connection_id", "attached_device_id", "saved")
+class WifiAccessPoint(_message.Message):
+    __slots__ = ("ssid", "bssid", "frequency_mhz", "signal_dbm", "age_ms", "security", "capabilities")
+    SSID_FIELD_NUMBER: _ClassVar[int]
+    BSSID_FIELD_NUMBER: _ClassVar[int]
+    FREQUENCY_MHZ_FIELD_NUMBER: _ClassVar[int]
+    SIGNAL_DBM_FIELD_NUMBER: _ClassVar[int]
+    AGE_MS_FIELD_NUMBER: _ClassVar[int]
+    SECURITY_FIELD_NUMBER: _ClassVar[int]
+    CAPABILITIES_FIELD_NUMBER: _ClassVar[int]
+    ssid: str
+    bssid: str
+    frequency_mhz: int
+    signal_dbm: int
+    age_ms: int
+    security: _containers.RepeatedScalarFieldContainer[WifiSecurity]
+    capabilities: str
+    def __init__(self, ssid: _Optional[str] = ..., bssid: _Optional[str] = ..., frequency_mhz: _Optional[int] = ..., signal_dbm: _Optional[int] = ..., age_ms: _Optional[int] = ..., security: _Optional[_Iterable[_Union[WifiSecurity, str]]] = ..., capabilities: _Optional[str] = ...) -> None: ...
+
+class SavedWifiNetwork(_message.Message):
+    __slots__ = ("network_id", "ssid", "security")
+    NETWORK_ID_FIELD_NUMBER: _ClassVar[int]
+    SSID_FIELD_NUMBER: _ClassVar[int]
+    SECURITY_FIELD_NUMBER: _ClassVar[int]
+    network_id: int
+    ssid: str
+    security: _containers.RepeatedScalarFieldContainer[WifiSecurity]
+    def __init__(self, network_id: _Optional[int] = ..., ssid: _Optional[str] = ..., security: _Optional[_Iterable[_Union[WifiSecurity, str]]] = ...) -> None: ...
+
+class ListWifiAccessPointsRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id")
     CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
     ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
-    SAVED_FIELD_NUMBER: _ClassVar[int]
     client_connection_id: str
     attached_device_id: str
-    saved: bool
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., saved: _Optional[bool] = ...) -> None: ...
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
 
-class ListWifiNetworksResponse(_message.Message):
+class ListWifiAccessPointsResponse(_message.Message):
+    __slots__ = ("access_points",)
+    ACCESS_POINTS_FIELD_NUMBER: _ClassVar[int]
+    access_points: _containers.RepeatedCompositeFieldContainer[WifiAccessPoint]
+    def __init__(self, access_points: _Optional[_Iterable[_Union[WifiAccessPoint, _Mapping]]] = ...) -> None: ...
+
+class ListSavedWifiNetworksRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ...) -> None: ...
+
+class ListSavedWifiNetworksResponse(_message.Message):
     __slots__ = ("networks",)
     NETWORKS_FIELD_NUMBER: _ClassVar[int]
-    networks: str
-    def __init__(self, networks: _Optional[str] = ...) -> None: ...
+    networks: _containers.RepeatedCompositeFieldContainer[SavedWifiNetwork]
+    def __init__(self, networks: _Optional[_Iterable[_Union[SavedWifiNetwork, _Mapping]]] = ...) -> None: ...
 
 class ScanWifiRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "wait_timeout_ms")
@@ -825,10 +884,10 @@ class ScanWifiRequest(_message.Message):
     def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., wait_timeout_ms: _Optional[int] = ...) -> None: ...
 
 class ScanWifiResponse(_message.Message):
-    __slots__ = ("networks",)
-    NETWORKS_FIELD_NUMBER: _ClassVar[int]
-    networks: str
-    def __init__(self, networks: _Optional[str] = ...) -> None: ...
+    __slots__ = ("access_points",)
+    ACCESS_POINTS_FIELD_NUMBER: _ClassVar[int]
+    access_points: _containers.RepeatedCompositeFieldContainer[WifiAccessPoint]
+    def __init__(self, access_points: _Optional[_Iterable[_Union[WifiAccessPoint, _Mapping]]] = ...) -> None: ...
 
 class ConnectWifiRequest(_message.Message):
     __slots__ = ("client_connection_id", "attached_device_id", "ssid", "security", "password", "verification_timeout_ms")
@@ -841,10 +900,10 @@ class ConnectWifiRequest(_message.Message):
     client_connection_id: str
     attached_device_id: str
     ssid: str
-    security: str
+    security: WifiSecurity
     password: str
     verification_timeout_ms: int
-    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., ssid: _Optional[str] = ..., security: _Optional[str] = ..., password: _Optional[str] = ..., verification_timeout_ms: _Optional[int] = ...) -> None: ...
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., ssid: _Optional[str] = ..., security: _Optional[_Union[WifiSecurity, str]] = ..., password: _Optional[str] = ..., verification_timeout_ms: _Optional[int] = ...) -> None: ...
 
 class ConnectWifiResponse(_message.Message):
     __slots__ = ()

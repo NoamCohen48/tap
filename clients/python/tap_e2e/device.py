@@ -50,6 +50,9 @@ from .models import (
     Toast,
     ToastEvent,
     ToastHistory,
+    SavedWifiNetwork,
+    WifiAccessPoint,
+    WifiSecurity,
     MicrophonePreset,
     MicrophoneStatus,
 )
@@ -476,18 +479,20 @@ class Device:
             raise ValueError("set at least one of airplane_mode, wifi or mobile_data")
         self._condition("set_network", "SetNetwork", pb.SetNetworkRequest, **fields)
 
-    def list_wifi_networks(self, *, saved: bool = False) -> str:
-        """Return Android's latest nearby scan results or saved network table as text.
-
-        Nearby results can be cached and can contain multiple access points with the same SSID.
-        Requires Android 11+. The daemon queries the attached device through its configured ADB.
+    def wifi_access_points(self) -> tuple[WifiAccessPoint, ...]:
+        """The access points of Android's latest scan, which can be old: see ``age_ms``, and
+        ``scan_wifi`` for fresh ones. Several can have the same SSID. Requires Android 11+.
         """
-        result = _wifi.call(self, "list_wifi_networks", self.client.device_stub.ListWifiNetworks,
-                                 pb.ListWifiNetworksRequest, 0, saved=saved)
-        return _wifi.table(result.networks)
+        result = _wifi.call(self, "wifi_access_points", self.client.device_stub.ListWifiAccessPoints, pb.ListWifiAccessPointsRequest, 0)
+        return _wifi.access_points(result.access_points)
 
-    def scan_wifi(self, *, wait: bool = False, timeout: float = 30.0) -> str | None:
-        """Request a Wi-Fi scan. With ``wait=True``, return the table of fresh access points.
+    def saved_wifi_networks(self) -> tuple[SavedWifiNetwork, ...]:
+        """The networks Android has saved, those out of range included. Requires Android 11+."""
+        result = _wifi.call(self, "saved_wifi_networks", self.client.device_stub.ListSavedWifiNetworks, pb.ListSavedWifiNetworksRequest, 0)
+        return _wifi.saved_networks(result.networks)
+
+    def scan_wifi(self, *, wait: bool = False, timeout: float = 30.0) -> tuple[WifiAccessPoint, ...] | None:
+        """Request a Wi-Fi scan. With ``wait=True``, return the access points heard since.
 
         By default the request returns ``None`` immediately. A waiting scan raises ``WifiError``
         if Android reports no fresh access points within ``timeout`` seconds. Requires Android
@@ -496,17 +501,17 @@ class Device:
         budget = _wifi.timeout_ms(timeout) if wait else None
         result = _wifi.call(self, "scan_wifi", self.client.device_stub.ScanWifi, pb.ScanWifiRequest,
                                  timeout if wait else 0, wait_timeout_ms=budget)
-        return _wifi.table(result.networks) if result.HasField("networks") else None
+        return _wifi.access_points(result.access_points) if wait else None
 
     def connect_wifi(
-        self, ssid: str, *, security: str | None = None, password: str | None = None,
+        self, ssid: str, *, security: WifiSecurity | None = None, password: str | None = None,
         timeout: float = 30.0,
     ) -> None:
         """Request a connection to the exact SSID, then wait up to ``timeout`` seconds to verify it.
 
         Leave ``security`` unset to select a saved, visible network in Android Settings. Pass
-        ``open``, ``owe``, ``wpa2`` or ``wpa3`` to join. WPA2 and WPA3 Personal require
-        ``password``. Tap uses Android Settings on local emulators that deny the shell join.
+        ``WifiSecurity.OPEN``, ``OWE``, ``WPA2_PERSONAL`` or ``WPA3_PERSONAL`` to join. The last
+        two require ``password``. Tap uses Android Settings on local emulators that deny the shell join.
         Joining can save or update a Wi-Fi profile.
 
         Requires Android 11+ and USB ADB or a local Android emulator on the daemon host. Android
@@ -515,7 +520,7 @@ class Device:
         """
         budget = _wifi.timeout_ms(timeout)
         _wifi.call(self, "connect_wifi", self.client.device_stub.ConnectWifi, pb.ConnectWifiRequest,
-                        timeout + self.timeouts.lifecycle, ssid=ssid, security=security,
+                        timeout + self.timeouts.lifecycle, ssid=ssid, security=_wifi.security_number(security),
                         password=password, verification_timeout_ms=budget)
 
     def set_system_locales(self, locales: Sequence[str]) -> None:

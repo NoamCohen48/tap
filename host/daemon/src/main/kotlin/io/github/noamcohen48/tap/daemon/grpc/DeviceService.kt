@@ -38,8 +38,10 @@ import io.github.noamcohen48.tap.api.v1.ListAppDeathsResponse
 import io.github.noamcohen48.tap.api.v1.ListAvdsRequest
 import io.github.noamcohen48.tap.api.v1.ListAvdsResponse
 import io.github.noamcohen48.tap.api.v1.ListDevicesRequest
-import io.github.noamcohen48.tap.api.v1.ListWifiNetworksRequest
-import io.github.noamcohen48.tap.api.v1.ListWifiNetworksResponse
+import io.github.noamcohen48.tap.api.v1.ListSavedWifiNetworksRequest
+import io.github.noamcohen48.tap.api.v1.ListSavedWifiNetworksResponse
+import io.github.noamcohen48.tap.api.v1.ListWifiAccessPointsRequest
+import io.github.noamcohen48.tap.api.v1.ListWifiAccessPointsResponse
 import io.github.noamcohen48.tap.api.v1.ListenAudioRequest
 import io.github.noamcohen48.tap.api.v1.ListenAudioResponse
 import io.github.noamcohen48.tap.api.v1.PlayMicrophoneRequest
@@ -212,7 +214,9 @@ class DeviceService(
 
     override suspend fun setSystemLocales(request: SetSystemLocalesRequest): SetSystemLocalesResponse = conditions.setSystemLocales(request)
 
-    override suspend fun listWifiNetworks(request: ListWifiNetworksRequest): ListWifiNetworksResponse = conditions.listWifiNetworks(request)
+    override suspend fun listWifiAccessPoints(request: ListWifiAccessPointsRequest): ListWifiAccessPointsResponse = conditions.listWifiAccessPoints(request)
+
+    override suspend fun listSavedWifiNetworks(request: ListSavedWifiNetworksRequest): ListSavedWifiNetworksResponse = conditions.listSavedWifiNetworks(request)
 
     override suspend fun scanWifi(request: ScanWifiRequest): ScanWifiResponse = conditions.scanWifi(request)
 

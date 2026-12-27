@@ -6,16 +6,6 @@ import kotlin.test.assertNull
 
 class DeviceWifiTest {
     @Test
-    fun `scan ages exclude cached and unknown rows and accept radio chain output`() {
-        val header = "BSSID Frequency RSSI Age(sec) SSID Flags"
-        val fresh = "02:15:b2:00:00:01 2437 -50(0:-51/1:-52) 0,250 Lab Wi-Fi [ESS]"
-        val output = "$header\n02:15:b2:00:00:02 2437 -51 4.123 Cached [ESS]\n$fresh\n02:15:b2:00:00:03 2437 -52 ___?___ Unknown [ESS]"
-        assertEquals("$header\n$fresh", freshWifiNetworks(output, 0.3))
-        assertNull(freshWifiNetworks(output, 0.25))
-        assertNull(freshWifiNetworks("No scan results", 10.0))
-    }
-
-    @Test
     fun `status matches the primary wifi network only`() {
         val wifi = """
             Wifi is enabled

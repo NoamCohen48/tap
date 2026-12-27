@@ -357,11 +357,27 @@
     "allDeclaredFields": true
   },
   {
-    "name": "io.github.noamcohen48.tap.api.v1.ListWifiNetworksRequest",
+    "name": "io.github.noamcohen48.tap.api.v1.ListSavedWifiNetworksRequest",
     "allDeclaredFields": true
   },
   {
-    "name": "io.github.noamcohen48.tap.api.v1.ListWifiNetworksResponse",
+    "name": "io.github.noamcohen48.tap.api.v1.ListSavedWifiNetworksResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.ListWifiAccessPointsRequest",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.ListWifiAccessPointsResponse",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.SavedWifiNetwork",
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.github.noamcohen48.tap.api.v1.WifiAccessPoint",
     "allDeclaredFields": true
   },
   {

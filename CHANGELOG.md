@@ -78,6 +78,9 @@ name the components affected. Earlier releases used independent version lines. T
   repeats, and no selector the server suggests looks for one, also not as the parent of another element.
 - **tap-agent** (breaking): the MCP tool `capture_clean` refuses `null` for `device`, `name` and `older_than`. It meant "every
   one", so a caller whose serial was missing deleted the captures of every device.
+- **Server, Python SDK and tap-agent** (breaking): the Wi-Fi calls return objects instead of the text Android prints.
+  `wifi_access_points()` and `saved_wifi_networks()` replace `list_wifi_networks(saved=)`, `scan_wifi(wait=True)` returns access points,
+  and `connect_wifi` takes a `WifiSecurity` instead of a word. `tap-agent wifi list` has one line for each network, or `--json`.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again

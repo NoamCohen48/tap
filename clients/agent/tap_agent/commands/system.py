@@ -182,6 +182,7 @@ def wifi(
     security: Annotated[Literal["open", "owe", "wpa2", "wpa3"] | None, Arg("Join with this security type (omit to select a saved network in Settings).")] = None,
     password_stdin: Annotated[bool, Arg("Read one password line from stdin, required with wpa2 or wpa3.")] = False,
     timeout: Annotated[float | None, budget("Time to wait for scan results with {wait} or verify a connection, 30s by default.")] = None,
+    as_json: Annotated[bool, Arg("The networks as JSON.", flags=("--json",))] = False,
 ):
     """Experimental: scan or list Wi-Fi networks, or switch on USB devices and local emulators."""
     if action != "connect" and (ssid is not None or security is not None or password_stdin):
@@ -192,11 +193,13 @@ def wifi(
         raise Misuse("{wait} applies to wifi scan")
     if timeout is not None and action != "connect" and not wait:
         raise Misuse("{timeout} requires wifi connect or wifi scan {wait}")
+    if as_json and action != "list" and not wait:
+        raise Misuse("{as_json} applies to wifi list and wifi scan {wait}")
     limit = 30.0 if timeout is None else timeout
     if action == "scan":
-        return agent.scan_wifi(device, wait_timeout=limit if wait else None)
+        return agent.scan_wifi(device, wait_timeout=limit if wait else None, as_json=as_json)
     if action == "list":
-        return agent.wifi_networks(device, saved=saved)
+        return agent.wifi_networks(device, saved=saved, as_json=as_json)
     if ssid is None:
         raise Misuse("wifi connect requires an SSID")
     secured = security in ("wpa2", "wpa3")

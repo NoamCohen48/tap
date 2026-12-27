@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import time
 
@@ -31,9 +32,12 @@ from tap_e2e import (
     StandardAction,
     TapError,
     Toast,
+    SavedWifiNetwork,
     WaitReason,
     WaitTimeoutError,
+    WifiAccessPoint,
     WifiError,
+    WifiSecurity,
 )
 from tap_e2e import _gen as pb
 from tap_e2e import DOWN, STARTS_WITH, Key, Long, enabled, res, text
@@ -131,12 +135,19 @@ def test_failed_detach_keeps_the_device_attached(fake, device):
 
 
 def test_wifi_sdk_uses_the_daemon_attachment_and_preserves_errors(fake, device):
-    assert device.list_wifi_networks(saved=True) == "Lab Wi-Fi (saved)"
-    assert device.scan_wifi(wait=True, timeout=1.5) == "Lab Wi-Fi (fresh)"
+    both = (WifiSecurity.WPA2_PERSONAL, WifiSecurity.WPA3_PERSONAL)
+    point = WifiAccessPoint("Lab Wi-Fi", "02:15:b2:00:00:01", 2437, -50, 250, both, "[RSN-PSK+SAE-CCMP][ESS]")
+    hidden = dataclasses.replace(point, ssid="", age_ms=None, security=(WifiSecurity.OPEN,), capabilities="[ESS]")
+    assert device.wifi_access_points() == (point, hidden)
+    # A kind a newer server knows is OTHER, not a crash.
+    assert device.saved_wifi_networks() == (SavedWifiNetwork(4, "Lab Wi-Fi", (WifiSecurity.WPA2_PERSONAL, WifiSecurity.OTHER)),)
+    assert device.scan_wifi(wait=True, timeout=1.5) == (dataclasses.replace(point, age_ms=20),)
     assert device.scan_wifi() is None
-    device.connect_wifi("Lab Wi-Fi", security="wpa2", password="testing-only", timeout=3)
-    listing, scan, background, connection = fake.devices.wifi_requests
-    assert listing.saved and scan.wait_timeout_ms == 1500
+    device.connect_wifi("Lab Wi-Fi", security=WifiSecurity.WPA2_PERSONAL, password="testing-only", timeout=3)
+    with pytest.raises(TypeError, match="WifiSecurity.WPA2_PERSONAL"):
+        device.connect_wifi("Lab Wi-Fi", security="wpa2", password="testing-only")
+    _, _, scan, background, connection = fake.devices.wifi_requests
+    assert scan.wait_timeout_ms == 1500 and connection.security == pb.WIFI_SECURITY_WPA2_PERSONAL
     assert not background.HasField("wait_timeout_ms")
     assert connection.verification_timeout_ms == 3000
     assert connection.password == "testing-only"
@@ -146,15 +157,15 @@ def test_wifi_sdk_uses_the_daemon_attachment_and_preserves_errors(fake, device):
 
     fake.devices.wifi_failure = (grpc.StatusCode.FAILED_PRECONDITION, pb.FAILURE_REASON_DEVICE_SETTING, "Wi-Fi is unavailable")
     with pytest.raises(WifiError, match="Wi-Fi is unavailable"):
-        device.list_wifi_networks()
+        device.wifi_access_points()
     with pytest.raises(ValueError, match="between 0.001 and 120"):
         device.scan_wifi(wait=True, timeout=float("inf"))
     fake.devices.wifi_failure = (grpc.StatusCode.INVALID_ARGUMENT, pb.FAILURE_REASON_INVALID_ARGUMENT, "password is required")
     with pytest.raises(ValueError, match="password is required"):
-        device.connect_wifi("Lab Wi-Fi", security="wpa2")
+        device.connect_wifi("Lab Wi-Fi", security=WifiSecurity.WPA2_PERSONAL)
 
     device.detach()
-    for action in (device.list_wifi_networks, device.scan_wifi, lambda: device.connect_wifi("Lab Wi-Fi")):
+    for action in (device.wifi_access_points, device.saved_wifi_networks, device.scan_wifi, lambda: device.connect_wifi("Lab Wi-Fi")):
         with pytest.raises(TapError, match="detached") as error:
             action()
         assert not isinstance(error.value, WifiError)

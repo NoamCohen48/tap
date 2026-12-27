@@ -132,8 +132,9 @@ service DeviceService {
   // all three are captured on the first change and restored airplane mode first. A device reached
   // over ADB on the network refuses Wi-Fi off / airplane mode on (FAILED_PRECONDITION).
   rpc SetNetwork(SetNetworkRequest) returns (SetNetworkResponse);
-  // Android 11+. Tables are the attached device's Android Wi-Fi shell output.
-  rpc ListWifiNetworks(ListWifiNetworksRequest) returns (ListWifiNetworksResponse);
+  // Android 11+, read from `cmd wifi`. The access points are Android's latest scan results, which can be old.
+  rpc ListWifiAccessPoints(ListWifiAccessPointsRequest) returns (ListWifiAccessPointsResponse);
+  rpc ListSavedWifiNetworks(ListSavedWifiNetworksRequest) returns (ListSavedWifiNetworksResponse);
   rpc ScanWifi(ScanWifiRequest) returns (ScanWifiResponse);
   // USB ADB or a local emulator. A saved network is selected in Settings when security is absent.
   rpc ConnectWifi(ConnectWifiRequest) returns (ConnectWifiResponse);
@@ -778,14 +779,50 @@ message SetNetworkRequest {
 
 message SetNetworkResponse {}
 
-message ListWifiNetworksRequest {
-  string client_connection_id = 1;
-  string attached_device_id = 2;
-  bool saved = 3;
+enum WifiSecurity {
+  WIFI_SECURITY_UNSPECIFIED = 0;
+  WIFI_SECURITY_OPEN = 1;
+  WIFI_SECURITY_OWE = 2; // Enhanced Open: encrypted, no password
+  WIFI_SECURITY_WEP = 3;
+  WIFI_SECURITY_WPA2_PERSONAL = 4; // a password (PSK); also the first WPA
+  WIFI_SECURITY_WPA3_PERSONAL = 5; // a password (SAE)
+  WIFI_SECURITY_ENTERPRISE = 6; // a user's own credentials (EAP), Passpoint included
+  WIFI_SECURITY_OTHER = 7; // protected in another way, such as WAPI
 }
 
-message ListWifiNetworksResponse {
-  string networks = 1;
+// One access point of the latest scan. A network with several has one of these for each.
+message WifiAccessPoint {
+  string ssid = 1; // empty for a hidden network
+  string bssid = 2;
+  int32 frequency_mhz = 3;
+  int32 signal_dbm = 4;
+  optional int64 age_ms = 5; // since Android last heard it; absent when unknown or over 1000 s
+  repeated WifiSecurity security = 6; // each one it accepts
+  string capabilities = 7; // as Android prints them, such as `[WPA2-PSK-CCMP][ESS]`
+}
+
+message SavedWifiNetwork {
+  int32 network_id = 1;
+  string ssid = 2;
+  repeated WifiSecurity security = 3; // each one Android may join it with
+}
+
+message ListWifiAccessPointsRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message ListWifiAccessPointsResponse {
+  repeated WifiAccessPoint access_points = 1;
+}
+
+message ListSavedWifiNetworksRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message ListSavedWifiNetworksResponse {
+  repeated SavedWifiNetwork networks = 1;
 }
 
 message ScanWifiRequest {
@@ -796,15 +833,16 @@ message ScanWifiRequest {
 }
 
 message ScanWifiResponse {
-  optional string networks = 1;
+  // Those heard since the request; empty when it did not wait.
+  repeated WifiAccessPoint access_points = 1;
 }
 
 message ConnectWifiRequest {
   string client_connection_id = 1;
   string attached_device_id = 2;
   string ssid = 3;
-  // Supported values are open, owe, wpa2 and wpa3.
-  optional string security = 4;
+  // OPEN, OWE, WPA2_PERSONAL or WPA3_PERSONAL to join; unset selects a saved network.
+  optional WifiSecurity security = 4;
   // Sensitive. Never record this field in call history or include it in errors.
   optional string password = 5;
   int64 verification_timeout_ms = 6;

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import enum
 from dataclasses import dataclass
 
 from ..performance import LaunchTiming
@@ -86,6 +87,51 @@ class Notification:
     actions: tuple[str, ...]
     clearable: bool
     posted_at: datetime.datetime
+
+
+class WifiSecurity(enum.Enum):
+    """How a Wi-Fi network is protected."""
+
+    OPEN = "OPEN"
+    OWE = "OWE"
+    """Enhanced Open: encrypted, but without a password."""
+    WEP = "WEP"
+    WPA2_PERSONAL = "WPA2_PERSONAL"
+    """A password (PSK); also the first WPA."""
+    WPA3_PERSONAL = "WPA3_PERSONAL"
+    """A password (SAE)."""
+    ENTERPRISE = "ENTERPRISE"
+    """Credentials of the user's own (EAP), Passpoint included."""
+    OTHER = "OTHER"
+    """Protected in another way, or in one this client version does not know."""
+
+
+@dataclass(frozen=True)
+class WifiAccessPoint:
+    """An access point of the latest scan (``Device.wifi_access_points``, ``Device.scan_wifi``). A
+    network with several access points has one of these for each."""
+
+    ssid: str
+    """The network's name, empty when it is hidden."""
+    bssid: str
+    frequency_mhz: int
+    signal_dbm: int
+    age_ms: int | None
+    """How long ago Android last heard it; ``None`` when Android does not know or it is over 1000 seconds."""
+    security: tuple[WifiSecurity, ...]
+    """Each kind it accepts: a WPA2/WPA3 network has both."""
+    capabilities: str
+    """What it announces, as Android prints it: ``[WPA2-PSK-CCMP][ESS]``."""
+
+
+@dataclass(frozen=True)
+class SavedWifiNetwork:
+    """A network Android has saved (``Device.saved_wifi_networks``), in range or not."""
+
+    network_id: int
+    ssid: str
+    security: tuple[WifiSecurity, ...]
+    """Each kind Android may join it with."""
 
 
 @dataclass(frozen=True)
