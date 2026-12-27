@@ -273,6 +273,58 @@ class ScrcpyVideoSourceTest {
             assertEquals(listOf("stop:1234", "delete"), calls.drop(3))
         }
 
+    @Test fun `a server that never reports its process is a failure with its output and not a cancellation`() =
+        runBlocking<Unit> {
+            for ((process, says) in listOf(
+                FakeProcess(stdout = "app_process: not found\n", exitCode = 127) to "exited on serial: app_process: not found",
+                FakeProcess(stdout = "starting\n", exitDelayMs = FakeProcess.NEVER) to "did not report its process on serial: starting",
+            )) {
+                val adb =
+                    object : Adb() {
+                        override val video =
+                            object : AdbVideo(this) {
+                                override suspend fun pushServer(
+                                    serial: String,
+                                    server: Path,
+                                    scid: String,
+                                ) {}
+
+                                override suspend fun forwardSocket(
+                                    serial: String,
+                                    scid: String,
+                                ): Int = 1
+
+                                override suspend fun startServer(
+                                    serial: String,
+                                    scid: String,
+                                    version: String,
+                                    capture: ScrcpyCapture,
+                                ): Process = process
+
+                                override suspend fun stopServer(
+                                    serial: String,
+                                    scid: String,
+                                    pid: Int?,
+                                ) {}
+
+                                override suspend fun deleteServer(
+                                    serial: String,
+                                    scid: String,
+                                ) {}
+                            }
+
+                        override suspend fun removeForward(
+                            serial: String,
+                            hostPort: Int,
+                        ) {}
+                    }
+                val source = ScrcpyVideoSource(adb, "serial", temp.resolve("server").also { if (!Files.exists(it)) Files.createFile(it) })
+                val failure = withTimeout(10_000) { runCatching { source.run {} }.exceptionOrNull() }
+                assertInstanceOf(VideoException::class.java, failure)
+                assertTrue(says in failure!!.message!!, failure.message)
+            }
+        }
+
     @Test fun `an incompatible server version is refused by name`() {
         assertThrows(IllegalArgumentException::class.java) { videoServerArguments("7fffffff", "3.3.4") }
         val args = videoServerArguments("7fffffff", "5.1", VideoSettings(maxSize = 0, bitRate = 8_000_000))

@@ -73,6 +73,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Python SDK**: a recording, system trace, app profile or heap dump whose file cannot be written is refused
   before it starts, also when a folder is in its place. It was found out at the end, and could leave the recording
   running on the device.
+- **Server**: a recording, live view or listener whose scrcpy server does not start fails with what scrcpy said, at once
+  when it exited. It looked like a cancelled call after 5 s.
 - **Python SDK**: `guard()` and `allow_deaths()` no longer hide the error of their block when the check for app deaths
   fails after it.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a
