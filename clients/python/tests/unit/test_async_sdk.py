@@ -747,6 +747,30 @@ def test_async_microphone_streams_writes_alongside_commands_and_stops_on_detach(
     run(test)
 
 
+def test_a_microphone_that_ends_cancels_the_sources_it_plays():
+    async def test():
+        async with daemon() as (_, address), AsyncTapClient(address, "token") as client:
+            async with client.connect("test") as connection, connection.attach_device("left") as device:
+                waiting, cancelled = asyncio.Event(), asyncio.Event()
+
+                async def live():
+                    yield bytes(400)
+                    waiting.set()
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        cancelled.set()
+
+                mic = await device.microphone().open()
+                playing = mic.play(live())
+                await asyncio.wait_for(waiting.wait(), 5)
+                await device.detach()
+                await asyncio.wait_for(cancelled.wait(), 5)
+                with pytest.raises(TapError, match="stopped"):  # why it ended, not the cancellation
+                    await asyncio.wait_for(playing.wait(), 5)
+    run(test)
+
+
 def test_async_listen_audio_streams_packets_alongside_commands_and_stops_when_left(tmp_path):
     async def test():
         async with daemon() as (fake, address), AsyncTapClient(address, "token") as client:

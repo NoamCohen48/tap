@@ -813,8 +813,13 @@ class AsyncMicrophone(_Injection):
             error = _stopped(self.serial)
         except Exception as failure:
             error = failure
+        feeding = [playback._feeding for playback in self._playbacks if isinstance(playback, AsyncPlayback)]
         self._fail(error)
         self._wake()
+        # Nobody plays what the sources still give, and one that waits would never end.
+        for task in feeding:
+            if task is not None:
+                task.cancel()
         self._on_done()
 
     def _spawn(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:

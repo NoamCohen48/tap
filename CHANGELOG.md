@@ -93,6 +93,8 @@ name the components affected. Earlier releases used independent version lines. T
   show as steps of both.
 - **tap-agent**: `map save` no longer switches `record-screens` off and on to read the last screen, which left it off when the
   second call failed. The server reads that screen (`AddToMapRequest.read_screens`), and the answer says when it could not.
+- **Python SDK**: an `AsyncMicrophone` that ends, as when the server or the device is lost, cancels the async sources it plays.
+  They ran on, and one that waited never ended.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again
