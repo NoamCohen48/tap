@@ -76,6 +76,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **tap-agent**: `history --since-marker` in a project without history says so. It searched the markers of every project.
 - **Security, server and tap-agent**: a snapshot no longer shows a password that the label, hint or error of its own field
   repeats, and no selector the server suggests looks for one, also not as the parent of another element.
+- **tap-agent** (breaking): the MCP tool `capture_clean` refuses `null` for `device`, `name` and `older_than`. It meant "every
+  one", so a caller whose serial was missing deleted the captures of every device.
 - **Server**: `app("A").install(...)` refuses the APK of another app, and a file whose package it cannot read, before it
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again
