@@ -191,7 +191,9 @@ was made on. It is off by default, because each input then waits while its scree
   each input too, for its map. That is not your policy's: your history does not show those screens.
   Attach with `learn=False` (Kotlin `DeviceOptions(learn = false)`) to keep a run out of the map.
 - [Tap explorer](../explorer/index.md) draws these screens as a map of the app.
-- `packages=["com.shop"]` keeps only that app's screens; for another app only its name is recorded.
+- `packages=["com.shop"]` keeps only that app's screens; for another app only its name is recorded. A picture
+  is dropped when another app was in front right before or after it, or when that is not known. It can still
+  show what lies over the app, such as a notification, or the last moment of another app's animation.
 - Pictures (at most 640 pixels) are not redacted. `image=False` keeps the structured screens alone;
   `history_image` chooses for these screens apart from the ones of failures.
 

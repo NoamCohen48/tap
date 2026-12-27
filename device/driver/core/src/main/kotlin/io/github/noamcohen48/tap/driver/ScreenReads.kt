@@ -105,6 +105,21 @@ internal class FrontApp(
         other?.let { throw OtherAppInFront(it) }
         read()
     }
+
+    /**
+     * [read] for a picture, which does not say whose it is as a structured screen does: asked again right
+     * before and right after it, and dropped unless one of [packages] was in front both times.
+     */
+    fun <T> guardPicture(read: () -> T): () -> T = {
+        checkFront()
+        read().also { checkFront() }
+    }
+
+    private fun checkFront() {
+        if (packages.isEmpty()) return
+        val now = runCatching(front).getOrNull()?.takeIf { it.isNotEmpty() } ?: error("The app in front is not known")
+        if (now !in packages) throw OtherAppInFront(now)
+    }
 }
 
 /** When the latest commands ended, so evidence can say how long after its command it was read. */
