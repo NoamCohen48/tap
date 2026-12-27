@@ -163,6 +163,19 @@ def test_a_marker_bound_reads_only_this_session_s_connections(fake, client, agen
     assert request.from_marker == "paid" and set(request.selection.connection_ids) == mine
 
 
+def test_a_project_without_history_does_not_read_the_markers_of_another(fake, client, agent, tmp_path):
+    agent.attach("first")
+    agent.history("mark", "paid")
+    other = Agent("other", client=client, out_dir=tmp_path / "other")
+    asked = len(fake.history.requests)
+    with pytest.raises(AgentError, match="no history yet"):
+        other.history(since_marker="paid", logs=True)
+    assert len(fake.history.requests) == asked
+    other.attach("second")
+    other.history(since_marker="paid", logs=True)
+    assert list(fake.history.requests[-1].selection.connection_ids) == [other._connection().id]  # attached, no step yet
+
+
 def test_later_pages_keep_the_device_selection_for_the_agent_s_steps(fake, agent):
     agent.attach("first")
     agent.attach("second")
