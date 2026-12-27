@@ -68,6 +68,8 @@ Compared with 0.4.0:
 
 ### Added, changed and fixed
 
+- **Server**: `tap status`, `tap stop` and the other commands of the native server work right after the computer
+  has booted. For the first minutes they said that a healthy server does not answer; 0.4.0 did so too.
 - **Tap server as a Python package**: each release now has a `tap-daemon` wheel for Linux x86-64 and one for macOS on
   Apple silicon with the native `tap` in it, so pip can install the server into your virtual environment. The Python
   client finds it by itself (`TAP_BIN`, then this package, then `PATH`). It is not on PyPI: install it from the
