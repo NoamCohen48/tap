@@ -11,10 +11,12 @@ import uuid
 import wave
 
 import pytest
+from mcp import Client
 from tap_e2e import CallOutcome, Device, FailureReason, ServerError, TapClient, TapError, res
 from tap_e2e import _gen as pb
 
 from tap_agent import Agent, AgentError, captures, cli
+from tap_agent.mcp_server import create_server
 from tap_agent.records import RecordError
 from tap_agent.targets import UsageError
 from tap_agent.step_capture import ACTIONS, CONDITIONAL, EXCLUDED, WAITS
@@ -464,6 +466,35 @@ def test_clean_with_a_device_leaves_the_bundles_of_others(fake, agent, tmp_path)
     assert agent.capture("clean", device="second", all_captures=True) == f"cleaned capture on-second ({tmp_path / 'second'})"
     assert agent.capture("clean", device="second", older_than="1ms") == "no captures to clean"
     assert (tmp_path / "first").is_dir()
+
+
+@pytest.mark.parametrize("which", [{"all_captures": True}, {"older_than": "1ms"}, {"name": "on-first"}])
+@pytest.mark.parametrize("empty", ["", "  "])
+def test_clean_refuses_an_empty_device(fake, agent, tmp_path, which, empty):
+    agent.attach("first")
+    agent.capture(name="on-first", out=tmp_path / "first")
+    with pytest.raises(AgentError, match="the device is empty"):
+        agent.capture("clean", device=empty, **which)
+    with pytest.raises(AgentError, match="the device is empty"):
+        cli.run(cli.parser().parse_args(["capture", "clean", "--all", "--device", empty]), agent)
+    assert (tmp_path / "first").is_dir()
+
+
+@pytest.mark.anyio
+async def test_the_mcp_tool_cleans_only_the_device_that_was_meant(fake, agent, tmp_path):
+    for serial in ("first", "second"):
+        agent.attach(serial)
+        agent.capture(name=f"on-{serial}", device=serial, out=tmp_path / serial)
+    async with Client(create_server(lambda session: agent), mode="legacy") as client:
+        for wrong in ({"device": ""}, {"serial": "second"}):  # neither may mean "every device"
+            refused = await client.call_tool("capture_clean", {"all_captures": True, **wrong})
+            assert refused.is_error, refused
+        assert "serial" in refused.content[0].text
+        assert (tmp_path / "first").is_dir() and (tmp_path / "second").is_dir()
+        assert not (await client.call_tool("capture_clean", {"all_captures": True, "device": "second"})).is_error
+        assert (tmp_path / "first").is_dir() and not (tmp_path / "second").exists()
+        assert not (await client.call_tool("capture_clean", {"all_captures": True})).is_error
+        assert not (tmp_path / "first").exists()
 
 
 @pytest.mark.parametrize("call", [

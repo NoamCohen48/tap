@@ -55,6 +55,9 @@ def capture(agent: Agent, action: str | None = None, name: str | None = None, de
     bundles taken; ``device`` limits each of them to that device's."""
     if action is not None and action not in ACTIONS:
         _usage(f"capture takes {', '.join(ACTIONS)}, or nothing to take a bundle (--name NAME labels it), not {action!r}")
+    if action is not None and device is not None and not device.strip():
+        # An empty variable in a script: taken for "every device", `clean --all` would delete too much.
+        _usage(f"the device is empty: name one, or leave it out for the captures of every device; capture {action} did nothing")
     if action is None:
         if long or older_than is not None or all_captures or as_json or newer_than is not None or since is not None:
             _usage("-L, --newer-than, --since, --older-than, --all and --json go with capture list, show or clean")
