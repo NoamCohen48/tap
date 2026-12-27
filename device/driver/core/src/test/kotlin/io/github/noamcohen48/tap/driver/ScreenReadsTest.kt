@@ -61,17 +61,29 @@ class ScreenReadsTest {
             asked = 0
             read = 0
             val app = FrontApp(packages) { front().also { asked++ } }
-            val (picture, screen) = ScreenReads(::nowMs).start(app.guard { "jpeg".also { read++ } }, app.guard { "xml".also { read++ } })
+            val (picture, screen) = ScreenReads(::nowMs).start(app.guardPicture { "jpeg".also { read++ } }, app.guard { "xml".also { read++ } })
             return picture!!.await(nowMs() + 5_000) to screen.await(nowMs() + 5_000)
         }
         val (picture, screen) = reads(listOf("com.shop")) { "com.bank" }
         assertEquals(listOf("com.bank", "com.bank"), listOf(picture, screen).map { ((it as Read.Failed).error as OtherAppInFront).packageName })
-        assertEquals(1 to 0, asked to read)
+        assertEquals(2 to 0, asked to read)
         for (front in listOf<() -> String?>({ "com.shop" }, { null }, { error("the window went away") })) {
             assertEquals("xml", (reads(listOf("com.shop"), front).second as Read.Done).value)
         }
         reads(emptyList()) { "com.bank" }
         assertEquals(0 to 2, asked to read)
+    }
+
+    @Test
+    fun aPictureIsDroppedWhenTheAppInFrontChangedAroundIt() {
+        val error = { fronts: List<String?> ->
+            val answers = fronts.iterator()
+            runCatching { FrontApp(listOf("com.shop")) { answers.next() }.guardPicture { "jpeg" }() }.exceptionOrNull()
+        }
+        assertNull(error(listOf("com.shop", "com.shop")))
+        assertEquals("com.bank", (error(listOf("com.shop", "com.bank")) as OtherAppInFront).packageName)
+        assertEquals("com.bank", (error(listOf("com.bank", "com.shop")) as OtherAppInFront).packageName)
+        assertEquals("The app in front is not known", error(listOf("com.shop", null))?.message)
     }
 
     @Test
