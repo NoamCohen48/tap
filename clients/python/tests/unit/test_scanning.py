@@ -3,6 +3,7 @@
 import pytest  # pyright: ignore[reportMissingImports]
 
 from tap_e2e import (
+    CallOutcome,
     CommandError,
     Direction,
     Movement,
@@ -272,3 +273,21 @@ def test_scroll_and_fling_say_whether_the_content_can_move_further(fake, device,
 def test_a_driver_that_reports_nothing_leaves_the_end_unknown(fake, device, gesture):
     result = getattr(device.screen.element(res("list")), gesture)(Direction.DOWN)
     assert (result.movement, result.can_scroll_more) == (Movement.UNKNOWN, None)
+
+
+@pytest.mark.parametrize("scrolled", [False, True])
+def test_a_failed_scan_says_whether_it_had_scrolled(fake, device, scrolled):
+    pages(fake, [[row("a")], [row("b")]])
+    respond, reads = fake.devices.responder, [0]
+
+    def fail(command):
+        if command.WhichOneof("op") == "snapshots":
+            reads[0] += 1
+            if reads[0] > scrolled:
+                return pb.CommandResult(error=pb.Error(code=pb.ERR_NOT_FOUND), evidence=pb.CommandEvidence(input_outcome=pb.INPUT_OUTCOME_NOT_APPLICABLE))
+        return respond(command)
+
+    fake.devices.responder = fail
+    with pytest.raises(CommandError) as failed:
+        scan(device)
+    assert failed.value.outcome is (CallOutcome.FAILED_AFTER_START if scrolled else CallOutcome.NOT_STARTED)

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 
 from . import _gen as pb
 from .elements import Elements
+from .errors import _after_change
 from .models import Direction, ElementSnapshot
 
 if TYPE_CHECKING:
@@ -215,4 +216,5 @@ def _scan(
             )
     except Exception as error:
         error.__dict__["scan_partial"] = result(None)
-        raise
+        with _after_change(last_scroll is not None):
+            raise

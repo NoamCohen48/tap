@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import io.github.noamcohen48.tap.api.v1.CommandEvidence as CommandEvidenceProto
+import io.github.noamcohen48.tap.api.v1.Error as ErrorProto
+import io.github.noamcohen48.tap.api.v1.InputOutcome as InputOutcomeProto
 
 class DeviceCommandsTest : TapClientFixture() {
     @Test
@@ -855,6 +858,60 @@ class DeviceCommandsTest : TapClientFixture() {
             }
         }
     }
+
+    @Test
+    fun `a call that fails after its first input is not said to be repeatable`() =
+        runBlocking<Unit> {
+            var failing = Command.OpCase.WAIT_STATE
+            fakeDevices.executeResponder = { request ->
+                val op = request.command.opCase
+                when (op) {
+                    failing ->
+                        CommandResult
+                            .newBuilder()
+                            .setError(ErrorProto.newBuilder().setCode(ErrorCode.ERR_NOT_FOUND))
+                            .setEvidence(CommandEvidenceProto.newBuilder().setInputOutcome(InputOutcomeProto.INPUT_OUTCOME_NOT_SENT))
+                            .build()
+
+                    Command.OpCase.TAP, Command.OpCase.WAIT_STATE, Command.OpCase.SCROLL ->
+                        CommandResult.newBuilder().setDone(Done.getDefaultInstance()).build()
+
+                    Command.OpCase.EXISTS -> CommandResult.newBuilder().setBool(false).build()
+
+                    else -> null
+                }
+            }
+            val connection = client().connect("test")
+            try {
+                tapScope {
+                    val device = connection.attachDevice("emulator-5554")
+                    try {
+                        val field = device.screen.element(res("email"))
+                        assertEquals(CallOutcome.FAILED_AFTER_START, assertFailsWith<TapException> { field.typeText("abc") }.outcome)
+                        failing = Command.OpCase.TYPE_TEXT
+                        assertEquals(CallOutcome.FAILED_AFTER_START, assertFailsWith<TapException> { field.typeText("abc") }.outcome)
+                        assertEquals(CallOutcome.NOT_STARTED, assertFailsWith<TapException> { device.typeText("abc") }.outcome)
+
+                        failing = Command.OpCase.EXISTS
+                        assertEquals(CallOutcome.NOT_STARTED, assertFailsWith<TapException> { field.scrollUntil(text("x")) }.outcome)
+                        val respond = fakeDevices.executeResponder!!
+                        var reads = 0
+                        fakeDevices.executeResponder = { request ->
+                            if (request.command.hasExists() && reads++ == 0) CommandResult.newBuilder().setBool(false).build() else respond(request)
+                        }
+                        assertEquals(CallOutcome.FAILED_AFTER_START, assertFailsWith<TapException> { field.scrollUntil(text("x")) }.outcome)
+
+                        val waited = assertFailsWith<WaitTimeoutException> { device.awaitUntil("never", 10.milliseconds, 5.milliseconds) { false } }
+                        assertEquals(CallOutcome.UNKNOWN, waited.outcome)
+                    } finally {
+                        device.detach()
+                    }
+                }
+            } finally {
+                fakeDevices.executeResponder = null
+                connection.close()
+            }
+        }
 
     @Test
     fun `app calls name their target, pass timeouts and stream the apk in chunks`() {

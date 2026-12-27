@@ -7,6 +7,8 @@ import pytest  # type: ignore[import-not-found]
 
 from tap_agent import AgentError, cli, steps
 from tap_agent.core import EXIT_NO_DAEMON
+from tap_agent.step_capture import may_have_run
+from tap_agent.steps import execute, parse
 from tap_e2e import proto as pb
 
 from .test_agent import _node, _screen
@@ -237,3 +239,32 @@ def test_a_daemon_lost_during_an_input_leaves_its_outcome_unknown(fake, agent, p
     with pytest.raises(AgentError, match="do not repeat it") as failure:
         steps.run(agent, ["tap text=Apps", 'tap "text=Default apps"'])
     assert failure.value.exit_code == EXIT_NO_DAEMON
+
+
+def _refuse(fake, failing):
+    def respond(command):
+        if command.WhichOneof("op") == failing:
+            return pb.CommandResult(error=pb.Error(code=pb.ERR_NOT_FOUND), evidence=pb.CommandEvidence(input_outcome=pb.INPUT_OUTCOME_NOT_SENT))
+        return None
+
+    fake.devices.responder = respond
+
+
+def test_a_step_whose_first_input_arrived_is_not_to_be_repeated(fake, agent):
+    agent.attach("emulator-5554")
+    _refuse(fake, "wait_state")
+    report = execute(agent, parse(["type text=Apps abc"]))
+    assert _inputs(fake, "tap", "type_text") == ["tap"]
+    assert "may or may not have reached the device" in report.text and may_have_run(report.failure)
+    _refuse(fake, "tap")
+    report = execute(agent, parse(["type text=Apps abc"]))
+    assert "it failed" in report.text and not may_have_run(report.failure)
+
+
+@pytest.mark.parametrize("failing", ["dismiss_keyguard", "device_info"])
+def test_a_command_that_fails_after_its_first_input_says_that_it_may_have_run(fake, agent, failing):
+    agent.attach("emulator-5554")
+    _refuse(fake, failing)
+    with pytest.raises(AgentError) as failed:
+        agent.screen("unlock")
+    assert may_have_run(failed.value) and "check before you repeat it" in str(failed.value)

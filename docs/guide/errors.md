@@ -112,6 +112,13 @@ Every Tap exception says what the failed call did to the device, in `outcome` (`
 It holds for driver commands and for what the server does with ADB (an app launch, a broadcast, a setting, a file).
 After anything but `NOT_STARTED`, look at the device before you repeat the call.
 
+It is about the whole call you made. `Element.type_text`, `scroll_until` and `scan` send several commands: once one of
+them reached the device, a failure of a later one is `FAILED_AFTER_START`, even when that one sent nothing. A timeout of
+`await_until` is `UNKNOWN`, because its condition is your own code.
+
+One change is not counted: the first call that reads or presses a notification gives Tap's driver Android's notification
+access, which stays until the device is detached. Such a call can fail with `NOT_STARTED` after that, and repeating it is safe.
+
 ## An app that is not installed
 
 A selector inside `app(pkg)`, a wait for the app itself, or a toast or notification wait with a

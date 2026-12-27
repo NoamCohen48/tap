@@ -363,7 +363,7 @@ class Element internal constructor(
     /**
      * Taps the one matching node, waits until it reports focus (with [awaitFocus]), then types
      * [value] as real key events with [Device.typeText]. Three steps, so a failure says which one
-     * failed. [timeout] bounds the tap and the typing, each; [focusTimeout] the wait between them
+     * failed. Once the tap was sent, [TapException.outcome] is never `NOT_STARTED`. [timeout] bounds the tap and the typing, each; [focusTimeout] the wait between them
      * (default: the device's wait timeout). Pass `awaitFocus = false` when focus goes
      * elsewhere (a child or a separate input view), and wait for what that app needs yourself.
      * The field is not read back: assert the effect yourself. [sensitive] as for [setText].
@@ -377,8 +377,10 @@ class Element internal constructor(
     ) {
         require(focusTimeout == null || awaitFocus) { "focusTimeout needs awaitFocus" }
         tap(timeout)
-        if (awaitFocus) await(focusTimeout ?: device.timeouts.wait).focused()
-        device.typeText(value, timeout, sensitive)
+        afterChange {
+            if (awaitFocus) await(focusTimeout ?: device.timeouts.wait).focused()
+            device.typeText(value, timeout, sensitive)
+        }
     }
 
     /** [setText] with an empty string: `ACTION_SET_TEXT` on the one matching node, not read back. */
@@ -477,8 +479,8 @@ class Element internal constructor(
                 reason = "time limit reached"
                 break
             }
-            val exists = withTimeoutOrNull(queryBudget) {
-                found.exists(minOf(queryBudget, device.timeouts.action, 120.seconds))
+            val exists = afterChange(scrolls > 0) {
+                withTimeoutOrNull(queryBudget) { found.exists(minOf(queryBudget, device.timeouts.action, 120.seconds)) }
             }
             if (exists == null || started.elapsedNow() >= budget) {
                 reason = "time limit reached"
@@ -494,7 +496,7 @@ class Element internal constructor(
                 reason = "time limit reached"
                 break
             }
-            lastScroll = scroll(direction, distancePercent, minOf(scrollBudget, device.timeouts.action, 120.seconds))
+            lastScroll = afterChange(scrolls > 0) { scroll(direction, distancePercent, minOf(scrollBudget, device.timeouts.action, 120.seconds)) }
             scrolls++
         }
         val elapsed = started.elapsedNow()

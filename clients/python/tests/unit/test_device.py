@@ -11,6 +11,7 @@ import pytest  # type: ignore[import-not-found]
 
 from tap_e2e import (
     AppVersion,
+    CallOutcome,
     ImageFormat,
     DeviceQuarantinedError,
     AppNotInstalledError,
@@ -1072,3 +1073,52 @@ def test_fragment_stack_reads_the_package_and_marks_an_activity_without_fragment
     ]
     assert [o.action for o in top.fragment_manager.back_stack[0].operations] == ["REMOVE", "ADD"]
     assert not old.loaded and not old.HasField("fragment_manager")
+
+
+@pytest.mark.parametrize("failing", ["wait_state", "type_text"])
+def test_type_text_that_fails_after_its_tap_is_not_said_to_be_repeatable(fake, device, failing):
+    def respond(command: pb.Command) -> pb.CommandResult | None:
+        op = command.WhichOneof("op")
+        if op not in ("tap", "wait_state", "type_text"):
+            return None
+        if op != failing:
+            return pb.CommandResult(done=pb.Done())
+        code = pb.ERR_WAIT_TIMEOUT if op == "wait_state" else pb.ERR_NOT_FOUND
+        return pb.CommandResult(error=pb.Error(code=code), evidence=pb.CommandEvidence(input_outcome=pb.INPUT_OUTCOME_NOT_SENT))
+
+    fake.devices.responder = respond
+    with pytest.raises(TapError) as failed:
+        device.screen.element(res("email")).type_text("abc")
+    assert failed.value.outcome is CallOutcome.FAILED_AFTER_START
+    with pytest.raises(TapError) as alone:  # the same failure with nothing before it
+        if failing == "type_text":
+            device.type_text("abc")
+        else:
+            device.screen.wait(res("email")).focused()
+    assert alone.value.outcome is CallOutcome.NOT_STARTED
+
+
+@pytest.mark.parametrize("before", [0, 1])
+@pytest.mark.parametrize("failing", ["exists", "scroll"])
+def test_scroll_until_says_whether_it_had_scrolled_when_it_failed(fake, device, failing, before):
+    done = {"exists": 0, "scroll": 0}
+
+    def respond(command: pb.Command) -> pb.CommandResult | None:
+        op = command.WhichOneof("op")
+        if op not in done:
+            return None
+        done[op] += 1
+        if op == failing and done[op] > before:
+            return pb.CommandResult(error=pb.Error(code=pb.ERR_NOT_FOUND), evidence=pb.CommandEvidence(input_outcome=pb.INPUT_OUTCOME_NOT_SENT))
+        return pb.CommandResult(bool=False) if op == "exists" else pb.CommandResult(done=pb.Done())
+
+    fake.devices.responder = respond
+    with pytest.raises(CommandError) as failed:
+        device.screen.element(res("list")).scroll_until(text("row 40"))
+    assert failed.value.outcome is (CallOutcome.FAILED_AFTER_START if before else CallOutcome.NOT_STARTED)
+
+
+def test_await_until_does_not_vouch_for_what_its_condition_did(device):
+    with pytest.raises(WaitTimeoutError) as failed:
+        device.await_until("never", lambda: False, timeout=0.01, poll_interval=0.01)
+    assert failed.value.outcome is CallOutcome.UNKNOWN
