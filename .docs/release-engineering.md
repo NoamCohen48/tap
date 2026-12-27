@@ -125,6 +125,8 @@ Jobs after the resolver:
   exists by then: re-run the failed job after a runner problem, or bump the version after a fix.
   Its artifacts, server log and logcat are uploaded as `bundle-smoke-failure`. The macOS and JVM
   bundles are not run.
+  0.5.0 is the one exception to bumping: this job stopped it before anything was published, and the
+  owner chose to recreate the unused tag on the fixed commit (2026-12-27).
 - **Publication:** create/resume a **draft** release, upload all assets, publish those exact
   staged Maven bytes (no rebuild), optionally publish Python distributions, then make the
   release public and verify every public asset URL. A published release is never clobbered.

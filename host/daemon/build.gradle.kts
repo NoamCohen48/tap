@@ -99,6 +99,9 @@ graalvmNative {
                 // `tap start` opens a client channel (ManagedChannelBuilder) to poll Info; that makes
                 // Netty's SSL classes reachable, and their static init must not run in the builder.
                 "--initialize-at-run-time=io.grpc.netty.shaded.io.netty.handler.ssl,io.grpc.netty.shaded.io.netty.internal.tcnative",
+                // Netty's scheduler counts from the time its class was initialized. Taken in the builder, that is the
+                // build machine's uptime: on a machine up for less, a client's first call timed out at once.
+                "--initialize-at-run-time=io.grpc.netty.shaded.io.netty.util.concurrent.AbstractScheduledEventExecutor",
             )
         }
     }

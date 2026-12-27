@@ -536,6 +536,8 @@ jobs:
           # Native SIGTERM must run the hook, not merely kill the process.
           test ! -e "${TAP_STATE_DIR:-$HOME/.tap}/daemon.json"
           trap - EXIT
+      - name: Smoke as on a machine that has just booted
+        run: .github/scripts/daemon-after-boot-smoke.sh host/daemon/build/native/nativeCompile/tap
       - name: Build the tap-daemon wheel and install it as a user would
         run: |
           python scripts/build_daemon_wheel.py \
