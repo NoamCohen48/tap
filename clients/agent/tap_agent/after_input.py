@@ -111,6 +111,9 @@ class Between:
 
     judged: ScreenSnapshot | None = None
     """The screen the step was just checked against: the first of the two looks before its input."""
+    differs: Callable[[ScreenSnapshot], str | None] | None = None
+    """Why the step must not be sent on this later look at the screen, when the check would no longer
+    let it: the same window can say something else by now."""
     expected: bool = False
     """The next step is checked against the screen it needs, and waits for it. This step's result
     then need not hold still first."""

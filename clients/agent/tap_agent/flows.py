@@ -24,7 +24,7 @@ from . import render
 from .steps import MAX_STEPS, Ran, parse
 from .targets import UsageError, parse_target
 
-FORMAT = "tap-flow/4"
+FORMAT = "tap-flow/5"
 ALIKE = 0.6
 """How many of the controls must be there for a screen to be the same one, whatever it says now."""
 
@@ -48,6 +48,8 @@ class Face:
     controls: tuple[str, ...]
     switches: tuple[str, ...]
     text: tuple[str, ...]
+    """In the order of the screen, each with the id of the node that says it: which of two names is the
+    sender's and which the recipient's shows in nothing else."""
 
     @staticmethod
     def of(screen: ScreenSnapshot) -> Face:
@@ -65,11 +67,12 @@ class Face:
                 controls.append(name)
                 if NodeFlag.CHECKABLE in node.flags:
                     switches.append(f"{name}|{'on' if NodeFlag.CHECKED in node.flags else 'off'}")
-            text.extend(value for value in says if value)
+            who = node.resource_name or ""
+            text.extend(f"{who}|{value}" for value in says if value)
             if not node.password:
-                text.extend(f"{kind}: {value}" for kind, value in (("hint", node.hint), ("error", node.error)) if value)
+                text.extend(f"{who}|{kind}: {value}" for kind, value in (("hint", node.hint), ("error", node.error)) if value)
             if NodeFlag.SELECTED in node.flags:
-                text.append(f"selected: {node.resource_name or ''}|{'|'.join(says)}")
+                text.append(f"selected: {who}|{'|'.join(says)}")
         return Face(window, tuple(controls), tuple(switches), tuple(text))
 
     def elsewhere(self, then: Face) -> str | None:
@@ -88,7 +91,7 @@ class Face:
         a dialog with the same buttons can ask about another amount or another file."""
         if (problem := self.elsewhere(then)) is not None:
             return problem
-        if sorted(self.text) != sorted(then.text):
+        if self.text != then.text:
             return "this screen does not say what it said when the steps were saved"
         return None
 

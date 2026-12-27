@@ -399,7 +399,8 @@ password field without `--sensitive`.
   its switch, on it or in its row, in the same position. A tab, a radio button or an entry of a drop-down
   list may be chosen already.
 
-If one differs for 3 s, the input is not sent. A page that is still sliding in is waited for. More rows, a banner or an unrelated switch change nothing. A
+If one differs for 3 s, the input is not sent. Neither is it when a dialog says something else at the last look, just
+before the input. A page that is still sliding in is waited for. More rows, a banner or an unrelated switch change nothing. A
 replay also stops where `do` does. The output says which steps ran, why it stopped and what is on the
 screen now (exit code 1; 2 when nothing was sent because of the name, a value or the file; 3 when the daemon
 is gone). Go on from that screen: a replay never repeats an input, repairs itself or starts in the middle.
@@ -459,7 +460,7 @@ and the steps that ran, and exits with 1. It also ends after 40 device calls, an
 
 The steps of a goal that passed are kept by themselves, apart from saved routines, in the agent directory (`flows/`, private files that hold
 the typed text and what the screens said). The same goal then runs from them. A kept input is
-sent only in the same app and window, on a screen that says exactly what it said then, with every switch in
+sent only in the same app and window, on a screen that says exactly what it said then, in the same order, with every switch in
 the same position: a dialog with the same buttons may ask about another amount. Steps that press nothing
 (waits, scrolls, starting the app) also run when the words differ. Anything else hands the device over
 to the model where it stands, and tells it what already ran. The model is left out altogether only

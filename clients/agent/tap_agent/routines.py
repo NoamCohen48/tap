@@ -22,7 +22,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from tap_e2e import ElementSnapshot, ErrorCode, NodeFlag, ScreenNode, ScreenSnapshot
+from tap_e2e import ElementSnapshot, ErrorCode, FrontWindow, NodeFlag, ScreenNode, ScreenSnapshot
 from tap_e2e.device import _responsive_device_commands
 
 from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep
@@ -460,8 +460,20 @@ class _Guard:
             flags = screen.nodes[index].flags
             if step.args.verb == "tap" and (NodeFlag.SELECTED in flags or NodeFlag.CHECKED in flags and _is_choice(screen.nodes, index)):
                 step.notes.add(IN_PLACE)
-        says = "\n".join(filter(None, map(_words, (front.text or "").splitlines())))
-        return Facts(front.package_name, front.popup, _words(front.title), says, targets), pins, problem
+        return Facts(front.package_name, front.popup, _words(front.title), _says(front), targets), pins, problem
+
+
+def _says(front: FrontWindow) -> str:
+    return "\n".join(filter(None, map(_words, (front.text or "").splitlines())))
+
+
+def _dialog_differs(step: Step, now: ScreenSnapshot, checked: ScreenSnapshot) -> str | None:
+    """Why an input for the dialog that was checked is not for what it has become. A page is not
+    compared: its texts are data, and what the step is aimed at is part of its selector."""
+    if not _guarded(step) or now.front is None or checked.front is None or not checked.front.popup:
+        return None
+    says, said = ((_words(front.title), _says(front)) for front in (now.front, checked.front))
+    return None if says == said else f"the dialog says {_quoted(' '.join(filter(None, says)))}; it said {_quoted(' '.join(filter(None, said)))}"
 
 
 def _guarded(step: Step) -> bool:
@@ -796,7 +808,7 @@ def save(
     api, language = _language(agent, device)
     saved = {"at": datetime.date.today().isoformat(), "app": _version(agent, device, package), "api": api, "language": language}
     guard = _Guard(agent, filled, device)
-    report = execute(agent, filled, device, check=guard.check)
+    report = execute(agent, filled, device, check=guard.check, differs=_dialog_differs)
     report.steps, report.ending = (_masked(text, [every[secret] for secret in secrets]) for text in (report.steps, report.ending))
     if report.failure is not None:
         return report.result(f"{report.steps}\nnot saved\n{report.ending}")
@@ -842,7 +854,7 @@ def replay(agent: Agent, name: str = "", *, values: Mapping[str, str] | None = N
     plain = {key: value for key, value in every.items() if key not in routine.secrets}
     facts = [None if one is None else one.mapped(lambda text: _filled(text, plain)) for one in routine.facts]
     guard = _Guard(agent, steps, device, facts)
-    report = execute(agent, steps, device, check=guard.check, expected=guard.expected)
+    report = execute(agent, steps, device, check=guard.check, expected=guard.expected, differs=_dialog_differs)
     secrets = [every[secret] for secret in routine.secrets]
     report.steps, report.ending = (_masked(text, secrets) for text in (report.steps, report.ending))
     last = steps[-1].line

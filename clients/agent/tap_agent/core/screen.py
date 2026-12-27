@@ -284,7 +284,7 @@ class Screen(AgentBase):
         """The screen just before an input, for ``_after_input``; None when nothing is to be
         reported or the screen could not be read (the input then falls back to a full settle).
         A step that was checked against a screen is only sent when this look finds the same window
-        in front: ``NotSent`` when another one is, and when it cannot be read."""
+        in front, saying what the check went by: ``NotSent`` when not, and when it cannot be read."""
         between = BETWEEN.get()
         judged = between.judged if between is not None else None
         if not settle and judged is None:
@@ -308,6 +308,8 @@ class Screen(AgentBase):
             return None
         if judged is not None and (_window(now) != _window(judged) or second.moving and not first.moving):
             raise NotSent("the window in front changed after the check")
+        if judged is not None and between.differs is not None and (problem := between.differs(now)) is not None:
+            raise NotSent(f"the screen changed after the check: {problem}")
         if not settle:
             return None
         return replace(second, still=second.places == first.places and not second.moving)
