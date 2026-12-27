@@ -68,7 +68,7 @@ def clear(agent: Agent, device: Device, target: Target, *, timeout: Budget = Non
     return agent.clear(target, device, settle=acts(settle), timeout=timeout)
 
 
-@command("submit", help="Run a focused field's keyboard action (Search, Go, Send, Done, ...); API 30+")
+@command("submit", everyday=True, help="Run a focused field's keyboard action (Search, Go, Send, Done, ...); API 30+")
 def submit(agent: Agent, device: Device, target: Target, *, timeout: Budget = None, settle: Settle = None):
     """Run a text field's keyboard action (Search, Go, Send, Done, ... as the app set it up),
     exactly as the keyboard's action key does; the key tool's enter is not the same. The field must

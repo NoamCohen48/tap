@@ -67,17 +67,7 @@ def _first(tool: Tool) -> str:
 
 
 def _described(tool: Tool) -> str:
-    return f"{tool.name}: {tool.description}\narguments: {json.dumps(_plain(tool.parameters), ensure_ascii=False)}"
-
-
-def _plain(schema: Any) -> Any:
-    """The schema without the titles that only repeat the names."""
-    if isinstance(schema, list):
-        return [_plain(one) for one in schema]
-    if not isinstance(schema, dict):
-        return schema
-    return {key: {name: _plain(one) for name, one in value.items()} if key == "properties" else _plain(value)
-            for key, value in schema.items() if key != "title"}
+    return f"{tool.name}: {tool.description}\narguments: {json.dumps(tool.parameters, ensure_ascii=False)}"
 
 
 def _unknown(name: str, every: Mapping[str, Tool]) -> CallToolResult:

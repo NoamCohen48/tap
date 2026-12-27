@@ -12,7 +12,7 @@ from tap_agent.commands import COMMANDS
 from tap_agent.mcp_server import create_server
 
 EVERYDAY = {
-    "devices", "attach", "release", "snapshot", "screenshot", "do", "replay", "tap", "fill", "type", "key", "scroll", "scroll_until",
+    "devices", "attach", "release", "snapshot", "screenshot", "do", "replay", "tap", "fill", "type", "submit", "key", "scroll", "scroll_until",
     "swipe", "wait", "app", "permission", "toast", "history", "evidence", "condition", "map",
 }
 
@@ -27,6 +27,7 @@ async def test_a_client_is_told_of_the_everyday_tools_and_reaches_all(agent):
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         assert set(tools) == EVERYDAY | {"more_tools", "use_tool"}
         assert sum(len(json.dumps(tool.input_schema)) + len(tool.description) for tool in tools.values()) < 50_000
+        assert '"title"' not in json.dumps([tool.input_schema for tool in tools.values()])
         assert tools["more_tools"].annotations.read_only_hint and tools["use_tool"].annotations.destructive_hint
         listed = {line.split(": ")[0] for line in _text(await client.call_tool("more_tools", {})).splitlines()}
         every = {command.tool for command in COMMANDS.values() if "mcp" in command.entries and not command.opt_in}
