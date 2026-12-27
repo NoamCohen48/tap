@@ -20,7 +20,7 @@ from tap_e2e import (  # pyright: ignore[reportMissingImports]
 )
 
 from ..records import RecordError, RecordStore
-from ..step_capture import CURRENT, lost_answer, may_have_run, sent_nothing
+from ..step_capture import CURRENT, lost_answer, may_have_run, one_step, sent_nothing
 from ..targets import Target, UsageError, parse_target
 from .common import EXIT_NO_DAEMON, EXIT_USAGE, MAY_HAVE_RUN, AgentError, _hint
 
@@ -70,7 +70,8 @@ class AgentBase:
     @contextlib.contextmanager
     def _errors(self) -> Iterator[None]:
         try:
-            yield
+            with one_step():
+                yield
         except AgentError as error:
             if error.exit_code == EXIT_NO_DAEMON:
                 self._forget_client()

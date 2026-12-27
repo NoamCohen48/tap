@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from . import _gen as pb
 from . import _proto
-from .errors import CommandError, ServerError, WaitTimeoutError
+from .errors import CommandError, ServerError, WaitTimeoutError, _after_change
 from .models import CallOutcome, Direction, ElementSnapshot, FailureReason, OutsideTouch, StandardAction
 from .scanning import K, ScanResult, ScrollEdge, ScrollResult
 from .selectors import Selector
@@ -253,7 +253,7 @@ class Element:
         """Tap the one matching node, wait until it reports focus, then type ``value``.
 
         Three steps (``tap``, ``wait().focused()`` when ``await_focus``, ``Device.type_text``),
-        so a failure says which one failed. ``timeout`` bounds the tap and the typing, each;
+        so a failure says which one failed. Once the tap was sent, ``outcome`` is never ``NOT_STARTED``. ``timeout`` bounds the tap and the typing, each;
         ``focus_timeout`` the wait between them (default: the device's wait timeout). Pass ``await_focus=False`` when focus goes elsewhere
         (a child or a separate input view) and wait for what that app needs yourself. The field
         is not read back: assert the effect yourself. ``sensitive`` as for ``set_text``.
@@ -261,9 +261,10 @@ class Element:
         if focus_timeout is not None and not await_focus:
             raise ValueError("focus_timeout needs await_focus")
         self.tap(timeout)
-        if await_focus:
-            self.wait(focus_timeout).focused()
-        self.device.type_text(value, timeout, sensitive=sensitive)
+        with _after_change():
+            if await_focus:
+                self.wait(focus_timeout).focused()
+            self.device.type_text(value, timeout, sensitive=sensitive)
 
     def clear_text(self, timeout: float | None = None) -> None:
         """``set_text("")``: ``ACTION_SET_TEXT`` on the one matching node, not read back."""
@@ -369,12 +370,13 @@ class Element:
                 reason = "time limit reached"
                 break
             try:
-                exists = self.device._execute_or_raise(
-                    min(remaining, self.device.timeouts.action, 120.0),
-                    found.selector,
-                    rpc_timeout=remaining,
-                    exists=pb.Exists(selector=found._target),
-                ).bool
+                with _after_change(scrolls > 0):
+                    exists = self.device._execute_or_raise(
+                        min(remaining, self.device.timeouts.action, 120.0),
+                        found.selector,
+                        rpc_timeout=remaining,
+                        exists=pb.Exists(selector=found._target),
+                    ).bool
             except ServerError as error:
                 if error.code != "DEADLINE_EXCEEDED" or error.reason is not FailureReason.UNSPECIFIED:
                     raise
@@ -392,7 +394,8 @@ class Element:
             if remaining < 0.001:
                 reason = "time limit reached"
                 break
-            last_scroll = self.scroll(direction, distance_percent, timeout=min(remaining, self.device.timeouts.action, 120.0))
+            with _after_change(scrolls > 0):
+                last_scroll = self.scroll(direction, distance_percent, timeout=min(remaining, self.device.timeouts.action, 120.0))
             scrolls += 1
         waited_ms = int((time.monotonic() - started) * 1000)
         observation = f"{reason} after {scrolls} scrolls"

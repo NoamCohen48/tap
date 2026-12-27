@@ -205,11 +205,34 @@ def sending(*, compound: bool = False) -> Iterator[None]:
     except TapError as error:
         setattr(error, _IN_INPUT, True)
         raise
+    sent = _SENT.get()
+    if sent is not None:
+        sent.append(True)
     if capture is not None:
         capture.returned += 1
 
 
 _IN_INPUT = "_tap_agent_in_input"
+_SENT: contextvars.ContextVar[list[bool] | None] = contextvars.ContextVar("tap_agent_sent", default=None)
+
+
+@contextlib.contextmanager
+def one_step() -> Iterator[None]:
+    """Around all that one agent method does. When something of it was already sent, the error of a
+    later part (the second input, a read of the result) is one of a step that may have run, whatever
+    the server says about that part."""
+    sent: list[bool] = []
+    token = _SENT.set(sent)
+    try:
+        yield
+    except TapError as error:
+        if sent:
+            setattr(error, _IN_INPUT, True)
+            if error.outcome is CallOutcome.NOT_STARTED:
+                error.outcome = CallOutcome.FAILED_AFTER_START
+        raise
+    finally:
+        _SENT.reset(token)
 
 
 def lost_answer(error: BaseException) -> bool:

@@ -1622,7 +1622,8 @@ class Device internal constructor(
      * Uses [delay], so test-root cancellation and sibling failure cancel the poll promptly.
      * Admitted like any command, so [detachAndReport] waits for an in-flight poll and rejects
      * new polls once close starts; the [condition] runs inside the admission (reentrant), so
-     * device helpers called from it do not deadlock.
+     * device helpers called from it do not deadlock. The outcome of its timeout is
+     * [CallOutcome.UNKNOWN]: Tap cannot tell what [condition] did.
      */
     suspend fun awaitUntil(
         description: String,
@@ -1651,7 +1652,7 @@ class Device internal constructor(
                         observeOrNull { observe() },
                         evidenceId = asked.id,
                         evidenceMissing = asked.missing,
-                    ).also { it.outcome = CallOutcome.NOT_STARTED }
+                    )
                 }
                 delay(pollInterval)
             }

@@ -30,6 +30,21 @@ enum class CallOutcome {
     UNKNOWN,
 }
 
+/**
+ * Runs a later step of a call that already [changed] the device: its failure is the call's, and must not
+ * say [CallOutcome.NOT_STARTED], which promises that the whole call can be repeated.
+ */
+internal inline fun <T> afterChange(
+    changed: Boolean = true,
+    step: () -> T,
+): T =
+    try {
+        step()
+    } catch (failure: TapException) {
+        if (changed && failure.outcome == CallOutcome.NOT_STARTED) failure.outcome = CallOutcome.FAILED_AFTER_START
+        throw failure
+    }
+
 /** What a failed driver command did, from the server's word on its input. */
 private fun commandOutcome(
     evidence: CommandEvidence?,

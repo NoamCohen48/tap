@@ -3,7 +3,8 @@ CommandError; server-level failures arrive as gRPC status codes and are mapped i
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import contextlib
+from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING
 
 from . import _proto
@@ -23,6 +24,18 @@ class TapError(Exception):
 
     scan_partial: ScanResult | None = None
     """Detached partial observations when raised during a scan; otherwise None."""
+
+
+@contextlib.contextmanager
+def _after_change(changed: bool = True) -> Iterator[None]:
+    """Around a later step of a call that already changed the device: its error is the call's, and must
+    not say ``NOT_STARTED``, which promises that the whole call can be repeated."""
+    try:
+        yield
+    except TapError as error:
+        if changed and error.outcome is CallOutcome.NOT_STARTED:
+            error.outcome = CallOutcome.FAILED_AFTER_START
+        raise
 
 
 class SettingsRestorationError(TapError):

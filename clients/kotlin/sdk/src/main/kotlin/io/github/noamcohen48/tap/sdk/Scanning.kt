@@ -163,6 +163,6 @@ internal suspend fun <K : Any> boundedScan(
         throw cancelled
     } catch (failure: Exception) {
         failure.addSuppressed(ScanPartialException(result(null)))
-        throw failure
+        afterChange(lastScroll != null) { throw failure }
     }
 }

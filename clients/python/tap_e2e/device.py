@@ -28,7 +28,6 @@ from .models import (
     AppDeath,
     AppDeathKind,
     AttachedDeviceEntry,
-    CallOutcome,
     Capture,
     DeviceInfo,
     DisplayRotation,
@@ -1728,7 +1727,8 @@ class Device:
         observe: Callable[[], str | None] | None = None,
     ) -> None:
         """Host-side polling for conditions the driver cannot evaluate in one command
-        (cross-device, backend state). Prefer ``wait`` for UI conditions: it polls on the device."""
+        (cross-device, backend state). Prefer ``wait`` for UI conditions: it polls on the device.
+        The ``outcome`` of its timeout is ``UNKNOWN``: Tap cannot tell what ``condition`` did."""
         timeout = self.timeouts.wait if timeout is None else timeout
         poll_interval = (
             self.timeouts.poll_interval if poll_interval is None else poll_interval
@@ -1755,7 +1755,6 @@ class Device:
                     waited_ms,
                     polls,
                     last,
-                    outcome=CallOutcome.NOT_STARTED,
                     **evidence,
                 )
             time.sleep(poll_interval)
