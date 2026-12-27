@@ -25,8 +25,8 @@ repository root:
 pip install -e clients/python -e clients/test
 ```
 
-From the next release on, the [one-download bundle](../download.md) includes it, and each release has
-the wheel `tap_test-X.Y.Z-py3-none-any.whl`.
+The [one-download bundle](../download.md) includes it, and each release has the wheel
+`tap_test-X.Y.Z-py3-none-any.whl`.
 
 ## Run
 

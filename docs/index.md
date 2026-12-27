@@ -137,21 +137,18 @@ and emulators. Your app stays as it is: Tap drives it from the outside.
 
     [Tap explorer](explorer/index.md){ .md-button }
 
-## New in 0.4.0
+## New in 0.5.0
 
-- **See why a step failed.** The server keeps the
-  [screen a failed command or wait left](guide/artifacts.md#the-screen-when-a-step-failed), as
-  structure and as a picture, and can
-  [record the screen around every input](guide/artifacts.md#the-screen-around-every-input).
-- **Measure the app under test.** [Performance](guide/performance.md) covers frame times, memory,
-  CPU and launch timing, with system traces, CPU profiles and heap dumps, and the server can
-  analyse them.
-- **Test sound.** Play audio into the [microphone](guide/microphone.md),
-  [listen](guide/listening.md) to what the device plays, and record video with sound for as long
-  as you need.
-- **More of Python and the emulator.** The Python SDK has an
-  [asyncio client](sdk/python.md#asyncio-sdk), and Tap starts and controls the
-  [Android Emulator](guide/emulator.md). Upgrading from 0.3.0? Read the
+- **Run and read your tests in the browser.** [Tap test](test/index.md) runs a pytest project and
+  shows each step with the screen before and after it, and
+  [saves a run](test/index.md#one-file) as one file that opens anywhere.
+- **Know the app you test.** [Tap explorer](explorer/index.md) draws an app's screens and the ways
+  between them as a map, compares two versions, and can keep learning from every session.
+- **Agents need fewer steps.** [Tap agent](agent/index.md) runs several steps in one call, shows what
+  an action changed, and repeats a task that was worked out once.
+- **Know what a failed call did.** Every error says whether it
+  [may have changed the device](guide/errors.md), so you know when it is safe to try again.
+  Upgrading from 0.4.0? Read the
   [breaking changes](https://github.com/NoamCohen48/tap/blob/main/CHANGELOG.md#breaking).
 
 ## How it works
