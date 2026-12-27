@@ -24,12 +24,12 @@ one:
 
 === "Native binary"
 
-    1. Download `tap-0.4.0-linux-x86_64` (Linux) or `tap-0.4.0-macos-aarch64` (macOS on Apple
-       silicon) from the [release](https://github.com/NoamCohen48/tap/releases/tag/v0.4.0).
+    1. Download `tap-0.5.0-linux-x86_64` (Linux) or `tap-0.5.0-macos-aarch64` (macOS on Apple
+       silicon) from the [release](https://github.com/NoamCohen48/tap/releases/tag/v0.5.0).
     2. Rename it to `tap` and make it executable:
 
         ```bash
-        mv tap-0.4.0-linux-x86_64 tap && chmod +x tap
+        mv tap-0.5.0-linux-x86_64 tap && chmod +x tap
         ./tap version
         ```
 
@@ -40,7 +40,7 @@ one:
     `tap-<version>-server-jvm.zip` from the same release; needs a JDK 17+.
 
     ```bash
-    unzip tap-0.4.0-server-jvm.zip && export PATH="$PWD/tap-0.4.0/bin:$PATH"
+    unzip tap-0.5.0-server-jvm.zip && export PATH="$PWD/tap-0.5.0/bin:$PATH"
     tap version
     ```
 
@@ -72,11 +72,11 @@ Test runners can start and stop it for you: see [The tap server](server.md#who-s
 ## 2. Install the Python client
 
 ```bash
-pip install https://github.com/NoamCohen48/tap/releases/download/v0.4.0/tap_e2e-0.4.0-py3-none-any.whl
+pip install https://github.com/NoamCohen48/tap/releases/download/v0.5.0/tap_e2e-0.5.0-py3-none-any.whl
 ```
 
-From the release after 0.4.0 on, pip can install the server too: each release has a `tap_daemon-…` wheel for
-Linux on x86-64 (glibc) and one for macOS on Apple silicon. Give pip its URL next to this one. You then have
+Since 0.5.0 pip can install the server too: each release has a `tap_daemon-…` wheel for Linux on
+x86-64 (glibc) and one for macOS on Apple silicon. Give pip its URL next to this one. You then have
 `tap` in the virtual environment, and `tap_manage_daemon` finds it with nothing on `PATH`.
 
 The package `tap-e2e` (imported as `tap_e2e`) registers a pytest plugin that provides attached

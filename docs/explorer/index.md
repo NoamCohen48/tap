@@ -21,8 +21,8 @@ It needs the `tap` server ([The tap server](../guide/server.md)), Python 3.10+ a
 Install the Python client first, then the explorer:
 
 ```bash
-pip install https://github.com/NoamCohen48/tap/releases/download/v0.4.0/tap_e2e-0.4.0-py3-none-any.whl
-pip install https://github.com/NoamCohen48/tap/releases/download/v0.4.0/tap_explorer-0.4.0-py3-none-any.whl
+pip install https://github.com/NoamCohen48/tap/releases/download/v0.5.0/tap_e2e-0.5.0-py3-none-any.whl
+pip install https://github.com/NoamCohen48/tap/releases/download/v0.5.0/tap_explorer-0.5.0-py3-none-any.whl
 ```
 
 The [one-download bundle](../download.md) includes it too. Or install it from a checkout of the

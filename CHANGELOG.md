@@ -6,6 +6,68 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-27
+
+All components use 0.5.0. Install the server and clients from this release together: the
+`tap.v1` API compatibility epoch is now 4, so 0.5.0 clients refuse a 0.4.0 server and 0.4.0
+clients refuse a 0.5.0 one, with an error that says so. Tap agent, Studio, watcher, explorer and
+Tap test require `tap-e2e>=0.5.0`. The internal device protocol is unchanged (5.3, also negotiating
+5.2 and 5.1). Downloads are published only after main CI and the release pipeline succeed.
+
+### Breaking
+
+Compared with 0.4.0:
+
+- **Server API**: `StopRecording` streams the recording, as `StopRecordingStream` did, which is gone. The old
+  `StopRecording` answered in one message and lost a recording over 16 MiB. The SDKs already used the stream. API epoch 4: upgrade the server
+  and every client together.
+- **Server, SDKs and tap-agent**: `device.logs.mark(name)` returns the marker (`LogMarker`: name, cursor, log, time)
+  instead of its cursor. `logs.read(since=marker)` and `history.read(since_marker=marker)` (Kotlin `LogStart.From`,
+  `HistoryBound.Entry`) start at exactly that one, also after detach and when its name has a secret in it.
+  A name that no marker was given is an error, also when it looks the same as another one once both are redacted: a check
+  could read the wrong lines and pass. `tap-agent history mark` with a secret in the name failed after it had written the
+  marker, and left the other devices without one. `history redact` also hides the names of earlier markers in the agent's own history.
+- **tap-agent**: the MCP tool `capture_clean` refuses `null` for `device`, `name` and `older_than`. It meant "every
+  one", so a caller whose serial was missing deleted the captures of every device.
+- **Server, Python SDK and tap-agent**: the Wi-Fi calls return objects instead of the text Android prints.
+  `wifi_access_points()` and `saved_wifi_networks()` replace `list_wifi_networks(saved=)`, `scan_wifi(wait=True)` returns access points,
+  and `connect_wifi` takes a `WifiSecurity` instead of a word. `tap-agent wifi list` has one line for each network, or `--json`.
+- **Driver** (changes results): `exists` and the waits for visible and gone now honour `at(n)`: they ask for that match, as
+  `tap` does. `count` still counts all matches.
+- **Driver** (changes results): opening a notification by a button title that two of its buttons have fails with
+  `AMBIGUOUS` before anything is sent. It pressed the first one.
+- **Python and Kotlin SDKs**: the second positional argument of an element's `type_text` / `typeText` is now the
+  timeout, as everywhere else; in Python `await_focus` is keyword-only. New: `focus_timeout` / `focusTimeout`.
+- **Driver, Python and Kotlin SDKs**: waiting for `one()` refuses an element picked with `first()` or `at(n)`. The
+  wait ignored the pick, so with one row on the screen `row.at(2)` passed and the element it returned was not there. Use `visible()`.
+- **Python SDK**: `tap_e2e.bounds` is now `tap_watcher.bounds_capture`, next to the `tap-record-bounds`
+  command that uses it.
+- **tap-agent**: MCP tools have the names of the CLI commands: `key`, `type`, `wait`, `map`, `mic`, `listen`, `push`,
+  `pull`, `media`, `panel`, `action`, `progress`, `location` and `activity` replace `press_key`, `type_text`, `wait_for`,
+  `app_map`, `inject_microphone`, `listen_audio`, `push_file`, `pull_file`, `add_media`, `open_panel`,
+  `accessibility_action`, `set_progress`, `set_location` and `foreground_activity`. Durations end in `_seconds`,
+  an app is always `package`, and a file on this machine `local_path`. Tools marked read-only
+  no longer mark a crash as seen: they name it, and the next step reports it.
+- **tap-agent**: the CLI and the MCP server are now built from one definition of each command, and the differences
+  nobody meant are gone:
+    - MCP `panel` takes `quick-settings`, as the CLI does, instead of `quick_settings`. `permission` lists its choices.
+      Whole numbers must be sent as whole numbers everywhere.
+    - The MCP `screenshot` tool names an app death it finds; `analyze`, which needs no device, no longer reports one.
+    - CLI: `watch --until-first` reports app deaths like other commands (exit code 4). `history` takes only one starting point and
+      checks `--priority` at once. `emulator-camera` with a file it cannot read is a usage error (exit code 2).
+    - CLI: `attach --evidence-image` exists next to `--no-evidence-image`. `--help` shows the range and default of every number.
+- **tap-agent**: each project has a session of its own (`agent-<folder>-<hash>`) instead of one named `agent` for all.
+  Agents of two projects shared that one, and could press buttons in each other's app without a word. `attach` prints the name, and
+  says when the device was attached already and last used. `--session` and `TAP_AGENT_SESSION` work as before.
+- **tap-agent**: `tap-agent mcp` lists the 23 everyday tools instead of 95, which took about 30,000 tokens of the model's
+  context. Two new ones reach the rest: `more_tools` lists and describes them, `use_tool` runs one. `--tools all` lists every tool as before.
+- **tap-agent**: an MCP tool refuses an argument it does not have. A misspelled one was ignored, so `sensitve=true`
+  left a password in the history and `capture_clean` with `serial` instead of `device` cleaned every device's captures.
+- **Python SDK, JUnit**: `visual-report.zip` and its settings `tap_visual_report` and
+  `tap.visualReport` are gone; nothing read the file. In pytest, use `tap_run_file` instead.
+
+### Added, changed and fixed
+
 - **Tap server as a Python package**: each release now has a `tap-daemon` wheel for Linux x86-64 and one for macOS on
   Apple silicon with the native `tap` in it, so pip can install the server into your virtual environment. The Python
   client finds it by itself (`TAP_BIN`, then this package, then `PATH`). It is not on PyPI: install it from the
@@ -61,26 +123,12 @@ name the components affected. Earlier releases used independent version lines. T
   It is about the whole call: `type_text`, `scroll_until` and `scan` that fail after their first input are never `NOT_STARTED`,
   and a timeout of `await_until`, whose condition is your code, is `UNKNOWN`.
   So is a call whose `adb` on your computer was killed, failed without a word or lost the device half-way.
-- **Server API** (breaking): `StopRecording` streams the recording, as `StopRecordingStream` did, which is gone. The old
-  `StopRecording` answered in one message and lost a recording over 16 MiB. The SDKs already used the stream. API epoch 4: upgrade the server
-  and every client together.
-- **Server, SDKs and tap-agent** (breaking): `device.logs.mark(name)` returns the marker (`LogMarker`: name, cursor, log, time)
-  instead of its cursor. `logs.read(since=marker)` and `history.read(since_marker=marker)` (Kotlin `LogStart.From`,
-  `HistoryBound.Entry`) start at exactly that one, also after detach and when its name has a secret in it.
-  A name that no marker was given is an error, also when it looks the same as another one once both are redacted: a check
-  could read the wrong lines and pass. `tap-agent history mark` with a secret in the name failed after it had written the
-  marker, and left the other devices without one. `history redact` also hides the names of earlier markers in the agent's own history.
 - **tap-agent**: `history` shows a step on one page only. A step of several calls, such as typing into a field that is tapped
   first, was on every page with one of them, and a saved capture had it twice. Later pages keep to `--step`, `--last` and
   the kept range; they could add other steps.
 - **tap-agent**: `history --since-marker` in a project without history says so. It searched the markers of every project.
 - **Security, server and tap-agent**: a snapshot no longer shows a password that the label, hint or error of its own field
   repeats, and no selector the server suggests looks for one, also not as the parent of another element.
-- **tap-agent** (breaking): the MCP tool `capture_clean` refuses `null` for `device`, `name` and `older_than`. It meant "every
-  one", so a caller whose serial was missing deleted the captures of every device.
-- **Server, Python SDK and tap-agent** (breaking): the Wi-Fi calls return objects instead of the text Android prints.
-  `wifi_access_points()` and `saved_wifi_networks()` replace `list_wifi_networks(saved=)`, `scan_wifi(wait=True)` returns access points,
-  and `connect_wifi` takes a `WifiSecurity` instead of a word. `tap-agent wifi list` has one line for each network, or `--json`.
 - **Server, Python and Kotlin SDKs, pytest and JUnit**: `attach_device` takes several serials and attaches the first that is free, or
   the one that comes free first. A test whose devices were all in use waited for one of them, also when another came free.
 - **Security, server**: kept logs stay hidden when the server ends, or the disk is full, while a new redaction is applied to
@@ -103,19 +151,11 @@ name the components affected. Earlier releases used independent version lines. T
   installs anything.
 - **Server**: on Android 15, a link no app opens and an activity that does not start give the documented error again
   (`AppLifecycleException`, Python `AppLifecycleError`) instead of a failed ADB command.
-- **Driver** (changes results): `exists` and the waits for visible and gone now honour `at(n)`: they ask for that match, as
-  `tap` does. `count` still counts all matches.
-- **Driver** (changes results): opening a notification by a button title that two of its buttons have fails with
-  `AMBIGUOUS` before anything is sent. It pressed the first one.
 - **Driver**: `tap_outside_panel` looks at the control drawn on top of its point. Between overlapping ones with the same drawing
   order it looked at the covered one, and could press the other.
 - **Driver**: device events that arrive without a pause no longer hold back the answers to commands and heartbeats.
 - **Driver**: `is_reachable` and gestures see what covers an element on another display (Android 11 and later).
   A location permission's accuracy and choice must be in the same dialog.
-- **Python and Kotlin SDKs** (breaking): the second positional argument of an element's `type_text` / `typeText` is now the
-  timeout, as everywhere else; in Python `await_focus` is keyword-only. New: `focus_timeout` / `focusTimeout`.
-- **Driver, Python and Kotlin SDKs** (breaking): waiting for `one()` refuses an element picked with `first()` or `at(n)`. The
-  wait ignored the pick, so with one row on the screen `row.at(2)` passed and the element it returned was not there. Use `visible()`.
 - **Python and Kotlin SDKs**: `scroll_until` / `scrollUntil` refuses a container picked with `first()` or `at(n)`; it
   could return an element outside it.
 - **Python and Kotlin SDKs**: `stop_daemon` (Kotlin `TapDaemonProcess.stop`) waits as long as `tap stop` does. It gave
@@ -134,29 +174,8 @@ name the components affected. Earlier releases used independent version lines. T
   fails after it.
 - **Python SDK**: an exception whose text cannot be read no longer ends the whole pytest run, and a
   test file whose name is not UTF-8 no longer fails its calls.
-- **Python SDK** (breaking): `tap_e2e.bounds` is now `tap_watcher.bounds_capture`, next to the `tap-record-bounds`
-  command that uses it.
 - **SDKs**: `AttachedDevice` tells whether learning is allowed on it (`learn`), also while no app is learned.
   `tap-agent attach --no-learn` refuses a device that is already attached with learning on.
-- **tap-agent** (breaking): MCP tools have the names of the CLI commands: `key`, `type`, `wait`, `map`, `mic`, `listen`, `push`,
-  `pull`, `media`, `panel`, `action`, `progress`, `location` and `activity` replace `press_key`, `type_text`, `wait_for`,
-  `app_map`, `inject_microphone`, `listen_audio`, `push_file`, `pull_file`, `add_media`, `open_panel`,
-  `accessibility_action`, `set_progress`, `set_location` and `foreground_activity`. Durations end in `_seconds`,
-  an app is always `package`, and a file on this machine `local_path`. Tools marked read-only
-  no longer mark a crash as seen: they name it, and the next step reports it.
-- **tap-agent** (breaking): the CLI and the MCP server are now built from one definition of each command, and the differences
-  nobody meant are gone:
-    - MCP `panel` takes `quick-settings`, as the CLI does, instead of `quick_settings`. `permission` lists its choices.
-      Whole numbers must be sent as whole numbers everywhere.
-    - The MCP `screenshot` tool names an app death it finds; `analyze`, which needs no device, no longer reports one.
-    - CLI: `watch --until-first` reports app deaths like other commands (exit code 4). `history` takes only one starting point and
-      checks `--priority` at once. `emulator-camera` with a file it cannot read is a usage error (exit code 2).
-    - CLI: `attach --evidence-image` exists next to `--no-evidence-image`. `--help` shows the range and default of every number.
-- **tap-agent** (breaking): each project has a session of its own (`agent-<folder>-<hash>`) instead of one named `agent` for all.
-  Agents of two projects shared that one, and could press buttons in each other's app without a word. `attach` prints the name, and
-  says when the device was attached already and last used. `--session` and `TAP_AGENT_SESSION` work as before.
-- **tap-agent** (breaking): `tap-agent mcp` lists the 23 everyday tools instead of 95, which took about 30,000 tokens of the model's
-  context. Two new ones reach the rest: `more_tools` lists and describes them, `use_tool` runs one. `--tools all` lists every tool as before.
 - **tap-agent**: a saved goal is found by its exact words. Two goals that differed only in case or spacing shared their steps,
   so one could type the other's value. Goals saved before are worked out again.
 - **tap-agent**: `goal` is marked experimental: its options, its output and what it keeps may change in any release.
@@ -170,8 +189,6 @@ name the components affected. Earlier releases used independent version lines. T
   device's. It could delete another bundle that had taken the folder's place. Bundles taken before this release stay
   on disk. On MCP it is a tool of its own, `capture_clean`, marked as destructive.
   An empty `--device ""` is refused; it cleaned the captures of every device.
-- **tap-agent** (breaking): an MCP tool refuses an argument it does not have. A misspelled one was ignored, so `sensitve=true`
-  left a password in the history and `capture_clean` with `serial` instead of `device` cleaned every device's captures.
 - **tap-agent**: `snapshot --json` no longer shows the text of a password field in the selectors it lists for it.
 - **tap-agent**: `do` checks every step's arguments before the first one runs, and an error about a line with
   `--sensitive` never shows the line.
@@ -198,39 +215,30 @@ name the components affected. Earlier releases used independent version lines. T
   error. It opens in any browser without Tap or a network. Its pictures can show passwords, so look through
   a file before you give it to someone. In the server it is `TestService.SaveTest`.
   For it, the server's history on disk now also keeps the screens of a pytest test's failed steps.
-- **Python SDK, JUnit** (breaking): `visual-report.zip` and its settings `tap_visual_report` and
-  `tap.visualReport` are gone; nothing read the file. In pytest, use `tap_run_file` instead.
 - **Daemon**: `TestService` lets a test runner's plugin say which test each call belongs to, and `Watch`
   reports when a test starts and ends. A logged call also names the source line that made it, when the
   client sends it, and what a read returned.
 - **Python SDK**: the pytest plugin reports each test and the lines behind each call. It never fails a
   test over this.
-
 - **Daemon** now keeps clean instrumentation available for up to 60 seconds after
   detach by default. Each attachment still has fresh credentials and a fresh session.
   Use `--driver-idle-timeout-ms 0` to stop instrumentation after every attachment.
-
 - **Driver**: a double tap or a drag on an element of another display no longer touches the main
   display. Every gesture now touches the display its element is on (Android 11 and later), counted taps
   and timed presses included, or fails with `UNSUPPORTED` before any input. A drag between two
   displays is refused the same way.
-
 - **Driver**: waits for an element return sooner on Android 11 and newer, and so does an input right
   after one. A wait no longer needs half a second without accessibility events: it ends when window
   animations are over and the controls stand still. On Android 15 a tap, a wait, back and
   a wait took 10 to 18 % less time with animations on and 34 to 42 % less with them off.
-
 - **Daemon, driver, Kotlin and Python SDKs**: `device.screenshot(format=ImageFormat.JPEG)` takes a
   lossy picture in less time. PNG stays the default. On the wire `ScreenshotResponse.png`
   is now `image`, next to its `format`.
-
 - **Driver** scrolls on the default display no longer wait up to an extra second
   for AndroidX to report the end of a list. Tap still reports movement and edge evidence.
-
 - **Daemon** overlaps APK verification with independent attachment checks and reads
   the initial rotation settings in one ADB call. Reused attachments read the device
   clock alongside the final driver identity check.
-
 - **Watcher**: a new page. **Devices** shows every device at once, each with its live screen, the step it
   runs, how it goes and its last calls; a failure stays marked until you open its device. An opened
   device keeps the others beside it.

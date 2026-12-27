@@ -8,7 +8,7 @@ but are no longer the release model.
 | Component | Artifacts on the shared release | Also published to |
 |---|---|---|
 | **Server** (`tap` with the bundled Android driver) | `tap-X.Y.Z-linux-x86_64`, `tap-X.Y.Z-macos-aarch64`, `tap-X.Y.Z-server-jvm.zip` | |
-| **Server for pip** (after 0.4.0) | `tap_daemon-X.Y.Z-py3-none-<platform>.whl` for Linux x86-64 and macOS Apple silicon | PyPI when enabled |
+| **Server for pip** (since 0.5.0) | `tap_daemon-X.Y.Z-py3-none-<platform>.whl` for Linux x86-64 and macOS Apple silicon | PyPI when enabled |
 | **Kotlin client and JUnit 5** | `tap-X.Y.Z-maven.zip`: `tap-schema`, `tap-api`, `tap-client`, `tap-junit5` | GitHub Packages (Maven) |
 | **Python client and pytest** | `tap_e2e-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **Tap agent** (experimental) | `tap_agent-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
@@ -41,7 +41,7 @@ sharing a release version does not require an app team to update it for every se
 ## Stability
 
 Tap is **alpha** software. Every component, including the experimental synchronization SDK,
-uses the shared **0.4.0** release version.
+uses the shared **0.5.0** release version.
 
 - **0.x:** features and breaking changes increment the minor version (0.1.0 → 0.2.0);
   fixes increment the patch (0.1.0 → 0.1.1). Release notes identify affected components.
@@ -76,7 +76,7 @@ A version bump alone is not proof that a release is available: check its release
 ## Checking what you have
 
 ```bash
-tap version                      # tap daemon 0.4.0
+tap version                      # tap daemon 0.5.0
 python -c "import tap_e2e; print(tap_e2e.__version__)"
 python -c "import tap_agent; print(tap_agent.__version__)"
 tap-studio --version
