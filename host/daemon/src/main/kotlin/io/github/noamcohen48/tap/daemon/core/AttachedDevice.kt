@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.daemon.core
 
 import io.github.noamcohen48.tap.api.v1.AppVersion
 import io.github.noamcohen48.tap.api.v1.EvidenceMoment
+import io.github.noamcohen48.tap.api.v1.ScreenEvidence
 import io.github.noamcohen48.tap.api.v1.WatchHierarchyResponse
 import io.github.noamcohen48.tap.host.AppProfile
 import io.github.noamcohen48.tap.host.AppProfileException
@@ -91,9 +92,21 @@ class AttachedDevice internal constructor(
     internal fun learning(rules: EvidenceRules): EvidenceRules = learned().let { if (it.isEmpty()) rules else rules.copy(learned = it) }
 
     /** The screen the last input led to, which no later input will show; see [EvidenceRules.readsBefore]. */
-    private suspend fun captureClosing(step: String?) {
+    private suspend fun captureClosing(step: String?): String? {
         val rules = learning(evidenceRules)
-        if (rules.readsBefore) evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_CLOSING, rules, step = step)
+        return if (rules.readsBefore) evidence?.capture(this, EvidenceMoment.EVIDENCE_MOMENT_CLOSING, rules, step = step) else null
+    }
+
+    /**
+     * Keeps the screen shown now while the recording goes on, and returns its evidence once history can
+     * have it; null when screens are not recorded.
+     */
+    internal suspend fun keepScreen(step: String?): ScreenEvidence? {
+        val store = evidence.takeIf { evidenceRules.beforeInput } ?: return null
+        val id = captureClosing(step) ?: return null
+        val kept = store.get(id).evidence
+        store.catchUp(ownerConnectionId, EvidenceStore.DETACH_WAIT_MS)
+        return kept
     }
 
     internal suspend fun changeEvidenceRules(

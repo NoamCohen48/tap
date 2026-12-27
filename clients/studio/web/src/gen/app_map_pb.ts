@@ -31,7 +31,7 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Bounds } from "./command_pb";
 import { file_command } from "./command_pb";
-import type { AppVersion } from "./evidence_pb";
+import type { AppVersion, EvidenceMissingReason } from "./evidence_pb";
 import { file_evidence } from "./evidence_pb";
 import type { HistoryIssue, HistorySelection } from "./history_pb";
 import { file_history } from "./history_pb";
@@ -41,7 +41,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app_map.proto.
  */
 export const file_app_map: GenFile = /*@__PURE__*/
-  fileDesc("Cg1hcHBfbWFwLnByb3RvEgZ0YXAudjEiZAoNR2V0TWFwUmVxdWVzdBIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAiABKAkSEAoIbWFwX25hbWUYAyABKAkiLQoOR2V0TWFwUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcCLrAQoGQXBwTWFwEhQKDHBhY2thZ2VfbmFtZRgBIAEoCRIRCglsb29rX3J1bGUYAiABKAUSIgoHc2NyZWVucxgDIAMoCzIRLnRhcC52MS5NYXBTY3JlZW4SIAoGYXJyb3dzGAQgAygLMhAudGFwLnYxLk1hcEFycm93Eh4KBWxhbmVzGAUgAygLMg8udGFwLnYxLk1hcExhbmUSJAoGaXNzdWVzGAYgAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZRIMCgRuYW1lGAcgASgJEh4KBWVkaXRzGAggAygLMg8udGFwLnYxLk1hcEVkaXQi8AEKCU1hcFNjcmVlbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhYKDm92ZXJfc2NyZWVuX2lkGAMgASgJEhQKDHNtYWxsX3dpbmRvdxgEIAEoCBIeCgVsb29rcxgFIAMoCzIPLnRhcC52MS5NYXBMb29rEh4KBWV4aXRzGAYgAygLMg8udGFwLnYxLk1hcEV4aXQSDgoGaGlkZGVuGAcgASgIEikKCHVub3BlbmVkGAggAygLMhcudGFwLnYxLlVub3BlbmVkQ29udHJvbBIgCgZzdGF0ZXMYCSADKAsyEC50YXAudjEuTWFwU3RhdGUiggEKCE1hcFN0YXRlEgoKAmlkGAEgASgJEh4KBXNpZ25zGAIgAygLMg8udGFwLnYxLk1hcFNpZ24SJQoGY2F1c2VzGAMgAygLMhUudGFwLnYxLk1hcFN0YXRlQ2F1c2USEwoLZXZpZGVuY2VfaWQYBCABKAkSDgoGaGlkZGVuGAUgASgIIoYBCgdNYXBTaWduEiEKBGtpbmQYASABKA4yEy50YXAudjEuTWFwU2lnbktpbmQSFQoNcmVzb3VyY2VfbmFtZRgCIAEoCRINCgVsYWJlbBgDIAEoCRIMCgR0ZXh0GAQgASgJEhMKC3RleHRfYmVmb3JlGAUgASgJEg8KB3N1bW1hcnkYBiABKAkigAEKDU1hcFN0YXRlQ2F1c2USFgoOZnJvbV9zY3JlZW5faWQYASABKAkSIQoGYWN0aW9uGAIgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIOCgZmaWxsZWQYAyADKAkSJAoIcGFzc2FnZXMYBCADKAsyEi50YXAudjEuTWFwUGFzc2FnZSI8CgdNYXBMb29rEgwKBGxvb2sYASABKAkSDgoGdmlzaXRzGAIgASgFEhMKC2V2aWRlbmNlX2lkGAMgASgJIi4KB01hcEV4aXQSFAoMcGFja2FnZV9uYW1lGAEgASgJEg0KBXRpbWVzGAIgASgFIi4KCU1hcEFjdGlvbhIRCglvcGVyYXRpb24YASABKAkSDgoGdGFyZ2V0GAIgASgJIpoBCghNYXBBcnJvdxIWCg5mcm9tX3NjcmVlbl9pZBgBIAEoCRIUCgx0b19zY3JlZW5faWQYAiABKAkSIQoGYWN0aW9uGAMgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIXCg90aHJvdWdoX3BhY2thZ2UYBCABKAkSJAoIcGFzc2FnZXMYBSADKAsyEi50YXAudjEuTWFwUGFzc2FnZSJCCgpNYXBQYXNzYWdlEg8KB2xhbmVfaWQYASABKAkSEAoIY2FsbF9zZXEYAiABKAMSEQoJdW5jZXJ0YWluGAMgASgIIsABCgdNYXBMYW5lEgoKAmlkGAEgASgJEhUKDWNvbm5lY3Rpb25faWQYAiABKAkSDgoGc2VyaWFsGAMgASgJEhUKDXN0YXJ0ZWRfYXRfbXMYBCABKAMSIAoGdmlzaXRzGAUgAygLMhAudGFwLnYxLk1hcFZpc2l0EicKC2FwcF92ZXJzaW9uGAYgASgLMhIudGFwLnYxLkFwcFZlcnNpb24SDwoHY3Jhd2xlZBgHIAEoCBIPCgdsZWFybmVkGAggASgIItQCCghNYXBWaXNpdBIRCglzY3JlZW5faWQYASABKAkSDAoEbG9vaxgCIAEoCRIQCghjYWxsX3NlcRgDIAEoAxITCgtldmlkZW5jZV9pZBgEIAEoCRIhCgZhY3Rpb24YBSABKAsyES50YXAudjEuTWFwQWN0aW9uEh4KBnRhcmdldBgGIAEoCzIOLnRhcC52MS5Cb3VuZHMSFAoHdG91Y2hfeBgHIAEoBUgAiAEBEhQKB3RvdWNoX3kYCCABKAVIAYgBARIVCg1kaXNwbGF5X3dpZHRoGAkgASgFEhYKDmRpc3BsYXlfaGVpZ2h0GAogASgFEg8KB2xvY2FsZXMYCyABKAkSEgoKbmlnaHRfbW9kZRgMIAEoCBISCgpmb250X3NjYWxlGA0gASgCEhEKCWFmdGVyX2N1dBgOIAEoCEIKCghfdG91Y2hfeEIKCghfdG91Y2hfeSK5AQoTTG9jYXRlU2NyZWVuUmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSEwoLc25hcHNob3RfaWQYAyABKAMSKwoJc2VsZWN0aW9uGAQgASgLMhgudGFwLnYxLkhpc3RvcnlTZWxlY3Rpb24SFAoMcGFja2FnZV9uYW1lGAUgASgJEhAKCG1hcF9uYW1lGAYgASgJIl0KFExvY2F0ZVNjcmVlblJlc3BvbnNlEhEKCXNjcmVlbl9pZBgBIAEoCRINCgVrbm93bhgCIAEoCBIMCgRsb29rGAMgASgJEhUKDW90aGVyX3BhY2thZ2UYBCABKAkiVQoSQ29tcGFyZU1hcHNSZXF1ZXN0Eh8KBmJlZm9yZRgBIAEoCzIPLnRhcC52MS5NYXBTaWRlEh4KBWFmdGVyGAIgASgLMg8udGFwLnYxLk1hcFNpZGUicwoHTWFwU2lkZRIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAiABKAkSEAoIbWFwX25hbWUYAyABKAkSEwoLYXBwX3ZlcnNpb24YBCABKAkiigEKE0NvbXBhcmVNYXBzUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcBIXCg9iZWZvcmVfbGFuZV9pZHMYAiADKAkSFgoOYWZ0ZXJfbGFuZV9pZHMYAyADKAkSJQoHY2hhbmdlcxgEIAMoCzIULnRhcC52MS5TY3JlZW5DaGFuZ2Ui+wEKDFNjcmVlbkNoYW5nZRIRCglzY3JlZW5faWQYASABKAkSJgoEa2luZBgCIAEoDjIYLnRhcC52MS5TY3JlZW5DaGFuZ2VLaW5kEiEKBWFkZGVkGAMgAygLMhIudGFwLnYxLk1hcENvbnRyb2wSIwoHcmVtb3ZlZBgEIAMoCzISLnRhcC52MS5NYXBDb250cm9sEhoKEmJlZm9yZV9ldmlkZW5jZV9pZBgFIAEoCRIZChFhZnRlcl9ldmlkZW5jZV9pZBgGIAEoCRIVCg1uZXdfc3RhdGVfaWRzGAcgAygJEhoKEm5vdF9zZWVuX3N0YXRlX2lkcxgIIAMoCSKTAQoORmluZFdheVJlcXVlc3QSKwoJc2VsZWN0aW9uGAEgASgLMhgudGFwLnYxLkhpc3RvcnlTZWxlY3Rpb24SFAoMcGFja2FnZV9uYW1lGAIgASgJEhAKCG1hcF9uYW1lGAMgASgJEhYKDmZyb21fc2NyZWVuX2lkGAQgASgJEhQKDHRvX3NjcmVlbl9pZBgFIAEoCSJDCg9GaW5kV2F5UmVzcG9uc2USDQoFZm91bmQYASABKAgSIQoFc3RlcHMYAiADKAsyEi50YXAudjEuTWFwV2F5U3RlcCJQCgpNYXBXYXlTdGVwEh8KBWFycm93GAEgASgLMhAudGFwLnYxLk1hcEFycm93EiEKBmJlZm9yZRgCIAMoCzIRLnRhcC52MS5NYXBBY3Rpb24iMQoKTWFwQ29udHJvbBIVCg1yZXNvdXJjZV9uYW1lGAEgASgJEgwKBHRleHQYAiABKAkikwEKCFNhdmVkTWFwEgwKBG5hbWUYASABKAkSFAoMcGFja2FnZV9uYW1lGAIgASgJEhUKDWNyZWF0ZWRfYXRfbXMYAyABKAMSFQoNdXBkYXRlZF9hdF9tcxgEIAEoAxINCgVsYW5lcxgFIAEoBRIOCgZ2aXNpdHMYBiABKAUSFgoOcmV0YWluZWRfYnl0ZXMYByABKAMiigEKD0FkZFRvTWFwUmVxdWVzdBIQCghtYXBfbmFtZRgBIAEoCRIrCglzZWxlY3Rpb24YAiABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAyABKAkSIgoFY3Jhd2wYBCABKAsyEy50YXAudjEuQ3Jhd2xSZXBvcnQiOAoLQ3Jhd2xSZXBvcnQSKQoIdW5vcGVuZWQYASADKAsyFy50YXAudjEuVW5vcGVuZWRDb250cm9sIm8KD1Vub3BlbmVkQ29udHJvbBITCgtldmlkZW5jZV9pZBgBIAEoCRIPCgdjb250cm9sGAIgASgJEiYKBnJlYXNvbhgDIAEoDjIWLnRhcC52MS5Vbm9wZW5lZFJlYXNvbhIOCgZkZXRhaWwYBCABKAkiRwoQQWRkVG9NYXBSZXNwb25zZRIdCgNtYXAYASABKAsyEC50YXAudjEuU2F2ZWRNYXASFAoMYWRkZWRfdmlzaXRzGAIgASgFIhEKD0xpc3RNYXBzUmVxdWVzdCIyChBMaXN0TWFwc1Jlc3BvbnNlEh4KBG1hcHMYASADKAsyEC50YXAudjEuU2F2ZWRNYXAiJAoQRGVsZXRlTWFwUmVxdWVzdBIQCghtYXBfbmFtZRgBIAEoCSITChFEZWxldGVNYXBSZXNwb25zZSK3AgoORWRpdE1hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkSJQoFbWVyZ2UYAiABKAsyFC50YXAudjEuTWVyZ2VTY3JlZW5zSAASKAoIc2VwYXJhdGUYAyABKAsyFC50YXAudjEuU2VwYXJhdGVMb29rSAASJgoGcmVuYW1lGAQgASgLMhQudGFwLnYxLlJlbmFtZVNjcmVlbkgAEiIKBGhpZGUYBSABKAsyEi50YXAudjEuSGlkZVNjcmVlbkgAEhYKDHVuZG9fZWRpdF9pZBgGIAEoCUgAEisKDG1lcmdlX3N0YXRlcxgHIAEoCzITLnRhcC52MS5NZXJnZVN0YXRlc0gAEicKCmhpZGVfc3RhdGUYCCABKAsyES50YXAudjEuSGlkZVN0YXRlSABCCAoGY2hhbmdlIi4KD0VkaXRNYXBSZXNwb25zZRIbCgNtYXAYASABKAsyDi50YXAudjEuQXBwTWFwIiIKDE1lcmdlU2NyZWVucxISCgpzY3JlZW5faWRzGAEgAygJIjYKDFNlcGFyYXRlTG9vaxIRCglzY3JlZW5faWQYASABKAkSEwoLZXZpZGVuY2VfaWQYAiABKAkiLwoMUmVuYW1lU2NyZWVuEhEKCXNjcmVlbl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIh8KCkhpZGVTY3JlZW4SEQoJc2NyZWVuX2lkGAEgASgJIiAKC01lcmdlU3RhdGVzEhEKCXN0YXRlX2lkcxgBIAMoCSIdCglIaWRlU3RhdGUSEAoIc3RhdGVfaWQYASABKAkiNQoHTWFwRWRpdBIKCgJpZBgBIAEoCRINCgVhdF9tcxgCIAEoAxIPCgdzdW1tYXJ5GAMgASgJIj0KFEdldE1hcFBpY3R1cmVSZXF1ZXN0EhAKCG1hcF9uYW1lGAEgASgJEhMKC2V2aWRlbmNlX2lkGAIgASgJIiUKFUdldE1hcFBpY3R1cmVSZXNwb25zZRIMCgRqcGVnGAEgASgMIiQKEEV4cG9ydE1hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkiIgoRRXhwb3J0TWFwUmVzcG9uc2USDQoFY2h1bmsYASABKAwiPwoQSW1wb3J0TWFwUmVxdWVzdBISCghtYXBfbmFtZRgBIAEoCUgAEg8KBWNodW5rGAIgASgMSABCBgoEcGFydCIyChFJbXBvcnRNYXBSZXNwb25zZRIdCgNtYXAYASABKAsyEC50YXAudjEuU2F2ZWRNYXAibAoSU2V0TGVhcm5pbmdSZXF1ZXN0EhQKDHBhY2thZ2VfbmFtZRgBIAEoCRIKCgJvbhgCIAEoCBIQCghtYXBfbmFtZRgDIAEoCRIVCghwaWN0dXJlcxgEIAEoCEgAiAEBQgsKCV9waWN0dXJlcyI2ChNTZXRMZWFybmluZ1Jlc3BvbnNlEh8KA2FwcBgBIAEoCzISLnRhcC52MS5MZWFybmVkQXBwIhUKE0xpc3RMZWFybmluZ1JlcXVlc3QiOAoUTGlzdExlYXJuaW5nUmVzcG9uc2USIAoEYXBwcxgBIAMoCzISLnRhcC52MS5MZWFybmVkQXBwIq0BCgpMZWFybmVkQXBwEhQKDHBhY2thZ2VfbmFtZRgBIAEoCRIQCghtYXBfbmFtZRgCIAEoCRIQCghwaWN0dXJlcxgDIAEoCBIQCghzaW5jZV9tcxgEIAEoAxIdChBsYXN0X2FkZGVkX2F0X21zGAUgASgDSACIAQESDgoGdmlzaXRzGAYgASgFEg8KB3N0b3BwZWQYByABKAlCEwoRX2xhc3RfYWRkZWRfYXRfbXMqnQIKC01hcFNpZ25LaW5kEh0KGU1BUF9TSUdOX0tJTkRfVU5TUEVDSUZJRUQQABIZChVNQVBfU0lHTl9LSU5EX01FU1NBR0UQARIXChNNQVBfU0lHTl9LSU5EX0VSUk9SEAISFwoTTUFQX1NJR05fS0lORF9TSE9XUxADEhcKE01BUF9TSUdOX0tJTkRfSElERVMQBBIZChVNQVBfU0lHTl9LSU5EX0VOQUJMRUQQBRIaChZNQVBfU0lHTl9LSU5EX0RJU0FCTEVEEAYSGQoVTUFQX1NJR05fS0lORF9DSEVDS0VEEAcSGwoXTUFQX1NJR05fS0lORF9VTkNIRUNLRUQQCBIaChZNQVBfU0lHTl9LSU5EX1NFTEVDVEVEEAkqlgEKEFNjcmVlbkNoYW5nZUtpbmQSIgoeU0NSRUVOX0NIQU5HRV9LSU5EX1VOU1BFQ0lGSUVEEAASGgoWU0NSRUVOX0NIQU5HRV9LSU5EX05FVxABEiIKHlNDUkVFTl9DSEFOR0VfS0lORF9OT1RfUkVBQ0hFRBACEh4KGlNDUkVFTl9DSEFOR0VfS0lORF9DSEFOR0VEEAMq5QEKDlVub3BlbmVkUmVhc29uEh8KG1VOT1BFTkVEX1JFQVNPTl9VTlNQRUNJRklFRBAAEhgKFFVOT1BFTkVEX1JFQVNPTl9IRUxEEAESHwobVU5PUEVORURfUkVBU09OX05FRURTX0lOUFVUEAISHwobVU5PUEVORURfUkVBU09OX05PX1NFTEVDVE9SEAMSGgoWVU5PUEVORURfUkVBU09OX0ZBSUxFRBAEEh8KG1VOT1BFTkVEX1JFQVNPTl9OT1RfUkVBQ0hFRBAFEhkKFVVOT1BFTkVEX1JFQVNPTl9BTElLRRAGMvwGCg1BcHBNYXBTZXJ2aWNlEjcKBkdldE1hcBIVLnRhcC52MS5HZXRNYXBSZXF1ZXN0GhYudGFwLnYxLkdldE1hcFJlc3BvbnNlEkkKDExvY2F0ZVNjcmVlbhIbLnRhcC52MS5Mb2NhdGVTY3JlZW5SZXF1ZXN0GhwudGFwLnYxLkxvY2F0ZVNjcmVlblJlc3BvbnNlEkYKC0NvbXBhcmVNYXBzEhoudGFwLnYxLkNvbXBhcmVNYXBzUmVxdWVzdBobLnRhcC52MS5Db21wYXJlTWFwc1Jlc3BvbnNlEjoKB0ZpbmRXYXkSFi50YXAudjEuRmluZFdheVJlcXVlc3QaFy50YXAudjEuRmluZFdheVJlc3BvbnNlEj0KCEFkZFRvTWFwEhcudGFwLnYxLkFkZFRvTWFwUmVxdWVzdBoYLnRhcC52MS5BZGRUb01hcFJlc3BvbnNlEj0KCExpc3RNYXBzEhcudGFwLnYxLkxpc3RNYXBzUmVxdWVzdBoYLnRhcC52MS5MaXN0TWFwc1Jlc3BvbnNlEjoKB0VkaXRNYXASFi50YXAudjEuRWRpdE1hcFJlcXVlc3QaFy50YXAudjEuRWRpdE1hcFJlc3BvbnNlEkAKCURlbGV0ZU1hcBIYLnRhcC52MS5EZWxldGVNYXBSZXF1ZXN0GhkudGFwLnYxLkRlbGV0ZU1hcFJlc3BvbnNlEkwKDUdldE1hcFBpY3R1cmUSHC50YXAudjEuR2V0TWFwUGljdHVyZVJlcXVlc3QaHS50YXAudjEuR2V0TWFwUGljdHVyZVJlc3BvbnNlEkIKCUV4cG9ydE1hcBIYLnRhcC52MS5FeHBvcnRNYXBSZXF1ZXN0GhkudGFwLnYxLkV4cG9ydE1hcFJlc3BvbnNlMAESQgoJSW1wb3J0TWFwEhgudGFwLnYxLkltcG9ydE1hcFJlcXVlc3QaGS50YXAudjEuSW1wb3J0TWFwUmVzcG9uc2UoARJGCgtTZXRMZWFybmluZxIaLnRhcC52MS5TZXRMZWFybmluZ1JlcXVlc3QaGy50YXAudjEuU2V0TGVhcm5pbmdSZXNwb25zZRJJCgxMaXN0TGVhcm5pbmcSGy50YXAudjEuTGlzdExlYXJuaW5nUmVxdWVzdBocLnRhcC52MS5MaXN0TGVhcm5pbmdSZXNwb25zZUIxCiBpby5naXRodWIubm9hbWNvaGVuNDgudGFwLmFwaS52MUILQXBwTWFwUHJvdG9QAWIGcHJvdG8z", [file_command, file_evidence, file_history]);
+  fileDesc("Cg1hcHBfbWFwLnByb3RvEgZ0YXAudjEiZAoNR2V0TWFwUmVxdWVzdBIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAiABKAkSEAoIbWFwX25hbWUYAyABKAkiLQoOR2V0TWFwUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcCLrAQoGQXBwTWFwEhQKDHBhY2thZ2VfbmFtZRgBIAEoCRIRCglsb29rX3J1bGUYAiABKAUSIgoHc2NyZWVucxgDIAMoCzIRLnRhcC52MS5NYXBTY3JlZW4SIAoGYXJyb3dzGAQgAygLMhAudGFwLnYxLk1hcEFycm93Eh4KBWxhbmVzGAUgAygLMg8udGFwLnYxLk1hcExhbmUSJAoGaXNzdWVzGAYgAygLMhQudGFwLnYxLkhpc3RvcnlJc3N1ZRIMCgRuYW1lGAcgASgJEh4KBWVkaXRzGAggAygLMg8udGFwLnYxLk1hcEVkaXQi8AEKCU1hcFNjcmVlbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhYKDm92ZXJfc2NyZWVuX2lkGAMgASgJEhQKDHNtYWxsX3dpbmRvdxgEIAEoCBIeCgVsb29rcxgFIAMoCzIPLnRhcC52MS5NYXBMb29rEh4KBWV4aXRzGAYgAygLMg8udGFwLnYxLk1hcEV4aXQSDgoGaGlkZGVuGAcgASgIEikKCHVub3BlbmVkGAggAygLMhcudGFwLnYxLlVub3BlbmVkQ29udHJvbBIgCgZzdGF0ZXMYCSADKAsyEC50YXAudjEuTWFwU3RhdGUiggEKCE1hcFN0YXRlEgoKAmlkGAEgASgJEh4KBXNpZ25zGAIgAygLMg8udGFwLnYxLk1hcFNpZ24SJQoGY2F1c2VzGAMgAygLMhUudGFwLnYxLk1hcFN0YXRlQ2F1c2USEwoLZXZpZGVuY2VfaWQYBCABKAkSDgoGaGlkZGVuGAUgASgIIoYBCgdNYXBTaWduEiEKBGtpbmQYASABKA4yEy50YXAudjEuTWFwU2lnbktpbmQSFQoNcmVzb3VyY2VfbmFtZRgCIAEoCRINCgVsYWJlbBgDIAEoCRIMCgR0ZXh0GAQgASgJEhMKC3RleHRfYmVmb3JlGAUgASgJEg8KB3N1bW1hcnkYBiABKAkigAEKDU1hcFN0YXRlQ2F1c2USFgoOZnJvbV9zY3JlZW5faWQYASABKAkSIQoGYWN0aW9uGAIgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIOCgZmaWxsZWQYAyADKAkSJAoIcGFzc2FnZXMYBCADKAsyEi50YXAudjEuTWFwUGFzc2FnZSI8CgdNYXBMb29rEgwKBGxvb2sYASABKAkSDgoGdmlzaXRzGAIgASgFEhMKC2V2aWRlbmNlX2lkGAMgASgJIi4KB01hcEV4aXQSFAoMcGFja2FnZV9uYW1lGAEgASgJEg0KBXRpbWVzGAIgASgFIi4KCU1hcEFjdGlvbhIRCglvcGVyYXRpb24YASABKAkSDgoGdGFyZ2V0GAIgASgJIpoBCghNYXBBcnJvdxIWCg5mcm9tX3NjcmVlbl9pZBgBIAEoCRIUCgx0b19zY3JlZW5faWQYAiABKAkSIQoGYWN0aW9uGAMgASgLMhEudGFwLnYxLk1hcEFjdGlvbhIXCg90aHJvdWdoX3BhY2thZ2UYBCABKAkSJAoIcGFzc2FnZXMYBSADKAsyEi50YXAudjEuTWFwUGFzc2FnZSJCCgpNYXBQYXNzYWdlEg8KB2xhbmVfaWQYASABKAkSEAoIY2FsbF9zZXEYAiABKAMSEQoJdW5jZXJ0YWluGAMgASgIIsABCgdNYXBMYW5lEgoKAmlkGAEgASgJEhUKDWNvbm5lY3Rpb25faWQYAiABKAkSDgoGc2VyaWFsGAMgASgJEhUKDXN0YXJ0ZWRfYXRfbXMYBCABKAMSIAoGdmlzaXRzGAUgAygLMhAudGFwLnYxLk1hcFZpc2l0EicKC2FwcF92ZXJzaW9uGAYgASgLMhIudGFwLnYxLkFwcFZlcnNpb24SDwoHY3Jhd2xlZBgHIAEoCBIPCgdsZWFybmVkGAggASgIItQCCghNYXBWaXNpdBIRCglzY3JlZW5faWQYASABKAkSDAoEbG9vaxgCIAEoCRIQCghjYWxsX3NlcRgDIAEoAxITCgtldmlkZW5jZV9pZBgEIAEoCRIhCgZhY3Rpb24YBSABKAsyES50YXAudjEuTWFwQWN0aW9uEh4KBnRhcmdldBgGIAEoCzIOLnRhcC52MS5Cb3VuZHMSFAoHdG91Y2hfeBgHIAEoBUgAiAEBEhQKB3RvdWNoX3kYCCABKAVIAYgBARIVCg1kaXNwbGF5X3dpZHRoGAkgASgFEhYKDmRpc3BsYXlfaGVpZ2h0GAogASgFEg8KB2xvY2FsZXMYCyABKAkSEgoKbmlnaHRfbW9kZRgMIAEoCBISCgpmb250X3NjYWxlGA0gASgCEhEKCWFmdGVyX2N1dBgOIAEoCEIKCghfdG91Y2hfeEIKCghfdG91Y2hfeSK5AQoTTG9jYXRlU2NyZWVuUmVxdWVzdBIcChRjbGllbnRfY29ubmVjdGlvbl9pZBgBIAEoCRIaChJhdHRhY2hlZF9kZXZpY2VfaWQYAiABKAkSEwoLc25hcHNob3RfaWQYAyABKAMSKwoJc2VsZWN0aW9uGAQgASgLMhgudGFwLnYxLkhpc3RvcnlTZWxlY3Rpb24SFAoMcGFja2FnZV9uYW1lGAUgASgJEhAKCG1hcF9uYW1lGAYgASgJIl0KFExvY2F0ZVNjcmVlblJlc3BvbnNlEhEKCXNjcmVlbl9pZBgBIAEoCRINCgVrbm93bhgCIAEoCBIMCgRsb29rGAMgASgJEhUKDW90aGVyX3BhY2thZ2UYBCABKAkiVQoSQ29tcGFyZU1hcHNSZXF1ZXN0Eh8KBmJlZm9yZRgBIAEoCzIPLnRhcC52MS5NYXBTaWRlEh4KBWFmdGVyGAIgASgLMg8udGFwLnYxLk1hcFNpZGUicwoHTWFwU2lkZRIrCglzZWxlY3Rpb24YASABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAiABKAkSEAoIbWFwX25hbWUYAyABKAkSEwoLYXBwX3ZlcnNpb24YBCABKAkiigEKE0NvbXBhcmVNYXBzUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcBIXCg9iZWZvcmVfbGFuZV9pZHMYAiADKAkSFgoOYWZ0ZXJfbGFuZV9pZHMYAyADKAkSJQoHY2hhbmdlcxgEIAMoCzIULnRhcC52MS5TY3JlZW5DaGFuZ2Ui+wEKDFNjcmVlbkNoYW5nZRIRCglzY3JlZW5faWQYASABKAkSJgoEa2luZBgCIAEoDjIYLnRhcC52MS5TY3JlZW5DaGFuZ2VLaW5kEiEKBWFkZGVkGAMgAygLMhIudGFwLnYxLk1hcENvbnRyb2wSIwoHcmVtb3ZlZBgEIAMoCzISLnRhcC52MS5NYXBDb250cm9sEhoKEmJlZm9yZV9ldmlkZW5jZV9pZBgFIAEoCRIZChFhZnRlcl9ldmlkZW5jZV9pZBgGIAEoCRIVCg1uZXdfc3RhdGVfaWRzGAcgAygJEhoKEm5vdF9zZWVuX3N0YXRlX2lkcxgIIAMoCSKTAQoORmluZFdheVJlcXVlc3QSKwoJc2VsZWN0aW9uGAEgASgLMhgudGFwLnYxLkhpc3RvcnlTZWxlY3Rpb24SFAoMcGFja2FnZV9uYW1lGAIgASgJEhAKCG1hcF9uYW1lGAMgASgJEhYKDmZyb21fc2NyZWVuX2lkGAQgASgJEhQKDHRvX3NjcmVlbl9pZBgFIAEoCSJDCg9GaW5kV2F5UmVzcG9uc2USDQoFZm91bmQYASABKAgSIQoFc3RlcHMYAiADKAsyEi50YXAudjEuTWFwV2F5U3RlcCJQCgpNYXBXYXlTdGVwEh8KBWFycm93GAEgASgLMhAudGFwLnYxLk1hcEFycm93EiEKBmJlZm9yZRgCIAMoCzIRLnRhcC52MS5NYXBBY3Rpb24iMQoKTWFwQ29udHJvbBIVCg1yZXNvdXJjZV9uYW1lGAEgASgJEgwKBHRleHQYAiABKAkikwEKCFNhdmVkTWFwEgwKBG5hbWUYASABKAkSFAoMcGFja2FnZV9uYW1lGAIgASgJEhUKDWNyZWF0ZWRfYXRfbXMYAyABKAMSFQoNdXBkYXRlZF9hdF9tcxgEIAEoAxINCgVsYW5lcxgFIAEoBRIOCgZ2aXNpdHMYBiABKAUSFgoOcmV0YWluZWRfYnl0ZXMYByABKAMioAEKD0FkZFRvTWFwUmVxdWVzdBIQCghtYXBfbmFtZRgBIAEoCRIrCglzZWxlY3Rpb24YAiABKAsyGC50YXAudjEuSGlzdG9yeVNlbGVjdGlvbhIUCgxwYWNrYWdlX25hbWUYAyABKAkSIgoFY3Jhd2wYBCABKAsyEy50YXAudjEuQ3Jhd2xSZXBvcnQSFAoMcmVhZF9zY3JlZW5zGAUgASgIIjgKC0NyYXdsUmVwb3J0EikKCHVub3BlbmVkGAEgAygLMhcudGFwLnYxLlVub3BlbmVkQ29udHJvbCJvCg9Vbm9wZW5lZENvbnRyb2wSEwoLZXZpZGVuY2VfaWQYASABKAkSDwoHY29udHJvbBgCIAEoCRImCgZyZWFzb24YAyABKA4yFi50YXAudjEuVW5vcGVuZWRSZWFzb24SDgoGZGV0YWlsGAQgASgJInUKEEFkZFRvTWFwUmVzcG9uc2USHQoDbWFwGAEgASgLMhAudGFwLnYxLlNhdmVkTWFwEhQKDGFkZGVkX3Zpc2l0cxgCIAEoBRIsCg51bnJlYWRfc2NyZWVucxgDIAMoCzIULnRhcC52MS5VbnJlYWRTY3JlZW4iXQoMVW5yZWFkU2NyZWVuEg4KBnNlcmlhbBgBIAEoCRItCgZyZWFzb24YAiABKA4yHS50YXAudjEuRXZpZGVuY2VNaXNzaW5nUmVhc29uEg4KBmRldGFpbBgDIAEoCSIRCg9MaXN0TWFwc1JlcXVlc3QiMgoQTGlzdE1hcHNSZXNwb25zZRIeCgRtYXBzGAEgAygLMhAudGFwLnYxLlNhdmVkTWFwIiQKEERlbGV0ZU1hcFJlcXVlc3QSEAoIbWFwX25hbWUYASABKAkiEwoRRGVsZXRlTWFwUmVzcG9uc2UitwIKDkVkaXRNYXBSZXF1ZXN0EhAKCG1hcF9uYW1lGAEgASgJEiUKBW1lcmdlGAIgASgLMhQudGFwLnYxLk1lcmdlU2NyZWVuc0gAEigKCHNlcGFyYXRlGAMgASgLMhQudGFwLnYxLlNlcGFyYXRlTG9va0gAEiYKBnJlbmFtZRgEIAEoCzIULnRhcC52MS5SZW5hbWVTY3JlZW5IABIiCgRoaWRlGAUgASgLMhIudGFwLnYxLkhpZGVTY3JlZW5IABIWCgx1bmRvX2VkaXRfaWQYBiABKAlIABIrCgxtZXJnZV9zdGF0ZXMYByABKAsyEy50YXAudjEuTWVyZ2VTdGF0ZXNIABInCgpoaWRlX3N0YXRlGAggASgLMhEudGFwLnYxLkhpZGVTdGF0ZUgAQggKBmNoYW5nZSIuCg9FZGl0TWFwUmVzcG9uc2USGwoDbWFwGAEgASgLMg4udGFwLnYxLkFwcE1hcCIiCgxNZXJnZVNjcmVlbnMSEgoKc2NyZWVuX2lkcxgBIAMoCSI2CgxTZXBhcmF0ZUxvb2sSEQoJc2NyZWVuX2lkGAEgASgJEhMKC2V2aWRlbmNlX2lkGAIgASgJIi8KDFJlbmFtZVNjcmVlbhIRCglzY3JlZW5faWQYASABKAkSDAoEbmFtZRgCIAEoCSIfCgpIaWRlU2NyZWVuEhEKCXNjcmVlbl9pZBgBIAEoCSIgCgtNZXJnZVN0YXRlcxIRCglzdGF0ZV9pZHMYASADKAkiHQoJSGlkZVN0YXRlEhAKCHN0YXRlX2lkGAEgASgJIjUKB01hcEVkaXQSCgoCaWQYASABKAkSDQoFYXRfbXMYAiABKAMSDwoHc3VtbWFyeRgDIAEoCSI9ChRHZXRNYXBQaWN0dXJlUmVxdWVzdBIQCghtYXBfbmFtZRgBIAEoCRITCgtldmlkZW5jZV9pZBgCIAEoCSIlChVHZXRNYXBQaWN0dXJlUmVzcG9uc2USDAoEanBlZxgBIAEoDCIkChBFeHBvcnRNYXBSZXF1ZXN0EhAKCG1hcF9uYW1lGAEgASgJIiIKEUV4cG9ydE1hcFJlc3BvbnNlEg0KBWNodW5rGAEgASgMIj8KEEltcG9ydE1hcFJlcXVlc3QSEgoIbWFwX25hbWUYASABKAlIABIPCgVjaHVuaxgCIAEoDEgAQgYKBHBhcnQiMgoRSW1wb3J0TWFwUmVzcG9uc2USHQoDbWFwGAEgASgLMhAudGFwLnYxLlNhdmVkTWFwImwKElNldExlYXJuaW5nUmVxdWVzdBIUCgxwYWNrYWdlX25hbWUYASABKAkSCgoCb24YAiABKAgSEAoIbWFwX25hbWUYAyABKAkSFQoIcGljdHVyZXMYBCABKAhIAIgBAUILCglfcGljdHVyZXMiNgoTU2V0TGVhcm5pbmdSZXNwb25zZRIfCgNhcHAYASABKAsyEi50YXAudjEuTGVhcm5lZEFwcCIVChNMaXN0TGVhcm5pbmdSZXF1ZXN0IjgKFExpc3RMZWFybmluZ1Jlc3BvbnNlEiAKBGFwcHMYASADKAsyEi50YXAudjEuTGVhcm5lZEFwcCKtAQoKTGVhcm5lZEFwcBIUCgxwYWNrYWdlX25hbWUYASABKAkSEAoIbWFwX25hbWUYAiABKAkSEAoIcGljdHVyZXMYAyABKAgSEAoIc2luY2VfbXMYBCABKAMSHQoQbGFzdF9hZGRlZF9hdF9tcxgFIAEoA0gAiAEBEg4KBnZpc2l0cxgGIAEoBRIPCgdzdG9wcGVkGAcgASgJQhMKEV9sYXN0X2FkZGVkX2F0X21zKp0CCgtNYXBTaWduS2luZBIdChlNQVBfU0lHTl9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVTUFQX1NJR05fS0lORF9NRVNTQUdFEAESFwoTTUFQX1NJR05fS0lORF9FUlJPUhACEhcKE01BUF9TSUdOX0tJTkRfU0hPV1MQAxIXChNNQVBfU0lHTl9LSU5EX0hJREVTEAQSGQoVTUFQX1NJR05fS0lORF9FTkFCTEVEEAUSGgoWTUFQX1NJR05fS0lORF9ESVNBQkxFRBAGEhkKFU1BUF9TSUdOX0tJTkRfQ0hFQ0tFRBAHEhsKF01BUF9TSUdOX0tJTkRfVU5DSEVDS0VEEAgSGgoWTUFQX1NJR05fS0lORF9TRUxFQ1RFRBAJKpYBChBTY3JlZW5DaGFuZ2VLaW5kEiIKHlNDUkVFTl9DSEFOR0VfS0lORF9VTlNQRUNJRklFRBAAEhoKFlNDUkVFTl9DSEFOR0VfS0lORF9ORVcQARIiCh5TQ1JFRU5fQ0hBTkdFX0tJTkRfTk9UX1JFQUNIRUQQAhIeChpTQ1JFRU5fQ0hBTkdFX0tJTkRfQ0hBTkdFRBADKuUBCg5Vbm9wZW5lZFJlYXNvbhIfChtVTk9QRU5FRF9SRUFTT05fVU5TUEVDSUZJRUQQABIYChRVTk9QRU5FRF9SRUFTT05fSEVMRBABEh8KG1VOT1BFTkVEX1JFQVNPTl9ORUVEU19JTlBVVBACEh8KG1VOT1BFTkVEX1JFQVNPTl9OT19TRUxFQ1RPUhADEhoKFlVOT1BFTkVEX1JFQVNPTl9GQUlMRUQQBBIfChtVTk9QRU5FRF9SRUFTT05fTk9UX1JFQUNIRUQQBRIZChVVTk9QRU5FRF9SRUFTT05fQUxJS0UQBjL8BgoNQXBwTWFwU2VydmljZRI3CgZHZXRNYXASFS50YXAudjEuR2V0TWFwUmVxdWVzdBoWLnRhcC52MS5HZXRNYXBSZXNwb25zZRJJCgxMb2NhdGVTY3JlZW4SGy50YXAudjEuTG9jYXRlU2NyZWVuUmVxdWVzdBocLnRhcC52MS5Mb2NhdGVTY3JlZW5SZXNwb25zZRJGCgtDb21wYXJlTWFwcxIaLnRhcC52MS5Db21wYXJlTWFwc1JlcXVlc3QaGy50YXAudjEuQ29tcGFyZU1hcHNSZXNwb25zZRI6CgdGaW5kV2F5EhYudGFwLnYxLkZpbmRXYXlSZXF1ZXN0GhcudGFwLnYxLkZpbmRXYXlSZXNwb25zZRI9CghBZGRUb01hcBIXLnRhcC52MS5BZGRUb01hcFJlcXVlc3QaGC50YXAudjEuQWRkVG9NYXBSZXNwb25zZRI9CghMaXN0TWFwcxIXLnRhcC52MS5MaXN0TWFwc1JlcXVlc3QaGC50YXAudjEuTGlzdE1hcHNSZXNwb25zZRI6CgdFZGl0TWFwEhYudGFwLnYxLkVkaXRNYXBSZXF1ZXN0GhcudGFwLnYxLkVkaXRNYXBSZXNwb25zZRJACglEZWxldGVNYXASGC50YXAudjEuRGVsZXRlTWFwUmVxdWVzdBoZLnRhcC52MS5EZWxldGVNYXBSZXNwb25zZRJMCg1HZXRNYXBQaWN0dXJlEhwudGFwLnYxLkdldE1hcFBpY3R1cmVSZXF1ZXN0Gh0udGFwLnYxLkdldE1hcFBpY3R1cmVSZXNwb25zZRJCCglFeHBvcnRNYXASGC50YXAudjEuRXhwb3J0TWFwUmVxdWVzdBoZLnRhcC52MS5FeHBvcnRNYXBSZXNwb25zZTABEkIKCUltcG9ydE1hcBIYLnRhcC52MS5JbXBvcnRNYXBSZXF1ZXN0GhkudGFwLnYxLkltcG9ydE1hcFJlc3BvbnNlKAESRgoLU2V0TGVhcm5pbmcSGi50YXAudjEuU2V0TGVhcm5pbmdSZXF1ZXN0GhsudGFwLnYxLlNldExlYXJuaW5nUmVzcG9uc2USSQoMTGlzdExlYXJuaW5nEhsudGFwLnYxLkxpc3RMZWFybmluZ1JlcXVlc3QaHC50YXAudjEuTGlzdExlYXJuaW5nUmVzcG9uc2VCMQogaW8uZ2l0aHViLm5vYW1jb2hlbjQ4LnRhcC5hcGkudjFCC0FwcE1hcFByb3RvUAFiBnByb3RvMw", [file_command, file_evidence, file_history]);
 
 /**
  * @generated from message tap.v1.GetMapRequest
@@ -1154,6 +1154,15 @@ export type AddToMapRequest = Message<"tap.v1.AddToMapRequest"> & {
    * @generated from field: tap.v1.CrawlReport crawl = 4;
    */
   crawl?: CrawlReport | undefined;
+
+  /**
+   * First keeps the screen that each device of the selection's connections shows now, when its
+   * `EvidencePolicy.before_input` is on. A screen is otherwise kept with the next input made on it, so
+   * the one that the last input led to would be missing.
+   *
+   * @generated from field: bool read_screens = 5;
+   */
+  readScreens: boolean;
 };
 
 /**
@@ -1235,6 +1244,13 @@ export type AddToMapResponse = Message<"tap.v1.AddToMapResponse"> & {
    * @generated from field: int32 added_visits = 2;
    */
   addedVisits: number;
+
+  /**
+   * The screens that `read_screens` asked for and could not keep. The steps are saved without them.
+   *
+   * @generated from field: repeated tap.v1.UnreadScreen unread_screens = 3;
+   */
+  unreadScreens: UnreadScreen[];
 };
 
 /**
@@ -1243,6 +1259,33 @@ export type AddToMapResponse = Message<"tap.v1.AddToMapResponse"> & {
  */
 export const AddToMapResponseSchema: GenMessage<AddToMapResponse> = /*@__PURE__*/
   messageDesc(file_app_map, 28);
+
+/**
+ * @generated from message tap.v1.UnreadScreen
+ */
+export type UnreadScreen = Message<"tap.v1.UnreadScreen"> & {
+  /**
+   * @generated from field: string serial = 1;
+   */
+  serial: string;
+
+  /**
+   * @generated from field: tap.v1.EvidenceMissingReason reason = 2;
+   */
+  reason: EvidenceMissingReason;
+
+  /**
+   * @generated from field: string detail = 3;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message tap.v1.UnreadScreen.
+ * Use `create(UnreadScreenSchema)` to create a new message.
+ */
+export const UnreadScreenSchema: GenMessage<UnreadScreen> = /*@__PURE__*/
+  messageDesc(file_app_map, 29);
 
 /**
  * @generated from message tap.v1.ListMapsRequest
@@ -1255,7 +1298,7 @@ export type ListMapsRequest = Message<"tap.v1.ListMapsRequest"> & {
  * Use `create(ListMapsRequestSchema)` to create a new message.
  */
 export const ListMapsRequestSchema: GenMessage<ListMapsRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 29);
+  messageDesc(file_app_map, 30);
 
 /**
  * @generated from message tap.v1.ListMapsResponse
@@ -1272,7 +1315,7 @@ export type ListMapsResponse = Message<"tap.v1.ListMapsResponse"> & {
  * Use `create(ListMapsResponseSchema)` to create a new message.
  */
 export const ListMapsResponseSchema: GenMessage<ListMapsResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 30);
+  messageDesc(file_app_map, 31);
 
 /**
  * @generated from message tap.v1.DeleteMapRequest
@@ -1289,7 +1332,7 @@ export type DeleteMapRequest = Message<"tap.v1.DeleteMapRequest"> & {
  * Use `create(DeleteMapRequestSchema)` to create a new message.
  */
 export const DeleteMapRequestSchema: GenMessage<DeleteMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 31);
+  messageDesc(file_app_map, 32);
 
 /**
  * @generated from message tap.v1.DeleteMapResponse
@@ -1302,7 +1345,7 @@ export type DeleteMapResponse = Message<"tap.v1.DeleteMapResponse"> & {
  * Use `create(DeleteMapResponseSchema)` to create a new message.
  */
 export const DeleteMapResponseSchema: GenMessage<DeleteMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 32);
+  messageDesc(file_app_map, 33);
 
 /**
  * @generated from message tap.v1.EditMapRequest
@@ -1370,7 +1413,7 @@ export type EditMapRequest = Message<"tap.v1.EditMapRequest"> & {
  * Use `create(EditMapRequestSchema)` to create a new message.
  */
 export const EditMapRequestSchema: GenMessage<EditMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 33);
+  messageDesc(file_app_map, 34);
 
 /**
  * @generated from message tap.v1.EditMapResponse
@@ -1387,7 +1430,7 @@ export type EditMapResponse = Message<"tap.v1.EditMapResponse"> & {
  * Use `create(EditMapResponseSchema)` to create a new message.
  */
 export const EditMapResponseSchema: GenMessage<EditMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 34);
+  messageDesc(file_app_map, 35);
 
 /**
  * These screens are the same one.
@@ -1406,7 +1449,7 @@ export type MergeScreens = Message<"tap.v1.MergeScreens"> & {
  * Use `create(MergeScreensSchema)` to create a new message.
  */
 export const MergeScreensSchema: GenMessage<MergeScreens> = /*@__PURE__*/
-  messageDesc(file_app_map, 35);
+  messageDesc(file_app_map, 36);
 
 /**
  * This look of a screen is a screen of its own. FAILED_PRECONDITION when it is the screen's only one.
@@ -1432,7 +1475,7 @@ export type SeparateLook = Message<"tap.v1.SeparateLook"> & {
  * Use `create(SeparateLookSchema)` to create a new message.
  */
 export const SeparateLookSchema: GenMessage<SeparateLook> = /*@__PURE__*/
-  messageDesc(file_app_map, 36);
+  messageDesc(file_app_map, 37);
 
 /**
  * @generated from message tap.v1.RenameScreen
@@ -1456,7 +1499,7 @@ export type RenameScreen = Message<"tap.v1.RenameScreen"> & {
  * Use `create(RenameScreenSchema)` to create a new message.
  */
 export const RenameScreenSchema: GenMessage<RenameScreen> = /*@__PURE__*/
-  messageDesc(file_app_map, 37);
+  messageDesc(file_app_map, 38);
 
 /**
  * Leaves the screen out of the picture; its visits still count.
@@ -1475,7 +1518,7 @@ export type HideScreen = Message<"tap.v1.HideScreen"> & {
  * Use `create(HideScreenSchema)` to create a new message.
  */
 export const HideScreenSchema: GenMessage<HideScreen> = /*@__PURE__*/
-  messageDesc(file_app_map, 38);
+  messageDesc(file_app_map, 39);
 
 /**
  * These states of one screen are the same one. It says what the first of them says.
@@ -1494,7 +1537,7 @@ export type MergeStates = Message<"tap.v1.MergeStates"> & {
  * Use `create(MergeStatesSchema)` to create a new message.
  */
 export const MergeStatesSchema: GenMessage<MergeStates> = /*@__PURE__*/
-  messageDesc(file_app_map, 39);
+  messageDesc(file_app_map, 40);
 
 /**
  * @generated from message tap.v1.HideState
@@ -1511,7 +1554,7 @@ export type HideState = Message<"tap.v1.HideState"> & {
  * Use `create(HideStateSchema)` to create a new message.
  */
 export const HideStateSchema: GenMessage<HideState> = /*@__PURE__*/
-  messageDesc(file_app_map, 40);
+  messageDesc(file_app_map, 41);
 
 /**
  * A correction that was made.
@@ -1544,7 +1587,7 @@ export type MapEdit = Message<"tap.v1.MapEdit"> & {
  * Use `create(MapEditSchema)` to create a new message.
  */
 export const MapEditSchema: GenMessage<MapEdit> = /*@__PURE__*/
-  messageDesc(file_app_map, 41);
+  messageDesc(file_app_map, 42);
 
 /**
  * @generated from message tap.v1.GetMapPictureRequest
@@ -1566,7 +1609,7 @@ export type GetMapPictureRequest = Message<"tap.v1.GetMapPictureRequest"> & {
  * Use `create(GetMapPictureRequestSchema)` to create a new message.
  */
 export const GetMapPictureRequestSchema: GenMessage<GetMapPictureRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 42);
+  messageDesc(file_app_map, 43);
 
 /**
  * @generated from message tap.v1.GetMapPictureResponse
@@ -1583,7 +1626,7 @@ export type GetMapPictureResponse = Message<"tap.v1.GetMapPictureResponse"> & {
  * Use `create(GetMapPictureResponseSchema)` to create a new message.
  */
 export const GetMapPictureResponseSchema: GenMessage<GetMapPictureResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 43);
+  messageDesc(file_app_map, 44);
 
 /**
  * @generated from message tap.v1.ExportMapRequest
@@ -1600,7 +1643,7 @@ export type ExportMapRequest = Message<"tap.v1.ExportMapRequest"> & {
  * Use `create(ExportMapRequestSchema)` to create a new message.
  */
 export const ExportMapRequestSchema: GenMessage<ExportMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 44);
+  messageDesc(file_app_map, 45);
 
 /**
  * @generated from message tap.v1.ExportMapResponse
@@ -1617,7 +1660,7 @@ export type ExportMapResponse = Message<"tap.v1.ExportMapResponse"> & {
  * Use `create(ExportMapResponseSchema)` to create a new message.
  */
 export const ExportMapResponseSchema: GenMessage<ExportMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 45);
+  messageDesc(file_app_map, 46);
 
 /**
  * @generated from message tap.v1.ImportMapRequest
@@ -1648,7 +1691,7 @@ export type ImportMapRequest = Message<"tap.v1.ImportMapRequest"> & {
  * Use `create(ImportMapRequestSchema)` to create a new message.
  */
 export const ImportMapRequestSchema: GenMessage<ImportMapRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 46);
+  messageDesc(file_app_map, 47);
 
 /**
  * @generated from message tap.v1.ImportMapResponse
@@ -1665,7 +1708,7 @@ export type ImportMapResponse = Message<"tap.v1.ImportMapResponse"> & {
  * Use `create(ImportMapResponseSchema)` to create a new message.
  */
 export const ImportMapResponseSchema: GenMessage<ImportMapResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 47);
+  messageDesc(file_app_map, 48);
 
 /**
  * @generated from message tap.v1.SetLearningRequest
@@ -1706,7 +1749,7 @@ export type SetLearningRequest = Message<"tap.v1.SetLearningRequest"> & {
  * Use `create(SetLearningRequestSchema)` to create a new message.
  */
 export const SetLearningRequestSchema: GenMessage<SetLearningRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 48);
+  messageDesc(file_app_map, 49);
 
 /**
  * @generated from message tap.v1.SetLearningResponse
@@ -1725,7 +1768,7 @@ export type SetLearningResponse = Message<"tap.v1.SetLearningResponse"> & {
  * Use `create(SetLearningResponseSchema)` to create a new message.
  */
 export const SetLearningResponseSchema: GenMessage<SetLearningResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 49);
+  messageDesc(file_app_map, 50);
 
 /**
  * @generated from message tap.v1.ListLearningRequest
@@ -1738,7 +1781,7 @@ export type ListLearningRequest = Message<"tap.v1.ListLearningRequest"> & {
  * Use `create(ListLearningRequestSchema)` to create a new message.
  */
 export const ListLearningRequestSchema: GenMessage<ListLearningRequest> = /*@__PURE__*/
-  messageDesc(file_app_map, 50);
+  messageDesc(file_app_map, 51);
 
 /**
  * @generated from message tap.v1.ListLearningResponse
@@ -1755,7 +1798,7 @@ export type ListLearningResponse = Message<"tap.v1.ListLearningResponse"> & {
  * Use `create(ListLearningResponseSchema)` to create a new message.
  */
 export const ListLearningResponseSchema: GenMessage<ListLearningResponse> = /*@__PURE__*/
-  messageDesc(file_app_map, 51);
+  messageDesc(file_app_map, 52);
 
 /**
  * An app that is learned. When it was learned already, SetLearning replaces its map and options.
@@ -1814,7 +1857,7 @@ export type LearnedApp = Message<"tap.v1.LearnedApp"> & {
  * Use `create(LearnedAppSchema)` to create a new message.
  */
 export const LearnedAppSchema: GenMessage<LearnedApp> = /*@__PURE__*/
-  messageDesc(file_app_map, 52);
+  messageDesc(file_app_map, 53);
 
 /**
  * @generated from enum tap.v1.MapSignKind

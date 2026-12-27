@@ -12,6 +12,7 @@ import io.github.noamcohen48.tap.api.v1.DeleteMapResponse
 import io.github.noamcohen48.tap.api.v1.EditMapRequest
 import io.github.noamcohen48.tap.api.v1.EditMapResponse
 import io.github.noamcohen48.tap.api.v1.EvidenceScreen
+import io.github.noamcohen48.tap.api.v1.EvidenceStatus
 import io.github.noamcohen48.tap.api.v1.ExportMapRequest
 import io.github.noamcohen48.tap.api.v1.ExportMapResponse
 import io.github.noamcohen48.tap.api.v1.FindWayRequest
@@ -32,6 +33,7 @@ import io.github.noamcohen48.tap.api.v1.LocateScreenResponse
 import io.github.noamcohen48.tap.api.v1.MapSide
 import io.github.noamcohen48.tap.api.v1.SetLearningRequest
 import io.github.noamcohen48.tap.api.v1.SetLearningResponse
+import io.github.noamcohen48.tap.api.v1.UnreadScreen
 import io.github.noamcohen48.tap.daemon.appmap.AppMapReader
 import io.github.noamcohen48.tap.daemon.appmap.MapComparison
 import io.github.noamcohen48.tap.daemon.appmap.MapWays
@@ -44,6 +46,9 @@ import io.github.noamcohen48.tap.daemon.core.EvidenceStore
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.host.withTempFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
@@ -155,13 +160,31 @@ class AppMapService(
     override suspend fun addToMap(request: AddToMapRequest): AddToMapResponse =
         mapReply {
             argument(request.selection != HistorySelection.getDefaultInstance()) { "selection is required: name the sessions to add" }
+            val unread = if (request.readScreens) keepScreens(request.selection.connectionIdsList) else emptyList()
             val (map, visits) = saved.add(request.mapName, request.selection, request.packageName, request.crawl.takeIf { request.hasCrawl() })
             AddToMapResponse
                 .newBuilder()
                 .setMap(map)
                 .setAddedVisits(visits)
+                .addAllUnreadScreens(unread)
                 .build()
         }
+
+    /** Keeps the screen each device of these connections shows, and tells which could not be kept. */
+    private suspend fun keepScreens(connectionIds: List<String>): List<UnreadScreen> {
+        val step = STEP.get()
+        return coroutineScope {
+            daemon.attachedDevicesOf(connectionIds).map { device -> async { device to device.keepScreen(step) } }.awaitAll()
+        }.mapNotNull { (device, kept) ->
+            val screen = kept?.screen?.takeIf { it.status == EvidenceStatus.EVIDENCE_STATUS_MISSING } ?: return@mapNotNull null
+            UnreadScreen
+                .newBuilder()
+                .setSerial(device.deviceSession.serial)
+                .setReason(screen.reason)
+                .setDetail(screen.detail)
+                .build()
+        }
+    }
 
     override suspend fun listMaps(request: ListMapsRequest): ListMapsResponse =
         mapReply { ListMapsResponse.newBuilder().addAllMaps(saved.list()).build() }

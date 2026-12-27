@@ -824,6 +824,10 @@ class TapDaemon internal constructor(
         return found
     }
 
+    /** The devices attached now by these client connections. */
+    internal fun attachedDevicesOf(connectionIds: Collection<String>): List<AttachedDevice> =
+        synchronized(lifecycleLock) { attachedDevicesById.values.filter { it.ownerConnectionId in connectionIds } }
+
     /**
      * Returns null when cleanup was clean, otherwise the quarantine detail. Removal from the
      * registry is one transaction, so cleanup happens exactly once even when explicit Detach

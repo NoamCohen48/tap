@@ -1,6 +1,8 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
 import com.google.protobuf.ByteString
+import io.github.noamcohen48.tap.api.v1.AddToMapRequest
+import io.github.noamcohen48.tap.api.v1.AddToMapResponse
 import io.github.noamcohen48.tap.api.v1.AppCall
 import io.github.noamcohen48.tap.api.v1.Bounds
 import io.github.noamcohen48.tap.api.v1.CaptureEvidenceRequest
@@ -373,6 +375,40 @@ class StepEvidenceTest {
             assertEquals(EvidenceMoment.EVIDENCE_MOMENT_CLOSING, kept.last().moment)
             // The connection is gone; its history is not.
             assertEquals(listOf("after Pay"), get(kept.last().evidenceId).texts())
+        }
+
+    @Test
+    fun `a session is added to a map with the screen shown now, and its recording goes on`() =
+        phoneTest(before.copy(packages = setOf("com.shop"))) {
+            suspend fun save(readScreens: Boolean): AddToMapResponse =
+                harness.maps.addToMap(
+                    AddToMapRequest
+                        .newBuilder()
+                        .setMapName("shop")
+                        .setSelection(HistorySelection.newBuilder().addConnectionIds(harness.connectionId))
+                        .setPackageName("com.shop")
+                        .setReadScreens(readScreens)
+                        .build(),
+                )
+            tap("Cart")
+            kept(1)
+            assertEquals(1, save(readScreens = false).addedVisits)
+            assertEquals(1, captures().size)
+            val saved = save(readScreens = true)
+            assertEquals(1 to emptyList(), saved.addedVisits to saved.unreadScreensList)
+            assertEquals(EvidenceMoment.EVIDENCE_MOMENT_CLOSING, kept(2).last().moment)
+            assertTrue(harness.attached.evidenceRules.beforeInput)
+
+            app = "com.bank"
+            val unread = save(readScreens = true).unreadScreensList.single()
+            assertEquals(harness.attached.deviceSession.serial, unread.serial)
+            assertEquals(EvidenceMissingReason.EVIDENCE_MISSING_REASON_OTHER_APP, unread.reason)
+            assertEquals("com.bank was in front", unread.detail)
+
+            policy(EvidencePolicy.newBuilder())
+            val asked = captures().size
+            assertEquals(0, save(readScreens = true).unreadScreensCount)
+            assertEquals(asked, captures().size, "nothing is read when screens are not recorded")
         }
 
     @Test

@@ -90,6 +90,7 @@
   {"name": "io.github.noamcohen48.tap.api.v1.MapEdit", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.AddToMapRequest", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.AddToMapResponse", "allDeclaredFields": true},
+  {"name": "io.github.noamcohen48.tap.api.v1.UnreadScreen", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.CrawlReport", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.UnopenedControl", "allDeclaredFields": true},
   {"name": "io.github.noamcohen48.tap.api.v1.LocateScreenRequest", "allDeclaredFields": true},

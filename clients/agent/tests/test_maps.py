@@ -144,13 +144,12 @@ def test_this_session_is_saved_with_the_screen_the_last_input_led_to(fake, agent
     maps.maps[""] = shop(name="")
     agent.attach("emulator-5554")
     assert agent.map("save") == "saved 2 new steps of this session: shop · com.shop · 2 paths, 6 steps"
-    assert not fake.evidence.policies  # nothing is recorded, so there is no last screen to read
-    agent.record_screens("on", packages=["com.shop"])
-    agent.map("save", "mine", package="com.shop")
-    assert [sent.policy.before_input for sent in fake.evidence.policies] == [True, False, True]
-    assert fake.evidence.policies[-1].policy == fake.evidence.policies[0].policy
+    maps.unread_screens = [pb.UnreadScreen(serial="emulator-5554", detail="com.bank was in front")]
+    said = agent.map("save", "mine", package="com.shop")
+    assert said.splitlines()[1:] == ["The screen emulator-5554 shows now was not saved: com.bank was in front."]
+    assert not fake.evidence.policies  # the server reads it: the recording is never switched off
     asked = maps.requests[-1]
-    assert (asked.map_name, asked.package_name, list(asked.selection.connection_ids)) == ("mine", "com.shop", ["conn-1"])
+    assert asked.read_screens and (asked.map_name, asked.package_name, list(asked.selection.connection_ids)) == ("mine", "com.shop", ["conn-1"])
     assert "Map of this session · com.shop" in (shown := agent.map("show", this_session=True)) and "`map save`" in shown
     agent.map("path", "Cart", this_session=True)
     assert list(maps.requests[-1].selection.connection_ids) == ["conn-1"] and maps.requests[-1].package_name == "com.shop"

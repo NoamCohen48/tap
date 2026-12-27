@@ -401,16 +401,18 @@ class SavedMap(_message.Message):
     def __init__(self, name: _Optional[str] = ..., package_name: _Optional[str] = ..., created_at_ms: _Optional[int] = ..., updated_at_ms: _Optional[int] = ..., lanes: _Optional[int] = ..., visits: _Optional[int] = ..., retained_bytes: _Optional[int] = ...) -> None: ...
 
 class AddToMapRequest(_message.Message):
-    __slots__ = ("map_name", "selection", "package_name", "crawl")
+    __slots__ = ("map_name", "selection", "package_name", "crawl", "read_screens")
     MAP_NAME_FIELD_NUMBER: _ClassVar[int]
     SELECTION_FIELD_NUMBER: _ClassVar[int]
     PACKAGE_NAME_FIELD_NUMBER: _ClassVar[int]
     CRAWL_FIELD_NUMBER: _ClassVar[int]
+    READ_SCREENS_FIELD_NUMBER: _ClassVar[int]
     map_name: str
     selection: _history_pb2.HistorySelection
     package_name: str
     crawl: CrawlReport
-    def __init__(self, map_name: _Optional[str] = ..., selection: _Optional[_Union[_history_pb2.HistorySelection, _Mapping]] = ..., package_name: _Optional[str] = ..., crawl: _Optional[_Union[CrawlReport, _Mapping]] = ...) -> None: ...
+    read_screens: bool
+    def __init__(self, map_name: _Optional[str] = ..., selection: _Optional[_Union[_history_pb2.HistorySelection, _Mapping]] = ..., package_name: _Optional[str] = ..., crawl: _Optional[_Union[CrawlReport, _Mapping]] = ..., read_screens: _Optional[bool] = ...) -> None: ...
 
 class CrawlReport(_message.Message):
     __slots__ = ("unopened",)
@@ -431,12 +433,24 @@ class UnopenedControl(_message.Message):
     def __init__(self, evidence_id: _Optional[str] = ..., control: _Optional[str] = ..., reason: _Optional[_Union[UnopenedReason, str]] = ..., detail: _Optional[str] = ...) -> None: ...
 
 class AddToMapResponse(_message.Message):
-    __slots__ = ("map", "added_visits")
+    __slots__ = ("map", "added_visits", "unread_screens")
     MAP_FIELD_NUMBER: _ClassVar[int]
     ADDED_VISITS_FIELD_NUMBER: _ClassVar[int]
+    UNREAD_SCREENS_FIELD_NUMBER: _ClassVar[int]
     map: SavedMap
     added_visits: int
-    def __init__(self, map: _Optional[_Union[SavedMap, _Mapping]] = ..., added_visits: _Optional[int] = ...) -> None: ...
+    unread_screens: _containers.RepeatedCompositeFieldContainer[UnreadScreen]
+    def __init__(self, map: _Optional[_Union[SavedMap, _Mapping]] = ..., added_visits: _Optional[int] = ..., unread_screens: _Optional[_Iterable[_Union[UnreadScreen, _Mapping]]] = ...) -> None: ...
+
+class UnreadScreen(_message.Message):
+    __slots__ = ("serial", "reason", "detail")
+    SERIAL_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    DETAIL_FIELD_NUMBER: _ClassVar[int]
+    serial: str
+    reason: _evidence_pb2.EvidenceMissingReason
+    detail: str
+    def __init__(self, serial: _Optional[str] = ..., reason: _Optional[_Union[_evidence_pb2.EvidenceMissingReason, str]] = ..., detail: _Optional[str] = ...) -> None: ...
 
 class ListMapsRequest(_message.Message):
     __slots__ = ()

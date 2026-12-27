@@ -669,7 +669,8 @@ This is how it was done before, and the app may have changed: look at the screen
 - `map blocked` lists what a crawl left alone or could not fill in, with the reason. Do one yourself,
   with a value your user gave you, and save it: it leaves the list.
 - `map save NAME` adds this session to a map, or makes a new one. It needs `record-screens on` before
-  the actions. `--this-session` answers from this session without saving it.
+  the actions. The screen shown now is saved too, or the answer says why it could not be read.
+  `--this-session` answers from this session without saving it.
 
 Apart from `save` the verb only reads: you do the steps, and check the screen after each.
 Every answer starts with the date of the newest path and the app's version. Over MCP the tool is
