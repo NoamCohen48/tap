@@ -141,7 +141,11 @@ jobs:
           mkdir -p build/assets
           cp "$tap" "build/assets/tap-$VERSION-$LABEL"
           python scripts/build_daemon_wheel.py --binary "$tap" --out build/assets
-          .github/scripts/daemon-wheel-smoke.sh build/assets/tap_daemon-*.whl
+          # The check of this workflow's commit, not of the tag: a resumed release gets its fixes.
+          git fetch --quiet --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:.github/scripts/daemon-wheel-smoke.sh" \
+            > "$RUNNER_TEMP/daemon-wheel-smoke.sh"
+          bash "$RUNNER_TEMP/daemon-wheel-smoke.sh" build/assets/tap_daemon-*.whl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-native-${{ matrix.label }}
