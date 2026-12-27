@@ -4,6 +4,8 @@ import com.google.protobuf.CodedInputStream
 import com.google.protobuf.CodedOutputStream
 import com.google.protobuf.WireFormat
 import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
+import java.io.InputStream
 
 /** The columns and rows one query returned; cells are `Long`, `Double`, `String`, `ByteArray` or null. */
 class QueryRows(
@@ -44,9 +46,16 @@ internal object TraceProcessorWire {
         return bytes.toByteArray()
     }
 
-    /** Decodes a whole `QueryResult`; a non-empty `error` throws [TraceQueryException]. */
-    fun queryResult(bytes: ByteArray): QueryRows {
-        val input = CodedInputStream.newInstance(bytes)
+    /**
+     * Decodes a whole `QueryResult` as it arrives; a non-empty `error` throws [TraceQueryException]. One with more
+     * than [maxBytes] or [maxCells] throws [AnalysisResultTooLargeException] before the rest is read or kept.
+     */
+    fun queryResult(
+        result: InputStream,
+        maxCells: Int = AnalysisLimits.MAX_CELLS,
+        maxBytes: Long = AnalysisLimits.MAX_RESULT_BYTES,
+    ): QueryRows {
+        val input = CodedInputStream.newInstance(Bounded(result, maxBytes))
         val columns = mutableListOf<String>()
         var error = ""
         val cells = mutableListOf<Any?>()
@@ -56,7 +65,7 @@ internal object TraceProcessorWire {
             when (WireFormat.getTagFieldNumber(tag)) {
                 RESULT_COLUMN_NAMES -> columns += input.readString()
                 RESULT_ERROR -> error = input.readString()
-                RESULT_BATCH -> cells.addAll(batch(input.readByteArray()))
+                RESULT_BATCH -> cells.addAll(batch(input.readByteArray(), maxCells - cells.size))
                 else -> input.skipField(tag)
             }
         }
@@ -66,9 +75,40 @@ internal object TraceProcessorWire {
         return QueryRows(columns, cells.chunked(columns.size))
     }
 
-    private fun batch(bytes: ByteArray): List<Any?> {
+    private class Bounded(
+        stream: InputStream,
+        private val maxBytes: Long,
+    ) : FilterInputStream(stream) {
+        private var left = maxBytes
+
+        override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+
+        override fun read(
+            buffer: ByteArray,
+            offset: Int,
+            length: Int,
+        ): Int = super.read(buffer, offset, length).also { if (it > 0) count(it) }
+
+        private fun count(bytes: Int) {
+            left -= bytes
+            if (left < 0) throw tooLarge("$maxBytes bytes")
+        }
+    }
+
+    private fun tooLarge(limit: String) =
+        AnalysisResultTooLargeException("The analysis returns more than $limit: ask for less (a narrower SQL query, fewer packages)")
+
+    private fun batch(
+        bytes: ByteArray,
+        maxCells: Int,
+    ): List<Any?> {
         val input = CodedInputStream.newInstance(bytes)
         val types = mutableListOf<Int>()
+
+        fun type() {
+            if (types.size >= maxCells) throw tooLarge("${AnalysisLimits.MAX_CELLS} values")
+            types += input.readEnum()
+        }
         val varints = mutableListOf<Long>()
         val floats = mutableListOf<Double>()
         val blobs = mutableListOf<ByteArray>()
@@ -79,7 +119,7 @@ internal object TraceProcessorWire {
             val field = WireFormat.getTagFieldNumber(tag)
             val packed = WireFormat.getTagWireType(tag) == WireFormat.WIRETYPE_LENGTH_DELIMITED
             when (field) {
-                BATCH_CELLS -> if (packed) packed(input) { types += input.readEnum() } else types += input.readEnum()
+                BATCH_CELLS -> if (packed) packed(input) { type() } else type()
                 BATCH_VARINTS -> if (packed) packed(input) { varints += input.readInt64() } else varints += input.readInt64()
                 BATCH_FLOAT64S -> if (packed) packed(input) { floats += input.readDouble() } else floats += input.readDouble()
                 BATCH_BLOBS -> blobs += input.readByteArray()

@@ -298,8 +298,8 @@ for f in report.functions[:10]:
   `mapping.txt` as `mapping` to `leaks`, `cpu_profile`, or `trace` with `heap_classes`, to get the
   original names. `leaks` needs it for more than reading: it recognises fragments, view models and other
   library classes by name. `sql` rows always show the names in the file.
-- `timeout` (default ten minutes) bounds the work; a very large result is refused, so ask a
-  narrower query.
+- `timeout` (default ten minutes) bounds the work. A result over 48 MiB or 2,000,000 values (rows times
+  columns) is refused, so ask a narrower query.
 - Tap reports, the test decides: `assert not leaks.application_leaks` is your rule, not Tap's.
 - From an AI agent: `tap-agent analyze trace FILE --startups --frames PACKAGE`,
   `tap-agent analyze leaks FILE` and `tap-agent analyze profile FILE` (MCP `analyze`), each with

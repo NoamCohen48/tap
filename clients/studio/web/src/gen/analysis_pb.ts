@@ -430,8 +430,8 @@ export const SqlResultSchema: GenMessage<SqlResult> = /*@__PURE__*/
   messageDesc(file_analysis, 9);
 
 /**
- * Each list is empty when the header did not ask for it. Larger than 48 MiB in all is
- * RESOURCE_EXHAUSTED: ask for less (a narrower SQL query, one package).
+ * Each list is empty when the header did not ask for it. Larger than 48 MiB in all, or
+ * more than 2,000,000 values, is RESOURCE_EXHAUSTED: ask for less (a narrower SQL query, one package).
  *
  * @generated from message tap.v1.AnalyzeTraceResponse
  */
