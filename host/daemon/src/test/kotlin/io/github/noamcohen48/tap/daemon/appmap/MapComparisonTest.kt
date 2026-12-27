@@ -58,6 +58,23 @@ class MapComparisonTest : KeptSessions() {
         assertEquals(listOf("old-device") to listOf("new-device"), same.beforeLaneIdsList to same.afterLaneIdsList)
     }
 
+    @Test fun `a step made while a running session is compared with its saved copy is left out`() {
+        val running = session("run", page("Home"), page("Help"))
+        val saved = running.entries.toList()
+        var replays = 0
+        val changes =
+            runBlocking {
+                MapComparison.of(APP) { comparison ->
+                    if (++replays == 2) running.step(tap(3), page("Account"))
+                    reader.replay(of("run"), APP, "", comparison.before)
+                    saved.forEach { entry -> comparison.after.take(entry) { content[entry.evidence.evidenceId] } }
+                }
+            }
+        assertEquals(2, replays)
+        assertEquals(emptyList(), changes.said())
+        assertEquals(listOf("Home", "Help"), changes.map.screensList.map { it.name })
+    }
+
     @Test fun `new, not reached and changed screens are told with their controls`() {
         session("old", page("Home", extra = button("sync", "Sync")), page("Help"))
         session("new", page("Home", extra = button("share", "Share 3")), page("Account"))

@@ -23,8 +23,9 @@ import io.github.noamcohen48.tap.daemon.storage.StoredMerge
  * for the [result]; [of] does that.
  *
  * Both sides can have the path of one device: a session, and a map it was saved to before it went on, or
- * that was thinned since. Then each side's path is drawn, unless it is one of [drawnOnce], which are the
- * same on both.
+ * that was thinned since. Then each side's path is drawn, unless the [first] comparison of the same two
+ * sides found the path the same on both: that one is drawn once. A session may go on between the two, so
+ * the steps that [first] did not see are left out: the path would no longer be the same.
  *
  * A screen that a new version changed so much that the rule keeps it apart would be one new screen and
  * one that was not reached; two such screens are joined when they still look mostly alike.
@@ -32,8 +33,11 @@ import io.github.noamcohen48.tap.daemon.storage.StoredMerge
 internal class MapComparison(
     private val packageName: String,
     maxVisits: Int = MapFeed.MAX_VISITS,
-    private val drawnOnce: Set<String> = emptySet(),
+    first: MapComparison? = null,
 ) {
+    /** The devices whose paths are the same on both sides. */
+    private val drawnOnce: Set<String> = first?.same().orEmpty()
+
     /** A step's screen as far as a comparison needs it. */
     private class Seen(
         val title: String?,
@@ -63,8 +67,13 @@ internal class MapComparison(
     private fun <T> shared(set: Set<T>): Set<T> = sets.getOrPut(set) { set } as Set<T>
 
     inner class Side(
+        /** How many steps of each device this side had in the first comparison; null: all are taken. */
+        private val limit: Map<String, Int>?,
         private val other: () -> Side?,
     ) {
+        /** How many steps of each device were taken. */
+        val taken = HashMap<String, Int>()
+
         /** The paths of this side, by `MapLane.id`. */
         val lanes = LinkedHashSet<String>()
 
@@ -89,6 +98,8 @@ internal class MapComparison(
         ): Boolean {
             if (!MapSteps.matters(entry)) return true
             val device = MapSteps.device(entry)
+            if (limit != null && (taken[device] ?: 0) >= (limit[device] ?: 0)) return true
+            taken.merge(device, 1, Int::plus)
             if (other()?.lanes?.contains(device) != true) {
                 lanes += device
                 return feed.take(entry, cut, content)
@@ -102,8 +113,8 @@ internal class MapComparison(
         }
     }
 
-    val before: Side = Side { null }
-    val after: Side = Side { before }
+    val before: Side = Side(first?.before?.taken) { null }
+    val after: Side = Side(first?.after?.taken) { before }
 
     /** The visits of one screen on each side. */
     private class Visits(
@@ -296,9 +307,8 @@ internal class MapComparison(
             replay: suspend (MapComparison) -> Unit,
         ): CompareMapsResponse {
             val comparison = MapComparison(packageName, maxVisits).also { replay(it) }
-            val same = comparison.same()
-            if (same.isEmpty()) return comparison.result()
-            return MapComparison(packageName, maxVisits, same).also { replay(it) }.result()
+            if (comparison.same().isEmpty()) return comparison.result()
+            return MapComparison(packageName, maxVisits, comparison).also { replay(it) }.result()
         }
     }
 }
