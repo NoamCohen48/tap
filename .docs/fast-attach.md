@@ -224,10 +224,10 @@ The tradeoff is a bounded idle process and forward, plus rotation checks on deta
   session. Old transport is permanently closed, old credentials fail, and request ids restart
   inside the new generation. No persistent node handles, app reset or mutation replay is added.
 - The host restores settings under its existing serial lock before recording an empty
-  `CLOSED(runtimeIdle=true)` journal and releasing ownership. Only a complete, unchanged,
-  explicitly unfrozen rotation baseline with no rotation command can use readback alone.
-  Frozen/unknown/touched baselines use full stable restoration: the platform's frozen physical
-  snapshot can differ from `USER_ROTATION` under an app orientation request.
+  `CLOSED(runtimeIdle=true)` journal and releasing ownership. Only a complete, unchanged
+  rotation baseline with no rotation command can use readback alone: one read when it was unfrozen,
+  two reads 200 ms apart when it was frozen (see [Locked rotation](#locked-rotation-without-a-settle-window-2026-12-28)).
+  Unknown/touched baselines, and one that reads back changed, use full stable restoration.
 - Idle credentials stay in memory; the journal stores exact boot, PID/start token, instance and
   forward identity, not secrets or ownership reservations. A changed rotation baseline, build,
   boot, PID, journal or forward refuses reuse. Warm pre-exposure authentication/health failure
@@ -624,3 +624,16 @@ The first forced write for reuse records ACTIVE with that identity and the fresh
 generation. The final live process check must match it. Cold attachment still
 persists CREATING before launch and ACTIVE when the forward and process become
 known. Both paths persist READY after authentication and health checks.
+
+## Locked rotation without a settle window (2026-12-28)
+
+A device with auto-rotate off paid the full restore on every warm detach: writes, then one stable
+second. That made reuse slower than a cold start there. The second exists for SystemUI, which answers a
+*change* of the lock late; a detach that writes nothing gives it nothing to answer.
+
+What does write is Android: disconnecting UiAutomation locks rotation again at the physical rotation it
+found on connecting, which is not `USER_ROTATION` while an app asks for an orientation. In AOSP 10, 14 and
+15 (`UiAutomationConnection.restoreRotationStateLocked` → `DisplayRotation.setUserRotation`) the settings are
+written inside that call, before the driver acknowledges the park. So an untouched frozen baseline is read
+back, and once more after 200 ms as a margin for vendor builds. Any difference takes the full restore as before.
+`RuntimeReuseTest` covers both: a locked device, and a locked device under an app in landscape.
