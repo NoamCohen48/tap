@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
 from . import _gen as pb
-from . import _audio, _capture, _deaths, _downloads, _files, _microphone, _profiling, _proto, _recording, _settings, _wifi
+from . import _audio, _capture, _deaths, _downloads, _files, _microphone, _profiling, _proto, _recording, _settings, _shell, _wifi
 from ._async_cleanup import _record_cleanup
 from ._attach import _attach_request
 from ._audio import AudioListener, AudioSource, Encoding, HeardAudio
@@ -46,6 +46,7 @@ from .models import (
     RecordingInfo,
     ScreenSnapshot,
     Screenshot,
+    ShellResult,
     StabilitySignal,
     Toast,
     ToastEvent,
@@ -637,6 +638,30 @@ class Device:
                 timeout=self.timeouts.lifecycle + RPC_DEADLINE_SLACK,
             )
         return _proto.foreground_activity(response)
+
+    def shell(self, command: str | Sequence[str], timeout: float = _shell.DEFAULT_TIMEOUT) -> ShellResult:
+        """Run ``command`` with ``adb shell`` on this device and return its output and exit code.
+
+        Use a typed method where there is one.
+        Tap neither checks a shell command nor puts back what it changes when the device is detached.
+
+        A ``str`` is a command line for the device's shell, so pipes and variables work and quoting is
+        yours. A list is one program and its arguments, which reach it unchanged::
+
+            assert device.shell("getprop ro.build.version.sdk").stdout.strip() == "35"
+            device.shell(["rm", "-f", "/sdcard/Download/it's here.txt"])
+
+        A non-zero exit code does not raise: check ``exit_code`` or ``ok``. The command has no
+        terminal and an empty stdin. After ``timeout`` seconds (at most 600), or 16 MiB of output, Tap
+        kills it with everything it started and raises ``ServerError``. It is sent once. When
+        ``outcome`` of an error is ``CallOutcome.UNKNOWN``, it may have run: check before you repeat it.
+        A process that shall go on afterwards must not keep the output open: ``"cmd >/dev/null 2>&1 &"``."""
+        self._ensure_usable("shell")
+        request = _shell.request(
+            dict(client_connection_id=self.owner_connection.id, attached_device_id=self.attached_device_id), command, timeout,
+        )
+        with mapped_errors(self.serial):
+            return _shell.result(self.client.device_stub.Shell(request, timeout=timeout + RPC_DEADLINE_SLACK))
 
     def push_file(
         self, device_path: str, source: bytes | bytearray | memoryview | str | os.PathLike[str]

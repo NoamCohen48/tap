@@ -66,6 +66,7 @@ fixtures, helpers and assertions come from pytest / JUnit.
 | `driver.installApp` / `removeApp` | `app.install(path)` / `app.uninstall()` | |
 | `driver.resetApp` | `app.clear_data()` | |
 | `mobile: acceptAlert` | `device.choose_permission(...)` for the permission dialog; other dialogs through `device.screen.element(...)` | or skip the dialog with `app.grant_permission(...)` |
+| `mobile: shell` | `device.shell(...)` | returns stdout, stderr and the [exit code](shell.md), including non-zero exits |
 | `StaleElementReferenceException` | — | there are no references to go stale |
 | implicit wait | — | none; write the wait |
 | Grid / parallel sessions | `@pytest.mark.tap_devices("a", "b")`, per-device locks shared by every process | sessions opened in serial order, so no deadlocks |

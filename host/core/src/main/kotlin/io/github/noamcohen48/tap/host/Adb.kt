@@ -47,6 +47,7 @@ open class Adb internal constructor(
     open val wifi: AdbWifi = AdbWifi(this)
     open val microphone: AdbMicrophone = AdbMicrophone(this)
     open val video: AdbVideo = AdbVideo(this)
+    open val shell: AdbShell = AdbShell(this)
 
     data class Result(
         val exitCode: Int,

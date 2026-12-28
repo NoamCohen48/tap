@@ -71,6 +71,7 @@ def test_every_rpc_and_execute_operation_is_classified(tools):
         "tap.v1.WatchService.Watch", "tap.v1.WatchService.WatchVideo",
         "tap.v1.WatchService.WatchLog", "tap.v1.WatchService.WatchHierarchy",
         "tap.v1.WatchService.WatchPerformance",
+        "tap.v1.DeviceService.Shell",
         "tap.v1.DeviceService.ConnectWifi", "tap.v1.DeviceService.ListWifiAccessPoints", "tap.v1.DeviceService.ListSavedWifiNetworks", "tap.v1.DeviceService.ScanWifi",
     }
     assert all(excluded.values()) and not covered.intersection(excluded)

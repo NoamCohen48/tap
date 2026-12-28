@@ -22,6 +22,8 @@ extras.
 
 ::: tap_e2e.models.ForegroundActivity
 
+::: tap_e2e.models.ShellResult
+
 ::: tap_e2e.models.Long
 
 ::: tap_e2e.capabilities.DeviceCapability

@@ -151,6 +151,7 @@ enum class Capability {
     CALENDAR_EVENTS,
     CALL_LOG,
     TEXT_MESSAGES,
+    SHELL,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */

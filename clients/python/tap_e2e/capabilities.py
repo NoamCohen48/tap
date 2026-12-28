@@ -159,6 +159,7 @@ class Capability(Enum):
     CALENDAR_EVENTS = "CALENDAR_EVENTS"
     CALL_LOG = "CALL_LOG"
     TEXT_MESSAGES = "TEXT_MESSAGES"
+    SHELL = "SHELL"
 
 
 class CapabilityStatus(Enum):

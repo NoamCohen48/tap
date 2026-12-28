@@ -9,6 +9,7 @@ import io.github.noamcohen48.tap.host.DeviceFiles
 import io.github.noamcohen48.tap.host.DeviceData
 import io.github.noamcohen48.tap.host.DeviceSession
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
+import io.github.noamcohen48.tap.host.DeviceShell
 import io.github.noamcohen48.tap.host.DeviceWifi
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.host.EmulatorControls
@@ -52,6 +53,9 @@ internal interface DaemonDeviceSession {
 
     /** Device files; fakes without a device leave the default. */
     val files: DeviceFiles get() = throw UnsupportedOperationException("no device files in this session")
+
+    /** The caller's own shell commands; fakes without a device leave the default. */
+    val shell: DeviceShell get() = throw UnsupportedOperationException("no shell in this session")
 
     /** The resumed activity on top; fakes without a device leave the default. */
     suspend fun foregroundActivity(): Pair<String, String>? = throw UnsupportedOperationException("no foreground activity in this session")
@@ -122,6 +126,7 @@ private class CoreDeviceSessionAdapter(
     override val wifi: DeviceWifi get() = delegate.wifi
     override val emulator: EmulatorControls get() = delegate.emulator
     override val files: DeviceFiles get() = delegate.files
+    override val shell: DeviceShell get() = delegate.shell
 
     override suspend fun foregroundActivity(): Pair<String, String>? = delegate.foregroundActivity()
 

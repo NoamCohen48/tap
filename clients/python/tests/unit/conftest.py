@@ -39,9 +39,9 @@ from tap_e2e._gen.engine_version import API_COMPATIBILITY
 TOKEN = "ab" * 32
 
 
-def fail(context, code, reason, message: str, serial: str = "") -> None:
-    """Refuses like the daemon: the status plus a ``tap-failure-bin`` trailer, with nothing sent."""
-    failure = pb.Failure(reason=reason, serial=serial, outcome=pb.CALL_OUTCOME_NOT_STARTED)
+def fail(context, code, reason, message: str, serial: str = "", outcome=pb.CALL_OUTCOME_NOT_STARTED) -> None:
+    """Refuses like the daemon: the status plus a ``tap-failure-bin`` trailer, by default with nothing sent."""
+    failure = pb.Failure(reason=reason, serial=serial, outcome=outcome)
     context.set_trailing_metadata((("tap-failure-bin", failure.SerializeToString()),))
     context.abort(code, message)
 
@@ -244,6 +244,9 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         self.wifi_requests: list = []
         self.wifi_failure: tuple | None = None
         self.foreground: tuple[str, str] | None = None
+        self.shells: list[pb.ShellRequest] = []
+        # What Shell answers, or the arguments of the failure it ends with.
+        self.shell_answer: pb.ShellResponse | tuple = pb.ShellResponse()
         # Device files by path; the headers and chunk sizes the uploads carried.
         self.files: dict[str, bytes] = {}
         self.microphone: list = []
@@ -568,6 +571,13 @@ class FakeDevices(device_pb2_grpc.DeviceServiceServicer):
         if self.foreground is None:
             return pb.GetForegroundActivityResponse()
         return pb.GetForegroundActivityResponse(package_name=self.foreground[0], activity=self.foreground[1])
+
+    def Shell(self, request, context):
+        self._own("shell", request, context)
+        self.shells.append(request)
+        if isinstance(self.shell_answer, pb.ShellResponse):
+            return self.shell_answer
+        fail(context, *self.shell_answer)
 
     def _receive(self, requests) -> tuple:
         header, data = None, bytearray()

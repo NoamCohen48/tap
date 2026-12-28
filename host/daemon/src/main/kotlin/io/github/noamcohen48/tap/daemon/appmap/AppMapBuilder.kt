@@ -367,7 +367,12 @@ internal class AppMapBuilder(
                 }
 
                 call.hasDevice() -> {
-                    if (call.device.operation == "start_intent_activity") start(call)
+                    when (call.device.operation) {
+                        "start_intent_activity" -> start(call)
+
+                        // It may have done anything: what is shown next is not what the step before it led to.
+                        "shell" -> leave()
+                    }
                 }
 
                 // Outside the app the way out stays the action that left it, not the tap on "Allow".

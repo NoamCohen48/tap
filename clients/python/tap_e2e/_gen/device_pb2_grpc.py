@@ -282,6 +282,11 @@ class DeviceServiceStub:
                 request_serializer=device__pb2.GetForegroundActivityRequest.SerializeToString,
                 response_deserializer=device__pb2.GetForegroundActivityResponse.FromString,
                 _registered_method=True)
+        self.Shell = channel.unary_unary(
+                '/tap.v1.DeviceService/Shell',
+                request_serializer=device__pb2.ShellRequest.SerializeToString,
+                response_deserializer=device__pb2.ShellResponse.FromString,
+                _registered_method=True)
         self.PushFile = channel.stream_unary(
                 '/tap.v1.DeviceService/PushFile',
                 request_serializer=device__pb2.PushFileRequest.SerializeToString,
@@ -711,6 +716,18 @@ class DeviceServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def Shell(self, request, context):
+        """Runs one `adb shell` command as the shell user, for what no typed call covers.
+        Tap neither checks what the command does nor puts back what it changes. A non-zero exit is a
+        response, not a failure. The command has no terminal and an empty stdin. It is sent once: when its
+        exit code never arrives, the call fails with CALL_OUTCOME_UNKNOWN. On a timeout, too much output
+        (more than 16 MiB, RESOURCE_EXHAUSTED), a cancelled call or a detach, Tap kills the command and
+        what it started. The event log keeps that a command ran and its exit code, not its text or output.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def PushFile(self, request_iterator, context):
         """Files. The bytes travel in the call (never a path on the server's machine), at most 512 MiB.
         A file Tap cannot write or read as asked is FAILED_PRECONDITION / DEVICE_FILE.
@@ -1031,6 +1048,11 @@ def add_DeviceServiceServicer_to_server(servicer, server):
                     servicer.GetForegroundActivity,
                     request_deserializer=device__pb2.GetForegroundActivityRequest.FromString,
                     response_serializer=device__pb2.GetForegroundActivityResponse.SerializeToString,
+            ),
+            'Shell': grpc.unary_unary_rpc_method_handler(
+                    servicer.Shell,
+                    request_deserializer=device__pb2.ShellRequest.FromString,
+                    response_serializer=device__pb2.ShellResponse.SerializeToString,
             ),
             'PushFile': grpc.stream_unary_rpc_method_handler(
                     servicer.PushFile,
@@ -2391,6 +2413,33 @@ class DeviceService:
             '/tap.v1.DeviceService/GetForegroundActivity',
             device__pb2.GetForegroundActivityRequest.SerializeToString,
             device__pb2.GetForegroundActivityResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Shell(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/tap.v1.DeviceService/Shell',
+            device__pb2.ShellRequest.SerializeToString,
+            device__pb2.ShellResponse.FromString,
             options,
             channel_credentials,
             insecure,

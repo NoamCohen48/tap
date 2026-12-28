@@ -162,6 +162,7 @@ enum CapabilityId {
   CAPABILITY_CALENDAR_EVENTS = 156;
   CAPABILITY_CALL_LOG = 157;
   CAPABILITY_TEXT_MESSAGES = 158;
+  CAPABILITY_SHELL = 159;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport

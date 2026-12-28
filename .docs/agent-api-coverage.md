@@ -81,6 +81,8 @@ The agent suite passed 311 tests (four device checks skipped); the device matrix
   element/state/tree/pixel waits are independent and supported.
 - `WatchService.Watch`, `WatchVideo` and `WatchLog`: passive shared observation belongs to tap-watcher.
   Recording an agent-owned device is a different, explicitly requested capability.
+- `DeviceService.Shell` is available to test code and SDK scripts passed to `tap-agent run`.
+  See `shell-commands.md` for the decision to omit a dedicated agent command and MCP tool.
 - `TestService.BeginTest`, `EndTest`: a test runner's plugin reports its tests; an agent runs none.
 - `TestService.SaveTest`: saves a test that a runner reported; tap-test and the runner's plugin ask for it.
 

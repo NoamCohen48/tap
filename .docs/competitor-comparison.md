@@ -93,6 +93,7 @@ Harness, mobile-agent-testers or droidpod.
 | Notifications: list, open, buttons | Yes; no inline reply | droidpod (with inline reply), Appium (list) | **Partial** |
 | Work on a hidden display while a person uses the phone | — | phonedriver (Android 13+) | **Gap** |
 | Install split APKs or an `.aab` | One APK | Appium (split), agent-device (`.aab`) | Left out |
+| Raw shell commands | `device.shell` in both SDKs; exit code, stdout and stderr. Not in the agent or Studio, by decision (`shell-commands.md`) | Appium `mobile: shell` (off until the server allows `adb_shell`), phonedriver `shell` (on; refused with an app scope), uiautomator2 `shell`, androidx `executeShellCommand`, Android Harness | Have |
 
 ### Agent safety
 
@@ -149,7 +150,6 @@ looked at again. A row is not approval to build it.
 
 | Capability | Who does it | Tap's decision, and where it is recorded | What changing it would mean |
 |---|---|---|---|
-| Raw shell commands | Appium `mobile: shell` (off until the server allows `adb_shell`), phonedriver `shell` (on; refused with an app scope), uiautomator2 `shell`, androidx `executeShellCommand`, Android Harness | No raw shell call, confirmed 2026-12 (`system-controls.md`). Typed calls quote their arguments, have limits and read back | Off by default and enabled when the server starts. It bypasses redaction, restore and the checks on input |
 | Taps at coordinates | Maestro, uiautomator2, Appium, Mobilerun, Android Harness, agent-device, phonedriver | Elements only, one match before input (`CLAUDE.md`, `recorder.md`, `device-actions.md`) | Its own rules for covered points and screen bounds |
 | Text or images found in pixels (OCR) | phonedriver, Android Harness, Maestro (`extractTextWithAI` reads, does not tap) | Not in the original scope (the first implementation plan, `android-e2e-framework-implementation-plan.md` in git history) | Still one clear match, and a capability flag |
 | XPath and selectors on a screen dump | Appium, uiautomator2 | Dumps are for diagnosis (`upstream-reference-audit.md`) | Slower, and stale by the time of the input |

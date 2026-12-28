@@ -37,6 +37,7 @@ mock or superseded decision. Move what is still open to `framework-gaps.md` firs
   are refused (`OBSCURED`).
 - `device-actions.md` — rotation, screen, app lifecycle, permissions, gestures, and the backlog.
 - `system-controls.md` — typed Android inspection, controls and intents.
+- `shell-commands.md` — `device.shell`: how a command is ended, what is recorded.
 - `device-capabilities.md` — which operations a device supports.
 - `tap-outside-panel.md` — `tap_outside_panel`: one tap outside a dialog, menu or sheet.
 - `bounded-scanning.md` — collecting items across a scrolling list.

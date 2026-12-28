@@ -142,6 +142,7 @@ nav:
           - Notifications and toasts: guide/notifications.md
           - Files and the gallery: guide/files.md
           - Contacts, calendar, calls and messages: guide/device-data.md
+          - Shell commands: guide/shell.md
           - Audio into the microphone: guide/microphone.md
           - Listening to device audio: guide/listening.md
       - Tests:

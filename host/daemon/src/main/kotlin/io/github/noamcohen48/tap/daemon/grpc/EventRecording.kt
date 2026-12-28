@@ -190,7 +190,7 @@ internal suspend fun <T> AttachedDevice.recorded(
     return result
 }
 
-/** App calls and device calls that put another screen in front, or take the current one away. */
+/** App calls and device calls that put another screen in front, or take the current one away. Nobody knows what a shell command does. */
 private val SCREEN_CHANGING_OPERATIONS =
     setOf(
         "install",
@@ -204,6 +204,7 @@ private val SCREEN_CHANGING_OPERATIONS =
         "set_locales",
         "revoke_permission",
         "start_intent_activity",
+        "shell",
     )
 
 private fun LoggedEvent.Builder.changesTheScreen(): Boolean =

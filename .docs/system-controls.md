@@ -128,8 +128,7 @@ keeps app launch and VIEW links as convenience operations. Its link path can sel
 or interact with Android's handler prompts after launch. Tap keeps its convenience calls and
 leaves browser selection and chooser interaction to the caller of the general intent API.
 
-A raw shell RPC is excluded. The design could be revisited as an opt-in server-start feature,
-disabled by default. Changing the device clock, firing alarms and root-only controls are excluded.
+The SDKs provide a raw shell call for commands outside these typed APIs. See `shell-commands.md`. Changing the device clock, firing alarms and root-only controls are excluded.
 
 ## App usage evidence
 

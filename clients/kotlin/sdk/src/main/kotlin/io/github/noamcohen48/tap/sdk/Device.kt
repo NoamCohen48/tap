@@ -711,6 +711,31 @@ class Device internal constructor(
         return if (response.hasPackageName()) ForegroundActivity(response.packageName, response.activity) else null
     }
 
+    /**
+     * Runs [command] with `adb shell` on this device and returns its output and exit code.
+     *
+     * Use a typed method where there is one.
+     * Tap neither checks a shell command nor puts back what it changes on [detach].
+     *
+     * [command] is a command line for the device's shell, so pipes and variables work and quoting is
+     * yours; the overload with a list quotes for you. A non-zero exit code does not throw: check
+     * [ShellResult.exitCode]. The command has no terminal and an empty stdin. After [timeout] (at most 10
+     * minutes), or 16 MiB of output, Tap kills it with everything it started and throws a
+     * [ServerException]; cancelling the coroutine kills it too. It is sent once: an error whose
+     * [TapException.outcome] is [CallOutcome.UNKNOWN] means it may have run, so check before you repeat it.
+     * A process that shall go on afterwards must not keep the output open: `cmd >/dev/null 2>&1 &`.
+     */
+    suspend fun shell(
+        command: String,
+        timeout: Duration = SHELL_TIMEOUT,
+    ): ShellResult = runShell(timeout) { script = command }
+
+    /** [shell] of one program and its arguments, which reach it unchanged: `listOf("rm", "-f", path)`. */
+    suspend fun shell(
+        arguments: List<String>,
+        timeout: Duration = SHELL_TIMEOUT,
+    ): ShellResult = runShell(timeout) { setArguments(shellArguments(arguments)) }
+
     /** [setSystemLocales] with the tags as arguments. */
     suspend fun setSystemLocales(
         first: String,

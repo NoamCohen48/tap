@@ -31,9 +31,11 @@ import io.github.noamcohen48.tap.daemon.core.TestFile
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AppLifecycle
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
+import io.github.noamcohen48.tap.host.DeviceShell
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.host.FakeDriverServer
 import io.github.noamcohen48.tap.host.HeapDumpFile
+import io.github.noamcohen48.tap.host.LocalShell
 import io.github.noamcohen48.tap.host.MicrophonePreset
 import io.github.noamcohen48.tap.host.MicrophoneStream
 import io.github.noamcohen48.tap.protocol.Responses
@@ -179,6 +181,7 @@ internal class AttachedHarness private constructor(
         private val heap: (java.nio.file.Path) -> HeapDumpFile,
         private val onClose: suspend () -> Unit,
     ) : DaemonDeviceSession {
+        override val shell = DeviceShell(LocalShell.host(adb, SERIAL))
         override val serial = SERIAL
         override val generation = GENERATION
 
