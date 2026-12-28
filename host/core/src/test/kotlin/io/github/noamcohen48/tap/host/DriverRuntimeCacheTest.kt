@@ -51,6 +51,11 @@ class DriverRuntimeCacheTest {
 
     private class RuntimeAdb : Adb() {
         var present = true
+            get() = field && exitsAtNanos.let { it == null || System.nanoTime() < it }
+
+        /** When the parked driver ends by itself. */
+        var exitsAtNanos: Long? = null
+        var beforeProcessIds: suspend () -> Unit = {}
         var token = "token"
         var stopped = 0
         var forward = true
@@ -79,7 +84,10 @@ class DriverRuntimeCacheTest {
         override suspend fun processIds(
             serial: String,
             packageName: String,
-        ) = if (present) listOf(4242) else emptyList()
+        ): List<Int> {
+            beforeProcessIds()
+            return if (present) listOf(4242) else emptyList()
+        }
 
         override suspend fun processStat(
             serial: String,
@@ -213,6 +221,33 @@ class DriverRuntimeCacheTest {
                 assertEquals(1, adb.stopped)
                 assertFalse(adb.forward)
                 assertFalse(entry.running.process.isAlive)
+            } finally {
+                cache.close()
+            }
+        }
+
+    @Test
+    fun `doctor finds nothing when it holds the device as its idle driver is due to end`() =
+        runBlocking<Unit> {
+            val adb = RuntimeAdb()
+            val cache = DriverRuntimeCache(adb, root, 1_000)
+            val old = record()
+            store().write(old)
+            val parkedAt = System.nanoTime()
+            val expires = parkedAt + cache.idleTimeoutMs * 1_000_000L
+            val next = cache.nextSession(old.generation)
+            adb.exitsAtNanos = parkedAt + next.idleTimeoutMs * 1_000_000L
+            // Doctor has the device lock from before the deadline until after it: the server cannot clean up meanwhile.
+            adb.beforeProcessIds = { delay((expires - System.nanoTime()) / 1_000_000L + 300) }
+            val entry = IdleDriverRuntime(old, running(), next, expires, emptyList())
+            try {
+                assertTrue(cache.offer(entry))
+                assertEquals(DeviceDoctor.Outcome.Clean, DeviceDoctor.check(adb, root, serial, fix = false))
+                withTimeout(4_000) {
+                    while (store().read()?.runtimeIdle != false) delay(10)
+                }
+                assertEquals(1, adb.stopped)
+                assertFalse(adb.forward)
             } finally {
                 cache.close()
             }

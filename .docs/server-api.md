@@ -342,7 +342,7 @@ JUnit (Kotlin)   --gRPC (loopback, bearer token)-->  (same server, same devices)
   startup overrides, poison, unresolved work, failed restore and synchronization sessions do
   not park. Every attachment still gets a fresh generation/secret and holds the serial lock
   only until its complete restoration. The idle process has no automation connection or input
-  pipeline and exits on an absolute deadline. Host eviction and shutdown honor the serial
+  pipeline and exits by itself 10 s after the server's deadline, in case the server is gone. Host eviction and shutdown honor the serial
   lock and exact process/forward identity. `runtimeIdle` in a CLOSED empty journal identifies
   this state; credentials are never persisted. A changed rotation baseline forces cold startup.
   See `fast-attach.md`, `pool-and-leases.md` and protocol 5.2's authenticated PARK handshake.

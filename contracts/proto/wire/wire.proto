@@ -87,7 +87,7 @@ message ParkRuntime {
   string next_session_id = 1;
   int64 next_generation = 2; // exactly current generation + 1
   bytes next_secret = 3; // 32 random bytes, provisioned over the authenticated connection
-  int64 idle_timeout_ms = 4; // 1000..300000; absolute idle deadline, not extended by bad handshakes
+  int64 idle_timeout_ms = 4; // 1000..310000: the host's own idle timeout plus 10000; absolute, not extended by bad handshakes
 }
 
 message RuntimeParked {

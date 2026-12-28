@@ -163,7 +163,7 @@ check runs only after authentication, so the reported build is known to come fro
 The daemon runtime cache sends `PARK_RUNTIME` only on a healthy authenticated session
 with no pending commands. It uses ID zero and carries a different next session ID (1..128
 nonblank characters), exactly `generation + 1`, a different 32-byte random secret, and an idle
-timeout of 1000..300000 ms. These credentials are provisioned over the authenticated connection;
+timeout of 1000..310000 ms: the host's own (1000..300000) plus `RUNTIME_IDLE_GRACE_MS`. These credentials are provisioned over the authenticated connection;
 there is no unauthenticated management endpoint or persistent management secret.
 
 The driver stops accepting commands, drains and joins its executor, writer and watchdog,
@@ -183,7 +183,10 @@ A warm attach failure before exposure may discard that whole session and cold-op
 a new generation; only authentication/health have run, never client input.
 
 Idle runtimes have no UiAutomation connection, command pipeline or device lock. Their absolute
-idle deadline is not renewed by bad handshakes, including trickled bytes. On expiry they exit
+idle deadline is not renewed by bad handshakes, including trickled bytes. The host evicts first, at its
+own timeout; the driver's deadline comes 10 s later, for a host that is gone. With one deadline for both,
+a host that had to wait for the serial lock (`tap doctor` held it) found the driver gone, and doctor
+reported the forward that was still to be removed as a leftover. On expiry they exit
 without restoring an old rotation snapshot. The host retains the exact forward and identity in
 a `CLOSED` journal with `runtimeIdle=true`; next-session secrets remain in memory only. Attach
 and host eviction take the serial lock and recheck boot/PID/start token/instance/journal/forward

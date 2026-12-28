@@ -211,7 +211,8 @@ The tradeoff is a bounded idle process and forward, plus rotation checks on deta
 
 ## Implemented lifecycle and safety boundary
 
-- Daemon setting `--driver-idle-timeout-ms`: default 60000 ms, 0/off or 1000..300000 ms. AUTO reuses
+- Daemon setting `--driver-idle-timeout-ms`: default 60000 ms, 0/off or 1000..300000 ms. The driver
+  itself exits 10 s later if the daemon did not end it. AUTO reuses
   only this daemon's cache. COLD, inspection, startup/fault overrides and any synchronization
   use do not retain a process. Installation policy remains independent.
 - Protocol 5.2 negotiates `runtime.park.v1` (5.1 still works cold). Authenticated ID-zero

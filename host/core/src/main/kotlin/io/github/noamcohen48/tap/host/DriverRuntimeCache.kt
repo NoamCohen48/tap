@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.host
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.protocol.MAX_RUNTIME_IDLE_MS
 import io.github.noamcohen48.tap.protocol.MIN_RUNTIME_IDLE_MS
+import io.github.noamcohen48.tap.protocol.RUNTIME_IDLE_GRACE_MS
 import io.github.noamcohen48.tap.wire.v1.ParkRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -67,7 +68,7 @@ class DriverRuntimeCache(
             .setNextSessionId(UUID.randomUUID().toString())
             .setNextGeneration(Math.addExact(generation, 1))
             .setNextSecret(ByteString.copyFrom(ByteArray(32).also(SecureRandom()::nextBytes)))
-            .setIdleTimeoutMs(idleTimeoutMs)
+            .setIdleTimeoutMs(idleTimeoutMs + RUNTIME_IDLE_GRACE_MS)
             .build()
 
     internal fun take(serial: String): IdleDriverRuntime? = synchronized(lifecycle) { entries.remove(serial) }
@@ -210,6 +211,6 @@ class DriverRuntimeCache(
                 .forEach { it.join() }
         }
         scope.cancel()
-        // The driver itself also enforces an absolute idle deadline if host cleanup cannot run.
+        // The driver itself also exits, RUNTIME_IDLE_GRACE_MS later, if host cleanup cannot run.
     }
 }
