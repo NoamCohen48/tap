@@ -17,5 +17,5 @@ fun validateRuntimePark(
     require(currentSecret == null || !java.security.MessageDigest.isEqual(currentSecret, park.nextSecret.toByteArray())) {
         "Next session secret must change"
     }
-    require(park.idleTimeoutMs in MIN_RUNTIME_IDLE_MS..MAX_RUNTIME_IDLE_MS) { "Idle runtime timeout is out of range" }
+    require(park.idleTimeoutMs in MIN_RUNTIME_IDLE_MS..MAX_RUNTIME_IDLE_MS + RUNTIME_IDLE_GRACE_MS) { "Idle runtime timeout is out of range" }
 }

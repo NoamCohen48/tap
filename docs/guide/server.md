@@ -278,7 +278,8 @@ to enable reuse on an existing installation when no sessions are active.
 
 Each attachment still gets a fresh session generation and credentials, restores Tap-managed
 changes on detach, and releases the device lock. Only the process and its verified forward
-may remain, for at most the configured idle interval. The idle runtime has no automation
+may remain, for at most the configured idle interval (the process 10 seconds longer if the
+daemon was killed). The idle runtime has no automation
 connection or input pipeline; it does not reserve the device. Another process can acquire it.
 This does not reset the app's data or share a test session.
 

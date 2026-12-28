@@ -63,6 +63,13 @@ const val MAX_EVIDENCE_SETTLE_MS = 5_000L
 const val MAX_EVIDENCE_IMAGE_BYTES = 256 * 1024
 const val MIN_RUNTIME_IDLE_MS = 1_000L
 const val MAX_RUNTIME_IDLE_MS = 300_000L
+
+/**
+ * How much longer a parked driver waits than the server that parked it. The server ends an idle
+ * driver, under the device lock and with its port forward. The driver's own exit is for a server
+ * that is gone, so it must not come first when the server has to wait for the lock.
+ */
+const val RUNTIME_IDLE_GRACE_MS = 10_000L
 val SUPPORTED_CAPABILITIES =
     listOf(
         SCREENSHOT_GEOMETRY_CAPABILITY,
