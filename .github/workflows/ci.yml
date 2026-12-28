@@ -176,7 +176,7 @@ jobs:
           python -m build --outdir dist clients/python
           python -m build --outdir dist clients/agent
       - name: Unit tests (fake daemon, no device)
-        run: python -m pytest -q clients/python/tests/unit clients/agent/tests
+        run: python -m pytest -q -n auto clients/python/tests/unit clients/agent/tests
       - name: >-
           Plugin loads (the sample suite itself needs a device and the fixture
           APK)
