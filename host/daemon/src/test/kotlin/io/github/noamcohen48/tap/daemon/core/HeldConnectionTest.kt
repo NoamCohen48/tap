@@ -83,6 +83,27 @@ class HeldConnectionTest {
         id: String,
     ) = withTimeout(5_000) { while (daemon.clientConnectionExists(id)) delay(10) }
 
+    /**
+     * [held]'s idle timer fires, long after the last call that named it. Tests hold for a minute and
+     * use this: with a short hold, a slow machine could end the connection before the call began.
+     */
+    private suspend fun idleTimerFires(
+        daemon: TapDaemon,
+        held: ConnectedClient,
+    ) {
+        held.lastUsedNanos = System.nanoTime() - 61_000_000_000L
+        daemon.endIdle(held)
+    }
+
+    /** Nothing uses [held] any more, so its idle timer ends it. */
+    private suspend fun assertEndsWhenIdle(
+        daemon: TapDaemon,
+        held: ConnectedClient,
+    ) {
+        idleTimerFires(daemon, held)
+        assertFalse(daemon.clientConnectionExists(held.id), "an unused connection ends")
+    }
+
     @Test
     fun `a held connection outlives the observe grace and ends after its idle timeout with its devices`() =
         runBlocking<Unit> {
@@ -115,20 +136,23 @@ class HeldConnectionTest {
     fun `a held connection is not idle while a call naming it is still running`() =
         runBlocking<Unit> {
             val daemon = daemon()
-            val held = daemon.connectClient("agent", holdIdleMs = 200)
+            val held = daemon.connectClient("agent", holdIdleMs = 60_000)
             val device = call { daemon.attachDevice(held.id, "serial-a", options) }
             val release = CompletableDeferred<Unit>()
+            val named = CompletableDeferred<Unit>()
             val running =
                 async(Dispatchers.Default) {
                     daemon.attachedDevice(device.id, held.id)
+                    named.complete(Unit)
                     release.await()
                 }
-            delay(600)
+            named.await()
+            idleTimerFires(daemon, held)
             assertTrue(daemon.clientConnectionExists(held.id), "a running call keeps the connection")
             assertEquals(0L, daemon.connections().single().idleMs)
             release.complete(Unit)
             running.await()
-            awaitGone(daemon, held.id)
+            assertEndsWhenIdle(daemon, held)
         }
 
     @Test
@@ -139,34 +163,34 @@ class HeldConnectionTest {
 
             class Seen : RuntimeException()
 
-            /** The upload pauses for longer than the hold, then ends early: nothing is sent to a device. */
-            suspend fun <R> paused(
-                connectionId: String,
+            /** The upload lasts longer than the hold, then ends early: nothing is sent to a device. */
+            fun <R> long(
+                held: ConnectedClient,
                 header: R,
             ) = flow {
                 emit(header)
-                delay(600)
-                assertTrue(daemon.clientConnectionExists(connectionId), "a running upload keeps the connection")
+                idleTimerFires(daemon, held)
+                assertTrue(daemon.clientConnectionExists(held.id), "a running upload keeps the connection")
                 throw Seen()
             }
 
             val uploads =
-                listOf<suspend (String, String) -> Unit>(
-                    { connection, device ->
-                        val header = PushFileHeader.newBuilder().setClientConnectionId(connection).setAttachedDeviceId(device).setDevicePath("/sdcard/a").setSizeBytes(4)
-                        files.pushFile(paused(connection, PushFileRequest.newBuilder().setHeader(header).build()))
+                listOf<suspend (ConnectedClient, String) -> Unit>(
+                    { held, device ->
+                        val header = PushFileHeader.newBuilder().setClientConnectionId(held.id).setAttachedDeviceId(device).setDevicePath("/sdcard/a").setSizeBytes(4)
+                        files.pushFile(long(held, PushFileRequest.newBuilder().setHeader(header).build()))
                     },
-                    { connection, device ->
-                        val target = AppTarget.newBuilder().setClientConnectionId(connection).setAttachedDeviceId(device).setPackageName("com.test")
-                        AppService(daemon).install(paused(connection, InstallRequest.newBuilder().setHeader(InstallHeader.newBuilder().setApp(target).setSizeBytes(4)).build()))
+                    { held, device ->
+                        val target = AppTarget.newBuilder().setClientConnectionId(held.id).setAttachedDeviceId(device).setPackageName("com.test")
+                        AppService(daemon).install(long(held, InstallRequest.newBuilder().setHeader(InstallHeader.newBuilder().setApp(target).setSizeBytes(4)).build()))
                     },
                 )
             uploads.forEachIndexed { index, upload ->
-                val held = daemon.connectClient("agent-$index", holdIdleMs = 200)
+                val held = daemon.connectClient("agent-$index", holdIdleMs = 60_000)
                 val device = call { daemon.attachDevice(held.id, "serial-$index", options) }
-                val failed = runCatching { call { upload(held.id, device.id) } }.exceptionOrNull()
+                val failed = runCatching { call { upload(held, device.id) } }.exceptionOrNull()
                 assertTrue(generateSequence(failed) { it.cause }.any { it is Seen }, failed.toString())
-                awaitGone(daemon, held.id)
+                assertEndsWhenIdle(daemon, held)
             }
         }
 
@@ -174,49 +198,50 @@ class HeldConnectionTest {
     fun `an analysis keeps the held connection it names`() =
         runBlocking<Unit> {
             val daemon = daemon()
-            val held = daemon.connectClient("agent", holdIdleMs = 200)
+            val held = daemon.connectClient("agent", holdIdleMs = 60_000)
 
             class Seen : RuntimeException()
             val header = FindLeaksHeader.newBuilder().setClientConnectionId(held.id).setSizeBytes(4)
             val upload =
                 flow {
                     emit(FindLeaksRequest.newBuilder().setHeader(header).build())
-                    delay(600)
+                    idleTimerFires(daemon, held)
                     assertTrue(daemon.clientConnectionExists(held.id), "a running analysis keeps the connection")
                     throw Seen()
                 }
             assertFailsWith<StatusRuntimeException> { call { AnalysisService(daemon).findLeaks(upload) } }.also { assertTrue(it.cause is Seen, "${it.cause}") }
-            awaitGone(daemon, held.id)
+            assertEndsWhenIdle(daemon, held)
         }
 
     @Test
     fun `a call keeps its held connection after the part that named it`() =
         runBlocking<Unit> {
             val daemon = daemon()
-            val held = daemon.connectClient("agent", holdIdleMs = 200)
+            val held = daemon.connectClient("agent", holdIdleMs = 60_000)
             val device = call { daemon.attachDevice(held.id, "serial-a", options) }
 
             suspend fun work() {
                 withContext(Dispatchers.IO) { daemon.attachedDevice(device.id, held.id) }
-                delay(600)
+                idleTimerFires(daemon, held)
                 assertTrue(daemon.clientConnectionExists(held.id), "the call still runs")
             }
             call { launch { reply { work() } }.join() }
             call { launch { flow { emit(work()) }.replies().collect() }.join() }
-            awaitGone(daemon, held.id)
+            assertEndsWhenIdle(daemon, held)
         }
 
     @Test
     fun `a recording with a duration keeps its held connection until it ends`() =
         runBlocking<Unit> {
             val daemon = daemon()
-            val held = daemon.connectClient("agent", holdIdleMs = 200)
+            val held = daemon.connectClient("agent", holdIdleMs = 60_000)
             val device = call { daemon.attachDevice(held.id, "serial-a", options) }
-            device.recording.limits["listen"] = System.nanoTime() + 700_000_000L
-            delay(500)
+            device.recording.limits["listen"] = System.nanoTime() + 60_000_000_000L
+            idleTimerFires(daemon, held)
             assertTrue(daemon.clientConnectionExists(held.id), "the recording still runs")
             assertEquals(0L, daemon.connections().single().idleMs)
-            awaitGone(daemon, held.id)
+            device.recording.limits["listen"] = System.nanoTime() - 61_000_000_000L
+            assertEndsWhenIdle(daemon, held)
         }
 
     @Test
