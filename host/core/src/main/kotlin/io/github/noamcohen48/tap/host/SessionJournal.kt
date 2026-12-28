@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.host
 
+import io.github.noamcohen48.tap.protocol.ENGINE_VERSION
 import kotlinx.coroutines.delay
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -77,14 +78,12 @@ enum class JournalState {
 class DeviceBusyException(
     val serial: String,
     val waitedMs: Long,
+    /** The process that holds the device when it is not this one, such as the Tap server of another version. */
+    val holderPid: Long? = null,
 ) : TapHostException(
-        if (waitedMs >
-            0
-        ) {
-            "Device $serial is in use by another session (waited ${waitedMs}ms)"
-        } else {
-            "Device $serial is in use by another session"
-        },
+        "Device $serial is in use by another session" +
+            (if (holderPid != null) " of process $holderPid (`tap status` lists the Tap servers)" else "") +
+            if (waitedMs > 0) " (waited ${waitedMs}ms)" else "",
     )
 
 private const val LEASE_POLL_MS = 200L
@@ -109,6 +108,12 @@ class SessionJournalStore(
     /** The journal record's file (`<base64url(serial)>.json`), for telling a person what to remove. */
     val file: Path get() = journalPath
     private val lockPath = directory.resolve("$encodedSerial.lock")
+
+    /**
+     * The version of the engine that wrote the journal last, for [ForeignJournalException] to name.
+     * Beside the journal and not in it: a new field there would make older engines refuse the record.
+     */
+    private val enginePath = directory.resolve("$encodedSerial.engine")
 
     private val lockFile: LockFile
 
@@ -140,7 +145,7 @@ class SessionJournalStore(
         while (true) {
             tryLease()?.let { return it }
             val remaining = deadline - System.nanoTime()
-            if (remaining <= 0) throw DeviceBusyException(serial, timeoutMs)
+            if (remaining <= 0) throw DeviceBusyException(serial, timeoutMs, otherHolder())
             delay(
                 minOf(
                     LEASE_POLL_MS,
@@ -189,13 +194,16 @@ class SessionJournalStore(
      * died without releasing left a PID that is no longer alive, which reads as free.
      */
     fun isLeased(): Boolean {
-        val pid =
-            synchronized(lockFile) {
-                if (lockFile.held) return true
-                runCatching { Files.readString(lockPath).trim().toLongOrNull() }.getOrNull() ?: return false
-            }
-        return ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
+        synchronized(lockFile) { if (lockFile.held) return true }
+        return otherHolder() != null
     }
+
+    /** The live process, other than this one, that recorded itself as this serial's lock holder. */
+    private fun otherHolder(): Long? =
+        synchronized(lockFile) {
+            if (lockFile.held) return null
+            runCatching { Files.readString(lockPath).trim().toLongOrNull() }.getOrNull()
+        }?.takeIf { pid -> ProcessHandle.of(pid).map { it.isAlive }.orElse(false) }
 
     private fun recordHolder(
         channel: FileChannel,
@@ -223,12 +231,13 @@ class SessionJournalStore(
                 runCatching { lenientJson.decodeFromString<SessionJournal>(text).also(::validate) }.getOrNull()
                     ?: throw CorruptJournalException(serial, "Corrupt session journal: $journalPath", strict)
             if (lenient.state == JournalState.CLOSED) return lenient
-            throw ForeignJournalException(serial, unknownFields(text), strict)
+            throw ForeignJournalException(serial, unknownFields(text), writtenBy(), strict)
         }
     }
 
     private companion object {
         val lockFiles = java.util.concurrent.ConcurrentHashMap<Path, LockFile>()
+        val ENGINE = Regex("[0-9A-Za-z.+-]{1,64}")
     }
 
     private val lenientJson = Json(json) { ignoreUnknownKeys = true }
@@ -302,7 +311,11 @@ class SessionJournalStore(
         record.savedState.forEach { StateKey.parse(it.key) }
     }
 
+    private fun writtenBy(): String? = runCatching { Files.readString(enginePath).trim() }.getOrNull()?.takeIf(ENGINE::matches)
+
     private fun writeAtomically(record: SessionJournal) {
+        // Before the journal: a crash between the two then names an engine that reads the old record too.
+        if (writtenBy() != ENGINE_VERSION) Files.writeString(enginePath, ENGINE_VERSION)
         val temporary = Files.createTempFile(directory, "$encodedSerial-", ".tmp")
         try {
             FileChannel

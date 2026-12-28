@@ -76,6 +76,7 @@ The agent suite passed 311 tests (four device checks skipped); the device matrix
 ## Intentionally excluded
 
 - `ClientConnectionService.Observe`: test-client liveness; agents use held sessions.
+- `ClientConnectionService.StopIfIdle`: server administration; `tap start` uses it to replace an older server.
 - `AppService.AwaitIdle` / SDK awaitIdle: synchronization remains work in progress. Ordinary
   element/state/tree/pixel waits are independent and supported.
 - `WatchService.Watch`, `WatchVideo` and `WatchLog`: passive shared observation belongs to tap-watcher.

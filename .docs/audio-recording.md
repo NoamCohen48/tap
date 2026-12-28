@@ -67,7 +67,7 @@ and `StopAudioRecording`; before merge they were folded into `StartRecording(vid
 single external scrcpy process per attached device, a 60-second limit and ≤3 MiB returned
 Opus artifact. Kotlin and Python clients offer matching start/stop calls. This requires a
 host-installed scrcpy binary; it is **not bundled** in the daemon or its native image. Each
-recording's temporary file and log live under `<state-dir>/recordings/` and are removed on
+recording's temporary file and log live under `<state-dir>/epoch-N/recordings/` and are removed on
 stop/detach; the audio child is terminated before the device lock is released. This is a
 bounded first product version, not the future long-running streaming/video pipeline.
 

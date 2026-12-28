@@ -6,7 +6,7 @@ Decision record. Supersedes the auto-start behaviour the clients had until Septe
 
 1. **Starting the daemon is explicit.** `tap start` is the only code path that spawns a daemon.
    Clients (`TapClient`, `TapClient.create()` (Python)) discover a running one — `TAP_SERVER`, then a live
-   `<state-dir>/daemon.json` — and otherwise fail with *no running tap daemon; run `tap start`*.
+   `<state-dir>/epoch-N/daemon.json` — and otherwise fail with *no running tap daemon; run `tap start`*.
    Convenience lives one layer up: `TapDaemonProcess.start()/stop()` and
    `tap.start_daemon()/stop_daemon()` shell out to `tap start` / `tap stop`, and the test
    runners run them around a whole run when asked (`tap.manageDaemon`, `tap_manage_daemon`),
@@ -15,6 +15,31 @@ Decision record. Supersedes the auto-start behaviour the clients had until Septe
    port, launches `serve --port N` detached with its output in `daemon.log`, and polls
    `ClientConnectionService.Info` (authenticated with the new instance's token) until it answers, the child exits, or 30 s pass. Nothing is parsed
    from the child's output; the `TAP_SERVER_READY port=N` stdout line is gone.
+
+## Several versions on one machine (December 2026)
+
+Since the server is a Python package, two virtual environments can hold two versions. With one daemon per
+state dir the first to start won: a newer client was refused, `tap start` of the newer version only
+printed `running`, and versions of different API epochs could not work at all. Separate state dirs avoided that
+but separated the device locks too, so both daemons could drive one device.
+
+- **One daemon per API epoch.** `<state-dir>/epoch-N/` holds what one daemon owns alone: `daemon.json`, `daemon.lock`,
+  `daemon.log`, history, saved maps, learned apps, log policy, uploads. A client reads only the directory of its
+  own epoch, so it never finds a daemon it cannot talk to. When it finds none it names the others that answer.
+- **Shared by all**: `<state-dir>/sessions` (device locks and journals) and `driver/` (named by content). `sessions` stays where 0.5.0 has it, so
+  0.5.0 excludes, and is excluded, too. A journal record may gain fields but not change its `version`: an older
+  engine leaves an open record with unknown fields alone (`ForeignJournalException`), but quarantines and replaces one it cannot
+  validate. `<serial>.engine` beside the journal has the version that wrote it, for that error; as a
+  journal field it would itself have made older engines refuse the record.
+- **Within an epoch the newer version takes over.** `tap start` calls `StopIfIdle`: the daemon agrees only without
+  connections, and refuses new ones from that moment, under one lock. A check followed by `tap stop`
+  could end a session that opened in between. The replacement inherits the startup options and reports `running`, not
+  `started`: a test runner stops what it `started`, and this daemon belongs to whoever ran the old one. Never a downgrade.
+- **Carried over once** to a new epoch directory: saved maps, learned apps and log policy, which a person made. Only while the source daemon's lock is
+  free, since maps change in several files. History is not: up to 1 GiB, and it expires.
+
+Rejected: a private daemon per tool (two tools of one version would no longer share a daemon, and the device locks would need the
+same sharing anyway); one daemon that serves several epochs (every breaking change would have to keep the old API).
 
 ## Why not auto-start
 

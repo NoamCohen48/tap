@@ -41,12 +41,14 @@ import kotlin.test.assertTrue
 class AdministrationTest {
     private class Fixture : AutoCloseable {
         val state: Path = Files.createTempDirectory("tap-admin")
+        val directory: Path = Files.createDirectory(epochDirectory(state))
         val startup = startupConfiguration(mapOf("--scrcpy" to "/custom/scrcpy", "--driver-idle-timeout-ms" to "1000"), state) { null }
         val daemon =
             TapDaemon(
                 DaemonConfig(
                     adb = object : Adb("fake-adb") {},
-                    stateDir = state,
+                    stateDir = directory,
+                    sharedDir = state,
                     driver = null,
                     log = {},
                     startupOptions = startup.values,
@@ -92,7 +94,7 @@ class AdministrationTest {
                 ).withDeadlineAfter(10, TimeUnit.SECONDS)
 
         init {
-            descriptor.write(state.resolve(DaemonDescriptor.FILE_NAME))
+            descriptor.write(directory.resolve(DaemonDescriptor.FILE_NAME))
         }
 
         fun held(name: String = "test-client"): String =
@@ -226,15 +228,15 @@ class AdministrationTest {
     @Test
     fun `wrong tokens and recycled PIDs fail without leaking credentials`() =
         Fixture().use { f ->
-            f.descriptor.copy(token = "wrong-token").write(f.state.resolve(DaemonDescriptor.FILE_NAME))
+            f.descriptor.copy(token = "wrong-token").write(f.directory.resolve(DaemonDescriptor.FILE_NAME))
             val denied = f.run("sessions", "--json")
             assertEquals(1, denied.first)
             assertFalse(denied.second.joinToString().contains("wrong-token"))
-            f.descriptor.copy(pid = f.descriptor.pid + 1).write(f.state.resolve(DaemonDescriptor.FILE_NAME))
+            f.descriptor.copy(pid = f.descriptor.pid + 1).write(f.directory.resolve(DaemonDescriptor.FILE_NAME))
             assertEquals(1, f.run("status").first)
             assertEquals(1, f.run("devices").first)
-            assertEquals(0, stop(f.state) {})
-            assertFalse(Files.exists(f.state.resolve(DaemonDescriptor.FILE_NAME)))
+            assertEquals(0, stop(f.directory) {})
+            assertFalse(Files.exists(f.directory.resolve(DaemonDescriptor.FILE_NAME)))
             assertTrue(f.server.isShutdown.not())
         }
 
@@ -253,7 +255,7 @@ class AdministrationTest {
             assertTrue(config.second.single().contains("command line"))
             assertFalse(config.second.single().contains(f.token))
             Files.writeString(
-                f.state.resolve("daemon.log"),
+                f.directory.resolve("daemon.log"),
                 "Bearer ${f.token}\npassword=super-secret\n[tap] lifecycle serial=phone stage=attach_total outcome=ok elapsed_ms=17\n",
             )
             Files.createDirectories(f.state.resolve("sessions"))

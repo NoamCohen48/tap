@@ -35,14 +35,14 @@ class LoggingConfigTest {
                 ),
             ),
         )
-        assertEquals(LoggingPolicy(600_000, 2_097_152, 3_145_728, 1024), LoggingPolicy.read(root))
-        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(root.resolve(LoggingPolicy.FILE)))
+        assertEquals(LoggingPolicy(600_000, 2_097_152, 3_145_728, 1024), LoggingPolicy.read(epochDirectory(root)))
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(epochDirectory(root).resolve(LoggingPolicy.FILE)))
         assertEquals(0, runCli(listOf("config", "logging-policy", "show", "--state-dir", root.toString())))
     }
 
     @Test fun `bad limits are usage failures and do not partially change previous policy`() {
         val old = LoggingPolicy()
-        LoggingPolicy.write(root, old)
+        LoggingPolicy.write(epochDirectory(root), old)
         for (limits in listOf(
             listOf("--max-age", "0h"),
             listOf("--hard-size", "1MiB"),
@@ -55,7 +55,7 @@ class LoggingConfigTest {
                 runCli(listOf("config", "logging-policy", "rolling", "--state-dir", root.toString()) + limits, err = errors::add),
             )
             assertTrue(errors.single().contains("Usage: tap config logging-policy rolling"))
-            assertEquals(old, LoggingPolicy.read(root))
+            assertEquals(old, LoggingPolicy.read(epochDirectory(root)))
         }
     }
 

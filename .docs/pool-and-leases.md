@@ -90,6 +90,7 @@ from stepping on a live session. Removing it would mean building a worse replace
 `ListDevices`; `AttachDevice` never checked it, so it was an advertising knob that looked like
 access control. Device choice is the client's (`tap.serials` / `tap_serials`, Decision 1), and
 isolating two groups of devices on one machine is done with two daemons using different `--state-dir`s.
+Daemons of different API epochs in one state dir share the journal lock (`daemon-startup.md`), so they take turns on a device.
 The daemon offers every device ADB lists.
 
 ## Decision 5 — a bounded idle runtime is not a lease (November 2026)

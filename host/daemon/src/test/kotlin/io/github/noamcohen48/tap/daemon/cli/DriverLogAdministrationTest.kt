@@ -80,7 +80,7 @@ class DriverLogAdministrationTest {
                 .build()
                 .start()
         val descriptor = DaemonDescriptor(server.port, ProcessHandle.current().pid(), token, "test", "fake-adb")
-        descriptor.write(state.resolve(DaemonDescriptor.FILE_NAME))
+        descriptor.write(Files.createDirectory(epochDirectory(state)).resolve(DaemonDescriptor.FILE_NAME))
 
         fun run(vararg words: String): Pair<Int, String> {
             val output = mutableListOf<String>()

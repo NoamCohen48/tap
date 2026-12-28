@@ -41,12 +41,14 @@ open class CorruptJournalException(
 class ForeignJournalException(
     serial: String,
     val fields: List<String>,
+    /** The version of that engine, when it recorded one. */
+    val engine: String? = null,
     cause: Throwable? = null,
 ) : CorruptJournalException(
         serial,
-        "The session journal of $serial was written by another Tap engine " +
+        "The session journal of $serial was written by ${engine?.let { "Tap $it" } ?: "another Tap engine"} " +
             "(fields this one does not know: ${fields.joinToString().ifEmpty { "nested" }}); " +
-            "recover the device with that engine, or run `tap unquarantine $serial`",
+            "attach the device through the server of that version (`tap start` of its installation) to recover it, or run `tap unquarantine $serial`",
         cause,
     )
 

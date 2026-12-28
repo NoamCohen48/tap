@@ -260,7 +260,7 @@ Each option is an ini value (`pytest.ini`, `pyproject.toml` `[tool.pytest.ini_op
 | `tap_manage_daemon` | `TAP_MANAGE_DAEMON` | `true` = `tap start` before the first test, `tap stop` after the last one if that start created the server | `false` |
 | `tap_acquire_timeout` | `TAP_ACQUIRE_TIMEOUT` | seconds to wait for a device another session holds | `300` |
 | — | `TAP_BIN` | the `tap` executable `tap_manage_daemon` runs | the one of the `tap-daemon` package, then `tap` on `PATH` |
-| — | `TAP_STATE_DIR` | state dir shared with the server | `~/.tap` |
+| — | `TAP_STATE_DIR` | state dir shared with the servers, of [any version](../guide/server.md#several-versions-on-one-machine) | `~/.tap` |
 
 ## Reusing devices
 

@@ -19,6 +19,8 @@ import io.github.noamcohen48.tap.api.v1.ListConnectionsResponse
 import io.github.noamcohen48.tap.api.v1.ObserveRequest
 import io.github.noamcohen48.tap.api.v1.ObserveResponse
 import io.github.noamcohen48.tap.api.v1.Observing
+import io.github.noamcohen48.tap.api.v1.StopIfIdleRequest
+import io.github.noamcohen48.tap.api.v1.StopIfIdleResponse
 import io.github.noamcohen48.tap.api.v1.TAP_API_COMPATIBILITY
 import io.github.noamcohen48.tap.daemon.core.ConnectionInfo
 import io.github.noamcohen48.tap.daemon.core.TapDaemon
@@ -35,6 +37,8 @@ import kotlin.time.Duration.Companion.milliseconds
 class ClientConnectionService(
     private val daemon: TapDaemon,
     private val heartbeatIntervalMs: Long = OBSERVE_HEARTBEAT_MS,
+    /** Begins ending this process; the running call still gets its answer. */
+    private val stop: () -> Unit = {},
 ) : ClientConnectionServiceGrpcKt.ClientConnectionServiceCoroutineImplBase() {
     override suspend fun connect(request: ConnectRequest): ConnectResponse =
         reply {
@@ -125,6 +129,17 @@ class ClientConnectionService(
                 .build()
         }
 
+    override suspend fun stopIfIdle(request: StopIfIdleRequest): StopIfIdleResponse =
+        reply {
+            val users = daemon.closeIfIdle()
+            if (users.isEmpty()) stop()
+            StopIfIdleResponse
+                .newBuilder()
+                .setStopping(users.isEmpty())
+                .addAllConnections(users.sortedBy { it.name }.map { it.toEntry() })
+                .build()
+        }
+
     override suspend fun info(request: InfoRequest): InfoResponse =
         reply {
             InfoResponse
@@ -134,7 +149,7 @@ class ClientConnectionService(
                 .setHostBuildId(HOST_BUILD_ID)
                 .setProtocolVersion(SUPPORTED_PROTOCOL_VERSIONS.maxWith(PROTOCOL_VERSION_ORDER).render())
                 .setAdbExecutable(daemon.config.adb.executable)
-                .setStateDir(daemon.config.stateDir.toString())
+                .setStateDir(daemon.config.sharedDir.toString())
                 .setDriverAvailable(daemon.config.driver != null)
                 .setPid(ProcessHandle.current().pid())
                 .putAllStartupOptions(daemon.config.startupOptions)

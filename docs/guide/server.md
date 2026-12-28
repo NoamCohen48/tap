@@ -10,7 +10,7 @@ held by one client at a time. You start it; clients never do.
 tap start   [--port N] [--state-dir DIR] [--adb PATH] [--scrcpy PATH] [--scrcpy-server JAR] [--trace-processor PATH] [--simpleperf PATH] [--driver-idle-timeout-ms N]
 tap serve   [--port N] [--state-dir DIR] [--adb PATH] [--scrcpy PATH] [--scrcpy-server JAR] [--trace-processor PATH] [--simpleperf PATH] [--driver-apk APK --driver-test-apk APK] [--driver-idle-timeout-ms N]
 tap status  [--state-dir DIR] [--json] [--watch] [--interval SECONDS]
-tap stop    [--state-dir DIR]
+tap stop    [--state-dir DIR] [--all]
 tap restart [startup options] [--force]
 tap devices [--state-dir DIR] [--json] [--watch] [--interval SECONDS]
 tap devices show SERIAL [--state-dir DIR] [--json]
@@ -34,10 +34,10 @@ tap version
 
 | | |
 |---|---|
-| `start` | starts the server in the background and returns once it answers: prints `started 127.0.0.1:PORT pid=PID`, or `running …` when one is already up in that state dir (nothing is started twice). Its output goes to `<state-dir>/daemon.log`; exit 1 if it died or never became ready |
+| `start` | starts the server in the background and returns once it answers: prints `started 127.0.0.1:PORT pid=PID`, or `running …` when one is already up in that state dir (nothing is started twice). It replaces an older version that no client uses, see [Several versions](#several-versions-on-one-machine). Its output goes to `<state-dir>/daemon.log`; exit 1 if it died or never became ready |
 | `serve` | the same server in the foreground (`--port 0` = ephemeral, the default); what `start` runs for you |
-| both | bind loopback only, write `<state-dir>/daemon.json` (`port`, `pid`, `token`, `daemonVersion`, `adb`; readable only by you), and keep running until `tap stop`. One server per state dir: a second `serve` exits 3 |
-| `--state-dir` | where `daemon.json`, `sessions/` (leases and journals) and the extracted driver live; default `$TAP_STATE_DIR` or `~/.tap` |
+| both | bind loopback only, write `<state-dir>/epoch-N/daemon.json` (`port`, `pid`, `token`, `daemonVersion`, `adb`; readable only by you), and keep running until `tap stop`. One server per state dir and API epoch: a second `serve` exits 3 |
+| `--state-dir` | where the servers keep their files: `epoch-N/` for each [API epoch](#several-versions-on-one-machine) (`daemon.json`, log, history, saved maps), and `sessions/` (device locks and journals) and the extracted driver for all; default `$TAP_STATE_DIR` or `~/.tap` |
 | `--adb` | the ADB executable; default `$TAP_ADB` or `adb` on `PATH` |
 | `--scrcpy` | the [scrcpy](https://github.com/Genymobile/scrcpy) executable, used only by [recordings](artifacts.md#recordings); default `$TAP_SCRCPY` or `scrcpy` on `PATH`. Tap runs it with its own ADB |
 | `--scrcpy-server` | a scrcpy **4.1** server JAR for the shared screen video that [Tap watcher](../watcher/index.md) shows; default `$TAP_SCRCPY_SERVER`, otherwise no shared video. Recordings do not need it |
@@ -45,15 +45,42 @@ tap version
 | `--simpleperf` | the Android NDK's `simpleperf` for this machine, used only to [report on CPU profiles](performance.md#analysing-traces-profiles-and-heap-dumps); default `$TAP_SIMPLEPERF` or `simpleperf` on `PATH`. Recording a profile does not need it |
 | `--driver-idle-timeout-ms` | keep clean instrumentation for up to `60000` ms by default. Set `1000`–`300000` ms or `0` to disable reuse |
 | `--driver-apk`, `--driver-test-apk` | a driver build of your own instead of the one bundled in the executable. Clients cannot pick a driver per attach |
-| `status` | reports the authenticated daemon's endpoint, PID, running and installed versions and API compatibility (never the token); exit 1 when stopped, unreachable, stale or incompatible |
-| `stop` | terminates the server recorded in `daemon.json` after it answered an authenticated call; a stale file is removed and nothing is signalled |
+| `status` | reports the authenticated daemon's endpoint, PID, running and installed versions and API compatibility (never the token), and the servers of other versions as `also running`; exit 1 when stopped, unreachable, stale or incompatible |
+| `stop` | terminates the server recorded in `daemon.json` after it answered an authenticated call; a stale file is removed and nothing is signalled. `--all` also stops the servers of other versions in that state dir |
 | `doctor` | checks the server and every device ADB lists (or `--serial`) for what a session that is no longer running left behind; `--fix` cleans it up. See [Cleaning up after a crash](#cleaning-up-after-a-crash) |
 | `learn` | has every session that uses an app, of any client, add what it saw to the app's [saved map](../explorer/index.md#keep-learning-an-app), until `--off`; without a package it lists the learned apps. Off by default. [Before you switch it on](../agent/session.md#before-you-switch-learning-on) |
 | `unquarantine` | puts a quarantined device back in service once you have checked it, after retrying the cleanup; prints why it was quarantined and what is still off. See [The devices](#the-devices) |
 
 One server per machine is the intended setup; every test process on that machine connects to
 it. Two servers with different `--state-dir`s are isolated from each other (separate journals
-and device locks), which is how Tap's own CI keeps a scratch server apart from `~/.tap`.
+and device locks), which is how Tap's own CI keeps a scratch server apart from `~/.tap`. They do not
+see each other's locks, so never use one device through both.
+
+## Several versions on one machine
+
+Two tools, each in a virtual environment with its own `tap-daemon`, can need different versions of
+the server. They can share a state dir; there is nothing to set up. Each version has an **API epoch**, a number that
+changes when the server's API breaks (`tap status` shows it as `api=`).
+
+- **Same epoch**: one server for both, and it must be at least as new as each tool. `tap start` of the newer
+  version replaces an older server that no client is connected to, and keeps the options it ran with. If a client is
+  connected, `tap start` changes nothing, exits 1 and names it: run it again later, or interrupt the client with
+  `tap restart --force`. An older `tap start` leaves a newer server alone.
+- **Different epochs**: each version runs its own server, side by side, and each client finds the
+  one of its epoch. They share the device locks, so a device is still used by one client at a time, and
+  the others wait or fail as for any [device in use](#the-devices).
+
+`tap status`, `tap doctor` and `tap stop` name the servers of other versions; `tap stop --all` stops them too.
+Tap 0.5.0 and older keep their files in the state dir itself. They run beside a newer server in the same way,
+also when the epoch is the same.
+
+Two versions that take turns on one device reinstall Tap's driver at each change, which costs some seconds.
+If a server is killed while it holds a device, a server of an older version may be unable to undo what the
+session changed. It then leaves the device out of service and names the version to start.
+
+The first server of a new epoch copies the saved maps, the [learned apps](../explorer/index.md#keep-learning-an-app) and the log
+retention settings of the version before it. If that one is still running, they are copied at the first
+start after it stopped. History is not copied: it stays with the version that recorded it.
 
 ## Help and exploration
 
@@ -150,7 +177,7 @@ or reconfiguring anything. It exposes only known configuration fields, never tok
 environment dump. If a daemon cannot be contacted, local defaults are still shown with a
 warning and exit 1; no descriptor means local inspection succeeds.
 
-`logs` reads `<state-dir>/daemon.log`, defaulting to the last 100 lines (`--tail 0..10000`).
+`logs` reads `<state-dir>/epoch-N/daemon.log`, defaulting to the last 100 lines (`--tail 0..10000`).
 Reads are bounded to the final 1 MiB. `--follow` waits for log creation and follows complete
 lines, reopening after detected replacement or truncation. `serve` writes to its terminal,
 not this file. Ordinary log viewing is not a sanitized export.
@@ -204,8 +231,8 @@ recordings protect their range until explicit deletion, even after ordinary age/
 They still obey the hard storage budget and free-space safeguard; missing capture is reported,
 never silently replaced by success. History that a starting server cannot read is renamed to
 `damaged-…` in place and named in the server's log; it no longer counts toward the limits, so
-delete it once you have looked at it. The private files live under `history-logs/` in this state
-directory; policy settings are in `logging-policy.properties`. Keep the directory private and
+delete it once you have looked at it. The private files live under `epoch-N/history-logs/` in this state
+directory; policy settings are in `epoch-N/logging-policy.properties`. Keep the directory private and
 inspect redacted evidence before sharing. Media and exported copies are separate artifacts.
 
 See [Device logs](logs.md#retention-and-protected-recordings) for SDK controls and
@@ -219,7 +246,8 @@ A client needs a server at least as new as the engine it was built against: the 
 The first `connect` (or Python `resume`) checks both before opening a connection. A missing
 or different epoch fails with the reported and required values and instructions to install
 matching server/client builds. This includes older daemons that do not report an epoch.
-Upgrade the server with `tap stop`, then `tap start` from the matching `tap`. The epoch is
+Upgrade the server with `tap start` from the matching `tap`; a client that finds only servers of other epochs
+names them. See [Several versions on one machine](#several-versions-on-one-machine). The epoch is
 separate from the server-driver wire protocol version and stays unchanged for compatible releases.
 
 ## Extracted driver cache
@@ -290,7 +318,7 @@ and forward in `attach_journal_active`. A reused process already has these detai
 in its opening record. Use the total attach duration when comparing runs. Adding
 the individual stage durations would count the overlapping time twice.
 
-The server log (`<state-dir>/daemon.log` with `tap start`) includes lifecycle stage durations:
+The server log (`<state-dir>/epoch-N/daemon.log` with `tap start`) includes lifecycle stage durations:
 
 ```text
 [tap] lifecycle serial=85e49002 stage=attach_instrumentation outcome=ok elapsed_ms=2056
@@ -350,9 +378,9 @@ In order:
 
 1. An explicit address: `TAP_SERVER` (`host:port`; pytest ini `tap_server`, JUnit
    `tap.server`).
-2. A live `daemon.json` in the state dir (`TAP_STATE_DIR`, default `~/.tap`): what `tap start`
-   wrote.
-3. Otherwise the client fails with *no running tap daemon; run `tap start`*.
+2. A live `epoch-N/daemon.json` in the state dir (`TAP_STATE_DIR`, default `~/.tap`), where N is the client's own
+   [API epoch](#several-versions-on-one-machine): what `tap start` wrote.
+3. Otherwise the client fails with *no running tap server for API epoch N in DIR; run `tap start`*, and names the servers of other versions that run there.
 
 Every call carries the server's bearer token. With a discovered server the client reads it from
 `daemon.json` (only the user running the server can read that file); with an explicit address it

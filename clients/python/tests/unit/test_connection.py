@@ -3,23 +3,43 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 
 import grpc
 import pytest  # type: ignore[import-not-found]
 
-from tap_e2e import ServerError, TapError, TapClient
+from tap_e2e import AsyncTapClient, ServerError, TapError, TapClient
 from tap_e2e import client as client_module
+from tap_e2e._discovery import read_descriptor
 
-from .conftest import TOKEN
+from .conftest import TOKEN, Fake
 
 
-def _descriptor(tmp_path, port: int, token: str | None = TOKEN) -> None:
-    data = {"port": port, "pid": 1, "daemonVersion": "test", "adb": "adb"}
+EPOCH = client_module.API_COMPATIBILITY
+
+
+def _descriptor(directory, port: int, token: str | None = TOKEN, version: str = "test") -> None:
+    data = {"port": port, "pid": 1, "daemonVersion": version, "adb": "adb"}
     if token is not None:
         data["token"] = token
-    (tmp_path / "daemon.json").write_text(json.dumps(data))
+    directory.mkdir(exist_ok=True)
+    (directory / "daemon.json").write_text(json.dumps(data))
+
+
+def _ours(tmp_path):
+    return tmp_path / f"epoch-{EPOCH}"
+
+
+def _discovery_error() -> str:
+    with pytest.raises(TapError) as info:
+        TapClient.create()
+    return str(info.value)
+
+
+def _base_error(root) -> str:
+    return f"no running tap server for API epoch {EPOCH} in {root}; run `tap start`"
 
 
 def _wait(predicate, timeout: float = 5.0) -> None:
@@ -30,7 +50,7 @@ def _wait(predicate, timeout: float = 5.0) -> None:
 
 
 def test_token_comes_from_daemon_json(fake, tmp_path):
-    _descriptor(tmp_path, fake.port)
+    _descriptor(_ours(tmp_path), fake.port)
     server = TapClient.create()
     try:
         assert server.address == fake.address
@@ -62,16 +82,49 @@ def test_missing_token_is_a_clear_error(fake):
 
 
 def test_descriptor_without_live_server_is_not_used(fake, tmp_path):
-    _descriptor(tmp_path, fake.port, token="wrong")
-    with pytest.raises(TapError, match="run `tap start`"):
-        TapClient.create()
+    _descriptor(_ours(tmp_path), fake.port, token="wrong")
+    assert _discovery_error() == _base_error(tmp_path)
 
 
 def test_malformed_descriptor_is_ignored(tmp_path):
-    (tmp_path / "daemon.json").write_text('{"port": "not a number"}')
-    assert client_module._read_descriptor(tmp_path) is None
-    (tmp_path / "daemon.json").write_text("not json")
-    assert client_module._read_descriptor(tmp_path) is None
+    for text in ('{"port": "not a number"}', '{"port": 99999999}', "[1]", "not json"):
+        (tmp_path / "daemon.json").write_text(text)
+        assert read_descriptor(tmp_path) is None
+
+
+def test_a_live_server_from_an_old_tap_is_not_used_but_named(fake, tmp_path):
+    _descriptor(tmp_path, fake.port, version="0.5.0")
+    assert client_module.running_server(tmp_path) is None
+    assert _discovery_error() == (
+        f"{_base_error(tmp_path)}. Running there: tap 0.5.0, which this client cannot use; start the "
+        f"`tap` that matches this client (tap-e2e {client_module.ENGINE_VERSION}), both can run together"
+    )
+
+
+def test_a_live_server_of_another_epoch_is_named(fake, tmp_path):
+    _descriptor(tmp_path / f"epoch-{EPOCH + 1}", fake.port, version="0.7.0")
+    assert f". Running there: tap 0.7.0 (API epoch {EPOCH + 1}), which this client cannot use;" in _discovery_error()
+
+
+def test_dead_and_malformed_other_servers_are_not_named(fake, tmp_path):
+    _descriptor(tmp_path / f"epoch-{EPOCH + 1}", fake.port, token="wrong")
+    _descriptor(tmp_path / f"epoch-{EPOCH + 2}", fake.port, token="not ascii \u00e9\n")
+    for name, text in (("epoch-x", "{}"), (f"epoch-{EPOCH + 3}", "not json"), ("sessions", "{}")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "daemon.json").write_text(text)
+    (tmp_path / f"epoch-{EPOCH + 4}").write_text("a file")
+    assert _discovery_error() == _base_error(tmp_path)
+
+
+def test_with_two_epochs_live_the_client_uses_its_own(fake, tmp_path):
+    other = Fake()
+    try:
+        _descriptor(tmp_path / f"epoch-{EPOCH + 1}", other.port)
+        _descriptor(_ours(tmp_path), fake.port)
+        assert client_module.running_server(tmp_path) == fake.address
+        assert client_module.resolve_address() == fake.address
+    finally:
+        other.server.stop(grace=None)
 
 
 def test_connect_observes_before_returning(fake):
@@ -250,3 +303,22 @@ def test_an_unclean_disconnect_is_raised_although_the_connection_is_closed(fake)
         assert "settings not restored" in str(body.value.tap_cleanup_errors[0])
     finally:
         server.close()
+
+
+def test_async_discovery_reads_its_epoch_and_names_the_others(fake, tmp_path):
+    async def discover() -> str:
+        async with AsyncTapClient() as client:
+            return client.address
+
+    _descriptor(tmp_path, fake.port, version="0.5.0")
+    with pytest.raises(TapError) as info:
+        asyncio.run(discover())
+    assert str(info.value).startswith(f"{_base_error(tmp_path)}. Running there: tap 0.5.0, which")
+
+    # A dead descriptor of this epoch fails the same way, with the other server still named.
+    _descriptor(_ours(tmp_path), fake.port, token="wrong")
+    with pytest.raises(TapError, match=r"Running there: tap 0\.5\.0"):
+        asyncio.run(discover())
+
+    _descriptor(_ours(tmp_path), fake.port)
+    assert asyncio.run(discover()) == fake.address

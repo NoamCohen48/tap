@@ -194,7 +194,7 @@ class DeviceDoctorTest {
             Files.writeString(store.file, written)
             for (fix in listOf(false, true)) {
                 val outcome = DeviceDoctor.check(leftovers(), root, serial, fix = fix)
-                assertTrue(outcome is Outcome.Quarantined && "another Tap engine" in outcome.reason, outcome.toString())
+                assertTrue(outcome is Outcome.Quarantined && "written by Tap " in outcome.reason, outcome.toString())
                 assertEquals(written, Files.readString(store.file))
             }
             val released = DeviceDoctor.unquarantine(leftovers(), root, serial) as UnquarantineOutcome.Unquarantined

@@ -26,9 +26,10 @@ Configuration (ini option, or environment variable):
                                    function (default) = attach before each test, detach after it;
                                    class / module / session = keep the devices for the next test of
                                    the same class / module / session (see below)
-    tap_server     / TAP_SERVER      host:port of a running server (default: the one `tap start` recorded)
+    tap_server     / TAP_SERVER      host:port of a running server (default: the one `tap start` recorded
+                                   for this client's API epoch)
                    TAP_TOKEN       bearer token for an explicit TAP_SERVER (default: read from
-                                   daemon.json in the state dir)
+                                   that server's daemon.json)
     tap_manage_daemon / TAP_MANAGE_DAEMON
                                    true = run `tap start` before the first test and `tap stop`
                                    after the last one if that start created the server

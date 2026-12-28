@@ -59,6 +59,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import io.github.noamcohen48.tap.host.DeviceBusyException
 import io.github.noamcohen48.tap.host.DeviceQuarantinedException
+import io.github.noamcohen48.tap.host.JournalState
+import io.github.noamcohen48.tap.host.SessionJournal
 import io.github.noamcohen48.tap.host.SessionJournalStore
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -390,6 +392,31 @@ class TapDaemonLifecycleTest {
                 listOf(DeviceStatus.Quarantined("why", retryOnAttach = true), DeviceStatus.Quarantined("why")),
                 daemon.devices().map { it.status },
             )
+        }
+
+    @Test
+    fun `a device held through a newer daemon is in use and not quarantined`(): Unit =
+        runBlocking {
+            val dir = Files.createTempDirectory("tap-daemon-newer")
+            val adb =
+                object : Adb("fake-adb") {
+                    override suspend fun deviceStates(timeoutMs: Long) = listOf(AdbDevice("phone", AdbDeviceState.ONLINE, "device"))
+                }
+            val daemon = TapDaemon(DaemonConfig(adb = adb, stateDir = dir, driver = null, log = {}), FakeOpener())
+            val store = SessionJournalStore(dir.resolve("sessions"), "phone")
+            store.write(
+                SessionJournal(
+                    state = JournalState.ACTIVE,
+                    serial = "phone",
+                    bootId = "boot",
+                    sessionId = "s",
+                    generation = 1,
+                    devicePort = 27183,
+                ),
+            )
+            Files.writeString(store.file, Files.readString(store.file).replaceFirst("{", "{\"newerField\":1,"))
+            store.acquireLease(0).use { assertEquals(DeviceStatus.Held(null), daemon.devices().single().status) }
+            assertTrue(daemon.devices().single().status is DeviceStatus.Quarantined, "left behind, it is out of service")
         }
 
     @Test

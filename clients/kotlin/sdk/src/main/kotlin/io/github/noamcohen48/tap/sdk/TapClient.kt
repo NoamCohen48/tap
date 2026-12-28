@@ -48,12 +48,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -65,8 +59,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A channel to a Tap host server. Discovery order: [address]; the `tap.server` system
- * property / `TAP_SERVER` (`host:port`); a live `daemon.json` in the state dir
- * (`TAP_STATE_DIR`, default `~/.tap`). The client never starts the daemon: run `tap start`
+ * property / `TAP_SERVER` (`host:port`); a live `epoch-<N>/daemon.json` in the state dir
+ * (`TAP_STATE_DIR`, default `~/.tap`), where N is this client's API compatibility epoch. The client never starts the daemon: run `tap start`
  * (or [TapDaemonProcess.start]) first. A started daemon stays up like the ADB server
  * until `tap stop`.
  *
@@ -296,11 +290,11 @@ class TapClient public constructor(
 
     companion object {
         /**
-         * Resolves the server ([address], else `tap.server`/`TAP_SERVER`, else the live
-         * `daemon.json`) and returns a client for it. An explicit address sends [token], else
+         * Resolves the server ([address], else `tap.server`/`TAP_SERVER`, else the live server of
+         * this client's API epoch in the state dir) and returns a client for it. An explicit address sends [token], else
          * `tap.token`/`TAP_TOKEN`; a discovered one sends the token from `daemon.json`.
          * Discovery probes the server with `Info`, so a dead descriptor fails here with "no
-         * running tap server; run `tap start`" rather than on the first call.
+         * running tap server for API epoch N …; run `tap start`" rather than on the first call.
          */
         suspend fun create(
             address: String? = null,
@@ -854,132 +848,6 @@ internal fun authorized(
     if (token == null) return channel
     val headers = Metadata().apply { put(AUTHORIZATION, "Bearer $token") }
     return ClientInterceptors.intercept(channel, MetadataUtils.newAttachHeadersInterceptor(headers))
-}
-
-/** Finds a running server; never starts one (see [TapDaemonProcess]). */
-object DaemonDiscovery {
-    /**
-     * Per-call probe dependencies for [running]. Immutable: each [running] invocation gets
-     * its own instance, so parallel tests stay deterministic with no shared mutation.
-     * Production uses the defaults (real plaintext channel, real `Info` probe, 2 s own
-     * timeout); tests pass fakes for this invocation only.
-     */
-    internal data class DiscoveryDeps(
-        val channelFactory: (String) -> ManagedChannel = { address ->
-            ManagedChannelBuilder.forTarget(address).usePlaintext().build()
-        },
-        val infoProbe: suspend (Channel) -> Unit = { channel ->
-            ClientConnectionServiceGrpcKt
-                .ClientConnectionServiceCoroutineStub(channel)
-                .withDeadlineAfter(2, TimeUnit.SECONDS)
-                .info(InfoRequest.getDefaultInstance())
-            Unit
-        },
-        val probeTimeoutMs: Long = 2_000L,
-    )
-
-    fun stateDir(): Path =
-        System.getenv("TAP_STATE_DIR")?.let(Path::of)
-            ?: Path.of(System.getProperty("user.home"), ".tap")
-
-    /** The token for an explicitly given address: `tap.token` / `TAP_TOKEN`, else null. */
-    fun explicitToken(): String? = (System.getProperty("tap.token") ?: System.getenv("TAP_TOKEN"))?.takeIf { it.isNotBlank() }
-
-    /**
-     * `tap.server` / `TAP_SERVER`, else the address in a live `daemon.json`. Probes the
-     * descriptor with `Info` over a short-lived coroutine stub; a dead descriptor fails with
-     * "no running tap server; run `tap start`".
-     */
-    suspend fun resolve(): String = resolveEndpoint().address
-
-    /**
-     * [resolve] plus the token: an explicit `tap.server` / `TAP_SERVER` pairs with
-     * [explicitToken]; a discovered server with the token in its `daemon.json`.
-     */
-    suspend fun resolveEndpoint(): DaemonEndpoint {
-        (System.getProperty("tap.server") ?: System.getenv("TAP_SERVER"))
-            ?.takeIf { it.isNotBlank() }
-            ?.let { return DaemonEndpoint(it, explicitToken()) }
-        val dir = stateDir()
-        return runningEndpoint(dir, DiscoveryDeps())
-            ?: throw TapException("no running tap server (no live descriptor in $dir); run `tap start`")
-    }
-
-    /** Address of the server `daemon.json` in [dir] points at, if it answers `Info`. */
-    suspend fun running(dir: Path = stateDir()): String? = running(dir, DiscoveryDeps())
-
-    /**
-     * Per-call injectable [running]: tests pass their own channel factory and suspending
-     * info probe for this invocation only. Exercises the same [alive] implementation as
-     * production (own-timeout ownership, cancellation catch/rethrow, NonCancellable
-     * shutdown/await); only the dependencies differ.
-     */
-    internal suspend fun running(
-        dir: Path,
-        deps: DiscoveryDeps,
-    ): String? = runningEndpoint(dir, deps)?.address
-
-    private suspend fun runningEndpoint(
-        dir: Path,
-        deps: DiscoveryDeps,
-    ): DaemonEndpoint? {
-        val descriptor = readDescriptor(dir) ?: return null
-        val endpoint = DaemonEndpoint("127.0.0.1:${descriptor.port}", descriptor.token)
-        return if (alive(endpoint, deps)) endpoint else null
-    }
-
-    /** The `tap` executable: `tap.bin` / `TAP_BIN`, else `tap` on `PATH`. */
-    fun findBinary(): String? =
-        (System.getProperty("tap.bin") ?: System.getenv("TAP_BIN"))?.takeIf { it.isNotBlank() }
-            ?: System
-                .getenv("PATH")
-                .orEmpty()
-                .split(java.io.File.pathSeparator)
-                .map { Path.of(it, "tap") }
-                .firstOrNull { Files.isExecutable(it) }
-                ?.toString()
-
-    /** `daemon.json` contents the client needs: the port and the bearer token. */
-    internal data class Descriptor(
-        val port: Int,
-        val token: String?,
-    )
-
-    /** Parses `daemon.json` in [dir]; null when absent, unreadable, not JSON or without a port. */
-    internal fun readDescriptor(dir: Path): Descriptor? =
-        runCatching {
-            val json = Json.parseToJsonElement(Files.readString(dir.resolve("daemon.json"))).jsonObject
-            val port = json["port"]?.jsonPrimitive?.takeUnless { it.isString }?.intOrNull ?: return null
-            val token = json["token"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            Descriptor(port, token)
-        }.getOrNull()
-
-    private suspend fun alive(
-        endpoint: DaemonEndpoint,
-        deps: DiscoveryDeps,
-    ): Boolean {
-        val channel = deps.channelFactory(endpoint.address)
-        try {
-            // Own-timeout ownership: a null return is our probe timing out (dead server
-            // -> false); an outer CancellationException (including TimeoutCancellationException
-            // from an outer withTimeout) propagates with its identity intact, never mapped.
-            val answered =
-                withTimeoutOrNull(deps.probeTimeoutMs) {
-                    deps.infoProbe(authorized(channel, endpoint.token))
-                    true
-                } ?: return false
-            return answered
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return false
-        } finally {
-            withContext(NonCancellable + Dispatchers.IO) {
-                channel.shutdownNow()
-                channel.awaitTermination(2, TimeUnit.SECONDS)
-            }
-        }
-    }
 }
 
 /**

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -76,6 +77,8 @@ class DaemonTokenTest {
 
     private fun channel() = InProcessChannelBuilder.forName(serverName).directExecutor().build()
 
+    private fun descriptorIn(root: Path): Path = Files.createDirectories(DaemonDiscovery.serverDir(root)).resolve("daemon.json")
+
     @Test
     fun `every call carries the bearer token`() =
         runBlocking<Unit> {
@@ -106,7 +109,7 @@ class DaemonTokenTest {
         val dir = Files.createTempDirectory("tap-descriptor")
         val file = dir.resolve("daemon.json")
         Files.writeString(file, """{ "pid": 7, "port" : 4242, "token": "$token", "daemonVersion": "1", "adb": "/x" }""")
-        assertEquals(DaemonDiscovery.Descriptor(4242, token), DaemonDiscovery.readDescriptor(dir))
+        assertEquals(DaemonDiscovery.Descriptor(4242, token, "1"), DaemonDiscovery.readDescriptor(dir))
         Files.writeString(file, """{"port":4242}""")
         assertEquals(DaemonDiscovery.Descriptor(4242, null), DaemonDiscovery.readDescriptor(dir))
         Files.writeString(file, """{"port":"4242"}""")
@@ -122,10 +125,10 @@ class DaemonTokenTest {
         runBlocking<Unit> {
             val deps = DaemonDiscovery.DiscoveryDeps(channelFactory = { channel() })
             val good = Files.createTempDirectory("tap-token-good")
-            Files.writeString(good.resolve("daemon.json"), """{"port":1,"token":"$token"}""")
+            Files.writeString(descriptorIn(good), """{"port":1,"token":"$token"}""")
             assertEquals("127.0.0.1:1", DaemonDiscovery.running(good, deps))
             val wrong = Files.createTempDirectory("tap-token-wrong")
-            Files.writeString(wrong.resolve("daemon.json"), """{"port":1,"token":"nope"}""")
+            Files.writeString(descriptorIn(wrong), """{"port":1,"token":"nope"}""")
             assertNull(DaemonDiscovery.running(wrong, deps), "a rejected token is not a live server")
             assertEquals(listOf("Bearer $token", "Bearer nope"), seen.toList())
         }

@@ -38,13 +38,15 @@ internal fun runCli(
         out(completionScript(line.arguments.single()))
         return 0
     }
-    val stateDir =
+    val root =
         try {
             Path.of(line.options["--state-dir"] ?: defaultStateDir()).toAbsolutePath().normalize()
         } catch (error: Exception) {
             err("invalid state directory: ${terminalSafe(error.message.orEmpty())}")
             return 2
         }
+    // This version's daemon has its own directory in the root; see epochDirectory.
+    val directory = epochDirectory(root)
     val json = "--json" in line.options
     val watching = "--watch" in line.options
 
@@ -63,23 +65,23 @@ internal fun runCli(
     }
     return try {
         if (line.command.startsWith("config logging-policy ")) {
-            out(terminalSafe(loggingPolicyConfiguration(line, stateDir)))
+            out(terminalSafe(loggingPolicyConfiguration(line, directory)))
             return 0
         }
-        if (line.command == "logs") return printLogs(line, stateDir, { out(terminalSafe(it)) }, keepGoing, pause)
+        if (line.command == "logs") return printLogs(line, directory, { out(terminalSafe(it)) }, keepGoing, pause)
         if (line.command == "start") {
-            start(line.options, stateDir)
+            start(line.options, root)
             return 0
         }
         if (line.command == "serve") {
-            serve(line.options, stateDir)
+            serve(line.options, root)
             return 0
         }
-        if (line.command == "stop") return stop(stateDir) { out(terminalSafe(it)) }
-        if (line.command == "restart") return restartDaemon(line, stateDir, out)
+        if (line.command == "stop") return stopCommand(root, all = "--all" in line.options) { out(terminalSafe(it)) }
+        if (line.command == "restart") return restartDaemon(line, root, out)
         if (line.command == "unquarantine") {
             return runBlocking {
-                unquarantine(stateDir, Adb(line.options["--adb"] ?: System.getenv("TAP_ADB") ?: "adb"), line.options.getValue("--serial")) {
+                unquarantine(root, Adb(line.options["--adb"] ?: System.getenv("TAP_ADB") ?: "adb"), line.options.getValue("--serial")) {
                     out(terminalSafe(it))
                 }
             }
@@ -88,16 +90,16 @@ internal fun runCli(
             val report =
                 try {
                     when (line.command) {
-                        "status" -> statusReport(stateDir)
-                        "config show" -> configurationReport(line, stateDir)
-                        "doctor" -> doctorReport(line, stateDir)
-                        "diagnostics" -> exportDiagnostics(line, stateDir)
-                        "learn" -> withAdministration(stateDir) { learningReport(line, it) }
-                        else -> withAdministration(stateDir) { discoveryReport(line, it) }
+                        "status" -> statusReport(root)
+                        "config show" -> configurationReport(line, root)
+                        "doctor" -> doctorReport(line, root)
+                        "diagnostics" -> exportDiagnostics(line, root)
+                        "learn" -> withAdministration(directory) { learningReport(line, it) }
+                        else -> withAdministration(directory) { discoveryReport(line, it) }
                     }
                 } catch (error: Exception) {
                     if (error is InterruptedException) throw error
-                    failureReport(error, stateDir, line.command)
+                    failureReport(error, directory, line.command)
                 }
             if (!json && report.code != 0 && !watching) err(terminalSafe(report.text)) else emit(report)
             if (!watching) return report.code
@@ -112,7 +114,7 @@ internal fun runCli(
         Thread.currentThread().interrupt()
         130
     } catch (error: Exception) {
-        val report = failureReport(error, stateDir, line.command)
+        val report = failureReport(error, directory, line.command)
         if (json) emit(report) else err(terminalSafe(report.text))
         1
     }
@@ -161,13 +163,14 @@ private fun failureReport(
 /** Preflight guard, not an ownership lock: coordinate restart with other local clients. */
 internal fun restartDaemon(
     line: CommandLine,
-    stateDir: Path,
+    root: Path,
     out: (String) -> Unit,
     stopDaemon: (Path, (String) -> Unit) -> Int = ::stop,
     startDaemon: (Map<String, String>, Path) -> Unit = { options, state -> start(options, state, inheritVideoEnvironment = false) },
 ): Int {
+    val directory = epochDirectory(root)
     val (descriptor, info) =
-        withAdministration(stateDir) { admin ->
+        withAdministration(directory) { admin ->
             val info = admin.info()
             if ("--force" !in line.options) {
                 admin.requireCompatible()
@@ -183,10 +186,10 @@ internal fun restartDaemon(
     val options = info.startupOptionsMap.filterKeys { it in START_OPTIONS } + line.options.filterKeys { it in START_OPTIONS }
     // Validate inherited settings before stopping anything, including paired APK overrides.
     parseCommandLine(listOf("start") + options.flatMap { (key, value) -> listOf(key, value) })
-    check(DaemonDescriptor.read(stateDir)?.token == descriptor.token) { "daemon changed during restart preflight; nothing stopped" }
-    val code = stopDaemon(stateDir) { out(terminalSafe(it)) }
+    check(DaemonDescriptor.read(directory)?.token == descriptor.token) { "daemon changed during restart preflight; nothing stopped" }
+    val code = stopDaemon(directory) { out(terminalSafe(it)) }
     if (code != 0) return code
     // Explicit overrides win; no environment changes silently replace a running daemon's settings.
-    startDaemon(options, stateDir)
+    startDaemon(options, root)
     return 0
 }

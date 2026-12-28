@@ -6,7 +6,7 @@
 // `hold.idle_timeout_ms` without a call naming it (`.docs/agent-surface.md`).
 //
 // Every RPC of every service must carry `authorization: Bearer <token>`, the per-instance token
-// in `<state dir>/daemon.json`; without it the call fails UNAUTHENTICATED.
+// in `<state dir>/epoch-<API compatibility>/daemon.json`; without it the call fails UNAUTHENTICATED.
 
 syntax = "proto3";
 
@@ -34,6 +34,10 @@ service ClientConnectionService {
   // The connection's event log (`event_log.proto`) after `after_seq`. Kept for every connection,
   // the last 2000 events; renews a held connection like any call naming it.
   rpc Events(EventsRequest) returns (EventsResponse);
+  // Stops this daemon unless a client is connected. The daemon refuses new connections from the
+  // moment it agrees, so nobody can connect to one that is about to stop. `tap start` of a newer
+  // version calls it to take over.
+  rpc StopIfIdle(StopIfIdleRequest) returns (StopIfIdleResponse);
 }
 
 message ConnectRequest {
@@ -94,6 +98,14 @@ message DisconnectResponse {
   map<string, string> cleanup_issues = 2;
 }
 
+message StopIfIdleRequest {}
+
+message StopIfIdleResponse {
+  // The daemon ends after this answer. False: `connections` use it and nothing changed.
+  bool stopping = 1;
+  repeated ConnectionEntry connections = 2;
+}
+
 message InfoRequest {}
 
 message InfoResponse {
@@ -101,6 +113,7 @@ message InfoResponse {
   string host_build_id = 2;
   string protocol_version = 3;
   string adb_executable = 4;
+  // The `--state-dir` it was started with, shared with daemons of other API compatibility epochs.
   string state_dir = 5;
   // Whether attach installs a driver this daemon carries (bundled, or `tap serve --driver-apk`).
   bool driver_available = 6;

@@ -31,7 +31,7 @@ top-level files only.
 | `wire/wire.proto` | handshake (`Hello`, `Challenge`, `Negotiation`, `Authentication`, `AuthenticationResult`), `Request`, `Response`, host-internal operations, `SyncState`, `ArtifactInfo`, `BlobStart`, `BlobEnd` |
 
 Every `tap.v1` call must carry `authorization: Bearer <token>` (the token in
-`<state dir>/daemon.json`).
+`<state dir>/epoch-N/daemon.json`).
 
 Conventions: every RPC has its own `<Rpc>Request`/`<Rpc>Response` (buf `STANDARD` lint), enums
 carry a zero `UNSPECIFIED` value, optional arguments are `optional` and take their default on

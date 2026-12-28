@@ -66,6 +66,7 @@
     }
   },
   "excluded_rpcs": {
+    "tap.v1.ClientConnectionService.StopIfIdle": "Server administration: `tap start` of a newer version takes over with it.",
     "tap.v1.ClientConnectionService.Events": "Bounded live SDK diagnostic ring; history reads the server's kept calls instead.",
     "tap.v1.ClientConnectionService.Observe": "Observed test-client liveness is infrastructure; agents use held connections.",
     "tap.v1.DeviceService.ConnectWifi": "Experimental Wi-Fi actions are exposed through the CLI and SDK.",

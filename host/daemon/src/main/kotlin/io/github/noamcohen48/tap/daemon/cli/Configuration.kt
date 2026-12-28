@@ -21,7 +21,7 @@ internal data class StartupConfiguration(
 /** Only known, non-secret launcher flags enter this configuration or the Info response. */
 internal fun startupConfiguration(
     options: Map<String, String>,
-    stateDir: Path,
+    root: Path,
     environment: (String) -> String? = System::getenv,
 ): StartupConfiguration {
     val values = linkedMapOf<String, String>()
@@ -42,8 +42,8 @@ internal fun startupConfiguration(
                 else -> "default"
             }
     }
-    option("--state-dir", stateDir.toString(), "TAP_STATE_DIR")
-    values["--state-dir"] = stateDir.toString()
+    option("--state-dir", root.toString(), "TAP_STATE_DIR")
+    values["--state-dir"] = root.toString()
     option("--port", "0")
     option("--adb", "adb", "TAP_ADB")
     option("--scrcpy", "scrcpy", "TAP_SCRCPY")
@@ -96,10 +96,10 @@ internal fun configurationJson(
 
 internal fun configurationReport(
     line: CommandLine,
-    stateDir: Path,
+    root: Path,
 ): CliReport {
-    val local = startupConfiguration(line.options, stateDir)
-    val descriptor = DaemonDescriptor.read(stateDir)
+    val local = startupConfiguration(line.options, root)
+    val descriptor = DaemonDescriptor.read(epochDirectory(root))
     var problem: String? = null
     val running =
         if (descriptor == null) {
@@ -131,7 +131,7 @@ internal fun configurationReport(
                     }
                 }
             } catch (error: Exception) {
-                problem = safeFailure(error, stateDir)
+                problem = safeFailure(error, epochDirectory(root))
                 null
             }
         }
@@ -166,19 +166,19 @@ internal fun executablePath(
 /** Setup checks are read-only; the existing doctor owns all device recovery and its --fix gate. */
 internal fun doctorReport(
     line: CommandLine,
-    stateDir: Path,
+    root: Path,
 ): CliReport {
-    val health = statusReport(stateDir)
-    val local = startupConfiguration(line.options, stateDir)
+    val health = statusReport(root)
+    val local = startupConfiguration(line.options, root)
     val runningAdb = health.data["daemon"]?.let { (it as JsonObject)["adb_executable"] as? JsonPrimitive }?.content
     val adb = line.options["--adb"] ?: runningAdb ?: local.values.getValue("--adb")
     val setup = mutableListOf<String>()
     val resolvedAdb = executablePath(adb)
     setup +=
         if (resolvedAdb == null) "adb: '$adb' not executable; install Android platform-tools or use --adb PATH" else "adb: $resolvedAdb"
-    val existingParent = generateSequence(stateDir) { it.parent }.firstOrNull { Files.exists(it) }
+    val existingParent = generateSequence(root) { it.parent }.firstOrNull { Files.exists(it) }
     val writable = existingParent != null && Files.isDirectory(existingParent) && Files.isWritable(existingParent)
-    setup += "state directory: $stateDir (${if (writable) "writable" else "not writable; check permissions"})"
+    setup += "state directory: $root (${if (writable) "writable" else "not writable; check permissions"})"
     val driverAvailable = (health.data["daemon"] as? JsonObject)?.get("driver_available")
     if (driverAvailable != null) setup += "bundled/override driver available in daemon: $driverAvailable"
     val deviceLines = mutableListOf<String>()
@@ -188,7 +188,7 @@ internal fun doctorReport(
             deviceCode =
                 runBlocking {
                     doctor(
-                        stateDir,
+                        root,
                         Adb(adb),
                         line.options["--serial"],
                         "--fix" in line.options,
@@ -196,7 +196,7 @@ internal fun doctorReport(
                     ) { health.text }
                 }
         } catch (error: Exception) {
-            deviceLines += "device checks failed: ${safeFailure(error, stateDir)}"
+            deviceLines += "device checks failed: ${safeFailure(error, epochDirectory(root))}"
         }
     } else {
         deviceLines += "server: ${health.text}"

@@ -51,7 +51,7 @@ leave them empty. These additions do not change the compatibility epoch or devic
 
 ## HistoryService: what happened, after detach and restart (`history.proto`)
 
-The daemon keeps two kinds of **source** under `<state-dir>/history-logs` (0700 directories,
+The daemon keeps two kinds of **source** under `<server-dir>/history-logs` (0700 directories,
 0600 files), redacted before they are written:
 
 - a **device-log source** per attachment: the logcat lines, actions and markers of
@@ -254,11 +254,13 @@ JUnit (Kotlin)   --gRPC (loopback, bearer token)-->  (same server, same devices)
 ```
 
 - `tap serve [--port N] [--state-dir DIR] [--adb PATH] [--driver-apk APK --driver-test-apk APK] [--driver-idle-timeout-ms N]`
-  - Takes an exclusive lock on `<state-dir>/daemon.lock`. If another server holds it, `serve`
-    exits 3. One server per state dir.
+  - Its own files are in `<state-dir>/epoch-N/`, N being its API epoch; `<server-dir>` below. Servers of other epochs
+    run beside it (`daemon-startup.md`).
+  - Takes an exclusive lock on `<server-dir>/daemon.lock`. If another server holds it, `serve`
+    exits 3. One server per state dir and epoch.
   - Binds `127.0.0.1` only.
   - Generates a random per-instance token (32 bytes, hex).
-  - Writes `<state-dir>/daemon.json` = `{"port","pid","token","daemonVersion","adb"}`
+  - Writes `<server-dir>/daemon.json` = `{"port","pid","token","daemonVersion","adb"}`
     atomically, mode 0600.
   - On exit it removes the descriptor only if it still carries its own token.
   - The state dir defaults to `TAP_STATE_DIR` or `~/.tap`. Journals and device locks live in
@@ -268,9 +270,9 @@ JUnit (Kotlin)   --gRPC (loopback, bearer token)-->  (same server, same devices)
 - `tap start [same options]` is the only thing that spawns a server; **clients never start one**
   (`daemon-startup.md`).
   - If a live, token-verified server is running, it prints `running 127.0.0.1:PORT pid=…` and
-    spawns nothing.
+    spawns nothing. An older version is asked to `StopIfIdle` and replaced, or, in use, named with its clients (exit 1).
   - Otherwise it re-executes itself as `serve --port N` detached, with output to
-    `<state-dir>/daemon.log` (0600). The re-exec forwards the JVM's own arguments.
+    `<server-dir>/daemon.log` (0600). The re-exec forwards the JVM's own arguments.
   - It then polls an authenticated `Info` until that answers, the child exits, or 30 s pass.
   - If the child lost the lock race to another `start`, it waits for the winner and reports it.
 - `tap status` prints `running 127.0.0.1:PORT pid= version= adb=` and never the token, or exits 1.
@@ -303,7 +305,7 @@ JUnit (Kotlin)   --gRPC (loopback, bearer token)-->  (same server, same devices)
 - **Authentication:**
   - Every RPC must carry `authorization: Bearer <token>`. `TokenAuthInterceptor` rejects
     anything else with `UNAUTHENTICATED`, comparing in constant time.
-  - Clients read the token from `daemon.json` in the same state dir, or from `TAP_TOKEN` /
+  - Clients read the token from `epoch-N/daemon.json` in the same state dir, or from `TAP_TOKEN` /
     `tap.token` together with an explicit endpoint.
   - The descriptor is owner-only, so another local user cannot drive the devices. The
     per-session driver secret never leaves the server.
@@ -370,6 +372,7 @@ is in `contracts/api/README.md`. Every RPC has its own `<Rpc>Request`/`<Rpc>Resp
 | `Observe(client_connection_id)` → stream `ObserveResponse` | Liveness. Events are a `oneof`: `observing` first, then `heartbeat` every 15 s (idle-proxy traffic, not a death detector). A daemon-side disconnect (Disconnect, reaping, shutdown) sends `closing{reason}` and completes the stream normally. **When the stream ends for any reason, the client is disconnected** and every owned device is detached. A second concurrent Observe is `FAILED_PRECONDITION`. |
 | `Disconnect(client_connection_id)` → `{attached_devices_detached}` | Explicit teardown. |
 | `Info()` | Daemon version, host build id, protocol version, adb path, state dir, `driver_available`, `pid`. |
+| `StopIfIdle()` → `{stopping, connections}` | Without connections the daemon refuses new ones from that moment and ends after the answer; otherwise it returns them and nothing changes. `tap start` of a newer version takes over with it. |
 | `ListConnections()` → `repeated ConnectionEntry` | Every live connection: id, name, `hold` when held, `idle_ms` since the last call naming it, and its attached devices (id, serial, generation, evidence policy). How a later process (`tap` CLI) finds a held connection by name. |
 | `Events(client_connection_id, after_seq)` → `{repeated LoggedEvent events, dropped}` | The connection's event log (`event_log.proto`), events with `seq > after_seq`, oldest first. Kept for every connection while it lives, the last 2000 (`dropped` counts evictions). Logged: every `Execute` except `device_info` / `dump_hierarchy` (the command as sent, except that a `sensitive` `SetText` / `TypeText` is logged without its `text`), and install / uninstall / force-stop / clear-data / grant / revoke / launch / cold launch / foreground / open link (`AppCall{operation, package_name, activity?, permission?, timeout_ms?, uri?, any_app?, extras}`), each with serial, start, duration, and `error` (driver `Error`) or `failure` (the RPC's `Failure`). Calls rejected before admission (invalid argument, unknown or foreign device) are not logged. Admitted cancelled calls remain indeterminate. Renews a held connection. Unknown connection: `NOT_FOUND`. |
 
@@ -587,7 +590,7 @@ device is looked up: stopping, clearing or uninstalling them would end the sessi
 - `Install` is client-streaming.
   - The first message is an `InstallHeader{app, timeout_ms?, size_bytes}`; every later message
     is a `chunk`.
-  - The server spools the upload to an owner-only file under `<state-dir>/uploads` and rejects
+  - The server spools the upload to an owner-only file under `<server-dir>/uploads` and rejects
     a missing or repeated header, a size outside 1 B..1 GiB, and any mismatch with `size_bytes`.
   - It reads the package name in the APK's manifest and refuses another app's APK (`INVALID_ARGUMENT`) before
     it installs anything, then installs the file and deletes it.
@@ -758,7 +761,7 @@ showed them. Rows of lists are not compared, and without a language both
 sides have only controls with a resource name are. States are then not compared. Two apps are `INVALID_ARGUMENT`; a side without a
 screen, or without the version, is `FAILED_PRECONDITION`.
 
-Storage: `<state-dir>/app-maps/<name>/` (0700, files 0600): `map.pb` (written last, atomically),
+Storage: `<server-dir>/app-maps/<name>/` (0700, files 0600): `map.pb` (written last, atomically),
 `lane-<n>.pb.gz` per attachment and `pictures/<sha256>.jpg`. A path that changes is written to a new file
 (`lane-<n>-<revision>.pb.gz`) that only the new `map.pb` names, so a save that fails or is interrupted at any point
 leaves the map as it was; the files no `map.pb` names are deleted then or at the next start (`SavedMapsTest`). The maps are redrawn by the current rule,
@@ -776,7 +779,7 @@ client wrote. `AttachRequest.capture_logs = false` turns the capture off for tha
 `DAEMON_PRECONDITION`, and the attachment has no device-log history. Every RPC here needs
 the attachment to be live; HistoryService above reads what was kept after it ended.
 
-- **Storage.** Redacted entries persist under `<state-dir>/history-logs` (0700 directories,
+- **Storage.** Redacted entries persist under `<server-dir>/history-logs` (0700 directories,
   0600 files), surviving detach/restart. `tap config logging-policy` configures global rolling
   age/bytes (defaults 1 h / 256 MiB), a hard log-storage budget (1 GiB) and free-space reserve
   (256 MiB). History recordings bypass rolling eviction, not hard limits. Entry frames and

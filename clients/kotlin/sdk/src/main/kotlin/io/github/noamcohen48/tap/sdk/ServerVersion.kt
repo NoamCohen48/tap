@@ -16,7 +16,7 @@ internal object ServerVersion {
     fun compatibility(epoch: Int): String? =
         if (epoch == TAP_API_COMPATIBILITY) null else
             "the tap server reports API compatibility $epoch, but this client requires $TAP_API_COMPATIBILITY; " +
-                "install a matching tap server and client, then run `tap stop` and `tap start`"
+                "point TAP_SERVER (or the address you passed) at a server of API epoch $TAP_API_COMPATIBILITY"
 
     /**
      * Why a server reporting [daemonVersion] cannot serve a client built against [apiVersion],
@@ -31,8 +31,8 @@ internal object ServerVersion {
         val client = numbers(apiVersion) ?: return null
         if (compareValues(server, client) >= 0) return null
         return "the tap server is version $daemonVersion, older than the engine $apiVersion this client was " +
-            "built against; upgrade the server (`tap stop`, then `tap start` with the newer `tap`) or use a client " +
-            "built for engine $daemonVersion"
+            "built against; upgrade the server (run `tap start` with the newer `tap`; it replaces an idle older " +
+            "server) or use a client built for engine $daemonVersion"
     }
 
     private fun numbers(version: String): Triple<Int, Int, Int>? =

@@ -14,10 +14,11 @@ from . import _gen as pb, _proto
 from ._async_cleanup import _await_rpc, _close_all, _finish, _record_cleanup
 from ._async_device import AsyncDevice
 from ._attach import _attach_request
+from ._discovery import epoch_mismatch, read_descriptor, server_directory
 from ._gen import app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc, evidence_pb2_grpc
 from ._gen.engine_version import API_COMPATIBILITY
 from ._timeouts import Timeouts
-from .client import FIRST_EVENT_TIMEOUT, Endpoint, _map_rpc_error, _read_descriptor, server_incompatibility, state_dir
+from .client import FIRST_EVENT_TIMEOUT, Endpoint, _map_rpc_error, _no_server_error, server_incompatibility, state_dir
 from .errors import DeviceBusyError, DeviceQuarantinedError, ServerError, TapError, WaitTimeoutError
 from .evidence import GET_TIMEOUT, EvidenceInfo, EvidencePolicy, ScreenEvidence, evidence_id_of
 from .models import DeviceEntry, FailureReason, ServerInfo
@@ -70,7 +71,7 @@ class AsyncTapClient:
             if self._close_task is not None:
                 raise TapError("AsyncTapClient was closed during discovery")
             if descriptor is None:
-                raise TapError(f"no running tap server (no live descriptor in {directory}); run `tap start`")
+                raise await asyncio.to_thread(_no_server_error, directory)
             token = descriptor.get("token")
             endpoint = Endpoint(f"127.0.0.1:{descriptor['port']}", token if isinstance(token, str) else None)
         self.endpoint = endpoint
@@ -93,7 +94,7 @@ class AsyncTapClient:
                 closing = self._close_task is not None
                 await _finish(self._start_close(), error)
                 if isinstance(error, TapError) and not closing:
-                    raise TapError(f"no running tap server (no live descriptor in {directory}); run `tap start`") from error
+                    raise await asyncio.to_thread(_no_server_error, directory) from error
                 raise
         return self
 
@@ -105,7 +106,7 @@ class AsyncTapClient:
     @staticmethod
     def _local_descriptor():
         directory = state_dir()
-        return directory, _read_descriptor(directory)
+        return directory, read_descriptor(server_directory(directory))
 
     def _metadata(self) -> tuple[tuple[str, str], ...]:
         token = self.endpoint.token
@@ -134,7 +135,7 @@ class AsyncTapClient:
             return
         response = await self._unary(self._connection_stub.Info, pb.InfoRequest(), timeout=10)
         if response.api_compatibility != API_COMPATIBILITY:
-            raise TapError(f"Tap daemon API epoch {response.api_compatibility}; this client requires {API_COMPATIBILITY}")
+            raise TapError(epoch_mismatch(response.api_compatibility))
         reason = server_incompatibility(response.daemon_version)
         if reason:
             raise TapError(reason)

@@ -186,14 +186,15 @@ class CliTest {
 
     @Test
     fun `a descriptor nobody answers is reported by status and removed by stop without signalling`() {
-        val stateDir = Files.createTempDirectory("tap-cli-stale")
+        val root = Files.createTempDirectory("tap-cli-stale")
+        val stateDir = Files.createDirectory(epochDirectory(root))
         val deadPort = ServerSocket(0).use { it.localPort }
         // Our own pid: stop must never signal it, since the port does not prove the daemon.
         val descriptor = DaemonDescriptor(deadPort, ProcessHandle.current().pid(), DaemonDescriptor.newToken(), "0.0.0", "adb")
         descriptor.write(stateDir.resolve(DaemonDescriptor.FILE_NAME))
 
         val lines = mutableListOf<String>()
-        assertEquals(1, status(stateDir, lines::add))
+        assertEquals(1, status(root, lines::add))
         assertTrue(lines.single().startsWith("not responding: daemon pid ${descriptor.pid}"), lines.single())
         assertTrue(Files.exists(stateDir.resolve(DaemonDescriptor.FILE_NAME)), "status never removes the descriptor")
 

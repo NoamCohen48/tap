@@ -26,13 +26,14 @@ internal fun redact(
 /** No descriptor, environment dump, journal, screenshot, command payload or arbitrary log is copied. */
 internal fun exportDiagnostics(
     line: CommandLine,
-    stateDir: Path,
+    root: Path,
 ): CliReport {
+    val directory = epochDirectory(root)
     val output = Path.of(line.options.getValue("--out")).toAbsolutePath().normalize()
-    check(output != stateDir.resolve("daemon.log") && output != stateDir.resolve(DaemonDescriptor.FILE_NAME)) {
+    check(output != directory.resolve("daemon.log") && output != directory.resolve(DaemonDescriptor.FILE_NAME)) {
         "diagnostics output must not replace daemon state"
     }
-    val token = DaemonDescriptor.read(stateDir)?.token
+    val token = DaemonDescriptor.read(directory)?.token
     val entries = linkedMapOf<String, String>()
     entries["README.txt"] =
         """
@@ -42,17 +43,17 @@ internal fun exportDiagnostics(
         Bearer credentials are redacted. Device serials, client names and local paths remain:
         review this archive before sharing it. No devices were attached or sessions renewed.
         """.trimIndent()
-    entries["status.json"] = statusReport(stateDir).data.toString()
-    entries["config.json"] = configurationReport(line, stateDir).data.toString()
+    entries["status.json"] = statusReport(root).data.toString()
+    entries["config.json"] = configurationReport(line, root).data.toString()
     for (command in listOf("devices", "sessions")) {
         entries["$command.json"] =
             try {
-                withAdministration(stateDir) { discoveryReport(CommandLine(command), it).data.toString() }
+                withAdministration(directory) { discoveryReport(CommandLine(command), it).data.toString() }
             } catch (error: Exception) {
-                buildJsonObject { put("error", safeFailure(error, stateDir)) }.toString()
+                buildJsonObject { put("error", safeFailure(error, directory)) }.toString()
             }
     }
-    val log = stateDir.resolve("daemon.log")
+    val log = directory.resolve("daemon.log")
     entries["lifecycle.log"] =
         if (Files.isRegularFile(log)) {
             // Deliberately do not copy free-form exception, connection-name or client payload lines.
