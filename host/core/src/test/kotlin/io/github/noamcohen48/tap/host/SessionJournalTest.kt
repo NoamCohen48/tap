@@ -155,7 +155,12 @@ class SessionJournalTest {
         Files.writeString(store.file, Files.readString(store.file).replaceFirst("{", "{\"futureEngineField\":true,\"zeta\":1,"))
         val foreign = assertFailsWith<ForeignJournalException> { store.read() }
         assertEquals(listOf("futureEngineField", "zeta"), foreign.fields)
-        assertTrue("another Tap engine" in foreign.message!!, foreign.message)
+        assertEquals(io.github.noamcohen48.tap.protocol.ENGINE_VERSION, foreign.engine)
+        val engine = Files.list(store.file.parent).use { files -> files.toList().single { it.toString().endsWith(".engine") } }
+        Files.writeString(engine, "9.8.7")
+        assertTrue("written by Tap 9.8.7" in assertFailsWith<ForeignJournalException> { store.read() }.message!!)
+        Files.delete(engine)
+        assertTrue("another Tap engine" in assertFailsWith<ForeignJournalException> { store.read() }.message!!)
     }
 
     private fun record(generation: Long, sessionId: String = "session-$generation") = SessionJournal(

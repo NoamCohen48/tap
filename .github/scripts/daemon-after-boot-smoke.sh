@@ -17,9 +17,9 @@ TAP_STATE_DIR=$(mktemp -d)
 export TAP_STATE_DIR
 finish() {
   # `tap stop` cannot end the server either when the client is what is broken.
-  if [ -e "$TAP_STATE_DIR/daemon.json" ]; then
-    kill "$(sed -E 's/.*"pid":([0-9]+).*/\1/' "$TAP_STATE_DIR/daemon.json")" || true
-  fi
+  find "$TAP_STATE_DIR" -maxdepth 2 -name daemon.json | while read -r descriptor; do
+    kill "$(sed -E 's/.*"pid":([0-9]+).*/\1/' "$descriptor")" || true
+  done
   rm -rf "$TAP_STATE_DIR"
 }
 trap finish EXIT
@@ -28,4 +28,4 @@ echo "uptime here: $(cut -d. -f1 /proc/uptime) s"
 "$tap" status
 "$tap" sessions
 "$tap" stop
-test ! -e "$TAP_STATE_DIR/daemon.json"
+test -z "$(find "$TAP_STATE_DIR" -maxdepth 2 -name daemon.json)"

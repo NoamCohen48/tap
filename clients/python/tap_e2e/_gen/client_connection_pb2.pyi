@@ -86,6 +86,18 @@ class DisconnectResponse(_message.Message):
     cleanup_issues: _containers.ScalarMap[str, str]
     def __init__(self, attached_devices_detached: _Optional[int] = ..., cleanup_issues: _Optional[_Mapping[str, str]] = ...) -> None: ...
 
+class StopIfIdleRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class StopIfIdleResponse(_message.Message):
+    __slots__ = ("stopping", "connections")
+    STOPPING_FIELD_NUMBER: _ClassVar[int]
+    CONNECTIONS_FIELD_NUMBER: _ClassVar[int]
+    stopping: bool
+    connections: _containers.RepeatedCompositeFieldContainer[ConnectionEntry]
+    def __init__(self, stopping: _Optional[bool] = ..., connections: _Optional[_Iterable[_Union[ConnectionEntry, _Mapping]]] = ...) -> None: ...
+
 class InfoRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...

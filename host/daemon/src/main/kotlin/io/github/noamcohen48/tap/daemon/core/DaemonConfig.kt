@@ -6,8 +6,12 @@ import kotlinx.coroutines.launch
 
 class DaemonConfig(
     val adb: Adb,
+    /** This daemon's own files: history, saved maps, learned apps, uploads. */
     val stateDir: Path,
-    val journalRoot: Path = stateDir.resolve("sessions"),
+    /** `--state-dir`: what daemons of every API epoch share. */
+    val sharedDir: Path = stateDir,
+    /** Device locks and journals. Shared, so that two daemons never use one device. */
+    val journalRoot: Path = sharedDir.resolve("sessions"),
     /** The driver APKs attach installs (bundled in this build, or `tap serve --driver-apk`); null = none. */
     val driver: DriverApks?,
     val log: (String) -> Unit = ::println,

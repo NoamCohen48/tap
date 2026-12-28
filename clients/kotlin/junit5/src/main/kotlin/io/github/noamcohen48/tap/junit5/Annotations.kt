@@ -21,7 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith
  * | `tap.appDeaths` | `fail` (default) = a test whose watched app crashed or stopped responding, and nothing handed the death to the test, fails with `AppDiedException`; `off` = no end-of-test check (see [AllowAppDeath]) |
  * | `tap.acquireTimeoutSeconds` | how long to wait for a device another session holds (default 300) |
  * | `tap.server` | `host:port` of a running server (default: the one `tap start` recorded in the state dir) |
- * | `tap.token` | bearer token for an explicit `tap.server` (default: the one in the state dir's `daemon.json`) |
+ * | `tap.token` | bearer token for an explicit `tap.server` (default: the one in that server's `daemon.json`) |
  * | `tap.manageDaemon` | `true` = run `tap start` before the first test and `tap stop` after the last one if that start created the daemon (default `false`: a daemon must already be running) |
  * | `tap.bin` | the `tap` executable `tap.manageDaemon` uses (default `TAP_BIN` or `tap` on `PATH`) |
  *

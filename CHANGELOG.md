@@ -6,6 +6,20 @@ name the components affected. Earlier releases used independent version lines. T
 
 ## Unreleased
 
+### Added, changed and fixed
+
+- **Server and SDKs**: tools that need different versions of Tap work on one machine, for example two virtual environments
+  with their own `tap-daemon`. Before, the server that started first was the only one, and tools it did not fit were refused.
+    - Versions with different API epochs run side by side in one state directory. They share the device locks, so
+      a device still has one user at a time.
+    - `tap start` of a newer version with the same epoch replaces an older server that no client uses, and keeps its
+      options. If it is in use, `tap start` exits 1 and names the clients. It used to print `running` and leave the old server.
+    - `tap status`, `tap doctor` and `tap stop` name the servers of other versions; `tap stop --all` stops them too.
+    - A client that finds only servers of other versions names them, and a device in use through another server says which process has it.
+- **Server** (breaking for scripts that read its files): `daemon.json`, `daemon.log`, the history, saved maps and log settings moved from the state
+  directory into `epoch-N/` in it, where N is the API epoch. The first start copies the saved maps, learned apps and log
+  settings there; the history stays behind. Stop a 0.5.0 server with `tap stop --all`; until then it keeps running beside the new one.
+
 ## 0.5.0 — 2026-12-27
 
 All components use 0.5.0. Install the server and clients from this release together: the

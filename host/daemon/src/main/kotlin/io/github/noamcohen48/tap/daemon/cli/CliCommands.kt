@@ -62,6 +62,7 @@ internal val OPTION_HELP =
         "--interval" to OptionHelp("SECONDS", "Watch refresh interval, 0.1..3600 (default: 2; requires --watch)."),
         "--force" to OptionHelp(null, "Explicitly permit interrupting clients; normal cleanup and quarantine still apply."),
         "--reason" to OptionHelp("TEXT", "Administrative close reason, at most 497 characters without control characters."),
+        "--all" to OptionHelp(null, "Also stop the daemons of other Tap versions in this state directory."),
         "--fix" to OptionHelp(null, "Repair leftovers from ended sessions; live sessions are skipped."),
         "--serial" to OptionHelp("SERIAL", "Inspect or recover only this device."),
         "--map" to OptionHelp("NAME", "The saved map to add to (default: the one it is learned into, else the package name)."),
@@ -80,12 +81,12 @@ internal val COMMAND_HELP =
     linkedMapOf(
         "start" to
             CommandHelp(
-                "Start the daemon in the background; reuse it if already running.",
+                "Start the daemon in the background; reuse it if already running, or replace an older version nobody uses.",
                 START_OPTIONS,
                 example = "tap start\ntap status\ntap devices",
             ),
         "serve" to CommandHelp("Run the daemon in the foreground.", START_OPTIONS, example = "tap serve --port 0"),
-        "stop" to CommandHelp("Stop the daemon and clean up all sessions (interrupts active clients).", STATE, example = "tap stop"),
+        "stop" to CommandHelp("Stop the daemon and clean up all sessions (interrupts active clients).", STATE + "--all", example = "tap stop\ntap stop --all"),
         "restart" to
             CommandHelp(
                 "Restart with the running daemon's startup settings; refuse active sessions without --force.",

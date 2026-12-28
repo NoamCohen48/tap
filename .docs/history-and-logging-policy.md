@@ -49,7 +49,7 @@ state directory does not start a daemon.
   a protected recording refuses an opted-out attachment rather than promising absent logs;
   reattach with capture enabled first.
 - `RetainedLogs` stores redacted length-prefixed protobuf entries in private per-attachment
-  directories under `<state-dir>/history-logs` (0700 directories, 0600 files). Manifests and
+  directories under `<state-dir>/epoch-N/history-logs` (0700 directories, 0600 files). Manifests and
   recording boundaries are atomically replaced; entry writes are synced before acknowledgment.
 - A daemon reads the directory back at its start. An archive or recording it cannot read
   (missing or damaged metadata, a segment that is not a log, permissions open to others) is

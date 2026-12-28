@@ -14,6 +14,8 @@ import io.github.noamcohen48.tap.api.v1.ListDevicesRequest
 import io.github.noamcohen48.tap.api.v1.ListLearningRequest
 import io.github.noamcohen48.tap.api.v1.SetLearningRequest
 import io.github.noamcohen48.tap.api.v1.SetLearningResponse
+import io.github.noamcohen48.tap.api.v1.StopIfIdleRequest
+import io.github.noamcohen48.tap.api.v1.StopIfIdleResponse
 import io.github.noamcohen48.tap.api.v1.TAP_API_COMPATIBILITY
 import io.github.noamcohen48.tap.daemon.grpc.DAEMON_VERSION
 import io.github.noamcohen48.tap.daemon.grpc.TokenAuthInterceptor
@@ -99,6 +101,9 @@ internal class Administration(
             .map { redact(it, descriptor.token) }
     }
 
+    /** Stops the daemon unless a client is connected; the answer says which. */
+    fun stopIfIdle(): StopIfIdleResponse = connections.withDeadlineAfter(10, TimeUnit.SECONDS).stopIfIdle(StopIfIdleRequest.getDefaultInstance())
+
     fun disconnect(
         id: String,
         reason: String,
@@ -134,14 +139,15 @@ internal fun <T> withAdministration(
     return Administration(descriptor).use(block)
 }
 
-internal fun statusReport(stateDir: Path): CliReport {
-    val descriptor = DaemonDescriptor.read(stateDir)
+internal fun statusReport(root: Path): CliReport {
+    val directory = epochDirectory(root)
+    val descriptor = DaemonDescriptor.read(directory)
     var info: InfoResponse? = null
     var code = 1
     var state = "stopped"
     val text =
         if (descriptor == null) {
-            "no daemon (no readable ${stateDir.resolve(DaemonDescriptor.FILE_NAME)}); run tap start"
+            "no daemon (no readable ${directory.resolve(DaemonDescriptor.FILE_NAME)}); run tap start"
         } else {
             try {
                 info = Administration(descriptor).use { it.info() }
@@ -167,6 +173,7 @@ internal fun statusReport(stateDir: Path): CliReport {
                 }
             }
         }
+    val others = otherDaemons(root)
     return CliReport(
         code,
         buildJsonObject {
@@ -174,14 +181,24 @@ internal fun statusReport(stateDir: Path): CliReport {
             put("healthy", code == 0)
             put("cli_version", DAEMON_VERSION)
             put("required_api_compatibility", TAP_API_COMPATIBILITY)
-            put("state_dir", stateDir.toString())
+            put("state_dir", root.toString())
             descriptor?.let { put("endpoint", "127.0.0.1:${it.port}") }
             info?.let { put("daemon", infoJson(it)) }
             put("message", text)
+            put("other_daemons", JsonArray(others.map(::otherJson)))
         },
-        text,
+        (listOf(text) + others.map { "also running: $it" }).joinToString("\n"),
     )
 }
+
+private fun otherJson(daemon: OtherDaemon): JsonObject =
+    buildJsonObject {
+        put("daemon_version", daemon.descriptor.daemonVersion)
+        put("api_compatibility", daemon.directory.epoch)
+        put("endpoint", "127.0.0.1:${daemon.descriptor.port}")
+        put("pid", daemon.descriptor.pid)
+        put("directory", daemon.directory.path.toString())
+    }
 
 internal fun infoJson(info: InfoResponse): JsonObject =
     buildJsonObject {

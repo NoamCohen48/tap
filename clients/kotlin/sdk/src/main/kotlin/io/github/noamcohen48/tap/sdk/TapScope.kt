@@ -119,7 +119,7 @@ private fun mapFailure(
         FailureReasonProto.FAILURE_REASON_UNAUTHENTICATED -> {
             ServerException(
                 status.code.name,
-                "wrong or missing daemon token (read from daemon.json in the state dir, or " +
+                "wrong or missing daemon token (read from the running server's daemon.json, or " +
                     "tap.token / TAP_TOKEN with an explicit address): $details",
                 cause,
                 failure.reason.toModel(),

@@ -136,7 +136,7 @@ jobs:
           trap '"$tap" stop' EXIT
           python .github/scripts/daemon_smoke.py
           "$tap" stop
-          test ! -e "${TAP_STATE_DIR:-$HOME/.tap}/daemon.json"
+          test -z "$(find "${TAP_STATE_DIR:-$HOME/.tap}" -maxdepth 2 -name daemon.json)"
           trap - EXIT
           mkdir -p build/assets
           cp "$tap" "build/assets/tap-$VERSION-$LABEL"

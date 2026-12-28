@@ -1,12 +1,12 @@
 """Talking to the Tap host server: discovery, the ``TapClient`` channel and this process's
 ``TapConnection``.
 
-Discovery order: ``TAP_SERVER=host:port`` → ``<state dir>/daemon.json`` written by a running
-daemon (state dir = ``TAP_STATE_DIR`` or ``~/.tap``). Every RPC carries the daemon's bearer
-token (``authorization: Bearer <token>``): read from ``daemon.json``, or from ``TAP_TOKEN`` when
-the address is explicit. The client never starts the daemon: ``tap start`` (or
-:func:`start_daemon`) does, and like the ADB server it stays up until ``tap stop`` /
-:func:`stop_daemon`.
+Discovery order: ``TAP_SERVER=host:port`` → ``<state dir>/epoch-<N>/daemon.json`` written by a
+running daemon of this client's API epoch N (state dir = ``TAP_STATE_DIR`` or ``~/.tap``). Every
+RPC carries the daemon's bearer token (``authorization: Bearer <token>``): read from
+``daemon.json``, or from ``TAP_TOKEN`` when the address is explicit. The client never starts the
+daemon: ``tap start`` (or :func:`start_daemon`) does, and like the ADB server it stays up until
+``tap stop`` / :func:`stop_daemon`.
 """
 # pyright: reportAttributeAccessIssue=false
 
@@ -15,7 +15,6 @@ from __future__ import annotations
 import collections
 import contextlib
 import importlib
-import json
 import os
 import pathlib
 import re
@@ -43,6 +42,7 @@ from ._gen import (
     watch_pb2_grpc,
 )
 from ._async_cleanup import _record_cleanup
+from ._discovery import epoch_mismatch, no_server_message, read_descriptor, server_directory
 from ._source import HEADER as SOURCE_HEADER, SourceRoot
 from ._gen.engine_version import API_COMPATIBILITY, ENGINE_VERSION
 from .errors import (
@@ -77,7 +77,8 @@ if TYPE_CHECKING:
 
 
 def state_dir() -> pathlib.Path:
-    """``TAP_STATE_DIR`` or ``~/.tap``: where the server writes ``daemon.json``."""
+    """``TAP_STATE_DIR`` or ``~/.tap``: the root that every server's state lives under. Servers of
+    different API epochs each keep their ``daemon.json`` in their own directory inside it."""
     return pathlib.Path(os.environ.get("TAP_STATE_DIR") or pathlib.Path.home() / ".tap")
 
 
@@ -87,17 +88,6 @@ class Endpoint:
 
     address: str
     token: str | None = None
-
-
-def _read_descriptor(directory: pathlib.Path) -> dict | None:
-    path = directory / "daemon.json"
-    try:
-        descriptor = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-    if not isinstance(descriptor, dict) or type(descriptor.get("port")) is not int:
-        return None
-    return descriptor
 
 
 @dataclass(frozen=True)
@@ -186,37 +176,46 @@ def _packaged_binary() -> str | None:
         return None
 
 
-def running_endpoint(directory: pathlib.Path | None = None) -> Endpoint | None:
-    """Address and token of the server ``daemon.json`` points at, if it answers ``Info``."""
-    descriptor = _read_descriptor(directory or state_dir())
-    if not descriptor:
-        return None
+def _descriptor_endpoint(descriptor: dict) -> Endpoint:
     token = descriptor.get("token")
-    endpoint = Endpoint(
+    return Endpoint(
         f"127.0.0.1:{descriptor['port']}", token if isinstance(token, str) and token else None
     )
+
+
+def _no_server_error(root: pathlib.Path) -> TapError:
+    return TapError(
+        no_server_message(root, lambda descriptor: _alive(_descriptor_endpoint(descriptor), 0.5))
+    )
+
+
+def running_endpoint(directory: pathlib.Path | None = None) -> Endpoint | None:
+    """Address and token of this client's server in the state dir ``directory``, if it answers
+    ``Info``."""
+    descriptor = read_descriptor(server_directory(directory or state_dir()))
+    if not descriptor:
+        return None
+    endpoint = _descriptor_endpoint(descriptor)
     return endpoint if _alive(endpoint) else None
 
 
 def running_server(directory: pathlib.Path | None = None) -> str | None:
-    """Address of the server ``daemon.json`` points at, if it answers ``Info``."""
+    """Address of this client's server in the state dir ``directory``, if it answers ``Info``."""
     endpoint = running_endpoint(directory)
     return endpoint.address if endpoint else None
 
 
 def resolve_endpoint(address: str | None = None, token: str | None = None) -> Endpoint:
     """The server to use and its token. An explicit ``address`` (or ``TAP_SERVER``) takes its
-    token from ``token`` or ``TAP_TOKEN``; otherwise both come from a live ``daemon.json``.
-    Never starts a server."""
+    token from ``token`` or ``TAP_TOKEN``; otherwise both come from the ``daemon.json`` of a live
+    server of this client's API epoch. Never starts a server."""
     explicit = address or os.environ.get("TAP_SERVER")
     if explicit:
         return Endpoint(explicit, token or os.environ.get("TAP_TOKEN") or None)
     directory = state_dir()
     endpoint = running_endpoint(directory)
     if endpoint is None:
-        raise TapError(
-            f"no running tap server (no live descriptor in {directory}); run `tap start`"
-        )
+        raise _no_server_error(directory)
     return endpoint
 
 
@@ -323,7 +322,7 @@ def _mapped(error: grpc.RpcError, failure: pb.Failure, serial: str | None) -> Ta
     if reason is FailureReason.UNAUTHENTICATED:
         return ServerError(
             code.name,
-            "wrong or missing daemon token (read from daemon.json in the state dir, or "
+            "wrong or missing daemon token (read from the running server's daemon.json, or "
             f"TAP_TOKEN with an explicit TAP_SERVER): {details}",
             reason,
         )
@@ -383,8 +382,8 @@ def server_incompatibility(daemon_version: str, engine_version: str = ENGINE_VER
         return None
     return (
         f"the tap server is version {daemon_version}, older than the engine {engine_version} this "
-        "client was built against; upgrade the server (`tap stop`, then `tap start` with the "
-        f"newer `tap`) or use a client built for engine {daemon_version}"
+        "client was built against; upgrade the server (run `tap start` with the newer `tap`; it "
+        f"replaces an idle older server) or use a client built for engine {daemon_version}"
     )
 
 
@@ -426,8 +425,8 @@ class TapClient:
     @classmethod
     def create(cls, address: str | None = None, token: str | None = None) -> TapClient:
         """A client for ``address`` (token: ``token`` or ``TAP_TOKEN``), or for ``TAP_SERVER``,
-        or for the live server ``daemon.json`` records. Raises ``TapError`` telling you to run
-        ``tap start`` when none is running. Never starts a server."""
+        or for the live server of this API epoch in the state dir. Raises ``TapError`` telling you
+        to run ``tap start`` when none is running. Never starts a server."""
         return cls(resolve_endpoint(address, token))
 
     def info(self) -> ServerInfo:
@@ -442,10 +441,8 @@ class TapClient:
             return
         server = self.info()
         reason = (
-            None if server.api_compatibility == API_COMPATIBILITY else
-            f"the tap server reports API compatibility {server.api_compatibility}, but this client "
-            f"requires {API_COMPATIBILITY}; install a matching tap server and client, then run "
-            "`tap stop` and `tap start`"
+            None if server.api_compatibility == API_COMPATIBILITY
+            else epoch_mismatch(server.api_compatibility)
         ) or server_incompatibility(server.daemon_version)
         if reason:
             raise TapError(reason)

@@ -18,6 +18,7 @@ from pathlib import Path
 
 # Installed by the smoke job; the repository-root type checker has no client source path.
 from tap_e2e import TapClient  # pyright: ignore[reportMissingImports]
+from tap_e2e._gen.engine_version import API_COMPATIBILITY  # pyright: ignore[reportMissingImports]
 
 
 def main() -> int:
@@ -25,6 +26,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="tap-cli-smoke-") as temp:
         root = Path(temp)
         state = root / "state"
+        own = state / f"epoch-{API_COMPATIBILITY}"  # where the server of this version keeps its files
         adb = root / "adb"
         adb.write_text("#!/bin/sh\ncase \"$1\" in\n  devices) printf 'List of devices attached\\n' ;;\n  version) printf 'Android Debug Bridge version 1.0.41\\n' ;;\n  *) echo 'unexpected device access' >&2; exit 64 ;;\nesac\n")
         adb.chmod(0o700)
@@ -60,10 +62,10 @@ def main() -> int:
         assert "max-age=3600000ms max-size=268435456B hard-size=1073741824B min-free=268435456B" in run("config", "logging-policy", "show")
         assert not state.exists(), "default policy inspection must not create state"
         run("config", "logging-policy", "rolling", "--max-age", "10m", "--max-size", "2MiB", "--hard-size", "3MiB", "--min-free", "0")
-        assert (state / "logging-policy.properties").stat().st_mode & 0o777 == 0o600
-        before = (state / "logging-policy.properties").read_bytes()
+        assert (own / "logging-policy.properties").stat().st_mode & 0o777 == 0o600
+        before = (own / "logging-policy.properties").read_bytes()
         run("config", "logging-policy", "rolling", "--hard-size", "1MiB", code=2)
-        assert (state / "logging-policy.properties").read_bytes() == before
+        assert (own / "logging-policy.properties").read_bytes() == before
         for shell in ("bash", "zsh", "fish"):
             script = root / f"tap.{shell}"
             script.write_text(run("completion", shell))
@@ -83,7 +85,7 @@ def main() -> int:
             missing = data("logs", "driver", "--serial", "missing", code=1)
             assert missing and not marker.exists()
             assert data("sessions")["sessions"] == []
-            descriptor = json.loads((state / "daemon.json").read_text())
+            descriptor = json.loads((own / "daemon.json").read_text())
             with TapClient.create(f"127.0.0.1:{descriptor['port']}", token=descriptor["token"]) as client:
                 connection = client.connect("cli-smoke-held", hold=60)
                 session_id = connection.id
@@ -110,11 +112,23 @@ def main() -> int:
             assert [(app["package_name"], app["map_name"], app["pictures"]) for app in learned] == [("com.example.shop", "shop", False)]
             assert not data("learn", "com.example.shop", "--off")["learned"]
             assert data("learn")["apps"] == []
+            # An older server is one whose descriptor says so. In use it stays; idle, `tap start` replaces it.
+            older = dict(json.loads((own / "daemon.json").read_text()), daemonVersion="0.0.1")
+            (own / "daemon.json").write_text(json.dumps(older))
+            with TapClient.create(f"127.0.0.1:{older['port']}", token=older["token"]) as client:
+                user = client.connect("cli-smoke-user", hold=60)
+                run("start", code=1)
+                assert data("status")["daemon"]["pid"] == older["pid"]
+                user.close()
+            replaced = run("start")
+            assert "replaced tap 0.0.1" in replaced and "\nrunning 127.0.0.1:" in replaced, replaced
+            assert data("status")["daemon"]["pid"] != older["pid"]
+            assert data("config", "show")["running"]["driver_idle_timeout_ms"]["value"] == "1000"
             run("doctor")
             run("logs", "--tail", "1")
             bundle = root / "diagnostics.zip"
             run("diagnostics", "--out", str(bundle))
-            current_token = json.loads((state / "daemon.json").read_text())["token"]
+            current_token = json.loads((own / "daemon.json").read_text())["token"]
             with zipfile.ZipFile(bundle) as archive:
                 for name in archive.namelist():
                     content = archive.read(name).decode()

@@ -57,7 +57,7 @@ def test_every_rpc_and_execute_operation_is_classified(tools):
             _check_tools(via, tools)
     excluded = REGISTRY["excluded_rpcs"]
     assert set(excluded) == {
-        "tap.v1.ClientConnectionService.Observe", "tap.v1.ClientConnectionService.Events", "tap.v1.AppService.AwaitIdle",
+        "tap.v1.ClientConnectionService.Observe", "tap.v1.ClientConnectionService.Events", "tap.v1.ClientConnectionService.StopIfIdle", "tap.v1.AppService.AwaitIdle",
         "tap.v1.TestService.BeginTest", "tap.v1.TestService.EndTest",
         "tap.v1.TestService.SaveTest",
         "tap.v1.DeviceService.InjectMicrophone", "tap.v1.DeviceService.ListenAudio",

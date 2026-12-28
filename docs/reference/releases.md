@@ -53,6 +53,8 @@ uses the shared **0.5.0** release version.
     - Tap agent, held connections, snapshots and refs, the event log and its export formats;
     - Tap Studio and the `tap-recording/2` format;
     - Tap watcher, `tap-watch-steps/2` and `WatchService`.
+- Tools that need different versions can be installed on one machine, each in its own virtual environment: see
+  [Several versions on one machine](../guide/server.md#several-versions-on-one-machine).
 - A published version is never replaced. Fixes ship under a new version.
 - Release candidates use tags such as `v0.2.0-rc.1` and are marked as GitHub pre-releases;
   Python normalizes that version to `0.2.0rc1`. A numeric tag such as `v0.1.0` is a regular

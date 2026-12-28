@@ -314,6 +314,13 @@ class TapDaemon internal constructor(
         }
     }
 
+    /**
+     * Refuses new connections from now on when there are none, for a daemon that is about to stop.
+     * Otherwise returns the connections and changes nothing.
+     */
+    fun closeIfIdle(): List<ConnectionInfo> =
+        synchronized(lifecycleLock) { connectionsLocked().also { if (it.isEmpty()) closing = true } }
+
     /** Every live connection with its attached devices, in no particular order. */
     fun connections(): List<ConnectionInfo> = synchronized(lifecycleLock) { connectionsLocked() }
 

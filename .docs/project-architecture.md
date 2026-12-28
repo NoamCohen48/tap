@@ -240,7 +240,7 @@ full contract is `server-api.md`.
 Every client is a gRPC client of the server and holds no ADB, journal, lease or driver lifecycle
 code. The Kotlin and Python SDKs have the same shape. The Kotlin SDK is `suspend` throughout, and
 device work runs inside `tapScope` or `tapTest`. Both find the server from `TAP_SERVER` (Kotlin also
-`tap.server`) or `<state dir>/daemon.json`, and never start one unless the test runner is told to
+`tap.server`) or `<state dir>/epoch-N/daemon.json`, and never start one unless the test runner is told to
 manage it. `tap-agent` is in `agent-surface.md`, Tap Studio in `recorder.md`.
 
 `Device` is the one class users call, so it holds the public methods and their documentation. The work

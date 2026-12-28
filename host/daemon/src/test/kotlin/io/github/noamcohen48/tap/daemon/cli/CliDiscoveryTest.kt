@@ -145,7 +145,7 @@ class CliDiscoveryTest {
     fun `offline diagnostics work do not overwrite and exclude arbitrary log secrets`() {
         val state = Files.createTempDirectory("tap-bundle")
         val zip = state.resolve("bundle.zip")
-        Files.writeString(state.resolve("daemon.log"), "arbitrary secret\n")
+        Files.writeString(Files.createDirectory(epochDirectory(state)).resolve("daemon.log"), "arbitrary secret\n")
         val line = CommandLine("diagnostics", mapOf("--out" to zip.toString()))
         assertEquals(0, exportDiagnostics(line, state).code)
         ZipFile(zip.toFile()).use { archive ->

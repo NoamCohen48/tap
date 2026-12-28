@@ -15,14 +15,14 @@ import java.nio.file.Path
  * device is quarantined, else 0.
  */
 internal suspend fun doctor(
-    stateDir: Path,
+    root: Path,
     adb: Adb,
     serial: String?,
     fix: Boolean,
     out: (String) -> Unit = ::println,
     server: (Path) -> String = ::serverLine,
 ): Int {
-    val serverState = server(stateDir)
+    val serverState = server(root)
     out("server: $serverState")
     if (serverState.startsWith("stale") || serverState.startsWith("not responding")) {
         out("  `tap stop` removes the daemon.json of a server that ended; `tap start` starts a new one")
@@ -42,7 +42,7 @@ internal suspend fun doctor(
             out("${device.serial}: ${device.rawState}$hint")
             continue
         }
-        when (val outcome = DeviceDoctor.check(adb, stateDir.resolve("sessions"), device.serial, fix)) {
+        when (val outcome = DeviceDoctor.check(adb, root.resolve("sessions"), device.serial, fix)) {
             Outcome.Clean -> {
                 out("${device.serial}: clean")
             }
@@ -68,9 +68,9 @@ internal suspend fun doctor(
     return if (unhealthy || unavailable) 1 else 0
 }
 
-private fun serverLine(stateDir: Path): String {
+private fun serverLine(root: Path): String {
     var line = ""
-    status(stateDir) { line = it }
+    status(root) { line = it }
     return line
 }
 
@@ -81,14 +81,14 @@ private fun serverLine(stateDir: Path): String {
  * or ADB cannot reach it, else 0 (also when it was not quarantined).
  */
 internal suspend fun unquarantine(
-    stateDir: Path,
+    root: Path,
     adb: Adb,
     serial: String,
     out: (String) -> Unit = ::println,
 ): Int {
     val outcome =
         try {
-            DeviceDoctor.unquarantine(adb, stateDir.resolve("sessions"), serial)
+            DeviceDoctor.unquarantine(adb, root.resolve("sessions"), serial)
         } catch (unreachable: TapHostException) {
             out("$serial: not changed: ${unreachable.message}")
             return 1

@@ -5,6 +5,7 @@ import io.github.noamcohen48.tap.host.AdbDeviceState
 import io.github.noamcohen48.tap.host.DeviceBusyException
 import io.github.noamcohen48.tap.host.DeviceDoctor
 import io.github.noamcohen48.tap.host.DeviceProperties
+import io.github.noamcohen48.tap.host.ForeignJournalException
 import io.github.noamcohen48.tap.host.JournalState
 import io.github.noamcohen48.tap.host.SessionJournalStore
 import kotlinx.coroutines.CancellationException
@@ -131,5 +132,9 @@ internal class DeviceDirectory(
                         }
                     }
                 }
-        }.getOrElse { DeviceStatus.Quarantined("journal unreadable: ${it.message ?: it}") }
+        }.getOrElse {
+            // The open session of a newer daemon, whose record this one cannot read: in use, not broken.
+            if (it is ForeignJournalException && store.isLeased()) return null
+            DeviceStatus.Quarantined("journal unreadable: ${it.message ?: it}")
+        }
 }

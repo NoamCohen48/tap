@@ -542,7 +542,7 @@ class TapClientTest : TapClientFixture() {
                     probeTimeoutMs = 10_000L,
                 )
             val dir = Files.createTempDirectory("tap-probe")
-            Files.writeString(dir.resolve("daemon.json"), "{\"port\":1}")
+            Files.writeString(Files.createDirectories(DaemonDiscovery.serverDir(dir)).resolve("daemon.json"), "{\"port\":1}")
             // The outer withTimeout owns the probe call directly, so its
             // TimeoutCancellationException is the cancellation identity under test.
             val probing = async { withTimeout(200.milliseconds) { DaemonDiscovery.running(dir, hanging) } }
@@ -565,7 +565,7 @@ class TapClientTest : TapClientFixture() {
                     infoProbe = { throw StatusRuntimeException(Status.UNAVAILABLE.withDescription("dead")) },
                 )
             val deadDir = Files.createTempDirectory("tap-probe-dead")
-            Files.writeString(deadDir.resolve("daemon.json"), "{\"port\":2}")
+            Files.writeString(Files.createDirectories(DaemonDiscovery.serverDir(deadDir)).resolve("daemon.json"), "{\"port\":2}")
             assertNull(withTimeout(10_000) { DaemonDiscovery.running(deadDir, dead) }, "probe failure maps to dead")
             assertEquals(1, deadChannel.shutdownNows.get(), "failed probe channel still shut down")
             assertEquals(1, deadChannel.awaits.get(), "failed probe channel awaited after shutdownNow")
@@ -579,7 +579,7 @@ class TapClientTest : TapClientFixture() {
                     probeTimeoutMs = 200L,
                 )
             val timeoutDir = Files.createTempDirectory("tap-probe-timeout")
-            Files.writeString(timeoutDir.resolve("daemon.json"), "{\"port\":3}")
+            Files.writeString(Files.createDirectories(DaemonDiscovery.serverDir(timeoutDir)).resolve("daemon.json"), "{\"port\":3}")
             assertNull(withTimeout(10_000) { DaemonDiscovery.running(timeoutDir, ownTimeout) }, "own timeout maps to dead")
             assertEquals(1, timeoutChannel.shutdownNows.get(), "timed-out probe channel still shut down")
             assertEquals(1, timeoutChannel.awaits.get(), "timed-out probe channel awaited after shutdownNow")
@@ -603,7 +603,7 @@ class TapClientTest : TapClientFixture() {
                     probeTimeoutMs = 10_000L,
                 )
             val dir = Files.createTempDirectory("tap-probe-known")
-            Files.writeString(dir.resolve("daemon.json"), "{\"port\":1}")
+            Files.writeString(Files.createDirectories(DaemonDiscovery.serverDir(dir)).resolve("daemon.json"), "{\"port\":1}")
             val known = CancellationException("known-discovery-cancel")
             val probing = async { DaemonDiscovery.running(dir, hanging) }
             withTimeout(10_000) { entered.await() }

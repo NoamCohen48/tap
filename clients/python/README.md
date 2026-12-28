@@ -17,14 +17,18 @@ Runtime requirements: a `tap` daemon binary (`./gradlew :host:daemon:nativeCompi
 
 ## Server discovery and lifecycle
 
-`TapClient.create()` uses, in order: `TAP_SERVER=host:port`; a live `daemon.json` in the state dir
-(`TAP_STATE_DIR`, default `~/.tap`), written by `tap start`. Every call carries the daemon's
+`TapClient.create()` uses, in order: `TAP_SERVER=host:port`; a live `epoch-<N>/daemon.json` in the
+state dir (`TAP_STATE_DIR`, default `~/.tap`), written by `tap start`. `N` is the API compatibility
+epoch of the client, so servers of different epochs (say, from two virtualenvs with different Tap
+versions) run side by side and each client finds its own. Every call carries the daemon's
 bearer token: from `daemon.json`, or from `TAP_TOKEN` with an explicit `TAP_SERVER` (or
 `TapClient.create(address, token)`; `TapClient(Endpoint(address, token))` skips discovery and does
 no I/O); a wrong or missing one raises `ServerError` `UNAUTHENTICATED`. It never starts the daemon; without
-one it raises `TapError: no running tap daemon … run `tap start``. A started daemon stays
-running like the ADB server (`tap stop`), so concurrent test processes on one machine share it
-and respect each other's device locks.
+one it raises `TapError: no running tap server for API epoch N in … run `tap start``, naming any other
+server that is running there. A started daemon stays
+running like the ADB server (`tap stop`), so concurrent test processes on one machine share it.
+All servers on a machine respect each other's device locks. `tap start` from a newer `tap` replaces
+an older server of the same epoch that has no sessions, and otherwise fails saying who uses it.
 
 To start and stop it from Python, `tap.start_daemon()` runs `tap start` (from `TAP_BIN` or
 `tap` on `PATH`) and returns a `DaemonStartResult(address, started)` — `started` is `False` when one
