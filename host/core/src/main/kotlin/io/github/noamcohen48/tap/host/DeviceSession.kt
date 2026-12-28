@@ -28,16 +28,28 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/** A frozen UiAutomation snapshot stores physical rotation, which can differ from USER_ROTATION
- * when the foreground app requests an orientation. Only an explicitly unfrozen, complete
- * baseline can use readback alone after disconnect; frozen/unknown modes need full restore. */
-internal fun canUseReadOnlyRotationRestore(
+/**
+ * How many times in a row the rotation settings must read back as in [baseline] for a detach to
+ * leave them alone; 0 when it always has to write them and see them settle. No command may have
+ * touched rotation, and the baseline must be complete and say whether rotation was locked.
+ *
+ * Disconnecting UiAutomation unlocks an unlocked rotation, which changes nothing. A locked one it
+ * locks again at the *physical* rotation, which differs from `user_rotation` while an app asks for an
+ * orientation: then the first read differs, as Android writes the settings before the
+ * disconnect returns (AOSP 10, 14 and 15, `UiAutomationConnection`, `DisplayRotation.setUserRotation`).
+ * The second read is a margin for a build that does so later.
+ */
+internal fun rotationReadsInsteadOfRestore(
     baseline: List<SavedState>,
     rotationTouched: Boolean,
-): Boolean =
-    !rotationTouched && baseline.size == StateKey.ROTATION.size &&
-        baseline.map { it.key }.toSet() == StateKey.ROTATION.toSet() &&
-        baseline.single { it.key == StateKey.ACCELEROMETER_ROTATION }.value == "1"
+): Int {
+    if (rotationTouched || baseline.size != StateKey.ROTATION.size || baseline.map { it.key }.toSet() != StateKey.ROTATION.toSet()) return 0
+    return when (baseline.single { it.key == StateKey.ACCELEROMETER_ROTATION }.value) {
+        "1" -> 1
+        "0" -> 2
+        else -> 0
+    }
+}
 
 /** Everything needed to bring up one driver session on one device. */
 data class DeviceSessionConfig(
@@ -505,12 +517,8 @@ class DeviceSession private constructor(
         savedStateMutex.withLock {
             val entries = savedState.filter { (it.key in StateKey.ROTATION) == rotation }
             if (entries.isEmpty()) return
-            if (rotation && canUseReadOnlyRotationRestore(runtimeRotationBaseline, rotationTouched) &&
-                adb.state.rotationSettingsHold(serial, entries)
-            ) {
-                // No rotation command ran and the matching baseline was unfrozen. Destroy's
-                // thaw is already a no-op: do not introduce settings writes (and their SystemUI
-                // settle window). A frozen snapshot is never eligible for this fast path.
+            if (rotation && rotationStayed(entries)) {
+                // No settings writes, so no SystemUI settle window either.
                 savedState.removeAll(entries.toSet())
                 return
             }
@@ -518,6 +526,15 @@ class DeviceSession private constructor(
                 savedState.removeAll(restored.toSet())
             }
         }
+    }
+
+    private suspend fun rotationStayed(entries: List<SavedState>): Boolean {
+        val reads = rotationReadsInsteadOfRestore(runtimeRotationBaseline, rotationTouched)
+        repeat(reads) { read ->
+            if (read > 0) delay(ROTATION_SETTLE_POLL_MS)
+            if (!adb.state.rotationSettingsHold(serial, entries)) return false
+        }
+        return reads > 0
     }
 
     private suspend fun captureRotation() {

@@ -19,6 +19,9 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server** (breaking for scripts that read its files): `daemon.json`, `daemon.log`, the history, saved maps and log settings moved from the state
   directory into `epoch-N/` in it, where N is the API epoch. The first start copies the saved maps, learned apps and log
   settings there; the history stays behind. Stop a 0.5.0 server with `tap stop --all`; until then it keeps running beside the new one.
+- **Server**: detaching from a device with auto-rotate off is about one second faster when the driver is kept for the
+  next session. A test that did not touch rotation no longer writes the rotation settings back and waits for them to
+  settle; they are checked twice instead, and restored as before when they changed.
 
 ## 0.5.0 — 2026-12-27
 

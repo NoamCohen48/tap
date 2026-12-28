@@ -249,39 +249,8 @@ class RuntimeReuseTest {
         runBlocking(Dispatchers.IO) {
             val setup = Setup(serial, 60_000)
             val original = setup.rotation()
-
-            fun state(
-                auto: Boolean,
-                userRotation: String,
-            ) = original.map { saved ->
-                when (saved.key) {
-                    StateKey.ACCELEROMETER_ROTATION -> {
-                        saved.copy(value = if (auto) "1" else "0")
-                    }
-
-                    StateKey.USER_ROTATION -> {
-                        saved.copy(value = userRotation)
-                    }
-
-                    StateKey.DEVICE_STATE_ROTATION_LOCK -> {
-                        saved.copy(
-                            value =
-                                saved.value
-                                    ?.split(':')
-                                    ?.mapIndexed { index, value ->
-                                        // Android's per-posture map: 0 inherits, 1 is locked, 2 is unlocked.
-                                        if (index % 2 == 1 && value in listOf("1", "2")) (if (auto) "2" else "1") else value
-                                    }?.joinToString(":"),
-                        )
-                    }
-
-                    else -> {
-                        saved
-                    }
-                }
-            }
             try {
-                val frozen = state(false, "0")
+                val frozen = original.rotated(auto = false, userRotation = "0")
                 setup.restoreRotation(frozen)
                 var firstInstance = ""
                 setup.session {
@@ -290,7 +259,7 @@ class RuntimeReuseTest {
                 }
                 val first = checkNotNull(setup.store.read())
                 check(first.runtimeIdle && setup.adb.processStat(serial, first.driverPid!!) is Adb.ProcessStat.Live)
-                val changed = state(true, "1")
+                val changed = original.rotated(auto = true, userRotation = "1")
                 setup.restoreRotation(changed)
                 // The runtime is still live: cold must result from the changed baseline, not TTL.
                 check(setup.adb.processStat(serial, first.driverPid!!) is Adb.ProcessStat.Live)
@@ -312,4 +281,62 @@ class RuntimeReuseTest {
                 setup.restoreRotation(original)
             }
         }
+
+    @OnEachDevice
+    fun `a locked rotation survives a warm detach, also under an app that turns the screen`(serial: String) =
+        runBlocking<Unit>(Dispatchers.IO) {
+            val setup = Setup(serial, 60_000)
+            val original = setup.rotation()
+            val frozen = original.rotated(auto = false, userRotation = "0")
+            try {
+                setup.adb.packages.install(serial, Devices.fixtureApk)
+                for (landscape in listOf(false, true)) {
+                    setup.cache.close()
+                    setup.restoreRotation(frozen)
+                    if (landscape) {
+                        // Android's own snapshot is then of the turned screen, not of the setting.
+                        setup.adb.run(serial, "shell", "am", "start", "-W", "-n", "$FIXTURE_PACKAGE/.PageChangeActivity", "--ez", "landscape", "true")
+                        delay(1_000)
+                    }
+                    val fresh = Setup(serial, 60_000)
+                    try {
+                        repeat(3) { round ->
+                            fresh.session { check(it.driverReused == round > 0) { "Session $round, landscape=$landscape: reused=${it.driverReused}" } }
+                            check(fresh.rotation() == frozen) { "Detach $round, landscape=$landscape, left ${fresh.rotation()}" }
+                        }
+                        delay(1_300) // a late writer
+                        check(fresh.rotation() == frozen) { "Rotation changed after the detach, landscape=$landscape: ${fresh.rotation()}" }
+                    } finally {
+                        fresh.cache.close()
+                    }
+                    check(fresh.rotation() == frozen) { "The driver's exit changed rotation, landscape=$landscape" }
+                }
+                report("runtime_reuse", serial, "locked_rotation" to "ok")
+            } finally {
+                setup.adb.run(serial, "shell", "am", "force-stop", FIXTURE_PACKAGE)
+                setup.restoreRotation(original)
+            }
+        }
+
+    /** These rotation settings with another lock and rotation, SystemUI's copy of the lock included. */
+    private fun List<SavedState>.rotated(
+        auto: Boolean,
+        userRotation: String,
+    ) = map { saved ->
+        when (saved.key) {
+            StateKey.ACCELEROMETER_ROTATION -> saved.copy(value = if (auto) "1" else "0")
+            StateKey.USER_ROTATION -> saved.copy(value = userRotation)
+            StateKey.DEVICE_STATE_ROTATION_LOCK ->
+                saved.copy(
+                    value =
+                        saved.value
+                            ?.split(':')
+                            ?.mapIndexed { index, value ->
+                                // Android's per-posture map: 0 inherits, 1 is locked, 2 is unlocked.
+                                if (index % 2 == 1 && value in listOf("1", "2")) (if (auto) "2" else "1") else value
+                            }?.joinToString(":"),
+                )
+            else -> saved
+        }
+    }
 }
