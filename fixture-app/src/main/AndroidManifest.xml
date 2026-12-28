@@ -77,6 +77,10 @@
             android:name=".PortOccupierActivity"
             android:exported="true" />
         <activity
+            android:name=".PageChangeActivity"
+            android:exported="true"
+            android:windowSoftInputMode="stateHidden" />
+        <activity
             android:name=".MotionActivity"
             android:exported="true" />
         <activity

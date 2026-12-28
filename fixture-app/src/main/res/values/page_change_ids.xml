@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PageChangeActivity's views; both pages use the first three. -->
+    <item name="pages_title" type="id" />
+    <item name="pages_next" type="id" />
+    <item name="pages_log" type="id" />
+    <item name="pages_go" type="id" />
+    <item name="pages_first" type="id" />
+    <item name="pages_second" type="id" />
+    <item name="pages_confirm" type="id" />
+    <item name="pages_status" type="id" />
+    <item name="pages_field" type="id" />
+    <item name="pages_loading" type="id" />
+</resources>
