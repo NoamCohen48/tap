@@ -15,6 +15,7 @@ import io.github.noamcohen48.tap.host.AdbCommandException
 import io.github.noamcohen48.tap.host.AppLifecycleException
 import io.github.noamcohen48.tap.host.DeviceBusyException
 import io.github.noamcohen48.tap.host.DeviceQuarantinedException
+import io.github.noamcohen48.tap.host.DeviceDataException
 import io.github.noamcohen48.tap.host.DeviceFileException
 import io.github.noamcohen48.tap.host.DeviceSettingException
 import io.github.noamcohen48.tap.host.DriverBuildMismatchException
@@ -65,6 +66,7 @@ class FailureStatusTest {
                 DeviceBusyException("s", 5) to (Status.Code.DEADLINE_EXCEEDED to FailureReason.FAILURE_REASON_DEVICE_BUSY),
                 HostWaitTimeoutException("idle", "s", 7, 1, null) to (Status.Code.DEADLINE_EXCEEDED to FailureReason.FAILURE_REASON_HOST_WAIT_TIMEOUT),
                 DeviceQuarantinedException("s", "q") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_DEVICE_QUARANTINED),
+                DeviceDataException("s", "x") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_DEVICE_DATA),
                 AppLifecycleException("x") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_APP_LIFECYCLE),
                 io.github.noamcohen48.tap.host.MicrophoneInjectionException("x") to
                     (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_MICROPHONE_INJECTION),

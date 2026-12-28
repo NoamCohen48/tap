@@ -157,6 +157,11 @@ enum CapabilityId {
   CAPABILITY_LIST_SENSOR_LISTENERS = 152;
   CAPABILITY_LIST_APP_OPS = 153;
   CAPABILITY_FRAGMENT_STACK = 154;
+  // Creating, listing, updating and deleting each kind of the phone's own data (DeviceDataService).
+  CAPABILITY_CONTACTS = 155;
+  CAPABILITY_CALENDAR_EVENTS = 156;
+  CAPABILITY_CALL_LOG = 157;
+  CAPABILITY_TEXT_MESSAGES = 158;
 }
 
 // Eligibility, not a promise of success: matching, occlusion, Android acceptance and transport
@@ -204,6 +209,8 @@ enum CapabilityRequirement {
   // builds); microphone injection needs it on Android 10 to 12.
   CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL = 15;
   CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL = 20;
+  // The device has the kind's content provider and opens it to the ADB shell, as Android does.
+  CAPABILITY_REQUIREMENT_CONTENT_PROVIDER = 21;
 }
 
 message DeviceCapability {

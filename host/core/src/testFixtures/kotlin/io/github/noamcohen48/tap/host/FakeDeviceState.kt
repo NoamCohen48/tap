@@ -57,6 +57,9 @@ class FakeDeviceState(
     var legacyLocationDump: Boolean = false
     val writes = mutableListOf<String>()
 
+    /** Contacts, calendar, call log and messages, behind the `content` command. */
+    val content = FakeContent(this)
+
     private fun write(
         key: String,
         value: String?,
@@ -69,6 +72,7 @@ class FakeDeviceState(
     /** The reply to [command], or null when it is not a state command. */
     fun answer(command: String): Adb.Result? {
         val args = command.split(' ')
+        content.answer(command)?.let { return it }
         fileAnswer(command, args)?.let { return it }
         if (args.firstOrNull() != "shell") return null
         return when {
@@ -82,6 +86,7 @@ class FakeDeviceState(
                     else -> null
                 }
             }
+            command == "shell am get-current-user" -> ok("0\n")
             command == "shell cmd uimode night" -> ok("Night mode: ${values[StateKey.NightMode.id] ?: "no"}\n")
             command.startsWith("shell cmd uimode night ") -> if (nightModeLocked) ok("") else write(StateKey.NightMode.id, args[4])
             command == "shell dumpsys uimode" -> ok("Current UI Mode Service state:\n  mNightMode=1 (no)  mNightModeLocked=$nightModeLocked\n")

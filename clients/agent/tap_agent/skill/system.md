@@ -4,6 +4,16 @@
 Run `app stop PACKAGE` first. `release` does **not** undo these changes. Keep a database together with its WAL and
 journal files. After an interrupted import, inspect or clear the data before launching; do not just retry.
 
+## Contacts, calendar, calls and messages
+
+`create-contact`, `create-calendar-event`, `create-call` and `create-message` put data on the device for apps to find, until
+`release`. `update-contact ID …` and the like change one, and `delete-device-data` deletes one.
+`list-device-data contacts|events|calls|messages` prints what is there; on a real phone that is private.
+
+```sh
+tap-agent create-contact 'Ann Lee' --phone +15550100
+```
+
 ## What an app holds and runs
 
 `activity-stack`, `fragment-stack`, `list-services`, `list-jobs`, `list-alarms`, `list-exit-reasons`,

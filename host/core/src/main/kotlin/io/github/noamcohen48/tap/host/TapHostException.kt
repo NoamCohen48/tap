@@ -123,6 +123,15 @@ class DeviceFileException(
     message: String,
 ) : TapHostException(message)
 
+/**
+ * Contacts, calendar, call log or text messages: Android refused a read or a change, what was added
+ * did not read back, or the record to remove is not one this session added. Never holds the data.
+ */
+class DeviceDataException(
+    val serial: String,
+    message: String,
+) : TapHostException(message)
+
 /** A device or app setting did not read back as written: the device did not take it. */
 class DeviceSettingException(
     val serial: String,

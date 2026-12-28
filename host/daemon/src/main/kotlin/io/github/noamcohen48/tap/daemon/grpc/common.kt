@@ -34,6 +34,7 @@ import io.github.noamcohen48.tap.host.CommandTransportException
 import io.github.noamcohen48.tap.host.DeviceBusyException
 import io.github.noamcohen48.tap.host.CommandException
 import io.github.noamcohen48.tap.daemon.core.CallJob
+import io.github.noamcohen48.tap.host.DeviceDataException
 import io.github.noamcohen48.tap.host.DeviceEffect
 import io.github.noamcohen48.tap.host.DeviceFileException
 import io.github.noamcohen48.tap.host.DeviceQuarantinedException
@@ -326,6 +327,11 @@ internal fun Throwable.toStatus(effect: DeviceEffect? = null): StatusRuntimeExce
 
             is UnsupportedApiException -> {
                 failure.setReason(FailureReason.FAILURE_REASON_UNSUPPORTED_API).setSerial(serial).setDetail("REQUIRES_API_$requiredApi")
+                Status.FAILED_PRECONDITION
+            }
+
+            is DeviceDataException -> {
+                failure.setReason(FailureReason.FAILURE_REASON_DEVICE_DATA).setSerial(serial)
                 Status.FAILED_PRECONDITION
             }
 

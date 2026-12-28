@@ -1,0 +1,265 @@
+// The phone's own data that apps read: contacts, calendar, call log and text messages.
+//
+// Everything an attachment creates is marked and recorded before it is written, so detach (or the next
+// attach after a crash) removes exactly that and nothing the device had. Lists have the
+// last 1000 records, the last added first, of the Android user on screen, whoever added them.
+//
+// An update changes only the fields of the record that `fields` names, as they are on the device now,
+// and keeps the record's id. A named field left at its default is cleared.
+syntax = "proto3";
+
+package tap.v1;
+
+option java_multiple_files = true;
+option java_outer_classname = "DeviceDataProto";
+option java_package = "io.github.noamcohen48.tap.api.v1";
+
+service DeviceDataService {
+  // Contacts and the calendar: API 26+.
+  rpc CreateContact(CreateContactRequest) returns (CreateContactResponse);
+  rpc ListContacts(ListContactsRequest) returns (ListContactsResponse);
+  rpc UpdateContact(UpdateContactRequest) returns (UpdateContactResponse);
+  rpc CreateCalendarEvent(CreateCalendarEventRequest) returns (CreateCalendarEventResponse);
+  rpc ListCalendarEvents(ListCalendarEventsRequest) returns (ListCalendarEventsResponse);
+  rpc UpdateCalendarEvent(UpdateCalendarEventRequest) returns (UpdateCalendarEventResponse);
+  // The call log: API 31+, where Android gives the ADB shell access to it.
+  rpc CreateCall(CreateCallRequest) returns (CreateCallResponse);
+  rpc ListCalls(ListCallsRequest) returns (ListCallsResponse);
+  rpc UpdateCall(UpdateCallRequest) returns (UpdateCallResponse);
+  // Text messages (SMS): API 29+. Nothing is sent, and the device shows no notification.
+  rpc CreateTextMessage(CreateTextMessageRequest) returns (CreateTextMessageResponse);
+  rpc ListTextMessages(ListTextMessagesRequest) returns (ListTextMessagesResponse);
+  rpc UpdateTextMessage(UpdateTextMessageRequest) returns (UpdateTextMessageResponse);
+  // Deletes one record this attachment created. Updating or deleting any other one is DEVICE_DATA.
+  rpc DeleteDeviceData(DeleteDeviceDataRequest) returns (DeleteDeviceDataResponse);
+}
+
+enum DeviceDataKind {
+  DEVICE_DATA_KIND_UNSPECIFIED = 0;
+  DEVICE_DATA_KIND_CONTACT = 1;
+  DEVICE_DATA_KIND_CALENDAR_EVENT = 2;
+  DEVICE_DATA_KIND_CALL = 3;
+  DEVICE_DATA_KIND_TEXT_MESSAGE = 4;
+}
+
+enum ContactPointType {
+  CONTACT_POINT_TYPE_UNSPECIFIED = 0; // Creating: MOBILE for a phone, HOME for an email.
+  CONTACT_POINT_TYPE_MOBILE = 1;
+  CONTACT_POINT_TYPE_HOME = 2;
+  CONTACT_POINT_TYPE_WORK = 3;
+  CONTACT_POINT_TYPE_OTHER = 4; // Also every type Tap has no name for.
+}
+
+message ContactPhone {
+  string number = 1;
+  ContactPointType type = 2;
+}
+
+message ContactEmail {
+  string address = 1;
+  ContactPointType type = 2;
+}
+
+// One raw contact: a person merged from several accounts is several of them with one contact_id.
+message Contact {
+  int64 id = 1; // The raw contact. Ignored when creating; an update finds the contact by it.
+  int64 contact_id = 2; // The contact apps show, as in content://com.android.contacts/contacts/ID. Ignored when creating.
+  string name = 3;
+  repeated ContactPhone phones = 4;
+  repeated ContactEmail emails = 5;
+  string organization = 6;
+  string job_title = 7;
+  string postal_address = 8;
+  string note = 9;
+  bool starred = 10;
+  bool added_by_tap = 11; // By this attachment. Ignored when creating.
+}
+
+message CreateContactRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  Contact contact = 3; // At least a name, a phone or an email; at most 10 phones and 10 emails.
+}
+
+message CreateContactResponse {
+  Contact contact = 1; // As read back.
+}
+
+message UpdateContactRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  Contact contact = 3; // Its id and the new values.
+  repeated string fields = 4; // Any of name, phones, emails, organization, job_title, postal_address, note and starred.
+}
+
+message UpdateContactResponse {
+  Contact contact = 1; // As read back.
+}
+
+message ListContactsRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message ListContactsResponse {
+  repeated Contact contacts = 1;
+}
+
+message CalendarEvent {
+  int64 id = 1; // Ignored when creating.
+  // The name of its calendar. Creating uses a calendar of that name that Tap creates ("Tap" when
+  // empty), never one the device had.
+  string calendar = 2;
+  string title = 3;
+  int64 start_ms = 4; // Unix time. The first day's midnight in UTC for an all-day event.
+  int64 end_ms = 5; // Exclusive. The midnight after the last day in UTC for an all-day event.
+  bool all_day = 6;
+  string time_zone = 7; // IANA name; creating: empty is the device's. Always UTC for an all-day event.
+  string location = 8;
+  string description = 9;
+  string recurrence_rule = 10; // RFC 5545 without "RRULE:", such as FREQ=WEEKLY;COUNT=3. Empty: once.
+  repeated int32 reminder_minutes = 11; // Before the start; at most 5. Read back in ascending order.
+  bool added_by_tap = 12; // By this attachment. Ignored when creating.
+}
+
+message CreateCalendarEventRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  CalendarEvent event = 3;
+}
+
+message CreateCalendarEventResponse {
+  CalendarEvent event = 1; // As read back.
+}
+
+message UpdateCalendarEventRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  CalendarEvent event = 3; // Its id and the new values.
+  // Any but calendar: an event stays in its own. A new start_ms without end_ms keeps the length. A
+  // changed all_day needs start_ms; without end_ms the event then lasts a day or an hour.
+  repeated string fields = 4;
+}
+
+message UpdateCalendarEventResponse {
+  CalendarEvent event = 1; // As read back.
+}
+
+message ListCalendarEventsRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message ListCalendarEventsResponse {
+  repeated CalendarEvent events = 1;
+}
+
+enum PhoneCallType {
+  PHONE_CALL_TYPE_UNSPECIFIED = 0; // Listing: a type Tap has no name for.
+  PHONE_CALL_TYPE_INCOMING = 1;
+  PHONE_CALL_TYPE_OUTGOING = 2;
+  PHONE_CALL_TYPE_MISSED = 3;
+  PHONE_CALL_TYPE_REJECTED = 4;
+  PHONE_CALL_TYPE_BLOCKED = 5;
+  PHONE_CALL_TYPE_VOICEMAIL = 6; // Listing only.
+}
+
+message PhoneCall {
+  int64 id = 1; // Ignored when creating.
+  string number = 2;
+  PhoneCallType type = 3;
+  int64 time_ms = 4; // Unix time; creating: 0 is now.
+  int64 duration_s = 5;
+  string name = 6; // The name saved with the call, which dialers may show instead of the contact's.
+  bool added_by_tap = 7; // By this attachment. Ignored when creating.
+}
+
+message CreateCallRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  PhoneCall call = 3;
+}
+
+message CreateCallResponse {
+  PhoneCall call = 1; // As read back.
+}
+
+message UpdateCallRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  PhoneCall call = 3; // Its id and the new values.
+  repeated string fields = 4; // Any of number, type, time_ms, duration_s and name.
+}
+
+message UpdateCallResponse {
+  PhoneCall call = 1; // As read back.
+}
+
+message ListCallsRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message ListCallsResponse {
+  repeated PhoneCall calls = 1;
+}
+
+enum TextMessageFolder {
+  TEXT_MESSAGE_FOLDER_UNSPECIFIED = 0; // Listing: a folder Tap has no name for.
+  TEXT_MESSAGE_FOLDER_INBOX = 1;
+  TEXT_MESSAGE_FOLDER_SENT = 2;
+  TEXT_MESSAGE_FOLDER_DRAFT = 3; // This and the rest: listing only.
+  TEXT_MESSAGE_FOLDER_OUTBOX = 4;
+  TEXT_MESSAGE_FOLDER_FAILED = 5;
+  TEXT_MESSAGE_FOLDER_QUEUED = 6;
+}
+
+message TextMessage {
+  int64 id = 1; // Ignored when creating.
+  int64 thread_id = 2; // The conversation. Ignored when creating.
+  string address = 3; // The other side: a number, or a sender name such as BANK.
+  string body = 4;
+  TextMessageFolder folder = 5;
+  int64 time_ms = 6; // Unix time; creating: 0 is now.
+  bool read = 7; // Creating: always true for a sent one.
+  bool added_by_tap = 8; // By this attachment. Ignored when creating.
+}
+
+message CreateTextMessageRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  TextMessage message = 3;
+}
+
+message CreateTextMessageResponse {
+  TextMessage message = 1; // As read back.
+}
+
+message UpdateTextMessageRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  TextMessage message = 3; // Its id and the new values.
+  repeated string fields = 4; // Any of body, time_ms and read: a message stays in its conversation and folder.
+}
+
+message UpdateTextMessageResponse {
+  TextMessage message = 1; // As read back.
+}
+
+message ListTextMessagesRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+}
+
+message ListTextMessagesResponse {
+  repeated TextMessage messages = 1;
+}
+
+message DeleteDeviceDataRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  DeviceDataKind kind = 3;
+  int64 id = 4;
+}
+
+message DeleteDeviceDataResponse {}

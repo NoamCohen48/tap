@@ -7,6 +7,7 @@ import io.github.noamcohen48.tap.api.v1.StopEmulatorRequest
 import io.github.noamcohen48.tap.api.v1.AnalysisServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppDataServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.DeviceDataServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.AppServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ClientConnectionServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.ConnectRequest
@@ -101,6 +102,7 @@ class TapClient public constructor(
     internal val clientConnections = ClientConnectionServiceGrpcKt.ClientConnectionServiceCoroutineStub(callChannel)
     internal val devices = DeviceServiceGrpcKt.DeviceServiceCoroutineStub(callChannel)
     internal val androidSystem = AndroidSystemServiceGrpcKt.AndroidSystemServiceCoroutineStub(callChannel)
+    internal val deviceData = DeviceDataServiceGrpcKt.DeviceDataServiceCoroutineStub(callChannel)
     internal val apps = AppServiceGrpcKt.AppServiceCoroutineStub(callChannel)
     internal val appData = AppDataServiceGrpcKt.AppDataServiceCoroutineStub(callChannel)
     internal val deviceLog = DeviceLogServiceGrpcKt.DeviceLogServiceCoroutineStub(callChannel)

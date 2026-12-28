@@ -25,6 +25,7 @@ from .common import (
     NotSent,
     command_timeout,
 )
+from .device_data import DEVICE_DATA_KINDS, DeviceRecords
 from .emulator import Emulators
 from .events import NOTIFICATION_ACTIONS, Events
 from .history import Histories
@@ -36,7 +37,7 @@ from .sessions import DEFAULT_IDLE, Sessions
 from .system import CONDITIONS, System
 
 __all__ = [
-    "ACCURACIES", "APP_ACTIONS", "APP_DATA_ACTIONS", "APP_SETTLES", "AUDIO_SOURCES", "CONDITIONS", "DEFAULT_IDLE", "DEFAULT_WAIT",
+    "ACCURACIES", "APP_ACTIONS", "APP_DATA_ACTIONS", "APP_SETTLES", "AUDIO_SOURCES", "CONDITIONS", "DEFAULT_IDLE", "DEVICE_DATA_KINDS", "DEFAULT_WAIT",
     "EXIT_APP_DIED", "EXIT_FAILED", "EXIT_NO_DAEMON", "EXIT_OK", "EXIT_USAGE", "KEYBOARD_ACTIONS", "MICROPHONE_PRESETS",
     "NOTIFICATION_ACTIONS", "PANELS", "PERMISSION_CHOICES", "PINCHES", "ROTATIONS", "SCREEN_ACTIONS", "WAIT_STATES",
     "Agent", "AgentError", "AppDiedStep", "NotSent", "command_timeout",
@@ -44,7 +45,7 @@ __all__ = [
 
 
 @instrument
-class Agent(Sessions, Input, Apps, Events, Screen, System, Media, Profiling, Emulators, Histories):
+class Agent(Sessions, Input, Apps, Events, Screen, System, DeviceRecords, Media, Profiling, Emulators, Histories):
     """Agent steps against the daemon, for one session name.
 
     ``client`` is used as given (tests pass one); otherwise one is created on first use from

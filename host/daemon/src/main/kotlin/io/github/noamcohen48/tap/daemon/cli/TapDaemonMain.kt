@@ -9,6 +9,7 @@ import io.github.noamcohen48.tap.daemon.core.TapDaemon
 import io.github.noamcohen48.tap.daemon.grpc.AppDataService
 import io.github.noamcohen48.tap.daemon.grpc.AppMapService
 import io.github.noamcohen48.tap.daemon.grpc.AndroidSystemService
+import io.github.noamcohen48.tap.daemon.grpc.DeviceDataService
 import io.github.noamcohen48.tap.daemon.grpc.AppService
 import io.github.noamcohen48.tap.daemon.grpc.ClientConnectionService
 import io.github.noamcohen48.tap.daemon.grpc.DAEMON_VERSION
@@ -138,6 +139,7 @@ internal fun serve(
             .addService(DeviceService(daemon))
             .addService(AppService(daemon))
             .addService(AndroidSystemService(daemon))
+            .addService(DeviceDataService(daemon))
             .addService(AppDataService(daemon))
             .addService(DeviceLogService(daemon))
             .addService(HistoryService(daemon))

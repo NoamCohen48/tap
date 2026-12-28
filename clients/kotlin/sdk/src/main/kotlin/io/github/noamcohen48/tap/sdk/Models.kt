@@ -359,6 +359,9 @@ enum class FailureReason {
 
     /** A saved app map or a part of it is not there, its name is taken, the change does not apply to it, or the maps are at their storage limit. */
     APP_MAP,
+
+    /** Android refused a contact, calendar event, call or text message, or the one to remove is not this attachment's. */
+    DEVICE_DATA,
 }
 
 /** Why a device-side wait timed out ([WaitTimeoutException.reason]). */

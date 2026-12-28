@@ -22,6 +22,10 @@ class DeviceCapabilitiesServiceTest {
             io.github.noamcohen48.tap.api.v1.AppServiceGrpc.getServiceDescriptor().methods.map { it.bareMethodName }.toSet(),
             io.github.noamcohen48.tap.host.DeviceCapabilities.appRpcs.keys,
         )
+        assertEquals(
+            io.github.noamcohen48.tap.api.v1.DeviceDataServiceGrpc.getServiceDescriptor().methods.map { it.bareMethodName }.toSet(),
+            io.github.noamcohen48.tap.host.DeviceCapabilities.deviceDataRpcs.keys,
+        )
     }
 
     @Test fun `discovery uses handshake facts without a driver command and checks ownership`() =

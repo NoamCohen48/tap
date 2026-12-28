@@ -141,6 +141,7 @@ nav:
           - Android Emulator: guide/emulator.md
           - Notifications and toasts: guide/notifications.md
           - Files and the gallery: guide/files.md
+          - Contacts, calendar, calls and messages: guide/device-data.md
           - Audio into the microphone: guide/microphone.md
           - Listening to device audio: guide/listening.md
       - Tests:
@@ -164,6 +165,7 @@ nav:
               - Selectors: reference/python/selectors.md
               - App: reference/python/app.md
               - Private app data: reference/python/app-data.md
+              - Contacts, calendar, calls and messages: reference/python/device-data.md
               - Screen: reference/python/screen.md
               - Client and connections: reference/python/client.md
               - Artifacts: reference/python/artifacts.md

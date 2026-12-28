@@ -1080,6 +1080,7 @@ def test_fragment_stack_prints_json(fake, monkeypatch, capsys):
 EXPECTED_TOOLS = {
     "start_intent_activity", "send_broadcast", "start_intent_service", "stop_intent_service",
     "activity_stack", "fragment_stack", "list_services", "list_jobs", "list_alarms", "list_exit_reasons", "list_wake_locks", "audio_usage", "list_location_requests", "list_sensor_listeners", "list_app_ops", "kill_background_app", "run_job", "set_doze", "set_standby_bucket", "unplug_battery", "set_battery_level", "send_trim_memory",
+    "create_contact", "create_calendar_event", "create_call", "create_message", "update_contact", "update_calendar_event", "update_call", "update_message", "list_device_data", "delete_device_data",
     "avds", "emulator_start", "emulator_wait", "emulator_stop", "emulator_network", "emulator_camera", "emulator_action",
 
     "devices", "attach", "sessions", "release", "snapshot", "do", "replay", "tap", "fill", "type", "clear",

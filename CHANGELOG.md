@@ -8,6 +8,15 @@ name the components affected. Earlier releases used independent version lines. T
 
 ### Added, changed and fixed
 
+- **Server, SDKs and tap-agent**: `device.data` puts contacts, calendar events, calls and text messages on the device for
+  the app under test to find, and detach deletes them. What the device had is never changed. If the test or
+  the server crashes, the next attach deletes what was created.
+    - `data.contacts`, `data.calendar_events`, `data.calls` and `data.messages` each have `create`, `list`, `update` and `delete`.
+      An update keeps the record's id and whatever it does not name.
+    - Contacts and calendar events need Android 8, text messages Android 10 and the call log Android 12. No root is needed.
+    - Lists show what is on the device, whoever made it. Nothing is called or sent.
+    - In `tap-agent`: `create-contact`, `update-contact` and the same for `calendar-event`, `call` and `message`; `list-device-data` and
+      `delete-device-data`.
 - **Server and SDKs**: tools that need different versions of Tap work on one machine, for example two virtual environments
   with their own `tap-daemon`. Before, the server that started first was the only one, and tools it did not fit were refused.
     - Versions with different API epochs run side by side in one state directory. They share the device locks, so

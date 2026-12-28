@@ -451,7 +451,8 @@ holds.
 ## What a session puts back
 
 Whatever a session changes on a device through Tap (rotation, [device conditions](device-conditions.md),
-app languages, the mock location, [files it pushed](files.md)) is captured before the first
+app languages, the mock location, [files it pushed](files.md), [contacts and other data it
+added](device-data.md)) is captured before the first
 change, journaled, and restored when the device is detached. When the server died first, the
 next attach restores it. A restore that does not read back quarantines the device rather than
 leaving it changed silently.

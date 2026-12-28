@@ -879,6 +879,21 @@ changes are not journal-restored. A host crash can leave owner-only host spools 
 staging; do not treat those as portable backups. Events contain only package/operation
 (`app_data_*`), never private paths or bytes. See [app-data.md](app-data.md) for decisions.
 
+### DeviceDataService: contacts, calendar, call log, text messages (`device_data.proto`)
+
+Every request carries `client_connection_id` and `attached_device_id`. Runs for the Android user on screen.
+
+| RPC | Semantics |
+|---|---|
+| `CreateContact`, `CreateCalendarEvent`, `CreateCall`, `CreateTextMessage` | Create one record and return it as read back. Its removal is journaled before the first row is written; detach or the next attach removes every record the attachment created. Limits: 10 phones, 10 emails, 5 reminders, 1000 characters for a text, 10 000 for a note, description or message body. A wrong value is `INVALID_ARGUMENT` before anything is sent, and names the field only. |
+| `ListContacts`, `ListCalendarEvents`, `ListCalls`, `ListTextMessages` | The last 1000 records on the device, the last added first, whoever added them; `added_by_tap` marks this attachment's. |
+| `UpdateContact`, `UpdateCalendarEvent`, `UpdateCall`, `UpdateTextMessage` | Change the `fields` named (proto field names) of one record that this attachment created, starting from what is on the device now, and return it as read back. The id stays. An event stays in its calendar, a message in its folder and conversation. An unnamed `end_ms` follows `start_ms`. No fields, or an unknown one, is `INVALID_ARGUMENT`. |
+| `DeleteDeviceData(kind, id)` | Delete one record that this attachment created. Updating or deleting any other is `DEVICE_DATA`. |
+
+Contacts and the calendar need API 26, text messages 29, the call log 31 (`UNSUPPORTED_API`). A refusal by Android, or a
+record that does not read back, is `FAILED_PRECONDITION` / `DEVICE_DATA`. A lost connection during a change is
+`UNAVAILABLE` with an unknown effect, and never repeated. Events have only the operation, never the data. Reasons: [device-data.md](device-data.md).
+
 ### AnalysisService: traces, profiles and heap dumps the caller has (`analysis.proto`)
 
 Analysis of files the caller already holds (a system trace, an ART method trace, a simpleperf profile, an
@@ -970,6 +985,7 @@ status without the trailer, for `UNKNOWN`. For a driver command answered with an
 | Device quarantined | `FAILED_PRECONDITION` | `DEVICE_QUARANTINED` |
 | App lifecycle postcondition | `FAILED_PRECONDITION` | `APP_LIFECYCLE` |
 | Debuggable private data refused/failed (stable `detail`) | `FAILED_PRECONDITION` | `APP_DATA` |
+| Contacts, calendar, calls or messages: Android refused, a record did not read back, or the one to remove is not this attachment's | `FAILED_PRECONDITION` | `DEVICE_DATA` |
 | Driver build mismatch | `FAILED_PRECONDITION` | `DRIVER_BUILD_MISMATCH` |
 | ADB reap uncertain | `FAILED_PRECONDITION` | `ADB_REAP_UNCERTAIN` |
 | Host-issued driver command failed | `FAILED_PRECONDITION` | `DRIVER_COMMAND` |

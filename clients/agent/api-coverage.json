@@ -29,6 +29,13 @@
       "StartIntentService": ["start_intent_service"],
       "StopIntentService": ["stop_intent_service"]
     },
+    "tap.v1.DeviceDataService": {
+      "CreateContact": ["create_contact"], "ListContacts": ["list_device_data"], "UpdateContact": ["update_contact"],
+      "CreateCalendarEvent": ["create_calendar_event"], "ListCalendarEvents": ["list_device_data"], "UpdateCalendarEvent": ["update_calendar_event"],
+      "CreateCall": ["create_call"], "ListCalls": ["list_device_data"], "UpdateCall": ["update_call"],
+      "CreateTextMessage": ["create_message"], "ListTextMessages": ["list_device_data"], "UpdateTextMessage": ["update_message"],
+      "DeleteDeviceData": ["delete_device_data"]
+    },
     "tap.v1.ClientConnectionService": {
       "Connect": ["attach"], "Disconnect": ["release"], "Info": ["server_info"], "ListConnections": ["sessions", "devices"]
     },
@@ -127,6 +134,30 @@
     ],
     "Analysis": [
       {"methods": ["trace", "leaks", "cpu_profile"], "tools": ["analyze"]}
+    ],
+    "Contacts": [
+      {"methods": ["create"], "tools": ["create_contact"]},
+      {"methods": ["list"], "tools": ["list_device_data"]},
+      {"methods": ["update"], "tools": ["update_contact"]},
+      {"methods": ["delete"], "tools": ["delete_device_data"]}
+    ],
+    "CalendarEvents": [
+      {"methods": ["create"], "tools": ["create_calendar_event"]},
+      {"methods": ["list"], "tools": ["list_device_data"]},
+      {"methods": ["update"], "tools": ["update_calendar_event"]},
+      {"methods": ["delete"], "tools": ["delete_device_data"]}
+    ],
+    "PhoneCalls": [
+      {"methods": ["create"], "tools": ["create_call"]},
+      {"methods": ["list"], "tools": ["list_device_data"]},
+      {"methods": ["update"], "tools": ["update_call"]},
+      {"methods": ["delete"], "tools": ["delete_device_data"]}
+    ],
+    "TextMessages": [
+      {"methods": ["create"], "tools": ["create_message"]},
+      {"methods": ["list"], "tools": ["list_device_data"]},
+      {"methods": ["update"], "tools": ["update_message"]},
+      {"methods": ["delete"], "tools": ["delete_device_data"]}
     ],
     "App": [
       {"methods": ["capture_performance"], "tools": ["perf"]},

@@ -43,6 +43,13 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         ["activity-stack", "fragment-stack", "list-services", "list-jobs", "list-alarms", "list-exit-reasons", "list-wake-locks", "audio-usage", "list-location-requests", "list-sensor-listeners", "list-app-ops", "kill-background-app", "run-job", "set-doze", "set-standby-bucket", "unplug-battery", "set-battery-level", "send-trim-memory", "start-intent-activity", "send-broadcast", "start-intent-service", "stop-intent-service"],
     ),
     (
+        "Contacts, calendar, calls and messages",
+        "Put known data on the device before driving an app that reads it. `release` deletes what the "
+        "session created, and nothing the device had. A `create-…` command prints the record as Android kept it, with "
+        "the id that `update-…` and `delete-device-data` take.",
+        ["create-contact", "create-calendar-event", "create-call", "create-message", "list-device-data", "update-contact", "update-calendar-event", "update-call", "update-message", "delete-device-data"],
+    ),
+    (
         "Reading the screen",
         "`snapshot` is the main way to see the screen: text, one node per line, grouped by window, "
         "each with a ref (`@e12`) to act on. A ref names a selector the server found to match "

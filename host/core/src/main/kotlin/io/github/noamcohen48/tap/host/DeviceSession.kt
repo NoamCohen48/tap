@@ -285,6 +285,9 @@ class DeviceSession private constructor(
      */
     val androidSystem = AndroidSystem(this, adb)
 
+    /** Contacts, calendar, call log and text messages; what is added leaves again on detach. */
+    val data = DeviceData(this)
+
     fun app(packageName: String): AppLifecycle {
         require(!isDriverPackage(packageName)) { "$packageName is Tap's driver, not an app lifecycle target" }
         checkAdmissible()
@@ -464,6 +467,8 @@ class DeviceSession private constructor(
 
     internal suspend fun captureBeforeChange(
         keys: List<String>,
+        /** Keys that nothing on the device can have yet, so they are absent without a read. */
+        absent: Set<String> = emptySet(),
         validate: (SavedState) -> Unit = {},
     ) {
         savedStateMutex.withLock {
@@ -472,7 +477,7 @@ class DeviceSession private constructor(
             guardAdb {
                 val captured = missing.map { key ->
                     val boot = journal.bootId.takeIf { key.startsWith("emulator:") }
-                    SavedState(key, adb.state.read(serial, key), boot, emulatorInstanceId.takeIf { boot != null }).also(validate)
+                    SavedState(key, if (key in absent) null else adb.state.read(serial, key), boot, emulatorInstanceId.takeIf { boot != null }).also(validate)
                 }
                 val next = journal.copy(savedState = savedState + captured, updatedAtEpochMs = System.currentTimeMillis())
                 store.write(next)

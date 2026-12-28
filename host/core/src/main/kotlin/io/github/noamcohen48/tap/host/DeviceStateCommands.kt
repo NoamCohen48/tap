@@ -166,6 +166,8 @@ open class DeviceStateCommands(
                 adb.files.fileInfo(serial, parsed.path)?.let { "present" }
             }
 
+            is StateKey.DeviceData -> adb.readDeviceData(serial, listOf(parsed)).getValue(parsed.id)
+
             is StateKey.Property -> {
                 exec(serial, "shell", "getprop", parsed.name).trim().takeUnless { it.isEmpty() }
             }
@@ -322,6 +324,11 @@ open class DeviceStateCommands(
                 }
             }
 
+            is StateKey.DeviceData -> {
+                check(value == null) { "added device data can only be restored as absent, not $value" }
+                adb.removeDeviceData(serial, listOf(parsed))
+            }
+
             is StateKey.Property -> {
                 // An empty value is how getprop reports a property that was never set.
                 exec(serial, "shell", "setprop", parsed.name, shellQuote(value ?: ""))
@@ -413,7 +420,10 @@ open class DeviceStateCommands(
             write(serial, StateKey.ACCELEROMETER_ROTATION, "0")
         }
         if (entries.any { it.key.startsWith("emulator:") }) adb.emulator.avdName(serial)
-        for (entry in entries.asReversed()) {
+        val data = entries.mapNotNull { StateKey.parse(it.key) as? StateKey.DeviceData }
+        // Before the rest: removing messages needs the mode that is restored after it.
+        adb.removeDeviceData(serial, data)
+        for (entry in entries.filter { StateKey.parse(it.key) !is StateKey.DeviceData }.asReversed()) {
             if (entry.key == "emulator:speed") {
                 adb.emulator.writeState(serial, "speed", entry.value, restoring = true)
             } else {
@@ -423,9 +433,14 @@ open class DeviceStateCommands(
         if (rotation.isNotEmpty()) settleRotation(serial, rotation)
         // Final verification is fresh, not the last settle observation. Non-rotation reads stay typed.
         val restoredRotation = readRotationSettings(serial, rotation.map { it.key })
+        val leftData = adb.readDeviceData(serial, data)
         val wrong =
             entries.mapNotNull { entry ->
-                (if (entry.key in StateKey.ROTATION) restoredRotation.getValue(entry.key) else read(serial, entry.key)).let { actual ->
+                when (entry.key) {
+                    in StateKey.ROTATION -> restoredRotation.getValue(entry.key)
+                    in leftData -> leftData.getValue(entry.key)
+                    else -> read(serial, entry.key)
+                }.let { actual ->
                     "${entry.key}=$actual (expected ${entry.value})".takeUnless { StateKey.holds(entry.key, entry.value, actual) }
                 }
             }

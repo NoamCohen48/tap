@@ -91,6 +91,9 @@ enum FailureReason {
   // name is taken (ALREADY_EXISTS), the change does not apply to it (FAILED_PRECONDITION) or the
   // maps are at their storage limit (RESOURCE_EXHAUSTED).
   FAILURE_REASON_APP_MAP = 33;
+  // Contacts, calendar, call log or messages: Android refused the read or the change, a record did
+  // not read back, or the one to remove was not added by this attachment (FAILED_PRECONDITION).
+  FAILURE_REASON_DEVICE_DATA = 34;
 }
 
 // What a failed call did to the device. Only NOT_STARTED makes it safe to repeat blindly.

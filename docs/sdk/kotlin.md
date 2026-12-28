@@ -518,6 +518,22 @@ val log = device.pullFile("/sdcard/Android/data/com.example.shop/files/log.txt")
 device.pullFile("/data/local/tmp/trace.txt", Path.of("out/trace.txt"))
 ```
 
+### Contacts, calendar, calls and messages
+
+From [Contacts, calendar, calls and messages](../guide/device-data.md). Times are `Instant`; a `LocalDate`
+makes an all-day event. Each kind has `create`, `list`, `update` and
+`delete`, and detach deletes what was created.
+
+```kotlin
+val ann = device.data.contacts.create("Ann Lee", phones = listOf(ContactPhone("+15550100", ContactPointType.WORK)))
+device.data.calendarEvents.create("Stand-up", Instant.now().plus(2, ChronoUnit.HOURS), reminderMinutes = listOf(10))
+device.data.calls.create("+15550100", PhoneCallType.MISSED, name = "Ann Lee")
+device.data.messages.create("BANK", "Your code is 1234")
+check(device.data.contacts.list().first { it.id == ann.id }.addedByTap)
+device.data.contacts.update(ann, name = "Ann Cohen")  // the rest stays
+device.data.contacts.delete(ann)  // before detach
+```
+
 ### Audio into the microphone
 
 From [Audio into the microphone](../guide/microphone.md). `device.microphone(preset)` runs its

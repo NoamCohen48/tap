@@ -43,6 +43,7 @@ class FailureReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     FAILURE_REASON_CAPTURE_BACKEND_MISSING: _ClassVar[FailureReason]
     FAILURE_REASON_AUDIO_CAPTURE: _ClassVar[FailureReason]
     FAILURE_REASON_APP_MAP: _ClassVar[FailureReason]
+    FAILURE_REASON_DEVICE_DATA: _ClassVar[FailureReason]
 
 class CallOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -84,6 +85,7 @@ FAILURE_REASON_RECORDING: FailureReason
 FAILURE_REASON_CAPTURE_BACKEND_MISSING: FailureReason
 FAILURE_REASON_AUDIO_CAPTURE: FailureReason
 FAILURE_REASON_APP_MAP: FailureReason
+FAILURE_REASON_DEVICE_DATA: FailureReason
 CALL_OUTCOME_UNSPECIFIED: CallOutcome
 CALL_OUTCOME_NOT_STARTED: CallOutcome
 CALL_OUTCOME_FAILED_AFTER_START: CallOutcome
