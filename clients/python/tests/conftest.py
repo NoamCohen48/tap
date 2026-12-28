@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import pathlib
 import threading
+from collections.abc import Mapping
 
 import pytest  # type: ignore[import-not-found]
 from tap_e2e import App, Device
@@ -27,7 +28,11 @@ _installed: set[str] = set()
 _lock = threading.Lock()
 
 
-def launch(device: Device, activity: str = ".MainActivity") -> App:
+def launch(
+    device: Device,
+    activity: str = ".MainActivity",
+    extras: Mapping[str, str | bool | int] | None = None,
+) -> App:
     """Installs once per process per device, then cold-launches the given activity."""
     app = device.app(PACKAGE)
     with _lock:
@@ -35,7 +40,7 @@ def launch(device: Device, activity: str = ".MainActivity") -> App:
         _installed.add(device.serial)
     if first or not app.is_installed():
         app.install(str(APK))
-    app.cold_launch(activity)
+    app.cold_launch(activity, extras=extras)
     return app
 
 
