@@ -25,35 +25,35 @@ import io.github.noamcohen48.tap.api.v1.HideKeyboard
 import io.github.noamcohen48.tap.api.v1.ListNotifications
 import io.github.noamcohen48.tap.api.v1.LongTap
 import io.github.noamcohen48.tap.api.v1.MultiTap
-import io.github.noamcohen48.tap.api.v1.SelectorNarrowing
-import io.github.noamcohen48.tap.api.v1.TimedPress
 import io.github.noamcohen48.tap.api.v1.NotificationList
 import io.github.noamcohen48.tap.api.v1.OpenNotification
 import io.github.noamcohen48.tap.api.v1.OpenSystemPanel
 import io.github.noamcohen48.tap.api.v1.PerformAccessibilityAction
 import io.github.noamcohen48.tap.api.v1.PerformImeAction
-import io.github.noamcohen48.tap.api.v1.SetProgress
 import io.github.noamcohen48.tap.api.v1.PermissionPrompt
 import io.github.noamcohen48.tap.api.v1.Pinch
 import io.github.noamcohen48.tap.api.v1.PressKey
 import io.github.noamcohen48.tap.api.v1.Scroll
 import io.github.noamcohen48.tap.api.v1.Selector
+import io.github.noamcohen48.tap.api.v1.SelectorNarrowing
 import io.github.noamcohen48.tap.api.v1.SetClipboard
-import io.github.noamcohen48.tap.api.v1.SetLocation
 import io.github.noamcohen48.tap.api.v1.SetDisplayRotation
+import io.github.noamcohen48.tap.api.v1.SetLocation
 import io.github.noamcohen48.tap.api.v1.SetOrientation
+import io.github.noamcohen48.tap.api.v1.SetProgress
 import io.github.noamcohen48.tap.api.v1.SetText
 import io.github.noamcohen48.tap.api.v1.Snapshot
 import io.github.noamcohen48.tap.api.v1.Swipe
 import io.github.noamcohen48.tap.api.v1.Tap
+import io.github.noamcohen48.tap.api.v1.TimedPress
 import io.github.noamcohen48.tap.api.v1.Toast
 import io.github.noamcohen48.tap.api.v1.TypeText
 import io.github.noamcohen48.tap.api.v1.UnfreezeRotation
 import io.github.noamcohen48.tap.api.v1.WaitAppVisible
 import io.github.noamcohen48.tap.api.v1.WaitGone
-import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitPermissionPrompt
 import io.github.noamcohen48.tap.api.v1.WaitScreenStable
+import io.github.noamcohen48.tap.api.v1.WaitState
 import io.github.noamcohen48.tap.api.v1.WaitVisible
 import io.github.noamcohen48.tap.driver.engine.CommandContext
 import io.github.noamcohen48.tap.protocol.CommandFailure
@@ -89,7 +89,8 @@ internal class DriverCommandEngine(
     private val compiler = SelectorCompiler()
     private val objects = UiObjectAccess(device)
     private val visibleBounds = VisibleBounds(instrumentation.context)
-    private val gestures = GestureCommands(instrumentation, device, objects, TouchReachability { instrumentation.uiAutomation }, visibleBounds, faults)
+    private val gestures =
+        GestureCommands(instrumentation, device, objects, TouchReachability { instrumentation.uiAutomation }, visibleBounds, faults)
     private val textInput = TextInputCommands(instrumentation, objects)
     private val rotation = RotationCommands(instrumentation, device)
     private val screen = ScreenCommands(instrumentation)
@@ -131,9 +132,10 @@ internal class DriverCommandEngine(
                     narrowing = if (compiledOk) explainMiss(context, request, failure) else null,
                 )
             }
-        val withFeedback = gestures.touchFeedback?.let { feedback ->
-            response.toBuilder().setResult(response.result.toBuilder().setTouchFeedback(feedback)).build()
-        } ?: response
+        val withFeedback =
+            gestures.touchFeedback?.let { feedback ->
+                response.toBuilder().setResult(response.result.toBuilder().setTouchFeedback(feedback)).build()
+            } ?: response
         return withFeedback.stamped(context.elapsed(), context.requestId, generation)
     }
 
@@ -234,7 +236,8 @@ internal class DriverCommandEngine(
         override fun performAccessibilityAction(command: PerformAccessibilityAction) =
             accessibilityActions.perform(context, selectors[command.selector], command)
 
-        override fun setProgress(command: SetProgress) = accessibilityActions.setProgress(context, selectors[command.selector], command.value)
+        override fun setProgress(command: SetProgress) =
+            accessibilityActions.setProgress(context, selectors[command.selector], command.value)
 
         override fun setLocation(command: SetLocation) = location.set(context, command)
 
@@ -260,7 +263,8 @@ internal class DriverCommandEngine(
 
         override fun snapshot(command: Snapshot): ElementSnapshot = queries.snapshot(selectors[command.selector])
 
-        override fun waitVisible(command: WaitVisible) = waits.waitVisible(context, selectors[command.selector], exactlyOne = command.exactlyOne)
+        override fun waitVisible(command: WaitVisible) =
+            waits.waitVisible(context, selectors[command.selector], exactlyOne = command.exactlyOne)
 
         override fun waitGone(command: WaitGone) = waits.waitGone(context, selectors[command.selector])
 

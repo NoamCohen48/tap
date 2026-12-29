@@ -92,7 +92,9 @@ def test_phone_settings_are_explicit_forwarded_once_and_not_reset_on_close(tmp_p
             initial = await watcher.get_touch_indicators(
                 watch.GetTouchIndicatorsRequest(serial="serial"), ctx
             )
-            assert not initial.indicators.show_taps and initial.indicators.pointer_location
+            assert (
+                not initial.indicators.show_taps and initial.indicators.pointer_location
+            )
             request = watch.SetTouchIndicatorsRequest(serial="serial", show_taps=True)
             changed = await watcher.set_touch_indicators(request, ctx)
             assert changed.indicators.show_taps and changed.indicators.pointer_location

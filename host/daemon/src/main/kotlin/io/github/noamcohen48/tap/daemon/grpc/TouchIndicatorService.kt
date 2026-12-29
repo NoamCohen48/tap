@@ -1,9 +1,9 @@
 package io.github.noamcohen48.tap.daemon.grpc
 
-import io.github.noamcohen48.tap.api.v1.GetTouchIndicatorsResponse
-import io.github.noamcohen48.tap.api.v1.SetTouchIndicatorsResponse
 import io.github.noamcohen48.tap.api.v1.GetTouchIndicatorsRequest
+import io.github.noamcohen48.tap.api.v1.GetTouchIndicatorsResponse
 import io.github.noamcohen48.tap.api.v1.SetTouchIndicatorsRequest
+import io.github.noamcohen48.tap.api.v1.SetTouchIndicatorsResponse
 import io.github.noamcohen48.tap.api.v1.TouchIndicatorServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.TouchIndicators
 import io.github.noamcohen48.tap.daemon.core.DeviceStatus
@@ -17,19 +17,26 @@ class TouchIndicatorService(
     override suspend fun getTouchIndicators(request: GetTouchIndicatorsRequest): GetTouchIndicatorsResponse =
         reply {
             online(request.serial)
-            GetTouchIndicatorsResponse.newBuilder()
-                .setIndicators(daemon.config.adb.touchIndicators(request.serial).toProto()).build()
+            GetTouchIndicatorsResponse
+                .newBuilder()
+                .setIndicators(
+                    daemon.config.adb
+                        .touchIndicators(request.serial)
+                        .toProto(),
+                ).build()
         }
 
     override suspend fun setTouchIndicators(request: SetTouchIndicatorsRequest): SetTouchIndicatorsResponse =
         reply {
             argument(request.hasShowTaps() || request.hasPointerLocation()) { "set at least one touch indicator" }
             online(request.serial)
-            val indicators = daemon.config.adb.setTouchIndicators(
-                request.serial,
-                request.showTaps.takeIf { request.hasShowTaps() },
-                request.pointerLocation.takeIf { request.hasPointerLocation() },
-            ).toProto()
+            val indicators =
+                daemon.config.adb
+                    .setTouchIndicators(
+                        request.serial,
+                        request.showTaps.takeIf { request.hasShowTaps() },
+                        request.pointerLocation.takeIf { request.hasPointerLocation() },
+                    ).toProto()
             SetTouchIndicatorsResponse.newBuilder().setIndicators(indicators).build()
         }
 

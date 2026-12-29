@@ -9,7 +9,6 @@ import androidx.test.uiautomator.UiObject2
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.Fling
 import io.github.noamcohen48.tap.api.v1.MultiTap
-import io.github.noamcohen48.tap.api.v1.TimedPress
 import io.github.noamcohen48.tap.api.v1.OpenSystemPanel
 import io.github.noamcohen48.tap.api.v1.Pinch
 import io.github.noamcohen48.tap.api.v1.PinchDirection
@@ -18,6 +17,7 @@ import io.github.noamcohen48.tap.api.v1.Scroll
 import io.github.noamcohen48.tap.api.v1.Swipe
 import io.github.noamcohen48.tap.api.v1.SystemPanel
 import io.github.noamcohen48.tap.api.v1.Tap
+import io.github.noamcohen48.tap.api.v1.TimedPress
 import io.github.noamcohen48.tap.driver.engine.CommandContext
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.DEFAULT_GESTURE_PERCENT
@@ -42,9 +42,12 @@ internal class GestureCommands(
     var touchFeedback: io.github.noamcohen48.tap.api.v1.TouchFeedback? = null
         private set
 
-    fun resetFeedback() { touchFeedback = null }
+    fun resetFeedback() {
+        touchFeedback = null
+    }
 
     private val pointer = PointerGestures({ instrumentation.uiAutomation }, instrumentation.context.resources.displayMetrics.density)
+
     /**
      * Taps the one matching node's visible centre, whatever its state: what the app does with it
      * is for the test. On the default display the touch goes to the point the occlusion check
@@ -69,17 +72,24 @@ internal class GestureCommands(
         if (element.displayId == Display.DEFAULT_DISPLAY) pointer.longTap(point) else element.longClick()
     }
 
-    fun multiTap(context: CommandContext, command: MultiTap, target: CompiledSelector) {
+    fun multiTap(
+        context: CommandContext,
+        command: MultiTap,
+        target: CompiledSelector,
+    ) {
         val interval = if (command.hasIntervalMs()) command.intervalMs else DEFAULT_TAP_INTERVAL_MS
         gesture(context, target, ::center, multiTapDurationMs(command.count, interval), true) { _, point ->
             pointer.multiTap(point, command.count, interval)
         }
     }
 
-    fun hold(context: CommandContext, command: TimedPress, target: CompiledSelector) =
-        gesture(context, target, ::center, command.durationMs, true) { _, point ->
-            pointer.hold(point, command.durationMs)
-        }
+    fun hold(
+        context: CommandContext,
+        command: TimedPress,
+        target: CompiledSelector,
+    ) = gesture(context, target, ::center, command.durationMs, true) { _, point ->
+        pointer.hold(point, command.durationMs)
+    }
 
     /** Two taps on the element's visible centre as one gesture (Android's double-tap timing). */
     fun doubleTap(
@@ -109,7 +119,12 @@ internal class GestureCommands(
                 }
             }
         gesture(context, source, ::center) { _, from ->
-            touchFeedback = touchFeedback?.toBuilder()?.setEndX(to.x)?.setEndY(to.y)?.build()
+            touchFeedback =
+                touchFeedback
+                    ?.toBuilder()
+                    ?.setEndX(to.x)
+                    ?.setEndY(to.y)
+                    ?.build()
             pointer.drag(from, to)
         }
     }
@@ -226,6 +241,7 @@ internal class GestureCommands(
      * scroll, fling, pinch) refresh the node once more, so a node that goes stale in between is
      * `STALE_DURING_COMMAND`.
      */
+
     /**
      * Where [PointerGestures] puts the finger down: the node's visible centre, as `UiObject2`
      * computes it but clipped to its window's real frame ([VisibleBounds]). The gestures that
@@ -251,19 +267,33 @@ internal class GestureCommands(
                 throw CommandFailure(ErrorCode.ERR_UNSUPPORTED, message = "Timed presses and counted taps require the default display")
             }
             if (minimumDurationMs > context.remainingMs()) {
-                throw CommandFailure(ErrorCode.ERR_DEADLINE_EXCEEDED, message = "The touch sequence does not fit in the remaining command deadline; no input was sent")
+                throw CommandFailure(
+                    ErrorCode.ERR_DEADLINE_EXCEEDED,
+                    message = "The touch sequence does not fit in the remaining command deadline; no input was sent",
+                )
             }
             // Snapshot before the gate, while the node is still valid. Other displays are not
             // shown by the watcher's default-display video, so never publish their geometry.
-            val feedback = if (element.displayId == Display.DEFAULT_DISPLAY) {
-                val bounds = element.visibleBounds
-                io.github.noamcohen48.tap.api.v1.TouchFeedback.newBuilder()
-                    .setDisplayWidth(device.displayWidth).setDisplayHeight(device.displayHeight)
-                    .setX(point.x).setY(point.y)
-                    .setBounds(io.github.noamcohen48.tap.api.v1.Bounds.newBuilder()
-                        .setLeft(bounds.left).setTop(bounds.top).setRight(bounds.right).setBottom(bounds.bottom))
-                    .build()
-            } else null
+            val feedback =
+                if (element.displayId == Display.DEFAULT_DISPLAY) {
+                    val bounds = element.visibleBounds
+                    io.github.noamcohen48.tap.api.v1.TouchFeedback
+                        .newBuilder()
+                        .setDisplayWidth(device.displayWidth)
+                        .setDisplayHeight(device.displayHeight)
+                        .setX(point.x)
+                        .setY(point.y)
+                        .setBounds(
+                            io.github.noamcohen48.tap.api.v1.Bounds
+                                .newBuilder()
+                                .setLeft(bounds.left)
+                                .setTop(bounds.top)
+                                .setRight(bounds.right)
+                                .setBottom(bounds.bottom),
+                        ).build()
+                } else {
+                    null
+                }
             // Atomically refuses on cancel, deadline, or a poisoned session; otherwise
             // cancellation is ignored from here on and the gesture result is definitive.
             context.markMutationStarted()
