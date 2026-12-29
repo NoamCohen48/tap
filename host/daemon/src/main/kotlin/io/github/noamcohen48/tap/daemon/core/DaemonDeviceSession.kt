@@ -6,6 +6,7 @@ import io.github.noamcohen48.tap.host.AppProfile
 import io.github.noamcohen48.tap.host.AppProfileConfig
 import io.github.noamcohen48.tap.host.DeviceConditions
 import io.github.noamcohen48.tap.host.DeviceFiles
+import io.github.noamcohen48.tap.host.DeviceData
 import io.github.noamcohen48.tap.host.DeviceSession
 import io.github.noamcohen48.tap.host.DeviceSessionConfig
 import io.github.noamcohen48.tap.host.DeviceWifi
@@ -32,6 +33,9 @@ internal interface DaemonDeviceSession {
     fun app(packageName: String): AppLifecycle
 
     val androidSystem: AndroidSystem get() = throw UnsupportedOperationException("no Android system operations in this session")
+
+    /** Contacts, calendar, call log and text messages. */
+    val data: DeviceData get() = throw UnsupportedOperationException("no device data in this session")
 
     /** Whether [packageName] is installed now; fakes without a device leave the default. */
     suspend fun isInstalled(packageName: String): Boolean = throw UnsupportedOperationException("no packages in this session")
@@ -108,6 +112,7 @@ private class CoreDeviceSessionAdapter(
     override fun app(packageName: String): AppLifecycle = delegate.app(packageName)
 
     override val androidSystem: AndroidSystem get() = delegate.androidSystem
+    override val data: DeviceData get() = delegate.data
 
     override suspend fun isInstalled(packageName: String): Boolean = delegate.app(packageName).isInstalled()
 

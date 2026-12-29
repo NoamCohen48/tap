@@ -155,6 +155,10 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_LIST_SENSOR_LISTENERS: _ClassVar[CapabilityId]
     CAPABILITY_LIST_APP_OPS: _ClassVar[CapabilityId]
     CAPABILITY_FRAGMENT_STACK: _ClassVar[CapabilityId]
+    CAPABILITY_CONTACTS: _ClassVar[CapabilityId]
+    CAPABILITY_CALENDAR_EVENTS: _ClassVar[CapabilityId]
+    CAPABILITY_CALL_LOG: _ClassVar[CapabilityId]
+    CAPABILITY_TEXT_MESSAGES: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -193,6 +197,7 @@ class CapabilityRequirement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL: _ClassVar[CapabilityRequirement]
     CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL: _ClassVar[CapabilityRequirement]
+    CAPABILITY_REQUIREMENT_CONTENT_PROVIDER: _ClassVar[CapabilityRequirement]
 CAPABILITY_UNSPECIFIED: CapabilityId
 CAPABILITY_DEVICE_INFO: CapabilityId
 CAPABILITY_PRESS_KEY: CapabilityId
@@ -338,6 +343,10 @@ CAPABILITY_LIST_LOCATION_REQUESTS: CapabilityId
 CAPABILITY_LIST_SENSOR_LISTENERS: CapabilityId
 CAPABILITY_LIST_APP_OPS: CapabilityId
 CAPABILITY_FRAGMENT_STACK: CapabilityId
+CAPABILITY_CONTACTS: CapabilityId
+CAPABILITY_CALENDAR_EVENTS: CapabilityId
+CAPABILITY_CALL_LOG: CapabilityId
+CAPABILITY_TEXT_MESSAGES: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus
@@ -367,6 +376,7 @@ CAPABILITY_REQUIREMENT_PROFILEABLE_APP: CapabilityRequirement
 CAPABILITY_REQUIREMENT_APP_PROFILE_ACTIVE: CapabilityRequirement
 CAPABILITY_REQUIREMENT_ROOT_ADB_SHELL: CapabilityRequirement
 CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL: CapabilityRequirement
+CAPABILITY_REQUIREMENT_CONTENT_PROVIDER: CapabilityRequirement
 
 class DeviceCapability(_message.Message):
     __slots__ = ("id", "status", "reasons", "required_api", "requirements", "detail")

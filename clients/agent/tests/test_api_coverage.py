@@ -12,13 +12,17 @@ from tap_e2e import (
     Analysis,
     App,
     AppData,
+    CalendarEvents,
+    Contacts,
     Device,
     Element,
     Elements,
     History,
+    PhoneCalls,
     Selector,
     TapClient,
     TapConnection,
+    TextMessages,
 )
 from tap_e2e import _gen as pb
 from tap_e2e.element import ElementWait
@@ -32,7 +36,7 @@ from .test_reference import _generator
 
 ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = json.loads((ROOT / "clients/agent/api-coverage.json").read_text())
-SDK = (TapClient, TapConnection, Analysis, Device, App, AppData, Element, Elements, ElementWait, Screen, Selector, History)
+SDK = (TapClient, TapConnection, Analysis, Device, Contacts, CalendarEvents, PhoneCalls, TextMessages, App, AppData, Element, Elements, ElementWait, Screen, Selector, History)
 
 
 @pytest.fixture(scope="module")

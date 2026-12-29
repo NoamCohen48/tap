@@ -198,6 +198,24 @@ object DeviceCapabilities {
         "StopIntentService" to CAPABILITY_STOP_INTENT_SERVICE,
     )
 
+    val deviceDataRpcs: Map<String, Set<CapabilityId>> =
+        mapOf(
+            "CreateContact" to setOf(CAPABILITY_CONTACTS),
+            "UpdateContact" to setOf(CAPABILITY_CONTACTS),
+            "ListContacts" to setOf(CAPABILITY_CONTACTS),
+            "CreateCalendarEvent" to setOf(CAPABILITY_CALENDAR_EVENTS),
+            "UpdateCalendarEvent" to setOf(CAPABILITY_CALENDAR_EVENTS),
+            "ListCalendarEvents" to setOf(CAPABILITY_CALENDAR_EVENTS),
+            "CreateCall" to setOf(CAPABILITY_CALL_LOG),
+            "UpdateCall" to setOf(CAPABILITY_CALL_LOG),
+            "ListCalls" to setOf(CAPABILITY_CALL_LOG),
+            "CreateTextMessage" to setOf(CAPABILITY_TEXT_MESSAGES),
+            "UpdateTextMessage" to setOf(CAPABILITY_TEXT_MESSAGES),
+            "ListTextMessages" to setOf(CAPABILITY_TEXT_MESSAGES),
+            "DeleteDeviceData" to setOf(CAPABILITY_CONTACTS, CAPABILITY_CALENDAR_EVENTS, CAPABILITY_CALL_LOG, CAPABILITY_TEXT_MESSAGES),
+        )
+    private val deviceData = deviceDataRpcs.values.flatten().toSet()
+
     private val pages =
         setOf(
             CAPABILITY_ACCESSIBILITY_PAGE_UP,
@@ -217,7 +235,7 @@ object DeviceCapabilities {
     private val recording =
         setOf(CAPABILITY_RECORD_VIDEO, CAPABILITY_RECORD_AUDIO_OUTPUT, CAPABILITY_RECORD_AUDIO_PLAYBACK, CAPABILITY_RECORD_AUDIO_MIC)
     private val listening = setOf(CAPABILITY_LISTEN_AUDIO_OUTPUT, CAPABILITY_LISTEN_AUDIO_PLAYBACK, CAPABILITY_LISTEN_AUDIO_MIC)
-    private val ids = (commands.values + deviceRpcs.values.flatten() + appRpcs.values.flatten() + actions + androidSystemRpcs.values + CAPABILITY_START_INTENT_FOREGROUND_SERVICE).distinct().sortedBy { it.number }
+    private val ids = (commands.values + deviceRpcs.values.flatten() + appRpcs.values.flatten() + actions + androidSystemRpcs.values + deviceData + CAPABILITY_START_INTENT_FOREGROUND_SERVICE).distinct().sortedBy { it.number }
 
     /** One result per catalog ID, sorted; no I/O, mutations, UI inspection or permission changes. */
     fun discover(facts: CapabilityFacts): List<DeviceCapability> =
@@ -231,6 +249,9 @@ object DeviceCapabilities {
                     -> SYSTEM_DUMP_API
                     CAPABILITY_SET_STANDBY_BUCKET -> STANDBY_BUCKET_API
                     in androidSystemRpcs.values, CAPABILITY_START_INTENT_FOREGROUND_SERVICE -> 26
+                    CAPABILITY_CONTACTS, CAPABILITY_CALENDAR_EVENTS -> CONTENT_WRITE_API
+                    CAPABILITY_CALL_LOG -> CALL_LOG_API
+                    CAPABILITY_TEXT_MESSAGES -> TEXT_MESSAGES_API
                     CAPABILITY_KEYBOARD_IME_ACTION -> OperationRequirements.IME_ACTION_API
                     in pages -> OperationRequirements.PAGE_ACTION_API
                     CAPABILITY_ACCESSIBILITY_PRESS_AND_HOLD -> OperationRequirements.PRESS_AND_HOLD_API
@@ -254,6 +275,7 @@ object DeviceCapabilities {
             val requirements =
                 buildList<CapabilityRequirement> {
                     if (id in androidSystemRpcs.values || id == CAPABILITY_START_INTENT_FOREGROUND_SERVICE) add(CAPABILITY_REQUIREMENT_ANDROID_SYSTEM_SHELL)
+                    if (id in deviceData) add(CAPABILITY_REQUIREMENT_CONTENT_PROVIDER)
                     if (id in actions) add(CAPABILITY_REQUIREMENT_TARGET_OFFERS_ACTION)
                     if (id == CAPABILITY_DISMISS_KEYGUARD) add(CAPABILITY_REQUIREMENT_NONSECURE_KEYGUARD)
                     if (id == CAPABILITY_CHOOSE_PERMISSION) add(CAPABILITY_REQUIREMENT_PERMISSION_CHOICE_OFFERED)
@@ -347,6 +369,7 @@ object DeviceCapabilities {
                     }
                     if (CAPABILITY_REASON_NETWORK_ADB in reasons) add("Refused: this change would disconnect network ADB.")
                     if (id in androidSystemRpcs.values || id == CAPABILITY_START_INTENT_FOREGROUND_SERVICE) add("Requires the Android system service to expose its shell operation on this build.")
+                    if (id in deviceData) add("The device must have this content provider and open it to the ADB shell, as Android does.")
                     if (id == CAPABILITY_CONNECT_WIFI) add("Requires USB ADB or a local emulator, and a reachable Wi-Fi network.")
                     if (CAPABILITY_REASON_NOT_NEGOTIATED in reasons) add("Driver did not negotiate $wire.")
                     if (CAPABILITY_REASON_FACT_UNAVAILABLE in reasons) add("A required device or host fact could not be established.")

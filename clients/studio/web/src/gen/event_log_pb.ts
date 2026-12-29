@@ -353,7 +353,8 @@ export const AppCallSchema: GenMessage<AppCall> = /*@__PURE__*/
  * A DeviceService condition call. `operation` is the RPC in snake_case: set_animations,
  * set_dark_mode, set_font_scale, set_density, set_network, set_system_locales,
  * set_location, push_file, pull_file, add_media, set_stay_awake, set_show_ime_with_hard_keyboard,
- * set_accessibility_display, inject_microphone, play_microphone.
+ * set_accessibility_display, inject_microphone, play_microphone. A DeviceDataService call has only
+ * its operation (create_contact, list_calls, ...): the log never holds the data itself.
  *
  * @generated from message tap.v1.DeviceCall
  */

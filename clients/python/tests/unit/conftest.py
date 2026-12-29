@@ -20,6 +20,7 @@ from tap_e2e import _gen as pb
 from tap_e2e._gen import (
     analysis_pb2_grpc,
     android_system_pb2_grpc,
+    device_data_pb2_grpc,
     app_data_pb2_grpc,
     app_map_pb2,
     app_map_pb2_grpc,
@@ -1393,6 +1394,69 @@ class FakeTests(test_pb2_grpc.TestServiceServicer):
         yield test_pb2.SaveTestResponse(html=b"<p>the run</p>")
 
 
+class FakeDeviceData(device_data_pb2_grpc.DeviceDataServiceServicer):
+    """Keeps what is added, as the device does, with an id for each record."""
+
+    def __init__(self):
+        self.requests = []
+        self.failure = None
+
+    def _add(self, request, field):
+        self.requests.append(request)
+        record = getattr(request, field)
+        record.id = len(self.requests)
+        record.added_by_tap = True
+        return record
+
+    def CreateContact(self, request, context):
+        if self.failure is not None:
+            fail(context, grpc.StatusCode.FAILED_PRECONDITION, self.failure, "refused")
+        return pb.CreateContactResponse(contact=self._add(request, "contact"))
+
+    def CreateCalendarEvent(self, request, context):
+        return pb.CreateCalendarEventResponse(event=self._add(request, "event"))
+
+    def CreateCall(self, request, context):
+        return pb.CreateCallResponse(call=self._add(request, "call"))
+
+    def CreateTextMessage(self, request, context):
+        return pb.CreateTextMessageResponse(message=self._add(request, "message"))
+
+    def _update(self, request, field):
+        """The changes, as a record: enough to see what was sent."""
+        self.requests.append(request)
+        return getattr(request, field)
+
+    def UpdateContact(self, request, context):
+        return pb.UpdateContactResponse(contact=self._update(request, "contact"))
+
+    def UpdateCalendarEvent(self, request, context):
+        return pb.UpdateCalendarEventResponse(event=self._update(request, "event"))
+
+    def UpdateCall(self, request, context):
+        return pb.UpdateCallResponse(call=self._update(request, "call"))
+
+    def UpdateTextMessage(self, request, context):
+        return pb.UpdateTextMessageResponse(message=self._update(request, "message"))
+
+    def ListContacts(self, request, context):
+        return pb.ListContactsResponse(contacts=[pb.Contact(
+            id=1, contact_id=2, name="Bob", phones=[pb.ContactPhone(number="1", type=99)])])
+
+    def ListCalendarEvents(self, request, context):
+        return pb.ListCalendarEventsResponse(events=[pb.CalendarEvent(id=1, title="x", time_zone="Mars/Base", end_ms=1000)])
+
+    def ListCalls(self, request, context):
+        return pb.ListCallsResponse(calls=[pb.PhoneCall(id=1, number="1", type=pb.PHONE_CALL_TYPE_VOICEMAIL, time_ms=1500), pb.PhoneCall(id=2, type=99)])
+
+    def ListTextMessages(self, request, context):
+        return pb.ListTextMessagesResponse(messages=[pb.TextMessage(id=1, thread_id=3, address="BANK", body="Hi", folder=99)])
+
+    def DeleteDeviceData(self, request, context):
+        self.requests.append(request)
+        return pb.DeleteDeviceDataResponse()
+
+
 class Fake:
     def __init__(self) -> None:
         self.tests = FakeTests()
@@ -1402,6 +1466,7 @@ class Fake:
         self.devices = FakeDevices()
         self.apps = FakeApps()
         self.android = FakeAndroidSystem()
+        self.data = FakeDeviceData()
         self.app_data = FakeAppData()
         self.device_log = FakeDeviceLog()
         self.history = FakeHistory(self.connections, self.devices, self.device_log)
@@ -1420,6 +1485,7 @@ class Fake:
         device_pb2_grpc.add_DeviceServiceServicer_to_server(self.devices, self.server)
         app_pb2_grpc.add_AppServiceServicer_to_server(self.apps, self.server)
         android_system_pb2_grpc.add_AndroidSystemServiceServicer_to_server(self.android, self.server)
+        device_data_pb2_grpc.add_DeviceDataServiceServicer_to_server(self.data, self.server)
         app_data_pb2_grpc.add_AppDataServiceServicer_to_server(self.app_data, self.server)
         device_log_pb2_grpc.add_DeviceLogServiceServicer_to_server(self.device_log, self.server)
         history_pb2_grpc.add_HistoryServiceServicer_to_server(self.history, self.server)

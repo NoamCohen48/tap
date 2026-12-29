@@ -111,6 +111,10 @@ class Device:
         from .android_system import AndroidSystem
 
         self.android = AndroidSystem(self)
+        from .device_data import DeviceData
+
+        self.data: DeviceData = DeviceData(self)
+        """The contacts, calendar events, calls and text messages that apps on the device read."""
         self.screen: Screen = Screen(self)
         """Whatever is visible, without an implicit package predicate."""
         self.logs: DeviceLog = DeviceLog(self)

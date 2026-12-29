@@ -91,6 +91,9 @@ class FailureReason(enum.Enum):
     APP_MAP = "APP_MAP"
     """A saved app map or a part of it is not there, its name is taken, the change does not apply to
     it, or the maps are at their storage limit."""
+    DEVICE_DATA = "DEVICE_DATA"
+    """Android refused a contact, calendar event, call or text message, or the one to remove is
+    not this attachment's."""
 
 
 class WaitReason(enum.Enum):

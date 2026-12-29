@@ -147,6 +147,10 @@ enum class Capability {
     LIST_SENSOR_LISTENERS,
     LIST_APP_OPS,
     FRAGMENT_STACK,
+    CONTACTS,
+    CALENDAR_EVENTS,
+    CALL_LOG,
+    TEXT_MESSAGES,
 }
 
 /** Eligibility, not guaranteed execution success. Conditional and unknown are not unsupported. */
@@ -174,6 +178,7 @@ enum class CapabilityRequirement {
     /** `adb shell` runs as root (`adb root`); microphone injection needs it on Android 10 to 12. */
     ROOT_ADB_SHELL,
     ANDROID_SYSTEM_SHELL,
+    CONTENT_PROVIDER,
     UNKNOWN,
 }
 

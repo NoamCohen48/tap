@@ -27,6 +27,7 @@ top-level files only.
 | `app_map.proto` | `AppMapService` — an app's screens and the actions between them, drawn from kept history or kept as saved maps: GetMap / AddToMap / ListMaps / EditMap / DeleteMap / GetMapPicture / ExportMap / ImportMap |
 | `event_log.proto` | `LoggedEvent`, `AppCall` — a connection's device calls as `Events` returns them |
 | `device.proto` | `DeviceService` — ListDevices / Attach / Detach / Execute / Screenshot / DriverLog / ScreenSnapshot / ResolveRef / StartRecording / StopRecording |
+| `device_data.proto` | `DeviceDataService` — the phone's own contacts, calendar events, calls and text messages: Create…, List… and Update… of each, DeleteDeviceData |
 | `app.proto` | `AppService` — streamed install, uninstall, launch, cold launch, force-stop, clear-data, permissions, process, idle |
 | `wire/wire.proto` | handshake (`Hello`, `Challenge`, `Negotiation`, `Authentication`, `AuthenticationResult`), `Request`, `Response`, host-internal operations, `SyncState`, `ArtifactInfo`, `BlobStart`, `BlobEnd` |
 

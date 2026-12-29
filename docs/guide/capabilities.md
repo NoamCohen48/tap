@@ -63,6 +63,8 @@ not inspect the current screen or probe an operation by executing it.
   it is `CONDITIONAL` with the requirement `ROOT_ADB_SHELL`.
 - `LISTEN_AUDIO_OUTPUT`, `LISTEN_AUDIO_MIC` (API 30) and `LISTEN_AUDIO_PLAYBACK` (API 33) are
   live listening; they need the scrcpy server on the daemon host (`MISSING_HOST_TOOL` without it).
+- `CALL_LOG` requires API 31 and `TEXT_MESSAGES` API 29. They, `CONTACTS` and `CALENDAR_EVENTS` cover creating,
+  listing, updating and deleting [that data](device-data.md), and stay `CONDITIONAL`: a build can lack the content provider or close it to ADB.
 - `CLIPBOARD_READ` normally needs no manual setup: Tap adopts the shell's background-read
   permission on API 29 and later without changing the focused app or IME.
 

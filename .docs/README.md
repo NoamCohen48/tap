@@ -41,6 +41,7 @@ mock or superseded decision. Move what is still open to `framework-gaps.md` firs
 - `tap-outside-panel.md` — `tap_outside_panel`: one tap outside a dialog, menu or sheet.
 - `bounded-scanning.md` — collecting items across a scrolling list.
 - `presence-input-and-screen-power.md` — proposed: clearer presence, input and screen-power guarantees.
+- `device-data.md` — contacts, calendar, call log and text messages for apps to read, and what was left out.
 - `app-data.md` — private data of debuggable apps through `run-as`.
 - `app-deaths.md` — crashes and ANRs as results.
 - `performance-capture.md` — launch timing, system traces and heap capture.

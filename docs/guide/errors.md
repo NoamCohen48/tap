@@ -20,7 +20,9 @@ into another:
 
 Server `reason`s about the device itself: `UNSUPPORTED_API` (the device's Android version is
 too old for the call; the detail is `REQUIRES_API_<n>`), `DEVICE_SETTING` (a device condition
-did not read back as written, for example a dark mode the device locks), and `DEVICE_FILE` (a
+did not read back as written, for example a dark mode the device locks), `DEVICE_DATA` (Android
+refused a [contact, event, call or message](device-data.md), or the one to update or delete was not created by
+this attachment), and `DEVICE_FILE` (a
 file push, pull or gallery add was refused: the file exists and Tap did not create it, its
 directory is missing, it is not a regular file, or it did not read back).
 

@@ -218,10 +218,13 @@ open class AdbPackages(
             .lineSequence()
             .any { it.trim().startsWith("$permission: granted=true") }
 
-    internal suspend fun installedDriverBaseApk(serial: String): String {
+    internal suspend fun installedDriverBaseApk(serial: String): String =
+        driverBaseApk(serial) ?: throw MicrophoneInjectionException("The attached Tap driver has no installed base APK")
+
+    /** The path of the installed driver's APK, or null without one. */
+    internal suspend fun driverBaseApk(serial: String): String? {
         val args = arrayOf("shell", "pm", "path", "io.github.noamcohen48.tap.driver")
         return packagePaths(serial, args.toList(), execResult(serial, *args)).singleOrNull { it.endsWith("/base.apk") }
-            ?: throw MicrophoneInjectionException("The attached Tap driver has no installed base APK")
     }
 
     /** The Linux uid of every installed package (`pm list packages -U`). */

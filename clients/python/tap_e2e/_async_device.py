@@ -41,6 +41,7 @@ _READS = frozenset({
     "device_info", "exists", "snapshot", "screenshot", "wait_app_visible", "wait_visible", "wait_state",
     "ActivityStack", "FragmentStack", "ListServices", "ListJobs", "ListAlarms", "ListExitReasons", "ListWakeLocks",
     "AudioUsage", "ListLocationRequests", "ListSensorListeners", "ListAppOps",
+    "ListContacts", "ListCalendarEvents", "ListCalls", "ListTextMessages",
 })
 
 
@@ -60,6 +61,9 @@ class AsyncDevice:
         from .android_system import AsyncAndroidSystem
 
         self.android = AsyncAndroidSystem(self)
+        from .device_data import AsyncDeviceData
+
+        self.data = AsyncDeviceData(self)
         self.timeouts = timeouts
         self.evidence_policy = evidence_policy
         self.screen = AsyncScreen(self)

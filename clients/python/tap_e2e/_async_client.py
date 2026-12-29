@@ -15,7 +15,7 @@ from ._async_cleanup import _await_rpc, _close_all, _finish, _record_cleanup
 from ._async_device import AsyncDevice
 from ._attach import _attach_request
 from ._discovery import epoch_mismatch, read_descriptor, server_directory
-from ._gen import app_pb2_grpc, client_connection_pb2_grpc, device_pb2_grpc, evidence_pb2_grpc
+from ._gen import app_pb2_grpc, client_connection_pb2_grpc, device_data_pb2_grpc, device_pb2_grpc, evidence_pb2_grpc
 from ._gen.engine_version import API_COMPATIBILITY
 from ._timeouts import Timeouts
 from .client import FIRST_EVENT_TIMEOUT, Endpoint, _map_rpc_error, _no_server_error, server_incompatibility, state_dir
@@ -84,6 +84,7 @@ class AsyncTapClient:
         from ._gen.android_system_pb2_grpc import AndroidSystemServiceStub
 
         self._android_stub = AndroidSystemServiceStub(self._channel)
+        self._data_stub = device_data_pb2_grpc.DeviceDataServiceStub(self._channel)
         self._evidence_stub = evidence_pb2_grpc.EvidenceServiceStub(self._channel)
         self._app_stub = app_pb2_grpc.AppServiceStub(self._channel)
         if not address:

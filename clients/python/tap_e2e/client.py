@@ -33,6 +33,7 @@ from . import _proto
 from ._gen import (
     app_pb2_grpc,
     app_data_pb2_grpc,
+    device_data_pb2_grpc,
     device_log_pb2_grpc,
     client_connection_pb2_grpc,
     device_pb2_grpc,
@@ -413,6 +414,7 @@ class TapClient:
         from ._gen.android_system_pb2_grpc import AndroidSystemServiceStub
 
         self._android_stub = AndroidSystemServiceStub(self.channel)
+        self._data_stub = device_data_pb2_grpc.DeviceDataServiceStub(self.channel)
         self.apps = app_pb2_grpc.AppServiceStub(self.channel)
         self.app_data = app_data_pb2_grpc.AppDataServiceStub(self.channel)
         self.device_log = device_log_pb2_grpc.DeviceLogServiceStub(self.channel)

@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.sdk
 
 import com.google.protobuf.ByteString
 import io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt
+import io.github.noamcohen48.tap.api.v1.DeviceDataServiceGrpcKt
 import io.github.noamcohen48.tap.api.v1.GetEmulatorNetworkRequest
 import io.github.noamcohen48.tap.api.v1.SetEmulatorNetworkSpeedRequest
 import io.github.noamcohen48.tap.api.v1.SetEvidencePolicyRequest
@@ -154,6 +155,17 @@ class Device internal constructor(
                 client.androidSystem.withDeadlineAfter(45, TimeUnit.SECONDS).block()
             }
         }
+    }
+
+    /** The contacts, calendar events, calls and text messages that apps on the device read. */
+    val data: DeviceData = DeviceData(this)
+
+    internal suspend fun <T> dataCall(
+        operation: String,
+        block: suspend DeviceDataServiceGrpcKt.DeviceDataServiceCoroutineStub.() -> T,
+    ): T {
+        ensureTapBound(operation)
+        return admitted(operation) { mapped(serial) { client.deviceData.block() } }
     }
 
     private val client get() = ownerConnection.client

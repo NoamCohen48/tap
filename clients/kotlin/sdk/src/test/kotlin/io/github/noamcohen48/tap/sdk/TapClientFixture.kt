@@ -21,6 +21,7 @@ abstract class TapClientFixture {
     internal lateinit var fakeDevices: FakeDeviceService
     internal lateinit var fakeApps: FakeAppService
     internal lateinit var fakeAppData: FakeAppPrivateDataService
+    internal lateinit var fakeData: FakeDeviceDataService
     internal lateinit var fakeLogs: FakeDeviceLogService
 
     /** The `tap-step` header of every call the server got, by method name (`Execute`); null when it had none. */
@@ -35,6 +36,7 @@ abstract class TapClientFixture {
         fakeDevices = FakeDeviceService()
         fakeApps = FakeAppService()
         fakeAppData = FakeAppPrivateDataService()
+        fakeData = FakeDeviceDataService()
         fakeLogs = FakeDeviceLogService()
         grpcServer =
             InProcessServerBuilder
@@ -43,6 +45,7 @@ abstract class TapClientFixture {
                 .addService(fakeConnections)
                 .addService(fakeDevices)
                 .addService(fakeApps)
+                .addService(fakeData)
                 .addService(object : io.github.noamcohen48.tap.api.v1.AndroidSystemServiceGrpcKt.AndroidSystemServiceCoroutineImplBase() {
                     override suspend fun fragmentStack(
                         request: io.github.noamcohen48.tap.api.v1.FragmentStackRequest,

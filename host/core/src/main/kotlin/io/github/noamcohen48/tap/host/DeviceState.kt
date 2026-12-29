@@ -103,6 +103,19 @@ sealed interface StateKey {
     }
 
     /**
+     * The contacts, calendars, calls or messages one session added for an Android [user], told by
+     * its [token]: `present` while there are any. Captured as absent (null) before the first is
+     * added, so restoring removes them all and nothing else.
+     */
+    data class DeviceData(
+        val store: DeviceDataStore,
+        val user: Int,
+        val token: String,
+    ) : StateKey {
+        override val id: String get() = "data:${store.key}/$user/$token"
+    }
+
+    /**
      * A radio switch, `1` (on) or `0` (off): airplane mode (`cmd connectivity airplane-mode`),
      * Wi-Fi (`svc wifi`) or mobile data (`svc data`), read from their global settings.
      */
@@ -241,8 +254,18 @@ sealed interface StateKey {
         private val APP_OP = Regex("appop:([A-Za-z0-9_.]+)/([A-Za-z0-9_:]+)")
         private val SETTING = Regex("setting:(system|secure|global)/([A-Za-z0-9_.]+)")
 
+        private fun deviceData(id: String): DeviceData {
+            val parts = id.removePrefix("data:").split('/')
+            val store = DeviceDataStore.entries.firstOrNull { it.key == parts[0] }
+            val user = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it >= 0 }
+            val token = parts.getOrNull(2)?.takeIf(DeviceDataStore.TOKEN::matches)
+            require(parts.size == 3 && store != null && user != null && token != null) { "Bad state key $id" }
+            return DeviceData(store, user, token)
+        }
+
         fun parse(id: String): StateKey =
             when {
+                id.startsWith("data:") -> deviceData(id)
                 id == AndroidBattery.id -> AndroidBattery
                 id == ForcedDoze.id -> ForcedDoze
                 id.startsWith("standby:") -> {

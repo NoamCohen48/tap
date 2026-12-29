@@ -36,6 +36,7 @@ deliberately different.
 | `openLink` | `app.open_link(uri)` | limited to the app unless `any_app=True` |
 | `setLocation` | `device.set_location(lat, lon)` | a mock location, removed on detach |
 | `addMedia` | `device.add_media(path)` | deleted on detach |
+| — | `device.data.contacts.create(...)`, also `calendar_events`, `calls` and `messages` | [phone data](device-data.md) for the app to find, deleted on detach |
 
 The two ideas that do not carry over: Maestro **retries and settles implicitly**, Tap does
 neither; Maestro's **YAML** is replaced by ordinary code with a typed client, so loops,
