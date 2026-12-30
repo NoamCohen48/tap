@@ -85,6 +85,11 @@ class AttachedDevice internal constructor(
     /** The attachment's one app profile; detach ends it and drops the profile. */
     internal val appProfile = OneCapture(id, "an app profile", AppProfile::close, ::AppProfileException)
 
+    /** A shell command may have installed or removed any app. */
+    internal fun appsMayHaveChanged() {
+        appVersions.clear()
+    }
+
     /** The names of the apps that are learned from this attachment now. */
     internal fun learnedPackages(): List<String> = learned().keys.sorted()
 

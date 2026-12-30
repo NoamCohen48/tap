@@ -171,6 +171,17 @@ class FakeDaemon(
                 raise
         return pb.ExecuteResponse(result=pb.CommandResult(bool=True))
 
+    async def Shell(self, request, context):
+        self.calls.append(("shell", request.WhichOneof("command")))
+        if request.script == "sleep 60":
+            self.commands.put_nowait("shell")
+            try:
+                await self.command_gate.wait()
+            except asyncio.CancelledError:
+                self.command_cancelled.set()
+                raise
+        return pb.ShellResponse(exit_code=2, stdout=b"out", stderr=b"err")
+
     async def InjectMicrophone(self, request_iterator, context):
         header, chunks, frames = None, [], 0
         try:
@@ -646,6 +657,23 @@ def test_android_system_uses_async_attachment_identity():
                     activity, = await device.android.fragment_stack("com.test")
                     assert activity.component.package_name == "com.test"
 
+    run(test)
+
+
+def test_async_shell_answers_as_the_blocking_one_and_cancelling_it_reaches_the_server():
+    async def test():
+        async with daemon() as (fake, address), AsyncTapClient(address, token="token") as client:
+            async with client.connect("shell") as connection:
+                async with connection.attach_device("one") as device:
+                    result = await device.shell(["ls", "a b"])
+                    assert (result.exit_code, result.stdout, result.stderr, result.ok) == (2, "out", "err", False)
+                    task = asyncio.create_task(device.shell("sleep 60"))
+                    await fake.commands.get()
+                    task.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await task
+                    await fake.command_cancelled.wait()
+                assert fake.calls == [("shell", "arguments"), ("shell", "script")]
     run(test)
 
 

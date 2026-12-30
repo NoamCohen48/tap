@@ -34,7 +34,7 @@ open class AdbPrivateData(
     /**
      * Runs a host-owned private-data script as this app, not as shell/root. Binary bytes go
      * through shell-only staging files, never through the text output collector or argv.
-     * Scripts and redirects are framework-controlled; no RPC exposes arbitrary shell.
+     * Scripts and redirects are framework-controlled; a caller's own command goes through [AdbShell].
      */
     open suspend fun runAs(
         serial: String,

@@ -163,6 +163,13 @@ service DeviceService {
   // The activity on top (resumed), from `dumpsys activity activities`; empty when none is
   // resumed (a keyguard, or between activities). Changes nothing.
   rpc GetForegroundActivity(GetForegroundActivityRequest) returns (GetForegroundActivityResponse);
+  // Runs one `adb shell` command as the shell user, for what no typed call covers.
+  // Tap neither checks what the command does nor puts back what it changes. A non-zero exit is a
+  // response, not a failure. The command has no terminal and an empty stdin. It is sent once: when its
+  // exit code never arrives, the call fails with CALL_OUTCOME_UNKNOWN. On a timeout, too much output
+  // (more than 16 MiB, RESOURCE_EXHAUSTED), a cancelled call or a detach, Tap kills the command and
+  // what it started. The event log keeps that a command ran and its exit code, not its text or output.
+  rpc Shell(ShellRequest) returns (ShellResponse);
 
   // Files. The bytes travel in the call (never a path on the server's machine), at most 512 MiB.
   // A file Tap cannot write or read as asked is FAILED_PRECONDITION / DEVICE_FILE.
@@ -1053,6 +1060,28 @@ message GetForegroundActivityRequest {
 message GetForegroundActivityResponse {
   optional string package_name = 1;
   optional string activity = 2; // the fully qualified class name
+}
+
+message ShellRequest {
+  string client_connection_id = 1;
+  string attached_device_id = 2;
+  // At most 16 KiB, without NUL characters (INVALID_ARGUMENT otherwise).
+  oneof command {
+    string script = 3; // A command line for the device's `sh`: pipes, variables and quoting work.
+    ShellArguments arguments = 4;
+  }
+  optional int64 timeout_ms = 5; // 1 to 600000; default 30000.
+}
+
+// One program and its arguments. The server quotes each, so the device's `sh` changes none of them.
+message ShellArguments {
+  repeated string values = 1; // At least one; the first names the program.
+}
+
+message ShellResponse {
+  int32 exit_code = 1; // 128 + the signal's number when a signal ended the command.
+  bytes stdout = 2; // Exactly as written.
+  bytes stderr = 3;
 }
 
 // The SDK Emulator and its AVDs live on the daemon host. Starting only launches; readiness

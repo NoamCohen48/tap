@@ -39,6 +39,17 @@ internal class FakeDeviceService : DeviceServiceGrpcKt.DeviceServiceCoroutineImp
             .getDefaultInstance()
     }
 
+    val shells = CopyOnWriteArrayList<io.github.noamcohen48.tap.api.v1.ShellRequest>()
+    var shellAnswer: () -> io.github.noamcohen48.tap.api.v1.ShellResponse = {
+        io.github.noamcohen48.tap.api.v1.ShellResponse
+            .getDefaultInstance()
+    }
+
+    override suspend fun shell(request: io.github.noamcohen48.tap.api.v1.ShellRequest): io.github.noamcohen48.tap.api.v1.ShellResponse {
+        shells.add(request)
+        return shellAnswer()
+    }
+
     val unquarantined = CopyOnWriteArrayList<String>()
 
     override suspend fun unquarantine(

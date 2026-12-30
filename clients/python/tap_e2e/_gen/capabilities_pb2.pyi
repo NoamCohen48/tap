@@ -159,6 +159,7 @@ class CapabilityId(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CAPABILITY_CALENDAR_EVENTS: _ClassVar[CapabilityId]
     CAPABILITY_CALL_LOG: _ClassVar[CapabilityId]
     CAPABILITY_TEXT_MESSAGES: _ClassVar[CapabilityId]
+    CAPABILITY_SHELL: _ClassVar[CapabilityId]
 
 class CapabilityStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -347,6 +348,7 @@ CAPABILITY_CONTACTS: CapabilityId
 CAPABILITY_CALENDAR_EVENTS: CapabilityId
 CAPABILITY_CALL_LOG: CapabilityId
 CAPABILITY_TEXT_MESSAGES: CapabilityId
+CAPABILITY_SHELL: CapabilityId
 CAPABILITY_STATUS_UNSPECIFIED: CapabilityStatus
 CAPABILITY_STATUS_SUPPORTED: CapabilityStatus
 CAPABILITY_STATUS_CONDITIONAL: CapabilityStatus

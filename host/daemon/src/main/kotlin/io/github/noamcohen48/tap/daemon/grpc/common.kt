@@ -60,6 +60,8 @@ import io.github.noamcohen48.tap.host.RecordingActiveException
 import io.github.noamcohen48.tap.host.RecordingException
 import io.github.noamcohen48.tap.host.RemoteCommandException
 import io.github.noamcohen48.tap.host.SessionUnusableException
+import io.github.noamcohen48.tap.host.ShellIndeterminateException
+import io.github.noamcohen48.tap.host.ShellOutputLimitException
 import io.github.noamcohen48.tap.host.UnsupportedApiException
 import io.github.noamcohen48.tap.host.VideoException
 import io.github.noamcohen48.tap.protocol.mayHaveMutated
@@ -325,6 +327,16 @@ internal fun Throwable.toStatus(effect: DeviceEffect? = null): StatusRuntimeExce
                 Status.FAILED_PRECONDITION.also { failure.reason = FailureReason.FAILURE_REASON_MICROPHONE_INJECTION }
             }
 
+            is ShellOutputLimitException -> {
+                failure.setReason(FailureReason.FAILURE_REASON_DAEMON_PRECONDITION).setSerial(serial)
+                Status.RESOURCE_EXHAUSTED
+            }
+
+            is ShellIndeterminateException -> {
+                failure.setReason(FailureReason.FAILURE_REASON_ADB_FAILED).setSerial(serial)
+                Status.UNAVAILABLE
+            }
+
             is UnsupportedApiException -> {
                 failure.setReason(FailureReason.FAILURE_REASON_UNSUPPORTED_API).setSerial(serial).setDetail("REQUIRES_API_$requiredApi")
                 Status.FAILED_PRECONDITION
@@ -446,7 +458,7 @@ internal fun Throwable.toStatus(effect: DeviceEffect? = null): StatusRuntimeExce
 private fun Throwable.outcome(effect: DeviceEffect?): CallOutcome =
     when {
         this is AndroidSystemIndeterminateException || this is EmulatorEffectUnknownException ||
-            this is WifiConnectionIndeterminateException || this is AdbReapUncertainException ||
+            this is WifiConnectionIndeterminateException || this is ShellIndeterminateException || this is AdbReapUncertainException ||
             this is CommandException && code.mayHaveMutated -> CallOutcome.CALL_OUTCOME_UNKNOWN
 
         effect == null -> CallOutcome.CALL_OUTCOME_UNSPECIFIED

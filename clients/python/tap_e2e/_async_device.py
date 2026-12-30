@@ -7,13 +7,13 @@ import dataclasses
 import logging
 import os
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, overload
 
 import grpc
 
-from . import _audio, _downloads, _gen as pb, _microphone, _proto, _recording
+from . import _audio, _downloads, _gen as pb, _microphone, _proto, _recording, _shell
 from ._audio import AsyncAudioListener, AudioSource, Encoding, HeardAudio
 from ._async_cleanup import _await_rpc, _finish
 from ._recording import ActiveRecording
@@ -26,7 +26,7 @@ from .evidence import CAPTURE_TIMEOUT, GET_TIMEOUT, EvidenceInfo, EvidencePolicy
 from .events import READY_TIMEOUT, DeviceEvent, _decode, _kind, _package, _TYPES
 from .keys import Key
 from ._microphone import AsyncMicrophone
-from .models import AppProcess, DeviceInfo, ImageFormat, Long, MicrophonePreset, MicrophoneStatus, Recording, RecordingInfo, Screenshot
+from .models import AppProcess, DeviceInfo, ImageFormat, Long, MicrophonePreset, MicrophoneStatus, Recording, RecordingInfo, Screenshot, ShellResult
 from .performance import LaunchTiming
 from .selectors import Selector
 
@@ -165,6 +165,12 @@ class AsyncDevice:
 
     async def press_back(self) -> None:
         await self._execute(None, press_key=pb.PressKey(key_code=Key.BACK))
+
+    async def shell(self, command: str | Sequence[str], timeout: float = _shell.DEFAULT_TIMEOUT) -> ShellResult:
+        """Run ``command`` with ``adb shell``, as ``Device.shell``. It takes the device's one command
+        slot, and cancelling it kills the command."""
+        request = _shell.request(self._identity(), command, timeout)
+        return _shell.result(await self._call("shell", self.client._device_stub.Shell, request, timeout + RPC_DEADLINE_SLACK))
 
     async def screenshot(
         self, timeout: float | None = None, *, element: Selector | None = None, include_snapshot: bool = False,

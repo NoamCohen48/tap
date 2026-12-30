@@ -158,6 +158,21 @@ class DeviceSession private constructor(
     /** Files pushed to and pulled from the device, and media added to its gallery. */
     val files: DeviceFiles = DeviceFiles(this)
 
+    /** The caller's own shell commands; Tap restores nothing they change. */
+    val shell: DeviceShell by lazy {
+        val session = this
+        DeviceShell(
+            object : ShellHost {
+                override val adb: Adb get() = session.adb
+                override val serial: String get() = session.serial
+
+                override suspend fun <T> guard(block: suspend () -> T): T = session.guardAdb(block)
+
+                override fun noteReapUncertain(error: AdbReapUncertainException) = session.noteReapUncertain(error)
+            },
+        )
+    }
+
     /**
      * The resumed activity on top, as package and fully qualified class name; null when none is
      * resumed (a keyguard, or between activities).

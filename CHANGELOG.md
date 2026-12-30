@@ -17,6 +17,10 @@ name the components affected. Earlier releases used independent version lines. T
     - Lists show what is on the device, whoever made it. Nothing is called or sent.
     - In `tap-agent`: `create-contact`, `update-contact` and the same for `calendar-event`, `call` and `message`; `list-device-data` and
       `delete-device-data`.
+- **Server and SDKs**: `device.shell("getprop ro.build.version.sdk")` runs any `adb shell` command and returns its output and
+  exit code, in Kotlin and in Python (also `AsyncDevice`). Tap does not restore what a command changes and keeps
+  neither the command nor its output in the history. Tap agent and Studio have no command or tool for it. See
+  `docs/guide/shell.md`.
 - **Server and SDKs**: tools that need different versions of Tap work on one machine, for example two virtual environments
   with their own `tap-daemon`. Before, the server that started first was the only one, and tools it did not fit were refused.
     - Versions with different API epochs run side by side in one state directory. They share the device locks, so

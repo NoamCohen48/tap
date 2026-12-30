@@ -22,7 +22,10 @@ abstract class DeviceSessionFixture {
 
     /** A fake whose canned replies open a full session with the forward landing on [hostPort].
      * The driver package is absent during recovery and present (pid 4242) once started. */
-    protected fun openAdb(hostPort: Int): FakeAdb {
+    protected fun openAdb(
+        hostPort: Int,
+        executable: String = "fake-adb",
+    ): FakeAdb {
         lateinit var adb: FakeAdb
         adb =
             FakeAdb(
@@ -36,6 +39,7 @@ abstract class DeviceSessionFixture {
                         ok("4242 (app_process) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 99999 20 21"),
                     "forward --remove tcp:$hostPort" to ok(""),
                 ),
+                executable,
             )
         // Invoked only after this function returns, so `adb` is always initialized here. The
         // driver is absent during recovery, present once forwarded, and gone again after the

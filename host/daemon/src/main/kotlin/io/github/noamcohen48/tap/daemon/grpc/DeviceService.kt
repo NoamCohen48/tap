@@ -84,6 +84,8 @@ import io.github.noamcohen48.tap.api.v1.SetStayAwakeRequest
 import io.github.noamcohen48.tap.api.v1.SetStayAwakeResponse
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesRequest
 import io.github.noamcohen48.tap.api.v1.SetSystemLocalesResponse
+import io.github.noamcohen48.tap.api.v1.ShellRequest
+import io.github.noamcohen48.tap.api.v1.ShellResponse
 import io.github.noamcohen48.tap.api.v1.StartAppProfileRequest
 import io.github.noamcohen48.tap.api.v1.StartAppProfileResponse
 import io.github.noamcohen48.tap.api.v1.StartEmulatorRequest
@@ -132,6 +134,7 @@ class DeviceService(
     private val logs = DeviceEvidenceHandlers(daemon)
     private val conditions = ConditionHandlers(daemon)
     private val files = FileHandlers(daemon, transfers)
+    private val shells = ShellHandlers(daemon)
     private val microphone = MicrophoneHandlers(daemon, transfers)
 
     override suspend fun listAvds(request: ListAvdsRequest): ListAvdsResponse = emulators.listAvds(request)
@@ -231,6 +234,8 @@ class DeviceService(
     override suspend fun setAccessibilityDisplay(request: SetAccessibilityDisplayRequest): SetAccessibilityDisplayResponse = conditions.setAccessibilityDisplay(request)
 
     override suspend fun getForegroundActivity(request: GetForegroundActivityRequest): GetForegroundActivityResponse = screen.getForegroundActivity(request)
+
+    override suspend fun shell(request: ShellRequest): ShellResponse = shells.shell(request)
 
     override suspend fun pushFile(requests: Flow<PushFileRequest>): PushFileResponse = files.pushFile(requests)
 

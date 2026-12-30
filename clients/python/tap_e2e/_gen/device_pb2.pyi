@@ -1181,6 +1181,36 @@ class GetForegroundActivityResponse(_message.Message):
     activity: str
     def __init__(self, package_name: _Optional[str] = ..., activity: _Optional[str] = ...) -> None: ...
 
+class ShellRequest(_message.Message):
+    __slots__ = ("client_connection_id", "attached_device_id", "script", "arguments", "timeout_ms")
+    CLIENT_CONNECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    ATTACHED_DEVICE_ID_FIELD_NUMBER: _ClassVar[int]
+    SCRIPT_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENTS_FIELD_NUMBER: _ClassVar[int]
+    TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
+    client_connection_id: str
+    attached_device_id: str
+    script: str
+    arguments: ShellArguments
+    timeout_ms: int
+    def __init__(self, client_connection_id: _Optional[str] = ..., attached_device_id: _Optional[str] = ..., script: _Optional[str] = ..., arguments: _Optional[_Union[ShellArguments, _Mapping]] = ..., timeout_ms: _Optional[int] = ...) -> None: ...
+
+class ShellArguments(_message.Message):
+    __slots__ = ("values",)
+    VALUES_FIELD_NUMBER: _ClassVar[int]
+    values: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, values: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class ShellResponse(_message.Message):
+    __slots__ = ("exit_code", "stdout", "stderr")
+    EXIT_CODE_FIELD_NUMBER: _ClassVar[int]
+    STDOUT_FIELD_NUMBER: _ClassVar[int]
+    STDERR_FIELD_NUMBER: _ClassVar[int]
+    exit_code: int
+    stdout: bytes
+    stderr: bytes
+    def __init__(self, exit_code: _Optional[int] = ..., stdout: _Optional[bytes] = ..., stderr: _Optional[bytes] = ...) -> None: ...
+
 class ListAvdsRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...

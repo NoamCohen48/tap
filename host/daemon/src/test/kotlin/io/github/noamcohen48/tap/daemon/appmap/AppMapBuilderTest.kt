@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.daemon.appmap
 
 import io.github.noamcohen48.tap.api.v1.AppMap
+import io.github.noamcohen48.tap.api.v1.DeviceCall
 import io.github.noamcohen48.tap.api.v1.HistoryIssueKind
 import io.github.noamcohen48.tap.api.v1.InputOutcome
 import io.github.noamcohen48.tap.api.v1.LoggedEvent
@@ -107,6 +108,12 @@ class AppMapBuilderTest {
                 )
             assertEquals(listOf("Cart -tap-> Paid", "start -launch-> Home"), map.ways())
         }
+    }
+
+    @Test fun `what a shell command led to is not drawn as the way of the step before it`() {
+        val shell = LoggedEvent.newBuilder().setSeq(2).setDevice(DeviceCall.newBuilder().setOperation("shell")).build()
+        val map = map(listOf(step(tap(1), page("Cart")), step(shell, page("Paid")), step(tap(3), page("Home")), step(null, page("Cart"))))
+        assertEquals(listOf("Cart -tap-> Paid", "Home -tap-> Cart"), map.ways())
     }
 
     @Test fun `another app is an exit, and the way back names it`() {

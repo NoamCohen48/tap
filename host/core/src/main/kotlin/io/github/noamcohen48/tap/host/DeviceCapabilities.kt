@@ -139,6 +139,7 @@ object DeviceCapabilities {
             "SetShowImeWithHardKeyboard" to setOf(CAPABILITY_DEVICE_SET_SHOW_IME_WITH_HARD_KEYBOARD),
             "SetAccessibilityDisplay" to setOf(CAPABILITY_DEVICE_SET_ACCESSIBILITY_DISPLAY, CAPABILITY_DEVICE_SET_BOLD_TEXT),
             "GetForegroundActivity" to setOf(CAPABILITY_GET_FOREGROUND_ACTIVITY),
+            "Shell" to setOf(CAPABILITY_SHELL),
             "PushFile" to setOf(CAPABILITY_PUSH_FILE),
             "PullFile" to setOf(CAPABILITY_PULL_FILE),
             "AddMedia" to setOf(CAPABILITY_ADD_MEDIA),
@@ -395,6 +396,9 @@ object DeviceCapabilities {
                         overNetwork(facts.serial)
                     ) {
                         add("Over network ADB, Wi-Fi off and airplane mode on are refused.")
+                    }
+                    if (id == CAPABILITY_SHELL) {
+                        add("Tap does not restore what a shell command changes.")
                     }
                     if (id == CAPABILITY_STOP_RECORDING) add("A recording must have been started on this attachment.")
                     if (id == CAPABILITY_PERFORMANCE_FRAMES) {

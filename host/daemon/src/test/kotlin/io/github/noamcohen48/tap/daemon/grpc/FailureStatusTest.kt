@@ -23,6 +23,8 @@ import io.github.noamcohen48.tap.host.DriverStartException
 import io.github.noamcohen48.tap.host.FakeProcess
 import io.github.noamcohen48.tap.host.HostWaitTimeoutException
 import io.github.noamcohen48.tap.host.SessionClosingException
+import io.github.noamcohen48.tap.host.ShellIndeterminateException
+import io.github.noamcohen48.tap.host.ShellOutputLimitException
 import io.github.noamcohen48.tap.host.UnsupportedApiException
 import io.github.noamcohen48.tap.protocol.InvalidCommandException
 import io.grpc.Status
@@ -88,6 +90,8 @@ class FailureStatusTest {
                 RefNotAddressableException("e9") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_REF_NOT_ADDRESSABLE),
                 UnsupportedApiException("s", 33, 29, "x") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_UNSUPPORTED_API),
                 DeviceSettingException("s", "x") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_DEVICE_SETTING),
+                ShellOutputLimitException("s", "x") to (Status.Code.RESOURCE_EXHAUSTED to FailureReason.FAILURE_REASON_DAEMON_PRECONDITION),
+                ShellIndeterminateException("s", null, "x") to (Status.Code.UNAVAILABLE to FailureReason.FAILURE_REASON_ADB_FAILED),
                 DeviceFileException("s", "x") to (Status.Code.FAILED_PRECONDITION to FailureReason.FAILURE_REASON_DEVICE_FILE),
             )
         for ((error, expected) in cases) {

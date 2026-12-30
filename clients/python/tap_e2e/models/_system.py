@@ -135,6 +135,32 @@ class SavedWifiNetwork:
 
 
 @dataclass(frozen=True)
+class ShellResult:
+    """How a shell command ended, and what it wrote (``Device.shell``)."""
+
+    exit_code: int
+    """The command's own exit code; 128 + the signal's number when a signal ended it."""
+    stdout_bytes: bytes
+    """Exactly what it wrote, for binary output such as ``screencap -p``."""
+    stderr_bytes: bytes = b""
+
+    @property
+    def ok(self) -> bool:
+        """Whether the exit code is 0."""
+        return self.exit_code == 0
+
+    @property
+    def stdout(self) -> str:
+        """The output as text, line breaks included; bytes that are not UTF-8 become ``\ufffd``."""
+        return self.stdout_bytes.decode("utf-8", "replace")
+
+    @property
+    def stderr(self) -> str:
+        """The error output as text, as ``stdout``."""
+        return self.stderr_bytes.decode("utf-8", "replace")
+
+
+@dataclass(frozen=True)
 class ForegroundActivity:
     """The activity on top of the screen (``Device.foreground_activity``): its package and its
     fully qualified class name."""
