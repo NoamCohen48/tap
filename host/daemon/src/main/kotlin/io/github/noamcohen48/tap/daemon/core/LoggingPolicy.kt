@@ -107,10 +107,30 @@ internal fun atomicPrivateFile(
     path: Path,
     write: (java.io.OutputStream) -> Unit,
 ) {
+    writeAtomically(path.parent, path, write) { move ->
+        move()
+        true
+    }
+    // Commit the rename as well as the file contents before acknowledging a retention boundary.
+    java.nio.channels.FileChannel
+        .open(path.parent, java.nio.file.StandardOpenOption.READ)
+        .use { it.force(true) }
+}
+
+/**
+ * Writes a private file next to others in [pending], syncs it, and lets [publish] move it to [path] or not.
+ * Returns what [publish] did. The rename itself is not synced.
+ */
+internal fun writeAtomically(
+    pending: Path,
+    path: Path,
+    write: (java.io.OutputStream) -> Unit,
+    publish: (move: () -> Unit) -> Boolean,
+): Boolean {
     if (Files.exists(path, NOFOLLOW_LINKS)) privateFile(path)
     val temp =
         Files.createTempFile(
-            path.parent,
+            pending,
             ".pending-",
             ".tmp",
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
@@ -120,11 +140,7 @@ internal fun atomicPrivateFile(
             write(out)
             out.fd.sync()
         }
-        Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        // Commit the rename as well as the file contents before acknowledging a retention boundary.
-        java.nio.channels.FileChannel
-            .open(path.parent, java.nio.file.StandardOpenOption.READ)
-            .use { it.force(true) }
+        return publish { Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
     } finally {
         Files.deleteIfExists(temp)
     }

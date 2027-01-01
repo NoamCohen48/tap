@@ -9,6 +9,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -260,6 +264,82 @@ class RetainedLogsTest {
         val deadline = System.nanoTime() + 5_000_000_000L
         while (!Files.readString(metadata).contains("cursor=2") && System.nanoTime() < deadline) Thread.sleep(50)
         assertTrue(Files.readString(metadata).contains("cursor=2"), Files.readString(metadata))
+    }
+
+    /** A store whose background sync waits in the disk, from [reached] until [release]. */
+    private class SlowDisk(root: Path, now: () -> Long) {
+        val reached = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+
+        @Volatile private var sync: Thread? = null
+        val forced = CopyOnWriteArrayList<Path>()
+        val store =
+            RetainedLogs(root, now, { Long.MAX_VALUE }, force = { path ->
+                if (Thread.currentThread().name == "tap-history-sync") {
+                    sync = Thread.currentThread()
+                    reached.countDown()
+                    released.await(10, TimeUnit.SECONDS)
+                }
+                forced.add(path)
+            })
+
+        fun release() = released.countDown()
+
+        /** Lets the background sync go on and waits for its end, so that it writes nothing after the test. */
+        fun finish() {
+            release()
+            val thread = checkNotNull(sync)
+            thread.join(10_000)
+            assertFalse(thread.isAlive, "the background sync did not end")
+        }
+    }
+
+    @Test fun `an entry is appended while the background sync waits for the disk`() {
+        policy()
+        val disk = SlowDisk(root) { now }
+        val a = disk.store.open(UUID.randomUUID().toString(), "owner", "a")
+        append(disk.store, a, 1)
+        assertTrue(disk.reached.await(10, TimeUnit.SECONDS))
+
+        val append = CompletableFuture.runAsync { append(disk.store, a, 2) }
+        try {
+            append.get(5, TimeUnit.SECONDS)
+        } finally {
+            disk.release()
+        }
+        disk.finish()
+
+        val metadata = a.directory.resolve("archive.properties")
+        assertTrue(Files.readString(metadata).contains("cursor=2"), Files.readString(metadata))
+    }
+
+    @Test fun `a sync while the background one waits for the disk does it all itself`() {
+        policy()
+        val disk = SlowDisk(root) { now }
+        val a = disk.store.open(UUID.randomUUID().toString(), "owner", "a")
+        append(disk.store, a, 1)
+        assertTrue(disk.reached.await(10, TimeUnit.SECONDS))
+
+        disk.store.sync(a)
+
+        val forced = disk.forced.size
+        val metadata = Files.readString(a.directory.resolve("archive.properties"))
+        disk.finish()
+        assertEquals(1, forced)
+        assertTrue(metadata.contains("cursor=1"), metadata)
+    }
+
+    @Test fun `a background sync does not put older metadata over a close`() {
+        policy()
+        val disk = SlowDisk(root) { now }
+        val a = disk.store.open(UUID.randomUUID().toString(), "owner", "a")
+        append(disk.store, a, 1)
+        assertTrue(disk.reached.await(10, TimeUnit.SECONDS))
+
+        disk.store.close(a)
+        disk.finish()
+
+        assertTrue(Files.readString(a.directory.resolve("archive.properties")).contains("closed=true"))
     }
 
     @Test fun `restart finalizes open recordings as incomplete and keeps protected data`() {
