@@ -101,20 +101,17 @@ jobs:
           java-version: 17
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
-          packages: platforms;android-36 build-tools;36.0.0 platform-tools
+          packages: platforms;android-36 platforms;android-37.0 build-tools;36.0.0 platform-tools
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - name: Build the Android companion and matching driver
+      - name: Build the Android companion with its bundled driver
         run: >-
           ./gradlew
           :host:companion:assembleDebug :host:companion:testDebugUnitTest :host:companion:lintDebug
-          :device:driver:assembleProductDebug :device:driver:assembleProductDebugAndroidTest
       - name: Stage the companion install bundle
         run: |
           bundle="$RUNNER_TEMP/tap-companion-android"
           mkdir -p "$bundle"
           cp host/companion/build/outputs/apk/debug/companion-debug.apk "$bundle/tap-companion-debug.apk"
-          cp device/driver/build/outputs/apk/product/debug/driver-product-debug.apk "$bundle/"
-          cp device/driver/build/outputs/apk/androidTest/product/debug/driver-product-debug-androidTest.apk "$bundle/"
           cp docs/guide/companion.md "$bundle/README.md"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

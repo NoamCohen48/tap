@@ -9,57 +9,67 @@ Opening Waze previews the destination. You add the stop and start navigation in 
 
 Download **tap-companion-android** from the Artifacts section of a successful
 [JVM build and unit tests run](https://github.com/NoamCohen48/tap/actions/workflows/ci.yml).
-Open the CI run for the branch you want to try. The ZIP has the app and both matching driver APKs.
-When installing from the ZIP, use the three APK filenames in the extracted directory.
+Open the CI run for the branch you want to try, extract the ZIP, and install
+`tap-companion-debug.apk` on Android 11 or newer. Phone control currently requires Android 12 or newer. Both driver APKs are bundled inside it.
 
-You can also build the APKs from the same checkout.
-
-```sh
-nice -n 10 ./gradlew --max-workers=2 :host:companion:assembleDebug :host:daemon:installDist
-```
-
-With a device you are authorized to use, install these APKs. Set `SERIAL` to the device's ADB serial.
+You can also build the APK from the checkout with Android SDK platforms 36 and 37 installed.
 
 ```sh
+nice -n 10 ./gradlew --max-workers=2 :host:companion:assembleDebug
 adb -s "$SERIAL" install -r host/companion/build/outputs/apk/debug/companion-debug.apk
-adb -s "$SERIAL" install -r device/driver/build/outputs/apk/product/debug/driver-product-debug.apk
-adb -s "$SERIAL" install -r -t device/driver/build/outputs/apk/androidTest/product/debug/driver-product-debug-androidTest.apk
 ```
 
-Install and start Shizuku 13 or later, then open Tap Companion. Choose **Allow Shizuku access**, grant
-permission, and choose **Run Settings check**. The check restarts Settings, opens
-**Network & internet** by selector, and checks that **Airplane mode** is visible. It leaves the
-toggle alone. Return to Tap Companion to see the result. Use an English-language Android device for
-this check and close other Tap sessions or tools that use Android UI automation before running it.
+1. Enable **Developer options** on the phone. In Companion, choose **Pair this phone** and allow
+   the pairing notification.
+2. In Developer options, turn on **Wireless debugging** and choose **Pair device with pairing
+   code**. Keep the Android dialog open and reply to Tap’s notification with the six-digit code.
+   If automatic discovery fails, reply with the pairing port and the code separated by a space.
+3. Return to Companion and choose **Run Settings check**. Tap installs its bundled driver
+   packages as needed and starts its shell helper. If the debugging connection isn’t discovered,
+   use **Set connection port** with the port from the main Wireless debugging screen. Android
+   uses different ports for pairing and connecting.
 
-You can open a saved address in Waze and run a browser search independently of Shizuku. A browser
-can open the Waze web page if the Waze app is absent.
+The check restarts Settings, opens **Network & internet** by selector, and checks for **Airplane
+mode** without changing the toggle. Return to Tap Companion to see the result. Use an
+English-language device and close other tools that use Android UI automation before running it.
+
+If Android rejects a driver upgrade because an earlier build was signed with a different key,
+remove the old Tap driver and its test package before retrying. Companion preserves your pairing
+while its app data and Android’s authorization are intact. If you forget Tap in Android’s
+Wireless debugging settings, pair again from Companion.
+
+You can open a saved destination in Waze and run a browser search independently of phone
+control. The Waze link opens in the browser when the Waze app is absent.
 
 ## Two ways to control the phone
 
-### 1. Shizuku and the Tap driver
+### 1. Wireless debugging and the Tap driver
 
-Use this first for a personal assistant. The Android app owns the UI, permissions, and workflow.
-It binds a Shizuku UserService that owns the short-lived local host session. The service starts the
-existing instrumentation driver as shell and uses Tap's authenticated connection on Android
-loopback. The Settings check is the only Binder action exposed by the prototype. A native Kotlin
-app keeps the Android permissions, Binder lifetime, activity launch, and future speech input in
-one place.
+Companion uses WADB to pair with the phone and to bootstrap a small shell helper. ADB traffic
+uses Android loopback. Companion uses local service discovery only to find the port of an ADB
+listener on the same phone. The app retains its pairing key in private storage.
 
-Shizuku supports on-phone startup through Wireless debugging on Android 11 and newer. On an
-unrooted phone, the user starts it again after a reboot. The Settings check uses local Binder and
-loopback after startup. Verify restart and transitions between Wi-Fi and mobile data on retail
-hardware. [Shizuku setup](https://shizuku.rikka.app/guide/setup/)
+The helper runs separately at Android's shell UID. Its private control channel opens back to
+Companion's ephemeral listener and authenticates with a one-time token. It accepts only fixed
+driver lifecycle operations and the Settings check launch. It starts the existing instrumentation
+in its own package. The app sends UI commands through Tap's existing authenticated loopback
+connection.
+
+Wireless debugging needs to be available to start the helper. The helper and driver use local
+connections once started. A phone reboot or the loss of the Companion process ends the helper.
+On the next check, Companion starts it again using the saved pairing. Verify this sequence and
+the Wi-Fi to mobile-data transition on retail hardware.
 
 ### 2. Android AccessibilityService
 
-Evaluate this if the user needs a narrow workflow without the Shizuku startup step. An explicitly
+Evaluate this if the user needs a narrow workflow without the Wireless debugging setup. An explicitly
 enabled service can inspect accessible nodes and invoke their actions. A proof of concept would
 scope reads and actions to the app currently being automated, find one visible match, perform one
-action, and verify the outcome with a fresh read. Settings is enough for a first test. Waze and
+action, and verify the outcome with a fresh read. A standalone probe found **Private DNS** on
+the Settings subpage. **Airplane mode** did not appear in that service’s accessible window. Waze and
 Chrome must expose the elements needed for their workflows.
 
-This method is a design and test plan. The current APK ships the Shizuku method. For Google Play,
+This method is a design and test plan. The current APK uses Wireless debugging and the existing driver. For Google Play,
 keep automation deterministic and review the declared use before investing in this path.
 Google Play restricts using the Accessibility API to autonomously initiate, plan, and execute
 actions. [Android AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)
@@ -71,14 +81,14 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | --- | --- | --- |
 | Host | Run `:host:companion:testDebugUnitTest` | Destination and search queries preserve Unicode and reserved characters, reject blank inputs, and the Waze link previews the destination. |
 | Home | Save a destination, then close and reopen Companion | The destination field shows the saved value. |
-| App | Open Companion while Shizuku is stopped | The screen offers to open Shizuku and still accepts a destination and a browser search. |
-| Permissions | Deny the Shizuku request, then grant access in its manager | The check stays unavailable while permission is denied. After a grant with both driver APKs installed, the check is available. |
-| Driver | Run the Settings check through Shizuku on a clean Android 15 lease | Settings opens, a package-scoped selector taps **Network & internet**, **Airplane mode** becomes visible, and the app reports success after returning. Wireless debugging can stay off after Shizuku starts. |
+| App | Open Companion before pairing | The screen offers pairing and still accepts a destination and a browser search. |
+| Pairing | Pair on a fresh Android 12+ phone from the notification | The code authorizes the phone and the connection port is discovered or can be entered separately. |
+| Driver | Run the Settings check from a single Companion install | Companion installs both bundled driver packages. A package-scoped selector taps **Network & internet**, and the app verifies **Airplane mode** and reports success when you return. |
 | Repeatability | Repeat from the Settings subpage | The check starts at the Settings home page and passes a second time. |
-| Driver failure | Remove a driver APK or keep another Tap driver session active | Companion reports the missing APK or refuses the check. |
-| Retail startup | Start Shizuku using Wireless debugging on a physical phone, then repeat after reboot | Initial startup succeeds. The app reports Shizuku unavailable until it has been started again, then the check passes. |
+| Driver failure | Remove a driver APK or keep another Tap driver session active | Companion restores the missing bundled APK before the next check or refuses to interrupt another session. |
+| Retail startup | Repeat after reboot with Wireless debugging enabled | The check restarts the helper using the saved pairing. |
 | Retail network | Start on Wi-Fi, then leave Wi-Fi and use mobile data | The local Settings check still passes and Waze can resolve a route using mobile data. |
-| Accessibility | Enable the service and run a deterministic two-step Settings check | One matching node is activated and a fresh read finds **Airplane mode**. |
+| Accessibility | Enable the service and run a deterministic two-step Settings check | One matching node is activated and a fresh read finds **Private DNS**. |
 | Accessibility | Revoke the service mid-run, change the foreground app, or return duplicate matching labels | The workflow stops or reports the ambiguous target before sending another action. |
 | Waze | On a phone with Waze, provide a known home address and a known grocery store | The destination handoff opens Waze. The planned follow-on uses Waze's add-stop flow, confirms both places on screen, and requests a choice if the search is ambiguous. [Waze add-stop flow](https://support.google.com/waze/answer/6262564) |
 
