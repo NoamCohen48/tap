@@ -35,6 +35,14 @@ import kotlin.time.TimeSource
  * All I/O methods are `suspend` and require an owning scope (`tapScope`/`tapTest`); derived
  * selectors ([descendant], [child], [first], [at], [await]) only build values, so they stay
  * non-suspend.
+ *
+ * `fast = true`, on any of them, leaves out what Tap otherwise waits for: the screen to be quiet
+ * before the command, the page to stop moving after a wait, the animations an input starts, and the
+ * content to stop after a fling (so its edge is unknown). Taps and scrolls are also made quicker.
+ * The checks before an input stay: one match, and nothing over the touch point. The app gets no time
+ * to react to the input before: on a screen that is about to change the input can land on the old one,
+ * and it misses what still slides. Before the first input there, wait for something of the new screen
+ * without `fast`, which also lets it come to rest.
  */
 class Element internal constructor(
     val device: Device,
@@ -44,16 +52,20 @@ class Element internal constructor(
 
     private suspend fun run(
         timeout: Duration?,
+        fast: Boolean,
         build: Command.Builder.() -> Unit,
-    ) = device.executeOrThrow(timeout ?: device.timeouts.action, selector, build)
+    ) = device.executeOrThrow(timeout ?: device.timeouts.action, selector) {
+        build.invoke(this) // not the builder's own build()
+        this.fast = fast
+    }
 
     // --- Queries ------------------------------------------------------------------------------
 
     /** True when at least one node matches right now (any number of matches is fine). */
-    suspend fun exists(timeout: Duration? = null): Boolean = run(timeout) { exists = Exists.newBuilder().setSelector(target).build() }.bool
+    suspend fun exists(timeout: Duration? = null, fast: Boolean = false): Boolean = run(timeout, fast) { exists = Exists.newBuilder().setSelector(target).build() }.bool
 
     /** Matches in the selector's scope right now, ignoring its match limit. */
-    suspend fun count(timeout: Duration? = null): Int = run(timeout) { count = Count.newBuilder().setSelector(target).build() }.count
+    suspend fun count(timeout: Duration? = null, fast: Boolean = false): Int = run(timeout, fast) { count = Count.newBuilder().setSelector(target).build() }.count
 
     /**
      * Whether a tap would land on the one matching node right now: it is on screen and nothing
@@ -64,30 +76,30 @@ class Element internal constructor(
      * [exists] is true for a screen that is still in the tree behind a sheet; this is not. See
      * [ElementWait.reachable] to wait for it.
      */
-    suspend fun isReachable(timeout: Duration? = null): Boolean =
-        run(timeout) { reachable = Reachable.newBuilder().setSelector(target).build() }.bool
+    suspend fun isReachable(timeout: Duration? = null, fast: Boolean = false): Boolean =
+        run(timeout, fast) { reachable = Reachable.newBuilder().setSelector(target).build() }.bool
 
     /** State of the one matching node at this instant (`AMBIGUOUS`/`NOT_FOUND` otherwise). */
-    suspend fun snapshot(timeout: Duration? = null): ElementSnapshot =
-        run(timeout) { snapshot = Snapshot.newBuilder().setSelector(target).build() }.snapshot.toModel()
+    suspend fun snapshot(timeout: Duration? = null, fast: Boolean = false): ElementSnapshot =
+        run(timeout, fast) { snapshot = Snapshot.newBuilder().setSelector(target).build() }.snapshot.toModel()
 
     /**
      * Raw accessibility text of the one matching node, or null when it has none. On API 26+ an
      * empty field reports its hint here; `snapshot().showingHint` says so.
      */
-    suspend fun text(timeout: Duration? = null): String? = snapshot(timeout).text
+    suspend fun text(timeout: Duration? = null, fast: Boolean = false): String? = snapshot(timeout, fast).text
 
     /** `snapshot().enabled` of the one matching node. */
-    suspend fun isEnabled(timeout: Duration? = null): Boolean = snapshot(timeout).enabled
+    suspend fun isEnabled(timeout: Duration? = null, fast: Boolean = false): Boolean = snapshot(timeout, fast).enabled
 
     /** `snapshot().checked` of the one matching node. */
-    suspend fun isChecked(timeout: Duration? = null): Boolean = snapshot(timeout).checked
+    suspend fun isChecked(timeout: Duration? = null, fast: Boolean = false): Boolean = snapshot(timeout, fast).checked
 
     // --- Actions (exactly one match required) -------------------------------------------------
 
     /** Click at the centre of the one matching node's visible bounds. */
-    suspend fun tap(timeout: Duration? = null) {
-        run(timeout) { tap = Tap.newBuilder().setSelector(target).build() }
+    suspend fun tap(timeout: Duration? = null, fast: Boolean = false) {
+        run(timeout, fast) { tap = Tap.newBuilder().setSelector(target).build() }
     }
 
     /**
@@ -100,15 +112,16 @@ class Element internal constructor(
         count: Int,
         interval: Duration = 100.milliseconds,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ) {
         val gap = interval.inWholeMilliseconds
         require(count in 1..100) { "count must be in 1..100" }
         require(interval in 40.milliseconds..1000.milliseconds) { "interval must be in 40..1000 ms" }
         require(count * 50L + (count - 1L) * gap <= 30_000) { "The tap sequence must not exceed 30000 ms" }
         if (count == 1) {
-            run(timeout) { tap = Tap.newBuilder().setSelector(target).build() }
+            run(timeout, fast) { tap = Tap.newBuilder().setSelector(target).build() }
         } else {
-            run(timeout) {
+            run(timeout, fast) {
                 multiTap =
                     MultiTap
                         .newBuilder()
@@ -124,13 +137,14 @@ class Element internal constructor(
     suspend fun tripleTap(
         timeout: Duration? = null,
         interval: Duration = 100.milliseconds,
+        fast: Boolean = false,
     ) {
-        tap(count = 3, interval = interval, timeout = timeout)
+        tap(count = 3, interval = interval, timeout = timeout, fast = fast)
     }
 
     /** Long click on the one matching node, using Android's default long-press timing. */
-    suspend fun longTap(timeout: Duration? = null) {
-        run(timeout) { longTap = LongTap.newBuilder().setSelector(target).build() }
+    suspend fun longTap(timeout: Duration? = null, fast: Boolean = false) {
+        run(timeout, fast) { longTap = LongTap.newBuilder().setSelector(target).build() }
     }
 
     /**
@@ -142,9 +156,10 @@ class Element internal constructor(
     suspend fun longTap(
         timeout: Duration? = null,
         duration: Duration,
+        fast: Boolean = false,
     ) {
         require(duration in 1.milliseconds..30000.milliseconds) { "duration must be in 1..30000 ms" }
-        run(timeout) {
+        run(timeout, fast) {
             hold =
                 TimedPress
                     .newBuilder()
@@ -155,8 +170,8 @@ class Element internal constructor(
     }
 
     /** Two taps at the centre of the one matching node's visible bounds, inside Android's double-tap window. */
-    suspend fun doubleTap(timeout: Duration? = null) {
-        run(timeout) { doubleTap = DoubleTap.newBuilder().setSelector(target).build() }
+    suspend fun doubleTap(timeout: Duration? = null, fast: Boolean = false) {
+        run(timeout, fast) { doubleTap = DoubleTap.newBuilder().setSelector(target).build() }
     }
 
     /**
@@ -181,8 +196,9 @@ class Element internal constructor(
     suspend fun tapOutsidePanel(
         timeout: Duration? = null,
         allowReachBelow: Boolean = false,
+        fast: Boolean = false,
     ) {
-        run(timeout) {
+        run(timeout, fast) {
             tapOutsidePanel =
                 TapOutsidePanel
                     .newBuilder()
@@ -200,8 +216,8 @@ class Element internal constructor(
      * it first): Android offers the action only then, and a node that does not offer it fails
      * with `ACTION_REJECTED` before any input.
      */
-    suspend fun imeAction(timeout: Duration? = null) {
-        run(timeout) { performImeAction = PerformImeAction.newBuilder().setSelector(target).build() }
+    suspend fun imeAction(timeout: Duration? = null, fast: Boolean = false) {
+        run(timeout, fast) { performImeAction = PerformImeAction.newBuilder().setSelector(target).build() }
     }
 
     /**
@@ -214,8 +230,9 @@ class Element internal constructor(
     suspend fun performAction(
         action: StandardAction,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ) {
-        run(timeout) {
+        run(timeout, fast) {
             performAccessibilityAction =
                 PerformAccessibilityAction
                     .newBuilder()
@@ -234,8 +251,9 @@ class Element internal constructor(
     suspend fun performCustomAction(
         label: String,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ) {
-        run(timeout) {
+        run(timeout, fast) {
             performAccessibilityAction =
                 PerformAccessibilityAction
                     .newBuilder()
@@ -255,9 +273,10 @@ class Element internal constructor(
     suspend fun setProgress(
         value: Float,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ) {
         require(value.isFinite()) { "value must be finite, not $value" }
-        run(timeout) {
+        run(timeout, fast) {
             setProgress =
                 SetProgress
                     .newBuilder()
@@ -276,8 +295,9 @@ class Element internal constructor(
     suspend fun dragTo(
         destination: Selector,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ) {
-        run(timeout) {
+        run(timeout, fast) {
             drag =
                 Drag
                     .newBuilder()
@@ -291,20 +311,23 @@ class Element internal constructor(
     suspend fun pinchOpen(
         percent: Int = DEFAULT_GESTURE_PERCENT,
         timeout: Duration? = null,
-    ) = pinch(PinchDirection.PINCH_OPEN, percent, timeout)
+        fast: Boolean = false,
+    ) = pinch(PinchDirection.PINCH_OPEN, percent, timeout, fast)
 
     /** Two fingers moving together towards the one matching node's centre, across [percent] of its size. */
     suspend fun pinchClose(
         percent: Int = DEFAULT_GESTURE_PERCENT,
         timeout: Duration? = null,
-    ) = pinch(PinchDirection.PINCH_CLOSE, percent, timeout)
+        fast: Boolean = false,
+    ) = pinch(PinchDirection.PINCH_CLOSE, percent, timeout, fast)
 
     private suspend fun pinch(
         direction: PinchDirection,
         percent: Int,
         timeout: Duration?,
+        fast: Boolean,
     ) {
-        run(timeout) {
+        run(timeout, fast) {
             pinch =
                 Pinch
                     .newBuilder()
@@ -325,8 +348,9 @@ class Element internal constructor(
     suspend fun fling(
         direction: Direction,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ): ScrollResult =
-        run(timeout) {
+        run(timeout, fast) {
             fling =
                 Fling
                     .newBuilder()
@@ -348,8 +372,9 @@ class Element internal constructor(
         value: String,
         timeout: Duration? = null,
         sensitive: Boolean = false,
+        fast: Boolean = false,
     ) {
-        run(timeout) {
+        run(timeout, fast) {
             setText =
                 SetText
                     .newBuilder()
@@ -374,18 +399,19 @@ class Element internal constructor(
         awaitFocus: Boolean = true,
         focusTimeout: Duration? = null,
         sensitive: Boolean = false,
+        fast: Boolean = false,
     ) {
         require(focusTimeout == null || awaitFocus) { "focusTimeout needs awaitFocus" }
-        tap(timeout)
+        tap(timeout, fast)
         afterChange {
-            if (awaitFocus) await(focusTimeout ?: device.timeouts.wait).focused()
-            device.typeText(value, timeout, sensitive)
+            if (awaitFocus) await(focusTimeout ?: device.timeouts.wait, fast).focused()
+            device.typeText(value, timeout, sensitive, fast)
         }
     }
 
     /** [setText] with an empty string: `ACTION_SET_TEXT` on the one matching node, not read back. */
-    suspend fun clearText(timeout: Duration? = null) {
-        run(timeout) { clearText = ClearText.newBuilder().setSelector(target).build() }
+    suspend fun clearText(timeout: Duration? = null, fast: Boolean = false) {
+        run(timeout, fast) { clearText = ClearText.newBuilder().setSelector(target).build() }
     }
 
     /** Finger gesture across the element in [direction]. */
@@ -393,8 +419,9 @@ class Element internal constructor(
         direction: Direction,
         distancePercent: Int = DEFAULT_GESTURE_PERCENT,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ) {
-        run(timeout) {
+        run(timeout, fast) {
             swipe =
                 Swipe
                     .newBuilder()
@@ -415,8 +442,9 @@ class Element internal constructor(
         direction: Direction,
         distancePercent: Int = DEFAULT_GESTURE_PERCENT,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ): ScrollResult =
-        run(timeout) {
+        run(timeout, fast) {
             scroll =
                 Scroll
                     .newBuilder()
@@ -441,7 +469,8 @@ class Element internal constructor(
         direction: Direction = Direction.DOWN,
         distancePercent: Int = 60,
         noProgressLimit: Int = 2,
-    ): ScanResult<K> = boundedScan(this, items, key, direction, maxScrolls, maxItems, timeout, distancePercent, noProgressLimit)
+        fast: Boolean = false,
+    ): ScanResult<K> = boundedScan(this, items, key, direction, maxScrolls, maxItems, timeout, distancePercent, noProgressLimit, fast)
 
     /**
      * Client-side loop: checks whether [target] exists inside this container ([descendant]) and,
@@ -461,6 +490,7 @@ class Element internal constructor(
         maxScrolls: Int = 20,
         distancePercent: Int = DEFAULT_GESTURE_PERCENT,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ): Element {
         require(maxScrolls >= 0) { "maxScrolls must not be negative" }
         require(!selector.hasPick) {
@@ -480,7 +510,7 @@ class Element internal constructor(
                 break
             }
             val exists = afterChange(scrolls > 0) {
-                withTimeoutOrNull(queryBudget) { found.exists(minOf(queryBudget, device.timeouts.action, 120.seconds)) }
+                withTimeoutOrNull(queryBudget) { found.exists(minOf(queryBudget, device.timeouts.action, 120.seconds), fast) }
             }
             if (exists == null || started.elapsedNow() >= budget) {
                 reason = "time limit reached"
@@ -496,7 +526,7 @@ class Element internal constructor(
                 reason = "time limit reached"
                 break
             }
-            lastScroll = afterChange(scrolls > 0) { scroll(direction, distancePercent, minOf(scrollBudget, device.timeouts.action, 120.seconds)) }
+            lastScroll = afterChange(scrolls > 0) { scroll(direction, distancePercent, minOf(scrollBudget, device.timeouts.action, 120.seconds), fast) }
             scrolls++
         }
         val elapsed = started.elapsedNow()
@@ -517,7 +547,10 @@ class Element internal constructor(
     // --- Derived elements ---------------------------------------------------------------------
 
     /** An [ElementWait] on this selector. Builds a value; no I/O, so not suspend. */
-    fun await(timeout: Duration = device.timeouts.wait): ElementWait = ElementWait(device, selector, timeout)
+    fun await(
+        timeout: Duration = device.timeouts.wait,
+        fast: Boolean = false,
+    ): ElementWait = ElementWait(device, selector, timeout, fast = fast)
 
     /** The node matching [other] somewhere below this one. Builds a value; no I/O. */
     fun descendant(other: Selector): Element = Element(device, selector.descendant(other))

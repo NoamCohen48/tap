@@ -82,6 +82,21 @@ internal class ScreenSettling(
         inputWindow = if (available && quiet) frontWindow()?.takeIf(::fillsDisplay)?.id else null
     }
 
+    /**
+     * Before a command that waits for nothing else ([Pace.FAST]). It shares cached nodes only with those
+     * shortly before, as the looks of a wait do: what slides without an event is cached where it was. An input is looked up once the window
+     * animations are over, not injected with a wait for them: its place would be from before, and its
+     * events would reach the app with the time they were made at, a late press as a long press.
+     */
+    fun beforeFast(
+        budget: WaitBudget,
+        input: Boolean,
+    ) {
+        if (input && waitForAnimations != null && !refused) animationsOver(minOf(budget.remainingMs(), FAST_ANIMATION_LIMIT_MS))
+        readUnsettled = true
+        if (SystemClock.uptimeMillis() - forgottenAt >= REREAD_MS) forgetUnsettled()
+    }
+
     /** After an input: what was seen before it says nothing about the screen after it. */
     fun afterInput() {
         settledAt = null
@@ -226,6 +241,9 @@ internal class ScreenSettling(
 
     private companion object {
         const val FRESH_MS = 1_000L
+
+        /** As long as the idle wait that a fast input leaves out. */
+        const val FAST_ANIMATION_LIMIT_MS = 1_000L
 
         /** How long the looks of a wait may share cached nodes: reading them all anew costs the app time. */
         const val REREAD_MS = 200L

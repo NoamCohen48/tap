@@ -8,12 +8,14 @@ outcome: ``settle`` and ``wait`` are the waits for a stated condition."""
 
 from __future__ import annotations
 
+import contextlib
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from tap_e2e import NodeFlag, ScreenNode, ScreenSnapshot, WindowKind
+from tap_e2e.device import _fast_device_commands
 
 POLL = 0.06
 """Between two looks; a look itself takes about 50 ms."""
@@ -122,6 +124,25 @@ class Between:
     from it and does not look again."""
     shown: Shown | None = None
     """Left here by the step instead of being printed."""
+
+
+UNREPORTED: ContextVar[bool] = ContextVar("tap_agent_unreported", default=False)
+"""An input here does not look at the screen, unless it is asked to (``--fast``)."""
+
+
+@contextlib.contextmanager
+def paced(fast: bool, *, reported: bool = False) -> Iterator[None]:
+    """With ``fast``, what is sent within waits for nothing, and an input returns without a look at the
+    screen unless it is ``reported``."""
+    if not fast:
+        yield
+        return
+    token = UNREPORTED.set(not reported)
+    try:
+        with _fast_device_commands():
+            yield
+    finally:
+        UNREPORTED.reset(token)
 
 
 BETWEEN: ContextVar[Between | None] = ContextVar("tap_agent_between", default=None)

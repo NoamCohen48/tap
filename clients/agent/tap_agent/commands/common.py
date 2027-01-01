@@ -3,6 +3,7 @@
 import json
 from typing import Annotated, Any, Literal
 
+from ..after_input import UNREPORTED
 from ..core import command_timeout
 from ..events import KIND_NAMES
 from ..render import ALL, INTERACTIVE
@@ -37,7 +38,7 @@ def json_object(text: str) -> dict[str, Any]:
 
 def acts(settle: bool | None, does: bool = True) -> bool:
     """Whether to print what the call changed on the screen: as asked, or when it is an input."""
-    return does if settle is None else settle
+    return does and not UNREPORTED.get() if settle is None else settle
 
 
 def budget(help: str, **more: Any) -> Arg:
@@ -79,6 +80,12 @@ Changes = Annotated[bool | None, Arg("On success, also return what changed on sc
                               cli_help="On success, also print what changed on screen since it was last printed (the default; --no-settle leaves it out)",
                                      mcp_default=True)]
 
+FAST = Arg("Do not wait for the screen to be quiet, nor look at it afterwards: several times quicker, for a screen that is ready. "
+           "An input can land on the page before when that is about to change, and misses what still slides: `wait` first.")
+Fast = Annotated[bool, FAST]
+FastRead = Annotated[bool, Arg("Read the screen as it is now, without waiting for it to be quiet.")]
+FastWait = Annotated[bool, Arg("End at the first look that satisfies it, not once the screen stopped moving too, and do not print the screen.")]
+
 EXPECT_DEATH = Arg("The step must make a watched app crash or stop responding (within 10 s after it); a command failing because of it is no failure.")
 EVENTS = Arg("Also return device events observed during the step, of these kinds (`events:` lines after its output); not proof of causality or complete capture.",
              cli_help=f"Also print events observed during the step, of these kinds (comma list; {', '.join(KIND_NAMES)}); not proof of causality or complete capture",
@@ -91,7 +98,8 @@ EVENT_TIMEOUT = budget("How long {expect_events} waits after the step, 10 s by d
 
 
 def step_options(*, expect_death: Annotated[bool, EXPECT_DEATH] = False, events: Annotated[list[EventKind], EVENTS] = (),  # type: ignore[assignment]
-                 expect_events: Annotated[list[str], EXPECT_EVENTS] = (), event_timeout: Annotated[float | None, EVENT_TIMEOUT] = None) -> None:  # type: ignore[assignment]
+                 expect_events: Annotated[list[str], EXPECT_EVENTS] = (), event_timeout: Annotated[float | None, EVENT_TIMEOUT] = None,
+                 fast: Fast = False) -> None:  # type: ignore[assignment]
     """The options every input has, in the order both surfaces list them."""
 
 

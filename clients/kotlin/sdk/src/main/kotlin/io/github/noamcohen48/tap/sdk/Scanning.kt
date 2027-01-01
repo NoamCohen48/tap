@@ -97,6 +97,7 @@ internal suspend fun <K : Any> boundedScan(
     timeout: Duration,
     distancePercent: Int,
     noProgressLimit: Int,
+    fast: Boolean = false,
 ): ScanResult<K> {
     require(maxScrolls >= 0 && maxItems > 0 && noProgressLimit > 0) { "Invalid scan limits" }
     require(timeout.isFinite() && timeout > Duration.ZERO) { "timeout must be positive and finite" }
@@ -127,9 +128,9 @@ internal suspend fun <K : Any> boundedScan(
     try {
         while (true) {
             if (remaining() <= Duration.ZERO) return result(ScanStopReason.TIME_LIMIT)
-            container.snapshot(minOf(remaining(), 120.seconds))
+            container.snapshot(minOf(remaining(), 120.seconds), fast)
             if (remaining() <= Duration.ZERO) return result(ScanStopReason.TIME_LIMIT)
-            val batch = rows.snapshots(minOf(remaining(), 120.seconds))
+            val batch = rows.snapshots(minOf(remaining(), 120.seconds), fast)
             reads++
             val keys = batch.map(key)
             require(keys.toSet().size == keys.size) { "scan key collision within one collection read" }
@@ -157,7 +158,7 @@ internal suspend fun <K : Any> boundedScan(
             val stepTimeout = minOf(remaining(), 120.seconds)
             if (stepTimeout <= Duration.ZERO) return result(ScanStopReason.TIME_LIMIT)
             scrolls++
-            lastScroll = container.scroll(direction, distancePercent, stepTimeout)
+            lastScroll = container.scroll(direction, distancePercent, stepTimeout, fast)
         }
     } catch (cancelled: CancellationException) {
         throw cancelled

@@ -2,10 +2,11 @@
 
 from typing import Annotated, Literal
 
+from ..after_input import paced
 from ..core import DEFAULT_WAIT, WAIT_STATES, Agent
 from ..output import json_text
 from ..render import WINDOW_VIEWS
-from .common import AsJson, Budget, Changes, Device, ReadBudget, Target, View, acts, budget, view
+from .common import AsJson, Budget, Changes, Device, FastRead, FastWait, ReadBudget, Target, View, acts, budget, view
 from .registry import DESTROYS, READS, WRITES_FILES, Arg, Image, Misuse, Result, Shortcut, command
 
 WindowView = Literal[WINDOW_VIEWS]  # pyright: ignore[reportInvalidTypeForm]
@@ -31,26 +32,29 @@ def snapshot(
 
 
 @command("inspect", help="Read one node's complete state", effect=READS)
-def inspect(agent: Agent, device: Device, target: Target, *, timeout: ReadBudget = None, as_json: AsJson = False):
+def inspect(agent: Agent, device: Device, target: Target, *, timeout: ReadBudget = None, as_json: AsJson = False, fast: FastRead = False):
     """One node's state: its snapshot line, package, bounds, state, offered actions and range
     (as_json: the complete SDK element snapshot). Ambiguity remains an error."""
-    return agent.inspect(target, device, timeout, as_json=as_json)
+    with paced(fast):
+        return agent.inspect(target, device, timeout, as_json=as_json)
 
 
 @command("exists", effect=READS)
 def exists(
     agent: Agent, device: Device, target: Target, *,
     reachable: Annotated[bool, Arg("Instead: whether a tap would land on the one matching node (on screen, nothing covering it).")] = False,
-    timeout: ReadBudget = None, as_json: AsJson = False,
+    timeout: ReadBudget = None, as_json: AsJson = False, fast: FastRead = False,
 ):
     """Whether any node matches now (yes / no), without waiting or input."""
-    return agent.exists(target, device, timeout, reachable=reachable, as_json=as_json)
+    with paced(fast):
+        return agent.exists(target, device, timeout, reachable=reachable, as_json=as_json)
 
 
 @command("count", effect=READS)
-def count(agent: Agent, device: Device, target: Target, *, timeout: ReadBudget = None, as_json: AsJson = False):
+def count(agent: Agent, device: Device, target: Target, *, timeout: ReadBudget = None, as_json: AsJson = False, fast: FastRead = False):
     """Count matching nodes now, using SDK count semantics."""
-    return agent.count(target, device, timeout, as_json=as_json)
+    with paced(fast):
+        return agent.count(target, device, timeout, as_json=as_json)
 
 
 @command("elements", help="Read all matching nodes in one bulk read, one line each", effect=READS)
@@ -59,13 +63,14 @@ def elements(
     target: Annotated[str, Arg("Written selector terms or a JSON selector string, with optional pkg and relations; "
                                'e.g. id=title,pkg=com.shop or {"id":"title","ancestor":{"id":"products"}}. No snapshot refs, first or index.')], *,
     texts: Annotated[bool, Arg("Return raw text values, duplicates, empty strings and nulls included, instead of element state.")] = False,
-    timeout: Budget = None, as_json: Annotated[bool, Arg("The SDK snapshots (or texts) as a JSON array, [] if none.", flags=("--json",))] = False,
+    timeout: Budget = None, as_json: Annotated[bool, Arg("The SDK snapshots (or texts) as a JSON array, [] if none.", flags=("--json",))] = False, fast: FastRead = False,
 ):
     """All currently exposed matches in one fresh bulk device read, one snapshot-style line
     each ("no match" if none). Accessibility order, not necessarily visual order; no refs, dump, auto-scroll,
     implicit wait or atomic-UI guarantee. Staleness/overflow (1000 matches / 1 MiB) fails
     the whole read, never partial results. Text may be a hint, as in SDK element reads."""
-    return agent.elements(target, device, timeout, texts=texts, as_json=as_json)
+    with paced(fast):
+        return agent.elements(target, device, timeout, texts=texts, as_json=as_json)
 
 
 @command("wait", everyday=True, help="Wait until a target is visible (or gone, or exactly one node), then print what changed", effect=WRITES_FILES)
@@ -80,11 +85,12 @@ def wait(
         one_of="state", metavar="CONDITION")] = None,
     value: Annotated[int | str | None, Arg("Expected text or integer count for those states.", blank=True)] = None,
     stable_for: Annotated[float | None, budget("Require consecutive matches for this duration.")] = None,
-    timeout: Annotated[float, budget("How long to wait.")] = DEFAULT_WAIT, settle: Changes = None,
+    timeout: Annotated[float, budget("How long to wait.")] = DEFAULT_WAIT, fast: FastWait = False, settle: Changes = None,
 ):
     """Wait for visibility, state, text, count or a condition through SDK waits, then return what changed on
     screen and unread historical toast observations. Never sends input."""
-    return agent.wait(target, device, state, timeout, value=value, until=until, stable_for=stable_for, settle=acts(settle))
+    with paced(fast):
+        return agent.wait(target, device, state, timeout, value=value, until=until, stable_for=stable_for, settle=acts(settle))
 
 
 @command("settle", help="Wait for the screen to stop changing, then print what changed", effect=WRITES_FILES)

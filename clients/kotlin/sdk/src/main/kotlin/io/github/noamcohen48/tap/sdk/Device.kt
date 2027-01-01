@@ -272,23 +272,25 @@ class Device internal constructor(
     suspend fun supports(capability: Capability): Boolean = capabilities()[capability].usable
 
     /** Send [Keys.BACK]. */
-    suspend fun pressBack() = pressKey(Keys.BACK)
+    suspend fun pressBack(fast: Boolean = false) = pressKey(Keys.BACK, fast = fast)
 
     /** Send [Keys.HOME]. */
-    suspend fun pressHome() = pressKey(Keys.HOME)
+    suspend fun pressHome(fast: Boolean = false) = pressKey(Keys.HOME, fast = fast)
 
     /**
      * Presses an Android key code ([Keys]) [count] times (a mutation: never replayed on transport
      * loss), [interval] apart from each release to the next press (40..1000 ms). [timeout] defaults
      * to the action timeout plus the sequence. Only whether the key events were injected is
      * reported: what the key does is up to the device and the app in front.
+     * [fast] does not wait for the app to handle the key either, nor for the animation it starts.
      */
     suspend fun pressKey(
         keyCode: Int,
         count: Int = 1,
         interval: Duration = 100.milliseconds,
         timeout: Duration? = null,
-    ) = pressKeys(keyCode, hold = null, longPress = false, count, interval, timeout)
+        fast: Boolean = false,
+    ) = pressKeys(keyCode, hold = null, longPress = false, count, interval, timeout, fast)
 
     /**
      * Holds an Android key code down, [count] times, as [pressKey]. Without [duration] each press
@@ -304,9 +306,10 @@ class Device internal constructor(
         count: Int = 1,
         interval: Duration = 100.milliseconds,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ) {
         if (duration != null) require(duration in 1.milliseconds..30000.milliseconds) { "duration must be in 1..30000 ms" }
-        pressKeys(keyCode, duration, longPress = duration == null, count, interval, timeout)
+        pressKeys(keyCode, duration, longPress = duration == null, count, interval, timeout, fast)
     }
 
     private suspend fun pressKeys(
@@ -316,6 +319,7 @@ class Device internal constructor(
         count: Int,
         interval: Duration,
         timeout: Duration?,
+        fast: Boolean,
     ) {
         require(count in 1..100) { "count must be in 1..100" }
         require(interval in 40.milliseconds..1000.milliseconds) { "interval must be in 40..1000 ms" }
@@ -328,7 +332,10 @@ class Device internal constructor(
                 if (hold != null) setDurationMs(hold.inWholeMilliseconds)
                 if (longPress) setLongPress(true)
             }.build()
-        executeOrThrow(timeout ?: (timeouts.action + sequence)) { pressKey = key }
+        executeOrThrow(timeout ?: (timeouts.action + sequence)) {
+            pressKey = key
+            this.fast = fast
+        }
     }
 
     /**
@@ -387,10 +394,10 @@ class Device internal constructor(
      * are recognised by the permission controller's resource ids, never by label or position.
      * Throws [WaitTimeoutException] (`NO_PERMISSION_PROMPT`) when none appears within [timeout].
      */
-    suspend fun awaitPermissionPrompt(timeout: Duration = timeouts.wait): PermissionPrompt {
+    suspend fun awaitPermissionPrompt(timeout: Duration = timeouts.wait, fast: Boolean = false): PermissionPrompt {
         ensureTapBound("Device.awaitPermissionPrompt")
         return admitted("Device.awaitPermissionPrompt") {
-            val result = rpcExecute(timeout) { waitPermissionPrompt = WaitPermissionPrompt.getDefaultInstance() }
+            val result = rpcExecute(timeout) { waitPermissionPrompt = WaitPermissionPrompt.getDefaultInstance(); this.fast = fast }
             if (result.hasError()) {
                 if (result.error.code != ErrorCodeProto.ERR_WAIT_TIMEOUT) {
                     throw CommandException.of(result, "wait_permission_prompt", serial, null)
@@ -412,8 +419,10 @@ class Device internal constructor(
         choice: PermissionChoice,
         accuracy: LocationAccuracy? = null,
         timeout: Duration? = null,
+        fast: Boolean = false,
     ) {
         executeOrThrow(timeout) {
+            this.fast = fast
             choosePermission =
                 ChoosePermission
                     .newBuilder()
@@ -431,8 +440,8 @@ class Device internal constructor(
      * showing nothing is sent, so Back never reaches the app. Only the key is reported: assert
      * [keyboardShown] when it matters.
      */
-    suspend fun hideKeyboard(timeout: Duration? = null) {
-        executeOrThrow(timeout) { hideKeyboard = HideKeyboard.getDefaultInstance() }
+    suspend fun hideKeyboard(timeout: Duration? = null, fast: Boolean = false) {
+        executeOrThrow(timeout) { hideKeyboard = HideKeyboard.getDefaultInstance(); this.fast = fast }
     }
 
     /** Puts [text] on the device clipboard as plain text (at most 4096 characters). */
@@ -1159,8 +1168,10 @@ class Device internal constructor(
         value: String,
         timeout: Duration? = null,
         sensitive: Boolean = false,
+        fast: Boolean = false,
     ) {
         executeOrThrow(timeout ?: timeouts.action) {
+            this.fast = fast
             typeText =
                 TypeText
                     .newBuilder()

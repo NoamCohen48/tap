@@ -484,6 +484,7 @@ NOTES: dict[str, list[str]] = {
         "`'tap \"text=Default apps\"'`.",
         "Stops at the first step that fails, changes nothing on the screen or meets a permission dialog, "
         "and prints which steps did not run.",
+        "`--fast` looks at the screen only after the last step, so a step without effect does not stop the rest.",
         "`--save` runs the steps for real and keeps them only when every one ran. A routine starts with "
         "`app cold-launch PACKAGE`, ends with a `wait` and names its targets by selectors, not refs.",
     ],

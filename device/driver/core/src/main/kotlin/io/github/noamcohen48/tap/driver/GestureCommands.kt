@@ -69,10 +69,11 @@ internal class GestureCommands(
         context: CommandContext,
         command: Tap,
         target: CompiledSelector,
+        pace: Pace,
         observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center) { element, point ->
         faults.beforeTapClick(command, context.requestId)
-        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.tap(point, element.displayId, onContact(element, point, observe)) else element.click()
+        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.tap(point, element.displayId, pace, onContact(element, point, observe)) else element.click()
         faults.afterTapClick(command, context.requestId)
     }
 
@@ -80,15 +81,16 @@ internal class GestureCommands(
     fun longTap(
         context: CommandContext,
         target: CompiledSelector,
+        pace: Pace,
         observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center) { element, point ->
-        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.longTap(point, element.displayId, onContact(element, point, observe)) else element.longClick()
+        if (element.displayId == Display.DEFAULT_DISPLAY) pointer.longTap(point, element.displayId, pace, onContact(element, point, observe)) else element.longClick()
     }
 
-    fun multiTap(context: CommandContext, command: MultiTap, target: CompiledSelector, observe: (ObservedTap) -> Unit) {
+    fun multiTap(context: CommandContext, command: MultiTap, target: CompiledSelector, pace: Pace, observe: (ObservedTap) -> Unit) {
         val interval = if (command.hasIntervalMs()) command.intervalMs else DEFAULT_TAP_INTERVAL_MS
         gesture(context, target, ::center, multiTapDurationMs(command.count, interval)) { element, point ->
-            pointer.multiTap(point, element.displayId, command.count, interval, onContact(element, point, observe))
+            pointer.multiTap(point, element.displayId, pace, command.count, interval, onContact(element, point, observe))
         }
     }
 
@@ -96,9 +98,10 @@ internal class GestureCommands(
         context: CommandContext,
         command: TimedPress,
         target: CompiledSelector,
+        pace: Pace,
         observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center, command.durationMs) { element, point ->
-        pointer.hold(point, element.displayId, command.durationMs, onContact(element, point, observe))
+        pointer.hold(point, element.displayId, pace, command.durationMs, onContact(element, point, observe))
     }
 
     /**
@@ -109,6 +112,7 @@ internal class GestureCommands(
         context: CommandContext,
         command: TapOutsidePanel,
         target: CompiledSelector,
+        pace: Pace,
         observe: (ObservedTap) -> Unit,
     ): OutsideTouch {
         context.checkpoint()
@@ -120,7 +124,7 @@ internal class GestureCommands(
             }
             val placement = outsidePanel.place(element.accessibilityNodeInfo, command.allowReachBelow)
             context.markMutationStarted()
-            pointer.tap(placement.point, element.displayId, onContact(element, placement.point, observe))
+            pointer.tap(placement.point, element.displayId, pace, onContact(element, placement.point, observe))
             aim.touched(element, placement.point)
             return OutsideTouch
                 .newBuilder()
@@ -137,9 +141,10 @@ internal class GestureCommands(
     fun doubleTap(
         context: CommandContext,
         target: CompiledSelector,
+        pace: Pace,
         observe: (ObservedTap) -> Unit,
     ) = gesture(context, target, ::center) { element, point ->
-        pointer.doubleTap(point, element.displayId, onContact(element, point, observe))
+        pointer.doubleTap(point, element.displayId, pace, onContact(element, point, observe))
     }
 
     /** Reports the contact for recordings, which show the default display: a touch elsewhere has no place in them. */
@@ -170,6 +175,7 @@ internal class GestureCommands(
         context: CommandContext,
         source: CompiledSelector,
         destination: CompiledSelector,
+        pace: Pace,
     ) {
         context.checkpoint()
         val (to, toDisplay) =
@@ -183,7 +189,7 @@ internal class GestureCommands(
         gesture(context, source, { element ->
             requireSameDisplay(element.displayId, toDisplay)
             center(element)
-        }) { element, from -> pointer.drag(from, to, element.displayId) }
+        }) { element, from -> pointer.drag(from, to, element.displayId, pace) }
     }
 
     /**
@@ -209,12 +215,14 @@ internal class GestureCommands(
      * after the finger lifts, so the edge is only known once it stops: this waits, bounded, until
      * the element sends no more scroll events and its rows stay in place (a Compose list sends no
      * events at all), and content still moving then has no known edge.
+     * At the fast pace nothing is waited for, and the edge is unknown.
      * `UiObject2.fling`'s Boolean is not used: it is also false when no scroll event came at all.
      */
     fun fling(
         context: CommandContext,
         command: Fling,
         target: CompiledSelector,
+        pace: Pace,
     ): ScrollObservation {
         val evidence = ScrollEvidence(command.direction)
         var settled = false
@@ -233,6 +241,7 @@ internal class GestureCommands(
             observed(node, command.direction, evidence) {
                 element.swipe(finger, 1f, (FLING_SPEED_DP_PER_S * density).toInt())
                 // The input is sent: running out of time or a cancel only leaves the edge unknown.
+                if (!pace.awaitsMomentum) return@observed
                 settled =
                     evidence.awaitQuiet(
                         FLING_QUIET_MS,
@@ -266,6 +275,7 @@ internal class GestureCommands(
         context: CommandContext,
         command: Scroll,
         target: CompiledSelector,
+        pace: Pace,
     ): ScrollObservation {
         val evidence = ScrollEvidence(command.direction)
         val direction = uiDirection(command.direction)
@@ -281,7 +291,7 @@ internal class GestureCommands(
                 // UiObject2.scroll waits up to a second for an edge result we discard.
                 // Tap already observes this target. Other displays keep the AndroidX path.
                 if (element.displayId == Display.DEFAULT_DISPLAY) {
-                    pointer.scroll(start, end, element.displayId)
+                    pointer.scroll(start, end, element.displayId, pace)
                 } else {
                     element.scroll(direction, distance)
                 }
@@ -389,6 +399,7 @@ internal class GestureCommands(
     fun pressKey(
         context: CommandContext,
         command: PressKey,
+        pace: Pace,
     ) {
         val keyCode = command.keyCode
         context.checkpoint()
@@ -400,7 +411,7 @@ internal class GestureCommands(
             )
         }
         context.markMutationStarted()
-        keys.press(keyCode, keyPressPlan(command, longPressMs, ViewConfiguration.getKeyRepeatDelay().toLong()))
+        keys.press(keyCode, keyPressPlan(command, longPressMs, ViewConfiguration.getKeyRepeatDelay().toLong()), pace)
     }
 
     /**

@@ -49,8 +49,14 @@ or explicit waits in the agent step history.
 ## Responsive actions, `do` and `goal`
 
 Owner-approved follow-up (2026-12), after a review of desktop computer-use harnesses (OpenAI's
-"Skydive" write-up, `walidboulanouar/freefall`, OpenSky). One behaviour for every caller: nobody
-picks a fast mode.
+"Skydive" write-up, `walidboulanouar/freefall`, OpenSky). The default is one behaviour for every caller. `--fast` is
+the exception, asked for by the owner in 2027-01 and always the caller's choice:
+
+- **An input** is sent with `Command.fast` and answers without looking at the screen. It does not wait for a
+  late crash line (`take_unhandled_deaths`, up to 300 ms, most of what was left).
+- **`do --fast`** sends every input fast, looks once after the last step and waits for a late crash line only there.
+  Its `wait` steps stay ordinary, because a fast wait ends while the target still slides. A target that is
+  not there yet is waited for once, as without `--fast`. `--save` refuses it: a routine keeps the screens between steps.
 
 - **After an input the screen is watched, not waited out.** `after_input.py` polls with
   `ScreenSnapshot(peek, responsive_ui)` until the input's effect is there and the controls stand

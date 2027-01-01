@@ -57,7 +57,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     agent = Agent(args.session) if hasattr(args, "session") else None
     try:
         if agent is not None and build_cli.reports_deaths(args):
-            print(agent.reporting_deaths(lambda: observed(args, agent), expect=getattr(args, "expect_death", False)))
+            print(agent.reporting_deaths(lambda: observed(args, agent), expect=getattr(args, "expect_death", False), fast=build_cli.fast_input(args)))
             code = EXIT_OK
         else:
             code = _print(build_cli.call(args, agent))

@@ -45,13 +45,14 @@ class Screen:
         """
         return Elements(self.device, selector)
 
-    def wait(self, selector: Selector, timeout: float | None = None) -> ElementWait:
+    def wait(self, selector: Selector, timeout: float | None = None, *, fast: bool = False) -> ElementWait:
         """A wait on ``selector`` in every visible window; ``timeout`` (seconds) defaults to
         ``device.timeouts.wait``."""
         return ElementWait(
             self.device,
             selector,
             self.device.timeouts.wait if timeout is None else timeout,
+            fast=fast,
         )
 
     def __repr__(self) -> str:

@@ -22,7 +22,7 @@ DEATH_WAIT_CHUNK = 600.0
 
 
 class Deaths(AgentBase):
-    def reporting_deaths(self, step: Callable[[], str], *, expect: bool = False, expect_timeout: float | None = None) -> str:
+    def reporting_deaths(self, step: Callable[[], str], *, expect: bool = False, expect_timeout: float | None = None, fast: bool = False) -> str:
         """Runs one user step, then appends the session's watched app deaths not reported yet
         (``!`` lines with the top frames and a trace file) and takes them (``AppDeath.handled``),
         so they explain no later failure. A step that ran but reported such a death raises
@@ -30,7 +30,8 @@ class Deaths(AgentBase):
         the app were alive. With ``expect``, the step must make a watched app die, during it or
         within ``expect_timeout`` seconds after it (default the wait timeout): that death is
         printed with ``✓``, a command failing because of it does not fail the step, and no death
-        fails it. The CLI and the MCP server wrap every step that uses a session in this."""
+        fails it. ``fast`` does not wait for the log after a step that ran: a crash it caused may then be
+        reported by the next step. The CLI and the MCP server wrap every step that uses a session in this."""
         marks = self._run(self._death_marks) if expect else {}
         finished: list[tuple[str, int]] = []
         token = FINISHED.set(finished)
@@ -47,7 +48,8 @@ class Deaths(AgentBase):
             raise failure
         timeout = DEFAULT_WAIT if expect_timeout is None else expect_timeout
         try:
-            report = self._death_report(marks if expect else None, carried, named=failure is not None and not expect, timeout=timeout, finished=finished)
+            report = self._death_report(marks if expect else None, carried, named=failure is not None and not expect, timeout=timeout, finished=finished,
+                                        fast=fast and failure is None and not expect)
         except AgentError as error:
             if expect and failure is None:
                 raise
@@ -94,7 +96,7 @@ class Deaths(AgentBase):
 
     def _death_report(
         self, marks: dict[str, int] | None, carried: AppDeath | None, *, named: bool, timeout: float,
-        finished: Sequence[tuple[str, int]] = (), devices: list[Device] | None = None,
+        finished: Sequence[tuple[str, int]] = (), devices: list[Device] | None = None, fast: bool = False,
     ) -> _DeathReport:
         """Takes the watched deaths of ``devices`` (default the session's) and describes them.
         With ``marks`` one after its attachment's mark is expected, and waited for. ``named``: the
@@ -127,7 +129,7 @@ class Deaths(AgentBase):
             for device in devices:
                 try:
                     # Waits up to 300 ms after the step's input first: a crash it caused is logged shortly after.
-                    taken = device.take_unhandled_deaths(seen.get(device.attached_device_id, 0))
+                    taken = device.take_unhandled_deaths(seen.get(device.attached_device_id, 0), fast=fast)
                 except Exception as error:  # noqa: BLE001 - another device's deaths are taken already
                     problems.append(f"{device.serial}: {error}")
                     continue

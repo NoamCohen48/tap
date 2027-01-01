@@ -19,7 +19,7 @@ from tap_e2e import CommandError, ErrorCode, ScreenSnapshot
 
 from . import events as device_events
 from . import render
-from .after_input import BETWEEN, Between, Shown
+from .after_input import BETWEEN, Between, Shown, paced
 from .core import EXIT_FAILED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError, AppDiedStep, NotSent, command_timeout
 from .deadline import Deadline, OutOfTime
 from .records import RecordStore
@@ -41,7 +41,8 @@ INPUTS = frozenset({
     "tap", "fill", "clear", "type", "submit", "action", "progress", "scroll", "swipe", "fling", "pinch", "drag",
     "key", "panel", "keyboard", "permission", "rotate", "app",
 })
-VERBS = INPUTS | {"wait", "settle", "scroll-until"}
+_SENDS = INPUTS | {"scroll-until"}
+VERBS = _SENDS | {"wait", "settle"}
 """What a step can be: input and the waits between; reading, files and settings stay calls of their own."""
 
 # A lone tap that changed nothing has probably missed, and what was planned after it is off. These
@@ -221,6 +222,10 @@ def _code(error: BaseException | None) -> ErrorCode | str | None:
     return None
 
 
+# What a page that is still on its way answers; the driver sends nothing then.
+_NOT_READY = frozenset({ErrorCode.NOT_FOUND, ErrorCode.NOT_INTERACTABLE, ErrorCode.STALE_BEFORE_INPUT})
+
+
 def _not_sent(error: BaseException | None) -> NotSent | None:
     """The reason in an agent's error why the input was not sent, when that is what it says."""
     while error is not None and not isinstance(error, NotSent):
@@ -228,20 +233,23 @@ def _not_sent(error: BaseException | None) -> NotSent | None:
     return error
 
 
-def _run_step(agent: Agent, step: Step, *, waits: bool, then: Callable[[], None] | None = None) -> str:
-    """``waits``: give a target that is not there yet some time to come up. ``then`` runs after the
+def _run_step(agent: Agent, step: Step, *, waits: bool, then: Callable[[], None] | None = None, fast: bool = False, last: bool = True) -> str:
+    """``waits``: give a target that is not there yet some time to come up, and with ``fast``, which did
+    not look at the screen since the step before, one that is there but not ready. Only inputs are sent
+    ``fast``: a wait is what lets a page come to rest, and a fast tap on one that slides misses. ``then`` runs after the
     step and before it is asked whether an app died: a crash takes a moment to be logged, and that
     moment is best spent on something useful."""
     from .commands.build_cli import observed
 
     def once() -> str:
         def act() -> str:
-            said = observed(step.args, agent)
+            with paced(fast and step.args.verb in _SENDS, reported=last):
+                said = observed(step.args, agent)
             if then is not None:
                 then()
             return said
 
-        return agent.reporting_deaths(act, expect=getattr(step.args, "expect_death", False))
+        return agent.reporting_deaths(act, expect=getattr(step.args, "expect_death", False), fast=fast and not last)
 
     target = getattr(step.args, "target", None)
     waits = waits and target is not None and step.args.verb in INPUTS
@@ -251,10 +259,11 @@ def _run_step(agent: Agent, step: Step, *, waits: bool, then: Callable[[], None]
     try:
         return once()
     except AgentError as error:
-        if not waits or isinstance(error, AppDiedStep) or _code(error) is not ErrorCode.NOT_FOUND:
+        code = _code(error)
+        if not waits or isinstance(error, AppDiedStep) or code not in (_NOT_READY if fast else {ErrorCode.NOT_FOUND}):
             raise
         try:
-            agent.wait(target, step.args.device, timeout=FIND_TIMEOUT)
+            agent.wait(target, step.args.device, "reachable" if code is ErrorCode.NOT_INTERACTABLE else "visible", FIND_TIMEOUT)
         except AgentError:
             raise error from None
         return once()
@@ -338,7 +347,7 @@ def execute(
     agent: Agent, steps: Sequence[Step], device: str | None = None, *, screen: ScreenSnapshot | None = None,
     check: Callable[[int, Step, ScreenSnapshot], str | ScreenSnapshot | None] | None = None, expected: Container[int] = (),
     deadline: Deadline | None = None, past_idle: bool = False,
-    differs: Callable[[Step, ScreenSnapshot, ScreenSnapshot], str | None] | None = None,
+    differs: Callable[[Step, ScreenSnapshot, ScreenSnapshot], str | None] | None = None, fast: bool = False,
 ) -> Report:
     """Runs ``steps`` in order and says how far it came; ``run`` is the same for a caller that wants
     an error for a stop. ``screen`` is the device's current one when the caller has just read it.
@@ -350,7 +359,8 @@ def execute(
     step's own ``--timeout`` is cut to the time left. ``past_idle`` goes on after an input that changed
     nothing: for a ``check`` that compares the whole next screen, when the step may have shown nothing
     then too. ``differs(step, now, checked)`` compares the last look before an input with the screen the
-    check let the step run on, and may name a reason to check it again instead of sending it."""
+    check let the step run on, and may name a reason to check it again instead of sending it. ``fast`` sends every input without
+    waiting for the screen to be quiet, and looks at the screen only after the last one."""
     for step in steps:
         step.args.device = device
     steps = list(steps)
@@ -412,7 +422,8 @@ def execute(
                 between = Between(screen, again, index + 1 in expected, shown)
                 token = BETWEEN.set(between)
                 try:
-                    return _run_step(agent, step, waits=index > 0 and check is None, then=look_ahead if between.expected else None)
+                    return _run_step(agent, step, waits=index > 0 and check is None, then=look_ahead if between.expected else None,
+                                     fast=fast, last=index + 1 == len(steps))
                 except AgentError as error:
                     if check is None or isinstance(error, AppDiedStep) or _not_sent(error) is None or time.monotonic() >= until:
                         raise
@@ -472,7 +483,7 @@ def execute(
     return result
 
 
-def run(agent: Agent, lines: Sequence[str], device: str | None = None) -> str:
+def run(agent: Agent, lines: Sequence[str], device: str | None = None, *, fast: bool = False) -> str:
     """Runs ``lines`` in order and returns one line per step, then the screen they led to. Stops at
     the first step that fails, finds a watched app dead, changes nothing, or meets something it was
     not written for, and raises with the same report: which steps ran, why it stopped, the screen."""
@@ -480,4 +491,4 @@ def run(agent: Agent, lines: Sequence[str], device: str | None = None) -> str:
         steps = parse(lines)
     except UsageError as error:
         raise AgentError(str(error), EXIT_USAGE) from error
-    return execute(agent, steps, device).result()
+    return execute(agent, steps, device, fast=fast).result()

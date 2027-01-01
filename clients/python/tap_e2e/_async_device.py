@@ -116,10 +116,10 @@ class AsyncDevice:
 
     async def _execute(
         self, timeout: float | None, selector: Selector | None = None, *,
-        wait_description: str | None = None, **op,
+        wait_description: str | None = None, fast: bool = False, **op,
     ) -> pb.CommandResult:
         (name,) = op
-        command = pb.Command(timeout_ms=int(_or(timeout, self.timeouts.action) * 1000), **op)
+        command = pb.Command(timeout_ms=int(_or(timeout, self.timeouts.action) * 1000), fast=fast, **op)
         response = await self._call(
             name, self.client._device_stub.Execute, pb.ExecuteRequest(command=command, evidence=_policy_for_command(), **self._identity()),
             command.timeout_ms / 1000 + RPC_DEADLINE_SLACK,
@@ -163,8 +163,8 @@ class AsyncDevice:
         except grpc.aio.AioRpcError as error:
             raise _map_rpc_error(error, self.serial) from error
 
-    async def press_back(self) -> None:
-        await self._execute(None, press_key=pb.PressKey(key_code=Key.BACK))
+    async def press_back(self, *, fast: bool = False) -> None:
+        await self._execute(None, fast=fast, press_key=pb.PressKey(key_code=Key.BACK))
 
     async def shell(self, command: str | Sequence[str], timeout: float = _shell.DEFAULT_TIMEOUT) -> ShellResult:
         """Run ``command`` with ``adb shell``, as ``Device.shell``. It takes the device's one command
@@ -434,8 +434,8 @@ class AsyncScreen:
     def element(self, selector: Selector) -> AsyncElement:
         return AsyncElement(self.device, selector)
 
-    def wait(self, selector: Selector, timeout: float | None = None) -> AsyncElementWait:
-        return AsyncElementWait(self.device, selector, _or(timeout, self.device.timeouts.wait))
+    def wait(self, selector: Selector, timeout: float | None = None, *, fast: bool = False) -> AsyncElementWait:
+        return AsyncElementWait(self.device, selector, _or(timeout, self.device.timeouts.wait), fast=fast)
 
 
 class AsyncApp:
@@ -448,8 +448,8 @@ class AsyncApp:
     def element(self, selector: Selector) -> AsyncElement:
         return self.device.screen.element(selector._in_package(self.package_name))
 
-    def wait(self, selector: Selector, timeout: float | None = None) -> AsyncElementWait:
-        return self.device.screen.wait(selector._in_package(self.package_name), timeout)
+    def wait(self, selector: Selector, timeout: float | None = None, *, fast: bool = False) -> AsyncElementWait:
+        return self.device.screen.wait(selector._in_package(self.package_name), timeout, fast=fast)
 
     async def cold_launch(
         self, activity: str | None = None, timeout: float | None = None, *,
@@ -482,29 +482,30 @@ class AsyncElement:
         self.device = device
         self.selector = selector
 
-    async def tap(self, timeout: float | None = None, *, count: int = 1, interval: float = 0.1) -> None:
-        await self.device._execute(timeout, self.selector, **_tap_command(self.selector._proto, count, interval))
+    async def tap(self, timeout: float | None = None, *, count: int = 1, interval: float = 0.1, fast: bool = False) -> None:
+        await self.device._execute(timeout, self.selector, fast=fast, **_tap_command(self.selector._proto, count, interval))
 
-    async def exists(self, timeout: float | None = None) -> bool:
-        result = await self.device._execute(timeout, self.selector, exists=pb.Exists(selector=self.selector._proto))
+    async def exists(self, timeout: float | None = None, *, fast: bool = False) -> bool:
+        result = await self.device._execute(timeout, self.selector, fast=fast, exists=pb.Exists(selector=self.selector._proto))
         return result.bool
 
-    async def text(self, timeout: float | None = None) -> str | None:
-        result = await self.device._execute(timeout, self.selector, snapshot=pb.Snapshot(selector=self.selector._proto))
+    async def text(self, timeout: float | None = None, *, fast: bool = False) -> str | None:
+        result = await self.device._execute(timeout, self.selector, fast=fast, snapshot=pb.Snapshot(selector=self.selector._proto))
         return _proto.element_snapshot(result.snapshot).text
 
 
 class AsyncElementWait:
     """A driver-side wait for a selector."""
 
-    def __init__(self, device: AsyncDevice, selector: Selector, timeout: float):
+    def __init__(self, device: AsyncDevice, selector: Selector, timeout: float, *, fast: bool = False):
         self.device = device
         self.selector = selector
         self.timeout = timeout
+        self.fast = fast
 
     async def visible(self) -> AsyncElement:
         await self.device._execute(
-            self.timeout, self.selector, wait_description=f"{self.selector.render()} to be visible",
+            self.timeout, self.selector, fast=self.fast, wait_description=f"{self.selector.render()} to be visible",
             wait_visible=pb.WaitVisible(selector=self.selector._proto),
         )
         return AsyncElement(self.device, self.selector)
@@ -512,7 +513,7 @@ class AsyncElementWait:
     async def text_equals(self, expected: str) -> AsyncElement:
         condition = pb.Node(match=pb.Match(property=pb.PROPERTY_TEXT, value=expected, mode=pb.MATCH_EXACT))
         await self.device._execute(
-            self.timeout, self.selector, wait_description=f"{self.selector.render()} to satisfy {_proto.describe_node(condition)}",
+            self.timeout, self.selector, fast=self.fast, wait_description=f"{self.selector.render()} to satisfy {_proto.describe_node(condition)}",
             wait_state=pb.WaitState(selector=self.selector._proto, condition=condition),
         )
         return AsyncElement(self.device, self.selector)

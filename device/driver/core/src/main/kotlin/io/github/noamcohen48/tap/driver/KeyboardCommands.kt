@@ -41,11 +41,14 @@ internal class KeyboardCommands(
      * result is only that the key was injected: `UiDevice.pressBack` also waits a second for a
      * window change and reports false without one, which would call a sent key rejected.
      */
-    fun hide(context: CommandContext) {
+    fun hide(
+        context: CommandContext,
+        pace: Pace,
+    ) {
         context.checkpoint()
         if (!shown) return
         context.markMutationStarted()
-        keys.press(KeyEvent.KEYCODE_BACK)
+        keys.press(KeyEvent.KEYCODE_BACK, pace)
     }
 
     /**

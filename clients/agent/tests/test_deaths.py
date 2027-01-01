@@ -267,7 +267,7 @@ def test_a_check_that_fails_is_said_and_never_meets_an_expectation(fake, agent, 
 
     agent.attach("emulator-5554")
 
-    def broken(self, after):
+    def broken(self, after, fast=False):
         raise TapError("no answer")
 
     monkeypatch.setattr(Device, "take_unhandled_deaths", broken)
@@ -298,7 +298,7 @@ def test_only_one_of_two_devices_deaths_with_the_same_sequence_is_expected(fake,
 
     agent.attach("emulator-5554")
     agent.attach("emulator-5556")
-    monkeypatch.setattr(Device, "take_unhandled_deaths", lambda self, after: [app_death(death(1), self.serial)])
+    monkeypatch.setattr(Device, "take_unhandled_deaths", lambda self, after, fast=False: [app_death(death(1), self.serial)])
     with pytest.raises(AppDiedStep) as died:
         agent.reporting_deaths(lambda: "stepped", expect=True)
     assert str(died.value).count("(expected)") == 1 and str(died.value).count(f"{PKG} crashed") == 2

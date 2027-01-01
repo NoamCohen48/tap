@@ -181,7 +181,8 @@ internal class DriverCommandEngine(
         val input = request.hasCommand() && request.command.isMutation
         try {
             if (input) settling.beforeInput()
-            if (request.command.responsiveUi) configurator.waitForIdleTimeout = 0
+            if (request.command.responsiveUi || request.command.fast) configurator.waitForIdleTimeout = 0
+            if (request.command.fast) settling.beforeFast(context.waitBudget(), input)
             return inputWithoutIdleWait(context, request, generation) ?: run(context, request, generation)
         } finally {
             configurator.waitForIdleTimeout = idleTimeout
@@ -222,7 +223,7 @@ internal class DriverCommandEngine(
                 val compiled = compileSelectors(request).also { compiledOk = true }
                 context.checkpoint()
                 mappingStaleElements({ context.mutationStarted }) {
-                    request.dispatch(Handlers(context, compiled) { tap -> taps.add(tap) })
+                    request.dispatch(Handlers(context, compiled, if (request.command.fast) Pace.FAST else Pace.NORMAL) { tap -> taps.add(tap) })
                 }
             } catch (failure: CommandFailure) {
                 Responses.failure(
@@ -309,6 +310,7 @@ internal class DriverCommandEngine(
     private inner class Handlers(
         private val context: CommandContext,
         private val selectors: CompiledSelectors,
+        private val pace: Pace,
         private val observeTap: (ObservedTap) -> Unit,
     ) : CommandHandler {
         override fun health() = Unit
@@ -324,7 +326,7 @@ internal class DriverCommandEngine(
 
         override fun deviceInfo(command: DeviceInfoQuery): DeviceInfo = queries.deviceInfo()
 
-        override fun pressKey(command: PressKey) = gestures.pressKey(context, command)
+        override fun pressKey(command: PressKey) = gestures.pressKey(context, command, pace)
 
         override fun openSystemPanel(command: OpenSystemPanel) = gestures.openSystemPanel(context, command)
 
@@ -340,7 +342,7 @@ internal class DriverCommandEngine(
 
         override fun choosePermission(command: ChoosePermission) = permissions.choose(context, command.choice, command.accuracy)
 
-        override fun hideKeyboard(command: HideKeyboard) = keyboard.hide(context)
+        override fun hideKeyboard(command: HideKeyboard) = keyboard.hide(context, pace)
 
         override fun performImeAction(command: PerformImeAction) = keyboard.performImeAction(context, selectors[command.selector])
 
@@ -422,37 +424,37 @@ internal class DriverCommandEngine(
 
         override fun waitScreenStable(command: WaitScreenStable) = screenStability.waitScreenStable(context, command)
 
-        override fun tap(command: Tap) = gestures.tap(context, command, selectors[command.selector], observeTap)
+        override fun tap(command: Tap) = gestures.tap(context, command, selectors[command.selector], pace, observeTap)
 
-        override fun longTap(command: LongTap) = gestures.longTap(context, selectors[command.selector], observeTap)
+        override fun longTap(command: LongTap) = gestures.longTap(context, selectors[command.selector], pace, observeTap)
 
-        override fun multiTap(command: MultiTap) = gestures.multiTap(context, command, selectors[command.selector], observeTap)
+        override fun multiTap(command: MultiTap) = gestures.multiTap(context, command, selectors[command.selector], pace, observeTap)
 
-        override fun hold(command: TimedPress) = gestures.hold(context, command, selectors[command.selector], observeTap)
+        override fun hold(command: TimedPress) = gestures.hold(context, command, selectors[command.selector], pace, observeTap)
 
         override fun tapOutsidePanel(command: TapOutsidePanel): OutsideTouch =
-            gestures.tapOutsidePanel(context, command, selectors[command.selector], observeTap)
+            gestures.tapOutsidePanel(context, command, selectors[command.selector], pace, observeTap)
 
         override fun setText(command: SetText) = textInput.setText(context, command, selectors[command.selector])
 
-        override fun typeText(command: TypeText) = textInput.typeText(context, command)
+        override fun typeText(command: TypeText) = textInput.typeText(context, command, pace)
 
         override fun clearText(command: ClearText) = textInput.clearText(context, selectors[command.selector])
 
         override fun swipe(command: Swipe) = gestures.swipe(context, command, selectors[command.selector])
 
         override fun scroll(command: Scroll) {
-            gestures.scroll(context, command, selectors[command.selector])
+            gestures.scroll(context, command, selectors[command.selector], pace)
         }
 
-        override fun scrollObserved(command: Scroll) = gestures.scroll(context, command, selectors[command.selector])
+        override fun scrollObserved(command: Scroll) = gestures.scroll(context, command, selectors[command.selector], pace)
 
-        override fun doubleTap(command: DoubleTap) = gestures.doubleTap(context, selectors[command.selector], observeTap)
+        override fun doubleTap(command: DoubleTap) = gestures.doubleTap(context, selectors[command.selector], pace, observeTap)
 
-        override fun drag(command: Drag) = gestures.drag(context, selectors[command.selector], selectors[command.target])
+        override fun drag(command: Drag) = gestures.drag(context, selectors[command.selector], selectors[command.target], pace)
 
         override fun pinch(command: Pinch) = gestures.pinch(context, command, selectors[command.selector])
 
-        override fun fling(command: Fling) = gestures.fling(context, command, selectors[command.selector])
+        override fun fling(command: Fling) = gestures.fling(context, command, selectors[command.selector], pace)
     }
 }

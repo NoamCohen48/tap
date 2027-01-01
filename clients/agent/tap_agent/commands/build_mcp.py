@@ -16,6 +16,7 @@ from mcp_types import (  # pyright: ignore[reportMissingImports]
 )
 from pydantic import BeforeValidator, Field, StrictInt
 
+from ..after_input import paced
 from ..core import EXIT_APP_DIED, EXIT_NO_DAEMON, EXIT_USAGE, Agent, AgentError
 from ..targets import UsageError
 from . import COMMANDS
@@ -101,7 +102,8 @@ def _run(command: Command, entry: Entry, agent: Agent, device: str | None, value
 
     def act() -> str:
         nonlocal result
-        result = _result(entry.call(agent, device, values), values)
+        with paced(step.get("fast", False)):
+            result = _result(entry.call(agent, device, values), values)
         return result.text
 
     def observed() -> str:
@@ -115,7 +117,7 @@ def _run(command: Command, entry: Entry, agent: Agent, device: str | None, value
     if command.effect is READS or command.picture:
         text = agent.noting_deaths(observed)
     else:
-        text = agent.reporting_deaths(observed, expect=step.get("expect_death", False))
+        text = agent.reporting_deaths(observed, expect=step.get("expect_death", False), fast=step.get("fast", False))
     return _content(result, _with_text(result.parts, text))
 
 

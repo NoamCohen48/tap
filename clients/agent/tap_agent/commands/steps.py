@@ -29,6 +29,8 @@ def do(
         "With {save}: what {name} in the steps stands for, and its default later. Used in a --sensitive step it is a secret: only its name is kept.",
         cli_help="With --save: what {NAME} in the steps stands for, and its default later (repeatable). Used in a --sensitive step it is a secret: only its name is kept",
         flags=("--value",), metavar="NAME=TEXT", load=routines.parse_values)] = None,
+    fast: Annotated[bool, Arg("Send every input without waiting for the screen to be quiet, and look at it only after the last step. "
+                              "For steps you know work: an input that changes nothing no longer stops them. Put a `wait` (an ordinary one) where a page changes or something slides in.")] = False,
 ):
     """Run the next 2 to 5 steps you already know in one call, instead of one call each: a form's
     fields and its button, or a path through menus. Each step is one string, a command line:
@@ -40,10 +42,12 @@ def do(
     With save, a task you have worked out becomes one `replay` call later: give all of it, from
     'app cold-launch PACKAGE' to a 'wait' for what shows that it worked, with written selectors."""
     if save is not None:
+        if fast:
+            raise Misuse("{save} needs the screens between the steps, which {fast} leaves out")
         return routines.save(agent, save, steps, about=about, values=values, device=device)
     if about or values:
         raise Misuse("{about} and {values} go with {save}")
-    return step_lines.run(agent, steps, device)
+    return step_lines.run(agent, steps, device, fast=fast)
 
 
 @command("replay", everyday=True, help="Run a saved routine again in one call, stopping before anything that is not as it was; without a name, list them", deaths=False)

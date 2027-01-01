@@ -4,6 +4,7 @@ import argparse
 from collections.abc import Callable, Iterator
 from typing import Any
 
+from ..after_input import paced
 from ..core import Agent, AgentError
 from ..targets import UsageError, format_duration, parse_duration
 from . import COMMANDS
@@ -168,10 +169,19 @@ def run(args: argparse.Namespace, agent: Agent) -> str:
 
 def observed(args: argparse.Namespace, agent: Agent) -> str:
     """The step, with the device events it causes when it was asked for them."""
+    def step() -> str:
+        with paced(fast_input(args)):
+            return run(args, agent)
+
     return agent.observing_events(
-        lambda: run(args, agent), device=getattr(args, "device", None), events=getattr(args, "events", ()),
+        step, device=getattr(args, "device", None), events=getattr(args, "events", ()),
         expect=getattr(args, "expect_events", ()), timeout=getattr(args, "event_timeout", None),
     )
+
+
+def fast_input(args: argparse.Namespace) -> bool:
+    """Whether this is an input with the ``--fast`` of ``step_options``."""
+    return COMMANDS[args.verb].entries["cli"].observes and args.fast
 
 
 def reports_deaths(args: argparse.Namespace) -> bool:

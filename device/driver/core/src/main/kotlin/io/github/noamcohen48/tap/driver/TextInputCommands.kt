@@ -69,6 +69,7 @@ internal class TextInputCommands(
     fun typeText(
         context: CommandContext,
         command: TypeText,
+        pace: Pace,
     ) {
         context.checkpoint()
         val events =
@@ -80,7 +81,7 @@ internal class TextInputCommands(
                 )
         // The first key event is the first input; everything after it is definitive.
         context.markMutationStarted()
-        injectKeys(context, events)
+        injectKeys(context, events, pace)
     }
 
     /**
@@ -91,6 +92,7 @@ internal class TextInputCommands(
     private fun injectKeys(
         context: CommandContext,
         events: Array<KeyEvent>,
+        pace: Pace,
     ) {
         val pressedKeys = PressedKeys()
         var rejected = false
@@ -104,7 +106,7 @@ internal class TextInputCommands(
                 }
                 val now = SystemClock.uptimeMillis()
                 val downTime = pressedKeys.downTimeFor(event.action, event.keyCode, now)
-                val injected = instrumentation.uiAutomation.injectInputEvent(event.at(downTime, now), false)
+                val injected = instrumentation.uiAutomation.inject(event.at(downTime, now), sync = false, pace.awaitsAnimations)
                 pressedKeys.record(event.action, event.keyCode, downTime, injected)
                 if (!injected) {
                     rejected = true

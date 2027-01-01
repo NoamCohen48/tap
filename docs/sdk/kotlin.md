@@ -409,6 +409,8 @@ device.awaitUntil(
 ) {
     admin.lastOrder()?.status == "PLACED"
 }
+
+for (digit in "4711") app.element(text("$digit")).tap(fast = true)   // on a screen at rest
 ```
 
 ### Keys, screen and rotation
