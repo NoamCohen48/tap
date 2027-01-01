@@ -194,7 +194,7 @@ class AssistantActivity : Activity() {
                                 withContext(Dispatchers.Main.immediate) {
                                     result.text = getString(R.string.task_step, name.replace('_', ' '))
                                 }
-                            }, execute = AgentPhoneTools(allowed, bridge, driver)::execute)
+                            }, execute = AgentPhoneTools(allowed, bridge::openApp, driver)::execute)
                         }
                     }
                 }
