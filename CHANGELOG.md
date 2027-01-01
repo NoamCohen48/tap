@@ -8,6 +8,11 @@ name the components affected. Earlier releases used independent version lines. T
 
 ### Added, changed and fixed
 
+- **Tap Companion**: Experimental Android app for opening a saved destination in Waze, searching
+  for a stop in the browser, and checking local Tap control of Settings through Shizuku. CI provides
+  a download with the app and matching driver APKs. See
+  [Tap Companion](docs/guide/companion.md).
+
 - **Server, SDKs and tap-agent**: `device.data` puts contacts, calendar events, calls and text messages on the device for
   the app under test to find, and detach deletes them. What the device had is never changed. If the test or
   the server crashes, the next attach deletes what was created.

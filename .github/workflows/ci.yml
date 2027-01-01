@@ -103,6 +103,24 @@ jobs:
         with:
           packages: platforms;android-36 build-tools;36.0.0 platform-tools
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Build the Android companion and matching driver
+        run: >-
+          ./gradlew
+          :host:companion:assembleDebug :host:companion:testDebugUnitTest :host:companion:lintDebug
+          :device:driver:assembleProductDebug :device:driver:assembleProductDebugAndroidTest
+      - name: Stage the companion install bundle
+        run: |
+          bundle="$RUNNER_TEMP/tap-companion-android"
+          mkdir -p "$bundle"
+          cp host/companion/build/outputs/apk/debug/companion-debug.apk "$bundle/tap-companion-debug.apk"
+          cp device/driver/build/outputs/apk/product/debug/driver-product-debug.apk "$bundle/"
+          cp device/driver/build/outputs/apk/androidTest/product/debug/driver-product-debug-androidTest.apk "$bundle/"
+          cp docs/guide/companion.md "$bundle/README.md"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tap-companion-android
+          path: ${{ runner.temp }}/tap-companion-android
+          if-no-files-found: error
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.3.11"
