@@ -15,6 +15,8 @@ import kotlin.concurrent.thread
 
 /** Started as Android shell through Wireless debugging. Its only client is the bootstrapping app. */
 object ShellBridgeMain {
+    private val COMPONENT = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.\$]+")
+
     @JvmStatic
     fun main(args: Array<String>) {
         Socket().use { socket ->
@@ -35,6 +37,14 @@ object ShellBridgeMain {
                                 check(runCommand("am", "start", "-S", "-W", "-a", "android.settings.SETTINGS") == 0) {
                                     "Android could not open Settings."
                                 }
+                            }
+                            "OPEN_APP" -> {
+                                val component = input.readUTF()
+                                check(driver.running) { "Start the Tap driver first." }
+                                require(component.length <= 512 && COMPONENT.matches(component)) { "Invalid app launcher." }
+                                check(runCommand("am", "start", "-W", "-a", "android.intent.action.MAIN",
+                                    "-c", "android.intent.category.LAUNCHER", "-n", component) == 0
+                                ) { "Android could not open this app." }
                             }
                             "INSTALL_DRIVER", "INSTALL_RUNNER" -> install(input, action == "INSTALL_RUNNER")
                             "STOP" -> driver.close()

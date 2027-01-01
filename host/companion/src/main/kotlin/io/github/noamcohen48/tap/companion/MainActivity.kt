@@ -57,6 +57,9 @@ class MainActivity : Activity() {
         }
 
         content.caption(R.string.app_name)
+        content.button(R.string.open_assistant, primary = true) {
+            startActivity(Intent(this, AssistantActivity::class.java))
+        }
         content.heading(R.string.drive_title, 10)
         home = content.field(R.string.home_label, R.string.home_hint).apply {
             setText(savedInstanceState?.getString("home") ?: preferences.getString("home", ""))

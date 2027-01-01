@@ -33,6 +33,7 @@ internal class ShellBridge private constructor(private val socket: Socket) : Clo
     fun ping() = request("PING")
     fun startDriver(launch: DriverLaunch) = request("START", launch.id, launch.encodedSecret)
     fun openSettings() = request("SETTINGS")
+    fun openApp(launcher: String) = request("OPEN_APP", launcher)
     fun stopDriver() = request("STOP")
 
     fun install(apk: File, instrumentation: Boolean) {
