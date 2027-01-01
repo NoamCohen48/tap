@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Tap Companion</string>
+    <string name="drive_title">Plan a drive</string>
+    <string name="home_label">Home destination</string>
+    <string name="home_hint">Address or place name</string>
+    <string name="open_waze">Open home in Waze</string>
+    <string name="shop_label">Find a stop</string>
+    <string name="shop_hint">Grocery stores near…</string>
+    <string name="search_web">Search in browser</string>
+    <string name="tools_title">Phone controls</string>
+    <string name="not_running">Start Shizuku to run the Settings check.</string>
+    <string name="needs_permission">Allow Tap to connect to Shizuku.</string>
+    <string name="permission_denied">Allow Tap in Shizuku’s authorized apps, then return here.</string>
+    <string name="missing_driver">Install the Tap driver and its test APK to run this check.</string>
+    <string name="ready">Tap will open Network &amp; internet in Settings and check what appears.</string>
+    <string name="running">Checking Android Settings…</string>
+    <string name="passed">Passed. Tap opened Network &amp; internet and found Airplane mode.</string>
+    <string name="failed">Check failed. %1$s</string>
+    <string name="open_shizuku">Open Shizuku</string>
+    <string name="allow_shizuku">Allow Shizuku access</string>
+    <string name="run_check">Run Settings check</string>
+    <string name="missing_shizuku">Install and start Shizuku first.</string>
+    <string name="no_browser">No app can open this link.</string>
+    <string name="home_save_failed">Could not save your home destination.</string>
+    <string name="enter_home">Enter a home destination.</string>
+    <string name="enter_shop">Enter a place or an area to search.</string>
+</resources>
