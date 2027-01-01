@@ -35,6 +35,7 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server**: detaching from a device with auto-rotate off is about one second faster when the driver is kept for the
   next session. A test that did not touch rotation no longer writes the rotation settings back and waits for them to
   settle; they are checked twice instead, and restored as before when they changed.
+- **Server**: a command no longer stalls now and then, for up to a second, while the history is written to disk.
 - **Server**: `tap doctor` no longer exits 1 with `port forward … has no session` or `the driver is running with no session`
   when it runs just as the server ends an idle driver (`--driver-idle-timeout-ms`).
 

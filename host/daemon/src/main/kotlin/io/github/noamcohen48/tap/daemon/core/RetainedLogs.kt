@@ -37,6 +37,11 @@ internal class RetainedLogs(
     private val now: () -> Long = System::currentTimeMillis,
     private val freeBytes: (Path) -> Long = { Files.getFileStore(it).usableSpace },
     private val warning: (String) -> Unit = {},
+    private val force: (Path) -> Unit = { path ->
+        java.nio.channels.FileChannel
+            .open(path, java.nio.file.StandardOpenOption.WRITE, NOFOLLOW_LINKS)
+            .use { it.force(false) }
+    },
 ) : EvidenceHistory {
     private val root = stateDir.resolve("history-logs")
     private val recordingsDir = root.resolve("recordings")
@@ -91,6 +96,9 @@ internal class RetainedLogs(
 
         /** Segments written since the last [sync]. */
         val unsynced = mutableSetOf<Path>()
+
+        /** Counts the times its metadata was saved, so that [flush] never puts an older one back. */
+        var saves = 0
     }
 
     /** Archives with entries or metadata not yet synced to disk; see [sync]. */
@@ -135,6 +143,7 @@ internal class RetainedLogs(
         privateDirectory(root)
         privateDirectory(recordingsDir)
         purgePending(recordingsDir)
+        purgePending(root)
         Files.list(root).use { paths ->
             paths.filter { it.fileName.toString().matches(Regex("[0-9a-f-]{36}")) }.sorted().toList()
         }.forEach { directory -> orSetAside(directory) { recoverArchive(directory) }?.let(::save) }
@@ -175,12 +184,12 @@ internal class RetainedLogs(
     private fun recoverArchive(directory: Path): Archive? {
         privateDirectory(directory)
         purgePending(directory)
-        if (!Files.exists(directory.resolve("archive.properties"), NOFOLLOW_LINKS)) {
+        if (!Files.exists(directory.resolve(METADATA), NOFOLLOW_LINKS)) {
             Files.list(directory).use { require(!it.findAny().isPresent) { "retained archive has no metadata" } }
             Files.delete(directory)
             return null
         }
-        val p = load(directory.resolve("archive.properties"))
+        val p = load(directory.resolve(METADATA))
         val archive =
             Archive(
                 directory.fileName.toString(),
@@ -694,18 +703,70 @@ internal class RetainedLogs(
         }
     }
 
-    @Synchronized
-    fun syncAll() = dirty.toList().forEach(::sync)
-
     private fun forceSegments(archive: Archive) {
-        archive.unsynced.forEach { path ->
-            if (Files.exists(path, NOFOLLOW_LINKS)) {
-                java.nio.channels.FileChannel
-                    .open(path, java.nio.file.StandardOpenOption.WRITE)
-                    .use { it.force(false) }
+        forceSegments(archive.unsynced)
+        archive.unsynced.clear()
+    }
+
+    private fun forceSegments(paths: Collection<Path>) =
+        paths.forEach { path ->
+            try {
+                force(path)
+            } catch (_: java.nio.file.NoSuchFileException) {
+                // Retention removed it.
             }
         }
-        archive.unsynced.clear()
+
+    /** What [flush] read of an archive under the lock. */
+    private class Unsaved(
+        val archive: Archive,
+        val segments: Map<Path, Long?>,
+        val cursor: Long,
+        val saves: Int,
+        val metadata: Properties,
+    )
+
+    /**
+     * The background [sync] of every archive. It does not hold up those who append meanwhile: a disk can take most
+     * of a second, and every command ends with an entry. Only reading what to write and putting it in place hold
+     * the lock. An archive stays dirty until all it has is on disk, so a [sync] in between still does it all itself.
+     */
+    internal fun flush() {
+        val unsaved =
+            synchronized(this) {
+                dirty.map { archive ->
+                    Unsaved(archive, archive.unsynced.associateWith { path -> archive.segments.find { it.path == path }?.bytes }, archive.cursor, archive.saves, metadata(archive))
+                }
+            }
+        unsaved.forEach { part ->
+            try {
+                forceSegments(part.segments.keys)
+                val published =
+                    writeAtomically(root, part.archive.directory.resolve(METADATA), { part.metadata.store(it, null) }) { move ->
+                        synchronized(this) { current(part).also { if (it) move() } }
+                    }
+                if (published) {
+                    syncDirectory(part.archive.directory)
+                    synchronized(this) { if (current(part)) markSynced(part) }
+                }
+            } catch (error: Exception) {
+                synchronized(this) {
+                    // Deleted meanwhile: there is nothing left to keep.
+                    if (archives[part.archive.id] !== part.archive) return@synchronized
+                    dirty -= part.archive
+                    fail(part.archive, "durable log storage failed; retained evidence is incomplete", error)
+                }
+            }
+        }
+    }
+
+    /** Neither deleted nor saved since [part] was read: its metadata is not older than what is on disk. */
+    private fun current(part: Unsaved) = archives[part.archive.id] === part.archive && part.archive.saves == part.saves
+
+    private fun markSynced(part: Unsaved) {
+        val archive = part.archive
+        part.segments.forEach { (path, bytes) -> if (archive.segments.find { it.path == path }?.bytes == bytes) archive.unsynced.remove(path) }
+        if (archive.unsynced.isEmpty() && archive.cursor == part.cursor) dirty -= archive
     }
 
     /** Queues [archive] for the background sync, starting the flusher when none runs. */
@@ -721,8 +782,8 @@ internal class RetainedLogs(
                     } catch (_: InterruptedException) {
                         return@thread
                     }
+                    flush()
                     synchronized(this@RetainedLogs) {
-                        syncAll()
                         if (dirty.isEmpty()) {
                             flusher = null
                             return@thread
@@ -1115,7 +1176,7 @@ internal class RetainedLogs(
     private fun diskBytes(): Long =
         archives.values.sumOf {
             it.segments.sumOf(Segment::bytes) + it.evidence.bytes +
-                if (it.persisted) Files.size(it.directory.resolve("archive.properties")) else 0
+                if (it.persisted) Files.size(it.directory.resolve(METADATA)) else 0
         } +
             recordings.values.sumOf { Files.size(recordingsDir.resolve("${it.id}.pb")) }
 
@@ -1176,7 +1237,7 @@ internal class RetainedLogs(
             try {
                 archive.evidence.deleteAll()
                 Files.deleteIfExists(archive.directory.resolve(REDACTING))
-                Files.deleteIfExists(archive.directory.resolve("archive.properties"))
+                Files.deleteIfExists(archive.directory.resolve(METADATA))
                 Files.deleteIfExists(archive.directory)
             } catch (error: Exception) {
                 // A file Tap did not write, for example: not Tap's to delete, nor a reason to stop capturing.
@@ -1211,26 +1272,25 @@ internal class RetainedLogs(
         runCatching { save(archive) }
     }
 
-    private fun save(archive: Archive) =
-        if (!archive.persisted) {
-            Unit
-        } else {
-            atomicProperties(
-                archive.directory.resolve("archive.properties"),
-                Properties().apply {
-                    setProperty("owner", archive.owner)
-                    setProperty("serial", archive.serial)
-                    setProperty("cursor", archive.cursor.toString())
-                    setProperty("closed", archive.closed.toString())
-                    setProperty("error", archive.error)
-                    setProperty("error_at", archive.errorAt.toString())
-                    setProperty("clock_id", archive.clockId)
-                    setProperty("last_at", archive.lastAt.toString())
-                    setProperty("events", archive.events.toString())
-                    setProperty("removed_at", archive.removedAt.toString())
-                    setProperty("opened_at", archive.openedAt.toString())
-                },
-            )
+    private fun save(archive: Archive) {
+        if (!archive.persisted) return
+        archive.saves++
+        atomicProperties(archive.directory.resolve(METADATA), metadata(archive))
+    }
+
+    private fun metadata(archive: Archive) =
+        Properties().apply {
+            setProperty("owner", archive.owner)
+            setProperty("serial", archive.serial)
+            setProperty("cursor", archive.cursor.toString())
+            setProperty("closed", archive.closed.toString())
+            setProperty("error", archive.error)
+            setProperty("error_at", archive.errorAt.toString())
+            setProperty("clock_id", archive.clockId)
+            setProperty("last_at", archive.lastAt.toString())
+            setProperty("events", archive.events.toString())
+            setProperty("removed_at", archive.removedAt.toString())
+            setProperty("opened_at", archive.openedAt.toString())
         }
 
     private fun save(recording: LogRecording) = atomicPrivateFile(recordingsDir.resolve("${recording.id}.pb")) { recording.writeTo(it) }
@@ -1293,6 +1353,8 @@ internal class RetainedLogs(
     companion object {
         /** The source error after a failed redaction: its kept entries are withheld from every read. */
         const val REDACTION_FAILED = "a redaction could not be applied to the kept entries; they are withheld"
+
+        private const val METADATA = "archive.properties"
 
         /** In an archive's directory while a redaction rewrites it. */
         private const val REDACTING = "redacting"
