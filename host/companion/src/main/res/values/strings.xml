@@ -119,6 +119,30 @@
     <string name="debugging_port_help">Use the port under IP address &amp; port on the main Wireless debugging screen. Leave blank to find it automatically.</string>
     <string name="invalid_debugging_port">Enter a port from 1 to 65535.</string>
 
+    <string name="overlay_needed">Show over other apps</string>
+    <string name="overlay_needed_help">Turn this on to see what Tap hears and does</string>
+    <string name="overlay_allowing">Asking Android…</string>
+
+    <!-- Driver -->
+    <string name="driver_title">Driver</string>
+    <string name="driver_explain">The driver is the part of Tap that reads the screen and presses buttons in other apps. Ask Tap updates it before a request. If that gets stuck, do it here.</string>
+    <string name="driver_state">Status</string>
+    <string name="driver_on_phone">On this phone</string>
+    <string name="driver_installed_at">Installed %1$s</string>
+    <string name="driver_checking">Checking…</string>
+    <string name="driver_missing">Not installed</string>
+    <string name="driver_outdated">Needs an update</string>
+    <string name="driver_current">Up to date</string>
+    <string name="driver_install">Install driver</string>
+    <string name="driver_update">Update driver</string>
+    <string name="driver_reinstall">Reinstall driver</string>
+    <string name="driver_installing">Installing the driver. This can take a minute…</string>
+    <string name="driver_installed">The driver is up to date.</string>
+    <string name="driver_remove">Remove driver</string>
+    <string name="driver_remove_help">Ask Tap installs it again with your next request</string>
+    <string name="driver_removing">Removing the driver…</string>
+    <string name="driver_removed">The driver is removed.</string>
+
     <!-- Pairing notification -->
     <string name="pair_phone">Pair this phone</string>
     <string name="pairing_channel">Phone pairing</string>

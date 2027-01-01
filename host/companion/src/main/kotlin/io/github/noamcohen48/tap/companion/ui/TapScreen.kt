@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A scrolling page with an optional part that stays at the bottom. */
 abstract class TapScreen : Activity() {
@@ -103,6 +104,28 @@ abstract class TapScreen : Activity() {
         runtime.chatGpt.signIn(client) { url: Uri -> startActivity(Intent(Intent.ACTION_VIEW, url)) }
         message.say(null)
     }
+
+    /** Through the pairing when that works, else on Android's own page. */
+    internal fun allowOverlay(message: TextView, done: () -> Unit) {
+        message.say(getString(R.string.overlay_allowing))
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { runtime.wirelessHost.allowOverlay() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Android's page is next.
+            }
+            message.say(null)
+            if (!Settings.canDrawOverlays(this@TapScreen)) openOverlaySettings()
+            done()
+        }
+    }
+
+    internal fun openOverlaySettings() = openFirst(
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+    )
 
     /** The first of these Android screens that the phone has. */
     internal fun openFirst(vararg intents: Intent) {

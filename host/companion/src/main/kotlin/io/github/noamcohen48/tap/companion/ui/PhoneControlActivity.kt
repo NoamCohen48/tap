@@ -2,7 +2,6 @@ package io.github.noamcohen48.tap.companion.ui
 
 import android.app.AlertDialog
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -22,6 +21,7 @@ class PhoneControlActivity : TapScreen() {
     private lateinit var status: TextView
     private lateinit var overlay: Row
     private lateinit var port: Row
+    private lateinit var driver: Row
     private var pairing = false
     private var checking = false
 
@@ -73,7 +73,12 @@ class PhoneControlActivity : TapScreen() {
         }
         page.put(Group(ui).apply {
             row(getString(R.string.phone_pairing), R.drawable.ic_phone, Row.End.NONE).value = getString(R.string.phone_connected)
-            overlay = row(getString(R.string.phone_overlay), R.drawable.ic_apps) { openOverlaySettings() }
+            overlay = row(getString(R.string.phone_overlay), R.drawable.ic_apps) {
+                if (Settings.canDrawOverlays(this@PhoneControlActivity)) openOverlaySettings() else allowOverlay(status, ::refresh)
+            }
+            driver = row(getString(R.string.driver_title), R.drawable.ic_model) {
+                startActivity(Intent(this@PhoneControlActivity, DriverActivity::class.java))
+            }
         }.view, ui.dp(8))
         page.put(section(R.string.phone_trouble))
         page.put(Group(ui).apply {
@@ -90,13 +95,9 @@ class PhoneControlActivity : TapScreen() {
         if (!runtime.wirelessHost.supported) return
         if (pairing) return guide.refresh()
         overlay.value = getString(if (Settings.canDrawOverlays(this)) R.string.phone_overlay_on else R.string.phone_overlay_off)
+        attempt(status) { driver.value = getString(withContext(Dispatchers.IO) { runtime.wirelessHost.driver.status() }.state.label) }
         port.value = runtime.wirelessHost.manualPort.takeIf { it != 0 }?.toString() ?: getString(R.string.port_automatic)
     }
-
-    private fun openOverlaySettings() = openFirst(
-        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
-        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
-    )
 
     private fun check() {
         if (checking) return
