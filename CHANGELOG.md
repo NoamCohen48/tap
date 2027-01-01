@@ -8,6 +8,9 @@ name the components affected. Earlier releases used independent version lines. T
 
 ### Added, changed and fixed
 
+- **Tap Companion**: Ask Tap now connects to eligible ChatGPT plans and runs model-requested
+  app launches, screen reads, and selector gestures in apps you choose. [Tap Companion](docs/guide/companion.md).
+
 - **Tap Companion**: Experimental Android app for opening a saved destination in Waze, searching
   for a stop in the browser, and checking local Tap control of Settings. The Companion APK
   bundles the driver and guides you through Android Wireless debugging pairing on the phone.

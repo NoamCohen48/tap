@@ -26,6 +26,8 @@ dependencies {
     implementation(project(":host:core"))
     implementation(libs.coroutines.android)
     implementation(libs.wadb)
+    implementation(libs.okhttp)
+    implementation(libs.openai)
     testImplementation(libs.junit4)
 }
 

@@ -41,6 +41,32 @@ Wireless debugging settings, pair again from Companion.
 You can open a saved destination in Waze and run a browser search independently of phone
 control. The Waze link opens in the browser when the Waze app is absent.
 
+## Ask Tap
+
+Once phone control is paired, open **Ask Tap**, choose **Continue with ChatGPT**, and
+authorize this open-source app in your browser. Return to Companion, choose the apps the task
+can use, and type a request. Each run sends your request and screen labels from those apps
+directly to OpenAI. The app uses your eligible ChatGPT plan through OAuth and has no API-key
+fallback. You can review plan and credit access in [ChatGPT usage settings](https://chatgpt.com/#settings/usage).
+[Open-source ChatGPT sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
+
+Tap saves each authorized account separately using Android Keystore-backed storage. The
+official OpenAI Java SDK handles the streamed Responses calls. Companion keeps the task history,
+tool results, and action limits on the phone. You can use **Stop** upon returning to Companion.
+A gesture that Android already accepted can still complete.
+
+| Tool | What it does |
+| --- | --- |
+| `list_apps` | List the installed apps you selected for the task. |
+| `open_app` | Open one of those apps by its package name. |
+| `read_screen` | Return a bounded list of labels and selectors from the focused app. Editable field values are omitted. |
+| `tap_selector` | Tap an exact text, description, or resource ID selector in the focused app. |
+| `swipe_selector` | Swipe inside one selected element in the specified direction. |
+
+Tap requires one match before a gesture. The runner stops if it loses the result of an action
+whose effect is uncertain. It does not retry that action. The tool set is the same for every
+allowed app, and the model receives no shell tool.
+
 ## Two ways to control the phone
 
 ### 1. Wireless debugging and the Tap driver
@@ -92,5 +118,5 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Accessibility | Revoke the service mid-run, change the foreground app, or return duplicate matching labels | The workflow stops or reports the ambiguous target before sending another action. |
 | Waze | On a phone with Waze, provide a known home address and a known grocery store | The destination handoff opens Waze. The planned follow-on uses Waze's add-stop flow, confirms both places on screen, and requests a choice if the search is ambiguous. [Waze add-stop flow](https://support.google.com/waze/answer/6262564) |
 
-The Waze route workflow should come next. Start with typed inputs, then add model-based place
-selection and voice once the route can be set and verified on a real phone.
+The Waze route workflow still needs a real-phone check and tools for entering destinations.
+The initial assistant supports opening apps, reading selectors, tapping and swiping.

@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.waze" />
         <package android:name="io.github.noamcohen48.tap.driver" />
         <package android:name="io.github.noamcohen48.tap.driver.test" />
@@ -16,6 +20,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".AssistantActivity" android:exported="false" />
         <receiver android:name=".PairingReply" android:exported="false" />
     </application>
 </manifest>
