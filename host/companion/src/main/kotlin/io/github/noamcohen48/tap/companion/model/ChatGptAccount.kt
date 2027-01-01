@@ -64,7 +64,7 @@ internal class ChatGptAccount(context: Context) {
                     .appendQueryParameter("code_challenge_method", "S256")
                     .appendQueryParameter("code_challenge", MessageDigest.getInstance("SHA-256")
                         .digest(verifier.encodeToByteArray()).base64Url())
-                if (registered == null) authorize.appendQueryParameter("agent_name_hint", "Tap Companion")
+                if (registered == null) authorize.appendQueryParameter("agent_name_hint", "Ask Tap")
                 else previous.optString("id_token").takeIf { it.isNotBlank() }?.let {
                     authorize.appendQueryParameter("id_token_hint", it)
                 }
@@ -74,7 +74,7 @@ internal class ChatGptAccount(context: Context) {
                 val client = result["client_id"] ?: registered
                 check(client != null && client.isNotBlank() && client.length <= 256 && client != "dynamic_agent_client" &&
                     (registered == null || registered == client)
-                ) { "ChatGPT did not finish registering Tap Companion." }
+                ) { "ChatGPT did not finish registering Ask Tap." }
                 val tokens = postForm("/token", mapOf(
                     "grant_type" to "authorization_code",
                     "client_id" to client,

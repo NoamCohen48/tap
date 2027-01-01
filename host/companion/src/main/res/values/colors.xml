@@ -1,0 +1,13 @@
+<resources>
+    <color name="tap_launcher_background">#19583E</color>
+    <color name="tap_background">#F8F7F2</color>
+    <color name="tap_surface">#FFFFFF</color>
+    <color name="tap_ink">#152820</color>
+    <color name="tap_muted">#4B6157</color>
+    <color name="tap_outline">#C7D2C9</color>
+    <color name="tap_primary">#19583E</color>
+    <color name="tap_on_primary">#FFFFFF</color>
+    <color name="tap_tint">#DCECE1</color>
+    <color name="tap_ripple">#2619583E</color>
+    <bool name="tap_light_bars">true</bool>
+</resources>

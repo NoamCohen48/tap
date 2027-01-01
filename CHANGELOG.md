@@ -8,21 +8,11 @@ name the components affected. Earlier releases used independent version lines. T
 
 ### Added, changed and fixed
 
-- **Tap Companion**: **Enable Hey Tap** listens for the wake phrase and a spoken request on the
-  phone while you use other apps. It runs the request in the chosen app scope while the phone is unlocked.
-
-- **Tap Companion**: Ask Tap can use all launchable apps for a task when you choose **Use all apps**.
-- **Tap Companion**: **Speak request** fills the Ask Tap request field using Android’s on-device
-  speech recognition so you can review it before running the task.
-
-- **Tap Companion**: Ask Tap now connects to eligible ChatGPT plans and runs model-requested
-  app launches, screen reads, and selector actions in apps you choose. The `act` tool
-  supports gestures, text replacement, and keyboard actions. [Tap Companion](docs/guide/companion.md).
-
-- **Tap Companion**: Experimental Android app for opening a saved destination in Waze, searching
-  for a stop in the browser, and checking local Tap control of Settings. The Companion APK
-  bundles the driver and guides you through Android Wireless debugging pairing on the phone.
-  [Tap Companion](docs/guide/companion.md).
+- **Ask Tap** is an experimental Android phone agent. Type or dictate a request on the home
+  screen, or enable **Hey Tap** to run requests hands-free while the phone is unlocked.
+  Settings houses guided phone pairing, ChatGPT sign-in, and a saved list of allowed apps.
+  The app bundles the Tap driver and works with eligible ChatGPT plans.
+  [Ask Tap](docs/guide/companion.md).
 
 - **Server, SDKs and tap-agent**: `device.data` puts contacts, calendar events, calls and text messages on the device for
   the app under test to find, and detach deletes them. What the device had is never changed. If the test or

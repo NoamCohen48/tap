@@ -31,7 +31,7 @@ internal class WirelessHost(private val context: Context) {
             ?: error("Tap could not discover the pairing port. Reply with the port followed by the code.")
         check(endpoint in 1..65535) { "Enter the port shown in Android’s pairing dialog." }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) error("Phone control requires Android 12 or later.")
-        Wadb.pair(endpoint, code, IDENTITY, displayName = "Tap Companion", timeoutMillis = 5_000)
+        Wadb.pair(endpoint, code, IDENTITY, displayName = "Ask Tap", timeoutMillis = 5_000)
         check(preferences.edit().putBoolean("paired", true).commit()) { "Tap could not save the pairing." }
     }
 

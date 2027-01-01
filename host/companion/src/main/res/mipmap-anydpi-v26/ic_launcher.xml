@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/tap_launcher_background" />
+    <foreground android:drawable="@drawable/tap_launcher_foreground" />
+    <monochrome android:drawable="@drawable/tap_launcher_foreground" />
+</adaptive-icon>

@@ -121,7 +121,7 @@ class WakeService : Service() {
     }
 
     private fun notification(label: Int, message: String? = null): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, AssistantActivity::class.java)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 0, Intent(this, WakeService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
