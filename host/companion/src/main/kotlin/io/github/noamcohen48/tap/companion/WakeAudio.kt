@@ -12,9 +12,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import org.vosk.Recognizer
-import kotlinx.coroutines.withTimeoutOrNull
+import io.github.noamcohen48.tap.companion.voice.Hearing
 import java.io.File
 import java.util.zip.ZipInputStream
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 internal const val WAKE_MODEL_ASSET = "vosk-model-small-en-us-0.15.zip"
 private const val MODEL_DIRECTORY = "vosk-model-small-en-us-0.15"
@@ -48,28 +50,15 @@ internal fun installWakeModel(context: Context): File {
     }
 }
 
-/** Releases the mic between the wake phrase, the listening cue, and the task itself. */
-internal suspend fun listenForTask(
-    wake: Recognizer,
-    dictation: Recognizer,
-    phoneReady: () -> Boolean,
-    onListening: suspend (capturingRequest: Boolean) -> Unit,
-): String {
-    while (true) {
-        readSpeech(wake, phoneReady, waitWhileLocked = true, onReady = { onListening(false) }) {
-            it == "hey tap"
-        }
-        if (!phoneReady()) continue
-        onListening(true)
-        playWakeCue()
-        val command = withTimeoutOrNull(8_000) {
-            readSpeech(dictation, phoneReady, waitWhileLocked = false, onReady = {}) { it.isNotBlank() }
-        }
-        if (command != null && phoneReady()) return command.take(1200)
-    }
+/** Returns after the wake phrase, with the microphone released so the request can be heard. */
+internal suspend fun awaitWakePhrase(wake: Recognizer, phoneReady: () -> Boolean, onListening: suspend () -> Unit) {
+    do {
+        readSpeech(wake, phoneReady, waitWhileLocked = true, onReady = onListening) { it == "hey tap" }
+    } while (!phoneReady())
 }
 
-private suspend fun playWakeCue() {
+/** The short tone that means "talk now". */
+internal suspend fun playListeningCue() {
     val tone = try {
         ToneGenerator(AudioManager.STREAM_MUSIC, 65)
     } catch (_: RuntimeException) {
@@ -83,11 +72,12 @@ private suspend fun playWakeCue() {
 }
 
 @SuppressLint("MissingPermission") // WakeService requires Android's microphone permission.
-private suspend fun readSpeech(
+internal suspend fun readSpeech(
     recognizer: Recognizer,
     phoneReady: () -> Boolean,
     waitWhileLocked: Boolean,
     onReady: suspend () -> Unit,
+    hearing: Hearing? = null,
     accept: (String) -> Boolean,
 ): String? {
     recognizer.reset()
@@ -112,15 +102,27 @@ private suspend fun readSpeech(
             if (!ready) {
                 if (!waitWhileLocked) return null
                 if (previouslyReady) recognizer.reset()
-            } else if (count > 0 && recognizer.acceptWaveForm(samples, count)) {
-                val phrase = JSONObject(recognizer.result).optString("text")
-                if (accept(phrase)) return phrase
+            } else if (count > 0) {
+                hearing?.level(loudness(samples, count))
+                if (recognizer.acceptWaveForm(samples, count)) {
+                    val phrase = JSONObject(recognizer.result).optString("text")
+                    if (accept(phrase)) return phrase
+                } else if (hearing != null) {
+                    JSONObject(recognizer.partialResult).optString("partial").takeIf { it.isNotBlank() }?.let(hearing::partial)
+                }
             }
             previouslyReady = ready
         }
     } finally {
         microphone.release()
     }
+}
+
+/** Speech at arm's length is around a tenth of full scale, so the root stretches it over the range. */
+private fun loudness(samples: ShortArray, count: Int): Float {
+    var peak = 0
+    for (index in 0 until count) peak = maxOf(peak, abs(samples[index].toInt()))
+    return sqrt(peak / 32_768f).coerceAtMost(1f)
 }
 
 internal const val WAKE_SAMPLE_RATE = 16_000

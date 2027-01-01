@@ -1,274 +1,133 @@
 package io.github.noamcohen48.tap.companion
 
-import android.Manifest
-import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
-import android.text.InputFilter
-import android.text.InputType
-import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
-import android.widget.Button
-import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.LinearLayout
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.cancel
+import io.github.noamcohen48.tap.companion.model.SavedChatGptAccount
+import io.github.noamcohen48.tap.companion.ui.AllowedAppsActivity
+import io.github.noamcohen48.tap.companion.ui.Group
+import io.github.noamcohen48.tap.companion.ui.OnboardingActivity
+import io.github.noamcohen48.tap.companion.ui.PhoneControlActivity
+import io.github.noamcohen48.tap.companion.ui.ProviderActivity
+import io.github.noamcohen48.tap.companion.ui.Row
+import io.github.noamcohen48.tap.companion.ui.SwitchMark
+import io.github.noamcohen48.tap.companion.ui.TapScreen
+import io.github.noamcohen48.tap.companion.ui.VoiceActivity
+import io.github.noamcohen48.tap.companion.ui.WakeStarter
+import io.github.noamcohen48.tap.companion.ui.label
+import io.github.noamcohen48.tap.companion.ui.onboarded
+import io.github.noamcohen48.tap.companion.ui.put
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-class MainActivity : Activity() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val runtime get() = application as CompanionApplication
-    private val access by lazy { AppAccessSettings(this) }
-    private val dictation by lazy { TaskDictation(this, ::finishDictation) }
-    private var visible = false
-    private var authorized: Boolean? = null
-    private var accountLoad: Job? = null
-    private var task: Job? = null
-    private lateinit var goal: EditText
-    private lateinit var mic: ImageButton
-    private lateinit var send: ImageButton
-    private lateinit var setup: Button
-    private lateinit var gate: TextView
-    private lateinit var result: TextView
-    private lateinit var hero: LinearLayout
+/** Ask Tap works by voice over other apps, so opening it shows only what can be set. */
+class MainActivity : TapScreen() {
+    private val wake by lazy { WakeStarter(this, blocked = { problem.fail(getString(it)) }) }
+    private val toggle by lazy { SwitchMark(ui) }
+    private val heading by lazy { ui.title("", 24) }
+    private val status by lazy { ui.text(size = 15, color = ui.muted) }
+    private lateinit var problem: TextView
+    private lateinit var provider: Row
+    private lateinit var model: Row
+    private lateinit var listener: Row
+    private lateinit var speaker: Row
+    private lateinit var apps: Row
+    private lateinit var phone: Row
+    private var account: SavedChatGptAccount? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val ui = CompanionLayout(this)
-        ui.toolbar(R.string.app_name, settings = ::openSettings)
-
-        val content = ui.column()
-        hero = ui.column().apply {
-            setPadding(0, ui.dp(42), 0, ui.dp(20))
-            gravity = Gravity.CENTER_VERTICAL
+        if (!onboarded) {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
         }
-        ui.append(hero, parent = content)
-        ui.heading(R.string.assistant_task, display = true, parent = hero)
-        ui.body(R.string.assistant_intro, 14, parent = hero)
-        gate = ui.body(R.string.setup_needed, 18, parent = hero)
-        setup = ui.append(ui.makeButton(R.string.open_settings, action = ::openSettings), 10, hero)
-
-        result = ui.status(20, content).apply {
-            text = state?.getString("task_result").orEmpty()
-            textSize = 17f
-            setTextColor(ui.ink)
-            setTextIsSelectable(true)
-            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
-            background = ui.shape(ui.surface, 18, ui.outline)
-        }
-        ui.page.addView(ui.scroll(content), LinearLayout.LayoutParams(-1, 0, 1f))
-        addComposer(ui, state)
-        ui.mount(ui.page)
-        ui.page.requestFocus()
-        refresh()
-        scope.launch { runtime.wakeState.collect { refresh() } }
-    }
-
-    private fun addComposer(ui: CompanionLayout, state: Bundle?) {
-        val composer = ui.column().apply {
-            background = ui.shape(ui.surface, 22, ui.outline)
-            setPadding(ui.dp(12), ui.dp(10), ui.dp(10), ui.dp(10))
-        }
-        goal = EditText(this).apply {
-            hint = getString(R.string.assistant_task_hint)
-            setTextColor(ui.ink)
-            setHintTextColor(ui.muted)
-            textSize = 17f
-            background = null
-            setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(6))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 2
-            maxLines = 5
-            filters = arrayOf(InputFilter.LengthFilter(1_200))
-            setText(state?.getString("task_goal").orEmpty())
-        }
-        ui.append(goal, parent = composer)
-        val controls = ui.row().apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-        mic = ui.iconButton(R.drawable.ic_mic, R.string.task_speak, ::toggleDictation)
-        send = ui.iconButton(R.drawable.ic_send, R.string.run_task, ::runOrStop).apply {
-            backgroundTintList = android.content.res.ColorStateList.valueOf(ui.primary)
-            imageTintList = android.content.res.ColorStateList.valueOf(ui.onPrimary)
-        }
-        controls.addView(mic, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
-        controls.addView(send, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)).apply { marginStart = ui.dp(8) })
-        ui.append(controls, 6, composer)
-        ui.append(composer, 12)
+        problem = message()
+        val page = page()
+        page.put(ui.row().apply {
+            setPadding(ui.dp(4), ui.dp(26), ui.dp(4), ui.dp(14))
+            put(ui.image(R.drawable.ic_tap_mark), width = ui.dp(48), height = ui.dp(48), end = ui.dp(14))
+            put(ui.column().apply { put(heading); put(status, ui.dp(2)) }, width = 0, weight = 1f, end = ui.dp(12))
+            put(toggle, width = -2)
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.Switch"
+                    info.isCheckable = true
+                    info.isChecked = toggle.checked
+                }
+            }
+            setOnClickListener { toggleWake() }
+        })
+        page.put(problem)
+        page.put(section(R.string.home_assistant))
+        page.put(Group(ui).apply {
+            provider = row(getString(R.string.home_provider), R.drawable.brand_openai) { open<ProviderActivity>() }
+            model = row(getString(R.string.home_model), R.drawable.ic_model) { open<ProviderActivity>() }
+        }.view)
+        page.put(section(R.string.home_voice))
+        page.put(Group(ui).apply {
+            listener = row(getString(R.string.home_listener), R.drawable.ic_mic) { open<VoiceActivity>() }
+            speaker = row(getString(R.string.home_speaker), R.drawable.ic_speaker) { open<VoiceActivity>() }
+        }.view)
+        page.put(section(R.string.home_phone))
+        page.put(Group(ui).apply {
+            apps = row(getString(R.string.apps_title), R.drawable.ic_apps) { open<AllowedAppsActivity>() }
+            phone = row(getString(R.string.phone_title), R.drawable.ic_phone) { open<PhoneControlActivity>() }
+        }.view)
+        show(page)
+        scope.launch { runtime.wakeState.collect { refreshWake(it) } }
     }
 
     override fun onResume() {
         super.onResume()
-        visible = true
-        accountLoad?.cancel()
-        accountLoad = scope.launch {
-            authorized = try {
-                runtime.chatGpt.activeAccount() != null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                false
-            }
-            refresh()
+        if (isFinishing) return
+        listener.value = getString(runtime.voice.listener.label)
+        speaker.value = getString(if (runtime.voice.speaks) R.string.voice_on_phone else R.string.voice_off)
+        apps.value = accessLabel(runtime.access.read())
+        phone.value = getString(if (runtime.wirelessHost.paired) R.string.phone_connected else R.string.phone_not_connected)
+        attempt(problem) {
+            account = runtime.chatGpt.activeAccount()
+            provider.value = getString(if (account == null) R.string.provider_signed_out else R.string.chatgpt)
+            model.enabled = account != null
+            model.value = if (account == null) "" else runtime.models.selected().name
         }
-        refresh()
     }
 
-    override fun onSaveInstanceState(state: Bundle) {
-        state.putString("task_goal", goal.text.toString())
-        state.putString("task_result", result.text.toString())
-        super.onSaveInstanceState(state)
-    }
-
-    override fun onStop() {
-        visible = false
-        if (dictation.active) cancelDictation()
-        super.onStop()
-    }
-
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
-    }
-
-    @Deprecated("Called by Android to deliver the microphone permission result.")
+    @Deprecated("Called by Android to deliver the permission result.")
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, permissions, grants)
-        if (code != MICROPHONE_REQUEST || task != null || !visible) return
-        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) startDictation()
-        else showResult(getString(R.string.task_voice_permission))
+        wake.onPermissionResult(code)
     }
 
-    private fun openSettings() {
-        if (task == null) startActivity(Intent(this, TapSettingsActivity::class.java))
-    }
-
-    private fun toggleDictation() {
-        if (dictation.active) {
-            cancelDictation()
-        } else if (!dictation.available) {
-            showResult(getString(R.string.task_voice_unavailable))
-        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_REQUEST)
-        } else {
-            startDictation()
+    private fun toggleWake() {
+        problem.say(null)
+        if (runtime.wakeState.value.active) return wake.stop()
+        val missing = when {
+            !runtime.wirelessHost.supported -> R.string.phone_controls_unsupported
+            !runtime.wirelessHost.paired -> R.string.wake_needs_phone
+            account == null -> R.string.wake_needs_account
+            !runtime.access.read().granted -> R.string.task_choose_app
+            else -> null
         }
+        if (missing != null) problem.fail(getString(missing)) else wake.start()
     }
 
-    private fun startDictation() {
-        goal.windowInsetsController?.hide(WindowInsets.Type.ime())
-        showResult(getString(R.string.task_listening))
-        dictation.start()
-        refresh()
+    private fun refreshWake(state: WakeState) {
+        toggle.checked = state.active
+        heading.setText(if (state.active) R.string.home_listening else R.string.home_off)
+        status.setText(if (state == WakeState.LISTENING || state == WakeState.OFF) {
+            if (state.active) R.string.home_listening_help else R.string.home_off_help
+        } else state.label)
     }
 
-    private fun cancelDictation() {
-        dictation.cancel()
-        showResult("")
+    private fun accessLabel(access: AppAccess): String = when {
+        access.allApps && access.excluded.isEmpty() -> getString(R.string.apps_all)
+        access.allApps -> getString(R.string.apps_all_except, access.excluded.size)
+        access.packages.isEmpty() -> getString(R.string.apps_none)
+        else -> resources.getQuantityString(R.plurals.apps_selected, access.packages.size, access.packages.size)
     }
 
-    private fun finishDictation(transcript: String?, status: Int?) {
-        if (transcript != null) {
-            goal.setText(transcript)
-            goal.setSelection(goal.length())
-        }
-        showResult(status?.let(::getString).orEmpty())
-    }
-
-    private fun nextSetupStep(): Int? = when {
-        !runtime.wirelessHost.supported -> R.string.phone_controls_unsupported
-        !runtime.wirelessHost.paired -> R.string.setup_needed
-        authorized == false -> R.string.account_needed
-        !access.read().granted -> R.string.apps_needed
-        else -> null
-    }
-
-    private fun runOrStop() {
-        task?.let {
-            if (it.isActive) {
-                showResult(getString(R.string.task_stopping))
-                it.cancel()
-                refresh()
-            }
-            return
-        }
-        if (nextSetupStep() != null) {
-            openSettings()
-            return
-        }
-        if (authorized != true) return
-        val instruction = goal.text.toString().trim()
-        if (instruction.isBlank()) {
-            goal.error = getString(R.string.task_enter_goal)
-            goal.requestFocus()
-            return
-        }
-        val granted = access.read()
-        goal.windowInsetsController?.hide(WindowInsets.Type.ime())
-        task = scope.launch(start = CoroutineStart.LAZY) {
-            showResult(getString(R.string.task_started))
-            try {
-                val answer = runAssistantTask(runtime, instruction, granted.packages, granted.allApps) { name ->
-                    withContext(Dispatchers.Main.immediate) {
-                        showResult(getString(R.string.task_step, name.replace('_', ' ')))
-                    }
-                }
-                showResult(answer)
-            } catch (_: TimeoutCancellationException) {
-                showResult(getString(R.string.task_timeout))
-            } catch (cancelled: CancellationException) {
-                if (!isDestroyed) showResult(getString(R.string.task_stopped))
-                throw cancelled
-            } catch (failure: Exception) {
-                val detail = (failure as? IllegalStateException)?.message ?: getString(R.string.task_connection_error)
-                showResult(getString(R.string.task_failed, detail))
-            } finally {
-                task = null
-                refresh()
-            }
-        }
-        task?.start()
-        refresh()
-    }
-
-    private fun showResult(message: String) {
-        result.text = message
-        refresh()
-    }
-
-    private fun refresh() {
-        val running = task != null
-        val wake = runtime.wakeState.value
-        val listening = dictation.active
-        val blocker = nextSetupStep()
-        val ready = !running && !wake.active
-        val hasResult = result.text.isNotEmpty()
-
-        hero.visibility = if (hasResult) View.GONE else View.VISIBLE
-        result.visibility = if (hasResult) View.VISIBLE else View.GONE
-        val notice = if (wake.active) wake.label else blocker
-        gate.visibility = if (notice == null) View.GONE else View.VISIBLE
-        notice?.let(gate::setText)
-        setup.visibility = if (blocker != null || wake.active) View.VISIBLE else View.GONE
-        goal.isEnabled = ready && !listening
-        mic.isEnabled = ready
-        mic.setImageResource(if (listening) R.drawable.ic_stop else R.drawable.ic_mic)
-        mic.contentDescription = getString(if (listening) R.string.task_cancel_dictation else R.string.task_speak)
-        send.isEnabled = !listening && !wake.active && (!running || task?.isActive == true)
-        send.setImageResource(if (running) R.drawable.ic_stop else R.drawable.ic_send)
-        send.contentDescription = getString(if (running) R.string.stop_task else R.string.run_task)
-    }
-
-    private companion object {
-        const val MICROPHONE_REQUEST = 1
-    }
+    private inline fun <reified T : TapScreen> open() = startActivity(Intent(this, T::class.java))
 }

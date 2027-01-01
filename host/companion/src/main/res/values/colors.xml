@@ -1,13 +1,12 @@
 <resources>
-    <color name="tap_launcher_background">#19583E</color>
-    <color name="tap_background">#F8F7F2</color>
-    <color name="tap_surface">#FFFFFF</color>
-    <color name="tap_ink">#152820</color>
-    <color name="tap_muted">#4B6157</color>
-    <color name="tap_outline">#C7D2C9</color>
-    <color name="tap_primary">#19583E</color>
-    <color name="tap_on_primary">#FFFFFF</color>
-    <color name="tap_tint">#DCECE1</color>
-    <color name="tap_ripple">#2619583E</color>
-    <bool name="tap_light_bars">true</bool>
+    <color name="tap_background">#0C0C0D</color>
+    <color name="tap_surface">#161618</color>
+    <color name="tap_outline">#27272A</color>
+    <color name="tap_control">#333338</color>
+    <color name="tap_ink">#F4F4F5</color>
+    <color name="tap_muted">#A0A0A8</color>
+    <color name="tap_error">#FF9B93</color>
+    <color name="tap_accent">#FAFAFA</color>
+    <color name="tap_on_accent">#0C0C0D</color>
+    <color name="tap_ripple">#1FFFFFFF</color>
 </resources>

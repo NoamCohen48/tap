@@ -11,14 +11,15 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import io.github.noamcohen48.tap.companion.voice.AssistantOverlay
+import io.github.noamcohen48.tap.companion.voice.BuiltInSpeech
+import io.github.noamcohen48.tap.companion.voice.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vosk.LibVosk
@@ -27,12 +28,16 @@ import org.vosk.Model
 import org.vosk.Recognizer
 
 internal enum class WakeState(val active: Boolean, val label: Int) {
-    OFF(false, 0),
+    OFF(false, R.string.wake_off),
     PREPARING(true, R.string.wake_preparing),
     LISTENING(true, R.string.wake_listening),
     CAPTURING(true, R.string.wake_capturing),
     RUNNING(true, R.string.wake_running),
-    FAILED(false, R.string.wake_failed),
+    ASKING(true, R.string.wake_asking),
+    FAILED(false, R.string.wake_failed);
+
+    /** A request is open, so there is something to stop besides listening itself. */
+    val busy: Boolean get() = this == CAPTURING || this == RUNNING || this == ASKING
 }
 
 /** User-started foreground microphone session. Neither recordings nor transcripts are stored. */
@@ -40,105 +45,105 @@ class WakeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val runtime get() = application as CompanionApplication
     private val manager get() = getSystemService(NotificationManager::class.java)
-    private var job: Job? = null
+    private var session: Job? = null
+    private var request: Job? = null
+    private var conversation: Conversation? = null
     private var lastResult: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != START) {
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            START -> if (session == null) start()
+            CANCEL -> request?.cancel()
+            else -> stopSelf()
         }
-        if (job != null) return START_NOT_STICKY
-        val allApps = intent.getBooleanExtra(ALL_APPS, false)
-        val selected = intent.getStringArrayListExtra(PACKAGES).orEmpty().toSet()
+        return START_NOT_STICKY
+    }
+
+    private fun start() {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.wake_title), NotificationManager.IMPORTANCE_LOW))
         try {
-            startForeground(NOTIFICATION_ID, notification(WakeState.PREPARING.label), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            startForeground(NOTIFICATION_ID, notification(WakeState.PREPARING), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } catch (_: SecurityException) {
-            runtime.wakeState.value = WakeState.FAILED
-            stopSelf()
-            return START_NOT_STICKY
+            fail()
+            return
         }
         runtime.wakeState.value = WakeState.PREPARING
-        job = scope.launch {
+        session = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     LibVosk.setLogLevel(LogLevel.WARNINGS)
                     Model(installWakeModel(this@WakeService).path).use { model ->
                         Recognizer(model, WAKE_SAMPLE_RATE.toFloat(), WAKE_GRAMMAR).use { wake ->
-                            Recognizer(model, WAKE_SAMPLE_RATE.toFloat()).use { dictation ->
-                                while (true) {
-                                    val request = listenForTask(wake, dictation, ::phoneReady) { capturing ->
-                                        update(if (capturing) WakeState.CAPTURING else WakeState.LISTENING)
-                                    }
-                                    ensureActive()
-                                    if (!phoneReady()) continue
-                                    update(WakeState.RUNNING)
-                                    runRequest(request, selected, allApps)
-                                }
-                            }
+                            Recognizer(model, WAKE_SAMPLE_RATE.toFloat()).use { dictation -> listen(wake, dictation) }
                         }
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                runtime.wakeState.value = WakeState.FAILED
-                stopSelf()
+                fail()
             } catch (_: LinkageError) {
-                runtime.wakeState.value = WakeState.FAILED
-                stopSelf()
+                fail()
             }
         }
-        return START_NOT_STICKY
     }
 
-    private suspend fun runRequest(request: String, selected: Set<String>, allApps: Boolean) {
-        val message = try {
-            runAssistantTask(runtime, request, selected, allApps) {
-                check(phoneReady()) { getString(R.string.wake_unlock) }
-            }
-        } catch (_: TimeoutCancellationException) {
-            getString(R.string.task_timeout)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            (failure as? IllegalStateException)?.message ?: getString(R.string.task_connection_error)
+    private suspend fun listen(wake: Recognizer, dictation: Recognizer) {
+        val overlay = AssistantOverlay(this) { request?.cancel() }
+        val talk = Conversation(runtime, overlay, BuiltInSpeech(dictation, ::phoneReady), ::phoneReady, ::update)
+        conversation = talk
+        while (true) {
+            awaitWakePhrase(wake, ::phoneReady) { update(WakeState.LISTENING) }
+            val turn = scope.launch { lastResult = talk.takeRequest() }
+            request = turn
+            turn.join()
         }
-        update(WakeState.LISTENING, message)
+    }
+
+    private fun fail() {
+        runtime.wakeState.value = WakeState.FAILED
+        stopSelf()
     }
 
     private fun phoneReady(): Boolean = getSystemService(PowerManager::class.java).isInteractive &&
         !getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    private suspend fun update(state: WakeState, message: String? = null) = withContext(Dispatchers.Main.immediate) {
+    private suspend fun update(state: WakeState) = withContext(Dispatchers.Main.immediate) {
+        if (runtime.wakeState.value == state) return@withContext
         runtime.wakeState.value = state
-        if (state == WakeState.CAPTURING || state == WakeState.RUNNING) lastResult = null
-        if (message != null) lastResult = message
-        manager.notify(NOTIFICATION_ID, notification(state.label, lastResult))
+        if (state.busy) lastResult = null
+        manager.notify(NOTIFICATION_ID, notification(state))
     }
 
-    private fun notification(label: Int, message: String? = null): Notification {
+    private fun notification(state: WakeState): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 0, Intent(this, WakeService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_tap_mark)
             .setContentTitle(getString(R.string.wake_title))
-            .setContentText(getString(label))
+            .setContentText(getString(state.label))
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_SECRET)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, getString(R.string.wake_stop), stop).build())
-            .apply { message?.let { setStyle(Notification.BigTextStyle().bigText(it)) } }
+            .apply {
+                if (state.busy) addAction(action(R.string.wake_cancel, CANCEL))
+                addAction(action(R.string.wake_stop, STOP))
+                lastResult?.let { setStyle(Notification.BigTextStyle().bigText(it)) }
+            }
             .build()
+    }
+
+    private fun action(label: Int, name: String): Notification.Action {
+        val intent = PendingIntent.getService(this, 0, Intent(this, WakeService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Action.Builder(null, getString(label), intent).build()
     }
 
     override fun onDestroy() {
         scope.cancel()
+        conversation?.close()
         if (runtime.wakeState.value.active) runtime.wakeState.value = WakeState.OFF
         super.onDestroy()
     }
@@ -146,13 +151,10 @@ class WakeService : Service() {
     internal companion object {
         private const val START = "start_listening"
         private const val STOP = "stop_listening"
-        private const val ALL_APPS = "all_apps"
-        private const val PACKAGES = "packages"
+        private const val CANCEL = "cancel_request"
         private const val CHANNEL = "hey_tap"
         private const val NOTIFICATION_ID = 16
 
-        fun startIntent(context: Context, allApps: Boolean, packages: Set<String>) =
-            Intent(context, WakeService::class.java).setAction(START)
-                .putExtra(ALL_APPS, allApps).putStringArrayListExtra(PACKAGES, ArrayList(packages))
+        fun startIntent(context: Context) = Intent(context, WakeService::class.java).setAction(START)
     }
 }

@@ -8,9 +8,10 @@ name the components affected. Earlier releases used independent version lines. T
 
 ### Added, changed and fixed
 
-- **Ask Tap** is an experimental Android phone agent. Type or dictate a request on the home
-  screen, or enable **Hey Tap** to run requests hands-free while the phone is unlocked.
-  Settings houses guided phone pairing, ChatGPT sign-in, and a saved list of allowed apps.
+- **Ask Tap** is an experimental Android voice assistant that uses your phone for you. Say **“Hey Tap”** and a
+  request while the phone is unlocked. Tap works in the apps you allow, asks out loud when it needs a decision,
+  and says what it did. A card over the other app shows what it hears, and a bubble what it is doing. Setup covers pairing, ChatGPT sign-in
+  and allowed apps; settings has the model, speech recognition and spoken answers.
   The app bundles the Tap driver and works with eligible ChatGPT plans.
   [Ask Tap](docs/guide/companion.md).
 

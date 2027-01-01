@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.companion
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import com.trinadhthatakula.wadb.Wadb
 import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
 import io.github.noamcohen48.tap.host.DRIVER_TEST_PACKAGE
@@ -39,6 +40,8 @@ internal class WirelessHost(private val context: Context) {
         val active = bridge?.takeIf { runCatching { it.ping() }.isSuccess } ?: startBridge()
         bridge = active
         installDriver(active)
+        // Without it Ask Tap still works and answers in its notification.
+        if (!Settings.canDrawOverlays(context)) runCatching { active.allowOverlay() }
         block(active)
     }
 

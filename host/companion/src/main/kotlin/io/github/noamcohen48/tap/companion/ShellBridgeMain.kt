@@ -15,6 +15,7 @@ import kotlin.concurrent.thread
 
 /** Started as Android shell through Wireless debugging. Its only client is the bootstrapping app. */
 object ShellBridgeMain {
+    private const val COMPANION_PACKAGE = "io.github.noamcohen48.tap.companion"
     private val COMPONENT = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.\$]+")
 
     @JvmStatic
@@ -47,6 +48,9 @@ object ShellBridgeMain {
                                 ) { "Android could not open this app." }
                             }
                             "INSTALL_DRIVER", "INSTALL_RUNNER" -> install(input, action == "INSTALL_RUNNER")
+                            "ALLOW_OVERLAY" -> check(
+                                runCommand("appops", "set", COMPANION_PACKAGE, "SYSTEM_ALERT_WINDOW", "allow") == 0,
+                            ) { "Android did not let Ask Tap show over other apps." }
                             "STOP" -> driver.close()
                             else -> error("Unknown shell helper operation.")
                         }

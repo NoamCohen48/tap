@@ -17,7 +17,7 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
 
-internal data class SavedChatGptAccount(val client: String, val label: String)
+internal data class SavedChatGptAccount(val client: String, val label: String, val email: String)
 
 internal class ChatGptAccount(context: Context) {
     private val vault = AccountVault(context)
@@ -156,7 +156,8 @@ internal class ChatGptAccount(context: Context) {
 
     private fun JSONObject.option(): SavedChatGptAccount {
         val id = getString("client")
-        return SavedChatGptAccount(id, "${optString("email").ifBlank { "ChatGPT" }} · ${id.takeLast(7)}")
+        val email = optString("email").ifBlank { "ChatGPT" }
+        return SavedChatGptAccount(id, "$email · ${id.takeLast(7)}", email)
     }
 
     private fun session(tokens: JSONObject, client: String, identity: VerifiedIdentity, previous: JSONObject?): JSONObject {

@@ -38,6 +38,7 @@ javax-annotation-api = { module = "javax.annotation:javax.annotation-api", versi
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+json = { module = "org.json:json", version = "20250517" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 shark-android = { module = "com.squareup.leakcanary:shark-android", version.ref = "shark" }
 # Pure-Java Opus (a port of libopus, BSD-3-Clause): the daemon decodes device audio to PCM.
