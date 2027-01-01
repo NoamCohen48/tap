@@ -46,6 +46,8 @@
     <string name="chatgpt_connecting">Finish signing in in your browser, then return here.</string>
     <string name="chatgpt_signed_out">Signed out of ChatGPT.</string>
     <string name="chatgpt_revocation_unconfirmed">Signed out on this phone. OpenAI didn’t confirm that the session was revoked.</string>
+    <string name="task_all_apps">All launchable apps</string>
+    <string name="task_use_all_apps">Use all apps</string>
     <string name="choose_task_apps">Choose apps</string>
     <string name="task_apps_title">Apps Tap can use</string>
     <string name="assistant_task">What should Tap do?</string>
