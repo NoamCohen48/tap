@@ -10,6 +10,7 @@ android {
         applicationId = "io.github.noamcohen48.tap.companion"
         minSdk = 30
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionName = project.version.toString()
         versionCode = versionName!!.substringBefore('-').split('.').map { it.toInt() }
             .let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
@@ -29,6 +30,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.openai)
     testImplementation(libs.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }
 
 abstract class BundleCompanionDriver : DefaultTask() {

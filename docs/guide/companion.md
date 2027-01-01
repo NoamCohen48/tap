@@ -60,8 +60,16 @@ A gesture that Android already accepted can still complete.
 | `list_apps` | List the installed apps you selected for the task. |
 | `open_app` | Open one of those apps by its package name. |
 | `read_screen` | Return a bounded list of labels and selectors from the focused app. Editable field values are omitted. |
-| `tap_selector` | Tap an exact text, description, or resource ID selector in the focused app. |
-| `swipe_selector` | Swipe inside one selected element in the specified direction. |
+| `act` | Send one action to an exact text, description, resource ID, or hint selector in the focused app. |
+
+The `act` tool supports tap, double-tap, multi-tap, long-press, timed hold, swipe, scroll,
+fling, drag, pinch, text replacement, and the field’s keyboard action. Multi-tap sends a timed
+sequence at one resolved point. `set_text` replaces a field’s contents (an empty string
+clears it). `submit` runs the focused field’s app-defined action, such as Search or Go.
+If a form uses an on-screen button, tap that button instead.
+
+The companion runs these commands through the same Tap driver used by `tap-agent mcp`.
+The MCP server itself is a Python client for the host daemon.
 
 Tap requires one match before a gesture. The runner stops if it loses the result of an action
 whose effect is uncertain. It does not retry that action. The tool set is the same for every
@@ -110,6 +118,7 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | App | Open Companion before pairing | The screen offers pairing and still accepts a destination and a browser search. |
 | Pairing | Pair on a fresh Android 12+ phone from the notification | The code authorizes the phone and the connection port is discovered or can be entered separately. |
 | Driver | Run the Settings check from a single Companion install | Companion installs both bundled driver packages. A package-scoped selector taps **Network & internet**, and the app verifies **Airplane mode** and reports success when you return. |
+| Assistant actions | Run `AgentPhoneToolsDeviceTest` with a local Tap driver and the fixture app | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |
 | Repeatability | Repeat from the Settings subpage | The check starts at the Settings home page and passes a second time. |
 | Driver failure | Remove a driver APK or keep another Tap driver session active | Companion restores the missing bundled APK before the next check or refuses to interrupt another session. |
 | Retail startup | Repeat after reboot with Wireless debugging enabled | The check restarts the helper using the saved pairing. |
@@ -118,5 +127,4 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Accessibility | Revoke the service mid-run, change the foreground app, or return duplicate matching labels | The workflow stops or reports the ambiguous target before sending another action. |
 | Waze | On a phone with Waze, provide a known home address and a known grocery store | The destination handoff opens Waze. The planned follow-on uses Waze's add-stop flow, confirms both places on screen, and requests a choice if the search is ambiguous. [Waze add-stop flow](https://support.google.com/waze/answer/6262564) |
 
-The Waze route workflow still needs a real-phone check and tools for entering destinations.
-The initial assistant supports opening apps, reading selectors, tapping and swiping.
+The Waze route workflow still needs a real-phone check of destination entry and the add-stop flow.

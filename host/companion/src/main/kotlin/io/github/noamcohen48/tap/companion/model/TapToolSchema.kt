@@ -5,24 +5,60 @@ import com.openai.models.responses.NamespaceTool
 
 internal object TapToolSchema {
     private val packageName = mapOf("type" to "string", "description" to "Package name from list_apps.")
-    private val selector = mapOf("type" to "string", "enum" to listOf("text", "description", "resource_id"))
-    private val value = mapOf("type" to "string", "description" to "Exact selector from a fresh read_screen result.")
-    private val target = mapOf("package_name" to packageName, "selector" to selector, "value" to value)
+    private val app = mapOf("package_name" to packageName)
+    private val target = objectSchema(mapOf(
+        "selector" to choices("text", "description", "resource_id", "hint"),
+        "value" to mapOf("type" to "string", "description" to "Exact value from a fresh read_screen result."),
+    ))
+    private val direction = choices("up", "down", "left", "right")
+    private val percent = optionalInteger("Distance as a percent (1–100), or null for the Tap default.")
+    private val action = mapOf("anyOf" to listOf(
+        action("tap"),
+        action("double_tap"),
+        action("multi_tap", mapOf(
+            "count" to integer("Number of taps (1–100) at one fixed point."),
+            "interval_ms" to optionalInteger("Pause between taps (40–1000 ms), or null for the default."),
+        )),
+        action("long_tap"),
+        action("hold", mapOf("duration_ms" to integer("How long to hold the finger down (1–30000 ms)."))),
+        action("swipe", mapOf("direction" to direction + ("description" to "Direction the finger moves."), "percent" to percent)),
+        action("scroll", mapOf("direction" to direction + ("description" to "Direction toward the content to reveal."), "percent" to percent)),
+        action("fling", mapOf("direction" to direction + ("description" to "Direction toward the content to reveal."))),
+        action("drag", mapOf("destination" to target)),
+        action("pinch", mapOf("direction" to choices("open", "close"), "percent" to percent)),
+        action("set_text", mapOf("text" to mapOf(
+            "type" to "string", "description" to "Replacement field text (up to 256 characters). No keyboard action is sent.",
+        ))),
+        action("submit"),
+    ))
 
     val namespace: NamespaceTool = NamespaceTool.builder().name("tap")
         .description("Read and control the Android apps allowed for this task.")
         .addTool(function("list_apps", "List installed apps the user selected for this task.", emptyMap()))
-        .addTool(function("open_app", "Open an approved app by package name.", mapOf("package_name" to packageName)))
-        .addTool(function("read_screen", "Read current visible selectors and labels in the focused app.", mapOf("package_name" to packageName)))
-        .addTool(function("tap_selector", "Tap one exact selector in the focused app. Ambiguous matches receive no input.", target))
-        .addTool(function("swipe_selector", "Swipe within one exact element. Direction is the movement of the finger.", target +
-            ("direction" to mapOf("type" to "string", "enum" to listOf("up", "down", "left", "right")))))
+        .addTool(function("open_app", "Open an approved app by package name.", app))
+        .addTool(function("read_screen", "Read current visible selectors and labels in the focused app.", app))
+        .addTool(function(
+            "act",
+            "Send one Tap action to an exact selector in the focused app. Ambiguous selectors receive no input. " +
+                "submit invokes the focused editable field’s configured keyboard action such as Search, Go, or Done.",
+            app + mapOf("target" to target, "action" to action),
+        ))
         .build()
+
+    private fun action(type: String, fields: Map<String, Any> = emptyMap()) =
+        objectSchema(mapOf("type" to choices(type)) + fields)
+
+    private fun choices(vararg values: String) = mapOf("type" to "string", "enum" to values.toList())
+
+    private fun integer(description: String) = mapOf("type" to "integer", "description" to description)
+
+    private fun optionalInteger(description: String) = mapOf("type" to listOf("integer", "null"), "description" to description)
+
+    private fun objectSchema(fields: Map<String, Any>) = mapOf(
+        "type" to "object", "properties" to fields, "required" to fields.keys.toList(), "additionalProperties" to false,
+    )
 
     private fun function(name: String, description: String, fields: Map<String, Any>): NamespaceTool.Tool.Function =
         NamespaceTool.Tool.Function.builder().name(name).description(description).strict(true)
-            .parameters(JsonValue.from(mapOf(
-                "type" to "object", "properties" to fields, "required" to fields.keys.toList(),
-                "additionalProperties" to false,
-            ))).build()
+            .parameters(JsonValue.from(objectSchema(fields))).build()
 }
