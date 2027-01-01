@@ -45,6 +45,14 @@ class Element:
     Nothing is resolved until a method is called; every call sends the selector to the device
     again, so an Element can be kept for the whole test. Actions require exactly one match
     and raise ``CommandError`` (``AMBIGUOUS``/``NOT_FOUND``) before any input otherwise.
+
+    ``fast=True``, on any of them, leaves out what Tap otherwise waits for: the screen to be quiet
+    before the command, the page to stop moving after a wait, the animations an input starts, and
+    the content to stop after a fling (so its edge is unknown). Taps and scrolls are also made
+    quicker. The checks before an input stay: one match, and nothing over the touch point. The app
+    gets no time to react to the input before: on a screen that is about to change the input can
+    land on the old one, and it misses what still slides. Before the first input there, wait for
+    something of the new screen without ``fast``, which also lets it come to rest.
     """
 
     def __init__(self, device: Device, selector: Selector):
@@ -53,8 +61,8 @@ class Element:
         self.selector: Selector = selector
         """The selector resolved again by every action."""
 
-    def _run(self, timeout: float | None, **op) -> pb.CommandResult:
-        return self.device._execute_or_raise(timeout, self.selector, **op)
+    def _run(self, timeout: float | None, fast: bool, **op) -> pb.CommandResult:
+        return self.device._execute_or_raise(timeout, self.selector, fast=fast, **op)
 
     @property
     def _target(self) -> pb.Selector:
@@ -62,44 +70,44 @@ class Element:
 
     # --- queries ----------------------------------------------------------------------------------
 
-    def exists(self, timeout: float | None = None) -> bool:
+    def exists(self, timeout: float | None = None, *, fast: bool = False) -> bool:
         """True when at least one node matches right now (any number of matches is fine)."""
-        return self._run(timeout, exists=pb.Exists(selector=self._target)).bool
+        return self._run(timeout, fast, exists=pb.Exists(selector=self._target)).bool
 
-    def count(self, timeout: float | None = None) -> int:
+    def count(self, timeout: float | None = None, *, fast: bool = False) -> int:
         """Matches in the selector's scope right now, ignoring its match limit."""
-        return self._run(timeout, count=pb.Count(selector=self._target)).count
+        return self._run(timeout, fast, count=pb.Count(selector=self._target)).count
 
-    def is_reachable(self, timeout: float | None = None) -> bool:
+    def is_reachable(self, timeout: float | None = None, *, fast: bool = False) -> bool:
         """Whether a tap would land on the one matching node right now: it is on screen and
         nothing covers its centre (a dialog, a sheet, a drawer, the keyboard, another control
         drawn over it). The check ``tap()`` makes before input (``OBSCURED``), without the tap.
         False when the node is covered or absent; several matches are ``AMBIGUOUS``. Enabled or
         not makes no difference. ``wait().reachable()`` waits for it."""
-        return self._run(timeout, reachable=pb.Reachable(selector=self._target)).bool
+        return self._run(timeout, fast, reachable=pb.Reachable(selector=self._target)).bool
 
-    def snapshot(self, timeout: float | None = None) -> ElementSnapshot:
+    def snapshot(self, timeout: float | None = None, *, fast: bool = False) -> ElementSnapshot:
         """State of the one matching node at this instant (AMBIGUOUS/NOT_FOUND otherwise)."""
         return _proto.element_snapshot(
-            self._run(timeout, snapshot=pb.Snapshot(selector=self._target)).snapshot
+            self._run(timeout, fast, snapshot=pb.Snapshot(selector=self._target)).snapshot
         )
 
-    def text(self, timeout: float | None = None) -> str | None:
+    def text(self, timeout: float | None = None, *, fast: bool = False) -> str | None:
         """Raw accessibility text of the one matching node, or None when it has none. On API 26+
         an empty field reports its hint here; ``snapshot().showing_hint`` says so."""
-        return self.snapshot(timeout).text
+        return self.snapshot(timeout, fast=fast).text
 
-    def is_enabled(self, timeout: float | None = None) -> bool:
+    def is_enabled(self, timeout: float | None = None, *, fast: bool = False) -> bool:
         """``snapshot().enabled`` of the one matching node."""
-        return self.snapshot(timeout).enabled
+        return self.snapshot(timeout, fast=fast).enabled
 
-    def is_checked(self, timeout: float | None = None) -> bool:
+    def is_checked(self, timeout: float | None = None, *, fast: bool = False) -> bool:
         """``snapshot().checked`` of the one matching node."""
-        return self.snapshot(timeout).checked
+        return self.snapshot(timeout, fast=fast).checked
 
     # --- actions (exactly one match required) -----------------------------------------------------
 
-    def tap(self, timeout: float | None = None, *, count: int = 1, interval: float = 0.1) -> None:
+    def tap(self, timeout: float | None = None, *, count: int = 1, interval: float = 0.1, fast: bool = False) -> None:
         """Tap ``count`` times (1..100) at the initially resolved visible centre.
 
         ``interval`` is the release-to-press gap in seconds (0.04..1, default 0.1).
@@ -107,13 +115,13 @@ class Element:
         timeout, or no input is sent. Resolves once, never retries. Does not promise that an
         app recognizes a multi-click gesture.
         """
-        self._run(timeout, **_tap_command(self._target, count, interval))
+        self._run(timeout, fast, **_tap_command(self._target, count, interval))
 
-    def triple_tap(self, timeout: float | None = None, *, interval: float = 0.1) -> None:
+    def triple_tap(self, timeout: float | None = None, *, interval: float = 0.1, fast: bool = False) -> None:
         """Three taps with ``interval`` seconds between releases and presses; see :meth:`tap`."""
-        self.tap(timeout, count=3, interval=interval)
+        self.tap(timeout, count=3, interval=interval, fast=fast)
 
-    def long_tap(self, timeout: float | None = None, *, duration: float | None = None) -> None:
+    def long_tap(self, timeout: float | None = None, *, duration: float | None = None, fast: bool = False) -> None:
         """Long press on one matching node.
 
         Without ``duration``, uses Android's default long-press timing. Otherwise holds a
@@ -122,18 +130,18 @@ class Element:
         Tap never retries the input.
         """
         if duration is None:
-            self._run(timeout, long_tap=pb.LongTap(selector=self._target))
+            self._run(timeout, fast, long_tap=pb.LongTap(selector=self._target))
         else:
             if isinstance(duration, bool) or not math.isfinite(duration) or not 0.001 <= duration <= 30:
                 raise ValueError("duration must be in 0.001..30 seconds")
-            self._run(timeout, hold=pb.TimedPress(selector=self._target, duration_ms=round(duration * 1000)))
+            self._run(timeout, fast, hold=pb.TimedPress(selector=self._target, duration_ms=round(duration * 1000)))
 
-    def double_tap(self, timeout: float | None = None) -> None:
+    def double_tap(self, timeout: float | None = None, *, fast: bool = False) -> None:
         """Two taps at the centre of the one matching node's visible bounds, inside Android's
         double-tap window."""
-        self._run(timeout, double_tap=pb.DoubleTap(selector=self._target))
+        self._run(timeout, fast, double_tap=pb.DoubleTap(selector=self._target))
 
-    def tap_outside_panel(self, timeout: float | None = None, *, allow_reach_below: bool = False) -> OutsideTouch:
+    def tap_outside_panel(self, timeout: float | None = None, *, allow_reach_below: bool = False, fast: bool = False) -> OutsideTouch:
         """Tap outside the panel this element is in: a dialog, popup, menu, drawer or bottom
         sheet, Views or Compose. Select any node inside the panel, such as its title; it need not
         be tappable itself. This is how a test checks "a touch outside closes it".
@@ -155,37 +163,37 @@ class Element:
 
         Returns where it touched and which panel it chose (:class:`OutsideTouch`).
         """
-        result = self._run(timeout, tap_outside_panel=pb.TapOutsidePanel(selector=self._target, allow_reach_below=allow_reach_below))
+        result = self._run(timeout, fast, tap_outside_panel=pb.TapOutsidePanel(selector=self._target, allow_reach_below=allow_reach_below))
         touch = result.outside_touch
         return OutsideTouch(x=touch.x, y=touch.y, panel=touch.panel)
 
-    def ime_action(self, timeout: float | None = None) -> None:
+    def ime_action(self, timeout: float | None = None, *, fast: bool = False) -> None:
         """Run the one matching text field's keyboard action (Search, Go, Send, Done, … as the
         app configured it) exactly as the keyboard's action key does, through accessibility
         ``ACTION_IME_ENTER``. API 30+: older devices raise ``CommandError`` (``UNSUPPORTED`` /
         ``REQUIRES_API_30``) before any input, since pressing Enter is not equivalent. The field
         must have input focus (tap it first): Android offers the action only then, and a node
         that does not offer it raises ``ACTION_REJECTED`` before any input."""
-        self._run(timeout, perform_ime_action=pb.PerformImeAction(selector=self._target))
+        self._run(timeout, fast, perform_ime_action=pb.PerformImeAction(selector=self._target))
 
-    def perform_action(self, action: StandardAction, timeout: float | None = None) -> None:
+    def perform_action(self, action: StandardAction, timeout: float | None = None, *, fast: bool = False) -> None:
         """Perform a standard accessibility ``action`` on the one matching node, as a screen
         reader does: no touch, so a covered node is no obstacle. The node must offer it
         (``snapshot().actions``); otherwise ``CommandError`` (``ACTION_REJECTED`` /
         ``ACTION_NOT_OFFERED``) before any input. A node that refuses an offered action is
         ``ACTION_REJECTED``. Only Android's answer is reported: assert what the app did."""
         request = pb.PerformAccessibilityAction(selector=self._target, standard=_proto.standard_action(action))
-        self._run(timeout, perform_accessibility_action=request)
+        self._run(timeout, fast, perform_accessibility_action=request)
 
-    def perform_custom_action(self, label: str, timeout: float | None = None) -> None:
+    def perform_custom_action(self, label: str, timeout: float | None = None, *, fast: bool = False) -> None:
         """Perform the custom accessibility action labelled ``label`` (exactly) on the one matching
         node: the "Archive" or "Delete" a list item offers screen reader users instead of a swipe
         (``snapshot().custom_actions``). Not offered, or offered twice under that label:
         ``ACTION_REJECTED`` / ``ACTION_NOT_OFFERED`` before any input."""
         request = pb.PerformAccessibilityAction(selector=self._target, custom=label)
-        self._run(timeout, perform_accessibility_action=request)
+        self._run(timeout, fast, perform_accessibility_action=request)
 
-    def set_progress(self, value: float, timeout: float | None = None) -> None:
+    def set_progress(self, value: float, timeout: float | None = None, *, fast: bool = False) -> None:
         """Set the one matching range node (SeekBar, Slider, RatingBar) to ``value`` in its own
         units (``snapshot().range``) through accessibility ``ACTION_SET_PROGRESS``: exact, where
         a drag would land on whatever pixel maps to. A node without the action, or a value
@@ -193,27 +201,27 @@ class Element:
         before any input; the view is not left to clamp it."""
         if value != value or value in (float("inf"), float("-inf")):
             raise ValueError(f"value must be finite, not {value}")
-        self._run(timeout, set_progress=pb.SetProgress(selector=self._target, value=value))
+        self._run(timeout, fast, set_progress=pb.SetProgress(selector=self._target, value=value))
 
-    def drag_to(self, destination: Selector, timeout: float | None = None) -> None:
+    def drag_to(self, destination: Selector, timeout: float | None = None, *, fast: bool = False) -> None:
         """Press the one matching node until it is a long press, move the finger to the centre of
         the one node matching ``destination`` (resolved on the same screen, before any input),
         hold there briefly and lift. Both must be on the same display. Nothing is
         reported about what the app did with the drop."""
-        self._run(timeout, drag=pb.Drag(selector=self._target, target=destination._proto))
+        self._run(timeout, fast, drag=pb.Drag(selector=self._target, target=destination._proto))
 
-    def pinch_open(self, percent: int = DEFAULT_GESTURE_PERCENT, timeout: float | None = None) -> None:
+    def pinch_open(self, percent: int = DEFAULT_GESTURE_PERCENT, timeout: float | None = None, *, fast: bool = False) -> None:
         """Two fingers moving apart from the one matching node's centre, across ``percent`` of its size."""
-        self._pinch(pb.PINCH_OPEN, percent, timeout)
+        self._pinch(pb.PINCH_OPEN, percent, timeout, fast)
 
-    def pinch_close(self, percent: int = DEFAULT_GESTURE_PERCENT, timeout: float | None = None) -> None:
+    def pinch_close(self, percent: int = DEFAULT_GESTURE_PERCENT, timeout: float | None = None, *, fast: bool = False) -> None:
         """Two fingers moving together towards the one matching node's centre, across ``percent`` of its size."""
-        self._pinch(pb.PINCH_CLOSE, percent, timeout)
+        self._pinch(pb.PINCH_CLOSE, percent, timeout, fast)
 
-    def _pinch(self, direction: pb.PinchDirection, percent: int, timeout: float | None) -> None:
-        self._run(timeout, pinch=pb.Pinch(selector=self._target, direction=direction, percent=percent))
+    def _pinch(self, direction: pb.PinchDirection, percent: int, timeout: float | None, fast: bool) -> None:
+        self._run(timeout, fast, pinch=pb.Pinch(selector=self._target, direction=direction, percent=percent))
 
-    def fling(self, direction: Direction, timeout: float | None = None) -> ScrollResult:
+    def fling(self, direction: Direction, timeout: float | None = None, *, fast: bool = False) -> ScrollResult:
         """One fast swipe across the one matching node towards ``direction``'s content edge (as for
         ``scroll``: ``DOWN`` flings towards content below).
 
@@ -221,11 +229,11 @@ class Element:
         reported; content that moves for longer has an unknown edge. A node that reports nothing
         may still be moving, so wait for what you need next."""
         return ScrollResult._from_proto(
-            self._run(timeout, fling=pb.Fling(selector=self._target, direction=_proto.direction(direction)))
+            self._run(timeout, fast, fling=pb.Fling(selector=self._target, direction=_proto.direction(direction)))
         )
 
     def set_text(
-        self, value: str, timeout: float | None = None, *, sensitive: bool = False
+        self, value: str, timeout: float | None = None, *, sensitive: bool = False, fast: bool = False
     ) -> None:
         """Accessibility text replacement (``ACTION_SET_TEXT``) on the one matching node.
 
@@ -238,6 +246,7 @@ class Element:
         """
         self._run(
             timeout,
+            fast,
             set_text=pb.SetText(selector=self._target, text=value, sensitive=sensitive),
         )
 
@@ -249,6 +258,7 @@ class Element:
         await_focus: bool = True,
         focus_timeout: float | None = None,
         sensitive: bool = False,
+        fast: bool = False,
     ) -> None:
         """Tap the one matching node, wait until it reports focus, then type ``value``.
 
@@ -260,25 +270,28 @@ class Element:
         """
         if focus_timeout is not None and not await_focus:
             raise ValueError("focus_timeout needs await_focus")
-        self.tap(timeout)
+        self.tap(timeout, fast=fast)
         with _after_change():
             if await_focus:
-                self.wait(focus_timeout).focused()
-            self.device.type_text(value, timeout, sensitive=sensitive)
+                self.wait(focus_timeout, fast=fast).focused()
+            self.device.type_text(value, timeout, sensitive=sensitive, fast=fast)
 
-    def clear_text(self, timeout: float | None = None) -> None:
+    def clear_text(self, timeout: float | None = None, *, fast: bool = False) -> None:
         """``set_text("")``: ``ACTION_SET_TEXT`` on the one matching node, not read back."""
-        self._run(timeout, clear_text=pb.ClearText(selector=self._target))
+        self._run(timeout, fast, clear_text=pb.ClearText(selector=self._target))
 
     def swipe(
         self,
         direction: Direction,
         distance_percent: int = DEFAULT_GESTURE_PERCENT,
         timeout: float | None = None,
+        *,
+        fast: bool = False,
     ) -> None:
         """One swipe gesture across the node in the direction the finger moves (``UP``/``DOWN``/``LEFT``/``RIGHT``)."""
         self._run(
             timeout,
+            fast,
             swipe=pb.Swipe(
                 selector=self._target,
                 direction=_proto.direction(direction),
@@ -291,6 +304,8 @@ class Element:
         direction: Direction,
         distance_percent: int = DEFAULT_GESTURE_PERCENT,
         timeout: float | None = None,
+        *,
+        fast: bool = False,
     ) -> ScrollResult:
         """Scroll towards the content edge (DOWN reveals content below).
 
@@ -299,6 +314,7 @@ class Element:
         """
         return ScrollResult._from_proto(self._run(
             timeout,
+            fast,
             scroll=pb.Scroll(
                 selector=self._target,
                 direction=_proto.direction(direction),
@@ -317,6 +333,7 @@ class Element:
         direction: Direction = DOWN,
         distance_percent: int = 60,
         no_progress_limit: int = 2,
+        fast: bool = False,
     ) -> ScanResult[K]:
         """Collect bounded descendant observations from the current scroll position.
 
@@ -329,7 +346,7 @@ class Element:
         from .scanning import _scan
         return _scan(self, items, key, direction=direction, max_scrolls=max_scrolls,
                     max_items=max_items, timeout=timeout, distance_percent=distance_percent,
-                    no_progress_limit=no_progress_limit)
+                    no_progress_limit=no_progress_limit, fast=fast)
 
     def scroll_until(
         self,
@@ -338,6 +355,8 @@ class Element:
         max_scrolls: int = 20,
         distance_percent: int = DEFAULT_GESTURE_PERCENT,
         timeout: float | None = None,
+        *,
+        fast: bool = False,
     ) -> Element:
         """Client-side loop: checks whether ``target`` exists inside this container
         (``descendant``) and, while it does not, ``scroll``s once, up to ``max_scrolls`` scrolls
@@ -375,6 +394,7 @@ class Element:
                         min(remaining, self.device.timeouts.action, 120.0),
                         found.selector,
                         rpc_timeout=remaining,
+                        fast=fast,
                         exists=pb.Exists(selector=found._target),
                     ).bool
             except ServerError as error:
@@ -395,7 +415,7 @@ class Element:
                 reason = "time limit reached"
                 break
             with _after_change(scrolls > 0):
-                last_scroll = self.scroll(direction, distance_percent, timeout=min(remaining, self.device.timeouts.action, 120.0))
+                last_scroll = self.scroll(direction, distance_percent, timeout=min(remaining, self.device.timeouts.action, 120.0), fast=fast)
             scrolls += 1
         waited_ms = int((time.monotonic() - started) * 1000)
         observation = f"{reason} after {scrolls} scrolls"
@@ -413,12 +433,13 @@ class Element:
 
     # --- derived ----------------------------------------------------------------------------------
 
-    def wait(self, timeout: float | None = None) -> ElementWait:
+    def wait(self, timeout: float | None = None, *, fast: bool = False) -> ElementWait:
         """An ``ElementWait`` on this selector (default timeout ``timeouts.wait``)."""
         return ElementWait(
             self.device,
             self.selector,
             self.device.timeouts.wait if timeout is None else timeout,
+            fast=fast,
         )
 
     def descendant(self, other: Selector) -> Element:
@@ -444,13 +465,15 @@ class Element:
 class ElementWait:
     """Returned by ``Device.wait`` / ``Element.wait``. Waits poll on the device in one RPC."""
 
-    def __init__(self, device: Device, selector: Selector, timeout: float, *, stable_ms: int = 0):
+    def __init__(self, device: Device, selector: Selector, timeout: float, *, stable_ms: int = 0, fast: bool = False):
         self.device: Device = device
         """The device the wait runs on."""
         self.selector: Selector = selector
         """The selector being waited for."""
         self.timeout: float = timeout
         """How long each wait may take, in seconds."""
+        self.fast: bool = fast
+        """Whether a wait ends at the first look that satisfies it, not once the screen stopped moving too."""
         self._stable_ms = stable_ms
 
     def stable_for(self, seconds: float) -> ElementWait:
@@ -460,7 +483,7 @@ class ElementWait:
         stable_ms = math.ceil(seconds * 1000)
         if stable_ms > int(self.timeout * 1000):
             raise ValueError("stability duration exceeds the wait timeout at millisecond precision")
-        return ElementWait(self.device, self.selector, self.timeout, stable_ms=stable_ms)
+        return ElementWait(self.device, self.selector, self.timeout, stable_ms=stable_ms, fast=self.fast)
 
     def visible(self) -> Element:
         """Wait until at least one node matches; polled on the device in one RPC. A timeout's
@@ -570,7 +593,7 @@ class ElementWait:
             op = {"wait_stable": pb.WaitStable(stable_for_ms=self._stable_ms, **{name.removeprefix("wait_"): predicate})}
             name = "wait_stable"
             description += f" for {self._stable_ms} ms"
-        result = self.device._execute(self.timeout, **op)
+        result = self.device._execute(self.timeout, fast=self.fast, **op)
         if not result.HasField("error"):
             return
         if result.error.code == pb.ERR_WAIT_TIMEOUT:

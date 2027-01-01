@@ -8,8 +8,8 @@
 Tap never waits on its own: a test waits where it says so, for a condition it names.
 
 !!! info "There is no implicit wait"
-    UiAutomator's own idle wait before each interaction is capped at 1 s by the driver, and Tap
-    adds none of its own. If a test only passes with a `sleep`, it is telling you which wait
+    UiAutomator's own idle wait before each lookup is capped at 1 s by the driver, and Tap
+    adds none of its own. [`fast=True`](#faster-steps-fasttrue) leaves that one out too. If a test only passes with a `sleep`, it is telling you which wait
     is missing: usually `app.wait(...).visible()` on the thing you are about to use.
 
 ## When a wait returns
@@ -23,7 +23,53 @@ still does not fail the wait: after about a second it returns with the condition
   animations run faster [with them off](device-conditions.md).
 - On Android 10 and lower the driver cannot see window animations. There a wait returns after half a
   second without any change in the accessibility tree (at most one second), which is slower.
-- Reads that do not wait, such as `exists()` and `count()`, keep that half-second rule everywhere.
+- Reads that do not wait, such as `exists()` and `count()`, keep that half-second rule everywhere,
+  unless they are [fast](#faster-steps-fasttrue).
+
+## Faster steps: `fast=True`
+
+Before a tap or a read, Android's UiAutomator waits until the screen has been quiet for half a second. On
+a screen that is never quiet (a clock, a spinner) it gives up after a second, for each time it looks. `fast=True` leaves
+that wait out, on any call that looks at or touches the screen:
+
+```python
+app.wait(res("keypad")).visible()          # ordinary: the screen is there, and at rest
+for digit in "4711":
+    app.element(text(digit)).tap(fast=True)
+app.wait(res("code")).text_equals("4711")
+```
+
+Median time of one call, on an Android 14 emulator with animations off (with them on it is much the same):
+
+| Call | Ordinary | `fast=True` |
+|---|---:|---:|
+| `tap()`, one after another | about 600 ms | 101–134 ms |
+| `tap()` while the screen keeps changing | 2,450 ms | 98 ms |
+| `scroll()` | 923 ms | 233 ms |
+| `set_text()` | 512 ms | 32 ms |
+| `type_text()` | 110 ms | 127 ms |
+
+Right after a wait for an element, an ordinary tap skips most of that wait too and takes about 0.1 s, so `fast`
+gains little there. It helps the inputs that follow one another without a wait.
+
+What else it changes:
+
+- A press of `tap` lasts 16 ms instead of 50, and a `scroll` moves faster and rests shorter before it lets go.
+- An input does not wait for the animation it starts. It still waits for window animations that are
+  already running, for at most a second.
+- A wait ends the first time its condition holds, even if the element is still moving.
+- `fling` does not wait for the content to stop, so it cannot say whether an edge was reached.
+
+What stays: an input needs exactly one match, nothing may cover the touch point, and it is never sent twice.
+
+!!! warning "The app gets no time to react to the step before"
+    A fast input sees the screen as it is at that moment. If the step before it opens a page, slides in a
+    drawer or changes what the same selector means, the input can land on the old screen, or miss what is still
+    moving. Wait for something of the new screen first, without `fast`: that also lets it come to rest.
+    Use `fast` for several inputs on one screen: a keypad, a form, a list of switches.
+
+It is off by default, and there is no setting that turns it on for a whole test, because which steps can take
+it depends on the app.
 
 ## Elements
 

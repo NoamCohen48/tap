@@ -206,7 +206,8 @@ A request is an envelope around one operation:
 Request {
   session_id, generation     the authenticated identity
   timeout_ms                 0..120 000, from acceptance (a Command.timeout_ms is ignored)
-                             (Command.responsive_ui: do not wait for UiAutomator idle first)
+                             (Command.responsive_ui: do not wait for UiAutomator idle first;
+                             Command.fast: nor for anything else that can be left out)
   body: command (tap.v1.Command, `oneof op`) | health | screenshot | capture_evidence
         | sync_bootstrap | sync_poll
 }
@@ -227,6 +228,11 @@ timeout at zero for that command only. It weakens nothing else: exactly one matc
 check and every other precondition still hold. It is an additive field without a capability: a
 driver that does not know it waits for idle, which is only slower. Operations that never wait for
 idle ignore it.
+
+`Command.fast` includes `responsive_ui` and trades certainty about the screen for time (`.docs/device-actions.md`,
+*Fast commands*): a wait ends at the first look that satisfies it, presses and scrolls are shorter, a fling
+does not wait for the content to stop (no edge evidence), and an input does not wait for the animation it starts.
+Exactly one match, the obscured check and the ban on a second sending hold. It is additive too.
 
 | `op` | Message | Fields | Result (`CommandResult.outcome`) |
 |---|---|---|---|
@@ -346,7 +352,7 @@ UiAutomator's wait-for-idle off, because that wait costs 500 ms at best and up t
   drawer sends no event, so the next command would otherwise aim by its half-way place.
 
 Below API 30, or where the call is refused, every poll waits for idle as before. One-shot reads,
-`stable_for_ms` waits, `wait_app_visible` and `responsive_ui` commands are unchanged.
+`stable_for_ms` waits, `wait_app_visible` and `responsive_ui` or `fast` commands are unchanged.
 
 `wait_screen_stable` is the wait for **lasting** quiet and it is explicit. The driver never retries
 a command because the screen did not change. Given `package_name`, `stable_for_ms` and `signal`, the

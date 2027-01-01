@@ -444,6 +444,14 @@ message Command {
   // screen with a running clock or a video never reaches. For a caller that has itself seen the
   // controls stand still. Operations that never wait for idle ignore it.
   bool responsive_ui = 57;
+  // Run the command as quickly as possible. As `responsive_ui`, and also: a wait ends at the first
+  // look that satisfies it, a press of a tap is shorter, a scroll moves and stops quicker, a fling
+  // does not wait for the content to stop (its edge is unknown), and an input does not wait for the
+  // window animation it starts, only for those already running. One match, nothing over the touch
+  // point and no second sending hold as always. The app gets no time to react to the input before:
+  // on a page that is about to change the input can go to the old page, and it misses what slides
+  // inside its window.
+  bool fast = 58;
   oneof op {
     DeviceInfoQuery device_info = 3;
     PressKey press_key = 4;

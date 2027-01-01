@@ -2,6 +2,7 @@
 
 from typing import Annotated, Literal
 
+from ..after_input import paced
 from ..core import KEYBOARD_ACTIONS, PANELS, PINCHES, ROTATIONS, SCREEN_ACTIONS, Agent
 from .common import (
     TARGET,
@@ -10,6 +11,7 @@ from .common import (
     Changes,
     Device,
     Direction,
+    Fast,
     Percent,
     Sensitive,
     Settle,
@@ -125,11 +127,12 @@ def scroll_until(
     agent: Agent, device: Device, target: Annotated[str, Arg(f"The scroll container. {TARGET}", cli_help=f"The scroll container: {TARGET_ON_CLI}")],
     destination: Annotated[str, Arg("The descendant to find: a ref (@e7) or selector terms, as for {target}.")], *,
     direction: Towards = "down", max_scrolls: Annotated[int, Arg("Also bounded by {timeout}.", ge=1, le=1000)] = 20,
-    percent: Percent = 80, timeout: Annotated[float | None, budget("Budget of the whole loop.")] = None, settle: Changes = None,
+    percent: Percent = 80, timeout: Annotated[float | None, budget("Budget of the whole loop.")] = None, fast: Fast = False, settle: Changes = None,
 ):
     """Bounded SDK container/descendant scroll-until, then what changed on screen. No movement/end-of-list
     guarantee; count and deadline bound the loop. Never replay a mutation after transport loss."""
-    return agent.scroll_until(target, destination, direction, device, acts(settle), max_scrolls=max_scrolls, percent=percent, timeout=timeout)
+    with paced(fast):
+        return agent.scroll_until(target, destination, direction, device, acts(settle), max_scrolls=max_scrolls, percent=percent, timeout=timeout)
 
 
 @command("swipe", everyday=True, help="Swipe across a node, the finger moving towards --finger")

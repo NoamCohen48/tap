@@ -73,13 +73,14 @@ class App:
         """
         return Elements(self.device, selector._in_package(self.package_name))
 
-    def wait(self, selector: Selector, timeout: float | None = None) -> ElementWait:
+    def wait(self, selector: Selector, timeout: float | None = None, *, fast: bool = False) -> ElementWait:
         """A wait on ``selector`` restricted to this package's nodes; ``timeout`` (seconds)
         defaults to ``device.timeouts.wait``."""
         return ElementWait(
             self.device,
             selector._in_package(self.package_name),
             self.device.timeouts.wait if timeout is None else timeout,
+            fast=fast,
         )
 
     def deaths(self, after: int = 0) -> list[AppDeath]:

@@ -117,6 +117,7 @@ def _scan(
     timeout: float,
     distance_percent: int,
     no_progress_limit: int,
+    fast: bool = False,
 ) -> ScanResult[K]:
     for name, value, minimum in (
         ("max_scrolls", max_scrolls, 0),
@@ -162,10 +163,10 @@ def _scan(
             if remaining() <= 0:
                 return result(ScanStopReason.TIME_LIMIT)
             # Fail on an absent/ambiguous container, never silently read the entire screen.
-            container.snapshot(timeout=min(remaining(), 120.0))
+            container.snapshot(timeout=min(remaining(), 120.0), fast=fast)
             if remaining() <= 0:
                 return result(ScanStopReason.TIME_LIMIT)
-            batch = rows.snapshots(timeout=min(remaining(), 120.0))
+            batch = rows.snapshots(timeout=min(remaining(), 120.0), fast=fast)
             reads += 1
             keys = [key(row) for row in batch]
             if any(value is None for value in keys):
@@ -212,7 +213,7 @@ def _scan(
                 return result(ScanStopReason.TIME_LIMIT)
             scrolls += 1
             last_scroll = container.scroll(
-                direction, distance_percent, timeout=step_timeout
+                direction, distance_percent, timeout=step_timeout, fast=fast
             )
     except Exception as error:
         error.__dict__["scan_partial"] = result(None)

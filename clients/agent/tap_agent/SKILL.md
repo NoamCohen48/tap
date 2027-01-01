@@ -70,11 +70,11 @@ it: the step fails when that does not appear.
 
 ## Several steps in one call
 
-When you know the next steps, give them to `do`, each a command line in quotes, with its options. It prints
-the screen it ended on. It stops at the first step that fails, changes nothing or meets a permission dialog
-(unless the next step is `permission …`). Go on from there; do not run again what ran. Aim at screens you have
-not seen by text or id, not by ref. End the list where you must read the screen to decide, and before anything
-that cannot be undone.
+Give next steps you know to `do` as quoted command lines. It prints the
+screen it ended on, and stops at the first step that fails, changes nothing or meets a permission dialog
+(unless the next step is `permission …`). Go on from there; never rerun what ran. Aim at unseen
+screens by text or id, not ref. For a keypad or form add `--fast`, with a `wait` where a page changes.
+End where you must read the screen to decide, and before anything that cannot be undone.
 
 For loops and conditions use Python: `tap-agent run --help`. Use `tap-agent goal` only when the user asks.
 

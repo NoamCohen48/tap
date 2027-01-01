@@ -1,4 +1,4 @@
-"""Whether the inputs sent now skip UiAutomator's idle wait."""
+"""What the commands sent now do not wait for, for a caller that does not pass it to each (Tap Agent)."""
 
 from __future__ import annotations
 
@@ -23,3 +23,16 @@ def _responsive_device_commands() -> Iterator[None]:
         yield
     finally:
         _responsive_ui.reset(token)
+
+
+_fast_commands: ContextVar[bool] = ContextVar("tap_fast_commands", default=False)
+
+
+@contextmanager
+def _fast_device_commands() -> Iterator[None]:
+    """Every command sent within is sent with ``fast``."""
+    token = _fast_commands.set(True)
+    try:
+        yield
+    finally:
+        _fast_commands.reset(token)

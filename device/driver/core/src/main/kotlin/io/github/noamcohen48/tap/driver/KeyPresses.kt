@@ -19,6 +19,7 @@ internal fun interface KeyInjector {
         now: Long,
         repeat: Int,
         longPress: Boolean,
+        quick: Boolean,
     ): Boolean
 }
 
@@ -34,7 +35,7 @@ internal class KeyPresses(
     private val injector: KeyInjector,
 ) {
     constructor(uiAutomation: () -> UiAutomation) : this(
-        injector = { down, keyCode, pressedAt, now, repeat, longPress ->
+        injector = { down, keyCode, pressedAt, now, repeat, longPress, quick ->
             val event =
                 KeyEvent(
                     pressedAt,
@@ -48,17 +49,22 @@ internal class KeyPresses(
                     if (longPress) KeyEvent.FLAG_LONG_PRESS else 0,
                     InputDevice.SOURCE_KEYBOARD,
                 )
-            uiAutomation().injectInputEvent(event, true)
+            uiAutomation().inject(event, sync = !quick, awaitAnimations = !quick)
         },
     )
 
     /** One plain press. */
-    fun press(keyCode: Int) = press(keyCode, listOf(KeyStep(0, down = true), KeyStep(0, down = false)))
+    fun press(
+        keyCode: Int,
+        pace: Pace = Pace.NORMAL,
+    ) = press(keyCode, listOf(KeyStep(0, down = true), KeyStep(0, down = false)), pace)
 
     fun press(
         keyCode: Int,
         plan: List<KeyStep>,
+        pace: Pace = Pace.NORMAL,
     ) {
+        val quick = !pace.awaitsAnimations
         val start = now()
         var downTime: Long? = null
         var sent = false
@@ -68,7 +74,7 @@ internal class KeyPresses(
                 if (wait > 0) sleep(wait)
                 val at = now()
                 val pressedAt = if (step.down && step.repeat == 0) at else downTime ?: at
-                if (!injector.inject(step.down, keyCode, pressedAt, at, step.repeat, step.longPress)) {
+                if (!injector.inject(step.down, keyCode, pressedAt, at, step.repeat, step.longPress, quick)) {
                     throw CommandFailure(
                         ErrorCode.ERR_ACTION_REJECTED,
                         if (sent) ErrorDetail.PARTIAL_INPUT else null,
@@ -80,7 +86,7 @@ internal class KeyPresses(
             }
         } finally {
             val held = downTime
-            if (held != null && !injector.inject(false, keyCode, held, now(), 0, false)) {
+            if (held != null && !injector.inject(false, keyCode, held, now(), 0, false, quick)) {
                 @Suppress("ThrowFromFinallyBlock")
                 throw CommandFailure(ErrorCode.ERR_INDETERMINATE, detail = ErrorDetail.KEY_RELEASE_FAILED)
             }

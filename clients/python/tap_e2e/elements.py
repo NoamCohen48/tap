@@ -31,7 +31,7 @@ class Elements:
         self.selector: Selector = selector
         """The selector resolved afresh on every read."""
 
-    def snapshots(self, timeout: float | None = None) -> list[ElementSnapshot]:
+    def snapshots(self, timeout: float | None = None, *, fast: bool = False) -> list[ElementSnapshot]:
         """Read all current matches with one device command, or ``[]`` when none match.
 
         Returns immutable value objects in accessibility order: service-reported window
@@ -45,21 +45,22 @@ class Elements:
         results or internal retry. More than 1000 matches or a serialized snapshot list over
         1 MiB raises ``CommandError`` (``PAYLOAD_TOO_LARGE``), never silent truncation.
         ``timeout`` (seconds, default: the device action timeout) bounds the read; it does
-        not wait for matches or collection stability.
+        not wait for matches or collection stability. ``fast`` reads without waiting for the
+        screen to be quiet first.
         """
         result = self.device._execute_or_raise(
-            timeout, self.selector, snapshots=pb.Snapshots(selector=self.selector._proto)
+            timeout, self.selector, fast=fast, snapshots=pb.Snapshots(selector=self.selector._proto)
         )
         return [_proto.element_snapshot(value) for value in result.snapshots.elements]
 
-    def texts(self, timeout: float | None = None) -> list[str | None]:
+    def texts(self, timeout: float | None = None, *, fast: bool = False) -> list[str | None]:
         """Raw text of every match, projected from one :meth:`snapshots` call.
 
         Keeps order, duplicates, empty strings and ``None`` (no text); never filters entries.
         On API 26+ an empty field may report its hint as text, as ``Element.text()`` does.
         Use ``snapshots()`` to inspect ``showing_hint`` or multiple state properties together.
         """
-        return [value.text for value in self.snapshots(timeout)]
+        return [value.text for value in self.snapshots(timeout, fast=fast)]
 
     def __repr__(self) -> str:
         return f"Elements({self.selector.render()} on {self.device.serial})"

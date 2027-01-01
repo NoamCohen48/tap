@@ -19,7 +19,13 @@ from ._deaths import AllowedDeaths, DeathGuard, ExpectedDeath
 from ._files import FILE_CHUNK_BYTES, FILE_DEADLINE, MAX_FILE_BYTES  # noqa: F401 - part of this module
 from ._microphone import Audio, Microphone
 from ._recording import ActiveRecording
-from ._responsive import _RESPONSIVE_OPERATIONS, _responsive_device_commands, _responsive_ui  # noqa: F401
+from ._responsive import (  # noqa: F401
+    _RESPONSIVE_OPERATIONS,
+    _fast_commands,
+    _fast_device_commands,
+    _responsive_device_commands,
+    _responsive_ui,
+)
 from ._timeouts import RPC_DEADLINE_SLACK, Timeouts, _or
 from .app import App
 from .capabilities import Capability, DeviceCapabilities, _from_proto as _capabilities_from_proto
@@ -177,7 +183,9 @@ class Device:
 
     # --- protocol commands (private: the public API is the typed methods) ------------------------
 
-    def _execute(self, timeout: float | None = None, *, rpc_timeout: float | None = None, **op) -> pb.CommandResult:
+    def _execute(
+        self, timeout: float | None = None, *, rpc_timeout: float | None = None, fast: bool = False, **op
+    ) -> pb.CommandResult:
         """Runs one protocol command and returns the result as data (the outcome may be ``error``).
         ``op`` is exactly one ``Command`` case: ``_execute(tap=pb.Tap(selector=...))``."""
         ((name, message),) = op.items()
@@ -185,6 +193,7 @@ class Device:
         command = pb.Command(timeout_ms=int(_or(timeout, self.timeouts.action) * 1000))
         getattr(command, name).CopyFrom(message)
         command.responsive_ui = name in _RESPONSIVE_OPERATIONS and _responsive_ui.get()
+        command.fast = fast or _fast_commands.get()
         with mapped_errors(self.serial):
             return self.client.device_stub.Execute(
                 pb.ExecuteRequest(
@@ -203,10 +212,11 @@ class Device:
         self.owner_connection.ensure_usable(f"{operation} on {self.serial}")
 
     def _execute_or_raise(
-        self, timeout: float | None = None, selector: Selector | None = None, *, rpc_timeout: float | None = None, **op
+        self, timeout: float | None = None, selector: Selector | None = None, *, rpc_timeout: float | None = None,
+        fast: bool = False, **op
     ) -> pb.CommandResult:
         """``_execute`` that raises ``CommandError`` (naming ``selector``) instead of returning an error outcome."""
-        result = self._execute(timeout, rpc_timeout=rpc_timeout, **op)
+        result = self._execute(timeout, rpc_timeout=rpc_timeout, fast=fast, **op)
         if result.HasField("error"):
             (name,) = op
             raise CommandError._from_result(
@@ -249,23 +259,25 @@ class Device:
     def _identity(self) -> dict[str, str]:
         return {"client_connection_id": self.owner_connection.id, "attached_device_id": self.attached_device_id}
 
-    def press_back(self) -> None:
+    def press_back(self, *, fast: bool = False) -> None:
         """Send ``Key.BACK``."""
-        self.press_key(Key.BACK)
+        self.press_key(Key.BACK, fast=fast)
 
-    def press_home(self) -> None:
+    def press_home(self, *, fast: bool = False) -> None:
         """Send ``Key.HOME``."""
-        self.press_key(Key.HOME)
+        self.press_key(Key.HOME, fast=fast)
 
-    def press_key(self, key_code: int, *, count: int = 1, interval: float = 0.1, timeout: float | None = None) -> None:
+    def press_key(self, key_code: int, *, count: int = 1, interval: float = 0.1, timeout: float | None = None,
+                  fast: bool = False) -> None:
         """Presses an Android key code (:class:`Key`) ``count`` times (a mutation: never replayed
         on transport loss), ``interval`` seconds (0.04..1) from each release to the next press.
         ``timeout`` defaults to the action timeout plus the sequence. Only whether the key events
-        were injected is reported: what the key does is up to the device and the app in front."""
-        self._press_keys(key_code, None, False, count, interval, timeout)
+        were injected is reported: what the key does is up to the device and the app in front.
+        ``fast`` does not wait for the app to handle the key either, nor for the animation it starts."""
+        self._press_keys(key_code, None, False, count, interval, timeout, fast)
 
     def long_press_key(self, key_code: int, *, duration: float | None = None, count: int = 1, interval: float = 0.1,
-                       timeout: float | None = None) -> None:
+                       timeout: float | None = None, fast: bool = False) -> None:
         """Holds an Android key code down, ``count`` times, as ``press_key``. Without ``duration``
         each press lasts the device's long-press timeout and sends the repeat Android reports as a
         long press (``KeyEvent.FLAG_LONG_PRESS``). With ``duration`` (seconds, 0.001..30) it stays
@@ -274,10 +286,10 @@ class Device:
         long press counted at 1.5 s (the longest long-press timeout Android offers)."""
         if duration is not None and (isinstance(duration, bool) or not math.isfinite(duration) or not 0.001 <= duration <= 30):
             raise ValueError("duration must be in 0.001..30 seconds")
-        self._press_keys(key_code, duration, duration is None, count, interval, timeout)
+        self._press_keys(key_code, duration, duration is None, count, interval, timeout, fast)
 
     def _press_keys(self, key_code: int, hold: float | None, long_press: bool, count: int, interval: float,
-                    timeout: float | None) -> None:
+                    timeout: float | None, fast: bool) -> None:
         if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 100:
             raise ValueError("count must be an integer in 1..100")
         if isinstance(interval, bool) or not math.isfinite(interval) or not 0.04 <= interval <= 1:
@@ -293,7 +305,7 @@ class Device:
             key.duration_ms = round(hold * 1000)
         if long_press:
             key.long_press = True
-        self._execute_or_raise(_or(timeout, self.timeouts.action + sequence), press_key=key)
+        self._execute_or_raise(_or(timeout, self.timeouts.action + sequence), fast=fast, press_key=key)
 
     def open_notifications(self) -> None:
         """Open the notification shade (the system's accessibility action).
@@ -346,7 +358,7 @@ class Device:
         ``info()`` reports the state."""
         self._execute_or_raise(dismiss_keyguard=pb.DismissKeyguard())
 
-    def await_permission_prompt(self, timeout: float | None = None) -> PermissionPrompt:
+    def await_permission_prompt(self, timeout: float | None = None, *, fast: bool = False) -> PermissionPrompt:
         """Wait until a runtime-permission dialog shows and return the choices it offers.
 
         Buttons are recognised by the permission controller's resource ids, never by label or
@@ -354,7 +366,7 @@ class Device:
         within ``timeout`` (default ``timeouts.wait``).
         """
         timeout = self.timeouts.wait if timeout is None else timeout
-        result = self._execute(timeout, wait_permission_prompt=pb.WaitPermissionPrompt())
+        result = self._execute(timeout, fast=fast, wait_permission_prompt=pb.WaitPermissionPrompt())
         if result.HasField("error"):
             if result.error.code != pb.ERR_WAIT_TIMEOUT:
                 raise CommandError._from_result(result, "wait_permission_prompt", self.serial, None)
@@ -366,6 +378,8 @@ class Device:
         choice: PermissionChoice,
         accuracy: LocationAccuracy | None = None,
         timeout: float | None = None,
+        *,
+        fast: bool = False,
     ) -> None:
         """Tap the permission dialog's button for ``choice`` (``NOT_FOUND`` before any input when
         the dialog does not offer it). With ``accuracy``, the location dialog's Precise /
@@ -375,18 +389,18 @@ class Device:
         request = pb.ChoosePermission(choice=_proto.permission_choice(choice))
         if accuracy is not None:
             request.accuracy = _proto.location_accuracy(accuracy)
-        self._execute_or_raise(timeout, choose_permission=request)
+        self._execute_or_raise(timeout, fast=fast, choose_permission=request)
 
     def keyboard_shown(self) -> bool:
         """Whether a soft keyboard (any input method's window) is on screen; ``info()`` reports
         the same."""
         return self.info().keyboard_shown
 
-    def hide_keyboard(self, timeout: float | None = None) -> None:
+    def hide_keyboard(self, timeout: float | None = None, *, fast: bool = False) -> None:
         """Hide the soft keyboard with one Back key, which the keyboard consumes; with no keyboard
         showing nothing is sent, so Back never reaches the app. Only the key is reported: assert
         ``keyboard_shown()`` when it matters."""
-        self._execute_or_raise(timeout, hide_keyboard=pb.HideKeyboard())
+        self._execute_or_raise(timeout, fast=fast, hide_keyboard=pb.HideKeyboard())
 
     def set_clipboard(self, text: str, timeout: float | None = None) -> None:
         """Put ``text`` on the device clipboard as plain text (at most 4096 characters)."""
@@ -1077,7 +1091,7 @@ class Device:
         self._execute_or_raise(timeout, dismiss_notification=pb.DismissNotification(match=match))
 
     def type_text(
-        self, value: str, timeout: float | None = None, *, sensitive: bool = False
+        self, value: str, timeout: float | None = None, *, sensitive: bool = False, fast: bool = False
     ) -> None:
         """Type ``value`` as real key events into whatever has input focus now.
 
@@ -1087,7 +1101,7 @@ class Device:
         test to assert. With ``sensitive=True`` (a password, a token) the server logs the call
         without ``value``.
         """
-        self._execute_or_raise(timeout, type_text=pb.TypeText(text=value, sensitive=sensitive))
+        self._execute_or_raise(timeout, fast=fast, type_text=pb.TypeText(text=value, sensitive=sensitive))
 
     def screenshot(
         self, timeout: float | None = None, *, element: Selector | None = None, include_snapshot: bool = False,
@@ -1601,14 +1615,14 @@ class Device:
         deaths."""
         return _deaths.mark(self)
 
-    def take_unhandled_deaths(self, after: int) -> list[AppDeath]:
+    def take_unhandled_deaths(self, after: int, *, fast: bool = False) -> list[AppDeath]:
         """The watched deaths after ``after`` that no client has yet (``AppDeath.handled``: no
         command's error carried them, and no ``guard`` / ``allow_deaths`` / ``expect_death`` block
         took them), and takes them, so a second call does not return them. It first waits until
         0.3 s after the latest input, because Android logs a crash shortly after the input that
-        caused it. This is the end-of-test check the pytest plugin runs; another runner can run it
+        caused it; ``fast`` takes those already logged at once. This is the end-of-test check the pytest plugin runs; another runner can run it
         the same way."""
-        deaths = _deaths.open_deaths(self, after)
+        deaths = _deaths.open_deaths(self, after, settle=not fast)
         _deaths.acknowledge(self, deaths)
         return deaths
 

@@ -9,7 +9,6 @@ import android.view.ViewConfiguration
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.protocol.CommandFailure
 import io.github.noamcohen48.tap.protocol.ErrorDetail
-import io.github.noamcohen48.tap.protocol.TAP_DURATION_MS
 import kotlin.math.hypot
 import kotlin.math.roundToLong
 
@@ -26,36 +25,36 @@ internal class PointerGestures(
     private val density: (Int) -> Float,
 ) {
     /** One tap at [point]. */
-    fun tap(point: Point, displayId: Int, onDown: (Long) -> Unit) = stroke(listOf(point), displayId, holdMs = TAP_DURATION_MS, onDown = onDown)
+    fun tap(point: Point, displayId: Int, pace: Pace, onDown: (Long) -> Unit) = stroke(listOf(point), displayId, pace, holdMs = pace.tapMs, onDown = onDown)
 
     /** A physical press with an explicitly selected duration. */
-    fun hold(point: Point, displayId: Int, durationMs: Long, onDown: (Long) -> Unit) =
-        stroke(listOf(point), displayId, holdMs = durationMs, onDown = onDown)
+    fun hold(point: Point, displayId: Int, pace: Pace, durationMs: Long, onDown: (Long) -> Unit) =
+        stroke(listOf(point), displayId, pace, holdMs = durationMs, onDown = onDown)
 
     /** One bounded sequence at an already validated point; never re-resolves or retries. */
-    fun multiTap(point: Point, displayId: Int, count: Int, intervalMs: Long, onDown: (Long) -> Unit) {
+    fun multiTap(point: Point, displayId: Int, pace: Pace, count: Int, intervalMs: Long, onDown: (Long) -> Unit) {
         repeat(count) { index ->
             if (index > 0) SystemClock.sleep(intervalMs)
-            stroke(listOf(point), displayId, holdMs = TAP_DURATION_MS, partial = index > 0, onDown = onDown)
+            stroke(listOf(point), displayId, pace, holdMs = pace.tapMs, partial = index > 0, onDown = onDown)
         }
     }
 
     /** A press at [point] held 1.5 × the system long-press timeout, as AndroidX `longClick`. */
-    fun longTap(point: Point, displayId: Int, onDown: (Long) -> Unit) = hold(point, displayId, LONG_PRESS_MS, onDown)
+    fun longTap(point: Point, displayId: Int, pace: Pace, onDown: (Long) -> Unit) = hold(point, displayId, pace, LONG_PRESS_MS, onDown)
 
     /** Two taps at [point], the second inside Android's double-tap window. */
-    fun doubleTap(point: Point, displayId: Int, onDown: (Long) -> Unit) {
-        multiTap(point, displayId, count = 2, intervalMs = DOUBLE_TAP_GAP_MS, onDown = onDown)
+    fun doubleTap(point: Point, displayId: Int, pace: Pace, onDown: (Long) -> Unit) {
+        multiTap(point, displayId, pace, count = 2, intervalMs = DOUBLE_TAP_GAP_MS, onDown = onDown)
     }
 
     /** One controlled scroll. Keep the finger still before lifting to avoid a fling. */
-    fun scroll(from: Point, to: Point, displayId: Int) {
+    fun scroll(from: Point, to: Point, displayId: Int, pace: Pace) {
         val distance = hypot((to.x - from.x).toDouble(), (to.y - from.y).toDouble())
-        val duration = (distance * 1000 / (SCROLL_SPEED_DP_PER_S * density(displayId))).roundToLong()
+        val duration = (distance * 1000 / (pace.scrollDpPerS * density(displayId))).roundToLong()
         val steps = (duration / FRAME_MS).coerceAtLeast(1)
         val path = (0..steps).map { interpolate(from, to, it.toFloat() / steps) }
         val stepMs = duration / steps
-        stroke(path, displayId, holdMs = stepMs, stepMs = stepMs, endHoldMs = SCROLL_HOLD_MS - stepMs)
+        stroke(path, displayId, pace, holdMs = stepMs, stepMs = stepMs, endHoldMs = pace.scrollHoldMs - stepMs)
     }
 
     /**
@@ -67,6 +66,7 @@ internal class PointerGestures(
         from: Point,
         to: Point,
         displayId: Int,
+        pace: Pace,
     ) {
         val distance = hypot((to.x - from.x).toDouble(), (to.y - from.y).toDouble())
         val moveMs = (distance / (DRAG_SPEED_DP_PER_S * density(displayId)) * 1000).roundToLong().coerceIn(MIN_MOVE_MS, MAX_MOVE_MS)
@@ -75,6 +75,7 @@ internal class PointerGestures(
         stroke(
             path,
             displayId,
+            pace,
             holdMs = LONG_PRESS_MS,
             stepMs = moveMs / steps,
             endHoldMs = DROP_HOLD_MS,
@@ -88,6 +89,7 @@ internal class PointerGestures(
     private fun stroke(
         path: List<Point>,
         displayId: Int,
+        pace: Pace,
         holdMs: Long,
         stepMs: Long = 0,
         endHoldMs: Long = 0,
@@ -98,7 +100,7 @@ internal class PointerGestures(
             downTime: Long,
             action: Int,
             point: Point,
-        ) = injector.inject(downTime, action, point, displayId)
+        ) = injector.inject(downTime, action, point, displayId, pace.awaitsAnimations)
 
         val contactNs = System.nanoTime()
         val downTime = SystemClock.uptimeMillis()
@@ -145,10 +147,6 @@ internal class PointerGestures(
 
         /** AndroidX `UiObject2` default drag speed. */
         const val DRAG_SPEED_DP_PER_S = 2_500.0
-
-        // UiAutomator 2.4.0 scroll speed and pause before release.
-        const val SCROLL_SPEED_DP_PER_S = 1_500.0
-        const val SCROLL_HOLD_MS = 250L
         const val MIN_MOVE_MS = 300L
         const val MAX_MOVE_MS = 2_000L
         const val FRAME_MS = 16L
@@ -165,6 +163,7 @@ internal fun interface TouchInjector {
         action: Int,
         point: Point,
         displayId: Int,
+        awaitAnimations: Boolean,
     ): Boolean
 }
 
@@ -176,6 +175,7 @@ internal class FingerInjector(
         action: Int,
         point: Point,
         displayId: Int,
+        awaitAnimations: Boolean,
     ): Boolean {
         // A new PointerProperties has id INVALID_POINTER_ID (-1), which the input system refuses.
         val properties =
@@ -197,7 +197,7 @@ internal class FingerInjector(
                 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
             )
         return try {
-            EventDisplay.set(event, displayId) && uiAutomation().injectInputEvent(event, false)
+            EventDisplay.set(event, displayId) && uiAutomation().inject(event, sync = false, awaitAnimations)
         } finally {
             event.recycle()
         }

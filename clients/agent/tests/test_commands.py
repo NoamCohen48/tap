@@ -39,7 +39,7 @@ class _Agent:
         self.observed = kwargs
         return step()
 
-    def reporting_deaths(self, step, *, expect=False):
+    def reporting_deaths(self, step, *, expect=False, fast=False):
         self.reported = expect
         return step()
 
@@ -60,12 +60,12 @@ def poke(monkeypatch):
         idle: Annotated[float | None, Arg("Idle.", unit="minutes")] = None,
         note: str | None = None, exact: Annotated[str | None, Arg(blank=True)] = None,
         level: Annotated[Literal["some", "all"], Arg(flags=(), shortcuts=(Shortcut(("--all",), "all", "All"),))] = "some",
-        fast: bool = True, settle: Settle = None,
+        quick: bool = True, settle: Settle = None,
     ):
         """Pokes it, at length."""
         if note == "bad":
             raise Misuse("{names} and {note} do not go together")
-        calls.append((device, target, how, names, within, idle, note, exact, level, fast, acts(settle)))
+        calls.append((device, target, how, names, within, idle, note, exact, level, quick, acts(settle)))
         return "poked"
 
     return calls
@@ -77,11 +77,11 @@ def test_the_command_line_reads_what_the_function_takes(poke):
     assert build_cli.observed(parse(["poke-it", "x"]), agent) == "poked"
     assert poke.pop() == (None, "x", None, [], 10.0, None, None, None, "some", True, True)
     args = parse(["poke-it", "-d", "one", "x", "hard", "--name", "a", "--name", "b", "--within", "500ms", "--idle", "2m", "--note", "", "--all",
-                  "--no-fast", "--no-settle", "--expect", "toast:hi"])
+                  "--no-quick", "--no-settle", "--expect", "toast:hi"])
     assert build_cli.observed(args, agent) == "poked"
     assert poke.pop() == ("one", "x", "hard", ["a", "b"], 0.5, 120.0, "", None, "all", False, False)
     assert agent.observed["expect"] == ["toast:hi"] and agent.observed["device"] == "one"
-    for wrong in (["poke-it"], ["poke-it", "x", "gently"], ["poke-it", "x", "--within", "3m"], ["poke-it", "x", "--fast"]):
+    for wrong in (["poke-it"], ["poke-it", "x", "gently"], ["poke-it", "x", "--within", "3m"], ["poke-it", "x", "--quick"]):
         with pytest.raises(SystemExit):
             parse(wrong)
     with pytest.raises(ValueError, match="--name and --note do not go together"):
@@ -98,8 +98,8 @@ async def test_the_tool_takes_the_same_as_json(poke):
         (tool,) = (await client.list_tools()).tools
         fields = tool.input_schema["properties"]
         assert (tool.name, tool.description, tool.input_schema["required"]) == ("poke_it", "Pokes it, at length.", ["target"])
-        assert list(fields) == ["target", "how", "names", "within_seconds", "idle_minutes", "note", "exact", "level", "fast", "settle",
-                                "expect_death", "events", "expect_events", "event_timeout_seconds", "session", "device"]
+        assert list(fields) == ["target", "how", "names", "within_seconds", "idle_minutes", "note", "exact", "level", "quick", "settle",
+                                "expect_death", "events", "expect_events", "event_timeout_seconds", "fast", "session", "device"]
         assert fields["within_seconds"]["description"] == "A limit, unlike names."
         assert fields["within_seconds"]["maximum"] == 120 and fields["settle"]["default"] is True
 

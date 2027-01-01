@@ -18,6 +18,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Wait builder returned by [App.await] / [Screen.await] / [Element.await]. Waits poll on the device in a single RPC.
  *
+ * With `fast = true` a wait ends at the first look that satisfies it, not once the screen stopped moving too.
+ *
  * All terminal methods are `suspend` and require an owning scope (`tapScope`/`tapTest`).
  */
 class ElementWait internal constructor(
@@ -25,6 +27,7 @@ class ElementWait internal constructor(
     private val selector: Selector,
     private val timeout: Duration,
     private val stableMs: Long = 0,
+    private val fast: Boolean = false,
 ) {
     /** Require successful polls spanning [duration] within the wait timeout. */
     fun stableFor(duration: Duration): ElementWait {
@@ -36,7 +39,7 @@ class ElementWait internal constructor(
         require(stableMs <= timeout.inWholeMilliseconds) {
             "stability duration exceeds the wait timeout at millisecond precision"
         }
-        return ElementWait(device, selector, timeout, stableMs)
+        return ElementWait(device, selector, timeout, stableMs, fast)
     }
 
     /**
@@ -153,6 +156,7 @@ class ElementWait internal constructor(
     ) {
         val result = device.execute(timeout) {
             build.invoke(this)
+            fast = this@ElementWait.fast
             if (stableMs > 0) {
                 val stable = WaitStable.newBuilder().setStableForMs(stableMs)
                 when (opCase) {

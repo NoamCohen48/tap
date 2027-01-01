@@ -528,7 +528,7 @@ Out: taps at coordinates. Touch points are placed relative to matched elements a
 The experiment with setting UiAutomator's implicit idle timeout to zero exposed
 a missing target immediately after launch and duplicate characters during targeted
 typing on busy emulators. The cause of the duplicates is uncertain. Keep the existing
-one-second bound. Touch checks reuse the window id from
+one-second bound as the default; a caller can leave it out with [`fast`](#fast-commands). Touch checks reuse the window id from
 the drawer check, then refresh the node after reading the windows.
 
 On the default display, a scroll uses the checked start and the opposite edge of the
@@ -566,3 +566,41 @@ timing difference to a particular change. Under contention one more API 34 setup
 before sampling. The selected device checks passed across reruns, including an API 34
 startup timeout and drag timeout on the first run. On API 29 the keyboard covered the
 fixture status line despite correct input, so the test hides it before reading the line.
+
+## Fast commands
+
+`Command.fast` (owner-approved 2027-01) runs one command without the waits Tap can leave out. `Pace` holds what differs.
+
+**Not the default, as measured first.** The ordinary idle wait also gives the app time to react to the step
+before. Replacing it for every input with a wait for window animations and two equal readings of the controls made a tap
+about as fast, but of 72 inputs sent right after one that changed the page only 30 landed on the new page, against 72 with the idle
+wait. Nothing the driver can read tells that an app is about to change its page, so only the caller can decide.
+
+Android 14 emulator, animations off, medians of client milliseconds, ordinary → fast:
+
+| Tap | Tap, changing screen | Scroll | Tap after a scroll | Set text | Type 3 characters |
+|---:|---:|---:|---:|---:|---:|
+| about 600 → 101–134 | 2450 → 98 | 923 → 233 | 122 → 99 | 512 → 32 | 110 → 127 |
+
+Every tap was counted once and every character arrived. In tap-agent a single tap went from 1430 to 394–434 and
+`do` with six taps from 6570 to 2050.
+
+Left out: UiAutomator's idle wait, paid for each lookup; the rest of a wait once its condition holds; the wait for the
+animations an input starts (`injectInputEvent(event, sync, waitForAnimations)`, by reflection; without it the ordinary call);
+34 ms of a tap's press; most of a scroll's travel time and rest; the watch for a fling's end.
+
+Kept, because leaving it out gained little or broke something:
+
+- **One match and the cover check** cost 1.5–9 ms together.
+- **Window animations already running** are waited for, at most 1 s, before the lookup (5–10 ms when there are none).
+  Otherwise the system holds the press back until they end and delivers it with its old time: a double tap right after a
+  launch became a long press and a tap in 4 of 8 tries.
+- **Cached nodes** are dropped once they are 200 ms old. What slides inside its window sends no event, so an older
+  node can be at a place the element has left.
+- **What still slides is missed** (0 of 8 taps on an item of an opening Compose drawer; 8 of 8 after an ordinary wait). That
+  is why a fast input follows an ordinary wait, and why `do --fast` keeps its waits ordinary.
+
+`test_fast.py` (Python device suite) checks the counts, the characters, a double tap during a launch, a covered
+target, and a tap after an ordinary wait for a page or a drawer. The benchmark above takes
+`--fast`, but it waits before each tap, where an ordinary tap is about as quick (95–102 ms against 90): only inputs that follow
+each other directly show the difference. With animations on those gave 569–584 → 96–147 for a tap, 912 → 245 for a scroll.

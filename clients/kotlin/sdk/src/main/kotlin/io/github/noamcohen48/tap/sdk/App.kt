@@ -82,7 +82,8 @@ class App internal constructor(
     fun await(
         selector: Selector,
         timeout: Duration = device.timeouts.wait,
-    ): ElementWait = ElementWait(device, selector.inPackage(packageName), timeout)
+        fast: Boolean = false,
+    ): ElementWait = ElementWait(device, selector.inPackage(packageName), timeout, fast = fast)
 
     private val target: AppTarget
         get() =

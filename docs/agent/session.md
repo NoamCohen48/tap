@@ -319,6 +319,12 @@ s before it says so, because some apps save a setting before they move the switc
 bar appeared, and when the screen was still changing or loading as it was read; `wait` for what you
 need then. `--no-settle` (MCP `settle=false`) returns at once without looking.
 
+`--fast` (MCP `fast=true`) also leaves out the waits before and after the input: a tap takes about 0.4 s
+instead of 1.4 s. It is for several inputs on one screen that is at rest. The app gets no time to react to the step
+before, so after an input that opens a page or slides something in, `wait` first, without `--fast`. Reads
+(`inspect`, `exists`, `count`, `elements`) and `wait` take it too. See
+[Faster steps](../guide/waits.md#faster-steps-fasttrue).
+
 `wait` and `scroll-until` (MCP `wait`, `scroll_until`) print the screen in the same form once they succeed.
 They compare it with the last screen Tap printed, however long ago that was, so the changes include
 everything that happened during the wait and before it; `(no change)` means that the screen is still as last printed.
@@ -353,6 +359,11 @@ meets a permission dialog it has no step for; the output says why, which steps d
 shows the screen (exit code 1, or 4 for a dead app). A ref found by its position in the screen is
 refused in a later step once something else is in that place. Each step is recorded in `history` as
 if it had been called alone.
+
+`tap-agent do --fast` sends the inputs without waiting for the screen to be quiet and looks at it only after the
+last one; six taps take about 2 s instead of 6.6 s. Use it for steps you know work: one that changes nothing no
+longer stops the rest. A `wait` among the steps is still an ordinary one, so put one where a page opens or
+something slides in. It cannot be combined with `--save`.
 
 ### Saved routines
 

@@ -15,9 +15,9 @@ class KeyPressesTest {
 
     /** Answers the n-th injection with the n-th of [answers], then accepts. */
     private fun keys(vararg answers: Boolean) =
-        KeyPresses({ clock }, { clock += it }) { down, keyCode, pressedAt, now, repeat, longPress ->
+        KeyPresses({ clock }, { clock += it }) { down, keyCode, pressedAt, now, repeat, longPress, quick ->
             val accepted = answers.getOrElse(sent.size) { true }
-            sent += "${if (down) "down" else "up"} $keyCode $pressedAt@$now r$repeat${if (longPress) " long" else ""}"
+            sent += "${if (down) "down" else "up"} $keyCode $pressedAt@$now r$repeat${if (longPress) " long" else ""}${if (quick) " fast" else ""}"
             accepted
         }
 
@@ -56,5 +56,11 @@ class KeyPressesTest {
     fun aRepeatKeepsTheDownTimeOfItsPress() {
         keys().press(4, listOf(KeyStep(0, true), KeyStep(500, true, repeat = 1, longPress = true), KeyStep(500, false)))
         assertEquals(listOf("down 4 1000@1000 r0", "down 4 1000@1500 r1 long", "up 4 1000@1500 r0"), sent)
+    }
+
+    @Test
+    fun everyEventOfAFastPressIsFast() {
+        keys().press(4, Pace.FAST)
+        assertEquals(listOf("down 4 1000@1000 r0 fast", "up 4 1000@1000 r0 fast"), sent)
     }
 }

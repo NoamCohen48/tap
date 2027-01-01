@@ -135,7 +135,8 @@ cooperative cancellation. The important rules:
 
 UiAutomator normally waits up to 10 s for the UI to go idle before *every* interaction; on a
 screen that never idles (a progress spinner) that stalls every command. The Tap driver caps
-that to 1 s, so a busy screen slows a command by at most one second. On Android 11 and newer a
+that to 1 s. It is paid for each lookup, so on a busy screen a tap, which looks more than once, can take over two
+seconds; [`fast = true`](../guide/waits.md#faster-steps-fasttrue) leaves the wait out. On Android 11 and newer a
 wait for an element mostly does without it: it looks every 50 ms, and once its condition holds it
 only lets window animations end and the controls stand still. An input right after such a wait
 needs no idle wait either. For quiet that lasts, there are the explicit

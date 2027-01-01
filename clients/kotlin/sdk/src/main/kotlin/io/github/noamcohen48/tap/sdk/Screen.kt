@@ -31,7 +31,8 @@ class Screen internal constructor(
     fun await(
         selector: Selector,
         timeout: Duration = device.timeouts.wait,
-    ): ElementWait = ElementWait(device, selector, timeout)
+        fast: Boolean = false,
+    ): ElementWait = ElementWait(device, selector, timeout, fast = fast)
 
     override fun toString(): String = "Screen(${device.serial})"
 }

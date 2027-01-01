@@ -35,6 +35,12 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server**: detaching from a device with auto-rotate off is about one second faster when the driver is kept for the
   next session. A test that did not touch rotation no longer writes the rotation settings back and waits for them to
   settle; they are checked twice instead, and restored as before when they changed.
+- **Server, SDKs and tap-agent**: `fast=True` (Kotlin `fast = true`, tap-agent `--fast`, MCP `fast`) on any call that looks at or
+  touches the screen leaves out the waits around it. On an Android 14 emulator a tap takes 0.1 s instead of 0.6, or instead
+  of 2.4 on a screen that keeps changing; `tap-agent tap` takes 0.4 s instead of 1.4, and six taps in `tap-agent do` 2 s instead of 6.6.
+    - Off by default. An input still needs exactly one match that nothing covers, and is never sent twice.
+    - The app gets no time to react to the step before: after one that opens a page or slides something in, wait for
+      the new screen first, without `fast`. See `docs/guide/waits.md`.
 - **Server**: a command no longer stalls now and then, for up to a second, while the history is written to disk.
 - **Server**: `tap doctor` no longer exits 1 with `port forward … has no session` or `the driver is running with no session`
   when it runs just as the server ends an idle driver (`--driver-idle-timeout-ms`).
