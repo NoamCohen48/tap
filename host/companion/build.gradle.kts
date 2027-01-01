@@ -36,6 +36,7 @@ dependencies {
     implementation(libs.openai)
     implementation(libs.vosk)
     testImplementation(libs.junit4)
+    testImplementation(libs.json) // Android's own org.json is a stub in unit tests.
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
 }

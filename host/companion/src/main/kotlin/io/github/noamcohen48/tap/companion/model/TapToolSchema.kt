@@ -33,7 +33,7 @@ internal object TapToolSchema {
     ))
 
     val namespace: NamespaceTool = NamespaceTool.builder().name("tap")
-        .description("Read and control the Android apps allowed for this task.")
+        .description("Read and control the Android apps allowed for this task, and ask the user.")
         .addTool(function("list_apps", "List installed apps the user selected for this task.", emptyMap()))
         .addTool(function("open_app", "Open an approved app by package name.", app))
         .addTool(function("read_screen", "Read current visible selectors and labels in the focused app.", app))
@@ -42,6 +42,17 @@ internal object TapToolSchema {
             "Send one Tap action to an exact selector in the focused app. Ambiguous selectors receive no input. " +
                 "submit invokes the focused editable field’s configured keyboard action such as Search, Go, or Done.",
             app + mapOf("target" to target, "action" to action),
+        ))
+        .addTool(function(
+            "ask_user",
+            "Ask the user one question out loud and wait for the spoken answer.",
+            mapOf(
+                "question" to mapOf("type" to "string", "description" to "One short question, as it should be spoken."),
+                "options" to mapOf(
+                    "type" to "array", "items" to mapOf("type" to "string"),
+                    "description" to "Up to three short answers to also show as buttons, or an empty list.",
+                ),
+            ),
         ))
         .build()
 

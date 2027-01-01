@@ -58,11 +58,12 @@ class PairingReply : BroadcastReceiver() {
             manager.createNotificationChannel(NotificationChannel(
                 CHANNEL, context.getString(R.string.pairing_channel), NotificationManager.IMPORTANCE_DEFAULT,
             ))
-            val openApp = PendingIntent.getActivity(context, ALERT, Intent(context, PhoneSetupActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            // As the launcher does it, so Ask Tap comes back at the step it was left at.
+            val openApp = PendingIntent.getActivity(context, ALERT, Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val builder = Notification.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_tap_mark)
                 .setContentTitle(context.getString(R.string.pair_phone))
                 .setContentText(message)
                 .setStyle(Notification.BigTextStyle().bigText(message))

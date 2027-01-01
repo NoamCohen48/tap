@@ -34,6 +34,8 @@ internal class ShellBridge private constructor(private val socket: Socket) : Clo
     fun startDriver(launch: DriverLaunch) = request("START", launch.id, launch.encodedSecret)
     fun openSettings() = request("SETTINGS")
     fun openApp(launcher: String) = request("OPEN_APP", launcher)
+    /** Lets Ask Tap draw its card over other apps, which the user would otherwise allow in Settings. */
+    fun allowOverlay() = request("ALLOW_OVERLAY")
     fun stopDriver() = request("STOP")
 
     fun install(apk: File, instrumentation: Boolean) {

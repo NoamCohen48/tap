@@ -12,9 +12,10 @@ Decisions that hold for the code:
 
 - **The card is at the top while Tap listens, asks or answers.** It takes touches then, and nothing is
   sent to an app meanwhile.
-- **While Tap works, the card shrinks to a pill in the status bar that takes no touches.** The driver
-  refuses a tap under a window that takes touches (`OBSCURED`), and Android drops touches that pass
-  through an opaque window of another app. The pill is clear of app content, so neither happens.
+- **While Tap works, a bubble near the top shows the step and takes no touches.** The driver refuses a
+  tap under a window that takes touches (`OBSCURED`), and Android drops touches that pass through an
+  opaque window of another app. So the bubble is as see-through as Android asks for. The design drew a
+  label in the status bar here, which was too easy to miss.
 - **Questions are spoken, and the same answers are shown as buttons** for when talking is not possible.
 - **Allowed apps store "all" with its exceptions.** Turning one app off keeps the rest, and apps installed
   later are included.
