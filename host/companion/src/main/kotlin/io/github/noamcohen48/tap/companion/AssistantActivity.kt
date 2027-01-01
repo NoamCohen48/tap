@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.companion
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.text.InputFilter
 import android.view.View
@@ -31,6 +32,8 @@ class AssistantActivity : Activity() {
     private var apps = emptyList<InstalledApp>()
     private val selected = mutableSetOf<String>()
     private var allApps = false
+    private var visible = false
+    private val dictation by lazy { TaskDictation(this, ::finishDictation) }
     private var activeAccount: SavedChatGptAccount? = null
     private var accounts = emptyList<SavedChatGptAccount>()
     private var accountBusy = true
@@ -38,6 +41,7 @@ class AssistantActivity : Activity() {
     private lateinit var accountButton: Button
     private lateinit var appsButton: Button
     private lateinit var goal: EditText
+    private lateinit var micButton: Button
     private lateinit var runButton: Button
     private lateinit var stopButton: Button
     private lateinit var result: TextView
@@ -55,6 +59,7 @@ class AssistantActivity : Activity() {
             filters = arrayOf(InputFilter.LengthFilter(1_200))
             setText(savedInstanceState?.getString("task_goal").orEmpty())
         }
+        micButton = content.button(R.string.task_speak, action = ::toggleDictation)
         runButton = content.button(R.string.run_task, primary = true, action = ::runTask)
         stopButton = content.button(R.string.stop_task, action = ::stopTask)
         result = content.status()
@@ -89,6 +94,59 @@ class AssistantActivity : Activity() {
         state.putStringArrayList("task_apps", ArrayList(selected))
         state.putBoolean("task_all_apps", allApps)
         super.onSaveInstanceState(state)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+    }
+
+    override fun onStop() {
+        visible = false
+        if (dictation.active) cancelDictation()
+        super.onStop()
+    }
+
+    @Deprecated("Called by Android to deliver the microphone permission result.")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != MICROPHONE_REQUEST || !visible || task != null) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startDictation()
+        else result.setText(R.string.task_voice_permission)
+    }
+
+    private fun toggleDictation() {
+        if (dictation.active) {
+            cancelDictation()
+        } else if (!dictation.available) {
+            result.setText(R.string.task_voice_unavailable)
+        } else if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), MICROPHONE_REQUEST)
+        } else {
+            startDictation()
+        }
+    }
+
+    private fun startDictation() {
+        goal.windowInsetsController?.hide(WindowInsets.Type.ime())
+        result.setText(R.string.task_listening)
+        dictation.start()
+        refresh()
+    }
+
+    private fun cancelDictation() {
+        dictation.cancel()
+        result.text = ""
+        refresh()
+    }
+
+    private fun finishDictation(transcript: String?, status: Int?) {
+        if (transcript != null) {
+            goal.setText(transcript)
+            goal.setSelection(goal.length())
+        }
+        result.text = status?.let(::getString).orEmpty()
+        refresh()
     }
 
     override fun onDestroy() {
@@ -239,17 +297,24 @@ class AssistantActivity : Activity() {
 
     private fun refresh() {
         val running = task != null
-        accountButton.isEnabled = !running && !accountBusy
+        val listening = dictation.active
+        accountButton.isEnabled = !running && !accountBusy && !listening
         accountButton.text = activeAccount?.label ?: getString(R.string.continue_chatgpt)
-        appsButton.isEnabled = !running && apps.isNotEmpty()
+        appsButton.isEnabled = !running && !listening && apps.isNotEmpty()
         appsButton.text = if (allApps) getString(R.string.task_all_apps) else {
             apps.filter { it.packageName in selected }.joinToString(", ") { it.name }.ifEmpty {
                 getString(R.string.choose_task_apps)
             }
         }
-        goal.isEnabled = !running
-        runButton.isEnabled = activeAccount != null && !running && !accountBusy
+        goal.isEnabled = !running && !listening
+        micButton.isEnabled = !running
+        micButton.setText(if (listening) R.string.task_cancel_dictation else R.string.task_speak)
+        runButton.isEnabled = activeAccount != null && !running && !listening && !accountBusy
         stopButton.visibility = if (running) View.VISIBLE else View.GONE
         stopButton.isEnabled = running
+    }
+
+    private companion object {
+        const val MICROPHONE_REQUEST = 1
     }
 }
