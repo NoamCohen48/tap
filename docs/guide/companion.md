@@ -81,6 +81,23 @@ Tap requires one match before a gesture. The runner stops if it loses the result
 whose effect is uncertain. It does not retry that action. The tool set is the same for every
 allowed app, and the model receives no shell tool.
 
+### Hands-free Hey Tap
+
+After pairing and signing in, choose the apps you want to use and tap **Enable Hey Tap**.
+Allow the microphone and notifications. Say **“Hey Tap”** in English, wait for the tone,
+then say the request. Tap runs it directly with the app scope you chose when you enabled
+listening. The phone needs to be awake and unlocked. You can leave the Ask Tap screen
+while listening or while an app is being controlled.
+
+**Stop listening** in the notification or in Ask Tap ends the session and cancels the
+current request. Android may let an action that already started finish. Reopen Ask Tap
+to enable listening after the app process ends or the phone reboots.
+
+The built-in Vosk recognizer and English model run locally. The microphone audio stays on
+the phone. After the wake phrase, the recognized request text goes to the configured model
+as it does for a typed task. The APK includes the [Vosk Android library](https://central.sonatype.com/artifact/com.alphacephei/vosk-android/0.3.75)
+and [Vosk small US English model](https://alphacephei.com/vosk/models) under Apache 2.0.
+
 ## Two ways to control the phone
 
 ### 1. Wireless debugging and the Tap driver
@@ -126,6 +143,7 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Driver | Run the Settings check from a single Companion install | Companion installs both bundled driver packages. A package-scoped selector taps **Network & internet**, and the app verifies **Airplane mode** and reports success when you return. |
 | App scope | Choose **Use all apps**, then open the picker and confirm an individual selection | The scope label reflects each choice and the next run uses that scope. |
 | Dictation | Tap **Speak request**, grant microphone access and dictate on a phone with on-device recognition | The transcript appears in the request field for review. Canceling leaves the draft as it was. |
+| Hands-free | Enable **Hey Tap**, leave Ask Tap, say the wake phrase and then a request after the tone | Tap hears the request while the phone is unlocked. The stop control releases the microphone and ends the session. |
 | Assistant actions | Run `AgentPhoneToolsDeviceTest` with a local Tap driver and the fixture app | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |
 | Repeatability | Repeat from the Settings subpage | The check starts at the Settings home page and passes a second time. |
 | Driver failure | Remove a driver APK or keep another Tap driver session active | Companion restores the missing bundled APK before the next check or refuses to interrupt another session. |
