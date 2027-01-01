@@ -49,7 +49,9 @@ can use. **Use all apps** includes every app with a launcher entry that Companio
 excluding Companion and its driver. The selection applies when you run a task, and Tap checks
 the installed apps again at the start of each run.
 
-Type a request, then tap **Run task**. Each run sends your request and
+Type a request or tap **Speak request**. On supported phones, Android transcribes speech on
+the device and fills the request field. Review the text before tapping **Run task**. Dictation
+uses the microphone only while Ask Tap is open and listening. Each run sends your request and
 screen labels from the allowed apps directly to OpenAI. The app uses your eligible ChatGPT plan through OAuth and has no API-key
 fallback. You can review plan and credit access in [ChatGPT usage settings](https://chatgpt.com/#settings/usage).
 [Open-source ChatGPT sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
@@ -123,6 +125,7 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Pairing | Pair on a fresh Android 12+ phone from the notification | The code authorizes the phone and the connection port is discovered or can be entered separately. |
 | Driver | Run the Settings check from a single Companion install | Companion installs both bundled driver packages. A package-scoped selector taps **Network & internet**, and the app verifies **Airplane mode** and reports success when you return. |
 | App scope | Choose **Use all apps**, then open the picker and confirm an individual selection | The scope label reflects each choice and the next run uses that scope. |
+| Dictation | Tap **Speak request**, grant microphone access and dictate on a phone with on-device recognition | The transcript appears in the request field for review. Canceling leaves the draft as it was. |
 | Assistant actions | Run `AgentPhoneToolsDeviceTest` with a local Tap driver and the fixture app | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |
 | Repeatability | Repeat from the Settings subpage | The check starts at the Settings home page and passes a second time. |
 | Driver failure | Remove a driver APK or keep another Tap driver session active | Companion restores the missing bundled APK before the next check or refuses to interrupt another session. |

@@ -48,6 +48,13 @@
     <string name="chatgpt_revocation_unconfirmed">Signed out on this phone. OpenAI didn’t confirm that the session was revoked.</string>
     <string name="task_all_apps">All launchable apps</string>
     <string name="task_use_all_apps">Use all apps</string>
+    <string name="task_speak">Speak request</string>
+    <string name="task_cancel_dictation">Cancel dictation</string>
+    <string name="task_listening">Listening…</string>
+    <string name="task_voice_unavailable">On-device speech recognition is unavailable on this phone. You can type your request.</string>
+    <string name="task_voice_permission">Allow microphone access to speak your request.</string>
+    <string name="task_voice_no_match">No speech recognized. Try again or type your request.</string>
+    <string name="task_voice_error">On-device speech recognition could not transcribe your request. Try again or type it.</string>
     <string name="choose_task_apps">Choose apps</string>
     <string name="task_apps_title">Apps Tap can use</string>
     <string name="assistant_task">What should Tap do?</string>

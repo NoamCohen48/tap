@@ -9,6 +9,8 @@ name the components affected. Earlier releases used independent version lines. T
 ### Added, changed and fixed
 
 - **Tap Companion**: Ask Tap can use all launchable apps for a task when you choose **Use all apps**.
+- **Tap Companion**: **Speak request** fills the Ask Tap request field using Android’s on-device
+  speech recognition so you can review it before running the task.
 
 - **Tap Companion**: Ask Tap now connects to eligible ChatGPT plans and runs model-requested
   app launches, screen reads, and selector actions in apps you choose. The `act` tool
