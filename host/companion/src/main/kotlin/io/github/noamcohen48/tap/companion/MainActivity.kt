@@ -1,11 +1,17 @@
 package io.github.noamcohen48.tap.companion
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.provider.Settings
+import android.text.InputType
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
@@ -13,8 +19,6 @@ import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
-import io.github.noamcohen48.tap.host.DRIVER_TEST_PACKAGE
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +26,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import rikka.shizuku.Shizuku
 import java.net.URI
 
 class MainActivity : Activity() {
@@ -32,19 +35,12 @@ class MainActivity : Activity() {
     private lateinit var stop: EditText
     private lateinit var status: TextView
     private lateinit var control: Button
+    private lateinit var pairAgain: Button
+    private lateinit var debugSettings: Button
+    private lateinit var debugPort: Button
     private var running = false
     private var outcome: String? = null
-    private var permissionDenied = false
-
-    private val onBinderChanged = { refreshControls() }
-    private val onBinderReceived = Shizuku.OnBinderReceivedListener(onBinderChanged)
-    private val onBinderDead = Shizuku.OnBinderDeadListener(onBinderChanged)
-    private val onPermission = Shizuku.OnRequestPermissionResultListener { code, result ->
-        if (code == PERMISSION_REQUEST) {
-            permissionDenied = result != PackageManager.PERMISSION_GRANTED
-            refreshControls()
-        }
-    }
+    private val wireless by lazy { (application as CompanionApplication).wirelessHost }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,11 +71,12 @@ class MainActivity : Activity() {
         content.heading(R.string.tools_title)
         status = content.status()
         control = content.button(R.string.run_check) { usePhoneControls() }
+        pairAgain = content.button(R.string.pair_again) { startPairing() }
+        debugSettings = content.button(R.string.android_debug_settings) { openDebugSettings() }
+        debugPort = content.button(R.string.set_debugging_port) { editDebuggingPort() }
 
         setContentView(scroll)
-        Shizuku.addBinderReceivedListenerSticky(onBinderReceived)
-        Shizuku.addBinderDeadListener(onBinderDead)
-        Shizuku.addRequestPermissionResultListener(onPermission)
+        scope.launch { PairingReply.status.collect { refreshControls() } }
         refreshControls()
     }
 
@@ -95,9 +92,6 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        Shizuku.removeBinderReceivedListener(onBinderReceived)
-        Shizuku.removeBinderDeadListener(onBinderDead)
-        Shizuku.removeRequestPermissionResultListener(onPermission)
         scope.cancel()
         super.onDestroy()
     }
@@ -140,39 +134,24 @@ class MainActivity : Activity() {
         }
 
     private fun refreshControls() {
-        val connected = Shizuku.pingBinder()
-        val authorized = connected && shizukuAllowed()
-        val hasDriver = packageInstalled(DRIVER_PACKAGE) && packageInstalled(DRIVER_TEST_PACKAGE)
-        control.isEnabled = !running && (!authorized || hasDriver)
-        control.setText(when {
-            !connected || (!authorized && permissionDenied) -> R.string.open_shizuku
-            !authorized -> R.string.allow_shizuku
-            else -> R.string.run_check
-        })
+        val paired = wireless.paired
+        control.isEnabled = !running && wireless.supported
+        debugSettings.visibility = if (wireless.supported) View.VISIBLE else View.GONE
+        debugPort.visibility = if (wireless.supported) View.VISIBLE else View.GONE
+        pairAgain.visibility = if (paired && !running) View.VISIBLE else View.GONE
+        control.setText(if (paired) R.string.run_check else R.string.pair_phone)
         status.text = when {
+            !wireless.supported -> getString(R.string.phone_controls_unsupported)
             running -> getString(R.string.running)
-            !connected -> getString(R.string.not_running)
-            !authorized -> if (permissionDenied) getString(R.string.permission_denied) else getString(R.string.needs_permission)
-            !hasDriver -> getString(R.string.missing_driver)
-            else -> outcome ?: getString(R.string.ready)
+            outcome != null -> outcome
+            !paired -> PairingReply.status.value ?: getString(R.string.needs_pairing)
+            else -> getString(R.string.ready)
         }
     }
 
     private fun usePhoneControls() {
-        if (!Shizuku.pingBinder()) {
-            openShizuku()
-            return
-        }
-        if (!shizukuAllowed()) {
-            runCatching {
-                if (permissionDenied || Shizuku.shouldShowRequestPermissionRationale()) {
-                    permissionDenied = true
-                    openShizuku()
-                } else {
-                    Shizuku.requestPermission(PERMISSION_REQUEST)
-                }
-            }.onFailure { outcome = getString(R.string.failed, it.message.orEmpty()) }
-            refreshControls()
+        if (!wireless.paired) {
+            startPairing()
             return
         }
         if (running) return
@@ -180,12 +159,12 @@ class MainActivity : Activity() {
         refreshControls()
         scope.launch {
             try {
-                val error = runShizukuCheck(applicationContext)
-                outcome = if (error == null) getString(R.string.passed) else getString(R.string.failed, error)
+                withContext(Dispatchers.IO) { runSettingsCheck(wireless) }
+                outcome = getString(R.string.passed)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
-                outcome = getString(R.string.failed, error.message.orEmpty())
+            } catch (failure: Exception) {
+                outcome = getString(R.string.failed, failure.message ?: getString(R.string.check_retry))
             } finally {
                 running = false
                 if (!isDestroyed) refreshControls()
@@ -193,25 +172,66 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openShizuku() {
-        val intent = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-        if (intent == null) Toast.makeText(this, R.string.missing_shizuku, Toast.LENGTH_LONG).show()
-        else startActivity(intent)
+    private fun startPairing() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), PAIRING_NOTIFICATION)
+            return
+        }
+        if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            Toast.makeText(this, R.string.enable_pairing_notifications, Toast.LENGTH_LONG).show()
+            return
+        }
+        outcome = null
+        PairingReply.show(this, getString(R.string.pairing_instructions), allowReply = true)
+        openDebugSettings()
     }
 
-    private fun shizukuAllowed(): Boolean =
-        runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
-
-    @Suppress("DEPRECATION")
-    private fun packageInstalled(packageName: String): Boolean =
-        try {
-            packageManager.getPackageInfo(packageName, 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, grants)
+        if (code != PAIRING_NOTIFICATION) return
+        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            startPairing()
+        } else {
+            Toast.makeText(this, R.string.enable_pairing_notifications, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun openDebugSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    private fun editDebuggingPort() {
+        val field = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            val saved = wireless.manualPort
+            if (saved != 0) setText(saved.toString())
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.set_debugging_port)
+            .setMessage(R.string.debugging_port_help)
+            .setView(field)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val value = field.text.toString().trim()
+            val port = if (value.isEmpty()) 0 else value.toIntOrNull()
+            if (port == null || (value.isNotEmpty() && port !in 1..65535)) {
+                field.error = getString(R.string.invalid_debugging_port)
+            } else {
+                wireless.manualPort = port
+                outcome = null
+                refreshControls()
+                dialog.dismiss()
+            }
+        }
+    }
 
     private companion object {
-        const val PERMISSION_REQUEST = 1
+        const val PAIRING_NOTIFICATION = 1
     }
 }

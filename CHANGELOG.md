@@ -9,8 +9,8 @@ name the components affected. Earlier releases used independent version lines. T
 ### Added, changed and fixed
 
 - **Tap Companion**: Experimental Android app for opening a saved destination in Waze, searching
-  for a stop in the browser, and checking local Tap control of Settings through Shizuku. CI provides
-  a download with the app and matching driver APKs. See
+  for a stop in the browser, and checking local Tap control of Settings. The Companion APK
+  bundles the driver and guides you through Android Wireless debugging pairing on the phone.
   [Tap Companion](docs/guide/companion.md).
 
 - **Server, SDKs and tap-agent**: `device.data` puts contacts, calendar events, calls and text messages on the device for

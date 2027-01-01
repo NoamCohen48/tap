@@ -1,24 +1,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
         <package android:name="com.waze" />
-        <package android:name="moe.shizuku.privileged.api" />
         <package android:name="io.github.noamcohen48.tap.driver" />
         <package android:name="io.github.noamcohen48.tap.driver.test" />
     </queries>
 
-    <application android:allowBackup="false" android:label="@string/app_name" android:theme="@style/TapTheme">
+    <application android:name=".CompanionApplication" android:allowBackup="false" android:label="@string/app_name" android:theme="@style/TapTheme">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:exported="true"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <receiver android:name=".PairingReply" android:exported="false" />
     </application>
 </manifest>
