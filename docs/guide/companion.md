@@ -48,7 +48,8 @@ Android already accepted can still finish. **Stop listening** in the notificatio
 Turn it on again in Ask Tap after the phone restarts or Android closes the app.
 
 The card needs Android's permission to show over other apps. Ask Tap grants it to itself through
-the pairing. Until then, the notification shows the same states. Android Settings and some banking
+the pairing. Until then, the notification shows the same states and the home page has a **Show over
+other apps** row that turns it on. Android Settings and some banking
 apps hide the card and the bubble, and there you only hear Tap.
 
 ## Settings
@@ -59,7 +60,7 @@ apps hide the card and the bubble, and there you only hear Tap.
 | **Understands you** | Who turns your request into text: Android's recognizer on the phone, the phone's speech service, or the built-in English model. Only what your phone has is listed. |
 | **Speaks back** | Whether Tap talks, a sample, and a link to Android's voice and language settings. |
 | **Allowed apps** | One switch for all apps and one for each. Changes count from the next request. |
-| **Phone control** | The pairing, the permission to show over other apps, and a connection test. |
+| **Phone control** | The pairing, the permission to show over other apps, the driver, and a connection test. |
 
 Requests and screen text from the apps Tap uses go to OpenAI on your ChatGPT plan. You can review
 plan and credit access in [ChatGPT usage settings](https://chatgpt.com/#settings/usage). Sign-in
@@ -79,8 +80,13 @@ that makes it, often Google.
 **Connection port** to the one on the main **Wireless debugging** screen. It differs from the port in
 the pairing dialog.
 
-If Android rejects a driver upgrade because an earlier build used a different key, remove the old
-driver and its test package before retrying. Your pairing works while the app data and Android
+**Phone control → Driver** shows whether the driver on the phone is the one inside this version of Ask
+Tap. Ask Tap updates it before a request, and replaces one that was signed with another key. **Update
+driver** or **Reinstall driver** does it now and also stops a driver that is still running, which ends
+any other Tap session on the phone. **Remove driver** uninstalls it until your next request. All of
+these need Wireless debugging.
+
+Your pairing works while the app data and Android
 authorization are intact. Otherwise use **Pair again**.
 
 ## What the model can do
@@ -156,6 +162,7 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Onboarding | Open a fresh install | The steps follow in order, Back returns to the one before, and the pairing step tells whether Developer options are on. |
 | Pairing | Pair on a fresh Android 12+ phone from the notification | The code authorizes the phone and the connection port is discovered or can be entered separately. |
 | Driver | Run the Settings check from a single Ask Tap install | Ask Tap installs both bundled driver packages. A package-scoped selector taps **Network & internet**, and the app verifies **Airplane mode** and reports success when you return. |
+| Driver update | Install a driver signed with another key, then run `DriverStoreDeviceTest` | It is replaced by the bundled one, removed, and installed again. |
 | App scope | Turn on **All apps**, turn one app off, then reopen the list | Every other app shows as on, and the exception is kept after the app restarts. |
 | Questions | Run `ConversationDeviceTest` | A spoken or tapped answer reaches the task, the card can cancel, and a touch goes through the bubble to the app below. |
 | Hands-free | Turn on **Hey Tap**, leave Ask Tap, say the wake phrase and then a request after the tone | The card shows the request over the other app. **Stop listening** releases the microphone. |

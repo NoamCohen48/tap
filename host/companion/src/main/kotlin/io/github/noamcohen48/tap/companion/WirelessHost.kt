@@ -4,21 +4,19 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import com.trinadhthatakula.wadb.Wadb
-import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
-import io.github.noamcohen48.tap.host.DRIVER_TEST_PACKAGE
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 
 /** Owns the phone's ADB enrollment and the shell channel for this app process. */
 internal class WirelessHost(private val context: Context) {
     private val preferences = context.getSharedPreferences("phone_controls", Context.MODE_PRIVATE)
     private val lock = Mutex()
     private var bridge: ShellBridge? = null
+    val driver = DriverStore(context)
 
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val paired: Boolean get() = preferences.getBoolean("paired", false)
@@ -36,11 +34,27 @@ internal class WirelessHost(private val context: Context) {
         check(preferences.edit().putBoolean("paired", true).commit()) { "Tap could not save the pairing." }
     }
 
-    suspend fun <T> withBridge(block: suspend (ShellBridge) -> T): T = lock.withLock {
+    /** A running shell helper and the driver of this APK. */
+    suspend fun <T> withBridge(block: suspend (ShellBridge) -> T): T = withShell { shell ->
+        driver.install(shell)
+        block(shell)
+    }
+
+    /** Installs the driver again, over one that is running or was signed with another key. */
+    suspend fun replaceDriver() = withShell { shell ->
+        shell.stopAnyDriver()
+        driver.install(shell, force = true)
+    }
+
+    suspend fun removeDriver() = withShell { it.removeDriver() }
+
+    /** Lets Ask Tap show over other apps through the pairing. Check [Settings.canDrawOverlays] afterwards. */
+    suspend fun allowOverlay() = withShell { }
+
+    private suspend fun <T> withShell(block: suspend (ShellBridge) -> T): T = lock.withLock {
         val active = bridge?.takeIf { runCatching { it.ping() }.isSuccess } ?: startBridge()
         bridge = active
-        installDriver(active)
-        // Without it Ask Tap still works and answers in its notification.
+        // Before anything that can fail, or the failure could not be shown. Without it the notification tells.
         if (!Settings.canDrawOverlays(context)) runCatching { active.allowOverlay() }
         block(active)
     }
@@ -56,41 +70,6 @@ internal class WirelessHost(private val context: Context) {
             ShellBridge.start(adb, context.applicationInfo.sourceDir)
         }
     }
-
-    private fun installDriver(shell: ShellBridge) {
-        val appUpdated = packageTimestamp(context.packageName)
-        val driverUpdated = packageTimestamp(DRIVER_PACKAGE)
-        val runnerUpdated = packageTimestamp(DRIVER_TEST_PACKAGE)
-        if (driverUpdated != 0L && runnerUpdated != 0L &&
-            preferences.getLong("app_stamp", 0) == appUpdated &&
-            preferences.getLong("driver_stamp", 0) == driverUpdated &&
-            preferences.getLong("runner_stamp", 0) == runnerUpdated
-        ) return
-
-        val staging = File(context.cacheDir, "bundled-driver").apply { mkdirs() }
-        try {
-            for (asset in listOf("driver.apk", "driver-test.apk")) {
-                val apk = File(staging, asset)
-                context.assets.open(asset).use { input -> apk.outputStream().use { input.copyTo(it) } }
-                shell.install(apk, instrumentation = asset == "driver-test.apk")
-            }
-            preferences.edit()
-                .putLong("app_stamp", appUpdated)
-                .putLong("driver_stamp", packageTimestamp(DRIVER_PACKAGE))
-                .putLong("runner_stamp", packageTimestamp(DRIVER_TEST_PACKAGE))
-                .apply()
-        } finally {
-            staging.deleteRecursively()
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun packageTimestamp(name: String): Long =
-        try {
-            context.packageManager.getPackageInfo(name, 0).lastUpdateTime
-        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-            0L
-        }
 
     private suspend fun discover(pairing: Boolean): Int? = withContext(Dispatchers.Main.immediate) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@withContext null

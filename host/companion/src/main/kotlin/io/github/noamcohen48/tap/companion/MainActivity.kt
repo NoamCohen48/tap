@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.companion
 
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
@@ -28,6 +29,7 @@ class MainActivity : TapScreen() {
     private val heading by lazy { ui.title("", 24) }
     private val status by lazy { ui.text(size = 15, color = ui.muted) }
     private lateinit var problem: TextView
+    private lateinit var overlay: View
     private lateinit var provider: Row
     private lateinit var model: Row
     private lateinit var listener: Row
@@ -61,6 +63,11 @@ class MainActivity : TapScreen() {
             setOnClickListener { toggleWake() }
         })
         page.put(problem)
+        overlay = Group(ui).apply {
+            row(getString(R.string.overlay_needed), R.drawable.ic_apps) { allowOverlay(problem, ::refreshOverlay) }
+                .detail = getString(R.string.overlay_needed_help)
+        }.view
+        page.put(overlay, ui.dp(8))
         page.put(section(R.string.home_assistant))
         page.put(Group(ui).apply {
             provider = row(getString(R.string.home_provider), R.drawable.brand_openai) { open<ProviderActivity>() }
@@ -83,6 +90,7 @@ class MainActivity : TapScreen() {
     override fun onResume() {
         super.onResume()
         if (isFinishing) return
+        refreshOverlay()
         listener.value = getString(runtime.voice.listener.label)
         speaker.value = getString(if (runtime.voice.speaks) R.string.voice_on_phone else R.string.voice_off)
         apps.value = accessLabel(runtime.access.read())
@@ -99,6 +107,10 @@ class MainActivity : TapScreen() {
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, permissions, grants)
         wake.onPermissionResult(code)
+    }
+
+    private fun refreshOverlay() {
+        overlay.visibility = if (Settings.canDrawOverlays(this)) View.GONE else View.VISIBLE
     }
 
     private fun toggleWake() {

@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.companion
 
 import io.github.noamcohen48.tap.host.DRIVER_PACKAGE
+import io.github.noamcohen48.tap.host.DRIVER_TEST_PACKAGE
 import io.github.noamcohen48.tap.host.DRIVER_TEST_RUNNER
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -16,6 +17,8 @@ import kotlin.concurrent.thread
 /** Started as Android shell through Wireless debugging. Its only client is the bootstrapping app. */
 object ShellBridgeMain {
     private const val COMPANION_PACKAGE = "io.github.noamcohen48.tap.companion"
+    private const val DRIVER_BUSY =
+        "Tap’s driver is already in use. If nothing else is using it, open Phone control, then Driver, and reinstall it."
     private val COMPONENT = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.\$]+")
 
     @JvmStatic
@@ -52,6 +55,14 @@ object ShellBridgeMain {
                                 runCommand("appops", "set", COMPANION_PACKAGE, "SYSTEM_ALERT_WINDOW", "allow") == 0,
                             ) { "Android did not let Ask Tap show over other apps." }
                             "STOP" -> driver.close()
+                            "STOP_ANY" -> {
+                                driver.close()
+                                runCommand("am", "force-stop", DRIVER_PACKAGE)
+                            }
+                            "REMOVE_DRIVER" -> {
+                                driver.close()
+                                for (name in listOf(DRIVER_TEST_PACKAGE, DRIVER_PACKAGE)) uninstall(name)
+                            }
                             else -> error("Unknown shell helper operation.")
                         }
                         ""
@@ -80,14 +91,23 @@ object ShellBridgeMain {
                     remaining -= count
                 }
             }
-            check(runCommand("pidof", DRIVER_PACKAGE) == 1) { "Another Tap driver session is active." }
+            check(runCommand("pidof", DRIVER_PACKAGE) == 1) { DRIVER_BUSY }
             val options = if (instrumentation) arrayOf("-r", "-t") else arrayOf("-r")
+            if (runCommand("pm", "install", *options, apk.absolutePath, timeoutSeconds = 35) == 0) return
+            // Android refuses an update signed with another key or to an older version. The driver keeps
+            // nothing, so the old one can go.
+            uninstall(if (instrumentation) DRIVER_TEST_PACKAGE else DRIVER_PACKAGE)
             check(runCommand("pm", "install", *options, apk.absolutePath, timeoutSeconds = 35) == 0) {
-                "Android could not install the bundled driver. If an earlier driver has a different signature, remove it and retry."
+                "Android could not install Tap’s driver. Check that the phone has free space."
             }
         } finally {
             apk.delete()
         }
+    }
+
+    private fun uninstall(name: String) {
+        runCommand("pm", "uninstall", name, timeoutSeconds = 20)
+        check(runCommand("pm", "path", name) != 0) { "Android could not remove the old Tap driver." }
     }
 
     private class Instrumentation : AutoCloseable {
@@ -97,7 +117,7 @@ object ShellBridgeMain {
         fun start(sessionId: String, secret: String) {
             UUID.fromString(sessionId)
             require(Base64.getUrlDecoder().decode(secret).size == 32) { "Invalid driver session." }
-            check(!running && runCommand("pidof", DRIVER_PACKAGE) == 1) { "Another Tap driver session is active." }
+            check(!running && runCommand("pidof", DRIVER_PACKAGE) == 1) { DRIVER_BUSY }
             val child = ProcessBuilder(
                 "/system/bin/am", "instrument", "-w", "-r",
                 "-e", "class", "$DRIVER_PACKAGE.TapDriverServerTest",

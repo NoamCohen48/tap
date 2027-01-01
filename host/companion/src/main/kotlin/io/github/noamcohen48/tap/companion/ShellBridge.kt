@@ -36,16 +36,24 @@ internal class ShellBridge private constructor(private val socket: Socket) : Clo
     fun openApp(launcher: String) = request("OPEN_APP", launcher)
     /** Lets Ask Tap draw its card over other apps, which the user would otherwise allow in Settings. */
     fun allowOverlay() = request("ALLOW_OVERLAY")
+    /** Ends a driver that someone else started, too. */
+    fun stopAnyDriver() = request("STOP_ANY")
+    fun removeDriver() = slowly { request("REMOVE_DRIVER") }
     fun stopDriver() = request("STOP")
 
-    fun install(apk: File, instrumentation: Boolean) {
-        socket.soTimeout = 45_000
+    fun install(apk: File, instrumentation: Boolean) = slowly {
+        output.writeUTF(if (instrumentation) "INSTALL_RUNNER" else "INSTALL_DRIVER")
+        output.writeLong(apk.length())
+        apk.inputStream().use { it.copyTo(output) }
+        output.flush()
+        readResult()
+    }
+
+    /** Android's package manager can take this long to replace a package. */
+    private fun slowly(action: () -> Unit) {
+        socket.soTimeout = 110_000
         try {
-            output.writeUTF(if (instrumentation) "INSTALL_RUNNER" else "INSTALL_DRIVER")
-            output.writeLong(apk.length())
-            apk.inputStream().use { it.copyTo(output) }
-            output.flush()
-            readResult()
+            action()
         } finally {
             socket.soTimeout = 15_000
         }
@@ -68,6 +76,14 @@ internal class ShellBridge private constructor(private val socket: Socket) : Clo
     companion object {
         fun start(adb: WadbSession, companionApk: String): ShellBridge {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) error("Phone control requires Android 12 or later.")
+            return start(companionApk) { command ->
+                val boot = adb.shell("/system/bin/nohup /system/bin/sh -c ${shellQuote(command)} </dev/null >/dev/null 2>&1 &")
+                check(boot.exitCode == 0) { "Android could not start Tap’s shell helper." }
+            }
+        }
+
+        /** [launch] runs a command as Android's shell user and does not wait for it to end. */
+        fun start(companionApk: String, launch: (String) -> Unit): ShellBridge {
             val token = randomBytes()
             try {
                 ServerSocket(0, 4, InetAddress.getByName(LOCALHOST)).use { listener ->
@@ -75,8 +91,7 @@ internal class ShellBridge private constructor(private val socket: Socket) : Clo
                     val command = "CLASSPATH=${shellQuote(companionApk)} /system/bin/app_process " +
                         "/system/bin --nice-name=tap_companion_shell ${ShellBridgeMain::class.java.name} " +
                         "${listener.localPort} $encoded"
-                    val boot = adb.shell("/system/bin/nohup /system/bin/sh -c ${shellQuote(command)} </dev/null >/dev/null 2>&1 &")
-                    check(boot.exitCode == 0) { "Android could not start Tap’s shell helper." }
+                    launch(command)
                     listener.soTimeout = 1_000
                     val deadline = System.nanoTime() + 8_000_000_000
                     while (System.nanoTime() < deadline) {
