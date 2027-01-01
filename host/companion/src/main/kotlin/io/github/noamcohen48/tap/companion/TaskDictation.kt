@@ -20,7 +20,7 @@ internal class TaskDictation(
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
-    @SuppressLint("MissingPermission") // AssistantActivity checks RECORD_AUDIO before starting.
+    @SuppressLint("MissingPermission") // MainActivity checks RECORD_AUDIO before starting.
     fun start() {
         if (active) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !available) {

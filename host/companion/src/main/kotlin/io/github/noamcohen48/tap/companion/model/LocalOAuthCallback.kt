@@ -35,9 +35,9 @@ internal class LocalOAuthCallback : AutoCloseable {
                 val returnedState = query?.get("state")?.encodeToByteArray() ?: byteArrayOf()
                 val valid = query != null && MessageDigest.isEqual(state.encodeToByteArray(), returnedState)
                 val message = when {
-                    !valid -> "This sign-in request is invalid. Return to Tap Companion."
-                    query.containsKey("error") -> "Sign-in did not complete. Return to Tap Companion."
-                    else -> "Return to Tap Companion to finish signing in."
+                    !valid -> "This sign-in request is invalid. Return to Ask Tap."
+                    query.containsKey("error") -> "Sign-in did not complete. Return to Ask Tap."
+                    else -> "Return to Ask Tap to finish signing in."
                 }
                 val status = if (valid) "200 OK" else "400 Bad Request"
                 runCatching {

@@ -1,111 +1,147 @@
 package io.github.noamcohen48.tap.companion
 
-import android.content.Context
+import android.app.Activity
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.text.InputFilter
-import android.text.InputType
+import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
-import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-internal class CompanionLayout(private val context: Context) {
-    val page = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(24), dp(32), dp(24), dp(28))
+/** Shared typography, color roles, touch targets and insets for the app's native views. */
+internal class CompanionLayout(private val activity: Activity) {
+    val ink = activity.getColor(R.color.tap_ink)
+    val muted = activity.getColor(R.color.tap_muted)
+    val background = activity.getColor(R.color.tap_background)
+    val tint = activity.getColor(R.color.tap_tint)
+    val outline = activity.getColor(R.color.tap_outline)
+    val surface = activity.getColor(R.color.tap_surface)
+    val primary = activity.getColor(R.color.tap_primary)
+    val onPrimary = activity.getColor(R.color.tap_on_primary)
+
+    val page = column().apply {
+        setPadding(dp(24), dp(8), dp(24), dp(16))
+        isFocusableInTouchMode = true
     }
 
-    fun caption(label: Int) {
-        append(text(label, 15).apply { setTextColor(blue) })
+    fun mount(content: View = scroll(page)) {
+        activity.setContentView(FrameLayout(activity).apply {
+            setBackgroundColor(this@CompanionLayout.background)
+            addView(content, FrameLayout.LayoutParams(-1, -1))
+            setOnApplyWindowInsetsListener { view, insets ->
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                insets
+            }
+        })
     }
 
-    fun heading(label: Int, top: Int = 0) {
-        append(text(label, if (top > 0) 34 else 24).apply {
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    fun scroll(content: View) = ScrollView(activity).apply {
+        isFillViewport = true
+        clipToPadding = false
+        addView(content, FrameLayout.LayoutParams(-1, -2))
+    }
+
+    fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+
+    fun row() = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+
+    fun toolbar(title: Int, back: (() -> Unit)? = null, settings: (() -> Unit)? = null) {
+        val bar = row()
+        if (back != null) bar.addView(iconButton(R.drawable.ic_back, R.string.go_back, back),
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
+        else bar.addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_tap_mark)
+            imageTintList = ColorStateList.valueOf(primary)
+            scaleType = ImageView.ScaleType.CENTER
+            background = shape(tint, 12)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
+        bar.addView(text(title, 21, strong = true).apply { isAccessibilityHeading = true },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        if (settings != null) bar.addView(iconButton(R.drawable.ic_settings, R.string.settings_title, settings),
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
+        append(bar, parent = page)
+    }
+
+    fun heading(label: Int, top: Int = 0, display: Boolean = false, parent: LinearLayout = page): TextView =
+        append(text(label, if (display) 39 else 21, strong = true).apply {
             isAccessibilityHeading = true
-        }, top)
-    }
+            letterSpacing = if (display) -.035f else -.01f
+            includeFontPadding = false
+        }, top, parent)
 
-    fun field(label: Int, hint: Int): EditText {
-        val field = EditText(context).apply {
-            id = View.generateViewId()
-            setHint(hint)
-            setHintTextColor(secondary)
-            setTextColor(ink)
-            textSize = 16f
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            filters = arrayOf(InputFilter.LengthFilter(240))
-            minHeight = dp(52)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(Color.WHITE, outline)
-        }
-        append(text(label, 16).apply { labelFor = field.id }, 24)
-        append(field, 8)
-        return field
-    }
+    fun body(label: Int, top: Int = 0, parent: LinearLayout = page): TextView =
+        append(text(label, 16, color = muted).apply { setLineSpacing(dp(4).toFloat(), 1f) }, top, parent)
 
-    fun button(label: Int, primary: Boolean = false, action: () -> Unit): Button =
-        Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+    fun status(top: Int = 12, parent: LinearLayout = page): TextView =
+        append(text(0, 15, color = muted).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setLineSpacing(dp(4).toFloat(), 1f)
+        }, top, parent)
+
+    fun button(label: Int, filled: Boolean = false, action: () -> Unit): Button =
+        append(makeButton(label, filled, action), 8)
+
+    fun makeButton(label: Int, filled: Boolean = false, action: () -> Unit): Button =
+        Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
             setText(label)
-            setTextColor(ColorStateList(
-                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(secondary, if (primary) Color.WHITE else blue),
-            ))
-            textSize = 15f
             isAllCaps = false
-            minHeight = dp(52)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            val surface = shape(if (primary) blue else Color.WHITE, if (primary) blue else outline)
-            background = RippleDrawable(ColorStateList.valueOf(0x332847AC), surface, null)
+            textSize = 15f
+            minHeight = dp(50)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setTextColor(buttonText(if (filled) onPrimary else primary))
+            background = ripple(if (filled) primary else surface, 14, if (filled) null else outline)
             setOnClickListener { action() }
-            append(this, 10)
         }
 
-    fun status(): TextView = text(null, 16).apply {
-        setTextColor(secondary)
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        append(this, 10)
+    fun iconButton(icon: Int, label: Int, action: () -> Unit) = ImageButton(activity).apply {
+        setImageResource(icon)
+        imageTintList = buttonText(ink)
+        contentDescription = activity.getString(label)
+        scaleType = ImageView.ScaleType.CENTER
+        background = ripple(tint, 16)
+        setOnClickListener { action() }
     }
 
-    fun divider() {
-        page.addView(View(context).apply { setBackgroundColor(outline) },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                topMargin = dp(30)
-                bottomMargin = dp(24)
-            })
+    fun divider(top: Int = 24) {
+        page.addView(View(activity).apply { setBackgroundColor(outline) },
+            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(top) })
     }
 
-    private fun text(label: Int?, size: Int) = TextView(context).apply {
-        label?.let(::setText)
+    fun text(label: Int, size: Int, color: Int = ink, strong: Boolean = false) = TextView(activity).apply {
+        if (label != 0) setText(label)
         textSize = size.toFloat()
-        setTextColor(ink)
+        setTextColor(color)
+        if (strong) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
-    private fun append(view: View, top: Int = 0) {
-        page.addView(view, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(top) })
+    fun <T : View> append(view: T, top: Int = 0, parent: LinearLayout = page): T = view.apply {
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
     }
 
-    private fun shape(fill: Int, border: Int) = GradientDrawable().apply {
-        setColor(fill)
-        setStroke(dp(1), border)
-        cornerRadius = dp(12).toFloat()
+    fun shape(color: Int, radius: Int, border: Int? = null) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+        border?.let { setStroke(dp(1), it) }
     }
 
-    private fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
+    private fun ripple(color: Int, radius: Int, border: Int? = null) = RippleDrawable(
+        ColorStateList.valueOf(activity.getColor(R.color.tap_ripple)), shape(color, radius, border), null,
+    )
 
-    private companion object {
-        val ink = Color.rgb(24, 32, 58)
-        val secondary = Color.rgb(73, 84, 114)
-        val blue = Color.rgb(40, 71, 172)
-        val outline = Color.rgb(199, 207, 227)
-    }
+    private fun buttonText(color: Int) = ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(muted, color),
+    )
+
+    fun dp(value: Int) = (value * activity.resources.displayMetrics.density).roundToInt()
 }

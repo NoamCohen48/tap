@@ -1,0 +1,11 @@
+<resources>
+    <style name="TapTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowBackground">@color/tap_background</item>
+        <item name="android:statusBarColor">@color/tap_background</item>
+        <item name="android:navigationBarColor">@color/tap_background</item>
+        <item name="android:windowLightStatusBar">@bool/tap_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/tap_light_bars</item>
+        <item name="android:colorAccent">@color/tap_primary</item>
+    </style>
+</resources>

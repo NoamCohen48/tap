@@ -48,12 +48,18 @@ class PairingReply : BroadcastReceiver() {
         private const val ALERT = 41
         internal val status = MutableStateFlow<String?>(null)
 
-        internal fun show(context: Context, message: String, allowReply: Boolean) {
+        internal fun prepare(context: Context) {
+            status.value = null
+            show(context, context.getString(R.string.pairing_instructions), allowReply = true)
+        }
+
+        private fun show(context: Context, message: String, allowReply: Boolean) {
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(
                 CHANNEL, context.getString(R.string.pairing_channel), NotificationManager.IMPORTANCE_DEFAULT,
             ))
-            val openApp = PendingIntent.getActivity(context, ALERT, Intent(context, MainActivity::class.java),
+            val openApp = PendingIntent.getActivity(context, ALERT, Intent(context, PhoneSetupActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val builder = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
