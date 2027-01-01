@@ -1,9 +1,12 @@
 package io.github.noamcohen48.tap.companion
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
 import android.view.View
@@ -13,7 +16,6 @@ import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.noamcohen48.tap.companion.model.SavedChatGptAccount
-import io.github.noamcohen48.tap.companion.model.TaskAgent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -24,7 +26,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 class AssistantActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -42,6 +43,8 @@ class AssistantActivity : Activity() {
     private lateinit var appsButton: Button
     private lateinit var goal: EditText
     private lateinit var micButton: Button
+    private lateinit var wakeButton: Button
+    private lateinit var wakeStatus: TextView
     private lateinit var runButton: Button
     private lateinit var stopButton: Button
     private lateinit var result: TextView
@@ -63,6 +66,8 @@ class AssistantActivity : Activity() {
         runButton = content.button(R.string.run_task, primary = true, action = ::runTask)
         stopButton = content.button(R.string.stop_task, action = ::stopTask)
         result = content.status()
+        wakeButton = content.button(R.string.wake_enable, action = ::toggleWake)
+        wakeStatus = content.status()
 
         setContentView(ScrollView(this).apply {
             isFillViewport = true
@@ -74,6 +79,7 @@ class AssistantActivity : Activity() {
             }
         })
         refresh()
+        scope.launch { runtime.wakeState.collect { refresh() } }
         scope.launch {
             val available = withContext(Dispatchers.IO) { installedApps(this@AssistantActivity) }
             apps = available
@@ -110,9 +116,61 @@ class AssistantActivity : Activity() {
     @Deprecated("Called by Android to deliver the microphone permission result.")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != MICROPHONE_REQUEST || !visible || task != null) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startDictation()
-        else result.setText(R.string.task_voice_permission)
+        if (!visible || task != null) return
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            MICROPHONE_REQUEST -> if (granted) startDictation() else result.setText(R.string.task_voice_permission)
+            WAKE_MICROPHONE_REQUEST -> if (granted) enableWake() else result.setText(R.string.task_voice_permission)
+            WAKE_NOTIFICATION_REQUEST -> if (granted) enableWake() else result.setText(R.string.wake_notifications)
+        }
+    }
+
+    private fun toggleWake() {
+        if (runtime.wakeState.value.active) {
+            stopService(Intent(this, WakeService::class.java))
+            return
+        }
+        if (!wakePrerequisites()) return
+        AlertDialog.Builder(this).setTitle(R.string.wake_enable).setMessage(R.string.wake_intro)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.wake_enable) { _, _ -> enableWake() }
+            .show()
+    }
+
+    private fun wakePrerequisites(): Boolean {
+        val error = when {
+            activeAccount == null -> R.string.wake_account
+            !allApps && selected.isEmpty() -> R.string.task_choose_app
+            !runtime.wirelessHost.supported -> R.string.phone_controls_unsupported
+            !runtime.wirelessHost.paired -> R.string.task_pair_first
+            else -> return true
+        }
+        result.setText(error)
+        return false
+    }
+
+    private fun enableWake() {
+        if (!wakePrerequisites()) return
+        when {
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), WAKE_MICROPHONE_REQUEST)
+            Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), WAKE_NOTIFICATION_REQUEST)
+            !getSystemService(NotificationManager::class.java).areNotificationsEnabled() ->
+                result.setText(R.string.wake_notifications)
+            else -> {
+                try {
+                    startForegroundService(WakeService.startIntent(this, allApps, selected))
+                    runtime.wakeState.value = WakeState.PREPARING
+                    result.text = ""
+                } catch (_: SecurityException) {
+                    result.setText(R.string.wake_failed)
+                } catch (_: IllegalStateException) {
+                    result.setText(R.string.wake_failed)
+                }
+            }
+        }
     }
 
     private fun toggleDictation() {
@@ -120,8 +178,8 @@ class AssistantActivity : Activity() {
             cancelDictation()
         } else if (!dictation.available) {
             result.setText(R.string.task_voice_unavailable)
-        } else if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), MICROPHONE_REQUEST)
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_REQUEST)
         } else {
             startDictation()
         }
@@ -254,17 +312,9 @@ class AssistantActivity : Activity() {
         task = scope.launch(start = CoroutineStart.LAZY) {
             result.setText(R.string.task_started)
             try {
-                val answer = withTimeout(180_000) {
-                    withContext(Dispatchers.IO) {
-                        val allowed = installedApps(this@AssistantActivity).filter { useAllApps || it.packageName in chosen }
-                        if (allowed.isEmpty()) error(getString(R.string.task_choose_app))
-                        host.withDriver { bridge, driver ->
-                            TaskAgent(runtime.chatGpt).run(instruction, onTool = { name ->
-                                withContext(Dispatchers.Main.immediate) {
-                                    result.text = getString(R.string.task_step, name.replace('_', ' '))
-                                }
-                            }, execute = AgentPhoneTools(allowed, bridge::openApp, driver)::execute)
-                        }
+                val answer = runAssistantTask(runtime, instruction, chosen, useAllApps) { name ->
+                    withContext(Dispatchers.Main.immediate) {
+                        result.text = getString(R.string.task_step, name.replace('_', ' '))
                     }
                 }
                 result.text = answer
@@ -297,24 +347,32 @@ class AssistantActivity : Activity() {
 
     private fun refresh() {
         val running = task != null
+        val wake = runtime.wakeState.value
         val listening = dictation.active
-        accountButton.isEnabled = !running && !accountBusy && !listening
+        val unavailable = running || listening || wake.active
+        accountButton.isEnabled = !unavailable && !accountBusy
         accountButton.text = activeAccount?.label ?: getString(R.string.continue_chatgpt)
-        appsButton.isEnabled = !running && !listening && apps.isNotEmpty()
+        appsButton.isEnabled = !unavailable && apps.isNotEmpty()
         appsButton.text = if (allApps) getString(R.string.task_all_apps) else {
             apps.filter { it.packageName in selected }.joinToString(", ") { it.name }.ifEmpty {
                 getString(R.string.choose_task_apps)
             }
         }
-        goal.isEnabled = !running && !listening
-        micButton.isEnabled = !running
+        goal.isEnabled = !unavailable
+        micButton.isEnabled = !running && !wake.active
         micButton.setText(if (listening) R.string.task_cancel_dictation else R.string.task_speak)
-        runButton.isEnabled = activeAccount != null && !running && !listening && !accountBusy
+        runButton.isEnabled = activeAccount != null && !unavailable && !accountBusy
         stopButton.visibility = if (running) View.VISIBLE else View.GONE
         stopButton.isEnabled = running
+        wakeButton.isEnabled = !running && !listening && !accountBusy
+        wakeButton.setText(if (wake.active) R.string.wake_stop else R.string.wake_enable)
+        wakeStatus.visibility = if (wake.label == 0) View.GONE else View.VISIBLE
+        if (wake.label != 0) wakeStatus.setText(wake.label)
     }
 
     private companion object {
         const val MICROPHONE_REQUEST = 1
+        const val WAKE_MICROPHONE_REQUEST = 2
+        const val WAKE_NOTIFICATION_REQUEST = 3
     }
 }

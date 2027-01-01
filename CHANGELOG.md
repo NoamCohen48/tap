@@ -8,6 +8,9 @@ name the components affected. Earlier releases used independent version lines. T
 
 ### Added, changed and fixed
 
+- **Tap Companion**: **Enable Hey Tap** listens for the wake phrase and a spoken request on the
+  phone while you use other apps. It runs the request in the chosen app scope while the phone is unlocked.
+
 - **Tap Companion**: Ask Tap can use all launchable apps for a task when you choose **Use all apps**.
 - **Tap Companion**: **Speak request** fills the Ask Tap request field using Android’s on-device
   speech recognition so you can review it before running the task.
