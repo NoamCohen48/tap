@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ask Tap design directions</title>
+<meta name="claude:search" content="Three design directions for Ask Tap, a voice-only Android assistant, shown as full phone screens to compare and choose from. Each direction has seven screens: welcome, pairing, home, provider and model, allowed apps, listening and asking a question. Also known as app mockups, design options or a UI concept board.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#f3f3f1);--mut:light-dark(#55554f,#b3b3ad);--band:light-dark(#dededa,#2a2a28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+header,.head,footer{max-width:1240px;margin:auto;padding:0 max(20px,4vw)}
+header{padding-top:44px;padding-bottom:28px}h1{font-size:clamp(32px,5vw,46px);line-height:1.05;font-weight:500;margin:0 0 12px;text-wrap:balance}
+p{margin:0;max-width:66ch}h2{font-size:34px;line-height:1.1;font-weight:500;margin:0 0 8px}.m{color:var(--mut)}
+img{display:block;width:100%;height:auto;border-radius:9%/4.2%}
+.trio{background:var(--band);padding:36px max(20px,4vw)}.trio>div{max-width:960px;margin:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,4vw,52px)}
+.trio a{color:inherit;text-decoration:none;font-weight:600;text-align:center}.trio img{margin-bottom:12px}
+section{padding-top:64px}.head{display:flex;gap:24px;align-items:end;justify-content:space-between;padding-bottom:24px}.ctl{display:flex;gap:8px;flex:none}
+button{font:inherit;color:inherit}.ctl button{width:48px;height:48px;border-radius:50%;border:1.5px solid currentColor;background:none;cursor:pointer;display:grid;place-items:center}
+:focus-visible{outline:3px solid #2f6bff;outline-offset:3px}
+.strip{background:var(--band);overflow-x:auto;scroll-snap-type:x mandatory;display:flex;gap:28px;padding:36px max(20px,4vw);scroll-padding-inline:max(20px,4vw)}
+figure{margin:0;flex:0 0 min(300px,74vw);scroll-snap-align:start}figure button{display:block;border:0;padding:0;background:none;width:100%;cursor:zoom-in;border-radius:27px}figcaption{padding-top:12px;font-weight:500}
+footer{padding-top:64px;padding-bottom:72px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 48px}footer h2{grid-column:1/-1;margin:0}footer b{font-weight:600;display:block}
+dialog{border:0;padding:0;background:none;max-width:none;max-height:none;margin:auto}dialog::backdrop{background:#000c}dialog img{height:min(94vh,892px);width:auto;max-width:94vw;object-fit:contain;cursor:zoom-out}
+@media(max-width:640px){.ctl{display:none}}
+@media(prefers-reduced-motion:no-preference){.strip{scroll-behavior:smooth}}
+</style></head><body>
+<header><h1>Three directions for Ask Tap</h1><p>No chat anywhere. You say “Hey Tap”, it works on top of your apps, and it asks out loud when it needs you. The app itself is only onboarding and settings.</p></header>
+<div class="trio"><div id="trio"></div></div><main id="main"></main>
+<footer><h2>The same in all three</h2>
+<p><b>Onboarding has four steps</b>Welcome, pair the phone, sign in, choose apps. Two are drawn here; the others follow the same layout.</p>
+<p><b>All apps means all apps</b>With it on, every app shows as on. Turning one off keeps the rest allowed.</p>
+<p><b>Questions are spoken</b>Tap reads the question aloud and listens for your answer. The buttons are there for when you can’t talk.</p>
+<p class="m">Mockups, not the running app. Accounts, messages and model names are samples. The app would list the models your plan offers.</p></footer>
+<dialog id="big"><img id="bigimg" alt=""></dialog>
+<script>{
+const D=[['A','Quiet','Closest to T3: near-black, hairlines, one white accent. Tap drops from the top of the screen and covers very little of the app.'],['B','Poster','One loud colour and huge type you can read at arm’s length. Tap takes the bottom of the screen, so a question is hard to miss.'],['C','Tiles','Friendly and colourful, built like Android’s quick settings. Tap is a small character that pops up with a card.']];
+const S=[['home','Home, which is settings'],['listen','Listening'],['ask','Asking you something'],['providers','Provider and model'],['apps','Allowed apps'],['welcome','Onboarding: welcome'],['pair','Onboarding: pairing']];
+const src=(d,s)=>`img/${d}-${s}.webp`,$=i=>document.getElementById(i);
+$('trio').innerHTML=D.map(d=>`<a href="#${d[1].toLowerCase()}"><img src="${src(d[0],'home')}" width="824" height="1784" alt="${d[1]} home screen">${d[0]}. ${d[1]}</a>`).join('');
+const arr=f=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${f?'M5 12h14m-6-6 6 6-6 6':'M19 12H5m6-6-6 6 6 6'}"/></svg>`;
+$('main').innerHTML=D.map(d=>`<section id="${d[1].toLowerCase()}"><div class="head"><div><h2>${d[0]}. ${d[1]}</h2><p>${d[2]}</p></div><div class="ctl"><button data-m="-1" aria-label="Previous screens">${arr(0)}</button><button data-m="1" aria-label="Next screens">${arr(1)}</button></div></div><div class="strip" tabindex="0" aria-label="${d[1]} screens">${S.map(s=>`<figure><button class="z" aria-label="Enlarge ${s[1]}"><img loading="lazy" src="${src(d[0],s[0])}" width="824" height="1784" alt="${d[1]}: ${s[1]}"></button><figcaption>${s[1]}</figcaption></figure>`).join('')}</div></section>`).join('');
+const go=(st,n)=>st.scrollBy({left:n*328});
+document.addEventListener('click',e=>{const c=e.target.closest('[data-m]'),z=e.target.closest('.z');if(c)go(c.closest('section').querySelector('.strip'),+c.dataset.m);if(z){const i=z.querySelector('img');$('bigimg').src=i.src;$('bigimg').alt=i.alt;$('big').showModal()}});
+$('big').addEventListener('click',()=>$('big').close());
+document.addEventListener('keydown',e=>{const st=e.target.closest?.('.strip');if(st&&/^Arrow(Left|Right)$/.test(e.key)){e.preventDefault();go(st,e.key=='ArrowRight'?1:-1)}});
+}</script></body></html>

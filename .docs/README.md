@@ -47,6 +47,7 @@ mock or superseded decision. Move what is still open to `framework-gaps.md` firs
 - `app-data.md` — private data of debuggable apps through `run-as`.
 - `app-deaths.md` — crashes and ANRs as results.
 - `performance-capture.md` — launch timing, system traces and heap capture.
+- `ask-tap-design.md` — how the Android voice assistant looks and behaves, with the three designs it was chosen from.
 
 ## Evidence, history and media
 
