@@ -8,6 +8,8 @@ name the components affected. Earlier releases used independent version lines. T
 
 ### Added, changed and fixed
 
+- **Tap Companion**: Ask Tap can use all launchable apps for a task when you choose **Use all apps**.
+
 - **Tap Companion**: Ask Tap now connects to eligible ChatGPT plans and runs model-requested
   app launches, screen reads, and selector actions in apps you choose. The `act` tool
   supports gestures, text replacement, and keyboard actions. [Tap Companion](docs/guide/companion.md).

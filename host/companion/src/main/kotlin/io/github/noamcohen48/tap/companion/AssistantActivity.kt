@@ -30,6 +30,7 @@ class AssistantActivity : Activity() {
     private val runtime get() = application as CompanionApplication
     private var apps = emptyList<InstalledApp>()
     private val selected = mutableSetOf<String>()
+    private var allApps = false
     private var activeAccount: SavedChatGptAccount? = null
     private var accounts = emptyList<SavedChatGptAccount>()
     private var accountBusy = true
@@ -44,6 +45,7 @@ class AssistantActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         selected.addAll(savedInstanceState?.getStringArrayList("task_apps").orEmpty())
+        allApps = savedInstanceState?.getBoolean("task_all_apps") ?: false
         val content = CompanionLayout(this)
         content.heading(R.string.open_assistant)
         content.status().setText(R.string.assistant_notice)
@@ -85,6 +87,7 @@ class AssistantActivity : Activity() {
     override fun onSaveInstanceState(state: Bundle) {
         state.putString("task_goal", goal.text.toString())
         state.putStringArrayList("task_apps", ArrayList(selected))
+        state.putBoolean("task_all_apps", allApps)
         super.onSaveInstanceState(state)
     }
 
@@ -161,7 +164,12 @@ class AssistantActivity : Activity() {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.task_use_all_apps) { _, _ ->
+                allApps = true
+                refresh()
+            }
             .setPositiveButton(android.R.string.ok) { _, _ ->
+                allApps = false
                 selected.clear()
                 selected.addAll(chosen)
                 refresh()
@@ -174,8 +182,7 @@ class AssistantActivity : Activity() {
             goal.error = getString(R.string.task_enter_goal)
             return
         }
-        val allowed = apps.filter { it.packageName in selected }
-        if (allowed.isEmpty()) {
+        if (!allApps && selected.isEmpty()) {
             result.setText(R.string.task_choose_app)
             return
         }
@@ -184,11 +191,15 @@ class AssistantActivity : Activity() {
             result.setText(if (!host.supported) R.string.phone_controls_unsupported else R.string.task_pair_first)
             return
         }
+        val useAllApps = allApps
+        val chosen = selected.toSet()
         task = scope.launch(start = CoroutineStart.LAZY) {
             result.setText(R.string.task_started)
             try {
                 val answer = withTimeout(180_000) {
                     withContext(Dispatchers.IO) {
+                        val allowed = installedApps(this@AssistantActivity).filter { useAllApps || it.packageName in chosen }
+                        if (allowed.isEmpty()) error(getString(R.string.task_choose_app))
                         host.withDriver { bridge, driver ->
                             TaskAgent(runtime.chatGpt).run(instruction, onTool = { name ->
                                 withContext(Dispatchers.Main.immediate) {
@@ -231,8 +242,10 @@ class AssistantActivity : Activity() {
         accountButton.isEnabled = !running && !accountBusy
         accountButton.text = activeAccount?.label ?: getString(R.string.continue_chatgpt)
         appsButton.isEnabled = !running && apps.isNotEmpty()
-        appsButton.text = apps.filter { it.packageName in selected }.joinToString(", ") { it.name }.ifEmpty {
-            getString(R.string.choose_task_apps)
+        appsButton.text = if (allApps) getString(R.string.task_all_apps) else {
+            apps.filter { it.packageName in selected }.joinToString(", ") { it.name }.ifEmpty {
+                getString(R.string.choose_task_apps)
+            }
         }
         goal.isEnabled = !running
         runButton.isEnabled = activeAccount != null && !running && !accountBusy

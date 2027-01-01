@@ -44,9 +44,13 @@ control. The Waze link opens in the browser when the Waze app is absent.
 ## Ask Tap
 
 Once phone control is paired, open **Ask Tap**, choose **Continue with ChatGPT**, and
-authorize this open-source app in your browser. Return to Companion, choose the apps the task
-can use, and type a request. Each run sends your request and screen labels from those apps
-directly to OpenAI. The app uses your eligible ChatGPT plan through OAuth and has no API-key
+authorize this open-source app in your browser. Return to Companion and choose the apps the task
+can use. **Use all apps** includes every app with a launcher entry that Companion can see,
+excluding Companion and its driver. The selection applies when you run a task, and Tap checks
+the installed apps again at the start of each run.
+
+Type a request, then tap **Run task**. Each run sends your request and
+screen labels from the allowed apps directly to OpenAI. The app uses your eligible ChatGPT plan through OAuth and has no API-key
 fallback. You can review plan and credit access in [ChatGPT usage settings](https://chatgpt.com/#settings/usage).
 [Open-source ChatGPT sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
 
@@ -57,7 +61,7 @@ A gesture that Android already accepted can still complete.
 
 | Tool | What it does |
 | --- | --- |
-| `list_apps` | List the installed apps you selected for the task. |
+| `list_apps` | List the launchable apps allowed for the task. |
 | `open_app` | Open one of those apps by its package name. |
 | `read_screen` | Return a bounded list of labels and selectors from the focused app. Editable field values are omitted. |
 | `act` | Send one action to an exact text, description, resource ID, or hint selector in the focused app. |
@@ -118,6 +122,7 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | App | Open Companion before pairing | The screen offers pairing and still accepts a destination and a browser search. |
 | Pairing | Pair on a fresh Android 12+ phone from the notification | The code authorizes the phone and the connection port is discovered or can be entered separately. |
 | Driver | Run the Settings check from a single Companion install | Companion installs both bundled driver packages. A package-scoped selector taps **Network & internet**, and the app verifies **Airplane mode** and reports success when you return. |
+| App scope | Choose **Use all apps**, then open the picker and confirm an individual selection | The scope label reflects each choice and the next run uses that scope. |
 | Assistant actions | Run `AgentPhoneToolsDeviceTest` with a local Tap driver and the fixture app | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |
 | Repeatability | Repeat from the Settings subpage | The check starts at the Settings home page and passes a second time. |
 | Driver failure | Remove a driver APK or keep another Tap driver session active | Companion restores the missing bundled APK before the next check or refuses to interrupt another session. |
