@@ -88,19 +88,22 @@ object DeviceDoctor {
                 if (!fix) return Outcome.Findings(listOf(Finding("the session journal is unreadable (attach would quarantine it)")))
                 null
             }
-        if (record?.state == JournalState.QUARANTINED && !record.restoreRetryable) {
+        // Left by another device that had this serial: the recovery below closes it, quarantine or not.
+        val replaced = record != null && (record.state != JournalState.CLOSED || record.savedState.isNotEmpty()) && record.isOfAnotherDevice(adb)
+        if (!replaced && record?.state == JournalState.QUARANTINED && !record.restoreRetryable) {
             return Outcome.Quarantined(record.quarantineReason ?: NO_REASON)
         }
         // A session inspecting a quarantined device ended without closing: still quarantined.
-        record?.inspectedQuarantine?.let { return Outcome.Quarantined(it) }
+        if (!replaced) record?.inspectedQuarantine?.let { return Outcome.Quarantined(it) }
         val findings = mutableListOf<String>()
-        if (record?.restoreRetryable == true) findings += "quarantined until its device settings read back (${record.quarantineReason})"
-        if (record != null && record.state != JournalState.CLOSED &&
+        if (replaced) findings += "the last session at this serial ran on another device and did not end cleanly"
+        if (!replaced && record?.restoreRetryable == true) findings += "quarantined until its device settings read back (${record.quarantineReason})"
+        if (!replaced && record != null && record.state != JournalState.CLOSED &&
             record.state != JournalState.QUARANTINED
         ) {
             findings += "a session (generation ${record.generation}) ended without closing"
         }
-        if (record != null &&
+        if (!replaced && record != null &&
             record.savedState.isNotEmpty()
         ) {
             findings += "device settings a session changed were not restored (${record.savedState.size})"
@@ -191,6 +194,13 @@ object DeviceDoctor {
         }
         val reason = record?.let { it.quarantineReason ?: it.inspectedQuarantine ?: NO_REASON } ?: unreadableReason
         val bootId = adb.bootId(serial)
+        // Another device may be at this serial now: the journal's settings are not written to it.
+        val savedState =
+            when {
+                record == null -> emptyList()
+                record.isOfAnotherDevice(adb) -> stateBeyondDevice(record)
+                else -> record.savedState
+            }
         val cleaned = mutableListOf<String>()
         val remaining = mutableListOf<String>()
         val microphoneToken = record?.microphoneToken
@@ -210,9 +220,9 @@ object DeviceDoctor {
             forwards.forEach { removeExactForward(adb, serial, it.hostPort, it.devicePort) }
             if (forwards.isNotEmpty()) cleaned += "removed ${forwards.size} port forward(s)"
         }
-        if (record != null && record.savedState.isNotEmpty()) {
+        if (record != null && savedState.isNotEmpty()) {
             attempt(remaining, "device settings a session changed were not restored") {
-                restoreStateGroups(adb, serial, record.savedState, record.bootId) { restored ->
+                restoreStateGroups(adb, serial, savedState, record.bootId) { restored ->
                     cleaned += "restored ${restored.size} device setting(s)"
                 }
             }

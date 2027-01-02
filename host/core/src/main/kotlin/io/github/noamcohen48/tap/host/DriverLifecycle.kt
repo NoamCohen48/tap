@@ -286,18 +286,18 @@ private suspend fun cleanupAttempt(
 ): Throwable? =
     withContext(NonCancellable) {
         var failure: Throwable? = null
-        cleanupStep({ failure = failure ?: it }) { forceStopDriverAndVerify(adb, serial) }
-        cleanupStep({ failure = failure ?: it }) {
+        cleanupStep({ failure = failure.and(it) }) { forceStopDriverAndVerify(adb, serial) }
+        cleanupStep({ failure = failure.and(it) }) {
             if (process.isAlive) process.destroyForcibly()
         }
         withContext(Dispatchers.IO) {
-            cleanupStep({ failure = failure ?: it }) {
+            cleanupStep({ failure = failure.and(it) }) {
                 if (!process.waitFor(3, TimeUnit.SECONDS)) {
-                    throw DeviceQuarantinedException(serial, "Instrumentation child survived failed startup cleanup on $serial")
+                    throw HostProcessSurvivedException(serial, "Instrumentation child survived failed startup cleanup on $serial")
                 }
             }
         }
-        closeProcessStreams(process) { failure = failure ?: it }
+        closeProcessStreams(process) { failure = failure.and(it) }
         val drainCompleted =
             withTimeoutOrNull(1_000) {
                 outputDrain.join()
@@ -305,7 +305,7 @@ private suspend fun cleanupAttempt(
             } == true
         if (!drainCompleted || !outputDrain.isCompleted) {
             failure =
-                failure ?: DeviceQuarantinedException(serial, "Instrumentation output drain survived failed startup cleanup on $serial")
+                failure.and(HostProcessSurvivedException(serial, "Instrumentation output drain survived failed startup cleanup on $serial"))
         }
         drainScope.cancel()
         failure
@@ -319,7 +319,7 @@ suspend fun cleanupInstrumentation(
 ) {
     var driverFailure: Throwable? = null
     cleanupStep({ driverFailure = it }) { forceStopDriverAndVerify(adb, serial) }
-    cleanupStep({ driverFailure = driverFailure ?: it }) { cleanupInstrumentationProcess(serial, running) }
+    cleanupStep({ driverFailure = driverFailure.and(it) }) { cleanupInstrumentationProcess(serial, running) }
     driverFailure?.let { throw it }
 }
 
@@ -329,24 +329,24 @@ internal suspend fun cleanupInstrumentationProcess(
     running: RunningInstrumentation,
 ) {
     var driverFailure: Throwable? = null
-    cleanupStep({ driverFailure = driverFailure ?: it }) {
+    cleanupStep({ driverFailure = driverFailure.and(it) }) {
         if (running.process.isAlive) running.process.destroyForcibly()
     }
     withContext(Dispatchers.IO) {
-        cleanupStep({ driverFailure = driverFailure ?: it }) {
+        cleanupStep({ driverFailure = driverFailure.and(it) }) {
             if (!running.process.waitFor(3, TimeUnit.SECONDS)) {
-                throw DeviceQuarantinedException(serial, "Instrumentation child survived cleanup on $serial")
+                throw HostProcessSurvivedException(serial, "Instrumentation child survived cleanup on $serial")
             }
         }
     }
-    closeProcessStreams(running.process) { driverFailure = driverFailure ?: it }
+    closeProcessStreams(running.process) { driverFailure = driverFailure.and(it) }
     val drainCompleted =
         withTimeoutOrNull(1_000) {
             running.outputDrain.join()
             true
         } == true
     if (!drainCompleted || !running.outputDrain.isCompleted) {
-        driverFailure = driverFailure ?: DeviceQuarantinedException(serial, "Instrumentation output drain survived cleanup on $serial")
+        driverFailure = driverFailure.and(HostProcessSurvivedException(serial, "Instrumentation output drain survived cleanup on $serial"))
     }
     running.drainScope.cancel()
     driverFailure?.let { throw it }
@@ -356,6 +356,9 @@ internal suspend fun cleanupInstrumentationProcess(
  * Reconciles the on-disk journal with the device before a new session: proves the old driver
  * identity is dead, removes only journal-owned forwards, and quarantines anything it cannot
  * prove (corrupt journal, changed boot, out-of-range port, existing quarantine).
+ *
+ * When the device is provably not the one the journal is about ([isOfAnotherDevice]), nothing of that
+ * session can be on it: the journal closes, whatever its state, and its settings are not written to it.
  */
 suspend fun recoverJournal(
     adb: Adb,
@@ -396,6 +399,26 @@ suspend fun recoverJournal(
     // Both are enforced by SessionJournalStore.read's validation; a violation here is a bug.
     check(record.serial == serial) { "Journal serial does not match leased device" }
     check(record.version == 1) { "Unsupported journal version: ${record.version}" }
+    val unfinished = record.state != JournalState.CLOSED || record.savedState.isNotEmpty()
+    if (unfinished && record.isOfAnotherDevice(adb)) {
+        forceStopDriverAndVerify(adb, serial)
+        // By both ports: the new device may use the host port for something else.
+        val old = record
+        adb
+            .forwards(serial)
+            .filter { it.devicePort == old.devicePort && (old.hostPort == null || it.hostPort == old.hostPort) }
+            .forEach { removeExactForward(adb, serial, it.hostPort, it.devicePort) }
+        return SessionJournal(
+            state = JournalState.CLOSED,
+            serial = serial,
+            bootId = record.bootId,
+            sessionId = record.sessionId,
+            generation = record.generation,
+            devicePort = record.devicePort,
+            savedState = stateBeyondDevice(record),
+            deviceIdentity = record.deviceIdentity,
+        ).also(store::write)
+    }
     // A shell helper that may still hold a device-wide microphone policy is stopped first, by its
     // journaled token, whatever the journal state; a reboot already ended it.
     val microphoneToken = record.microphoneToken

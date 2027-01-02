@@ -581,9 +581,12 @@ class DeviceSession private constructor(
             // Whether every failure was a saved-state restore that did not read back: the next
             // attach can then retry it (SessionJournal.restoreRetryable).
             var onlyRestoreFailed = true
+            // Whether a process of this host may outlive the close and reach whatever device is there then.
+            var hostProcessUncertain = journal.hostProcessUncertain
             val failed: (Throwable) -> Unit = { error ->
                 firstFailure = firstFailure ?: error
                 onlyRestoreFailed = false
+                if (leavesHostProcess(error)) hostProcessUncertain = true
             }
             val restoreFailed: (Throwable) -> Unit = { error ->
                 // An ADB child the restore could not reap may still change the device later.
@@ -598,11 +601,21 @@ class DeviceSession private constructor(
                     // lease handoff or final CLOSED can race a late poison. The drain has a third
                     // of this bound, so that the rest of the cleanup runs also after one that expired.
                     val drainFailure = timings.measure("detach_drain") { awaitAdmittedOperations(timeoutMs / 3) }
-                    if (drainFailure != null) failed(drainFailure)
+                    if (drainFailure != null) {
+                        failed(drainFailure)
+                        hostProcessUncertain = true
+                    }
                     cleanupStep(failed) { microphoneMutex.withLock { stopMicrophoneLocked() } }
                     // Read before client.close(): a deliberate close never poisons, so this is
                     // exactly "the transport failed while the session was in use".
                     clientPoison = if (client.isPoisoned) client.poisonCause ?: IllegalStateException("poisoned") else null
+                    // The connection also ends when the device goes away, and another one may be at its
+                    // serial by now: this session's settings are not written to that one.
+                    if (clientPoison != null) {
+                        cleanupStep(failed) {
+                            if (journal.isOfAnotherDevice(adb)) savedStateMutex.withLock { savedState.removeAll { !it.isEmulator } }
+                        }
+                    }
                     // cleanupStep, not runCatching: a bound firing must reach withTimeoutOrNull
                     // as cancellation (finished == null below), never as a recorded failure.
                     // Before the driver ends: Android force-stops the package when the instrumentation
@@ -660,6 +673,7 @@ class DeviceSession private constructor(
                 }
             if (finished == null) {
                 failed(DeviceQuarantinedException(serial, "Session cleanup on $serial exceeded ${timeoutMs}ms; device quarantined"))
+                hostProcessUncertain = true
             }
             val poison = reapUncertain.get()
             val quarantined = firstFailure != null || poison != null
@@ -693,6 +707,7 @@ class DeviceSession private constructor(
                                 ?: inspected
                                 ?: clientPoison?.let { "DRIVER_CONNECTION_POISONED: ${it.message}" },
                         inspectedQuarantine = null,
+                        hostProcessUncertain = hostProcessUncertain || poison != null,
                         updatedAtEpochMs = System.currentTimeMillis(),
                     ),
                 )
@@ -810,9 +825,23 @@ class DeviceSession private constructor(
                 observedPrior = prior
                 // Cold startup can hash the installed packages while preparing the display.
                 // The scope joins both ADB operations before cleanup, installation or lock release.
+                val quarantinedPrior = prior?.takeIf { it.state == JournalState.QUARANTINED }
+                var deviceIdentity: DeviceIdentity? = null
                 val installNeeded = coroutineScope {
                     val check = async { installChecked ?: checkApks() }
+                    val identity =
+                        async {
+                            when {
+                                // What is quarantined stays about the device it was recorded on.
+                                quarantinedPrior != null -> quarantinedPrior.deviceIdentity
+
+                                warm?.record?.deviceIdentity != null -> warm.record.deviceIdentity
+
+                                else -> timings.measure("attach_identity") { readDeviceIdentity(adb, serial) }?.takeIf { it.bootId == bootId }
+                            }
+                        }
                     timings.measure("attach_screen") { adb.wakeAndDismissKeyguard(serial) }
+                    deviceIdentity = identity.await()
                     check.await()
                 }
                 if (candidate != null && warm == null) {
@@ -861,12 +890,13 @@ class DeviceSession private constructor(
                         // just failed) is an ordinary session that restores it, an unproven one an
                         // inspection that goes back to QUARANTINED.
                         savedState =
-                            prior?.takeIf { it.state == JournalState.QUARANTINED }?.let { inheritedState(it) }
-                                ?: baselineRotation,
+                            quarantinedPrior?.let { inheritedState(it) } ?: baselineRotation,
                         inspectedQuarantine =
-                            prior
-                                ?.takeIf { it.state == JournalState.QUARANTINED && !it.restoreRetryable }
+                            quarantinedPrior
+                                ?.takeIf { !it.restoreRetryable }
                                 ?.let { it.quarantineReason ?: "QUARANTINED" },
+                        deviceIdentity = deviceIdentity,
+                        hostProcessUncertain = quarantinedPrior?.hostProcessUncertain == true,
                     )
                 timings.measure("attach_journal_open") { store.write(journal) }
 
@@ -1014,25 +1044,25 @@ class DeviceSession private constructor(
                                 // withTimeoutOrNull as cancellation, never as a recorded failure.
                                 cleanupStep({ cleanupFailure = it }) { client?.close() }
                                 hostPort?.let { port ->
-                                    cleanupStep({ failure -> cleanupFailure = cleanupFailure ?: failure }) {
+                                    cleanupStep({ failure -> cleanupFailure = cleanupFailure.and(failure) }) {
                                         adb.removeForward(serial, port)
                                     }
                                 }
                                 var instrumentationGone = false
                                 running?.let {
-                                    cleanupStep({ failure -> cleanupFailure = cleanupFailure ?: failure }) {
+                                    cleanupStep({ failure -> cleanupFailure = cleanupFailure.and(failure) }) {
                                         cleanupInstrumentation(adb, serial, it)
                                         instrumentationGone = true
                                     }
                                 }
                                 if (running == null && baselineRotation.isNotEmpty()) {
-                                    cleanupStep({ failure -> cleanupFailure = cleanupFailure ?: failure }) {
+                                    cleanupStep({ failure -> cleanupFailure = cleanupFailure.and(failure) }) {
                                         forceStopDriverAndVerify(adb, serial)
                                         instrumentationGone = true
                                     }
                                 }
                                 if (instrumentationGone && baselineRotation.isNotEmpty()) {
-                                    cleanupStep({ failure -> cleanupFailure = cleanupFailure ?: failure }) {
+                                    cleanupStep({ failure -> cleanupFailure = cleanupFailure.and(failure) }) {
                                         timings.measure("attach_failure_rotation") { adb.state.restore(serial, baselineRotation) }
                                         journal = journal.copy(savedState = journal.savedState.filterNot { it.key in StateKey.ROTATION })
                                     }
@@ -1063,6 +1093,9 @@ class DeviceSession private constructor(
                                         (cleanupFailure ?: startupUncertain)?.let { "SESSION_START_CLEANUP_UNCERTAIN: ${it.message}" }
                                             ?: journal.inspectedQuarantine,
                                     inspectedQuarantine = null,
+                                    hostProcessUncertain =
+                                        journal.hostProcessUncertain || finished == null ||
+                                            listOfNotNull(cleanupFailure, error).any(::leavesHostProcess),
                                     updatedAtEpochMs = System.currentTimeMillis(),
                                 ),
                             )
@@ -1141,6 +1174,7 @@ internal fun quarantineEarlyOpen(
                 runtimeIdle = false,
                 quarantineReason = reason,
                 restoreRetryable = false,
+                hostProcessUncertain = true,
                 updatedAtEpochMs = now,
             ),
         )
@@ -1155,6 +1189,7 @@ internal fun quarantineEarlyOpen(
             generation = 0,
             devicePort = DEVICE_PORT,
             quarantineReason = reason,
+            hostProcessUncertain = true,
             updatedAtEpochMs = now,
         ),
     )
@@ -1199,18 +1234,21 @@ private const val DRAIN_GRACE_MS = 5_000L
 const val DEVICE_OPEN_CLEANUP_TIMEOUT_MS = 60_000L
 
 /** Walks the cause/suppressed chain for sticky reap uncertainty. */
-internal fun findReapUncertain(error: Throwable): AdbReapUncertainException? {
-    val seen = HashSet<Throwable>()
+internal fun findReapUncertain(error: Throwable): AdbReapUncertainException? =
+    failureChain(error).firstNotNullOfOrNull { it as? AdbReapUncertainException }
+
+/** [error] with everything in its cause and suppressed chains, nearest first. */
+internal fun failureChain(error: Throwable): Set<Throwable> {
+    val seen = LinkedHashSet<Throwable>()
     val queue = ArrayDeque<Throwable>()
     queue.add(error)
     while (queue.isNotEmpty()) {
         val current = queue.removeFirst()
         if (!seen.add(current)) continue
-        if (current is AdbReapUncertainException) return current
         current.cause?.let(queue::add)
         current.suppressed.forEach(queue::add)
     }
-    return null
+    return seen
 }
 
 internal fun inheritedState(record: SessionJournal): List<SavedState> =

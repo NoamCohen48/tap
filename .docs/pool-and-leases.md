@@ -130,6 +130,32 @@ verified cold cleanup path. Read-only sessions do not introduce settings writes 
 unchanged baseline is read back; typed rotation changes retain full stable restoration. A
 baseline change forces a new process rather than reusing Android's cached rotation snapshot.
 
+## Decision 6 — another device at the same serial is not a reboot (January 2027)
+
+A serial such as `127.0.0.1:15564` or `emulator-5554` is an address. When a phone went away during a session, the
+journal quarantined the address, so the next phone that got it was refused; had the server crashed instead, the
+next attach would have written the old phone's settings to the new one.
+
+- The journal now records which device the session ran on (`DeviceIdentity`, read in one shell during attach): boot id, the
+  start time of Android's init, `ro.serialno` and user 0's `android_id`.
+- An unfinished journal (quarantined, open, or with settings to put back) closes at attach, and its settings are dropped,
+  only when **Android started again and** the hardware serial differs. Where the hardware serial says
+  nothing (emulators of one release share it, containers have none) a different `android_id` decides instead.
+- Everything else stays protected: a reboot, a value that could not be read, a journal of an older engine, and a phone whose
+  `android_id` changed but whose hardware serial did not (a factory reset, or somebody wrote it).
+- The boot id alone would not do. It changes with every reboot, and containers on one kernel (DroidForge) share it:
+  two leases at one address had the same boot id, and differed in init start time and `android_id`.
+- A quarantine over a process of this host that could not be reaped (`hostProcessUncertain`) stays: that process could
+  still reach whatever device is at the serial.
+- Emulator controls are kept, because the emulator process can outlive the Android in it; `restoreStateGroups` decides.
+- `ListDevices` reports such a device as free, `tap doctor` reports the old session and `--fix` closes it, and detach, when the
+  connection to the driver was lost, checks the identity before it writes settings back.
+- Known limit: on an emulator or container, a test that overwrites `android_id` and then reboots looks like another device.
+- Accepted cost: once another device was used at the serial, the old device's settings are forgotten. If that device comes
+  back, it keeps what the interrupted session had set. The journal is kept per serial, as with `tap unquarantine`.
+
+Tests: `ReplacedDeviceTest`, `TapDaemonLifecycleTest`.
+
 ## A forward that is already gone (January 2027)
 
 Detach counts a forward that no longer exists as removed. The ADB server drops a device's forwards when its

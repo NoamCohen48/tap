@@ -52,6 +52,9 @@ name the components affected. Earlier releases used independent version lines. T
   when it runs just as the server ends an idle driver (`--driver-idle-timeout-ms`).
 - **Server**: detaching no longer quarantines a healthy device whose `adbd` restarted during the session (`adb root`, a network device
   that reconnected). The port forward it could not remove was already gone.
+- **Server**: a phone or emulator that gets the serial of one that went away during a session, such as `127.0.0.1:5555`, can be
+  attached. It was refused as quarantined until `tap unquarantine`, and after a server crash it could get the old device's
+  settings. The same device after a reboot stays quarantined, as before.
 
 ## 0.5.0 — 2026-12-27
 

@@ -183,6 +183,10 @@ open class Adb internal constructor(
     /** The kernel's boot identity; changes exactly when the device reboots. */
     open suspend fun bootId(serial: String): String = exec(serial, "shell", "cat", "/proc/sys/kernel/random/boot_id")
 
+    /** Which device is at [serial], in one shell; null when the boot identity is missing from the answer. */
+    internal open suspend fun deviceIdentity(serial: String): DeviceIdentity? =
+        parseDeviceIdentity(exec(serial, "shell", DEVICE_IDENTITY_COMMAND, timeoutMs = 10_000))
+
     /** The device clock in whole seconds since the epoch (`date +%s`), for [AdbLogcat.dump]'s `since`. */
     open suspend fun deviceEpochSeconds(serial: String): Long {
         val output = exec(serial, "shell", "date", "+%s", timeoutMs = 10_000).trim()

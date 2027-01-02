@@ -140,6 +140,7 @@ class DriverRuntimeCache(
                             current.copy(
                                 state = JournalState.QUARANTINED,
                                 runtimeIdle = false,
+                                hostProcessUncertain = true,
                                 quarantineReason = "RUNTIME_CLEANUP_UNCERTAIN: ${unproven.message}",
                             ),
                         )
