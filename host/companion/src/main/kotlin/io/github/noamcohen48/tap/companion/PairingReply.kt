@@ -32,6 +32,7 @@ class PairingReply : BroadcastReceiver() {
                 status.value = app.getString(R.string.paired)
                 show(app, app.getString(R.string.paired), allowReply = false)
             } catch (failure: Exception) {
+                TapLog.fail("phone", "Pairing", failure)
                 val detail = if (failure is IllegalStateException) failure.message.orEmpty() else app.getString(R.string.pair_retry)
                 val message = app.getString(R.string.pairing_failed, detail)
                 status.value = message

@@ -65,8 +65,8 @@ class WakeService : Service() {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.wake_title), NotificationManager.IMPORTANCE_LOW))
         try {
             startForeground(NOTIFICATION_ID, notification(WakeState.PREPARING), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } catch (_: SecurityException) {
-            fail()
+        } catch (failure: SecurityException) {
+            fail(failure)
             return
         }
         runtime.wakeState.value = WakeState.PREPARING
@@ -82,10 +82,10 @@ class WakeService : Service() {
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                fail()
-            } catch (_: LinkageError) {
-                fail()
+            } catch (failure: Exception) {
+                fail(failure)
+            } catch (failure: LinkageError) {
+                fail(failure)
             }
         }
     }
@@ -102,7 +102,8 @@ class WakeService : Service() {
         }
     }
 
-    private fun fail() {
+    private fun fail(reason: Throwable) {
+        TapLog.fail("voice", "Listening", reason)
         runtime.wakeState.value = WakeState.FAILED
         stopSelf()
     }

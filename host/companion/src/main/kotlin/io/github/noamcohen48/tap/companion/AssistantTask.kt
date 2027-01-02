@@ -27,16 +27,24 @@ internal suspend fun runAssistantTask(
         val allowed = installedApps(runtime).filter { access.allows(it.packageName) }
         if (allowed.isEmpty()) error(runtime.getString(R.string.task_choose_app))
         val model = runtime.models.selected().slug
+        TapLog.add("task", "Starting with $model and ${allowed.size} apps")
         runtime.wirelessHost.withDriver { bridge, driver ->
+            TapLog.add("phone", "Driver connected")
             val phone = AgentPhoneTools(allowed, bridge::openApp, driver)
-            TaskAgent(runtime.chatGpt, model).run(instruction, onThinking = { talk.step(runtime.getString(R.string.step_thinking)) }) { name, args ->
+            TaskAgent(runtime.chatGpt::accessToken, model).run(instruction, onThinking = { talk.step(runtime.getString(R.string.step_thinking)) }) { name, args ->
                 if (name == "ask_user") {
                     askUser(talk, args)
                 } else {
                     val app = allowed.firstOrNull { it.packageName == args.optString("package_name") }?.name.orEmpty()
                     talk.step(if (name == "open_app" && app.isNotEmpty()) runtime.getString(R.string.step_opening, app)
                         else runtime.getString(stepLabel(name, args)))
-                    phone.execute(name, args)
+                    phone.execute(name, args).also { result ->
+                        // Neither the arguments nor the message: they can repeat what is on the screen.
+                        val action = args.optJSONObject("action")?.optString("type").orEmpty()
+                        val outcome = if (!result.has("error")) "done" else
+                            result.getString("error").takeIf { it.matches(Regex("[A-Z_]+")) } ?: "refused"
+                        TapLog.add("phone", "$name $action $outcome")
+                    }
                 }
             }
         }

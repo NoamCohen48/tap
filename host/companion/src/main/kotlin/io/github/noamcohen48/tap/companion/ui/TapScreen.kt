@@ -13,6 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import io.github.noamcohen48.tap.companion.CompanionApplication
 import io.github.noamcohen48.tap.companion.R
+import io.github.noamcohen48.tap.companion.TapLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,11 +79,13 @@ abstract class TapScreen : Activity() {
         try {
             action()
         } catch (_: TimeoutCancellationException) {
-            message.fail(getString(R.string.task_connection_error))
+            TapLog.add("app", "${this@TapScreen.javaClass.simpleName} ran out of time")
+            message.fail(getString(R.string.timed_out))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            message.fail((failure as? IllegalStateException)?.message ?: getString(R.string.task_connection_error))
+            TapLog.fail("app", this@TapScreen.javaClass.simpleName, failure)
+            message.fail((failure as? IllegalStateException)?.message ?: getString(R.string.task_failed))
         } finally {
             done()
         }
@@ -113,7 +116,8 @@ abstract class TapScreen : Activity() {
                 withContext(Dispatchers.IO) { runtime.wirelessHost.allowOverlay() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                TapLog.fail("app", "Showing over other apps", failure)
                 // Android's page is next.
             }
             message.say(null)
