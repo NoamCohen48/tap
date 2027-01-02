@@ -8,6 +8,7 @@ import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -73,6 +74,17 @@ internal class TapUi(val context: Context) {
             background = pressable(shape(if (filled) accent else this@TapUi.background, 14, if (filled) null else control))
             setOnClickListener { action() }
         }
+
+    fun field(hint: CharSequence) = EditText(context).apply {
+        this.hint = hint
+        background = shape(surface, 14, control)
+        textSize = 16f
+        minHeight = dp(52)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        typeface = Typeface.create(geist, 400, false)
+        setTextColor(ink)
+        setHintTextColor(muted)
+    }
 
     /** A filled button looks unavailable while disabled, which its text colour alone would not show. */
     fun enable(button: Button, enabled: Boolean) {

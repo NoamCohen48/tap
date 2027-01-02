@@ -12,8 +12,11 @@ name the components affected. Earlier releases used independent version lines. T
   request while the phone is unlocked, and go on talking, also while it works, until **“Bye Tap”**. Tap works in
   the apps you allow, asks out loud when it needs a decision, and says what it did. A card over the other app shows what it hears, and a bubble what it is doing. Setup covers pairing, ChatGPT sign-in
   and allowed apps; settings has the model, speech recognition and spoken answers.
-  The app bundles the Tap driver, with a page to update or remove it, and works with eligible ChatGPT plans
-  or your own server with the OpenAI chat API.
+  The app bundles the Tap driver, with a page to update or remove it. It thinks **Direct**ly
+  with an eligible ChatGPT plan, **Remote** with Codex or Claude on your computer through the new program
+  `tap-companion`, or with a **Custom** server that has the OpenAI chat API.
+  On the computer, start or stop the backend, check its status and logs, diagnose setup with `doctor`, and
+  list, rename or remove paired phones.
   A log page shows why a request failed and can be copied into a report.
   [Ask Tap](docs/guide/companion.md).
 

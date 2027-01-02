@@ -71,7 +71,7 @@ apps hide the card and the bubble, and there you only hear Tap.
 
 | Setting | What it does |
 | --- | --- |
-| **Provider** and **Model** | What Tap thinks with: a ChatGPT account, or [a server of your own](#a-custom-provider). Each one keeps its own model. |
+| **Provider** and **Model** | What Tap thinks with: **Direct** is a ChatGPT account, **Remote** is [your computer](#your-computer) and **Custom** is [a server of your own](#a-custom-provider). Each one keeps its own model. |
 | **Understands you** | Who turns your request into text: Android's recognizer on the phone, the phone's speech service, or the built-in English model. Only what your phone has is listed. |
 | **Speaks back** | Whether Tap talks, a sample, and a link to Android's voice and language settings. |
 | **Allowed apps** | One switch for all apps and one for each. Changes count from the next request. |
@@ -82,13 +82,76 @@ on your ChatGPT plan. You can review
 plan and credit access in [ChatGPT usage settings](https://chatgpt.com/#settings/usage). Sign-in
 with ChatGPT does not include
 [speech recognition](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
-so Android or the built-in model does that part. Claude and Gemini are listed as unavailable because
+so Android or the built-in model does that part. Claude works only through [your computer](#your-computer) and Gemini not at all, because
 [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) and
 [Google](https://geminicli.com/docs/resources/tos-privacy/) do not let other apps use their plans.
 
 The wake phrase is always recognized on the phone by the built-in model. With **On this phone** or
 **Built-in English**, requests are too. The **Phone's speech service** may send audio to the company
 that makes it, often Google.
+
+### Your computer
+
+Ask Tap can use Codex or Claude on your computer, with the sign-in they have there. The phone still does
+everything in the apps; the computer only thinks. In the app this is **Provider → Remote**, where **How to set it up**
+has these steps too.
+
+1. Install the program `tap-companion` (Python 3.10 or newer). It is separate from the other Tap tools and needs none of them:
+
+    ```bash
+    pip install 'tap-companion[claude] @ git+https://github.com/NoamCohen48/tap#subdirectory=clients/companion'
+    ```
+
+    Then set up at least one of these:
+
+    - **Codex**: the [Codex CLI](https://developers.openai.com/codex/cli) 0.179 or newer, after `codex login` with
+      ChatGPT. It runs on your ChatGPT plan.
+    - **Claude**: an API key or cloud account. See below for a Claude plan.
+2. Run `tap-companion start`. It shows an address and a code when no phone is paired. On macOS and on
+   Linux with a systemd user manager, it installs a service that starts at login and restarts after a crash.
+   On Linux it runs while you are logged in. To also run before login and after logout, you can enable lingering
+   for your account with `loginctl enable-linger`. Where there is no user service manager, it starts a background
+   process that will not come back after a restart. Plain `tap-companion` stays in the terminal.
+3. On the phone, open **Provider → Remote → Pair** and enter both. The code works once; the phone then
+   stays paired.
+
+The phone has to reach the computer: the same Wi-Fi, or a private network such as Tailscale with the
+computer's address there. A firewall on the computer has to let port 8765 in. The connection is encrypted, and the
+code makes sure that it is your computer.
+
+**Remote** then has a card for each program the computer can use, with all the models it has there. Tap a card to use
+it, or **Model** to choose another. A program that is off says why. `start --model codex/NAME` offers only the models
+you name. Tap the computer's name to switch to another one, add one or remove it.
+
+The service keeps the options you pass to `start`, plus your current `PATH` and, if set,
+`CODEX_HOME` and `CLAUDE_CONFIG_DIR`. It does not inherit API keys or cloud settings from your shell.
+For Claude with an API key or cloud settings in your environment, use `tap-companion serve`.
+
+If something does not work, run `tap-companion doctor` first: it checks the sign-in of Codex and Claude without
+asking them anything, the network, and whether a firewall is on.
+
+| Command | What it does |
+| --- | --- |
+| `tap-companion start`, `stop` | Installs and starts the user service, or runs in the background without a service manager. Run `start` with new options to update the service. `stop` ends it and removes it from login. |
+| `tap-companion status` | Shows whether it runs as a service or a process, its address and models, and which phone is talking. |
+| `tap-companion pair` | Shows the address and code again, to add another phone. |
+| `tap-companion phones` | Lists the paired phones and when each was last seen. |
+| `tap-companion phones remove NAME` | Ends a phone's conversation and locks it out until it is paired again. `--all` removes every phone. |
+| `tap-companion phones rename NAME NEW` | Gives a phone another name, such as when two are the same model. |
+| `tap-companion logs` | Shows what happened. `-f` goes on with new lines, `-n 200` shows more. |
+| `tap-companion doctor` | Checks the models, the network and the firewall. |
+
+The log is `~/.tap/companion/companion.log`. It has connections, the names of the steps and how long they took, and
+errors, but not what you said, what was on the screen or what Tap answered. Two files of 1 MB are kept.
+
+Removing the computer in the app also removes the phone here, if the computer can be reached at that moment.
+
+!!! warning "Claude on a Claude plan"
+    Anthropic does not let other products
+    [offer the claude.ai sign-in](https://code.claude.com/docs/en/legal-and-compliance), and does not say whether
+    a program of your own may use Claude Code on your plan. So this is off. To use it for yourself all the same, sign in to
+    Claude Code and run `tap-companion start --claude-plan`. Whether your use fits Anthropic's terms is yours to check.
+    An `ANTHROPIC_API_KEY` that is set is used, and billed, first.
 
 ### A custom provider
 

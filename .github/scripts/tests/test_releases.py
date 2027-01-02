@@ -231,7 +231,7 @@ class BundleTests(unittest.TestCase):
             zipped.writestr("tap-0.1.0/bin/tap", "#!/bin/sh\n")
         for tag in ("manylinux_2_34_x86_64", "macosx_15_0_arm64"):
             (self.assets / f"tap_daemon-0.1.0-py3-none-{tag}.whl").write_bytes(b"wheel")
-        for package in bundles.PACKAGES:
+        for package in bundles.PACKAGES + bundles.SEPARATE:
             with zipfile.ZipFile(self.assets / f"{package}-0.1.0-py3-none-any.whl", "w") as zipped:
                 zipped.writestr(f"{package}-0.1.0.dist-info/METADATA", "Metadata-Version: 2.1\nVersion: 0.1.0\n")
                 if package in ("tap_studio", "tap_watcher", "tap_explorer", "tap_test"):

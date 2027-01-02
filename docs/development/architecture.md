@@ -80,7 +80,7 @@ The view of one run is `web/run`: `tap-test` shows it, and the server bundles a 
 | App library | `device/sync-sdk/` | `:device:sync-sdk`, an optional library an app can ship to report when it is busy (experimental) |
 | Bounds library | `device/bounds-sdk/` | `:device:bounds-sdk`, an optional library for debug builds that records the app's View bounds while a video is captured (experimental) |
 | Server | `host/` | `:host:core` (ADB, sessions, journals, driver client, app lifecycle), `:host:daemon` (the `tap` server and CLI), `:host:validation` (device fault-injection suite) |
-| Clients | `clients/` | `:clients:kotlin:sdk`, `:clients:kotlin:junit5`, `clients/python` (`tap-e2e`), `clients/agent` (`tap-agent`), `clients/studio` (`tap-studio`), `clients/watcher` (`tap-watcher`), `clients/explorer` (`tap-explorer`), `clients/test` (`tap-test`) |
+| Clients | `clients/` | `:clients:kotlin:sdk`, `:clients:kotlin:junit5`, `clients/python` (`tap-e2e`), `clients/agent` (`tap-agent`), `clients/studio` (`tap-studio`), `clients/watcher` (`tap-watcher`), `clients/explorer` (`tap-explorer`), `clients/test` (`tap-test`), `clients/companion` (`tap-companion`, for Ask Tap; does not use the server) |
 | Test app | `fixture-app/`, `samples/` | `:fixture-app`, the app the suites run against; `:samples:fixture-tests`, the Kotlin client suite |
 
 Dependencies only point one way: clients depend on `:contracts:api` and nothing else, and

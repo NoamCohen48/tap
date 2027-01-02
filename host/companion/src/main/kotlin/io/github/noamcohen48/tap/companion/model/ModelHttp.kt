@@ -14,7 +14,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Requests to one service, which the log calls [area]. [unreachable] is said when there is no connection. */
-internal class ModelHttp(private val area: String, private val unreachable: String, seconds: Long = 45) {
+internal class ModelHttp(private val area: String, private val unreachable: String, seconds: Long = 45, setUp: OkHttpClient.Builder.() -> Unit = {}) {
     private val Request.label get() = "$method ${url.encodedPath}"
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
@@ -22,6 +22,7 @@ internal class ModelHttp(private val area: String, private val unreachable: Stri
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(seconds, TimeUnit.SECONDS)
         .callTimeout(seconds + 45, TimeUnit.SECONDS)
+        .apply(setUp)
         .build()
 
     suspend fun <T> request(request: Request, read: (Response) -> T): T =

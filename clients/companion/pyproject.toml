@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tap-companion"
+version = "0.5.0"
+description = "Lets the Ask Tap app on a phone use Codex or Claude on your computer"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+# Only for its own certificate. It uses neither the Tap server nor a device.
+dependencies = ["cryptography>=42"]
+classifiers = ["Development Status :: 3 - Alpha", "License :: OSI Approved :: Apache Software License"]
+
+[project.urls]
+Homepage = "https://github.com/NoamCohen48/tap"
+Documentation = "https://noamcohen48.github.io/tap/guide/companion/"
+
+[project.optional-dependencies]
+# Brings Claude Code itself, about 150 MB.
+claude = ["claude-agent-sdk>=0.2.205,<0.3"]
+dev = ["pytest>=8", "claude-agent-sdk>=0.2.205,<0.3"]
+
+[project.scripts]
+tap-companion = "tap_companion.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["tap_companion", "tap_companion.*"]
+
+[tool.setuptools.package-data]
+tap_companion = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

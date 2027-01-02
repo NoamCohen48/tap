@@ -38,6 +38,53 @@ Decisions that hold for the code:
 - **A custom provider is an address and a key,** and speaks chat completions, which most servers have.
   `http` works only within the person's own network. Several calls in one answer count as the first one,
   because not every server can be told to send one.
-- **Claude and Gemini are listed as unavailable.** Neither lets another app sign in with a plan:
+- **The Provider screen first asks how, then which** (owner's design, 2027-01): Direct, Remote or Custom, then the
+  service and its model. One list of everything mixed services with ways to reach them, and showed Claude as not
+  available next to a computer that had it. Choices open in the app's own sheet, never in Android's dialog.
+- **The computer tells what it has:** every model its programs list, and why a program is off. The lists are read in the
+  background and kept, so a new model needs no update and the phone does not wait.
+- **The computer's side is a program of its own, `tap-companion`** (`clients/companion`; owner's decision, 2027-01). Its
+  users want a phone assistant, not a test tool, so it needs neither `tap-agent` nor the Python client or the server.
+  It has its own small Codex and Claude harnesses: those of `goal` end with a goal and its deadline, these stay
+  open and wait for a person. It is on the release, but not in the bundles for test projects. The harness runs the model and its tools wait for the phone, so
+  the phone asks for each step with a request, as it does with every provider. An action from before the
+  person's last words is answered with "not done" and those words.
+- **Pairing is an address and a one-time code,** not a QR code: that needs the camera, or a link that many
+  camera apps do not open. The computer signs its own certificate. Each side proves the code together with the
+  certificate's hash, slowly (PBKDF2), so somebody in between can neither pass as the other nor find the code.
+- **The commands of `tap-companion` ask the running one,** over its own connection, with a key in `running.json`
+  that only its owner can read. So there is one place that knows the phones, and a file left behind by a killed
+  process means nothing. Each phone has a key and a name of its own; removing it also ends its conversation.
+- **The computer's log has no words, screens, answers or tool arguments,** unlike the phone's, which shows what was
+  heard: a file on a computer is easier to copy along. `doctor` asks no model anything.
+- **One started Codex waits for the next conversation,** since it takes seconds to start.
+- **Claude and Gemini cannot be signed in to on the phone.** Neither lets another app sign in with a plan:
   [Anthropic](https://code.claude.com/docs/en/legal-and-compliance),
-  [Google](https://geminicli.com/docs/resources/tos-privacy/).
+  [Google](https://geminicli.com/docs/resources/tos-privacy/). On the computer, Claude Code runs unmodified with
+  its own sign-in, and a plan only when its owner opts in with `--claude-plan`. Google's
+  [terms](https://antigravity.google/terms) allow other programs to run its Antigravity CLI, but not as a raw model
+  behind another agent loop; it is not built yet. Neither is GitHub Copilot, whose
+  [SDK](https://github.com/github/copilot-sdk) is made for other apps and a person's own plan.
+- **Possible, not built: Claude Code itself on the phone** (owner's decision, 2027-01: keep the idea, do not build it).
+  Tried by hand on an Android 15 x86_64 emulator with the unmodified 2.1.358 `linux-x64-musl` build:
+    - It runs from `/data/local/tmp` as the shell user when started through musl's loader
+      (`ld-musl-x86_64.so.1 --library-path ./lib ./claude`). Started directly it fails: Android has no such loader.
+    - It has no DNS there (no `/etc/resolv.conf`). With `HTTPS_PROXY` set to a proxy on loopback it reached
+      Anthropic, which refused a made-up key. `claude auth login --claudeai` printed its link and waited for the code.
+    - Ask Tap would download it from Anthropic (about 340 MB), start it through the Wireless debugging shell, run
+      the proxy, and serve its tools. Claude Code would do the sign-in and keep the login.
+    - Not known: the `linux-arm64-musl` build on a real phone, memory and battery, whether Android lets it live, a
+      signed-in conversation. Anthropic does not support Android, and its terms do not address this use.
+- **Ask Tap does not send requests to Anthropic on a plan itself.** That means using the login of Claude Code in
+  another program, which Anthropic [does not allow](https://code.claude.com/docs/en/legal-and-compliance). Its
+  Java SDK would run in the app, but needs an API key, which is billed per use. The Agent SDK is for Python and
+  TypeScript and runs Claude Code underneath.
+
+
+### Companion at login
+
+`tap-companion start` installs a systemd user unit or a launchd LaunchAgent so the companion survives the
+terminal's service scope and comes back after a crash or at login. The service runs the foreground server
+and keeps only the executable search path and harness configuration directory overrides from the calling
+environment. `stop` unloads and removes the service before stopping any foreground server. Without a user
+service manager, `start` falls back to a detached process.

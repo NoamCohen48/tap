@@ -19,7 +19,8 @@ setup in the `build-logic/` convention plugins.
 git clone https://github.com/NoamCohen48/tap.git && cd tap
 python -m venv .venv
 .venv/bin/pip install -e "clients/python[dev]" -e clients/agent -e "clients/studio[dev]" \
-  -e "clients/watcher[dev]" -e "clients/explorer[dev]" -e "clients/test[dev]"
+  -e "clients/watcher[dev]" -e "clients/explorer[dev]" -e "clients/test[dev]" \
+  -e "clients/companion[dev]"
 (cd clients/studio/web && bun install && bun run build)    # the tap-studio page
 (cd clients/watcher/web && bun install && bun run build)   # the tap-watcher page
 (cd clients/explorer/web && bun install && bun run build)  # the tap-explorer page
@@ -52,6 +53,7 @@ No device needed. Run them before every pull request:
 .venv/bin/pytest clients/watcher/tests
 .venv/bin/pytest clients/explorer/tests
 .venv/bin/pytest clients/test/tests
+.venv/bin/pytest clients/companion/tests
 (cd clients/studio/web && bun run test)
 (cd clients/watcher/web && bun run test)
 (cd clients/explorer/web && bun run test)
@@ -59,7 +61,7 @@ No device needed. Run them before every pull request:
 (cd web/run && bun run test)
 ```
 
-Run Studio, watcher, explorer and test in separate pytest invocations: their test packages share the name
+Run Studio, watcher, explorer, test and companion in separate pytest invocations: their test packages share the name
 `tests` and conflict when collected together in the default import mode.
 
 ## Client suites

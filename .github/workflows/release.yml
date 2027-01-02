@@ -225,7 +225,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [python, agent, studio, watcher, explorer, test]
+        project: [python, agent, studio, watcher, explorer, test, companion]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -256,6 +256,9 @@ jobs:
             agent)
               python -m pytest -q clients/agent/tests
               package=tap_agent ;;
+            companion)
+              python -m pytest -q clients/companion/tests
+              package=tap_companion ;;
             studio|watcher|explorer|test)
               (cd "clients/$PROJECT/web" && bun install --frozen-lockfile)
               python "clients/$PROJECT/scripts/gen_protos.py" --check
@@ -271,7 +274,7 @@ jobs:
             assert m.version('$package') == '$PACKAGE_VERSION'"
           case "$PROJECT" in
             agent) tap-agent --help > /dev/null ;;
-            studio|watcher|explorer|test) "tap-$PROJECT" --version ;;
+            studio|watcher|explorer|test|companion) "tap-$PROJECT" --version ;;
           esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
