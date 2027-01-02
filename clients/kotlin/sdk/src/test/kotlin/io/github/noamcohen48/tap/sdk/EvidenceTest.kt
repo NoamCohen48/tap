@@ -174,7 +174,7 @@ class EvidenceTest {
                     .apply(change),
             ).setScreen(
                 ScreenProto.newBuilder().setDisplayWidth(200).addNodes(
-                    NodeProto.newBuilder().setText("Card declined").addFlags(NodeFlag.FLAG_ENABLED),
+                    NodeProto.newBuilder().setText("Card declined").addFlags(NodeFlag.FLAG_ENABLED).setWeb(true),
                 ).addToasts(ToastEvent.newBuilder().setToast(ToastProto.newBuilder().setText("Try again").setPackageName("com.shop"))),
             ).setJpeg(ByteString.copyFromUtf8("jpeg"))
             .build()
@@ -201,6 +201,7 @@ class EvidenceTest {
         assertEquals(listOf(Toast("Try again", "com.shop")), evidence.screen?.toasts)
         assertEquals(EvidenceMoment.AFTER_FAILURE, evidence.moment)
         val node = evidence.screen!!.nodes.single()
+        assertTrue(node.web)
         assertEquals("Card declined" to setOf(NodeState.ENABLED), node.text to node.states)
         assertEquals(40, evidence.screenPart.afterCommandMs)
         assertEquals(ImageFormat.JPEG, evidence.image!!.format)

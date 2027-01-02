@@ -552,6 +552,10 @@ message ElementSnapshot {
   optional Range range = 21;
   // Editable text (`AccessibilityNodeInfo.isEditable`), whatever its class.
   bool editable = 22;
+  // Part of a web page (drawn by Chromium in a WebView or a browser), the page's root included; the
+  // WebView that holds the page is not. Of such a node Android is not told whether it is checked, nor
+  // what covers it inside the page.
+  bool web = 23;
 }
 
 // Immutable values in the match order of `snapshots`; no persistent node identities.

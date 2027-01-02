@@ -14,7 +14,7 @@ import java.io.Writer
  * The diagnostic hierarchy dump: the XML `UiDevice.dumpWindowHierarchy` writes (uiautomator
  * 2.4 `AccessibilityNodeInfoDumper`: same elements, attributes, visible-children rule and
  * clipped bounds), plus the field state that dump leaves out: `showing-hint`,
- * `content-invalid`, `error`, `window-type`, `editable` and what the node accepts: `actions` (the
+ * `content-invalid`, `error`, `window-type`, `editable`, `web` (part of a web page) and what the node accepts: `actions` (the
  * standard actions Tap can perform on it, by their `StandardAction` names, space-separated) and
  * `custom-actions` (its custom action labels, one per line). Written independently, not copied, so
  * the extra attributes need no fork of UiAutomator. Diagnostic only: never on the selector or
@@ -119,6 +119,7 @@ internal object HierarchyDump {
             add("content-invalid" to node.isContentInvalid.toString())
             add("error" to node.error?.toString().orEmpty())
             add("editable" to node.isEditable.toString())
+            add("web" to WebNodes.isWeb(node).toString())
             val (standard, custom) = AccessibilityActionCommands.offered(node)
             add("actions" to standard.joinToString(" ") { it.name })
             add("custom-actions" to custom.joinToString("\n"))

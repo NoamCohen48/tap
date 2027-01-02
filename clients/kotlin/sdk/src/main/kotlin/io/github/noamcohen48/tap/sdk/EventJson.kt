@@ -215,6 +215,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ElementSnapshot):
     if (value.getCustomActionsList().isNotEmpty()) put("custom_actions", JsonArray(value.getCustomActionsList().mapIndexed { index, item -> JsonPrimitive(item) }))
     if (value.hasRange()) put("range", eventJson(value.getRange()))
     if (value.getEditable()) put("editable", JsonPrimitive(value.getEditable()))
+    if (value.getWeb()) put("web", JsonPrimitive(value.getWeb()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Error): JsonObject = buildJsonObject {
@@ -484,6 +485,7 @@ internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.ScreenNode): Json
     if (value.getActionsList().isNotEmpty()) put("actions", JsonArray(value.getActionsList().mapIndexed { index, item -> if (item.name == "UNRECOGNIZED") JsonPrimitive(value.getActionsValueList()[index]) else JsonPrimitive(item.name) }))
     if (value.getCustomActionsList().isNotEmpty()) put("custom_actions", JsonArray(value.getCustomActionsList().mapIndexed { index, item -> JsonPrimitive(item) }))
     if (value.hasFullBounds()) put("full_bounds", eventJson(value.getFullBounds()))
+    if (value.getWeb()) put("web", JsonPrimitive(value.getWeb()))
 }
 
 internal fun eventJson(value: io.github.noamcohen48.tap.api.v1.Scroll): JsonObject = buildJsonObject {

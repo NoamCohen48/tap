@@ -115,6 +115,9 @@ class ScreenNode:
     """The standard actions the node offers that Tap can perform (``Element.perform_action``)."""
     custom_actions: tuple[str, ...] = ()
     """The labels of the custom actions the node offers (``Element.perform_custom_action``)."""
+    web: bool = False
+    """Part of a web page, its root included; the ``WebView`` around the page is not. Whether such a node is
+    checked is not known, nor what covers it inside the page (``docs/guide/web-views.md``)."""
 
 
 @dataclass(frozen=True)

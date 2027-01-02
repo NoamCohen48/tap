@@ -103,6 +103,7 @@ internal class QueryCommands(
                 .setChildCount(element.childCount)
                 .setShowingHint(node.isShowingHintText)
                 .setEditable(node.isEditable)
+                .setWeb(WebNodes.isWeb(node))
                 .apply {
                     val (standard, custom) = AccessibilityActionCommands.offered(node)
                     addAllActions(standard)

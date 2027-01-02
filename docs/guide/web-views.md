@@ -31,7 +31,20 @@ Tap sees what the page tells Android's accessibility services, not its HTML. CSS
 | Elements in an `<iframe>` or a shadow root | found like the others |
 | `aria-hidden="true"`, text drawn on a `<canvas>` | not found |
 
-To see what a page gives, take a `tap-agent snapshot` or `device.screen_snapshot()` of it.
+## Telling web from native
+
+Most tests need not know. Where it matters, for example because of the [limits](#limits) below, snapshots say it:
+
+- `element.snapshot().web` and the `web` of a `device.screen_snapshot()` node are true for everything in the page.
+- `tap-agent snapshot` prints `web` on the line, and Tap Studio shows a `web` tag on the selected element.
+
+```console
+$ tap-agent snapshot
+@e5  [TextView]  "Your order"  id=title
+@e32  [CheckBox]  "I agree"  id=agree  web  accepts=tap,actions
+```
+
+One screen often has both kinds. The `WebView` around a page is a native view, so its own `web` is false.
 
 ## Waiting for the page
 
@@ -56,8 +69,8 @@ app.element(res("sizes")).scroll_until(text("XL"))             # <div id="sizes"
   dialog to be gone, and after scrolling to an element near a bar at the edge, scroll a little further. Windows over
   the `WebView`, such as the keyboard, are seen.
 - **Whether a checkbox or radio button is on is not reported.** `is_checked()` is always `False` and
-  `wait(...).checked()` times out, because Chromium tells this only to screen readers. `snapshot().checkable` is
-  `False` too, which tells the two cases apart. Check something else the tick changes.
+  `wait(...).checked()` times out, because Chromium tells this only to screen readers. `snapshot().web` tells
+  you that you are looking at one of these. Check something else the tick changes.
 - **`set_text` in rich text (`contenteditable`) changes the text, but the page gets no `input` event**, so an editor may not
   notice. Use `type_text` there. Ordinary fields get the event from both.
 - **A password can be read back.** While Android's "Show passwords" setting is on, which is the default, `text()` of a password

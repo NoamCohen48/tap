@@ -627,6 +627,7 @@ class DeviceCommandsTest : TapClientFixture() {
                                     .addActions(io.github.noamcohen48.tap.api.v1.StandardAction.A11Y_COLLAPSE)
                                     .addActionsValue(999)
                                     .addCustomActions("Archive")
+                                    .setWeb(true)
                                     .setRange(
                                         io.github.noamcohen48.tap.api.v1.Range
                                             .newBuilder()
@@ -655,6 +656,7 @@ class DeviceCommandsTest : TapClientFixture() {
                         val snapshot = card.snapshot()
                         assertEquals(listOf(StandardAction.COLLAPSE), snapshot.actions)
                         assertEquals(listOf("Archive"), snapshot.customActions)
+                        assertTrue(snapshot.web)
                         assertEquals(Range(RangeType.INT, 0f, 100f, 20f), snapshot.range)
                         card.performAction(StandardAction.EXPAND)
                         card.performCustomAction("Archive")

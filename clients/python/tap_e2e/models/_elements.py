@@ -147,3 +147,6 @@ class ElementSnapshot:
     """The node's range, when it is a range node (``Element.set_progress``)."""
     editable: bool = False
     """Editable text (``isEditable``), whatever its class."""
+    web: bool = False
+    """Part of a web page. ``checked`` then says nothing, and a cover inside the page is not seen
+    (``docs/guide/web-views.md``)."""

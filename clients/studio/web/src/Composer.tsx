@@ -258,6 +258,11 @@ function Selected({
         {node.text && <span className="label">“{node.text}”</span>}
         {isScrollable(node) && <span className="tag">scrollable</span>}
         {isEditable(node) && <span className="tag">editable</span>}
+        {node.web && (
+          <span className="tag" title="Part of a web page: Tap cannot tell whether it is checked, nor what covers it inside the page">
+            web
+          </span>
+        )}
         {!onScreen && <span className="tag warn">not on the current screen</span>}
       </div>
       {candidates.length === 0 ? (

@@ -222,6 +222,7 @@ internal fun redactElementSnapshot(value: io.github.noamcohen48.tap.api.v1.Eleme
         addAllActionsValue(value.getActionsValueList())
         if (value.hasRange()) setRange(redactRange(value.getRange(), redact))
         setEditable(value.getEditable())
+        setWeb(value.getWeb())
     }.build()
 
 internal fun redactError(value: io.github.noamcohen48.tap.api.v1.Error, redact: (String) -> String): io.github.noamcohen48.tap.api.v1.Error =

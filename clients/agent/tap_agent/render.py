@@ -102,6 +102,8 @@ def node_line(node: ScreenNode, context: str = "") -> str:
     short_id = _short_id(node)
     if short_id:
         parts.append(f"id={short_id}")
+    if node.web:
+        parts.append("web")
     flags = node.flags
     for flag, word in (
         (NodeFlag.FOCUSED, "focused"),
@@ -428,6 +430,8 @@ def element_line(element: ElementSnapshot) -> str:
     if name:
         package, sep, entry = name.partition(":id/")
         parts.append(f"id={entry if sep and package == element.package_name else name}")
+    if element.web:
+        parts.append("web")
     for flag, word in ((element.focused, "focused"), (element.checked, "checked"), (element.selected, "selected"),
                        (element.scrollable, "scrollable"), (not element.enabled, "disabled")):
         if flag:

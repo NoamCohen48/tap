@@ -221,6 +221,7 @@ def screen_node(node: ScreenNode) -> tap.ScreenNode:
         password=node.password,
         showing_hint=node.showing_hint,
         content_invalid=node.content_invalid,
+        web=node.web,
         interactive=node.interactive,
         by_index=node.by_index,
         change=_CHANGES[node.change],

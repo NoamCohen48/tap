@@ -38,6 +38,8 @@ internal class DumpNode(
     val windowType: Int = 0,
     /** `editable`: `AccessibilityNodeInfo.isEditable`, whatever the class. */
     val editable: Boolean = false,
+    /** `web`: part of a web page. */
+    val web: Boolean = false,
     /** `actions`: the `StandardAction` names the node offers, in dump order. */
     val actions: List<String> = emptyList(),
     /** `custom-actions`: the node's custom action labels. */
@@ -212,6 +214,7 @@ internal object HierarchyParser {
                     contentInvalid = attributes.flag("content-invalid"),
                     error = attributes.present("error"),
                     editable = attributes.flag("editable"),
+                    web = attributes.flag("web"),
                     actions = attributes.present("actions")?.split(' ')?.filter { it.isNotEmpty() }.orEmpty(),
                     customActions = attributes.present("custom-actions")?.split('\n').orEmpty(),
                     fullBounds = if (parent == null) attributes.bounds("full-bounds") else null,

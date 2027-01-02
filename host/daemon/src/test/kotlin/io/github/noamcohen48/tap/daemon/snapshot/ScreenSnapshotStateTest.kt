@@ -81,6 +81,14 @@ class ScreenSnapshotStateTest {
     }
 
     @Test
+    fun `a node of a web page is marked, the WebView around it is not`() {
+        val dump = { web: String -> Dumps.wrap("<node class=\"android.webkit.WebView\" package=\"p\" web=\"false\"><node class=\"android.widget.Button\" package=\"p\"$web/></node>") }
+        assertEquals(listOf(false, true), ScreenSnapshots.screen(dump(" web=\"true\"")).nodes.map { it.web })
+        // An older driver does not say.
+        assertEquals(listOf(false, false), ScreenSnapshots.screen(dump("")).nodes.map { it.web })
+    }
+
+    @Test
     fun `the snapshot reports the display the dump was taken on`() {
         val dump = { root: String ->
             "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>$root" +
