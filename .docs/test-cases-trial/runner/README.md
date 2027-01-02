@@ -13,6 +13,7 @@ that the result can be checked. It needs a running `tap` daemon, the Python clie
 | `run2.py` | edits, ways out, form open while something else acts, snooze, copy, multi-select, time zone | yes |
 | `run3.py` | widget, sorting, new tasks, sharing, reminders that fire | yes |
 | `run4.py` | timer, drawer lists, subtask form, own repeat, search, drag, clearing | yes |
+| `run5.py` | written after the blind score: both directions, twice in a row, other sizes and zones. `run.py` loads `run4` only; import `run5` there to use it | yes |
 | `rep.py` | groups the flags | no |
 
 `setup.sh SERIAL`, `onb.py SERIAL`, `widget.py SERIAL`, then `run.py SERIAL OUT PROGRAMS FROM:TO`.
