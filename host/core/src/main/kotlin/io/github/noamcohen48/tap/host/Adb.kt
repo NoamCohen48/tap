@@ -345,11 +345,26 @@ open class Adb internal constructor(
             )
     }
 
+    /**
+     * Removes the forward from [hostPort]. One that is already gone counts as removed: the ADB server
+     * drops a device's forwards when its connection ends, as when adbd restarts.
+     */
     open suspend fun removeForward(
         serial: String,
         hostPort: Int,
     ) {
-        exec(serial, "forward", "--remove", "tcp:$hostPort")
+        try {
+            exec(serial, "forward", "--remove", "tcp:$hostPort")
+        } catch (failure: AdbCommandException) {
+            val left =
+                try {
+                    forwards(serial)
+                } catch (unlisted: AdbCommandException) {
+                    failure.addSuppressed(unlisted)
+                    throw failure
+                }
+            if (left.any { it.hostPort == hostPort }) throw failure
+        }
     }
 
     open suspend fun forwards(serial: String): List<Forwarding> =

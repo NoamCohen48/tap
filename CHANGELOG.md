@@ -50,6 +50,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server**: a command no longer stalls now and then, for up to a second, while the history is written to disk.
 - **Server**: `tap doctor` no longer exits 1 with `port forward … has no session` or `the driver is running with no session`
   when it runs just as the server ends an idle driver (`--driver-idle-timeout-ms`).
+- **Server**: detaching no longer quarantines a healthy device whose `adbd` restarted during the session (`adb root`, a network device
+  that reconnected). The port forward it could not remove was already gone.
 
 ## 0.5.0 — 2026-12-27
 
