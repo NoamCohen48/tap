@@ -26,6 +26,28 @@ Decisions that hold for the code:
   still resolved by the driver, one match at a time.
 - **The wake word runs in the app.** Android offers the low-power detector only to the chosen assistant and
   for enrolled phrases. The microphone closes while the phone is locked, and silence is not recognized.
+- **Tap does not fight for the microphone, it says who won.** Android silences every recording but that of the app on
+  the screen, or else of the one that started last (`AudioPolicyService::updateUidStates_l`, Android 16), and reports no
+  error. `MicWatch` reads it from `isClientSilenced`. Android's recognizer records in a session of its own, so there it is
+  the recording that appeared since and is silent. Only the chosen assistant and accessibility services
+  share a microphone: with phone control on, a recording of Ask Tap goes on beside another app’s (`MicWatchDeviceTest`, Android 15).
+- **A phone that can't be used ends the conversation at once, out loud.** The driver starts together with the
+  conversation, and its failure used to wait for the first action, while the card said “Listening”.
+- **Phone control is an accessibility service** (owner's decision, 2027-01). Wireless debugging goes off with every change of
+  Wi-Fi, and nothing an app may do by itself gives it back. Of the ways that need no other device, only this one is set up once and
+  then lasts through networks, restarts and updates. Accepted in return: some banking apps refuse to run with it, a force stop turns
+  it off, and Google Play would not allow it. Wireless debugging stays as the other way and is used only while the service is off.
+- **The service runs the driver's own commands.** `device/driver/screen` has them over a small `Screen` interface. The test
+  driver implements it with UiAutomation, Ask Tap with the service, and both run them in a `CommandPipeline`.
+  What differs is how a stroke reaches the screen: `dispatchGesture` takes a whole stroke, so it has no frame timing of Tap's.
+- **It does not set `isAccessibilityTool`.** It isn't one, so what apps mark `accessibilityDataSensitive` stays hidden from it.
+- **The card is an accessibility overlay while the service is on,** which needs no permission to show over other apps.
+- **USB debugging keeps the helper alive, not Binder.** Android turns Wireless debugging off when the Wi-Fi or its access
+  point changes (`AdbDebuggingManager`), and stops `adbd` only when USB debugging is off too (`AdbService.stopAdbd`). Stopping
+  `adbd` kills what was started through it. Tried on Android 15: a process started like the helper
+  was killed with both off. That it outlives a change of Wi-Fi with USB debugging on follows from the source and is not
+  tried on a phone yet. The helper already talks over
+  loopback, which needs no Wi-Fi; Binder would change the channel, not who lives.
 - **Questions are spoken, and the same answers are shown as buttons** for when talking is not possible.
 - **Allowed apps store "all" with its exceptions.** Turning one app off keeps the rest, and apps installed
   later are included.

@@ -1,6 +1,5 @@
 package io.github.noamcohen48.tap.driver
 
-import io.github.noamcohen48.tap.api.v1.Tap
 import io.github.noamcohen48.tap.wire.v1.Request
 
 /**
@@ -13,7 +12,7 @@ import io.github.noamcohen48.tap.wire.v1.Request
  * hooks run on the connection's reader thread; tap hooks run on the command executor, after
  * the mutation gate.
  */
-interface FaultHooks {
+interface FaultHooks : TapHooks {
     /**
      * Called once per authenticated connection, before any request is read. [abortConnection]
      * resets the socket (RST, no `CLOSE`), for faults that must cut the transport while
@@ -30,18 +29,6 @@ interface FaultHooks {
     /** Reader lane, right after [requestId] was accepted and before it is screened. */
     fun afterAcceptance(
         request: Request,
-        requestId: Long,
-    ) {}
-
-    /** Executor: a `tap` passed the mutation gate and is about to click. */
-    fun beforeTapClick(
-        command: Tap,
-        requestId: Long,
-    ) {}
-
-    /** Executor: a `tap` clicked; its result is definitive. */
-    fun afterTapClick(
-        command: Tap,
         requestId: Long,
     ) {}
 

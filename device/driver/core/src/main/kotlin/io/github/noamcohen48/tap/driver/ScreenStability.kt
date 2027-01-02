@@ -269,13 +269,3 @@ internal object PixelGrid {
 
     const val QUANTISE_MASK = 0x00F0F0F0
 }
-
-/** Recycles a raw node info (a no-op from API 33), ignoring one that was already recycled. */
-@Suppress("DEPRECATION")
-internal fun recycleQuietly(node: AccessibilityNodeInfo) {
-    try {
-        node.recycle()
-    } catch (_: IllegalStateException) {
-        // Already recycled.
-    }
-}

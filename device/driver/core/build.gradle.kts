@@ -3,7 +3,7 @@ plugins {
 }
 
 /*
- * The driver's product code: the TAP1 server, the command engine binding and every UiAutomator
+ * The driver's product code: the TAP1 server, the command engine binding and every UiAutomation
  * command. An ordinary Android library so lint and JVM unit tests apply to it; `:device:driver`
  * only adds the thin instrumentation entry point that runs it inside the driver test APK.
  */
@@ -31,8 +31,7 @@ android {
 }
 
 dependencies {
-    api(project(":contracts:protocol"))
-    api(project(":device:driver:command-engine"))
+    api(project(":device:driver:screen"))
     api(libs.androidx.uiautomator)
 
     testImplementation(libs.junit4)

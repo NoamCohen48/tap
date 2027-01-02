@@ -61,7 +61,7 @@ internal class PermissionCommands(
             try {
                 single(name, "$choice")
             } catch (error: CommandFailure) {
-                radio?.let(::recycleQuietly)
+                radio?.let { recycleQuietly(UiElement(it)) }
                 throw error
             }
         try {
@@ -69,13 +69,13 @@ internal class PermissionCommands(
             if (radio != null && radio.accessibilityNodeInfo.windowId != button.accessibilityNodeInfo.windowId) {
                 throw CommandFailure(ErrorCode.ERR_AMBIGUOUS, message = "$accuracy and $choice are offered by different permission dialogs")
             }
-            radio?.let(displays::of)
-            displays.of(button)
+            radio?.let { displays.of(UiElement(it)) }
+            displays.of(UiElement(button))
             context.markMutationStarted()
             radio?.click()
             button.click()
         } finally {
-            radio?.let(::recycleQuietly)
+            radio?.let { recycleQuietly(UiElement(it)) }
             button.recycle()
         }
     }
@@ -90,7 +90,7 @@ internal class PermissionCommands(
             1 -> matches.single()
             0 -> throw CommandFailure(ErrorCode.ERR_NOT_FOUND, message = "No permission dialog offers $what")
             else -> {
-                matches.forEach(::recycleQuietly)
+                matches.forEach { recycleQuietly(UiElement(it)) }
                 throw CommandFailure(ErrorCode.ERR_AMBIGUOUS, message = "${matches.size} permission dialog controls offer $what")
             }
         }

@@ -101,9 +101,9 @@ also proves that abruptly disconnecting one device's authenticated transport doe
 second device's existing session. These guarantees are intentionally stronger than adopting
 either upstream session model unchanged.
 
-## Android companion bootstrap
+## Ask Tap bootstrap
 
-Companion uses [WADB 1.0.1](https://central.sonatype.com/artifact/com.trinadhthatakula/wadb)
+Ask Tap uses [WADB 1.0.1](https://central.sonatype.com/artifact/com.trinadhthatakula/wadb)
 (Apache-2.0) for authorized Wireless debugging pairing and shell startup. The shell helper
 installs the bundled driver.
 It connects only to the phone's loopback. The app keeps the driver in its own package, and the

@@ -3,6 +3,16 @@
 Ideas for making Ask Tap better, in the suggested order; not approved work. What is decided and built is in
 `ask-tap-design.md`. Delete an idea here when it is built or turned down, and record the decision there.
 
+## 0. Less Wireless debugging
+
+Done for most people by the accessibility service. For those who keep Wireless debugging, what is left is starting the helper again,
+after Ask Tap was closed or updated or the phone restarted:
+
+- **Turn Wireless debugging on by itself.** The helper can grant Ask Tap `WRITE_SECURE_SETTINGS`, as it does with
+  showing over other apps. Ask Tap then switches it on when it needs to connect, and off again after. Still needs Wi-Fi,
+  and Android asks once for each access point. The same permission could switch the accessibility service on again
+  after a force stop. To decide: the permission covers many more settings.
+
 ## 1. Better speech recognition
 
 When Tap mishears, everything after it goes wrong. Today speech runs through Android's recognizer or the

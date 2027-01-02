@@ -17,7 +17,7 @@ class PointerGesturesTest {
     private var refuse: (Int) -> Boolean = { false }
     private val densityOf = mutableListOf<Int>()
     private val pointer =
-        PointerGestures({ _, action, _, displayId, awaitAnimations ->
+        PointerGestures(InjectedStrokes { _, action, _, displayId, awaitAnimations ->
             sent += action to displayId
             waited += awaitAnimations
             !refuse(action)
