@@ -68,7 +68,9 @@ internal class ShellBridge private constructor(private val socket: Socket) : Clo
 
     private fun readResult() {
         val result = input.readUTF()
-        check(result.isEmpty()) { result }
+        if (result.isEmpty()) return
+        TapLog.add("phone", result)
+        error(result.lineSequence().first()) // What follows is Android's own output, for the log.
     }
 
     override fun close() = socket.close()

@@ -28,7 +28,7 @@ class PairingReply : BroadcastReceiver() {
                 if (parts.size !in 1..2 || (parts.size == 2 && port == null) || !parts.last().matches(Regex("[0-9]{6}"))) {
                     error(app.getString(R.string.pairing_invalid))
                 }
-                withTimeout(9_000) { (app as CompanionApplication).wirelessHost.pair(parts.last(), port) }
+                withTimeout(9_500) { (app as CompanionApplication).wirelessHost.pair(parts.last(), port) }
                 status.value = app.getString(R.string.paired)
                 show(app, app.getString(R.string.paired), allowReply = false)
             } catch (failure: Exception) {

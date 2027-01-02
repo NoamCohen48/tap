@@ -81,10 +81,10 @@ settings, so you can paste it all into a bug report. The log leaves out what you
 screen, your account and its credentials, and it stays on the phone until you share it. **Test ChatGPT**
 sends one short message on your plan without using the phone. If it passes, look at **Phone control**.
 
-**Phone control → Test the connection** opens **Network & internet** in Android Settings and looks for
-**Airplane mode** while leaving the toggle alone. If Ask Tap can't find the connection port, set
-**Connection port** to the one on the main **Wireless debugging** screen. It differs from the port in
-the pairing dialog.
+**Phone control → Test the connection** opens Android Settings and reads the screen without changing
+anything. If Wireless debugging doesn't answer, turn it off and on again. If Ask Tap still can't find
+it, set **Connection port** to the one on the main **Wireless debugging** screen. It differs from the
+port in the pairing dialog.
 
 **Phone control → Driver** shows whether the driver on the phone is the one inside this version of Ask
 Tap. Ask Tap updates it before a request, and replaces one that was signed with another key. **Update
@@ -167,7 +167,7 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Home | Open Ask Tap after setup | It shows the Hey Tap switch and the settings. |
 | Onboarding | Open a fresh install | The steps follow in order, Back returns to the one before, and the pairing step tells whether Developer options are on. |
 | Pairing | Pair on a fresh Android 12+ phone from the notification | The code authorizes the phone and the connection port is discovered or can be entered separately. |
-| Driver | Run the Settings check from a single Ask Tap install | Ask Tap installs both bundled driver packages. A package-scoped selector taps **Network & internet**, and the app verifies **Airplane mode** and reports success when you return. |
+| Driver | Run the Settings check from a single Ask Tap install | Ask Tap installs both bundled driver packages. It opens Android Settings, reads its screen and reports success when you return. |
 | Driver update | Install a driver signed with another key, then run `DriverStoreDeviceTest` | It is replaced by the bundled one, removed, and installed again. |
 | App scope | Turn on **All apps**, turn one app off, then reopen the list | Every other app shows as on, and the exception is kept after the app restarts. |
 | Questions | Run `ConversationDeviceTest` | A spoken or tapped answer reaches the task, the card can cancel, and a touch goes through the bubble to the app below. |

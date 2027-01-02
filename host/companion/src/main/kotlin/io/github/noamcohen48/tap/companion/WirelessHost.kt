@@ -4,12 +4,12 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import com.trinadhthatakula.wadb.Wadb
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 /** Owns the phone's ADB enrollment and the shell channel for this app process. */
 internal class WirelessHost(private val context: Context) {
@@ -65,26 +65,41 @@ internal class WirelessHost(private val context: Context) {
         bridge?.close()
         bridge = null
         check(paired) { "Pair Tap with this phone first." }
-        val port = discover(pairing = false) ?: manualPort.takeIf { it in 1..65535 }
-            ?: error("Turn on Wireless debugging or set the connection port shown on its main screen.")
-        TapLog.add("phone", "Starting the helper through port $port")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) error("Phone control requires Android 12 or later.")
-        return Wadb.connect(port, IDENTITY).use { adb ->
-            ShellBridge.start(adb, context.applicationInfo.sourceDir)
+        // The phone keeps announcing Wireless debugging for a while after it is turned off.
+        val off = debuggingOn() == false
+        val port = (if (off) null else discover(pairing = false)) ?: manualPort.takeIf { it in 1..65535 && answers(it) }
+            ?: error(if (off) "Wireless debugging is off. Turn it on in Developer options, then try again."
+                else "Wireless debugging doesn’t answer. Turn it off and on again in Developer options, then try again.")
+        TapLog.add("phone", "Starting the helper through port $port")
+        return try {
+            Wadb.connect(port, IDENTITY).use { adb -> ShellBridge.start(adb, context.applicationInfo.sourceDir) }
+        } catch (failure: IOException) {
+            throw IllegalStateException("The phone didn’t let Ask Tap connect. Try again, or use Pair again in Phone control.", failure)
         }
+    }
+
+    /** Null when Android does not tell. */
+    private fun debuggingOn(): Boolean? = try {
+        Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", -1).takeIf { it >= 0 }?.let { it == 1 }
+    } catch (_: SecurityException) {
+        null
     }
 
     private suspend fun discover(pairing: Boolean): Int? = withContext(Dispatchers.Main.immediate) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@withContext null
-        val port = CompletableDeferred<Int?>()
-        val onPort: (Int?) -> Unit = { if (it != null) port.complete(it) }
-        val onError: (java.io.IOException) -> Unit = { port.complete(null) }
+        val announced = Channel<Int>(Channel.UNLIMITED)
+        val onPort: (Int?) -> Unit = { if (it != null) announced.trySend(it) }
+        val onError: (IOException) -> Unit = {
+            TapLog.fail("phone", "Looking for Wireless debugging", it)
+            announced.close()
+        }
         val discovery = if (pairing) {
             Wadb.discoverPairingPort(context, onPort, onError)
         } else {
             Wadb.discoverConnectionPort(context, onPort, onError)
         }
-        discovery.use { withTimeoutOrNull(3_000) { port.await() } }
+        discovery.use { firstOpenPort(announced, 5_000) }
     }
 
     companion object {

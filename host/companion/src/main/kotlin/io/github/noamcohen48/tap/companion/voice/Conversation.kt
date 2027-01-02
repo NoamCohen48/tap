@@ -30,10 +30,12 @@ internal class Conversation(
     /** Returns what Tap said at the end, or null when nothing was asked. */
     suspend fun takeRequest(): String? {
         try {
+            TapLog.add("voice", "Heard Hey Tap")
             update(WakeState.CAPTURING)
             overlay.listening()
             val message = try {
                 val request = hear() ?: return null.also {
+                    TapLog.add("voice", "Heard no request with ${runtime.voice.listener}")
                     overlay.says(runtime.getString(R.string.voice_nothing_heard))
                     delay(1_800)
                 }

@@ -109,9 +109,9 @@
     <string name="phone_overlay_off">Turn on</string>
     <string name="phone_trouble">If something stops working</string>
     <string name="run_check">Test the connection</string>
-    <string name="run_check_help">Opens Android Settings and looks for Airplane mode</string>
+    <string name="run_check_help">Opens Android Settings and reads the screen</string>
     <string name="running">Testing in Android Settings…</string>
-    <string name="passed">It works. Tap opened Network &amp; internet and found Airplane mode.</string>
+    <string name="passed">It works. Tap opened Settings and read the screen.</string>
     <string name="phone_controls_unsupported">Phone control needs Android 12 or later.</string>
     <string name="pair_again">Pair again</string>
     <string name="set_debugging_port">Connection port</string>

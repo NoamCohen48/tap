@@ -19,6 +19,7 @@ object ShellBridgeMain {
     private const val COMPANION_PACKAGE = "io.github.noamcohen48.tap.companion"
     private const val DRIVER_BUSY =
         "Tap’s driver is already in use. If nothing else is using it, open Phone control, then Driver, and reinstall it."
+    private var commandOutput = ""
     private val COMPONENT = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.\$]+")
 
     @JvmStatic
@@ -32,13 +33,14 @@ object ShellBridgeMain {
             Instrumentation().use { driver ->
                 while (true) {
                     val action = input.readUTF()
+                    commandOutput = ""
                     val error = try {
                         when (action) {
                             "PING" -> Unit
                             "START" -> driver.start(input.readUTF(), input.readUTF())
                             "SETTINGS" -> {
                                 check(driver.running) { "Start the Tap driver first." }
-                                check(runCommand("am", "start", "-S", "-W", "-a", "android.settings.SETTINGS") == 0) {
+                                check(runCommand("am", "start", "-S", "-W", "-a", "android.settings.SETTINGS", "-p", SETTINGS_PACKAGE) == 0) {
                                     "Android could not open Settings."
                                 }
                             }
@@ -67,9 +69,10 @@ object ShellBridgeMain {
                         }
                         ""
                     } catch (failure: Exception) {
-                        failure.message.orEmpty().ifEmpty { "The shell helper could not complete the operation." }
+                        failure.message.orEmpty().ifEmpty { "The shell helper could not complete the operation." } +
+                            if (commandOutput.isEmpty()) "" else "\n$commandOutput"
                     }
-                    output.writeUTF(error.take(512))
+                    output.writeUTF(error.take(1_500))
                     output.flush()
                 }
             }
@@ -163,13 +166,15 @@ object ShellBridgeMain {
 
     private fun runCommand(vararg tokens: String, timeoutSeconds: Long = 8): Int {
         val command = ProcessBuilder("/system/bin/${tokens.first()}", *tokens.drop(1).toTypedArray())
-            .redirectOutput(java.io.File("/dev/null"))
-            .redirectError(java.io.File("/dev/null"))
+            .redirectErrorStream(true)
             .start()
+        command.outputStream.close()
+        val said = CompletableFuture.supplyAsync { command.inputStream.bufferedReader().readText() }
         if (!command.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
             command.destroy()
             error("Android did not finish the operation in time.")
         }
+        commandOutput = "${tokens.first()} ended with ${command.exitValue()}: ${said.get(2, TimeUnit.SECONDS).trim().take(1_000)}"
         return command.exitValue()
     }
 }
