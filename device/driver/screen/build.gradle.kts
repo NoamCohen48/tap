@@ -5,7 +5,7 @@ plugins {
 /*
  * The commands that find, read and touch what is on the screen, over the small `Screen` interface. It
  * knows neither instrumentation nor UiAutomator, so an accessibility service can run them too:
- * `:device:driver:core` implements `Screen` for the test driver, Ask Tap (`:host:companion`) for its service.
+ * `:device:driver:core` implements `Screen` for the test driver, Ask Tap (`:host:ask-tap`) for its service.
  */
 android {
     namespace = "io.github.noamcohen48.tap.driver.screen"

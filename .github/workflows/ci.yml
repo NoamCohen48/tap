@@ -106,13 +106,13 @@ jobs:
       - name: Build Ask Tap with its bundled Android driver
         run: >-
           ./gradlew
-          :host:companion:assembleDebug :host:companion:testDebugUnitTest :host:companion:lintDebug
+          :host:ask-tap:assembleDebug :host:ask-tap:testDebugUnitTest :host:ask-tap:lintDebug
       - name: Stage the Ask Tap install bundle
         run: |
           bundle="$RUNNER_TEMP/ask-tap-android"
           mkdir -p "$bundle"
-          cp host/companion/build/outputs/apk/debug/companion-debug.apk "$bundle/ask-tap-debug.apk"
-          cp docs/guide/companion.md "$bundle/README.md"
+          cp host/ask-tap/build/outputs/apk/debug/ask-tap-debug.apk "$bundle/ask-tap-debug.apk"
+          cp docs/guide/ask-tap.md "$bundle/README.md"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ask-tap-android

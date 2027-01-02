@@ -78,7 +78,7 @@ These are the invariants the code is organized around (see `CONTRIBUTING.md` for
 | `contracts/proto` | The one protobuf schema: `tap.v1` (server API), `tap.wire.v1` (device) |
 | `contracts/schema`, `api`, `protocol` | Generated messages; gRPC stubs; TAP1 framing, handshake and validation shared by host and driver |
 | `device/driver`, `driver/core`, `driver/command-engine` | The instrumentation APKs; the Android driver code on UiAutomation and UiAutomator; its pure-JVM command pipeline |
-| `device/driver/screen` | Every command on what the screen shows, over the `Screen` interface. `driver/core` implements it with UiAutomation, Ask Tap (`host/companion`) with an accessibility service, so selectors, checks and gestures exist once |
+| `device/driver/screen` | Every command on what the screen shows, over the `Screen` interface. `driver/core` implements it with UiAutomation, Ask Tap (`host/ask-tap`) with an accessibility service, so selectors, checks and gestures exist once |
 | `device/sync-sdk`, `bounds-sdk` | Optional libraries an app ships in its test build |
 | `host/core` | ADB, journals, device locks, driver and app lifecycle, the driver client |
 | `host/daemon` | The `tap` server and CLI (JVM distribution and native image) |

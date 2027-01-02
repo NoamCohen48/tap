@@ -15,7 +15,7 @@ classifiers = ["Development Status :: 3 - Alpha", "License :: OSI Approved :: Ap
 
 [project.urls]
 Homepage = "https://github.com/NoamCohen48/tap"
-Documentation = "https://noamcohen48.github.io/tap/guide/companion/"
+Documentation = "https://noamcohen48.github.io/tap/guide/ask-tap/"
 
 [project.optional-dependencies]
 # Brings Claude Code itself, about 150 MB.

@@ -21,7 +21,7 @@ from .phones import Phone
 from .server import Companion, Server, address, usable
 
 PORT = 8765
-HELP = "https://noamcohen48.github.io/tap/guide/companion/"
+HELP = "https://noamcohen48.github.io/tap/guide/ask-tap/"
 STARTING = 20.0
 
 

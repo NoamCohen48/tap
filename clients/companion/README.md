@@ -1,6 +1,6 @@
 # tap-companion
 
-The computer's side of [Ask Tap](https://noamcohen48.github.io/tap/guide/companion/), the Android voice assistant.
+The computer's side of [Ask Tap](https://noamcohen48.github.io/tap/guide/ask-tap/), the Android voice assistant.
 It lets the app use Codex or Claude on your computer, with the sign-in they have there. Experimental.
 
 ```console

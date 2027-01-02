@@ -33,7 +33,7 @@ include(":device:bounds-sdk")
 // Host daemon.
 include(":host:core")
 include(":host:daemon")
-include(":host:companion") // experimental Android host for phone-only workflows
+include(":host:ask-tap") // experimental Android host for phone-only workflows
 include(":host:validation")
 
 // Clients (Python lives in clients/python, outside Gradle).

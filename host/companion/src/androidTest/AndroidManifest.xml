@@ -1,6 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <application>
-        <activity android:name="io.github.noamcohen48.tap.companion.OtherRecorder" android:exported="true" />
-    </application>
-</manifest>

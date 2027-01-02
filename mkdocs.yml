@@ -123,7 +123,7 @@ nav:
       - Getting started: guide/getting-started.md
       - Download: download.md
       - The tap server: guide/server.md
-      - Ask Tap: guide/companion.md
+      - Ask Tap: guide/ask-tap.md
       - Finding elements:
           - Selectors: guide/selectors.md
           - App or screen: guide/app-or-screen.md

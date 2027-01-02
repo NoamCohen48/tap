@@ -20,7 +20,7 @@ name the components affected. Earlier releases used independent version lines. T
   list, rename or remove paired phones.
   A log page shows why a request failed and can be copied into a report.
   Tap says so when it can't control the phone, such as with phone control off, and when another app has the microphone.
-  [Ask Tap](docs/guide/companion.md).
+  [Ask Tap](docs/guide/ask-tap.md).
 
 - **Server, SDKs and tap-agent**: `device.data` puts contacts, calendar events, calls and text messages on the device for
   the app under test to find, and detach deletes them. What the device had is never changed. If the test or
