@@ -55,7 +55,9 @@ internal class WirelessHost(private val context: Context) {
         val active = bridge?.takeIf { runCatching { it.ping() }.isSuccess } ?: startBridge()
         bridge = active
         // Before anything that can fail, or the failure could not be shown. Without it the notification tells.
-        if (!Settings.canDrawOverlays(context)) runCatching { active.allowOverlay() }
+        if (!Settings.canDrawOverlays(context)) {
+            runCatching { active.allowOverlay() }.onFailure { TapLog.fail("phone", "Showing over other apps", it) }
+        }
         block(active)
     }
 
@@ -65,6 +67,7 @@ internal class WirelessHost(private val context: Context) {
         check(paired) { "Pair Tap with this phone first." }
         val port = discover(pairing = false) ?: manualPort.takeIf { it in 1..65535 }
             ?: error("Turn on Wireless debugging or set the connection port shown on its main screen.")
+        TapLog.add("phone", "Starting the helper through port $port")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) error("Phone control requires Android 12 or later.")
         return Wadb.connect(port, IDENTITY).use { adb ->
             ShellBridge.start(adb, context.applicationInfo.sourceDir)

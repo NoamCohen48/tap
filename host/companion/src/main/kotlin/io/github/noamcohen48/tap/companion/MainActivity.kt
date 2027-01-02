@@ -9,6 +9,7 @@ import android.widget.TextView
 import io.github.noamcohen48.tap.companion.model.SavedChatGptAccount
 import io.github.noamcohen48.tap.companion.ui.AllowedAppsActivity
 import io.github.noamcohen48.tap.companion.ui.Group
+import io.github.noamcohen48.tap.companion.ui.LogActivity
 import io.github.noamcohen48.tap.companion.ui.OnboardingActivity
 import io.github.noamcohen48.tap.companion.ui.PhoneControlActivity
 import io.github.noamcohen48.tap.companion.ui.ProviderActivity
@@ -83,6 +84,8 @@ class MainActivity : TapScreen() {
             apps = row(getString(R.string.apps_title), R.drawable.ic_apps) { open<AllowedAppsActivity>() }
             phone = row(getString(R.string.phone_title), R.drawable.ic_phone) { open<PhoneControlActivity>() }
         }.view)
+        page.put(section(R.string.phone_trouble))
+        page.put(Group(ui).apply { row(getString(R.string.logs_title), R.drawable.ic_logs) { open<LogActivity>() } }.view)
         show(page)
         scope.launch { runtime.wakeState.collect { refreshWake(it) } }
     }

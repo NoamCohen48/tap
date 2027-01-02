@@ -143,6 +143,21 @@
     <string name="driver_removing">Removing the driver…</string>
     <string name="driver_removed">The driver is removed.</string>
 
+    <!-- Logs -->
+    <string name="logs_title">Logs</string>
+    <string name="logs_explain">What Ask Tap did last, and why something failed. It leaves out what you said, what was on the screen and your account. It stays on this phone until you share it.</string>
+    <string name="logs_test">Test ChatGPT</string>
+    <string name="logs_test_help">Sends one short message on your plan, without using the phone</string>
+    <string name="logs_testing">Waiting for ChatGPT…</string>
+    <string name="logs_test_passed">ChatGPT works. %1$s answered in %2$.1f seconds.</string>
+    <string name="logs_clear">Clear logs</string>
+    <string name="logs_latest">Newest first</string>
+    <string name="logs_empty">Nothing yet.</string>
+    <string name="logs_page" translatable="false">%1$s\n\n%2$s</string>
+    <string name="logs_share">Share</string>
+    <string name="logs_copy">Copy logs</string>
+    <string name="logs_copied">Copied.</string>
+
     <!-- Pairing notification -->
     <string name="pair_phone">Pair this phone</string>
     <string name="pairing_channel">Phone pairing</string>
@@ -189,5 +204,6 @@
     <!-- Failures, also said out loud -->
     <string name="task_choose_app">Allow at least one app first.</string>
     <string name="task_timeout">That took too long, so I stopped. Check the app before you ask again.</string>
-    <string name="task_connection_error">I couldn’t reach ChatGPT. Check your internet connection and sign-in, then try again.</string>
+    <string name="task_failed">Something went wrong in Ask Tap. Its Logs page says what.</string>
+    <string name="timed_out">That took too long. Try again.</string>
 </resources>

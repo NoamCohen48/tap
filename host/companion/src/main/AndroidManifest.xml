@@ -36,6 +36,7 @@
         <activity android:name=".ui.AllowedAppsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.PhoneControlActivity" android:exported="false" />
         <activity android:name=".ui.DriverActivity" android:exported="false" />
+        <activity android:name=".ui.LogActivity" android:exported="false" />
         <service android:name=".WakeService" android:exported="false" android:foregroundServiceType="microphone" />
         <receiver android:name=".PairingReply" android:exported="false" />
     </application>

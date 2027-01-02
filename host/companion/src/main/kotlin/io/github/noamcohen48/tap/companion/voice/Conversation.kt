@@ -3,6 +3,7 @@ package io.github.noamcohen48.tap.companion.voice
 import io.github.noamcohen48.tap.companion.AssistantTalk
 import io.github.noamcohen48.tap.companion.CompanionApplication
 import io.github.noamcohen48.tap.companion.R
+import io.github.noamcohen48.tap.companion.TapLog
 import io.github.noamcohen48.tap.companion.WakeState
 import io.github.noamcohen48.tap.companion.playListeningCue
 import io.github.noamcohen48.tap.companion.runAssistantTask
@@ -36,14 +37,18 @@ internal class Conversation(
                     overlay.says(runtime.getString(R.string.voice_nothing_heard))
                     delay(1_800)
                 }
+                TapLog.add("voice", "Heard ${request.length} characters with ${runtime.voice.listener}")
                 step(runtime.getString(R.string.step_thinking))
-                runAssistantTask(runtime, request.take(MAX_REQUEST), this)
+                runAssistantTask(runtime, request.take(MAX_REQUEST), this).also { TapLog.add("task", "Finished") }
             } catch (_: TimeoutCancellationException) {
+                TapLog.add("task", "Stopped at the time limit")
                 runtime.getString(R.string.task_timeout)
             } catch (cancelled: CancellationException) {
+                TapLog.add("task", "Cancelled")
                 throw cancelled
             } catch (failure: Exception) {
-                (failure as? IllegalStateException)?.message ?: runtime.getString(R.string.task_connection_error)
+                TapLog.fail("task", "Request", failure)
+                (failure as? IllegalStateException)?.message ?: runtime.getString(R.string.task_failed)
             }
             overlay.says(message)
             say(message)

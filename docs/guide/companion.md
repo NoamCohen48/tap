@@ -75,6 +75,12 @@ that makes it, often Google.
 
 ### If something stops working
 
+**Logs**, at the end of the home page, shows what Ask Tap did last and why something failed, such as the
+reason ChatGPT gave for refusing a request. **Copy logs** adds the app version, phone model, network and
+settings, so you can paste it all into a bug report. The log leaves out what you said, what was on the
+screen, your account and its credentials, and it stays on the phone until you share it. **Test ChatGPT**
+sends one short message on your plan without using the phone. If it passes, look at **Phone control**.
+
 **Phone control → Test the connection** opens **Network & internet** in Android Settings and looks for
 **Airplane mode** while leaving the toggle alone. If Ask Tap can't find the connection port, set
 **Connection port** to the one on the main **Wireless debugging** screen. It differs from the port in
@@ -165,6 +171,7 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Driver update | Install a driver signed with another key, then run `DriverStoreDeviceTest` | It is replaced by the bundled one, removed, and installed again. |
 | App scope | Turn on **All apps**, turn one app off, then reopen the list | Every other app shows as on, and the exception is kept after the app restarts. |
 | Questions | Run `ConversationDeviceTest` | A spoken or tapped answer reaches the task, the card can cancel, and a touch goes through the bubble to the app below. |
+| Logs | Ask for something while signed out of ChatGPT or without Wireless debugging, then open **Logs** and copy | The newest entry names the cause, and the copy starts with the version, phone and network. |
 | Hands-free | Turn on **Hey Tap**, leave Ask Tap, say the wake phrase and then a request after the tone | The card shows the request over the other app. **Stop listening** releases the microphone. |
 | Voice | Pick each option under **Understands you** on a phone with Android speech recognition, and play the sample | Requests are recognized, and the sample is heard. |
 | Assistant actions | Run `AgentPhoneToolsDeviceTest` with a local Tap driver and the fixture app | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |

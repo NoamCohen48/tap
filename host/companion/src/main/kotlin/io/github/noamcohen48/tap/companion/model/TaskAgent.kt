@@ -3,36 +3,42 @@ package io.github.noamcohen48.tap.companion.model
 import com.openai.client.OpenAIClientAsync
 import com.openai.client.okhttp.OpenAIOkHttpClientAsync
 import com.openai.core.http.AsyncStreamResponse
-import com.openai.errors.OpenAIServiceException
 import com.openai.models.responses.EasyInputMessage
 import com.openai.models.responses.Response
 import com.openai.models.responses.ResponseCreateParams
 import com.openai.models.responses.ResponseIncludable
 import com.openai.models.responses.ResponseInputItem
 import com.openai.models.responses.ResponseStreamEvent
+import io.github.noamcohen48.tap.companion.TapLog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.Duration
 import java.util.Optional
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal class TaskAgent(private val account: ChatGptAccount, private val model: String) {
+internal class TaskAgent(
+    private val token: suspend () -> String,
+    private val model: String,
+    private val server: String = OPENAI_RESOURCE,
+) {
     suspend fun run(
         task: String,
         onThinking: suspend () -> Unit,
         execute: suspend (String, JSONObject) -> JSONObject,
-    ): String {
+    ): String = withContext(Dispatchers.IO) { // Closing the client writes to its connection.
         val client = OpenAIOkHttpClientAsync.builder()
-            .baseUrl(OPENAI_RESOURCE)
-            .apiKey(account.accessToken())
+            .baseUrl(server)
+            .apiKey(token())
             .timeout(Duration.ofSeconds(75))
             .maxRetries(0)
             .build()
         try {
-            return runTask(client, task, onThinking, execute)
+            runTask(client, task, onThinking, execute)
         } finally {
             client.close()
         }
@@ -94,15 +100,10 @@ internal class TaskAgent(private val account: ChatGptAccount, private val model:
             .addInclude(ResponseIncludable.REASONING_ENCRYPTED_CONTENT)
             .addTool(TapToolSchema.namespace)
             .build()
-        return try {
-            response(client, params)
-        } catch (failure: OpenAIServiceException) {
-            when (failure.statusCode()) {
-                401, 403 -> error("ChatGPT rejected the session. Sign in again and check plan access.")
-                429 -> error("ChatGPT plan usage is limited right now.")
-                else -> error("ChatGPT could not complete the request (HTTP ${failure.statusCode()}).")
-            }
-        }
+        val started = System.nanoTime()
+        val response = response(client, params)
+        TapLog.add("chatgpt", "$model answered in ${(System.nanoTime() - started) / 1_000_000} ms")
+        return response
     }
 
     private suspend fun response(client: OpenAIClientAsync, params: ResponseCreateParams): Response =
@@ -111,26 +112,38 @@ internal class TaskAgent(private val account: ChatGptAccount, private val model:
             continuation.invokeOnCancellation { stream.close() }
             stream.subscribe(object : AsyncStreamResponse.Handler<ResponseStreamEvent> {
                 private var terminal: Response? = null
-                private var failure: String? = null
+                private var failure: Throwable? = null
 
                 override fun onNext(event: ResponseStreamEvent) {
                     event.completed().orElse(null)?.let { terminal = it.response() }
-                    if (event.failed().isPresent || event.incomplete().isPresent || event.error().isPresent) {
-                        failure = "ChatGPT did not complete the response. Check your plan usage and try again."
+                    event.failed().orElse(null)?.let { failed ->
+                        val error = failed.response().error().orElse(null)
+                        failure = refused("failed", error?.code()?.toString().orEmpty(), error?.message().orEmpty())
+                    }
+                    event.error().orElse(null)?.let { failure = refused("error", it.code().orElse(""), it.message()) }
+                    event.incomplete().orElse(null)?.let {
+                        val reason = it.response().incompleteDetails().flatMap { details -> details.reason() }
+                        failure = refused("incomplete", reason.map { value -> value.toString() }.orElse(""), "")
                     }
                 }
 
                 override fun onComplete(error: Optional<Throwable>) {
                     val result = terminal
+                    val failed = failure
                     when {
-                        error.isPresent -> continuation.resumeWithException(error.get())
-                        failure != null -> continuation.resumeWithException(IllegalStateException(failure))
+                        failed != null -> continuation.resumeWithException(failed)
+                        error.isPresent -> continuation.resumeWithException(chatGptFailure(error.get()))
                         result != null -> continuation.resume(result)
-                        else -> continuation.resumeWithException(IllegalStateException("ChatGPT’s response stream ended early."))
+                        else -> continuation.resumeWithException(ChatGptFailure("ChatGPT stopped in the middle of its answer. Try again."))
                     }
                 }
             })
         }
+
+    private fun refused(event: String, code: String, message: String): Throwable {
+        TapLog.add("chatgpt", "response.$event code=$code $message")
+        return ChatGptFailure(refusal(null, code))
+    }
 
     private companion object {
         const val MAX_STEPS = 40
