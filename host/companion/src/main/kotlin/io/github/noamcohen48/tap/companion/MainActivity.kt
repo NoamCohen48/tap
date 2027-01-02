@@ -31,6 +31,7 @@ class MainActivity : TapScreen() {
     private val status by lazy { ui.text(size = 15, color = ui.muted) }
     private lateinit var problem: TextView
     private lateinit var overlay: View
+    private lateinit var broken: View
     private lateinit var provider: Row
     private lateinit var model: Row
     private lateinit var listener: Row
@@ -69,6 +70,10 @@ class MainActivity : TapScreen() {
                 .detail = getString(R.string.overlay_needed_help)
         }.view
         page.put(overlay, ui.dp(8))
+        val trouble = Group(ui)
+        val reason = trouble.row(getString(R.string.phone_problem), R.drawable.ic_phone) { open<PhoneControlActivity>() }
+        broken = trouble.view
+        page.put(broken, ui.dp(8))
         page.put(section(R.string.home_assistant))
         page.put(Group(ui).apply {
             provider = row(getString(R.string.home_provider), runtime.providers.current.brand.logo) { open<ProviderActivity>() }
@@ -88,6 +93,12 @@ class MainActivity : TapScreen() {
         page.put(Group(ui).apply { row(getString(R.string.logs_title), R.drawable.ic_logs) { open<LogActivity>() } }.view)
         show(page)
         scope.launch { runtime.wakeState.collect { refreshWake(it) } }
+        scope.launch {
+            runtime.wirelessHost.problem.collect {
+                reason.detail = it.orEmpty()
+                broken.visibility = if (it == null) View.GONE else View.VISIBLE
+            }
+        }
     }
 
     override fun onResume() {
@@ -132,7 +143,11 @@ class MainActivity : TapScreen() {
 
     private fun refreshWake(state: WakeState) {
         toggle.checked = state.active
-        heading.setText(if (state.active) R.string.home_listening else R.string.home_off)
+        heading.setText(when {
+            state == WakeState.MUTED -> R.string.home_muted
+            state.active -> R.string.home_listening
+            else -> R.string.home_off
+        })
         status.setText(if (state == WakeState.LISTENING || state == WakeState.OFF) {
             if (state.active) R.string.home_listening_help else R.string.home_off_help
         } else state.label)

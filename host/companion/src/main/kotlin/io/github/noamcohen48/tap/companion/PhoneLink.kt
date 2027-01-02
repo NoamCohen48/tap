@@ -24,7 +24,7 @@ internal class PhoneLink(
     @OptIn(ExperimentalCoroutinesApi::class)
     val ready: Boolean get() = tools.isCompleted && tools.getCompletionExceptionOrNull() == null
 
-    /** Starts the driver unless it is running or on its way. A failure is thrown by the next [execute]. */
+    /** Starts the driver unless it is running or on its way. A failure is thrown by [awaitReady] and the next [execute]. */
     @Synchronized
     fun prepare() {
         if (session?.isActive == true) return
@@ -46,6 +46,9 @@ internal class PhoneLink(
             }
         }
     }
+
+    /** Fails with what keeps the driver from starting, before a request needs it. */
+    suspend fun awaitReady() { tools.await() }
 
     suspend fun execute(name: String, args: JSONObject): JSONObject {
         if (name == "list_apps") return listApps(apps())

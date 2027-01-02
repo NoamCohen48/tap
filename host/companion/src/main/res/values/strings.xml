@@ -7,6 +7,7 @@
     <!-- Home -->
     <string name="home_listening">Listening for “Hey&#160;Tap”</string>
     <string name="home_listening_help">Runs while the screen is unlocked</string>
+    <string name="home_muted">Hey Tap can’t hear you</string>
     <string name="home_off">Hey Tap is off</string>
     <string name="home_off_help">Turn it on to ask out loud</string>
     <string name="home_assistant">Assistant</string>
@@ -36,7 +37,7 @@
     <string name="setup_open_about">Open About phone</string>
     <string name="setup_notifications">Allow notifications for Ask Tap. You type the code into one.</string>
     <string name="setup_done_title">This phone is paired</string>
-    <string name="setup_done_text">Keep Wireless debugging on. Tap needs it to start after a reboot.</string>
+    <string name="setup_done_text">Keep Wireless debugging on: Tap needs it to connect. Turn on USB debugging there too, so Tap can stay connected when the Wi-Fi changes.</string>
     <string name="account_title">Sign in with %1$s</string>
     <string name="account_text">Your requests and the text on screen in the apps Tap uses are sent to %1$s.</string>
     <string name="account_ready">Signed in as %1$s.</string>
@@ -151,6 +152,7 @@
     <string name="phone_overlay">Show over other apps</string>
     <string name="phone_overlay_on">Allowed</string>
     <string name="phone_overlay_off">Turn on</string>
+    <string name="phone_problem">Tap can’t control this phone</string>
     <string name="phone_trouble">If something stops working</string>
     <string name="run_check">Test the connection</string>
     <string name="run_check_help">Opens Android Settings and reads the screen</string>
@@ -221,6 +223,7 @@
     <string name="wake_off">Off</string>
     <string name="wake_preparing">Getting ready…</string>
     <string name="wake_listening">Listening for “Hey&#160;Tap”</string>
+    <string name="wake_muted">Another app is using the microphone, or microphone access is off</string>
     <string name="wake_capturing">Listening. Say “Bye&#160;Tap” to end.</string>
     <string name="wake_running">Working on it…</string>
     <string name="wake_asking">Waiting for your answer</string>
@@ -234,6 +237,8 @@
     <!-- Card over other apps -->
     <string name="card_listening">Listening</string>
     <string name="card_say_it">What should I do?</string>
+    <string name="card_muted">I can’t hear you. Another app is using the microphone, or microphone access is off.</string>
+    <string name="bubble_muted">Can’t hear you: mic in use</string>
     <string name="card_asking">Tap is asking</string>
     <string name="card_answer_hint">Say it, or tap an answer</string>
     <string name="card_stop">End conversation</string>

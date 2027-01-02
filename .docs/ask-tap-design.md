@@ -26,6 +26,18 @@ Decisions that hold for the code:
   still resolved by the driver, one match at a time.
 - **The wake word runs in the app.** Android offers the low-power detector only to the chosen assistant and
   for enrolled phrases. The microphone closes while the phone is locked, and silence is not recognized.
+- **Tap does not fight for the microphone, it says who won.** Android silences every recording but that of the app on
+  the screen, or else of the one that started last (`AudioPolicyService::updateUidStates_l`, Android 16), and reports no
+  error. `MicWatch` reads it from `isClientSilenced`. Android's recognizer records in a session of its own, so there it is
+  the recording that appeared since and is silent. Only the chosen assistant and accessibility services share a microphone.
+- **A phone that can't be used ends the conversation at once, out loud.** The driver starts together with the
+  conversation, and its failure used to wait for the first action, while the card said “Listening”.
+- **USB debugging keeps the helper alive, not Binder.** Android turns Wireless debugging off when the Wi-Fi or its access
+  point changes (`AdbDebuggingManager`), and stops `adbd` only when USB debugging is off too (`AdbService.stopAdbd`). Stopping
+  `adbd` kills what was started through it. Tried on Android 15: a process started like the helper
+  was killed with both off. That it outlives a change of Wi-Fi with USB debugging on follows from the source and is not
+  tried on a phone yet. The helper already talks over
+  loopback, which needs no Wi-Fi; Binder would change the channel, not who lives.
 - **Questions are spoken, and the same answers are shown as buttons** for when talking is not possible.
 - **Allowed apps store "all" with its exceptions.** Turning one app off keeps the rest, and apps installed
   later are included.

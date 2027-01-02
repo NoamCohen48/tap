@@ -55,7 +55,9 @@ internal class Conversation(
             throw cancelled
         } catch (failure: Exception) {
             TapLog.fail("voice", "Conversation", failure)
-            answer((failure as? IllegalStateException)?.message ?: runtime.getString(R.string.task_failed))
+            val reason = (failure as? IllegalStateException)?.message ?: runtime.getString(R.string.task_failed)
+            answer(reason)
+            delay(readingTime(reason)) // The card goes away with the conversation.
         } finally {
             TapLog.add("voice", "Conversation ended")
             input.close()
@@ -88,6 +90,7 @@ internal class Conversation(
                 }
             }
         }
+        launch { brain.ready() } // Without the phone there is nothing to listen for, so a failure ends the conversation.
         val requests = launch { takeRequests(brain) }
         val locked = launch { while (phoneReady()) delay(1_000) }
         select { goodbye.onAwait {}; requests.onJoin {}; locked.onJoin {} }
@@ -109,9 +112,11 @@ internal class Conversation(
             // Words meant for someone else leave the card as it was.
             val ignored = Assistant.NOT_FOR_TAP in reply
             if (ignored) TapLog.add("voice", "Not meant for Tap") else answer(reply)
-            reading = if (ignored) 1 else (3_000L + reply.length * 50L).coerceAtMost(12_000)
+            reading = if (ignored) 1 else readingTime(reply)
         }
     }
+
+    private fun readingTime(text: String) = (3_000L + text.length * 50L).coerceAtMost(12_000)
 
     private suspend fun take(brain: Assistant, request: String): String = supervisorScope {
         stopped = false
@@ -166,7 +171,7 @@ internal class Conversation(
 
     private fun speechInput(): SpeechInput = when (val listener = runtime.voice.listener) {
         Listener.BUILT_IN -> builtIn
-        else -> AndroidSpeech(runtime, onDevice = listener == Listener.ON_DEVICE)
+        else -> AndroidSpeech(runtime, runtime.mic, onDevice = listener == Listener.ON_DEVICE)
     }
 
     /** A dark screen would lock the phone in the middle of a task. */

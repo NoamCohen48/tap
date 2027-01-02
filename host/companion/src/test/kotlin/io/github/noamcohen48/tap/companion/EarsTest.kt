@@ -24,6 +24,7 @@ class EarsTest {
         override fun level(value: Float) = Unit
         override fun hearing(active: Boolean) = Unit
         override fun pause() = Unit
+        override fun muted(active: Boolean) = Unit
     }
     private val recognizer = object : SpeechInput {
         override suspend fun hear(hearing: Hearing): String {

@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vosk.LibVosk
@@ -31,6 +33,7 @@ internal enum class WakeState(val active: Boolean, val label: Int) {
     OFF(false, R.string.wake_off),
     PREPARING(true, R.string.wake_preparing),
     LISTENING(true, R.string.wake_listening),
+    MUTED(true, R.string.wake_muted),
     CAPTURING(true, R.string.wake_capturing),
     RUNNING(true, R.string.wake_running),
     ASKING(true, R.string.wake_asking),
@@ -70,16 +73,9 @@ class WakeService : Service() {
             return
         }
         runtime.wakeState.value = WakeState.PREPARING
-        // A new version brings a new driver, which takes Android up to a minute to install.
-        scope.launch(Dispatchers.IO) {
-            try {
-                runtime.wirelessHost.withBridge(wait = true) { TapLog.add("phone", "Ready for requests") }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                TapLog.fail("phone", "Getting ready", failure)
-            }
-        }
+        manager.cancel(FAILURE_ID)
+        scope.launch(Dispatchers.IO) { keepReady() }
+        scope.launch { runtime.wirelessHost.problem.collect { show() } }
         session = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -100,12 +96,27 @@ class WakeService : Service() {
         }
     }
 
+    /**
+     * Connects now and whenever debugging is switched on or off, so a lost connection is shown at once and comes
+     * back by itself. A new version brings a new driver, which takes Android up to a minute to install.
+     */
+    private suspend fun keepReady() = debuggingChanges(this).collectLatest {
+        delay(1_500) // Android flips it back at once when it does not trust the network.
+        try {
+            runtime.wirelessHost.withBridge(wait = true) { TapLog.add("phone", "Ready for requests") }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            TapLog.fail("phone", "Getting ready", failure)
+        }
+    }
+
     private suspend fun listen(wake: Recognizer, dictation: Recognizer) {
         val overlay = AssistantOverlay(this) { request?.cancel() }
-        val talk = Conversation(runtime, overlay, BuiltInSpeech(dictation, ::phoneReady), ::phoneReady, ::update) { PhoneAssistant(runtime, it) }
+        val talk = Conversation(runtime, overlay, BuiltInSpeech(dictation, runtime.mic, ::phoneReady), ::phoneReady, ::update) { PhoneAssistant(runtime, it) }
         conversation = talk
         while (true) {
-            awaitWakePhrase(wake, ::phoneReady) { update(WakeState.LISTENING) }
+            awaitWakePhrase(wake, runtime.mic, ::phoneReady) { hearing -> update(if (hearing) WakeState.LISTENING else WakeState.MUTED) }
             val turn = scope.launch { lastResult = talk.hold() }
             request = turn
             turn.join()
@@ -115,6 +126,8 @@ class WakeService : Service() {
     private fun fail(reason: Throwable) {
         TapLog.fail("voice", "Listening", reason)
         runtime.wakeState.value = WakeState.FAILED
+        // The other notification goes away with the service, and nobody would know that Tap stopped.
+        manager.notify(FAILURE_ID, builder(getString(WakeState.FAILED.label)).setAutoCancel(true).build())
         stopSelf()
     }
 
@@ -125,26 +138,36 @@ class WakeService : Service() {
         if (runtime.wakeState.value == state) return@withContext
         runtime.wakeState.value = state
         if (state.busy) lastResult = null
-        manager.notify(NOTIFICATION_ID, notification(state))
+        show()
+    }
+
+    private fun show() {
+        val state = runtime.wakeState.value
+        if (state.active) manager.notify(NOTIFICATION_ID, notification(state))
     }
 
     private fun notification(state: WakeState): Notification {
+        val problem = runtime.wirelessHost.problem.value.takeIf { state == WakeState.LISTENING }
+        return builder(problem ?: getString(state.label))
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .apply {
+                if (state.busy) addAction(action(R.string.wake_cancel, CANCEL))
+                addAction(action(R.string.wake_stop, STOP))
+                (problem ?: lastResult)?.let { setStyle(Notification.BigTextStyle().bigText(it)) }
+            }
+            .build()
+    }
+
+    private fun builder(text: String): Notification.Builder {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_tap_mark)
             .setContentTitle(getString(R.string.wake_title))
-            .setContentText(getString(state.label))
-            .setOnlyAlertOnce(true)
-            .setOngoing(true)
+            .setContentText(text)
             .setVisibility(Notification.VISIBILITY_SECRET)
             .setContentIntent(open)
-            .apply {
-                if (state.busy) addAction(action(R.string.wake_cancel, CANCEL))
-                addAction(action(R.string.wake_stop, STOP))
-                lastResult?.let { setStyle(Notification.BigTextStyle().bigText(it)) }
-            }
-            .build()
     }
 
     private fun action(label: Int, name: String): Notification.Action {
@@ -165,6 +188,7 @@ class WakeService : Service() {
         private const val CANCEL = "cancel_request"
         private const val CHANNEL = "hey_tap"
         private const val NOTIFICATION_ID = 16
+        private const val FAILURE_ID = 17
 
         fun startIntent(context: Context) = Intent(context, WakeService::class.java).setAction(START)
     }

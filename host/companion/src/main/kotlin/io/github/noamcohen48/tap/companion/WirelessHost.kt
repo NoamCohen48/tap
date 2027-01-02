@@ -4,9 +4,11 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import com.trinadhthatakula.wadb.Wadb
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -18,6 +20,9 @@ internal class WirelessHost(private val context: Context) {
     private val lock = Mutex()
     private var bridge: ShellBridge? = null
     val driver = DriverStore(context)
+
+    /** Why Tap could not reach the phone the last time it tried, or null when it could. */
+    val problem = MutableStateFlow<String?>(null)
 
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val paired: Boolean get() = preferences.getBoolean("paired", false)
@@ -69,8 +74,16 @@ internal class WirelessHost(private val context: Context) {
     }
 
     private suspend fun <T> useShell(block: suspend (ShellBridge) -> T): T {
-        val active = bridge?.takeIf { runCatching { it.ping() }.isSuccess } ?: startBridge()
+        val active = try {
+            bridge?.takeIf { runCatching { it.ping() }.isSuccess } ?: startBridge()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            problem.value = (failure as? IllegalStateException)?.message ?: context.getString(R.string.task_failed)
+            throw failure
+        }
         bridge = active
+        problem.value = null
         // Before anything that can fail, or the failure could not be shown. Without it the notification tells.
         if (!Settings.canDrawOverlays(context)) {
             runCatching { active.allowOverlay() }.onFailure { TapLog.fail("phone", "Showing over other apps", it) }
@@ -86,7 +99,7 @@ internal class WirelessHost(private val context: Context) {
         // The phone keeps announcing Wireless debugging for a while after it is turned off.
         val off = debuggingOn() == false
         val port = (if (off) null else discover(pairing = false)) ?: manualPort.takeIf { it in 1..65535 && answers(it) }
-            ?: error(if (off) "Wireless debugging is off. Turn it on in Developer options, then try again."
+            ?: error(if (off) wirelessOff()
                 else "Wireless debugging doesn’t answer. Turn it off and on again in Developer options, then try again.")
         TapLog.add("phone", "Starting the helper through port $port")
         return try {
@@ -96,9 +109,13 @@ internal class WirelessHost(private val context: Context) {
         }
     }
 
+    /** With only Wireless debugging on, Android ends the helper together with it, at every change of Wi-Fi. */
+    private fun wirelessOff() = "Wireless debugging is off. Android turns it off when the Wi-Fi changes. Turn it on in Developer options, then try again." +
+        if (debuggingOn(USB_DEBUGGING) == false) " Turn on USB debugging there too, so Tap can stay connected next time." else ""
+
     /** Null when Android does not tell. */
-    private fun debuggingOn(): Boolean? = try {
-        Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", -1).takeIf { it >= 0 }?.let { it == 1 }
+    fun debuggingOn(setting: String = WIRELESS_DEBUGGING): Boolean? = try {
+        Settings.Global.getInt(context.contentResolver, setting, -1).takeIf { it >= 0 }?.let { it == 1 }
     } catch (_: SecurityException) {
         null
     }
@@ -120,6 +137,8 @@ internal class WirelessHost(private val context: Context) {
     }
 
     companion object {
+        const val WIRELESS_DEBUGGING = "adb_wifi_enabled"
+        const val USB_DEBUGGING = Settings.Global.ADB_ENABLED
         private const val IDENTITY = "tap-companion-adb"
     }
 }

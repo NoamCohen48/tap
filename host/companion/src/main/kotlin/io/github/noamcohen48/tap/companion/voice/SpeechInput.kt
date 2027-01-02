@@ -30,6 +30,8 @@ internal interface Hearing {
     fun hearing(active: Boolean)
     /** Between two things said. */
     fun pause()
+    /** Whether Android gives the sound to another app. */
+    fun muted(active: Boolean)
 }
 
 internal interface SpeechInput : Closeable {
@@ -40,18 +42,19 @@ internal interface SpeechInput : Closeable {
 }
 
 /** The bundled English model. Nothing leaves the phone. */
-internal class BuiltInSpeech(private val recognizer: Recognizer, private val phoneReady: () -> Boolean) : SpeechInput {
+internal class BuiltInSpeech(private val recognizer: Recognizer, private val mic: MicWatch, private val phoneReady: () -> Boolean) : SpeechInput {
     override suspend fun hear(hearing: Hearing): String? = withContext(Dispatchers.IO) {
         withTimeoutOrNull(LISTEN_MS) {
-            readSpeech(recognizer, phoneReady, onReady = {}, hearing = hearing) { it.isNotBlank() }
+            readSpeech(recognizer, mic, phoneReady, onReady = {}, onMuted = hearing::muted, hearing = hearing) { it.isNotBlank() }
         }
     }
 }
 
 /** Android's recognizer, in the phone's language. One is kept for the conversation, so little is missed in between. */
-internal class AndroidSpeech(private val context: Context, private val onDevice: Boolean) : SpeechInput {
+internal class AndroidSpeech(private val context: Context, private val mic: MicWatch, private val onDevice: Boolean) : SpeechInput {
     private var recognizer: SpeechRecognizer? = null
     private var failures = 0
+    private var quiet = false
 
     override suspend fun hear(hearing: Hearing): String? = withContext(Dispatchers.Main.immediate) {
         val active = recognizer ?: create().also { recognizer = it }
@@ -62,7 +65,12 @@ internal class AndroidSpeech(private val context: Context, private val onDevice:
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .apply { if (Build.VERSION.SDK_INT >= 33) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf("Bye Tap")) })
         try {
-            withTimeoutOrNull(LISTEN_MS) { heard.await() }.also { failures = 0 }
+            mic.whileRecognizing(hearing::muted) { withTimeoutOrNull(LISTEN_MS) { heard.await() } }.also {
+                failures = 0
+                // Once in a row, or a quiet room would fill the log.
+                if (it == null && !quiet) TapLog.add("voice", "Nothing heard")
+                quiet = it == null
+            }
         } catch (busy: RecognizerBusy) {
             // Common right after the last one ended. A new recognizer a moment later gets through.
             drop()

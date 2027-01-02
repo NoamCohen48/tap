@@ -37,11 +37,15 @@ internal class AssistantOverlay(context: Context, private val onCancel: () -> Un
     private val bubble by lazy { WorkingBubble(ui) }
     private var shown: View? = null
 
-    fun listening() = onCard { card.listening() }
+    fun listening() = onCard {
+        mute(false)
+        card.listening()
+    }
     fun asking(question: String, options: List<String>, onChoice: (String) -> Unit) =
         onCard { card.asking(question, options, onChoice) }
     fun says(text: String) = onCard { card.says(text) }
     override fun hearing(active: Boolean) = onMain { card.hearing(active) }
+    override fun muted(active: Boolean) = onMain { mute(active) }
     override fun pause() = onMain { bubble.words(null) }
     override fun partial(text: String) = onMain { if (shown === bubble.view) bubble.words(text) else card.partial(text) }
     override fun level(value: Float) = onMain { card.wave.push(value) }
@@ -54,6 +58,11 @@ internal class AssistantOverlay(context: Context, private val onCancel: () -> Un
     private fun showBubble(text: String, busy: Boolean) = onMain {
         bubble.label(text, busy)
         show(bubble.view, bubble::place)
+    }
+
+    private fun mute(active: Boolean) {
+        card.muted(active)
+        bubble.muted(active)
     }
 
     fun hide() = onMain { remove() }

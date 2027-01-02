@@ -20,10 +20,14 @@ internal suspend fun phoneReport(runtime: CompanionApplication): String {
         "${provider.brand.name}: ${if (provider.account() == null) "signed out" else "signed in"}, model ${provider.model().slug}",
         "Phone: ${if (runtime.wirelessHost.paired) "paired" else "not paired"}, driver ${driver.state} ${driver.version.orEmpty()}, " +
             "over other apps ${if (Settings.canDrawOverlays(runtime)) "on" else "off"}",
+        "Debugging: wireless ${onOff(runtime.wirelessHost.debuggingOn())}, " +
+            "USB ${onOff(runtime.wirelessHost.debuggingOn(WirelessHost.USB_DEBUGGING))}",
         "Apps: ${if (access.allApps) "all but ${access.excluded.size}" else "${access.packages.size} chosen"}, " +
             "speech ${runtime.voice.listener}, Hey Tap ${runtime.wakeState.value}",
     ).joinToString("\n")
 }
+
+private fun onOff(value: Boolean?) = when (value) { true -> "on"; false -> "off"; null -> "unknown" }
 
 private fun network(runtime: CompanionApplication): String {
     val connectivity = runtime.getSystemService(ConnectivityManager::class.java)

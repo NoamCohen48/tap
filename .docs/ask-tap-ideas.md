@@ -3,6 +3,19 @@
 Ideas for making Ask Tap better, in the suggested order; not approved work. What is decided and built is in
 `ask-tap-design.md`. Delete an idea here when it is built or turned down, and record the decision there.
 
+## 0. Less Wireless debugging
+
+With USB debugging on, a running Tap should survive a change of Wi-Fi (see `ask-tap-design.md`; to confirm on a phone). What is left is starting the
+helper again, after Ask Tap was closed or updated or the phone restarted. In the suggested order:
+
+- **Turn Wireless debugging on by itself.** The helper can grant Ask Tap `WRITE_SECURE_SETTINGS`, as it does with
+  showing over other apps. Ask Tap then switches it on when it needs to connect, and off again after. Still needs Wi-Fi,
+  and Android asks once for each access point. To decide: the permission covers many more settings.
+- **A helper that outlives Ask Tap,** and that the app finds again after it was closed or updated, as Shizuku does.
+  Binder fits here, as it tells each side who the other is. Ends with a restart of the phone.
+- **`adb tcpip`** lets Ask Tap connect without Wi-Fi until the phone restarts, but opens a debugging port to everybody on
+  each network the phone joins. Not suggested.
+
 ## 1. Better speech recognition
 
 When Tap mishears, everything after it goes wrong. Today speech runs through Android's recognizer or the

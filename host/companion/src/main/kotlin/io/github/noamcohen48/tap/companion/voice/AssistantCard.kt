@@ -17,6 +17,10 @@ internal class AssistantCard(private val ui: TapUi, onCancel: () -> Unit) {
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val choices = ui.column()
+    private val notice = ui.text(ui.context.getString(R.string.card_muted), 15).apply {
+        visibility = View.GONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
     private val hint = ui.text(ui.context.getString(R.string.card_answer_hint), 15, ui.muted)
 
     val view: View = ui.column().apply {
@@ -36,6 +40,7 @@ internal class AssistantCard(private val ui: TapUi, onCancel: () -> Unit) {
             put(ui.column().apply {
                 setPadding(0, 0, ui.dp(10), 0)
                 put(message, ui.dp(6))
+                put(notice, ui.dp(10))
                 put(choices)
                 put(hint, ui.dp(14))
             })
@@ -55,6 +60,9 @@ internal class AssistantCard(private val ui: TapUi, onCancel: () -> Unit) {
         wave.visibility = if (active) View.VISIBLE else View.INVISIBLE
         hint.visibility = if (active && choices.childCount > 0) View.VISIBLE else View.GONE
     }
+
+    /** Says that Android gives the sound to another app. Buttons still work. */
+    fun muted(active: Boolean) { notice.visibility = if (active) View.VISIBLE else View.GONE }
 
     /** The words so far. While a question is open they go under it, so the question stays readable. */
     fun partial(text: String) {

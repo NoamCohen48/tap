@@ -24,7 +24,8 @@ Opening Ask Tap for the first time starts a setup with these steps:
    off, and **Wireless debugging** once they are on. Allow notifications when asked. In
    **Wireless debugging**, tap **Pair device with pairing code**, keep the code on screen, and
    reply to the Ask Tap notification with the six digits. If Ask Tap can't find the phone, reply with
-   the pairing port, a space and the code.
+   the pairing port, a space and the code. Then turn on **USB debugging** in Developer options too. It needs
+   no cable, and lets Tap [stay connected](#when-the-wi-fi-changes) when the Wi-Fi changes.
 2. **Sign in with ChatGPT.** Finish in your browser and come back to Ask Tap.
 3. **Choose what Tap can use.** **All apps** includes apps you install later. **Choose one by one**
    opens the list, where you can turn off single apps and keep the rest.
@@ -48,6 +49,10 @@ and unlocked. Then just go on talking: Tap remembers the conversation, so “now
 - When only you can decide something, Tap asks out loud and listens for the answer. Short answers are
   also shown as buttons.
 - Tap does not listen while it talks, or it would answer itself.
+- Android gives the microphone to one app at a time: the one on the screen, or else the one that started last.
+  While a call or another app has it, Tap hears nothing, and the card and the notification say so. Tap hears you
+  again as soon as it is free. The same message shows when microphone access is off in Quick Settings.
+- If Tap can't use the phone, it says why as soon as you say “Hey Tap”, and the conversation ends.
 
 The screen stays on during a conversation. The microphone is open all that time, so Tap is told to ignore
 talk that is not meant for it. It can still misjudge: say goodbye before you turn to someone else. An
@@ -188,6 +193,18 @@ anything. If Wireless debugging doesn't answer, turn it off and on again. If Ask
 it, set **Connection port** to the one on the main **Wireless debugging** screen. It differs from the
 port in the pairing dialog.
 
+### When the Wi-Fi changes
+
+Android turns Wireless debugging off whenever the phone leaves its Wi-Fi or moves to another access point. What
+that means for Tap depends on **USB debugging**, also in Developer options:
+
+- **On:** a Tap that is connected should stay connected, also on mobile data, as long as Ask Tap is running. After a
+  restart of the phone or of Ask Tap it needs Wireless debugging once more.
+- **Off:** Android ends Tap's helper together with Wireless debugging. The notification and the home page then say
+  **Wireless debugging is off**. Turn it on again and Tap connects by itself.
+
+USB debugging lets a computer that you plug in and approve control the phone, so approve only your own.
+
 **Phone control → Driver** shows whether the driver on the phone is the one inside this version of Ask
 Tap. Ask Tap updates it before a request, and replaces one that was signed with another key. **Update
 driver** or **Reinstall driver** does it now and also stops a driver that is still running, which ends
@@ -276,6 +293,9 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Conversation | Run `ConversationDeviceTest` | Several requests run in one conversation, words said meanwhile reach the task, “Stop” and “Bye Tap” work, the screen stays on, and a touch goes through the bubble. |
 | Battery | Turn on **Hey Tap**, lock the phone, then unlock it | Android lists no open microphone while it is locked, and “Hey Tap” works again after unlocking. |
 | Logs | Ask for something while signed out of ChatGPT or without Wireless debugging, then open **Logs** and copy | The newest entry names the cause, and the copy starts with the version, phone and network. |
+| Microphone | Run `MicWatchDeviceTest`. Then start a voice recorder on top of Ask Tap and say “Hey Tap”; go back to the home screen | The notification says that another app is using the microphone, and “Hey Tap” works again after the recorder stops. |
+| Lost connection | Turn Wireless and USB debugging off and say “Hey Tap” | The card says at once that Wireless debugging is off. Turning it on clears the message without opening Ask Tap. |
+| Wi-Fi change | With USB debugging on and Tap connected, switch to another Wi-Fi and to mobile data | The next request works without touching Wireless debugging. |
 | Hands-free | Turn on **Hey Tap**, leave Ask Tap, say the wake phrase and then a request after the tone | The card shows the request over the other app. **Stop listening** releases the microphone. |
 | Voice | Pick each option under **Understands you** on a phone with Android speech recognition, and play the sample | Requests are recognized, and the sample is heard. |
 | Assistant actions | Run `AgentPhoneToolsDeviceTest` with a local Tap driver and the fixture app | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |

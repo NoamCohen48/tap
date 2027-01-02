@@ -11,6 +11,7 @@ import android.text.TextUtils
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager.LayoutParams
+import io.github.noamcohen48.tap.companion.R
 import io.github.noamcohen48.tap.companion.ui.TapUi
 import io.github.noamcohen48.tap.companion.ui.put
 import kotlin.math.PI
@@ -29,6 +30,8 @@ internal class WorkingBubble(private val ui: TapUi) {
 
     private val mark = ThinkingMark(ui)
     private var label = ""
+    private var waiting = false
+    private var muted = false
 
     val view: View = ui.row().apply {
         background = ui.shape(ui.background, 30, ui.control)
@@ -39,12 +42,19 @@ internal class WorkingBubble(private val ui: TapUi) {
 
     fun label(value: String, busy: Boolean) {
         label = value
-        text.text = value
+        waiting = !busy
+        words(null)
         mark.busy = busy
     }
 
+    /** What Tap is doing matters more, so this shows only while it waits. */
+    fun muted(active: Boolean) {
+        muted = active
+        words(null)
+    }
+
     /** What the person is saying, in place of the label until they pause. */
-    fun words(value: String?) { text.text = value?.let { "“$it”" } ?: label }
+    fun words(value: String?) { text.text = value?.let { "“$it”" } ?: if (muted && waiting) ui.context.getString(R.string.bubble_muted) else label }
 
     fun place(params: LayoutParams) {
         params.y = ui.dp(8)

@@ -137,6 +137,37 @@ class ConversationDeviceTest {
     }
 
     @Test
+    fun aPhoneThatCannotBeUsedIsSaidAtOnceAndStaysReadable() = runBlocking<Unit> {
+        val held = async(Dispatchers.Default) {
+            conversation(Voice(), object : Assistant {
+                override suspend fun ready() = error(NO_PHONE)
+                override suspend fun answer(said: String, more: kotlinx.coroutines.channels.ReceiveChannel<String>, talk: AssistantTalk) = said
+            }).hold()
+        }
+        awaitNode(NO_PHONE) // Nobody said anything yet.
+        delay(1_500)
+        awaitNode(NO_PHONE)
+        assertEquals(NO_PHONE, withTimeout(15_000) { held.await() })
+        assertNull(ownWindow())
+    }
+
+    @Test
+    fun theCardSaysWhenAnotherAppHasTheMicrophone() = runBlocking<Unit> {
+        val notice = runtime.getString(R.string.card_muted)
+        overlay.listening()
+        overlay.hearing(true)
+        overlay.muted(true)
+        awaitNode(notice)
+        capture("muted")
+        overlay.waiting(runtime.getString(R.string.voice_waiting))
+        capture("muted-waiting")
+        overlay.muted(false)
+        overlay.listening()
+        awaitNode(runtime.getString(R.string.card_say_it))
+        assertNull(ownWindow()?.root?.let { find(it, notice) })
+    }
+
+    @Test
     fun theCardCanCancel() = runBlocking<Unit> {
         overlay.listening()
         overlay.hearing(true)
@@ -200,6 +231,7 @@ class ConversationDeviceTest {
     private fun shell(command: String) = instrumentation.uiAutomation.executeShellCommand(command).close()
 
     private companion object {
+        const val NO_PHONE = "Wireless debugging is off."
         const val QUESTION = "I found two Danas. Dana Levi or Dana Cohen?"
         val OPTIONS = listOf("Dana Levi", "Dana Cohen")
     }

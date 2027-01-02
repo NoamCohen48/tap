@@ -18,6 +18,7 @@ name the components affected. Earlier releases used independent version lines. T
   On the computer, start or stop the backend, check its status and logs, diagnose setup with `doctor`, and
   list, rename or remove paired phones.
   A log page shows why a request failed and can be copied into a report.
+  Tap says so when it can't control the phone, such as with Wireless debugging off, and when another app has the microphone.
   [Ask Tap](docs/guide/companion.md).
 
 - **Server, SDKs and tap-agent**: `device.data` puts contacts, calendar events, calls and text messages on the device for

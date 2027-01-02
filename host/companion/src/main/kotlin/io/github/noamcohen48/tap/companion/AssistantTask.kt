@@ -19,6 +19,9 @@ internal interface AssistantTalk {
 }
 
 internal fun interface Assistant {
+    /** Returns once Tap can use the phone, and fails when it cannot. */
+    suspend fun ready() = Unit
+
     /** Does what was [said]. What the person adds meanwhile comes through [more]. */
     suspend fun answer(said: String, more: ReceiveChannel<String>, talk: AssistantTalk): String
 
@@ -34,6 +37,8 @@ internal class PhoneAssistant(private val runtime: CompanionApplication, scope: 
     private val apps by lazy { runtime.access.read().let { access -> installedApps(runtime).filter { access.allows(it.packageName) } } }
     private val phone = PhoneLink(runtime.wirelessHost, scope) { apps }.also { it.prepare() }
     private var agent: TaskAgent? = null
+
+    override suspend fun ready() = phone.awaitReady()
 
     override suspend fun answer(said: String, more: ReceiveChannel<String>, talk: AssistantTalk): String = withContext(Dispatchers.IO) {
         if (apps.isEmpty()) error(runtime.getString(R.string.task_choose_app))
