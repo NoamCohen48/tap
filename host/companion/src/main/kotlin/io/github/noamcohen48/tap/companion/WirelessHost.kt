@@ -6,6 +6,7 @@ import android.provider.Settings
 import com.trinadhthatakula.wadb.Wadb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -35,7 +36,7 @@ internal class WirelessHost(private val context: Context) {
     }
 
     /** A running shell helper and the driver of this APK. */
-    suspend fun <T> withBridge(block: suspend (ShellBridge) -> T): T = withShell { shell ->
+    suspend fun <T> withBridge(wait: Boolean = false, block: suspend (ShellBridge) -> T): T = withShell(wait) { shell ->
         driver.install(shell)
         block(shell)
     }
@@ -51,14 +52,30 @@ internal class WirelessHost(private val context: Context) {
     /** Lets Ask Tap show over other apps through the pairing. Check [Settings.canDrawOverlays] afterwards. */
     suspend fun allowOverlay() = withShell { }
 
-    private suspend fun <T> withShell(block: suspend (ShellBridge) -> T): T = lock.withLock {
+    /** With [wait], after whoever is using the phone; otherwise a conversation in progress is an error. */
+    private suspend fun <T> withShell(wait: Boolean = false, block: suspend (ShellBridge) -> T): T {
+        if (wait) lock.lock() else {
+            val deadline = System.nanoTime() + 4_000_000_000
+            while (!lock.tryLock()) {
+                check(System.nanoTime() < deadline) { "Tap is using the phone. Say “Bye Tap” first, or try again in a moment." }
+                delay(100)
+            }
+        }
+        try {
+            return useShell(block)
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private suspend fun <T> useShell(block: suspend (ShellBridge) -> T): T {
         val active = bridge?.takeIf { runCatching { it.ping() }.isSuccess } ?: startBridge()
         bridge = active
         // Before anything that can fail, or the failure could not be shown. Without it the notification tells.
         if (!Settings.canDrawOverlays(context)) {
             runCatching { active.allowOverlay() }.onFailure { TapLog.fail("phone", "Showing over other apps", it) }
         }
-        block(active)
+        return block(active)
     }
 
     private suspend fun startBridge(): ShellBridge {

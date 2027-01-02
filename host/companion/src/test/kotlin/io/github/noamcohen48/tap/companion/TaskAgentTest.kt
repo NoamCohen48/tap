@@ -62,7 +62,7 @@ class TaskAgentTest {
 
     private fun failure(): String = runBlocking {
         val agent = TaskAgent({ "secret-token" }, "model-a", "http://127.0.0.1:${server.localPort}/v1")
-        val result = runCatching { agent.run("private request", {}) { _, _ -> JSONObject() } }
+        val result = runCatching { agent.answer("private request") { _, _ -> JSONObject() } }
         result.exceptionOrNull()?.message ?: "no failure"
     }
 
@@ -77,17 +77,32 @@ class TaskAgentTest {
     }
 
     private fun respond(socket: Socket, status: Int, body: String, type: String) {
-        val input = socket.getInputStream().buffered()
-        val head = StringBuilder()
-        while (!head.endsWith("\r\n\r\n")) head.append(input.read().toChar())
-        val length = Regex("(?i)content-length: (\\d+)").find(head)?.groupValues?.get(1)?.toInt()
-        if (length != null) repeat(length) { input.read() }
-        else { val sent = StringBuilder(); while (!sent.endsWith("0\r\n\r\n")) sent.append(input.read().toChar()) }
-        val bytes = body.encodeToByteArray()
-        socket.getOutputStream().apply {
-            write("HTTP/1.1 $status X\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".encodeToByteArray())
-            write(bytes)
-            flush()
-        }
+        readRequest(socket)
+        reply(socket, status, body, type)
+    }
+}
+
+/** The body of one HTTP request. */
+internal fun readRequest(socket: Socket): String {
+    val input = socket.getInputStream().buffered()
+    fun line() = buildString { while (!endsWith("\r\n")) append(input.read().toChar()) }.trim()
+    val head = generateSequence { line().ifEmpty { null } }.toList()
+    val length = head.firstOrNull { it.startsWith("content-length:", ignoreCase = true) }?.substringAfter(':')?.trim()?.toInt()
+    if (length != null) return input.readNBytes(length).decodeToString()
+    val body = java.io.ByteArrayOutputStream()
+    while (true) {
+        val size = line().toInt(16)
+        body.write(input.readNBytes(size))
+        line()
+        if (size == 0) return body.toString(Charsets.UTF_8.name())
+    }
+}
+
+internal fun reply(socket: Socket, status: Int, body: String, type: String) {
+    val bytes = body.encodeToByteArray()
+    socket.getOutputStream().apply {
+        write("HTTP/1.1 $status X\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".encodeToByteArray())
+        write(bytes)
+        flush()
     }
 }

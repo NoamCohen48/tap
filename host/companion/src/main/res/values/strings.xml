@@ -83,7 +83,7 @@
     <string name="voice_language_missing">Android hasn’t downloaded speech for your language. Pick another option in Ask Tap under Understands you.</string>
     <string name="voice_offline">The phone’s speech service needs the internet. Check your connection and try again.</string>
     <string name="voice_failed">Speech recognition stopped working. Try again, or pick another option in Ask Tap under Understands you.</string>
-    <string name="voice_nothing_heard">I didn’t hear anything.</string>
+    <string name="voice_waiting">Listening · “Bye Tap” ends</string>
 
     <!-- Allowed apps -->
     <string name="apps_title">Allowed apps</string>
@@ -173,11 +173,11 @@
     <!-- Listening -->
     <string name="wake_title">Hey Tap</string>
     <string name="wake_stop">Stop listening</string>
-    <string name="wake_cancel">Cancel request</string>
+    <string name="wake_cancel">End conversation</string>
     <string name="wake_off">Off</string>
     <string name="wake_preparing">Getting ready…</string>
     <string name="wake_listening">Listening for “Hey&#160;Tap”</string>
-    <string name="wake_capturing">Listening to your request…</string>
+    <string name="wake_capturing">Listening. Say “Bye&#160;Tap” to end.</string>
     <string name="wake_running">Working on it…</string>
     <string name="wake_asking">Waiting for your answer</string>
     <string name="wake_failed">Hey Tap couldn’t use the microphone or its speech model.</string>
@@ -192,7 +192,8 @@
     <string name="card_say_it">What should I do?</string>
     <string name="card_asking">Tap is asking</string>
     <string name="card_answer_hint">Say it, or tap an answer</string>
-    <string name="card_stop">Cancel request</string>
+    <string name="card_stop">End conversation</string>
+    <string name="step_preparing">Getting your phone ready…</string>
     <string name="step_thinking">Thinking…</string>
     <string name="step_apps">Looking at your apps</string>
     <string name="step_opening">Opening %1$s</string>
@@ -203,6 +204,7 @@
 
     <!-- Failures, also said out loud -->
     <string name="task_choose_app">Allow at least one app first.</string>
+    <string name="task_stopped">Stopped.</string>
     <string name="task_timeout">That took too long, so I stopped. Check the app before you ask again.</string>
     <string name="task_failed">Something went wrong in Ask Tap. Its Logs page says what.</string>
     <string name="timed_out">That took too long. Try again.</string>

@@ -24,17 +24,27 @@ internal class WorkingBubble(private val ui: TapUi) {
     private val text = ui.text(size = 16, weight = 500).apply {
         maxLines = 1
         maxWidth = ui.dp(230)
-        ellipsize = TextUtils.TruncateAt.END
+        ellipsize = TextUtils.TruncateAt.START // The newest words matter most.
     }
+
+    private val mark = ThinkingMark(ui)
+    private var label = ""
 
     val view: View = ui.row().apply {
         background = ui.shape(ui.background, 30, ui.control)
         setPadding(ui.dp(12), ui.dp(10), ui.dp(20), ui.dp(10))
-        put(ThinkingMark(ui), width = ui.dp(36), height = ui.dp(36), end = ui.dp(12))
+        put(mark, width = ui.dp(36), height = ui.dp(36), end = ui.dp(12))
         put(text, width = -2)
     }
 
-    fun label(value: String) { text.text = value }
+    fun label(value: String, busy: Boolean) {
+        label = value
+        text.text = value
+        mark.busy = busy
+    }
+
+    /** What the person is saying, in place of the label until they pause. */
+    fun words(value: String?) { text.text = value?.let { "“$it”" } ?: label }
 
     fun place(params: LayoutParams) {
         params.y = ui.dp(8)
@@ -51,7 +61,13 @@ internal class WorkingBubble(private val ui: TapUi) {
 private class ThinkingMark(private val ui: TapUi) : View(ui.context) {
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ui.accent }
-    private val moves = ValueAnimator.areAnimatorsEnabled()
+    private val animated = ValueAnimator.areAnimatorsEnabled()
+    private val moves get() = busy && animated
+    var busy = true
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     override fun onDraw(canvas: Canvas) {
         val time = if (moves) SystemClock.uptimeMillis() else 0L
@@ -60,7 +76,7 @@ private class ThinkingMark(private val ui: TapUi) : View(ui.context) {
         ring.color = ui.control
         canvas.drawCircle(width / 2f, height / 2f, (width - stroke) / 2, ring)
         ring.color = ui.accent
-        canvas.drawArc(stroke / 2, stroke / 2, width - stroke / 2, height - stroke / 2, time % TURN_MS * 360f / TURN_MS, 110f, false, ring)
+        if (busy) canvas.drawArc(stroke / 2, stroke / 2, width - stroke / 2, height - stroke / 2, time % TURN_MS * 360f / TURN_MS, 110f, false, ring)
         val breath = sin(time % BREATH_MS * 2 * PI / BREATH_MS).toFloat()
         canvas.drawCircle(width / 2f, height / 2f, width * (.17f + .03f * breath), dot)
         if (moves) postInvalidateOnAnimation()

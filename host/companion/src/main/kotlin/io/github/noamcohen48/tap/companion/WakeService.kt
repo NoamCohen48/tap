@@ -70,6 +70,16 @@ class WakeService : Service() {
             return
         }
         runtime.wakeState.value = WakeState.PREPARING
+        // A new version brings a new driver, which takes Android up to a minute to install.
+        scope.launch(Dispatchers.IO) {
+            try {
+                runtime.wirelessHost.withBridge(wait = true) { TapLog.add("phone", "Ready for requests") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                TapLog.fail("phone", "Getting ready", failure)
+            }
+        }
         session = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -92,11 +102,11 @@ class WakeService : Service() {
 
     private suspend fun listen(wake: Recognizer, dictation: Recognizer) {
         val overlay = AssistantOverlay(this) { request?.cancel() }
-        val talk = Conversation(runtime, overlay, BuiltInSpeech(dictation, ::phoneReady), ::phoneReady, ::update)
+        val talk = Conversation(runtime, overlay, BuiltInSpeech(dictation, ::phoneReady), ::phoneReady, ::update) { PhoneAssistant(runtime, it) }
         conversation = talk
         while (true) {
             awaitWakePhrase(wake, ::phoneReady) { update(WakeState.LISTENING) }
-            val turn = scope.launch { lastResult = talk.takeRequest() }
+            val turn = scope.launch { lastResult = talk.hold() }
             request = turn
             turn.join()
         }
