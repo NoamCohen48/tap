@@ -59,6 +59,12 @@ internal class Row(private val ui: TapUi, val icon: ImageView?, title: CharSeque
             detailText.visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
         }
 
+    /** Shows what is wrong as the detail, or takes it away with null. */
+    fun fails(reason: String?) {
+        detailText.setTextColor(if (reason == null) ui.muted else ui.error)
+        detail = reason.orEmpty()
+    }
+
     var checked: Boolean = false
         set(value) {
             field = value

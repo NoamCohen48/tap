@@ -76,9 +76,8 @@ notification shows the same states and the home page has a **Show over other app
 
 | Setting | What it does |
 | --- | --- |
-| **Provider** and **Model** | What Tap thinks with: **Direct** is a ChatGPT account, **Remote** is [your computer](#your-computer) and **Custom** is [a server of your own](#a-custom-provider). Each one keeps its own model. |
-| **Understands you** | Who turns your request into text: Android's recognizer on the phone, the phone's speech service, or the built-in English model. Only what your phone has is listed. |
-| **Speaks back** | Whether Tap talks, a sample, and a link to Android's voice and language settings. |
+| **Provider** | The service and its model. What Tap thinks with: **Direct** is a ChatGPT account, **Remote** is [your computer](#your-computer) and **Custom** is [a server of your own](#a-custom-provider). Each one keeps its own model. |
+| **Voice** | **Understands you** is who turns your request into text: Android's recognizer on the phone, the phone's speech service, or the built-in English model. Only what your phone has is listed. **Speaks back** is whether Tap talks, with a sample and a link to Android's voice and language settings. |
 | **Allowed apps** | One switch for all apps and one for each. Changes count from the next request. |
 | **Phone control** | The switch in Accessibility, a connection test, and [Wireless debugging](#wireless-debugging) as the other way. |
 
@@ -297,7 +296,7 @@ On the next check, Ask Tap starts it again using the saved pairing.
 
 | Area | Test | Pass condition |
 | --- | --- | --- |
-| Home | Open Ask Tap after setup | It shows the Hey Tap switch and the settings. |
+| Home | Open Ask Tap after setup | It shows the Hey Tap switch and one row for each settings page. |
 | Onboarding | Open a fresh install | The steps follow in order, Back returns to the one before, and the first one goes on by itself once Ask Tap is on in Accessibility. |
 | Pairing | Pair on a fresh Android 12+ phone from the notification | The code authorizes the phone and the connection port is discovered or can be entered separately. |
 | Driver | Run the Settings check from a single Ask Tap install | Ask Tap installs both bundled driver packages. It opens Android Settings, reads its screen and reports success when you return. |
@@ -310,7 +309,7 @@ On the next check, Ask Tap starts it again using the saved pairing.
 | Lost connection | With Ask Tap off in Accessibility, turn Wireless and USB debugging off and say “Hey Tap” | The card says at once that Wireless debugging is off. Turning it on clears the message without opening Ask Tap. |
 | Wi-Fi change | With Ask Tap off in Accessibility, USB debugging on and Tap connected, switch to another Wi-Fi and to mobile data | The next request works without touching Wireless debugging. |
 | Hands-free | Turn on **Hey Tap**, leave Ask Tap, say the wake phrase and then a request after the tone | The card shows the request over the other app. **Stop listening** releases the microphone. |
-| Voice | Pick each option under **Understands you** on a phone with Android speech recognition, and play the sample | Requests are recognized, and the sample is heard. |
+| Voice | Pick each option under **Voice → Understands you** on a phone with Android speech recognition, and play the sample | Requests are recognized, and the sample is heard. |
 | Assistant actions | Run `AgentPhoneToolsDeviceTest` with the fixture app, and with a local Tap driver for the second way | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |
 | Repeatability | Repeat from the Settings subpage | The check starts at the Settings home page and passes a second time. |
 | Driver failure | Remove a driver APK or keep another Tap driver session active | Ask Tap restores the missing bundled APK before the next check or refuses to interrupt another session. |

@@ -10,13 +10,13 @@
     <string name="home_muted">Hey Tap can’t hear you</string>
     <string name="home_off">Hey Tap is off</string>
     <string name="home_off_help">Turn it on to ask out loud</string>
-    <string name="home_assistant">Assistant</string>
     <string name="home_provider">Provider</string>
     <string name="home_model">Model</string>
     <string name="home_voice">Voice</string>
+    <string name="home_voice_speaks">%1$s, answers out loud</string>
+    <string name="home_voice_silent">%1$s, answers on screen only</string>
     <string name="home_listener">Understands you</string>
     <string name="home_speaker">Speaks back</string>
-    <string name="home_phone">This phone</string>
 
     <!-- Onboarding -->
     <string name="welcome_title">Ask out loud.\nYour phone does it.</string>
@@ -118,16 +118,15 @@
     <string name="voice_phone_service_help">More languages. May send audio to the company that makes it</string>
     <string name="voice_built_in">Built-in English</string>
     <string name="voice_built_in_help">Works on every phone, but makes more mistakes</string>
-    <string name="voice_off">Off</string>
     <string name="voice_speaks">Say answers and questions out loud</string>
     <string name="voice_speaks_help">They are always shown on screen too</string>
     <string name="voice_sample">Play a sample</string>
     <string name="voice_sample_text">Hi, I’m Tap. What should I do?</string>
     <string name="voice_android_settings">Voice and language</string>
     <string name="voice_no_speaker">This phone has no text-to-speech voice. Add one under Voice and language.</string>
-    <string name="voice_language_missing">Android hasn’t downloaded speech for your language. Pick another option in Ask Tap under Understands you.</string>
+    <string name="voice_language_missing">Android hasn’t downloaded speech for your language. Pick another option in Ask Tap under Voice.</string>
     <string name="voice_offline">The phone’s speech service needs the internet. Check your connection and try again.</string>
-    <string name="voice_failed">Speech recognition stopped working. Try again, or pick another option in Ask Tap under Understands you.</string>
+    <string name="voice_failed">Speech recognition stopped working. Try again, or pick another option in Ask Tap under Voice.</string>
     <string name="voice_waiting">Listening · “Bye Tap” ends</string>
 
     <!-- Allowed apps -->

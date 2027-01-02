@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import io.github.noamcohen48.tap.companion.control.PhoneControlService
 import io.github.noamcohen48.tap.companion.model.ModelProvider.Account
 import io.github.noamcohen48.tap.companion.ui.AllowedAppsActivity
 import io.github.noamcohen48.tap.companion.ui.Group
@@ -31,14 +32,12 @@ class MainActivity : TapScreen() {
     private val status by lazy { ui.text(size = 15, color = ui.muted) }
     private lateinit var problem: TextView
     private lateinit var overlay: View
-    private lateinit var broken: View
     private lateinit var provider: Row
-    private lateinit var model: Row
-    private lateinit var listener: Row
-    private lateinit var speaker: Row
+    private lateinit var voice: Row
     private lateinit var apps: Row
     private lateinit var phone: Row
     private var account: Account? = null
+    private var broken = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -70,33 +69,21 @@ class MainActivity : TapScreen() {
                 .detail = getString(R.string.overlay_needed_help)
         }.view
         page.put(overlay, ui.dp(8))
-        val trouble = Group(ui)
-        val reason = trouble.row(getString(R.string.phone_problem), R.drawable.ic_phone) { open<PhoneControlActivity>() }
-        broken = trouble.view.apply { visibility = View.GONE }
-        page.put(broken, ui.dp(8))
-        page.put(section(R.string.home_assistant))
         page.put(Group(ui).apply {
             provider = row(getString(R.string.home_provider), runtime.providers.current.brand.logo) { open<ProviderActivity>() }
-            model = row(getString(R.string.home_model), R.drawable.ic_model) { open<ProviderActivity>() }
-        }.view)
-        page.put(section(R.string.home_voice))
-        page.put(Group(ui).apply {
-            listener = row(getString(R.string.home_listener), R.drawable.ic_mic) { open<VoiceActivity>() }
-            speaker = row(getString(R.string.home_speaker), R.drawable.ic_speaker) { open<VoiceActivity>() }
-        }.view)
-        page.put(section(R.string.home_phone))
-        page.put(Group(ui).apply {
+            voice = row(getString(R.string.home_voice), R.drawable.ic_mic) { open<VoiceActivity>() }
             apps = row(getString(R.string.apps_title), R.drawable.ic_apps) { open<AllowedAppsActivity>() }
             phone = row(getString(R.string.phone_title), R.drawable.ic_phone) { open<PhoneControlActivity>() }
-        }.view)
-        page.put(section(R.string.phone_trouble))
-        page.put(Group(ui).apply { row(getString(R.string.logs_title), R.drawable.ic_logs) { open<LogActivity>() } }.view)
+            row(getString(R.string.logs_title), R.drawable.ic_logs) { open<LogActivity>() }
+        }.view, ui.dp(8))
         show(page)
+        scope.launch { PhoneControlService.running.collect { refreshPhone() } }
         scope.launch { runtime.wakeState.collect { refreshWake(it) } }
         scope.launch {
             runtime.phone.problem.collect {
-                reason.detail = it.orEmpty()
-                broken.visibility = if (it == null) View.GONE else View.VISIBLE
+                phone.fails(it)
+                broken = it != null
+                refreshWake(runtime.wakeState.value)
             }
         }
     }
@@ -104,21 +91,15 @@ class MainActivity : TapScreen() {
     override fun onResume() {
         super.onResume()
         if (isFinishing) return
-        refreshOverlay()
-        listener.value = getString(runtime.voice.listener.label)
-        speaker.value = getString(if (runtime.voice.speaks) R.string.voice_on_phone else R.string.voice_off)
+        voice.detail = getString(if (runtime.voice.speaks) R.string.home_voice_speaks else R.string.home_voice_silent,
+            getString(runtime.voice.listener.label))
         apps.value = accessLabel(runtime.access.read())
-        phone.value = getString(when {
-            runtime.phone.serviceOn -> R.string.control_value_on
-            runtime.phone.setUp -> R.string.wireless_title
-            else -> R.string.control_value_off
-        })
+        refreshPhone()
         attempt(problem) {
             val current = runtime.providers.current
             account = current.account()
             provider.value = if (account == null) getString(R.string.provider_signed_out) else current.model().group.ifEmpty { current.brand.name }
-            model.enabled = account != null
-            model.value = if (account == null) "" else current.model().name
+            provider.detail = if (account == null) "" else current.model().name
         }
     }
 
@@ -126,6 +107,15 @@ class MainActivity : TapScreen() {
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, permissions, grants)
         wake.onPermissionResult(code)
+    }
+
+    private fun refreshPhone() {
+        phone.value = getString(when {
+            runtime.phone.serviceOn -> R.string.control_value_on
+            runtime.phone.setUp -> R.string.wireless_title
+            else -> R.string.control_value_off
+        })
+        refreshOverlay()
     }
 
     private fun refreshOverlay() {
@@ -151,7 +141,7 @@ class MainActivity : TapScreen() {
             state.active -> R.string.home_listening
             else -> R.string.home_off
         })
-        status.setText(if (state == WakeState.LISTENING || state == WakeState.OFF) {
+        status.setText(if (broken) R.string.phone_problem else if (state == WakeState.LISTENING || state == WakeState.OFF) {
             if (state.active) R.string.home_listening_help else R.string.home_off_help
         } else state.label)
     }
