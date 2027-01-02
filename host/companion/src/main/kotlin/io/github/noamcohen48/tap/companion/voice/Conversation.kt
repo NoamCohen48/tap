@@ -70,7 +70,7 @@ internal class Conversation(
         val brain = assistant(this)
         playListeningCue()
         val goodbye = CompletableDeferred<Unit>()
-        val open = Ears(input, overlay).also { ears = it }
+        val open = Ears(input, overlay) { text -> latin(text).let { Phrases.isGoodbye(it) || Phrases.isStop(it) } }.also { ears = it }
         launch {
             open.listen { text ->
                 TapLog.add("voice", "Heard “$text” with ${runtime.voice.listener}")
@@ -80,7 +80,10 @@ internal class Conversation(
                         TapLog.add("voice", "Heard goodbye")
                         goodbye.complete(Unit)
                     }
-                    working != null && Phrases.isStop(text) -> { stopped = true; working.cancel() }
+                    Phrases.isStop(text) -> if (working == null) overlay.pause() else {
+                        stopped = true
+                        working.cancel()
+                    }
                     else -> said.trySend(text)
                 }
             }

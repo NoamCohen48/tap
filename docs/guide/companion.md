@@ -36,6 +36,8 @@ Opening Ask Tap for the first time starts a setup with these steps:
 Say **“Hey Tap”** and, after the tone, what you want. You can be in any app. The phone needs to be awake
 and unlocked. Then just go on talking: Tap remembers the conversation, so “now send it to Noa too” works.
 
+- **Take your time.** Tap waits a second and a half after you pause. When you go on, both parts are one
+  request.
 - **Say more while Tap works.** It hears you while it thinks and acts, and takes your words into account
   before its next step. Say **“Stop”** to end what it is doing and keep talking.
 - **Say “Bye Tap” to end.** Something that only sounds like it counts too. The conversation also ends after three quiet minutes, when you lock the
