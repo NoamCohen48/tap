@@ -12,11 +12,12 @@ internal suspend fun phoneReport(runtime: CompanionApplication): String {
     val app = runtime.packageManager.getPackageInfo(runtime.packageName, 0)
     val driver = runtime.wirelessHost.driver.status()
     val access = runtime.access.read()
+    val provider = runtime.providers.current
     return listOf(
         "Ask Tap ${app.versionName}, installed ${Instant.ofEpochMilli(app.lastUpdateTime)}",
         "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}",
         "Network: ${network(runtime)}",
-        "ChatGPT: ${if (runtime.chatGpt.activeAccount() == null) "signed out" else "signed in"}, model ${runtime.models.selected().slug}",
+        "${provider.brand.name}: ${if (provider.account() == null) "signed out" else "signed in"}, model ${provider.model().slug}",
         "Phone: ${if (runtime.wirelessHost.paired) "paired" else "not paired"}, driver ${driver.state} ${driver.version.orEmpty()}, " +
             "over other apps ${if (Settings.canDrawOverlays(runtime)) "on" else "off"}",
         "Apps: ${if (access.allApps) "all but ${access.excluded.size}" else "${access.packages.size} chosen"}, " +

@@ -9,18 +9,20 @@ import android.os.SystemClock
 import android.widget.TextView
 import io.github.noamcohen48.tap.companion.R
 import io.github.noamcohen48.tap.companion.TapLog
+import io.github.noamcohen48.tap.companion.model.TapTools
 import io.github.noamcohen48.tap.companion.model.TaskAgent
 import io.github.noamcohen48.tap.companion.phoneReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** What Ask Tap did last, to copy into a bug report, and a test of ChatGPT without the phone part. */
+/** What Ask Tap did last, to copy into a bug report, and a test of the provider without the phone part. */
 class LogActivity : TapScreen() {
     private lateinit var message: TextView
     private lateinit var entries: TextView
     private lateinit var test: Row
     private var report = ""
+    private val provider by lazy { runtime.providers.current }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -34,7 +36,7 @@ class LogActivity : TapScreen() {
         val page = page()
         page.put(ui.text(getString(R.string.logs_explain), color = ui.muted).apply { setPadding(ui.dp(4), 0, ui.dp(4), 0) }, ui.dp(8))
         page.put(Group(ui).apply {
-            test = row(getString(R.string.logs_test), R.drawable.brand_openai) { testChatGpt() }
+            test = row(getString(R.string.logs_test, provider.brand.name), provider.brand.logo) { testProvider() }
             test.detail = getString(R.string.logs_test_help)
             row(getString(R.string.logs_clear), R.drawable.ic_close, Row.End.NONE) { TapLog.clear(); refresh() }
         }.view, ui.dp(18))
@@ -74,16 +76,16 @@ class LogActivity : TapScreen() {
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report), null))
     }
 
-    private fun testChatGpt() {
+    private fun testProvider() {
         test.enabled = false
-        message.say(getString(R.string.logs_testing))
+        message.say(getString(R.string.logs_testing, provider.brand.name))
         attempt(message, done = { test.enabled = true; refresh() }) {
-            val model = runtime.models.selected()
+            val model = provider.model()
             val started = SystemClock.elapsedRealtime()
-            TaskAgent(runtime.chatGpt::accessToken, model.slug).answer("This is a connection test. Answer OK and use no tools.") { _, _ ->
+            TaskAgent(provider.converse(TaskAgent.INSTRUCTIONS, TapTools.all)).answer("This is a connection test. Answer OK and use no tools.") { _, _ ->
                 JSONObject().put("error", "This is a connection test.")
             }
-            message.say(getString(R.string.logs_test_passed, model.name, (SystemClock.elapsedRealtime() - started) / 1_000f))
+            message.say(getString(R.string.logs_test_passed, provider.brand.name, model.name, (SystemClock.elapsedRealtime() - started) / 1_000f))
         }
     }
 

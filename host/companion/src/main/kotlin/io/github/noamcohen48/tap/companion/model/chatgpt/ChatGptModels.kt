@@ -1,32 +1,31 @@
-package io.github.noamcohen48.tap.companion.model
+package io.github.noamcohen48.tap.companion.model.chatgpt
 
 import android.content.Context
+import io.github.noamcohen48.tap.companion.model.ChatModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class ChatModel(val slug: String, val name: String, val description: String = "")
-
 /** The models the signed-in plan offers, and the one chosen. Both are kept per account. */
-internal class ModelCatalog(context: Context, private val account: ChatGptAccount) {
+internal class ChatGptModels(context: Context, private val account: ChatGptAccount) {
     private val preferences = context.getSharedPreferences("chatgpt_models", Context.MODE_PRIVATE)
 
-    suspend fun saved(): List<ChatModel> = account.activeAccount()?.let { saved(it.client) }.orEmpty()
+    suspend fun saved(): List<ChatModel> = account.activeAccount()?.let { saved(it.id) }.orEmpty()
 
     suspend fun selected(): ChatModel {
-        val client = account.activeAccount()?.client ?: return DEFAULT
+        val client = account.activeAccount()?.id ?: return DEFAULT
         return choose(saved(client), preferences.getString("choice_$client", null))
     }
 
     suspend fun select(model: ChatModel) {
-        val client = account.activeAccount()?.client ?: return
+        val client = account.activeAccount()?.id ?: return
         preferences.edit().putString("choice_$client", model.slug).apply()
     }
 
     suspend fun refresh(): List<ChatModel> = withContext(Dispatchers.IO) {
-        val client = account.activeAccount()?.client ?: return@withContext emptyList()
+        val client = account.activeAccount()?.id ?: return@withContext emptyList()
         val request = Request.Builder().url("$OPENAI_RESOURCE/models")
             .header("Authorization", "Bearer ${account.accessToken()}").build()
         val models = ModelHttp.request(request) { response ->

@@ -81,8 +81,9 @@ Requests and screen text from the apps Tap uses go to OpenAI on your ChatGPT pla
 plan and credit access in [ChatGPT usage settings](https://chatgpt.com/#settings/usage). Sign-in
 with ChatGPT does not include
 [speech recognition](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
-so Android or the built-in model does that part. Claude is listed as unavailable because Anthropic
-[does not let other apps use a Claude plan](https://code.claude.com/docs/en/legal-and-compliance).
+so Android or the built-in model does that part. Claude and Gemini are listed as unavailable because
+[Anthropic](https://code.claude.com/docs/en/legal-and-compliance) and
+[Google](https://geminicli.com/docs/resources/tos-privacy/) do not let other apps use their plans.
 
 The wake phrase is always recognized on the phone by the built-in model. With **On this phone** or
 **Built-in English**, requests are too. The **Phone's speech service** may send audio to the company

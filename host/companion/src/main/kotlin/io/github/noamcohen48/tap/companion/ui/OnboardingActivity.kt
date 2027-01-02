@@ -109,17 +109,19 @@ class OnboardingActivity : TapScreen() {
     }
 
     private fun account() {
-        val button = ui.button(getString(R.string.continue_chatgpt)) {}
-        step(R.string.account_title, R.string.account_text, button)
+        val provider = runtime.providers.current
+        val (name, company) = provider.brand
+        val button = ui.button(getString(R.string.provider_continue, name)) {}
+        step(getString(R.string.account_title, name), getString(R.string.account_text, name, company), button)
         button.setOnClickListener {
             ui.enable(button, false)
             attempt(status, done = { ui.enable(button, true) }) {
-                signIn(null, status)
+                signIn(provider, null, status)
                 go(Step.APPS)
             }
         }
         attempt(status) {
-            val active = runtime.chatGpt.activeAccount() ?: return@attempt
+            val active = provider.account() ?: return@attempt
             status.say(getString(R.string.account_ready, active.email))
             button.setText(R.string.next)
             button.setOnClickListener { go(Step.APPS) }
@@ -150,10 +152,13 @@ class OnboardingActivity : TapScreen() {
             else getString(R.string.apps_all_help)
     }
 
-    private fun step(title: Int, text: Int, vararg buttons: View, content: View? = null) {
+    private fun step(title: Int, text: Int, vararg buttons: View, content: View? = null) =
+        step(getString(title), getString(text), *buttons, content = content)
+
+    private fun step(title: String, text: String, vararg buttons: View, content: View? = null) {
         val page = page()
-        page.put(ui.title(getString(title)), ui.dp(30))
-        page.put(ui.text(getString(text), color = ui.muted), ui.dp(12))
+        page.put(ui.title(title), ui.dp(30))
+        page.put(ui.text(text, color = ui.muted), ui.dp(12))
         content?.let { page.put(it, ui.dp(24)) }
         page.put(status)
         show(page, progress(), footer(*buttons))

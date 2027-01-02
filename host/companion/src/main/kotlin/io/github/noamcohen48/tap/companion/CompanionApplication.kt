@@ -1,8 +1,8 @@
 package io.github.noamcohen48.tap.companion
 
 import android.app.Application
-import io.github.noamcohen48.tap.companion.model.ChatGptAccount
-import io.github.noamcohen48.tap.companion.model.ModelCatalog
+import io.github.noamcohen48.tap.companion.model.ModelProviders
+import io.github.noamcohen48.tap.companion.model.chatgpt.ChatGpt
 import io.github.noamcohen48.tap.companion.voice.VoiceSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
@@ -21,8 +21,7 @@ class CompanionApplication : Application() {
 
     internal val wakeState = MutableStateFlow(WakeState.OFF)
     internal val wirelessHost by lazy { WirelessHost(this) }
-    internal val chatGpt by lazy { ChatGptAccount(this) }
-    internal val models by lazy { ModelCatalog(this, chatGpt) }
+    internal val providers by lazy { ModelProviders(listOf(ChatGpt(this)), getSharedPreferences("providers", MODE_PRIVATE)) }
     internal val access by lazy { AppAccessSettings(this) }
     internal val voice by lazy { VoiceSettings(this) }
 }

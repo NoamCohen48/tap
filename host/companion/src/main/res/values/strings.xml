@@ -37,8 +37,8 @@
     <string name="setup_notifications">Allow notifications for Ask Tap. You type the code into one.</string>
     <string name="setup_done_title">This phone is paired</string>
     <string name="setup_done_text">Keep Wireless debugging on. Tap needs it to start after a reboot.</string>
-    <string name="account_title">Sign in with ChatGPT</string>
-    <string name="account_text">Tap thinks with your ChatGPT plan. Your requests and the text on screen in the apps Tap uses are sent to OpenAI.</string>
+    <string name="account_title">Sign in with %1$s</string>
+    <string name="account_text">Tap thinks with your %1$s plan. Your requests and the text on screen in the apps Tap uses are sent to %2$s.</string>
     <string name="account_ready">Signed in as %1$s.</string>
     <string name="apps_step_title">Choose what Tap can use</string>
     <string name="apps_step_text">Tap opens, reads and presses buttons only in the apps you allow. You can change this any time.</string>
@@ -47,24 +47,24 @@
     <string name="wake_later">Not now</string>
 
     <!-- Provider -->
-    <string name="chatgpt">ChatGPT</string>
-    <string name="chatgpt_explain">Uses your ChatGPT plan</string>
+    <string name="provider_explain">Uses your %1$s plan</string>
     <string name="provider_in_use">In use</string>
     <string name="provider_signed_out">Signed out</string>
     <string name="provider_unavailable">Not available yet</string>
     <string name="claude">Claude</string>
     <string name="claude_reason">Plans can’t be used in other apps</string>
     <string name="gemini">Gemini</string>
-    <string name="gemini_reason">Not supported yet</string>
-    <string name="continue_chatgpt">Continue with ChatGPT</string>
+    <string name="gemini_reason">Plans can’t be used in other apps</string>
+    <string name="provider_continue">Continue with %1$s</string>
     <string name="choose_account">Choose account</string>
     <string name="switch_account">Switch account</string>
-    <string name="chatgpt_accounts">ChatGPT accounts</string>
-    <string name="add_chatgpt_account">Add account</string>
-    <string name="disconnect_chatgpt">Sign out</string>
-    <string name="chatgpt_connecting">Finish in your browser, then come back here.</string>
-    <string name="chatgpt_signed_out">Signed out of ChatGPT.</string>
-    <string name="chatgpt_revocation_unconfirmed">Signed out on this phone. OpenAI didn’t confirm that the session was revoked.</string>
+    <string name="provider_accounts">%1$s accounts</string>
+    <string name="add_account">Add account</string>
+    <string name="provider_sign_out">Sign out</string>
+    <string name="provider_use">Use %1$s</string>
+    <string name="provider_connecting">Finish in your browser, then come back here.</string>
+    <string name="provider_signed_out_of">Signed out of %1$s.</string>
+    <string name="provider_sign_out_unconfirmed">Signed out on this phone. %1$s didn’t confirm that the session was revoked.</string>
 
     <!-- Voice -->
     <string name="voice_on_phone">On this phone</string>
@@ -146,10 +146,10 @@
     <!-- Logs -->
     <string name="logs_title">Logs</string>
     <string name="logs_explain">What Ask Tap did last, and why something failed. It includes what you said to Tap, but not what was on the screen or your account. It stays on this phone until you share it.</string>
-    <string name="logs_test">Test ChatGPT</string>
+    <string name="logs_test">Test %1$s</string>
     <string name="logs_test_help">Sends one short message on your plan, without using the phone</string>
-    <string name="logs_testing">Waiting for ChatGPT…</string>
-    <string name="logs_test_passed">ChatGPT works. %1$s answered in %2$.1f seconds.</string>
+    <string name="logs_testing">Waiting for %1$s…</string>
+    <string name="logs_test_passed">%1$s works. %2$s answered in %3$.1f seconds.</string>
     <string name="logs_clear">Clear logs</string>
     <string name="logs_latest">Newest first</string>
     <string name="logs_empty">Nothing yet.</string>
