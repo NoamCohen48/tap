@@ -40,13 +40,19 @@ internal class AssistantOverlay(context: Context, private val onCancel: () -> Un
     fun listening() = onCard { card.listening() }
     fun asking(question: String, options: List<String>, onChoice: (String) -> Unit) =
         onCard { card.asking(question, options, onChoice) }
-    fun hearing(active: Boolean) = onMain { card.hearing(active) }
     fun says(text: String) = onCard { card.says(text) }
-    override fun partial(text: String) = onMain { card.partial(text) }
+    override fun hearing(active: Boolean) = onMain { card.hearing(active) }
+    override fun pause() = onMain { bubble.words(null) }
+    override fun partial(text: String) = onMain { if (shown === bubble.view) bubble.words(text) else card.partial(text) }
     override fun level(value: Float) = onMain { card.wave.push(value) }
 
-    fun working(step: String) = onMain {
-        bubble.label(step)
+    fun working(step: String) = showBubble(step, busy = true)
+
+    /** Out of the way of the app, with the microphone still open. */
+    fun waiting(hint: String) = showBubble(hint, busy = false)
+
+    private fun showBubble(text: String, busy: Boolean) = onMain {
+        bubble.label(text, busy)
         show(bubble.view, bubble::place)
     }
 

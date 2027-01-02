@@ -17,8 +17,8 @@ internal suspend fun runSettingsCheck(host: WirelessHost) = host.withDriver { br
     check(texts > 0) { "Tap opened Settings but could not read the screen." }
 }
 
-internal suspend fun <T> WirelessHost.withDriver(block: suspend (ShellBridge, DriverClient) -> T): T =
-    withBridge { bridge ->
+internal suspend fun <T> WirelessHost.withDriver(wait: Boolean = false, block: suspend (ShellBridge, DriverClient) -> T): T =
+    withBridge(wait) { bridge ->
         val launch = DriverLaunch()
         try {
             bridge.startDriver(launch)

@@ -31,21 +31,34 @@ Opening Ask Tap for the first time starts a setup with these steps:
 
 **Start listening** asks for the microphone and turns on **Hey Tap**.
 
-## Ask
+## Talk to Tap
 
-Say **“Hey Tap”**, wait for the tone, then say what you want. You can be in any app. The phone needs
-to be awake and unlocked.
+Say **“Hey Tap”** and, after the tone, what you want. You can be in any app. The phone needs to be awake
+and unlocked. Then just go on talking: Tap remembers the conversation, so “now send it to Noa too” works.
 
-- A card at the top of the screen shows what Tap hears.
-- While Tap works, a bubble near the top says what it is doing, such as **Thinking…** or **Opening
-  Messages**. You can touch the app through it.
-- When only you can decide something, Tap asks out loud and listens for the answer. Short answers
-  are also shown as buttons. If you don't answer, the request ends.
-- At the end Tap says what it did.
+- **Say more while Tap works.** It hears you while it thinks and acts, and takes your words into account
+  before its next step. Say **“Stop”** to end what it is doing and keep talking.
+- **Say “Bye Tap” to end.** Something that only sounds like it counts too. The conversation also ends after three quiet minutes, when you lock the
+  phone, with the cross on the card, or with **End conversation** in the notification.
+- A card at the top of the screen shows what Tap hears, asks and answers. While Tap works or waits, a
+  bubble says what it is doing, such as **Thinking…** or **Opening Messages**, or shows what you are
+  saying. You can touch the app through it.
+- When only you can decide something, Tap asks out loud and listens for the answer. Short answers are
+  also shown as buttons.
+- Tap does not listen while it talks, or it would answer itself.
 
-The cross on the card, or **Cancel request** in the notification, ends the request. An action that
-Android already accepted can still finish. **Stop listening** in the notification turns Hey Tap off.
-Turn it on again in Ask Tap after the phone restarts or Android closes the app.
+The screen stays on during a conversation. The microphone is open all that time, so Tap is told to ignore
+talk that is not meant for it. It can still misjudge: say goodbye before you turn to someone else. An
+action that Android already accepted can still finish after you stop it.
+
+**Stop listening** in the notification turns Hey Tap off. Turn it on again in Ask Tap after the phone
+restarts or Android closes the app.
+
+### Battery
+
+Hey Tap keeps the microphone open while the phone is unlocked, which uses some battery. It closes it while
+the phone is locked, and speech recognition rests while the room is quiet. Android keeps the low-power
+wake word chip for its own assistants. To use no battery at all, turn Hey Tap off when you don't need it.
 
 The card needs Android's permission to show over other apps. Ask Tap grants it to itself through
 the pairing. Until then, the notification shows the same states and the home page has a **Show over
@@ -120,7 +133,8 @@ The MCP server itself is a Python client for the host daemon.
 Tap requires one match before a gesture. The runner stops if it loses the result of an action
 whose effect is uncertain. It does not retry that action. The tool set is the same for every
 allowed app, and the model receives no shell tool. It is told not to enter credentials, accept
-permission prompts or confirm purchases. A request ends after 40 tool calls or five minutes.
+permission prompts or confirm purchases. A request ends after 40 tool calls or five minutes, and the
+conversation goes on. Only the last three screens are sent again in full.
 
 The APK includes the [Vosk Android library](https://central.sonatype.com/artifact/com.alphacephei/vosk-android/0.3.75)
 and [Vosk small US English model](https://alphacephei.com/vosk/models) under Apache 2.0, and the
@@ -170,7 +184,8 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Driver | Run the Settings check from a single Ask Tap install | Ask Tap installs both bundled driver packages. It opens Android Settings, reads its screen and reports success when you return. |
 | Driver update | Install a driver signed with another key, then run `DriverStoreDeviceTest` | It is replaced by the bundled one, removed, and installed again. |
 | App scope | Turn on **All apps**, turn one app off, then reopen the list | Every other app shows as on, and the exception is kept after the app restarts. |
-| Questions | Run `ConversationDeviceTest` | A spoken or tapped answer reaches the task, the card can cancel, and a touch goes through the bubble to the app below. |
+| Conversation | Run `ConversationDeviceTest` | Several requests run in one conversation, words said meanwhile reach the task, “Stop” and “Bye Tap” work, the screen stays on, and a touch goes through the bubble. |
+| Battery | Turn on **Hey Tap**, lock the phone, then unlock it | Android lists no open microphone while it is locked, and “Hey Tap” works again after unlocking. |
 | Logs | Ask for something while signed out of ChatGPT or without Wireless debugging, then open **Logs** and copy | The newest entry names the cause, and the copy starts with the version, phone and network. |
 | Hands-free | Turn on **Hey Tap**, leave Ask Tap, say the wake phrase and then a request after the tone | The card shows the request over the other app. **Stop listening** releases the microphone. |
 | Voice | Pick each option under **Understands you** on a phone with Android speech recognition, and play the sample | Requests are recognized, and the sample is heard. |

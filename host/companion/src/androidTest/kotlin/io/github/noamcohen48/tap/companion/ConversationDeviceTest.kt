@@ -15,16 +15,18 @@ import io.github.noamcohen48.tap.companion.voice.Conversation
 import io.github.noamcohen48.tap.companion.voice.Hearing
 import io.github.noamcohen48.tap.companion.voice.Listener
 import io.github.noamcohen48.tap.companion.voice.SpeechInput
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +46,7 @@ class ConversationDeviceTest {
         shell("appops set ${runtime.packageName} SYSTEM_ALERT_WINDOW allow")
         withTimeout(5_000) { while (!Settings.canDrawOverlays(runtime)) delay(50) }
         runtime.voice.listener = Listener.BUILT_IN
+        runtime.voice.speaks = false
         instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
             flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
@@ -53,25 +56,70 @@ class ConversationDeviceTest {
     }
 
     @After
-    fun tearDown() = overlay.hide()
-
-    @Test
-    fun aSpokenAnswerReturnsToTheTask() = runBlocking<Unit> {
-        val talk = conversation { it.partial("dana"); "Dana Levi" }
-        assertEquals("Dana Levi", talk.ask(QUESTION, OPTIONS))
-        assertEquals(listOf(WakeState.ASKING, WakeState.RUNNING), states)
+    fun tearDown() {
+        overlay.hide()
+        runtime.voice.speaks = true
     }
 
     @Test
-    fun anAnswerCanBeTappedWhileTapListens() = runBlocking<Unit> {
-        val listening = CompletableDeferred<Unit>()
-        val talk = conversation { listening.complete(Unit); awaitCancellation() }
-        val answer = async(Dispatchers.Default) { talk.ask(QUESTION, OPTIONS) }
-        listening.await()
+    fun theConversationGoesOnUntilByeTap() = runBlocking<Unit> {
+        val voice = Voice()
+        val requests = mutableListOf<String>()
+        val held = async(Dispatchers.Default) {
+            conversation(voice) { said, _, _ -> requests += said; "Done: $said" }.hold()
+        }
+        voice.say("open messages")
+        awaitNode("Done: open messages")
+        voice.say("now the clock")
+        awaitNode("Done: now the clock")
+        assertTrue(screenIsKeptOn())
+        voice.say("Bye, Tap!")
+        assertEquals("Done: now the clock", withTimeout(5_000) { held.await() })
+        assertEquals(listOf("open messages", "now the clock"), requests)
+        assertNull(ownWindow())
+        assertFalse(screenIsKeptOn())
+    }
+
+    @Test
+    fun tapHearsMoreWhileItWorksAndCanBeStopped() = runBlocking<Unit> {
+        val voice = Voice()
+        val working = Channel<String>(Channel.UNLIMITED)
+        val held = async(Dispatchers.Default) {
+            conversation(voice) { said, more, talk ->
+                talk.step("Opening Messages")
+                working.send(said)
+                working.send(more.receive())
+                awaitCancellation()
+            }.hold()
+        }
+        voice.say("write to dana")
+        assertEquals("write to dana", working.receive())
+        voice.say("no, to noa")
+        assertEquals("no, to noa", withTimeout(5_000) { working.receive() })
+        voice.say("stop")
+        awaitNode(runtime.getString(R.string.task_stopped))
+        voice.say("bye")
+        withTimeout(5_000) { held.await() }
+    }
+
+    @Test
+    fun aQuestionTakesASpokenOrATappedAnswer() = runBlocking<Unit> {
+        val voice = Voice()
+        val held = async(Dispatchers.Default) {
+            conversation(voice) { _, _, talk -> "You chose ${talk.ask(QUESTION, OPTIONS)}" }.hold()
+        }
+        voice.say("write to dana")
         awaitNode("Dana Cohen")
         capture("asking")
         touch("Dana Cohen")
-        assertEquals("Dana Cohen", withTimeout(5_000) { answer.await() })
+        awaitNode("You chose Dana Cohen")
+        voice.say("again")
+        awaitNode(QUESTION)
+        voice.say("Dana Levi")
+        awaitNode("You chose Dana Levi")
+        voice.say("ביי טאפ") // As a phone set to Hebrew writes it.
+        withTimeout(5_000) { held.await() }
+        assertTrue(WakeState.ASKING in states)
     }
 
     @Test
@@ -80,6 +128,10 @@ class ConversationDeviceTest {
         awaitNode(QUESTION)
         overlay.working("Opening Messages")
         capture("working")
+        overlay.partial("and tell her i am late")
+        capture("talking")
+        overlay.waiting(runtime.getString(R.string.voice_waiting))
+        capture("waiting")
         // The driver refuses taps under any window listed here, so the bubble must not be.
         assertNull(ownWindow())
     }
@@ -96,9 +148,15 @@ class ConversationDeviceTest {
         withTimeout(2_000) { while (!cancelled) delay(20) }
     }
 
-    private fun conversation(heard: suspend (Hearing) -> String?) = Conversation(
-        runtime, overlay, object : SpeechInput { override suspend fun hear(hearing: Hearing) = heard(hearing) },
-        phoneReady = { true }, update = { states += it },
+    /** Says each line as one utterance, as a recognizer would. */
+    private class Voice : SpeechInput {
+        private val lines = Channel<String>(Channel.UNLIMITED)
+        fun say(line: String) { lines.trySend(line) }
+        override suspend fun hear(hearing: Hearing): String = lines.receive().also(hearing::partial)
+    }
+
+    private fun conversation(voice: SpeechInput, assistant: Assistant) = Conversation(
+        runtime, overlay, voice, phoneReady = { true }, update = { states += it }, assistant = { assistant },
     )
 
     /** A real touch, which reaches the card only if its window takes one there. */
@@ -132,6 +190,12 @@ class ConversationDeviceTest {
             instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
+
+    /** Of the locks held now; the same output also has a history. */
+    private fun screenIsKeptOn() = Regex("SCREEN_BRIGHT_WAKE_LOCK +'AskTap:conversation'").containsMatchIn(shellText("dumpsys power"))
+
+    private fun shellText(command: String) = android.os.ParcelFileDescriptor
+        .AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText() }
 
     private fun shell(command: String) = instrumentation.uiAutomation.executeShellCommand(command).close()
 

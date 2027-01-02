@@ -80,7 +80,7 @@ class LogActivity : TapScreen() {
         attempt(message, done = { test.enabled = true; refresh() }) {
             val model = runtime.models.selected()
             val started = SystemClock.elapsedRealtime()
-            TaskAgent(runtime.chatGpt::accessToken, model.slug).run("This is a connection test. Answer OK and use no tools.", {}) { _, _ ->
+            TaskAgent(runtime.chatGpt::accessToken, model.slug).answer("This is a connection test. Answer OK and use no tools.") { _, _ ->
                 JSONObject().put("error", "This is a connection test.")
             }
             message.say(getString(R.string.logs_test_passed, model.name, (SystemClock.elapsedRealtime() - started) / 1_000f))

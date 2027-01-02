@@ -9,8 +9,8 @@ name the components affected. Earlier releases used independent version lines. T
 ### Added, changed and fixed
 
 - **Ask Tap** is an experimental Android voice assistant that uses your phone for you. Say **“Hey Tap”** and a
-  request while the phone is unlocked. Tap works in the apps you allow, asks out loud when it needs a decision,
-  and says what it did. A card over the other app shows what it hears, and a bubble what it is doing. Setup covers pairing, ChatGPT sign-in
+  request while the phone is unlocked, and go on talking, also while it works, until **“Bye Tap”**. Tap works in
+  the apps you allow, asks out loud when it needs a decision, and says what it did. A card over the other app shows what it hears, and a bubble what it is doing. Setup covers pairing, ChatGPT sign-in
   and allowed apps; settings has the model, speech recognition and spoken answers.
   The app bundles the Tap driver, with a page to update or remove it, and works with eligible ChatGPT plans.
   A log page shows why a request failed and can be copied into a report.

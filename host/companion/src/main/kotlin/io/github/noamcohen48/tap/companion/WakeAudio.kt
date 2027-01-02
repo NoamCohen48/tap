@@ -50,11 +50,15 @@ internal fun installWakeModel(context: Context): File {
     }
 }
 
-/** Returns after the wake phrase, with the microphone released so the request can be heard. */
+/**
+ * Returns after the wake phrase, also when a request followed in the same breath, with the microphone released so the request can be heard. While the phone is
+ * locked the microphone is released too: an open one keeps the processor awake.
+ */
 internal suspend fun awaitWakePhrase(wake: Recognizer, phoneReady: () -> Boolean, onListening: suspend () -> Unit) {
-    do {
-        readSpeech(wake, phoneReady, waitWhileLocked = true, onReady = onListening) { it == "hey tap" }
-    } while (!phoneReady())
+    while (true) {
+        while (!phoneReady()) delay(1_000) // Stands still while the phone sleeps.
+        if (readSpeech(wake, phoneReady, onReady = onListening, gate = SilenceGate()) { it.startsWith("hey tap") } != null) return
+    }
 }
 
 /** The short tone that means "talk now". */
@@ -75,9 +79,9 @@ internal suspend fun playListeningCue() {
 internal suspend fun readSpeech(
     recognizer: Recognizer,
     phoneReady: () -> Boolean,
-    waitWhileLocked: Boolean,
     onReady: suspend () -> Unit,
     hearing: Hearing? = null,
+    gate: SilenceGate? = null,
     accept: (String) -> Boolean,
 ): String? {
     recognizer.reset()
@@ -93,25 +97,21 @@ internal suspend fun readSpeech(
         microphone.startRecording()
         check(microphone.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Tap could not start recording." }
         onReady()
-        var previouslyReady = true
         while (true) {
             currentCoroutineContext().ensureActive()
             val count = microphone.read(samples, 0, samples.size)
             check(count >= 0) { "Tap lost access to the microphone." }
-            val ready = phoneReady()
-            if (!ready) {
-                if (!waitWhileLocked) return null
-                if (previouslyReady) recognizer.reset()
-            } else if (count > 0) {
-                hearing?.level(loudness(samples, count))
-                if (recognizer.acceptWaveForm(samples, count)) {
+            if (!phoneReady()) return null
+            if (count == 0) continue
+            hearing?.level(loudness(samples, count))
+            for (chunk in gate?.pass(samples.copyOf(count)) ?: listOf(samples.copyOf(count))) {
+                if (recognizer.acceptWaveForm(chunk, chunk.size)) {
                     val phrase = JSONObject(recognizer.result).optString("text")
                     if (accept(phrase)) return phrase
                 } else if (hearing != null) {
                     JSONObject(recognizer.partialResult).optString("partial").takeIf { it.isNotBlank() }?.let(hearing::partial)
                 }
             }
-            previouslyReady = ready
         }
     } finally {
         microphone.release()

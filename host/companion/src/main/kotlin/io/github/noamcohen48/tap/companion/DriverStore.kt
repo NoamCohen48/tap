@@ -44,7 +44,9 @@ internal class DriverStore(private val context: Context) {
                 if (!force && installed(part) != null && matches(part)) continue
                 val apk = File(staging, part.asset)
                 context.assets.open(part.asset).use { input -> apk.outputStream().use { input.copyTo(it) } }
+                val started = System.nanoTime()
                 shell.install(apk, instrumentation = part == Part.RUNNER)
+                TapLog.add("phone", "Installed ${part.asset} in ${(System.nanoTime() - started) / 1_000_000} ms")
             }
             preferences.edit().putString("driver_checked", stamp()).apply()
         } finally {

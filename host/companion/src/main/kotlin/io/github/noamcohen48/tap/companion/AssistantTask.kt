@@ -1,9 +1,10 @@
 package io.github.noamcohen48.tap.companion
 
 import io.github.noamcohen48.tap.companion.model.TaskAgent
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -16,38 +17,47 @@ internal interface AssistantTalk {
     suspend fun ask(question: String, options: List<String>): String?
 }
 
-/** One spoken request: the model works through Tap in the apps allowed right now. */
-internal suspend fun runAssistantTask(
-    runtime: CompanionApplication,
-    instruction: String,
-    talk: AssistantTalk,
-): String = withTimeout(TASK_TIMEOUT_MS) {
-    withContext(Dispatchers.IO) {
-        val access = runtime.access.read()
-        val allowed = installedApps(runtime).filter { access.allows(it.packageName) }
-        if (allowed.isEmpty()) error(runtime.getString(R.string.task_choose_app))
-        val model = runtime.models.selected().slug
-        TapLog.add("task", "Starting with $model and ${allowed.size} apps")
-        runtime.wirelessHost.withDriver { bridge, driver ->
-            TapLog.add("phone", "Driver connected")
-            val phone = AgentPhoneTools(allowed, bridge::openApp, driver)
-            TaskAgent(runtime.chatGpt::accessToken, model).run(instruction, onThinking = { talk.step(runtime.getString(R.string.step_thinking)) }) { name, args ->
-                if (name == "ask_user") {
-                    askUser(talk, args)
-                } else {
-                    val app = allowed.firstOrNull { it.packageName == args.optString("package_name") }?.name.orEmpty()
-                    talk.step(if (name == "open_app" && app.isNotEmpty()) runtime.getString(R.string.step_opening, app)
-                        else runtime.getString(stepLabel(name, args)))
-                    phone.execute(name, args).also { result ->
-                        // Neither the arguments nor the message: they can repeat what is on the screen.
-                        val action = args.optJSONObject("action")?.optString("type").orEmpty()
-                        val outcome = if (!result.has("error")) "done" else
-                            result.getString("error").takeIf { it.matches(Regex("[A-Z_]+")) } ?: "refused"
-                        TapLog.add("phone", "$name $action $outcome")
-                    }
-                }
+internal fun interface Assistant {
+    /** Does what was [said]. What the person adds meanwhile comes through [more]. */
+    suspend fun answer(said: String, more: ReceiveChannel<String>, talk: AssistantTalk): String
+
+    companion object {
+        /** Answers that are not for the person's ears. The model is told to use them. */
+        const val GOODBYE = "[bye]"
+        const val NOT_FOR_TAP = "[ignore]"
+    }
+}
+
+/** One conversation: the model remembers it, and works through Tap in the apps allowed when it began. */
+internal class PhoneAssistant(private val runtime: CompanionApplication, scope: CoroutineScope) : Assistant {
+    private val apps by lazy { runtime.access.read().let { access -> installedApps(runtime).filter { access.allows(it.packageName) } } }
+    private val phone = PhoneLink(runtime.wirelessHost, scope) { apps }.also { it.prepare() }
+    private var agent: TaskAgent? = null
+
+    override suspend fun answer(said: String, more: ReceiveChannel<String>, talk: AssistantTalk): String = withContext(Dispatchers.IO) {
+        if (apps.isEmpty()) error(runtime.getString(R.string.task_choose_app))
+        val agent = agent ?: TaskAgent(runtime.chatGpt::accessToken, runtime.models.selected().slug).also { agent = it }
+        agent.answer(said, more, onThinking = { talk.step(runtime.getString(R.string.step_thinking)) }) { name, args ->
+            if (name == "ask_user") askUser(talk, args) else {
+                talk.step(label(name, args))
+                phone.execute(name, args).also { log(name, args, it) }
             }
         }
+    }
+
+    private fun label(name: String, args: JSONObject): String {
+        if (!phone.ready && name != "list_apps") return runtime.getString(R.string.step_preparing)
+        val app = apps.firstOrNull { it.packageName == args.optString("package_name") }
+        return if (name == "open_app" && app != null) runtime.getString(R.string.step_opening, app.name)
+            else runtime.getString(stepLabel(name, args))
+    }
+
+    /** Neither the arguments nor the message: they can repeat what is on the screen. */
+    private fun log(name: String, args: JSONObject, result: JSONObject) {
+        val action = args.optJSONObject("action")?.optString("type").orEmpty()
+        val outcome = if (!result.has("error")) "done" else
+            result.getString("error").takeIf { it.matches(Regex("[A-Z_]+")) } ?: "refused"
+        TapLog.add("phone", "$name $action $outcome")
     }
 }
 
@@ -72,5 +82,4 @@ private fun stepLabel(name: String, args: JSONObject): Int = when (name) {
     }
 }
 
-private const val TASK_TIMEOUT_MS = 300_000L
 internal const val MAX_OPTIONS = 3
