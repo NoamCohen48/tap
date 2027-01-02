@@ -62,6 +62,12 @@ data class SessionJournal(
     /** Intent recorded before a shell helper may register a device-wide microphone policy. */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val microphoneToken: String? = null,
+    /** The device the session ran on, to tell another one at the same serial from a reboot; null when it was not read. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val deviceIdentity: DeviceIdentity? = null,
+    /** A process of this host may still act on [serial], whichever device is there now. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val hostProcessUncertain: Boolean = false,
 )
 
 @Serializable

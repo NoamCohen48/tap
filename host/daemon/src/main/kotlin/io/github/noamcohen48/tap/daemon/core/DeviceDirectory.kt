@@ -2,12 +2,15 @@ package io.github.noamcohen48.tap.daemon.core
 
 import io.github.noamcohen48.tap.host.Adb
 import io.github.noamcohen48.tap.host.AdbDeviceState
+import io.github.noamcohen48.tap.host.AdbReapUncertainException
 import io.github.noamcohen48.tap.host.DeviceBusyException
 import io.github.noamcohen48.tap.host.DeviceDoctor
 import io.github.noamcohen48.tap.host.DeviceProperties
 import io.github.noamcohen48.tap.host.ForeignJournalException
 import io.github.noamcohen48.tap.host.JournalState
+import io.github.noamcohen48.tap.host.SessionJournal
 import io.github.noamcohen48.tap.host.SessionJournalStore
+import io.github.noamcohen48.tap.host.isOfAnotherDevice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -111,11 +114,21 @@ internal class DeviceDirectory(
             null
         }
 
+    /** Whether attach lifts the quarantine in [record], because another device is at the serial now. */
+    private suspend fun isOfAnotherDevice(record: SessionJournal): Boolean =
+        try {
+            record.isOfAnotherDevice(config.adb)
+        } catch (uncertain: AdbReapUncertainException) {
+            config.log("device identity of ${record.serial} unreadable: ${uncertain.message}")
+            false
+        }
+
     /** The quarantine, or null when usable. An unreadable journal is not "free": attach would fail on it. */
-    private fun quarantine(store: SessionJournalStore): DeviceStatus.Quarantined? =
+    private suspend fun quarantine(store: SessionJournalStore): DeviceStatus.Quarantined? =
         runCatching {
             store
                 .read()
+                ?.takeUnless { it.state == JournalState.QUARANTINED && isOfAnotherDevice(it) }
                 ?.let { record ->
                     when {
                         record.state == JournalState.QUARANTINED -> {
@@ -133,6 +146,7 @@ internal class DeviceDirectory(
                     }
                 }
         }.getOrElse {
+            if (it is CancellationException) throw it
             // The open session of a newer daemon, whose record this one cannot read: in use, not broken.
             if (it is ForeignJournalException && store.isLeased()) return null
             DeviceStatus.Quarantined("journal unreadable: ${it.message ?: it}")

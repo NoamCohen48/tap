@@ -43,6 +43,8 @@ class DeviceSessionTest : DeviceSessionFixture() {
 
         override suspend fun bootId(serial: String) = "boot-1"
 
+        override suspend fun deviceIdentity(serial: String): DeviceIdentity? = null
+
         override suspend fun wakeAndDismissKeyguard(serial: String) = Unit
 
         override val state =

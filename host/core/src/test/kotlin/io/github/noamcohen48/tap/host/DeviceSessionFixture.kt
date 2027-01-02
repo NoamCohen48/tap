@@ -114,6 +114,7 @@ abstract class DeviceSessionFixture {
         name: String,
         state: FakeDeviceState,
         deviceSerial: String = serial,
+        answers: (command: String) -> Adb.Result? = { null },
         block: suspend (DeviceSession, FakeAdb, FakeDriverServer) -> Unit,
     ) = coroutineScope {
         val secret = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -121,7 +122,8 @@ abstract class DeviceSessionFixture {
         try {
             val adb = openAdb(fake.port)
             val priorResponder = adb.responder
-            adb.responder = { requestSerial, command -> state.answer(command) ?: priorResponder?.invoke(requestSerial, command) }
+            adb.responder = { requestSerial, command ->
+                answers(command) ?: state.answer(command) ?: priorResponder?.invoke(requestSerial, command) }
             val opening = async(Dispatchers.IO) { DeviceSession.open(sessionConfig(adb, fake, mutableListOf()).copy(serial = deviceSerial)) }
             val health = withTimeout(5_000) { fake.nextFrame() }
             fake.respond(health.requestId, Responses.done(1))

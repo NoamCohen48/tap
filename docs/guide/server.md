@@ -426,6 +426,11 @@ obstacle. Any other quarantine keeps the device out of
 circulation until you have checked it and put it back yourself: Tap never lifts what it cannot
 prove.
 
+A quarantine belongs to the device, not to its address. When another phone or emulator appears at the same serial
+(`127.0.0.1:5555`, `emulator-5554`), Tap uses it as usual and does not write the old device's settings to it. It must
+be certain of that: after a reboot, or when it cannot tell, the quarantine stays.
+Once the new device is used, Tap no longer knows what to put back on the old one, should that return.
+
 The client that detached such a device is told: `detach()` returns the reason, and leaving the
 `with` / `use` block of a device or connection raises it, or attaches it to the failure the block
 already ended with. The connection is closed and the device released either way.

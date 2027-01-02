@@ -395,6 +395,41 @@ class TapDaemonLifecycleTest {
         }
 
     @Test
+    fun `a quarantine of a device that another one replaced is not listed`() =
+        runBlocking<Unit> {
+            val dir = Files.createTempDirectory("tap-daemon-replaced")
+            var hardwareSerial = "HW1"
+            val adb =
+                object : Adb("fake-adb") {
+                    override suspend fun deviceStates(timeoutMs: Long) = listOf(AdbDevice("127.0.0.1:5555", AdbDeviceState.ONLINE, "device"))
+
+                    override suspend fun execResult(serial: String, vararg arguments: String, timeoutMs: Long): Result =
+                        if ("ro.serialno" in arguments.last()) {
+                            Result(0, "boot=00000000-0000-0000-0000-000000000002\ninit=2\nserial=$hardwareSerial\nandroid=a1")
+                        } else {
+                            Result(1, "")
+                        }
+                }
+            val daemon = TapDaemon(DaemonConfig(adb = adb, stateDir = dir, driver = null, log = {}), FakeOpener())
+            io.github.noamcohen48.tap.host.SessionJournalStore(dir.resolve("sessions"), "127.0.0.1:5555").write(
+                io.github.noamcohen48.tap.host.SessionJournal(
+                    state = io.github.noamcohen48.tap.host.JournalState.QUARANTINED,
+                    serial = "127.0.0.1:5555",
+                    bootId = "00000000-0000-0000-0000-000000000001",
+                    sessionId = "s",
+                    generation = 1,
+                    devicePort = io.github.noamcohen48.tap.host.DEVICE_PORT,
+                    quarantineReason = "why",
+                    deviceIdentity =
+                        io.github.noamcohen48.tap.host.DeviceIdentity("00000000-0000-0000-0000-000000000001", "1", "HW1", "a1"),
+                ),
+            )
+            assertEquals(DeviceStatus.Quarantined("why"), daemon.devices().single().status, "a reboot of the same phone")
+            hardwareSerial = "HW2"
+            assertEquals(DeviceStatus.Free, daemon.devices().single().status)
+        }
+
+    @Test
     fun `a device held through a newer daemon is in use and not quarantined`(): Unit =
         runBlocking {
             val dir = Files.createTempDirectory("tap-daemon-newer")
