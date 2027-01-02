@@ -19,6 +19,7 @@ Test process (any language)
 +-- clients/watcher  tap-watcher (experimental): read-only activity/video viewer, look-back, clips and recordings
 +-- clients/explorer tap-explorer (experimental): map of an app's screens (.docs/app-explorer-redesign.md)
 +-- clients/test     tap-test (experimental): lists, runs and shows a project's tests in the browser
++-- clients/companion tap-companion (experimental): Codex or Claude for Ask Tap on a phone; not a client of the server (.docs/ask-tap-design.md)
 +-- web/parts        what the pages of tap-watcher and tap-test share: colours, words for a call
 +-- web/run          the view of one test's run, for tap-test and for the file SaveTest makes (bundled in the daemon)
         |

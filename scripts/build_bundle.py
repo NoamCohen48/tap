@@ -17,6 +17,7 @@ python_version = runpy.run_path(str(ROOT / ".github/scripts/release_version.py")
 
 PLATFORMS = ("linux-x86_64", "macos-aarch64", "jvm")
 PACKAGES = ("tap_e2e", "tap_agent", "tap_studio", "tap_watcher", "tap_explorer", "tap_test")
+SEPARATE = ("tap_companion",)  # On the release, but of no use to a test project.
 MAVEN = ("tap-schema", "tap-api", "tap-client", "tap-junit5", "tap-sync-sdk", "tap-bounds-sdk")
 GROUP = pathlib.Path("io/github/noamcohen48/tap")
 
@@ -58,7 +59,7 @@ def assemble(version: str, assets: pathlib.Path, maven: pathlib.Path, docs: path
         if len(found) != 1:
             raise ValueError(f"expected one tap_daemon {py_version} wheel for {system}, found {found}")
         expected.extend(found)
-    for package in PACKAGES:
+    for package in PACKAGES + SEPARATE:
         wheel = assets / f"{package}-{py_version}-py3-none-any.whl"
         require(wheel)
         require(assets / f"{package}-{py_version}.tar.gz")

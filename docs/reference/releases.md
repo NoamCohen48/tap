@@ -16,6 +16,7 @@ but are no longer the release model.
 | **Tap watcher** (experimental) | `tap_watcher-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **Tap explorer** (experimental) | `tap_explorer-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
 | **Tap test** (experimental) | `tap_test-X.Y.Z-py3-none-any.whl`, source distribution | PyPI when enabled |
+| **Ask Tap for the computer** (experimental) | `tap_companion-X.Y.Z-py3-none-any.whl`, source distribution; not in the bundles | PyPI when enabled |
 | **App synchronization SDK** (experimental) | `tap-sync-sdk` AAR in `tap-X.Y.Z-maven.zip` | GitHub Packages (Maven) |
 | **In-app bounds SDK** (experimental) | `tap-bounds-sdk` AAR in `tap-X.Y.Z-maven.zip` | GitHub Packages (Maven) |
 

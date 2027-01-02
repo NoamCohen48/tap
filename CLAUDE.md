@@ -2,7 +2,7 @@
 
 Android E2E framework: a driver on the device (`device/`), a server on the host that owns all ADB and
 session work (`host/`), and thin gRPC clients (`clients/`: Kotlin and Python SDKs, `tap-agent`, studio,
-watcher, explorer, test).
+watcher, explorer, test, and the separate `tap-companion` for Ask Tap).
 
 - `docs/development/building-and-testing.md`: builds, every test suite, the steps after a proto change.
 - `.docs/README.md`: index of the design records. Look up the area you are changing.

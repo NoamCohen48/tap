@@ -31,19 +31,12 @@ class ConnectActivity : TapScreen() {
     private fun input(field: Field) = ui.column().apply {
         val name = ui.text(getString(field.label), 15, weight = 500)
         put(name)
-        val edit = EditText(context).apply {
+        val edit = ui.field(getString(field.hint)).apply {
             id = View.generateViewId()
-            hint = getString(field.hint)
-            background = ui.shape(ui.surface, 14, ui.control)
-            textSize = 16f
-            minHeight = ui.dp(52)
-            setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
                 if (field.secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_URI
             typeface = name.typeface // A password field brings its own.
             isSaveEnabled = !field.secret
-            setTextColor(ui.ink)
-            setHintTextColor(ui.muted)
         }
         name.labelFor = edit.id
         inputs[field.id] = edit

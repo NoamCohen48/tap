@@ -1,11 +1,10 @@
 package io.github.noamcohen48.tap.companion.ui
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
-import android.widget.EditText
+import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.noamcohen48.tap.companion.PairingReply
@@ -111,24 +110,35 @@ class PhoneControlActivity : TapScreen() {
 
     private fun editPort() {
         val wireless = runtime.wirelessHost
-        val field = EditText(this).apply {
+        val sheet = Sheet(this, getString(R.string.set_debugging_port))
+        val problem = message()
+        val field = ui.field(getString(R.string.port_automatic)).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
+            contentDescription = getString(R.string.set_debugging_port)
+            imeOptions = EditorInfo.IME_ACTION_DONE
             if (wireless.manualPort != 0) setText(wireless.manualPort.toString())
+            setSelection(text.length)
         }
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.set_debugging_port)
-            .setMessage(R.string.debugging_port_help).setView(field)
-            .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.save_settings, null)
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        val save = {
             val value = field.text.toString().trim()
             val chosen = if (value.isEmpty()) 0 else value.toIntOrNull()
             if (chosen == null || (value.isNotEmpty() && chosen !in 1..65535)) {
-                field.error = getString(R.string.invalid_debugging_port)
+                problem.fail(getString(R.string.invalid_debugging_port))
             } else {
                 wireless.manualPort = chosen
-                dialog.dismiss()
+                sheet.close()
                 refresh()
             }
         }
+        field.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_DONE).also { if (it) save() } }
+        sheet.note(getString(R.string.debugging_port_help))
+        sheet.content.put(ui.column().apply {
+            setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(8))
+            put(field)
+            put(problem)
+            put(ui.button(getString(R.string.save_settings)) { save() }, ui.dp(16))
+        })
+        field.requestFocus()
+        sheet.showTyping()
     }
 }

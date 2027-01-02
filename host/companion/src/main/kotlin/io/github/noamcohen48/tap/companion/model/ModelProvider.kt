@@ -37,10 +37,16 @@ internal interface ModelProvider {
 
     suspend fun refreshModels(): List<ChatModel>
 
+    /** Groups of models that cannot be used now, each with the reason and what to do. As last read. */
+    suspend fun missing(): Map<String, String> = emptyMap()
+
     /** The model in use. There is always one. */
     suspend fun model(): ChatModel
 
     suspend fun choose(model: ChatModel)
+
+    /** The model to use for each group of [models]: the last one chosen there, or its first. */
+    suspend fun favorites(): List<ChatModel> = listOf(model())
 
     /** Starts an empty conversation with the account and model in use. */
     suspend fun converse(instructions: String, tools: List<ModelTool>): ModelConversation
@@ -78,7 +84,8 @@ internal data class ModelCall(val id: String, val name: String, val arguments: S
 /** [parameters] is a JSON Schema in which every field is required and no others are allowed. */
 internal data class ModelTool(val name: String, val description: String, val parameters: Map<String, Any>)
 
-internal data class ChatModel(val slug: String, val name: String, val description: String = "")
+/** [group] is a heading over models that belong together. */
+internal data class ChatModel(val slug: String, val name: String, val description: String = "", val group: String = "")
 
 /** The service could not be used. The message is for the person. */
 internal class ProviderFailure(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)

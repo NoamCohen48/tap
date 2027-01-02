@@ -101,7 +101,7 @@ class MainActivity : TapScreen() {
         attempt(problem) {
             val current = runtime.providers.current
             account = current.account()
-            provider.value = if (account == null) getString(R.string.provider_signed_out) else current.brand.name
+            provider.value = if (account == null) getString(R.string.provider_signed_out) else current.model().group.ifEmpty { current.brand.name }
             model.enabled = account != null
             model.value = if (account == null) "" else current.model().name
         }
