@@ -49,8 +49,8 @@ Decisions that hold for the code:
   open and wait for a person. It is on the release, but not in the bundles for test projects. The harness runs the model and its tools wait for the phone, so
   the phone asks for each step with a request, as it does with every provider. An action from before the
   person's last words is answered with "not done" and those words.
-- **Pairing is an address and a one-time code,** not a QR code: that needs the camera, or a link that many
-  camera apps do not open. The computer signs its own certificate. Each side proves the code together with the
+- **Pairing is an address and a one-time code.** A QR code for the phone's own camera is wanted next, through a web
+  link (see `ask-tap-ideas.md`). The computer signs its own certificate. Each side proves the code together with the
   certificate's hash, slowly (PBKDF2), so somebody in between can neither pass as the other nor find the code.
 - **The commands of `tap-companion` ask the running one,** over its own connection, with a key in `running.json`
   that only its owner can read. So there is one place that knows the phones, and a file left behind by a killed
