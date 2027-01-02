@@ -1,16 +1,14 @@
-package io.github.noamcohen48.tap.companion.model
+package io.github.noamcohen48.tap.companion.model.chatgpt
 
 import com.openai.errors.OpenAIServiceException
 import io.github.noamcohen48.tap.companion.TapLog
+import io.github.noamcohen48.tap.companion.model.ProviderFailure
 import java.io.IOException
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 
-/** ChatGPT could not be used. The message is for the person. */
-internal class ChatGptFailure(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
-
 internal fun unreachable(cause: Throwable) =
-    ChatGptFailure("I couldn’t reach ChatGPT. Check your internet connection and try again.", cause)
+    ProviderFailure("I couldn’t reach ChatGPT. Check your internet connection and try again.", cause)
 
 /** The SDK reports through a future, which wraps what went wrong. */
 internal fun chatGptFailure(reported: Throwable): Throwable {
@@ -21,7 +19,7 @@ internal fun chatGptFailure(reported: Throwable): Throwable {
         val code = failure.code().orElse("")
         TapLog.add("chatgpt", "HTTP $status code=$code param=${failure.param().orElse("")} " +
             "request=${failure.headers().values("x-request-id").firstOrNull().orEmpty()}\n${failure.body().toString().take(1_000)}")
-        return ChatGptFailure(refusal(status, code), failure)
+        return ProviderFailure(refusal(status, code), failure)
     }
     val offline = generateSequence(failure) { it.cause }.any { it is IOException }
     return if (offline) unreachable(failure) else failure

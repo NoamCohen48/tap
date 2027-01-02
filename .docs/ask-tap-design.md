@@ -32,6 +32,9 @@ Decisions that hold for the code:
 - **Speech runs through Android, or through the bundled English model.** Sign in with ChatGPT does not cover
   [transcription](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations), and
   the alternatives are billed per request.
-- **Claude and Gemini are listed as unavailable.** Anthropic
-  [does not let other apps use a Claude plan](https://code.claude.com/docs/en/legal-and-compliance). Gemini
-  has not been looked into.
+- **A provider is one class.** `ModelProvider` has the account, the models and the conversations; the agent
+  loop, the tools and the screens know only that. A conversation stays in the provider's own format, because
+  services want their own reasoning and signatures sent back.
+- **Claude and Gemini are listed as unavailable.** Neither lets another app sign in with a plan:
+  [Anthropic](https://code.claude.com/docs/en/legal-and-compliance),
+  [Google](https://geminicli.com/docs/resources/tos-privacy/).

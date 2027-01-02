@@ -1,0 +1,76 @@
+package io.github.noamcohen48.tap.companion.model
+
+import android.net.Uri
+import org.json.JSONObject
+
+/**
+ * A service Tap can think with: an account, the models it offers, and conversations with them.
+ *
+ * To add one, implement this and [ModelConversation], and list it in [ModelProviders].
+ * Failures are [ProviderFailure]s, whose message is shown and read out.
+ */
+internal interface ModelProvider {
+    /** Kept in settings and the log, so it never changes. */
+    val id: String
+    val brand: Brand
+
+    /** The account in use, or null while signed out. */
+    suspend fun account(): Account?
+
+    /** All accounts ever signed in here, including those that are signed out. */
+    suspend fun accounts(): List<Account>
+
+    /** Puts [account] in use, or a new one when null. Opens the browser only when the person has to approve. */
+    suspend fun signIn(account: Account?, openBrowser: (Uri) -> Unit)
+
+    /** Forgets the session on this phone. False when the service did not confirm that it ended too. */
+    suspend fun signOut(): Boolean
+
+    /** The account's models as last read, without the network. */
+    suspend fun models(): List<ChatModel>
+
+    suspend fun refreshModels(): List<ChatModel>
+
+    /** The model in use. There is always one. */
+    suspend fun model(): ChatModel
+
+    suspend fun choose(model: ChatModel)
+
+    /** Starts an empty conversation with the account and model in use. */
+    suspend fun converse(instructions: String, tools: List<ModelTool>): ModelConversation
+
+    /** [company] is who receives the requests. [tile] and [mark] are the colors of the [logo]. */
+    data class Brand(val name: String, val company: String, val logo: Int, val tile: Int, val mark: Int)
+
+    data class Account(val id: String, val label: String, val email: String)
+}
+
+/** One conversation in the service's own format. What a service needs back, such as its reasoning, stays in here. */
+internal interface ModelConversation {
+    fun hear(said: String)
+
+    /** Keeps the connection open during [work]. */
+    suspend fun <T> connected(work: suspend () -> T): T
+
+    /** Asks for the next step. Adds nothing, so it can be cancelled and asked again. */
+    suspend fun next(): ModelStep
+
+    /** Makes a step from [next] part of the conversation. Each of its calls then needs an [answer]. */
+    fun keep(step: ModelStep)
+
+    fun answer(call: ModelCall, result: JSONObject)
+}
+
+/** What the model said and wants done. Services add what they need to keep it. */
+internal open class ModelStep(val text: String, val calls: List<ModelCall>)
+
+/** [arguments] is JSON as the model wrote it, so it may not parse. */
+internal data class ModelCall(val id: String, val name: String, val arguments: String)
+
+/** [parameters] is a JSON Schema in which every field is required and no others are allowed. */
+internal data class ModelTool(val name: String, val description: String, val parameters: Map<String, Any>)
+
+internal data class ChatModel(val slug: String, val name: String, val description: String = "")
+
+/** The service could not be used. The message is for the person. */
+internal class ProviderFailure(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)

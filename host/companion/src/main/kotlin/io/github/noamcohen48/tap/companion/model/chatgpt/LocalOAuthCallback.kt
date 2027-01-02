@@ -1,4 +1,4 @@
-package io.github.noamcohen48.tap.companion.model
+package io.github.noamcohen48.tap.companion.model.chatgpt
 
 import io.github.noamcohen48.tap.companion.LOCALHOST
 import kotlinx.coroutines.currentCoroutineContext

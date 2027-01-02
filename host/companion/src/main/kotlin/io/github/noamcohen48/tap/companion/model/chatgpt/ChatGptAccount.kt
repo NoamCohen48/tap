@@ -1,7 +1,8 @@
-package io.github.noamcohen48.tap.companion.model
+package io.github.noamcohen48.tap.companion.model.chatgpt
 
 import android.content.Context
 import android.net.Uri
+import io.github.noamcohen48.tap.companion.model.ModelProvider.Account
 import io.github.noamcohen48.tap.companion.randomBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -17,18 +18,16 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
 
-internal data class SavedChatGptAccount(val client: String, val label: String, val email: String)
-
 internal class ChatGptAccount(context: Context) {
     private val vault = AccountVault(context)
     private val prefs = context.getSharedPreferences("chatgpt_host", Context.MODE_PRIVATE)
     private val mutex = Mutex()
 
-    suspend fun activeAccount(): SavedChatGptAccount? = withContext(Dispatchers.IO) {
+    suspend fun activeAccount(): Account? = withContext(Dispatchers.IO) {
         mutex.withLock { active(load())?.option() }
     }
 
-    suspend fun savedAccounts(): List<SavedChatGptAccount> = withContext(Dispatchers.IO) {
+    suspend fun savedAccounts(): List<Account> = withContext(Dispatchers.IO) {
         mutex.withLock {
             val profiles = load().getJSONObject("profiles")
             profiles.keys().asSequence().map { profiles.getJSONObject(it).option() }.sortedBy { it.label }.toList()
@@ -154,10 +153,10 @@ internal class ChatGptAccount(context: Context) {
     private fun active(accounts: JSONObject): JSONObject? =
         accounts.getJSONObject("profiles").optJSONObject(accounts.optString("active"))?.takeIf { it.has("access") }
 
-    private fun JSONObject.option(): SavedChatGptAccount {
+    private fun JSONObject.option(): Account {
         val id = getString("client")
         val email = optString("email").ifBlank { "ChatGPT" }
-        return SavedChatGptAccount(id, "$email · ${id.takeLast(7)}", email)
+        return Account(id, "$email · ${id.takeLast(7)}", email)
     }
 
     private fun session(tokens: JSONObject, client: String, identity: VerifiedIdentity, previous: JSONObject?): JSONObject {

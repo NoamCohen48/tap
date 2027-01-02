@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.companion
 
+import io.github.noamcohen48.tap.companion.model.TapTools
 import io.github.noamcohen48.tap.companion.model.TaskAgent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +37,7 @@ internal class PhoneAssistant(private val runtime: CompanionApplication, scope: 
 
     override suspend fun answer(said: String, more: ReceiveChannel<String>, talk: AssistantTalk): String = withContext(Dispatchers.IO) {
         if (apps.isEmpty()) error(runtime.getString(R.string.task_choose_app))
-        val agent = agent ?: TaskAgent(runtime.chatGpt::accessToken, runtime.models.selected().slug).also { agent = it }
+        val agent = agent ?: TaskAgent(runtime.providers.current.converse(TaskAgent.INSTRUCTIONS, TapTools.all)).also { agent = it }
         agent.answer(said, more, onThinking = { talk.step(runtime.getString(R.string.step_thinking)) }) { name, args ->
             if (name == "ask_user") askUser(talk, args) else {
                 talk.step(label(name, args))

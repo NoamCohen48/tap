@@ -1,9 +1,7 @@
 package io.github.noamcohen48.tap.companion.model
 
-import com.openai.core.JsonValue
-import com.openai.models.responses.NamespaceTool
-
-internal object TapToolSchema {
+/** What the model can do on the phone. */
+internal object TapTools {
     private val packageName = mapOf("type" to "string", "description" to "Package name from list_apps.")
     private val app = mapOf("package_name" to packageName)
     private val target = objectSchema(mapOf(
@@ -32,18 +30,17 @@ internal object TapToolSchema {
         action("submit"),
     ))
 
-    val namespace: NamespaceTool = NamespaceTool.builder().name("tap")
-        .description("Read and control the Android apps allowed for this task, and ask the user.")
-        .addTool(function("list_apps", "List installed apps the user selected for this task.", emptyMap()))
-        .addTool(function("open_app", "Open an approved app by package name.", app))
-        .addTool(function("read_screen", "Read current visible selectors and labels in the focused app.", app))
-        .addTool(function(
+    val all: List<ModelTool> = listOf(
+        function("list_apps", "List installed apps the user selected for this task.", emptyMap()),
+        function("open_app", "Open an approved app by package name.", app),
+        function("read_screen", "Read current visible selectors and labels in the focused app.", app),
+        function(
             "act",
             "Send one Tap action to an exact selector in the focused app. Ambiguous selectors receive no input. " +
                 "submit invokes the focused editable field’s configured keyboard action such as Search, Go, or Done.",
             app + mapOf("target" to target, "action" to action),
-        ))
-        .addTool(function(
+        ),
+        function(
             "ask_user",
             "Ask the user one question out loud and wait for the spoken answer.",
             mapOf(
@@ -53,8 +50,8 @@ internal object TapToolSchema {
                     "description" to "Up to three short answers to also show as buttons, or an empty list.",
                 ),
             ),
-        ))
-        .build()
+        ),
+    )
 
     private fun action(type: String, fields: Map<String, Any> = emptyMap()) =
         objectSchema(mapOf("type" to choices(type)) + fields)
@@ -69,7 +66,6 @@ internal object TapToolSchema {
         "type" to "object", "properties" to fields, "required" to fields.keys.toList(), "additionalProperties" to false,
     )
 
-    private fun function(name: String, description: String, fields: Map<String, Any>): NamespaceTool.Tool.Function =
-        NamespaceTool.Tool.Function.builder().name(name).description(description).strict(true)
-            .parameters(JsonValue.from(objectSchema(fields))).build()
+    private fun function(name: String, description: String, fields: Map<String, Any>) =
+        ModelTool(name, description, objectSchema(fields))
 }

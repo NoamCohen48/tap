@@ -14,6 +14,7 @@ import android.widget.TextView
 import io.github.noamcohen48.tap.companion.CompanionApplication
 import io.github.noamcohen48.tap.companion.R
 import io.github.noamcohen48.tap.companion.TapLog
+import io.github.noamcohen48.tap.companion.model.ModelProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,10 +102,11 @@ abstract class TapScreen : Activity() {
         show(text)
     }
 
-    /** Opens the browser for ChatGPT's approval and returns once the account is saved. */
-    internal suspend fun signIn(client: String?, message: TextView) {
-        message.say(getString(R.string.chatgpt_connecting))
-        runtime.chatGpt.signIn(client) { url: Uri -> startActivity(Intent(Intent.ACTION_VIEW, url)) }
+    /** Opens the browser for the provider's approval and returns once the account is saved and in use. */
+    internal suspend fun signIn(provider: ModelProvider, account: ModelProvider.Account?, message: TextView) {
+        message.say(getString(R.string.provider_connecting))
+        provider.signIn(account) { url: Uri -> startActivity(Intent(Intent.ACTION_VIEW, url)) }
+        runtime.providers.use(provider)
         message.say(null)
     }
 

@@ -1,4 +1,4 @@
-package io.github.noamcohen48.tap.companion.model
+package io.github.noamcohen48.tap.companion.model.chatgpt
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec

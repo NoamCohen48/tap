@@ -6,7 +6,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
-import io.github.noamcohen48.tap.companion.model.SavedChatGptAccount
+import io.github.noamcohen48.tap.companion.model.ModelProvider.Account
 import io.github.noamcohen48.tap.companion.ui.AllowedAppsActivity
 import io.github.noamcohen48.tap.companion.ui.Group
 import io.github.noamcohen48.tap.companion.ui.LogActivity
@@ -37,7 +37,7 @@ class MainActivity : TapScreen() {
     private lateinit var speaker: Row
     private lateinit var apps: Row
     private lateinit var phone: Row
-    private var account: SavedChatGptAccount? = null
+    private var account: Account? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -71,7 +71,7 @@ class MainActivity : TapScreen() {
         page.put(overlay, ui.dp(8))
         page.put(section(R.string.home_assistant))
         page.put(Group(ui).apply {
-            provider = row(getString(R.string.home_provider), R.drawable.brand_openai) { open<ProviderActivity>() }
+            provider = row(getString(R.string.home_provider), runtime.providers.current.brand.logo) { open<ProviderActivity>() }
             model = row(getString(R.string.home_model), R.drawable.ic_model) { open<ProviderActivity>() }
         }.view)
         page.put(section(R.string.home_voice))
@@ -99,10 +99,11 @@ class MainActivity : TapScreen() {
         apps.value = accessLabel(runtime.access.read())
         phone.value = getString(if (runtime.wirelessHost.paired) R.string.phone_connected else R.string.phone_not_connected)
         attempt(problem) {
-            account = runtime.chatGpt.activeAccount()
-            provider.value = getString(if (account == null) R.string.provider_signed_out else R.string.chatgpt)
+            val current = runtime.providers.current
+            account = current.account()
+            provider.value = if (account == null) getString(R.string.provider_signed_out) else current.brand.name
             model.enabled = account != null
-            model.value = if (account == null) "" else runtime.models.selected().name
+            model.value = if (account == null) "" else current.model().name
         }
     }
 

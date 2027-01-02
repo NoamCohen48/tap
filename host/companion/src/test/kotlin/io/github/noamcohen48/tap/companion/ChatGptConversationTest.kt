@@ -1,6 +1,8 @@
 package io.github.noamcohen48.tap.companion
 
+import io.github.noamcohen48.tap.companion.model.TapTools
 import io.github.noamcohen48.tap.companion.model.TaskAgent
+import io.github.noamcohen48.tap.companion.model.chatgpt.ChatGptConversation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -20,11 +22,11 @@ import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 
 /** What the model is sent when the person goes on talking. */
-class TaskAgentConversationTest {
+class ChatGptConversationTest {
     private val server = ServerSocket(0, 9, InetAddress.getByName("127.0.0.1"))
     private val replies = LinkedBlockingQueue<String>()
     private val requests = Channel<List<JSONObject>>(Channel.UNLIMITED)
-    private val agent = TaskAgent({ "token" }, "model-a", "http://127.0.0.1:${server.localPort}/v1")
+    private val agent = TaskAgent(ChatGptConversation({ "token" }, "model-a", "", TapTools.all, "http://127.0.0.1:${server.localPort}/v1"))
 
     init {
         thread(isDaemon = true) {
