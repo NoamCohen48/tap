@@ -130,6 +130,12 @@ verified cold cleanup path. Read-only sessions do not introduce settings writes 
 unchanged baseline is read back; typed rotation changes retain full stable restoration. A
 baseline change forces a new process rather than reusing Android's cached rotation snapshot.
 
+## A forward that is already gone (January 2027)
+
+Detach counts a forward that no longer exists as removed. The ADB server drops a device's forwards when its
+connection ends, so after adbd restarted, removing ours failed and quarantined a healthy device. `Adb.removeForward` checks the list
+after a failed removal; a forward still listed is a failure. Tests: `ForwardRemovalTest`.
+
 ## Why the lock and the journal at all — compared with Appium and Maestro
 
 Asked in September 2026: why not just kill and reinstall the driver when a connection opens,
