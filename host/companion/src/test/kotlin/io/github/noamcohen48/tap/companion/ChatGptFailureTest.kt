@@ -91,6 +91,7 @@ internal fun readRequest(socket: Socket): String {
     val head = generateSequence { line().ifEmpty { null } }.toList()
     val length = head.firstOrNull { it.startsWith("content-length:", ignoreCase = true) }?.substringAfter(':')?.trim()?.toInt()
     if (length != null) return input.readNBytes(length).decodeToString()
+    if (head.none { it.startsWith("transfer-encoding:", ignoreCase = true) }) return ""
     val body = java.io.ByteArrayOutputStream()
     while (true) {
         val size = line().toInt(16)

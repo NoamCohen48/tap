@@ -20,8 +20,14 @@ internal interface ModelProvider {
     /** All accounts ever signed in here, including those that are signed out. */
     suspend fun accounts(): List<Account>
 
-    /** Puts [account] in use, or a new one when null. Opens the browser only when the person has to approve. */
-    suspend fun signIn(account: Account?, openBrowser: (Uri) -> Unit)
+    /** What the person types to add an account. Empty when the browser is enough. */
+    val fields: List<Field> get() = emptyList()
+
+    /**
+     * Puts [account] in use, or a new one when null, from what was [typed] into [fields] by their id.
+     * Opens the browser only when the person has to approve.
+     */
+    suspend fun signIn(account: Account?, typed: Map<String, String> = emptyMap(), openBrowser: (Uri) -> Unit)
 
     /** Forgets the session on this phone. False when the service did not confirm that it ended too. */
     suspend fun signOut(): Boolean
@@ -39,8 +45,10 @@ internal interface ModelProvider {
     /** Starts an empty conversation with the account and model in use. */
     suspend fun converse(instructions: String, tools: List<ModelTool>): ModelConversation
 
-    /** [company] is who receives the requests. [tile] and [mark] are the colors of the [logo]. */
-    data class Brand(val name: String, val company: String, val logo: Int, val tile: Int, val mark: Int)
+    /** [company] is who receives the requests. [note] says what it runs on. [tile] and [mark] are the colors of the [logo]. */
+    data class Brand(val name: String, val company: String, val note: Int, val logo: Int, val tile: Int, val mark: Int)
+
+    data class Field(val id: String, val label: Int, val hint: Int, val secret: Boolean = false, val required: Boolean = true)
 
     data class Account(val id: String, val label: String, val email: String)
 }

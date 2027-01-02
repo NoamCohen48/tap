@@ -26,6 +26,7 @@ class OnboardingActivity : TapScreen() {
     private lateinit var status: TextView
     private var step = Step.WELCOME
     private var all: Row? = null
+    private var choosing = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -44,6 +45,10 @@ class OnboardingActivity : TapScreen() {
         super.onResume()
         if (step == Step.PHONE) guide.refresh()
         if (step == Step.APPS) refreshApps()
+        if (choosing) {
+            choosing = false
+            go(Step.ACCOUNT)
+        }
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -112,7 +117,11 @@ class OnboardingActivity : TapScreen() {
         val provider = runtime.providers.current
         val (name, company) = provider.brand
         val button = ui.button(getString(R.string.provider_continue, name)) {}
-        step(getString(R.string.account_title, name), getString(R.string.account_text, name, company), button)
+        step(getString(R.string.account_title, name), getString(R.string.account_text, company), button,
+            ui.button(getString(R.string.provider_other), filled = false) {
+                choosing = true
+                startActivity(Intent(this, ProviderActivity::class.java))
+            })
         button.setOnClickListener {
             ui.enable(button, false)
             attempt(status, done = { ui.enable(button, true) }) {

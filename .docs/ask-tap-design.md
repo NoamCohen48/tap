@@ -35,6 +35,9 @@ Decisions that hold for the code:
 - **A provider is one class.** `ModelProvider` has the account, the models and the conversations; the agent
   loop, the tools and the screens know only that. A conversation stays in the provider's own format, because
   services want their own reasoning and signatures sent back.
+- **A custom provider is an address and a key,** and speaks chat completions, which most servers have.
+  `http` works only within the person's own network. Several calls in one answer count as the first one,
+  because not every server can be told to send one.
 - **Claude and Gemini are listed as unavailable.** Neither lets another app sign in with a plan:
   [Anthropic](https://code.claude.com/docs/en/legal-and-compliance),
   [Google](https://geminicli.com/docs/resources/tos-privacy/).

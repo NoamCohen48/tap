@@ -1,4 +1,4 @@
-package io.github.noamcohen48.tap.companion.model.chatgpt
+package io.github.noamcohen48.tap.companion.model
 
 import io.github.noamcohen48.tap.companion.TapLog
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -13,14 +13,15 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal object ModelHttp {
-    private val Request.label get() = "$method ${url.host}${url.encodedPath}"
+/** Requests to one service, which the log calls [area]. [unreachable] is said when there is no connection. */
+internal class ModelHttp(private val area: String, private val unreachable: String, seconds: Long = 45) {
+    private val Request.label get() = "$method ${url.encodedPath}"
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .retryOnConnectionFailure(false)
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .callTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(seconds, TimeUnit.SECONDS)
+        .callTimeout(seconds + 45, TimeUnit.SECONDS)
         .build()
 
     suspend fun <T> request(request: Request, read: (Response) -> T): T =
@@ -29,13 +30,13 @@ internal object ModelHttp {
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    TapLog.fail("chatgpt", request.label, e)
-                    continuation.resumeWithException(unreachable(e))
+                    TapLog.fail(area, request.label, e)
+                    continuation.resumeWithException(ProviderFailure(unreachable, e))
                 }
 
                 override fun onResponse(call: Call, response: Response) {
                     // Only a refusal's text: what is returned otherwise can hold credentials.
-                    TapLog.add("chatgpt", "${request.label} HTTP ${response.code}" +
+                    TapLog.add(area, "${request.label} HTTP ${response.code}" +
                         if (response.isSuccessful) "" else "\n" + runCatching { response.peekBody(1_000).string() }.getOrDefault(""))
                     try {
                         continuation.resume(response.use(read))

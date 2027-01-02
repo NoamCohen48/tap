@@ -14,11 +14,11 @@ internal class ChatGpt(context: Context) : ModelProvider {
     private val catalog = ChatGptModels(context, session)
 
     override val id = "chatgpt"
-    override val brand = ModelProvider.Brand("ChatGPT", "OpenAI", R.drawable.brand_openai, 0xFFFFFFFF.toInt(), 0xFF000000.toInt())
+    override val brand = ModelProvider.Brand("ChatGPT", "OpenAI", R.string.chatgpt_explain, R.drawable.brand_openai, 0xFFFFFFFF.toInt(), 0xFF000000.toInt())
 
     override suspend fun account(): Account? = session.activeAccount()
     override suspend fun accounts(): List<Account> = session.savedAccounts()
-    override suspend fun signIn(account: Account?, openBrowser: (Uri) -> Unit) = session.signIn(account?.id, openBrowser)
+    override suspend fun signIn(account: Account?, typed: Map<String, String>, openBrowser: (Uri) -> Unit) = session.signIn(account?.id, openBrowser)
     override suspend fun signOut(): Boolean = session.signOut()
 
     override suspend fun models(): List<ChatModel> = catalog.saved()

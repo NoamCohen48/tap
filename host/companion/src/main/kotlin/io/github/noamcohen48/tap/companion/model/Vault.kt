@@ -1,4 +1,4 @@
-package io.github.noamcohen48.tap.companion.model.chatgpt
+package io.github.noamcohen48.tap.companion.model
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -12,24 +12,25 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class AccountVault(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "chatgpt-session"))
+/** A small file encrypted with a key that never leaves the phone. */
+internal class Vault(context: Context, name: String, private val alias: String) {
+    private val file = AtomicFile(File(context.noBackupFilesDir, name))
     private val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     fun read(): JSONObject? {
         if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return null
         val encrypted = file.readFully()
         require(encrypted.size in 29..131_072) { "The saved sign-in is invalid." }
-        val key = keystore.getKey(KEY_ALIAS, null) as? SecretKey ?: error("The saved sign-in is unavailable.")
+        val key = keystore.getKey(alias, null) as? SecretKey ?: error("The saved sign-in is unavailable.")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, encrypted, 0, 12))
         return JSONObject(cipher.doFinal(encrypted, 12, encrypted.size - 12).decodeToString())
     }
 
     fun write(value: JSONObject) {
-        val key = (keystore.getKey(KEY_ALIAS, null) as? SecretKey) ?: KeyGenerator
+        val key = (keystore.getKey(alias, null) as? SecretKey) ?: KeyGenerator
             .getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-                init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                     .build())
@@ -45,10 +46,6 @@ internal class AccountVault(context: Context) {
             file.failWrite(stream)
             throw failure
         }
-    }
-
-    private companion object {
-        const val KEY_ALIAS = "tap-chatgpt-vault-v1"
     }
 }
 

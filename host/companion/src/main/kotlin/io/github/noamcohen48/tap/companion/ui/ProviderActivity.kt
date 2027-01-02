@@ -1,6 +1,7 @@
 package io.github.noamcohen48.tap.companion.ui
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -34,6 +35,10 @@ class ProviderActivity : TapScreen() {
             unavailable(R.string.gemini, R.drawable.brand_gemini, 0xFF4A6FE0.toInt(), R.string.gemini_reason)
         }.view)
         show(page, toolbar(R.string.home_provider))
+    }
+
+    override fun onResume() {
+        super.onResume()
         attempt(status) { read(refresh = true) }
     }
 
@@ -65,9 +70,13 @@ class ProviderActivity : TapScreen() {
         val name = group.add(Row(ui, picture, brand.name, Row.End.NONE, iconSize = 36))
         available.put(group.view, ui.dp(8))
         if (state.account == null) {
-            name.detail = getString(R.string.provider_explain, brand.name)
-            val label = if (state.accounts.isEmpty()) getString(R.string.provider_continue, brand.name) else getString(R.string.choose_account)
-            val button = ui.button(label) { if (state.accounts.isEmpty()) connect(provider, null) else chooseAccount(state) }
+            name.detail = getString(brand.note)
+            val label = when {
+                state.accounts.isNotEmpty() -> getString(if (provider.fields.isEmpty()) R.string.choose_account else R.string.choose_server)
+                provider.fields.isNotEmpty() -> getString(R.string.provider_set_up)
+                else -> getString(R.string.provider_continue, brand.name)
+            }
+            val button = ui.button(label, filled = provider.fields.isEmpty()) { if (state.accounts.isEmpty()) connect(provider, null) else chooseAccount(state) }
             ui.enable(button, !busy)
             available.put(button, ui.dp(12))
             return
@@ -77,8 +86,8 @@ class ProviderActivity : TapScreen() {
             name.value = getString(R.string.provider_in_use)
             group.add(modelList(state))
         } else group.row(getString(R.string.provider_use, brand.name), end = Row.End.NONE) { use(provider) }.enabled = !busy
-        group.row(getString(R.string.switch_account)) { chooseAccount(state) }.enabled = !busy
-        group.row(getString(R.string.provider_sign_out), end = Row.End.NONE) { signOut(provider) }.enabled = !busy
+        group.row(getString(if (provider.fields.isEmpty()) R.string.switch_account else R.string.switch_server)) { chooseAccount(state) }.enabled = !busy
+        group.row(getString(if (provider.fields.isEmpty()) R.string.provider_sign_out else R.string.provider_remove), end = Row.End.NONE) { signOut(provider) }.enabled = !busy
     }
 
     private fun modelList(state: State) = ui.column().apply {
@@ -99,8 +108,8 @@ class ProviderActivity : TapScreen() {
     }
 
     private fun chooseAccount(state: State) {
-        val labels = state.accounts.map { it.label } + getString(R.string.add_account)
-        AlertDialog.Builder(this).setTitle(getString(R.string.provider_accounts, state.provider.brand.name))
+        val labels = state.accounts.map { it.label } + getString(if (state.provider.fields.isEmpty()) R.string.add_account else R.string.add_server)
+        AlertDialog.Builder(this).setTitle(state.provider.brand.name)
             .setItems(labels.toTypedArray()) { _, index -> connect(state.provider, state.accounts.getOrNull(index)) }.show()
     }
 
@@ -109,15 +118,19 @@ class ProviderActivity : TapScreen() {
         read(refresh = true)
     }
 
-    private fun connect(provider: ModelProvider, account: Account?) = change {
-        signIn(provider, account, status)
-        read(refresh = true)
+    private fun connect(provider: ModelProvider, account: Account?) {
+        if (account == null && provider.fields.isNotEmpty()) {
+            startActivity(Intent(this, ConnectActivity::class.java).putExtra(ConnectActivity.PROVIDER, provider.id))
+        } else change {
+            signIn(provider, account, status)
+            read(refresh = true)
+        }
     }
 
     private fun signOut(provider: ModelProvider) = change {
         val confirmed = provider.signOut()
         read(refresh = false)
-        status.say(if (confirmed) getString(R.string.provider_signed_out_of, provider.brand.name)
+        if (provider.fields.isEmpty()) status.say(if (confirmed) getString(R.string.provider_signed_out_of, provider.brand.name)
             else getString(R.string.provider_sign_out_unconfirmed, provider.brand.company))
     }
 
