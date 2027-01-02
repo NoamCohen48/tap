@@ -2,6 +2,7 @@ package io.github.noamcohen48.tap.companion.model.chatgpt
 
 import android.content.Context
 import io.github.noamcohen48.tap.companion.model.ChatModel
+import io.github.noamcohen48.tap.companion.model.smallText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -28,7 +29,7 @@ internal class ChatGptModels(context: Context, private val account: ChatGptAccou
         val client = account.activeAccount()?.id ?: return@withContext emptyList()
         val request = Request.Builder().url("$OPENAI_RESOURCE/models")
             .header("Authorization", "Bearer ${account.accessToken()}").build()
-        val models = ModelHttp.request(request) { response ->
+        val models = chatGptHttp.request(request) { response ->
             check(response.isSuccessful) { "ChatGPT did not return its models (HTTP ${response.code})." }
             parse(JSONObject(requireNotNull(response.body).smallText(CATALOG_LIMIT)))
         }

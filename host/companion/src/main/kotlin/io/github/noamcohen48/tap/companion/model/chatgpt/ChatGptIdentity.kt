@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.companion.model.chatgpt
 
+import io.github.noamcohen48.tap.companion.model.smallText
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,7 +23,7 @@ internal suspend fun verifyIdToken(token: String, client: String, nonce: String?
     val decoder = Base64.getUrlDecoder()
     val header = JSONObject(decoder.decode(parts[0]).decodeToString())
     check(header.optString("alg") == "RS256") { "OpenAI returned an unexpected identity signature." }
-    val keys = ModelHttp.request(Request.Builder().url("$OPENAI_ISSUER/.well-known/jwks.json").build()) { response ->
+    val keys = chatGptHttp.request(Request.Builder().url("$OPENAI_ISSUER/.well-known/jwks.json").build()) { response ->
         check(response.isSuccessful) { "Could not verify the ChatGPT account." }
         JSONObject(requireNotNull(response.body).smallText()).getJSONArray("keys")
     }

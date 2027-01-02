@@ -2,13 +2,14 @@ package io.github.noamcohen48.tap.companion.model.chatgpt
 
 import com.openai.errors.OpenAIServiceException
 import io.github.noamcohen48.tap.companion.TapLog
+import io.github.noamcohen48.tap.companion.model.ModelHttp
 import io.github.noamcohen48.tap.companion.model.ProviderFailure
 import java.io.IOException
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 
-internal fun unreachable(cause: Throwable) =
-    ProviderFailure("I couldn’t reach ChatGPT. Check your internet connection and try again.", cause)
+private const val UNREACHABLE = "I couldn’t reach ChatGPT. Check your internet connection and try again."
+internal val chatGptHttp = ModelHttp("chatgpt", UNREACHABLE)
 
 /** The SDK reports through a future, which wraps what went wrong. */
 internal fun chatGptFailure(reported: Throwable): Throwable {
@@ -22,7 +23,7 @@ internal fun chatGptFailure(reported: Throwable): Throwable {
         return ProviderFailure(refusal(status, code), failure)
     }
     val offline = generateSequence(failure) { it.cause }.any { it is IOException }
-    return if (offline) unreachable(failure) else failure
+    return if (offline) ProviderFailure(UNREACHABLE, failure) else failure
 }
 
 /** [status] is null when the refusal came inside a response that had already started. */

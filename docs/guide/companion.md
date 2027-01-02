@@ -71,13 +71,14 @@ apps hide the card and the bubble, and there you only hear Tap.
 
 | Setting | What it does |
 | --- | --- |
-| **Provider** and **Model** | The ChatGPT account Tap uses, and a model from the list that plan offers. Each account keeps its own model. |
+| **Provider** and **Model** | What Tap thinks with: a ChatGPT account, or [a server of your own](#a-custom-provider). Each one keeps its own model. |
 | **Understands you** | Who turns your request into text: Android's recognizer on the phone, the phone's speech service, or the built-in English model. Only what your phone has is listed. |
 | **Speaks back** | Whether Tap talks, a sample, and a link to Android's voice and language settings. |
 | **Allowed apps** | One switch for all apps and one for each. Changes count from the next request. |
 | **Phone control** | The pairing, the permission to show over other apps, the driver, and a connection test. |
 
-Requests and screen text from the apps Tap uses go to OpenAI on your ChatGPT plan. You can review
+Requests and screen text from the apps Tap uses go to the provider you chose. With ChatGPT that is OpenAI,
+on your ChatGPT plan. You can review
 plan and credit access in [ChatGPT usage settings](https://chatgpt.com/#settings/usage). Sign-in
 with ChatGPT does not include
 [speech recognition](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
@@ -89,6 +90,27 @@ The wake phrase is always recognized on the phone by the built-in model. With **
 **Built-in English**, requests are too. The **Phone's speech service** may send audio to the company
 that makes it, often Google.
 
+### A custom provider
+
+**Provider → Custom → Set up** connects Tap to any server with OpenAI's chat completions API, such as Ollama,
+LM Studio, llama.cpp or vLLM on your computer, or a service on the internet.
+
+| Field | What to enter |
+| --- | --- |
+| **Address** | The base address, such as `https://example.com/v1` or `192.168.1.5:11434`. Without a path, `/v1` is used. |
+| **API key** | The server's key. Leave it empty if it needs none. |
+| **Model** | Only needed when the server does not list its models. |
+
+Tap asks the server for its models before it saves it. The model has to support tool calls. Screens are long,
+so give a local model a context of at least 16,000 tokens.
+
+The address needs `https`, except within your own network: `localhost`, private addresses, `.local` names and
+private networks such as Tailscale. Without `https`, others on that network can read your key and the screen text.
+The key is encrypted on the phone and stays out of the log.
+
+!!! warning "A paid service bills its own way"
+    Every step Tap takes is a request with the whole conversation. Check the price before you enter a key.
+
 ### If something stops working
 
 **Logs**, at the end of the home page, shows what Ask Tap did last and why something failed, such as the
@@ -96,7 +118,7 @@ reason ChatGPT gave for refusing a request. **Copy logs** adds the app version, 
 settings, so you can paste it all into a bug report. The log includes what Tap heard during a
 conversation, which can be other people too, so read it before you share it. It leaves out what was on
 the screen, your account and its credentials, and it stays on the phone until you share it. **Test ChatGPT**
-sends one short message on your plan without using the phone. If it passes, look at **Phone control**.
+sends one short message without using the phone. It has the name of the provider in use. If it passes, look at **Phone control**.
 
 **Phone control → Test the connection** opens Android Settings and reads the screen without changing
 anything. If Wireless debugging doesn't answer, turn it off and on again. If Ask Tap still can't find

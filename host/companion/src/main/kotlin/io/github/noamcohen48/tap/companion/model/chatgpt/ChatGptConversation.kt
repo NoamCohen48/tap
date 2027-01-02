@@ -10,10 +10,13 @@ import com.openai.models.responses.ResponseIncludable
 import com.openai.models.responses.ResponseInputItem
 import com.openai.models.responses.ResponseOutputItem
 import io.github.noamcohen48.tap.companion.TapLog
+import io.github.noamcohen48.tap.companion.model.LONG_RESULT
 import io.github.noamcohen48.tap.companion.model.ModelCall
 import io.github.noamcohen48.tap.companion.model.ModelConversation
 import io.github.noamcohen48.tap.companion.model.ModelStep
 import io.github.noamcohen48.tap.companion.model.ModelTool
+import io.github.noamcohen48.tap.companion.model.OLD_RESULT
+import io.github.noamcohen48.tap.companion.model.shorten
 import org.json.JSONObject
 import java.time.Duration
 
@@ -55,7 +58,11 @@ internal class ChatGptConversation(
     }
 
     override suspend fun next(): ModelStep {
-        shorten(history)
+        history.shorten(
+            isRequest = { it.isEasyInputMessage() },
+            isLong = { item -> item.isFunctionCallOutput() && item.asFunctionCallOutput().output().let { it.isString() && it.asString().length > LONG_RESULT } },
+            emptied = { ResponseInputItem.ofFunctionCallOutput(it.asFunctionCallOutput().toBuilder().output(OLD_RESULT).build()) },
+        )
         val params = ResponseCreateParams.builder()
             .model(model)
             .instructions(instructions)

@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import io.github.noamcohen48.tap.companion.model.ModelProvider.Account
 import io.github.noamcohen48.tap.companion.randomBytes
+import io.github.noamcohen48.tap.companion.model.Vault
+import io.github.noamcohen48.tap.companion.model.base64Url
+import io.github.noamcohen48.tap.companion.model.smallText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -19,7 +22,7 @@ import java.time.Instant
 import java.util.UUID
 
 internal class ChatGptAccount(context: Context) {
-    private val vault = AccountVault(context)
+    private val vault = Vault(context, "chatgpt-session", "tap-chatgpt-vault-v1")
     private val prefs = context.getSharedPreferences("chatgpt_host", Context.MODE_PRIVATE)
     private val mutex = Mutex()
 
@@ -176,7 +179,7 @@ internal class ChatGptAccount(context: Context) {
     private suspend fun postForm(path: String, fields: Map<String, String>): JSONObject {
         val form = FormBody.Builder().apply { fields.forEach { (key, value) -> add(key, value) } }.build()
         val request = Request.Builder().url("$OPENAI_ISSUER/api/accounts/oauth$path").post(form).build()
-        return ModelHttp.request(request) { response ->
+        return chatGptHttp.request(request) { response ->
             check(response.isSuccessful) {
                 if (path == "/revoke") "ChatGPT sign-out could not be confirmed."
                 else "ChatGPT authorization failed (HTTP ${response.code}). Try signing in again."
