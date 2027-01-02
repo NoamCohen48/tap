@@ -10,15 +10,16 @@ name the components affected. Earlier releases used independent version lines. T
 
 - **Ask Tap** is an experimental Android voice assistant that uses your phone for you. Say **“Hey Tap”** and a
   request while the phone is unlocked, and go on talking, also while it works, until **“Bye Tap”**. Tap works in
-  the apps you allow, asks out loud when it needs a decision, and says what it did. A card over the other app shows what it hears, and a bubble what it is doing. Setup covers pairing, ChatGPT sign-in
+  the apps you allow, asks out loud when it needs a decision, and says what it did. A card over the other app shows what it hears, and a bubble what it is doing. Setup covers phone control, ChatGPT sign-in
   and allowed apps; settings has the model, speech recognition and spoken answers.
-  The app bundles the Tap driver, with a page to update or remove it. It thinks **Direct**ly
+  You let it control the phone once, in Android's Accessibility settings. That lasts through network changes and restarts and needs
+  no debugging. Wireless debugging with the bundled Tap driver is the other way. It thinks **Direct**ly
   with an eligible ChatGPT plan, **Remote** with Codex or Claude on your computer through the new program
   `tap-companion`, or with a **Custom** server that has the OpenAI chat API.
   On the computer, start or stop the backend, check its status and logs, diagnose setup with `doctor`, and
   list, rename or remove paired phones.
   A log page shows why a request failed and can be copied into a report.
-  Tap says so when it can't control the phone, such as with Wireless debugging off, and when another app has the microphone.
+  Tap says so when it can't control the phone, such as with phone control off, and when another app has the microphone.
   [Ask Tap](docs/guide/companion.md).
 
 - **Server, SDKs and tap-agent**: `device.data` puts contacts, calendar events, calls and text messages on the device for

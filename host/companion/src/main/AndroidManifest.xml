@@ -37,9 +37,16 @@
         <activity android:name=".ui.VoiceActivity" android:exported="false" />
         <activity android:name=".ui.AllowedAppsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.PhoneControlActivity" android:exported="false" />
+        <activity android:name=".ui.WirelessActivity" android:exported="false" />
         <activity android:name=".ui.DriverActivity" android:exported="false" />
         <activity android:name=".ui.LogActivity" android:exported="false" />
         <service android:name=".WakeService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".control.PhoneControlService" android:exported="false" android:label="@string/app_name" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/phone_control" />
+        </service>
         <receiver android:name=".PairingReply" android:exported="false" />
     </application>
 </manifest>

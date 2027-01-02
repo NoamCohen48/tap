@@ -8,8 +8,7 @@ no chat: opening the app shows only its settings.
 
 Download **ask-tap-android** from the Artifacts section of a successful
 [JVM build and unit tests run](https://github.com/NoamCohen48/tap/actions/workflows/ci.yml).
-Extract the ZIP and install `ask-tap-debug.apk`. Phone control requires Android 12 or newer.
-The APK includes both Tap driver packages.
+Extract the ZIP and install `ask-tap-debug.apk`. It needs Android 11 or newer.
 
 To build it locally, install Android SDK platforms 36 and 37.
 
@@ -20,12 +19,13 @@ adb -s "$SERIAL" install -r host/companion/build/outputs/apk/debug/companion-deb
 
 Opening Ask Tap for the first time starts a setup with these steps:
 
-1. **Let Tap control this phone.** Ask Tap opens **About phone** if Developer options are still
-   off, and **Wireless debugging** once they are on. Allow notifications when asked. In
-   **Wireless debugging**, tap **Pair device with pairing code**, keep the code on screen, and
-   reply to the Ask Tap notification with the six digits. If Ask Tap can't find the phone, reply with
-   the pairing port, a space and the code. Then turn on **USB debugging** in Developer options too. It needs
-   no cable, and lets Tap [stay connected](#when-the-wi-fi-changes) when the Wi-Fi changes.
+1. **Let Tap control this phone.** Tap **Open Accessibility settings** and turn on **Ask Tap** there. On some phones
+   it is under **Installed apps** or **Downloaded apps**. You do this once: it stays on when the network changes and when
+   the phone restarts, and needs no Developer options.
+
+    Android 13 and newer may say **Restricted setting**, because Ask Tap does not come from a store. Then
+    open **App info** from Ask Tap, tap the three dots at the top, choose **Allow restricted settings**, and turn Ask Tap on
+    again.
 2. **Sign in with ChatGPT.** Finish in your browser and come back to Ask Tap.
 3. **Choose what Tap can use.** **All apps** includes apps you install later. **Choose one by one**
    opens the list, where you can turn off single apps and keep the rest.
@@ -49,9 +49,10 @@ and unlocked. Then just go on talking: Tap remembers the conversation, so “now
 - When only you can decide something, Tap asks out loud and listens for the answer. Short answers are
   also shown as buttons.
 - Tap does not listen while it talks, or it would answer itself.
-- Android gives the microphone to one app at a time: the one on the screen, or else the one that started last.
-  While a call or another app has it, Tap hears nothing, and the card and the notification say so. Tap hears you
-  again as soon as it is free. The same message shows when microphone access is off in Quick Settings.
+- With **Phone control** on, Android lets Tap hear “Hey Tap” while another app, such as a voice recorder, uses the
+  microphone too. It doesn't during calls, and may not for the request itself when Android's recognizer listens for Tap. Without
+  Phone control, only one app gets the microphone: the one on the screen, or else the one that started last. When Tap can't
+  hear, the card and the notification say so, and it hears you again as soon as the microphone is free. The same message shows when microphone access is off in Quick Settings.
 - If Tap can't use the phone, it says why as soon as you say “Hey Tap”, and the conversation ends.
 
 The screen stays on during a conversation. The microphone is open all that time, so Tap is told to ignore
@@ -67,10 +68,9 @@ Hey Tap keeps the microphone open while the phone is unlocked, which uses some b
 the phone is locked, and speech recognition rests while the room is quiet. Android keeps the low-power
 wake word chip for its own assistants. To use no battery at all, turn Hey Tap off when you don't need it.
 
-The card needs Android's permission to show over other apps. Ask Tap grants it to itself through
-the pairing. Until then, the notification shows the same states and the home page has a **Show over
-other apps** row that turns it on. Android Settings and some banking
-apps hide the card and the bubble, and there you only hear Tap.
+The card and the bubble come with **Phone control**. If you use only [Wireless debugging](#wireless-debugging),
+they need Android's permission to show over other apps, which Ask Tap grants to itself through the pairing. Until then, the
+notification shows the same states and the home page has a **Show over other apps** row that turns it on.
 
 ## Settings
 
@@ -80,7 +80,7 @@ apps hide the card and the bubble, and there you only hear Tap.
 | **Understands you** | Who turns your request into text: Android's recognizer on the phone, the phone's speech service, or the built-in English model. Only what your phone has is listed. |
 | **Speaks back** | Whether Tap talks, a sample, and a link to Android's voice and language settings. |
 | **Allowed apps** | One switch for all apps and one for each. Changes count from the next request. |
-| **Phone control** | The pairing, the permission to show over other apps, the driver, and a connection test. |
+| **Phone control** | The switch in Accessibility, a connection test, and [Wireless debugging](#wireless-debugging) as the other way. |
 
 Requests and screen text from the apps Tap uses go to the provider you chose. With ChatGPT that is OpenAI,
 on your ChatGPT plan. You can review
@@ -189,14 +189,29 @@ the screen, your account and its credentials, and it stays on the phone until yo
 sends one short message without using the phone. It has the name of the provider in use. If it passes, look at **Phone control**.
 
 **Phone control → Test the connection** opens Android Settings and reads the screen without changing
-anything. If Wireless debugging doesn't answer, turn it off and on again. If Ask Tap still can't find
-it, set **Connection port** to the one on the main **Wireless debugging** screen. It differs from the
-port in the pairing dialog.
+anything. If Ask Tap keeps saying that Android is starting Phone control again, turn it off and on in Accessibility settings.
 
-### When the Wi-Fi changes
+**Force stop** on Ask Tap's App info page turns Phone control off, and so do some battery savers. Turn it on again in
+Accessibility settings.
+
+Some apps, such as those of banks, refuse to run or hide their screen while an accessibility service that is not from a store is
+on. Tap can't use them. To use such an app yourself, turn Ask Tap off in Accessibility settings meanwhile. Apps can also
+mark a part of the screen as visible only to accessibility tools for people with disabilities. Tap doesn't claim to be
+one, so it does not see these parts.
+
+### Wireless debugging
+
+**Phone control → Wireless debugging** is another way to control the phone, for when you don't want Ask Tap in
+Accessibility. It needs Android 12 or newer and is used only while Ask Tap is off there.
+
+1. Ask Tap opens **About phone** if Developer options are still off, and **Wireless debugging** once they are on. Allow
+   notifications when asked.
+2. In **Wireless debugging**, tap **Pair device with pairing code**, keep the code on screen, and reply to the Ask Tap
+   notification with the six digits. If Ask Tap can't find the phone, reply with the pairing port, a space and the code.
+3. Turn on **USB debugging** in Developer options too. It needs no cable, and lets Tap stay connected when the Wi-Fi changes.
 
 Android turns Wireless debugging off whenever the phone leaves its Wi-Fi or moves to another access point. What
-that means for Tap depends on **USB debugging**, also in Developer options:
+that means for Tap depends on **USB debugging**:
 
 - **On:** a Tap that is connected should stay connected, also on mobile data, as long as Ask Tap is running. After a
   restart of the phone or of Ask Tap it needs Wireless debugging once more.
@@ -205,14 +220,15 @@ that means for Tap depends on **USB debugging**, also in Developer options:
 
 USB debugging lets a computer that you plug in and approve control the phone, so approve only your own.
 
-**Phone control → Driver** shows whether the driver on the phone is the one inside this version of Ask
+If Wireless debugging doesn't answer, turn it off and on again. If Ask Tap still can't find it, set **Connection port** to the
+one on the main **Wireless debugging** screen. It differs from the port in the pairing dialog. Your pairing works while the
+app data and Android authorization are intact. Otherwise use **Pair again**.
+
+**Driver** shows whether the driver on the phone is the one inside this version of Ask
 Tap. Ask Tap updates it before a request, and replaces one that was signed with another key. **Update
 driver** or **Reinstall driver** does it now and also stops a driver that is still running, which ends
 any other Tap session on the phone. **Remove driver** uninstalls it until your next request. All of
 these need Wireless debugging.
-
-Your pairing works while the app data and Android
-authorization are intact. Otherwise use **Pair again**.
 
 ## What the model can do
 
@@ -233,7 +249,7 @@ fling, drag, pinch, text replacement, and the field’s keyboard action. Multi-t
 sequence at one resolved point. `set_text` replaces a field’s contents (an empty string
 clears it). `submit` runs the focused field’s app-defined action, such as Search or Go.
 
-Ask Tap runs these commands through the same Tap driver used by `tap-agent mcp`.
+Ask Tap runs these commands with the same code as the Tap driver used by `tap-agent mcp`.
 The MCP server itself is a Python client for the host daemon.
 
 Tap requires one match before a gesture. The runner stops if it loses the result of an action
@@ -246,9 +262,22 @@ The APK includes the [Vosk Android library](https://central.sonatype.com/artifac
 and [Vosk small US English model](https://alphacephei.com/vosk/models) under Apache 2.0, and the
 [Geist](https://github.com/vercel/geist-font) typeface under the SIL Open Font License.
 
-## Two ways to control the phone
+## How it controls the phone
 
-### 1. Wireless debugging and the Tap driver
+### Accessibility
+
+Android lets an accessibility service that you turned on read the screen, touch it and use its controls. Ask Tap's service runs
+the commands of the Tap driver inside the app: the same selectors, the same check that one visible element matches and
+nothing covers it, and the same gestures. It needs no network, no debugging and no other program.
+
+The service reads the screen only for a request or a connection test, and acts only in the apps you allow. It does not declare
+itself a tool for people with disabilities.
+
+Google Play restricts using the Accessibility API to
+[autonomously plan and execute actions](https://support.google.com/googleplay/android-developer/answer/10964491), so this way
+is for an Ask Tap that you install yourself.
+
+### Wireless debugging and the Tap driver
 
 Ask Tap uses WADB to pair with the phone and to bootstrap a small shell helper. ADB traffic
 uses Android loopback. Ask Tap uses local service discovery only to find the port of an ADB
@@ -256,36 +285,20 @@ listener on the same phone. The app retains its pairing key in private storage.
 
 The helper runs separately at Android's shell UID. Its private control channel opens back to
 Ask Tap’s ephemeral listener and authenticates with a one-time token. It accepts only fixed
-driver lifecycle operations, opening an app or Settings, and the permission for Ask Tap to show over other apps. It starts the existing instrumentation
-in its own package. The app sends UI commands through Tap's existing authenticated loopback
-connection.
+driver lifecycle operations, opening an app or Settings, and the permission for Ask Tap to show over other apps. It starts the
+existing instrumentation, whose two APKs are inside Ask Tap, in its own package. The app sends UI commands through Tap's
+existing authenticated loopback connection.
 
 Wireless debugging needs to be available to start the helper. The helper and driver use local
 connections once started. A phone reboot or the loss of the Ask Tap process ends the helper.
-On the next check, Ask Tap starts it again using the saved pairing. Verify this sequence and
-the Wi-Fi to mobile-data transition on retail hardware.
-
-### 2. Android AccessibilityService
-
-Evaluate this if the user needs a narrow workflow without the Wireless debugging setup. An explicitly
-enabled service can inspect accessible nodes and invoke their actions. A proof of concept would
-scope reads and actions to the app currently being automated, find one visible match, perform one
-action, and verify the outcome with a fresh read. A standalone probe found **Private DNS** on
-the Settings subpage. **Airplane mode** did not appear in that service’s accessible window. Waze and
-Chrome must expose the elements needed for their workflows.
-
-This method is a design and test plan. The current APK uses Wireless debugging and the existing driver. For Google Play,
-keep automation deterministic and review the declared use before investing in this path.
-Google Play restricts using the Accessibility API to autonomously initiate, plan, and execute
-actions. [Android AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)
-[Google Play policy](https://support.google.com/googleplay/android-developer/answer/10964491)
+On the next check, Ask Tap starts it again using the saved pairing.
 
 ## Test plan
 
 | Area | Test | Pass condition |
 | --- | --- | --- |
 | Home | Open Ask Tap after setup | It shows the Hey Tap switch and the settings. |
-| Onboarding | Open a fresh install | The steps follow in order, Back returns to the one before, and the pairing step tells whether Developer options are on. |
+| Onboarding | Open a fresh install | The steps follow in order, Back returns to the one before, and the first one goes on by itself once Ask Tap is on in Accessibility. |
 | Pairing | Pair on a fresh Android 12+ phone from the notification | The code authorizes the phone and the connection port is discovered or can be entered separately. |
 | Driver | Run the Settings check from a single Ask Tap install | Ask Tap installs both bundled driver packages. It opens Android Settings, reads its screen and reports success when you return. |
 | Driver update | Install a driver signed with another key, then run `DriverStoreDeviceTest` | It is replaced by the bundled one, removed, and installed again. |
@@ -293,16 +306,16 @@ actions. [Android AccessibilityService](https://developer.android.com/reference/
 | Conversation | Run `ConversationDeviceTest` | Several requests run in one conversation, words said meanwhile reach the task, “Stop” and “Bye Tap” work, the screen stays on, and a touch goes through the bubble. |
 | Battery | Turn on **Hey Tap**, lock the phone, then unlock it | Android lists no open microphone while it is locked, and “Hey Tap” works again after unlocking. |
 | Logs | Ask for something while signed out of ChatGPT or without Wireless debugging, then open **Logs** and copy | The newest entry names the cause, and the copy starts with the version, phone and network. |
-| Microphone | Run `MicWatchDeviceTest`. Then start a voice recorder on top of Ask Tap and say “Hey Tap”; go back to the home screen | The notification says that another app is using the microphone, and “Hey Tap” works again after the recorder stops. |
-| Lost connection | Turn Wireless and USB debugging off and say “Hey Tap” | The card says at once that Wireless debugging is off. Turning it on clears the message without opening Ask Tap. |
-| Wi-Fi change | With USB debugging on and Tap connected, switch to another Wi-Fi and to mobile data | The next request works without touching Wireless debugging. |
+| Microphone | Run `MicWatchDeviceTest`. Then, with Ask Tap off in Accessibility, start a voice recorder on top of Ask Tap and say “Hey Tap”; go back to the home screen | The notification says that another app is using the microphone, and “Hey Tap” works again after the recorder stops. |
+| Lost connection | With Ask Tap off in Accessibility, turn Wireless and USB debugging off and say “Hey Tap” | The card says at once that Wireless debugging is off. Turning it on clears the message without opening Ask Tap. |
+| Wi-Fi change | With Ask Tap off in Accessibility, USB debugging on and Tap connected, switch to another Wi-Fi and to mobile data | The next request works without touching Wireless debugging. |
 | Hands-free | Turn on **Hey Tap**, leave Ask Tap, say the wake phrase and then a request after the tone | The card shows the request over the other app. **Stop listening** releases the microphone. |
 | Voice | Pick each option under **Understands you** on a phone with Android speech recognition, and play the sample | Requests are recognized, and the sample is heard. |
-| Assistant actions | Run `AgentPhoneToolsDeviceTest` with a local Tap driver and the fixture app | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |
+| Assistant actions | Run `AgentPhoneToolsDeviceTest` with the fixture app, and with a local Tap driver for the second way | Text replacement leaves search pending, the focused field’s keyboard action runs Search, and the fixture receives the two taps of a multi-tap gesture. |
 | Repeatability | Repeat from the Settings subpage | The check starts at the Settings home page and passes a second time. |
 | Driver failure | Remove a driver APK or keep another Tap driver session active | Ask Tap restores the missing bundled APK before the next check or refuses to interrupt another session. |
 | Retail startup | Repeat after reboot with Wireless debugging enabled | The check restarts the helper using the saved pairing. |
 | Retail network | Start on Wi-Fi, then leave Wi-Fi and use mobile data | The local Settings check still passes and Waze can resolve a route using mobile data. |
-| Accessibility | Enable the service and run a deterministic two-step Settings check | One matching node is activated and a fresh read finds **Private DNS**. |
-| Accessibility | Revoke the service mid-run, change the foreground app, or return duplicate matching labels | The workflow stops or reports the ambiguous target before sending another action. |
+| Accessibility | Run `PhoneControlServiceDeviceTest` with the fixture app | Every gesture reaches the app as that gesture, touches pass through the bubble, and switching the service off and on is noticed. |
+| Accessibility | Turn Ask Tap on, turn Wi-Fi and debugging off, restart the phone and ask for something that needs no internet but the model's | It works without opening Ask Tap or any setting. |
 | Navigation example | Allow Waze and ask Tap to find a destination or plan a stop | Tap uses Waze through the same app controls as other tasks. Verify the resulting route on a phone with Waze. |

@@ -1,8 +1,8 @@
 package io.github.noamcohen48.tap.companion
 
+import io.github.noamcohen48.tap.companion.control.PhoneDriver
 import io.github.noamcohen48.tap.host.CommandException
 import io.github.noamcohen48.tap.host.CommandTransportException
-import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.protocol.Commands
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -12,8 +12,7 @@ import org.json.JSONObject
 /** The model only sees the apps granted to this task and receives fresh values from Tap. */
 internal class AgentPhoneTools(
     apps: List<InstalledApp>,
-    private val openApp: (String) -> Unit,
-    private val driver: DriverClient,
+    private val driver: PhoneDriver,
 ) {
     private val allowed = apps.associateBy { it.packageName }
 
@@ -25,7 +24,7 @@ internal class AgentPhoneTools(
             val app = allowed[packageName] ?: throw IllegalArgumentException("The user did not allow this app.")
             when (name) {
                 "open_app" -> {
-                    openApp(app.launcher)
+                    driver.openApp(app.launcher)
                     focus(app, 8_000)
                     JSONObject().put("opened", app.name)
                 }

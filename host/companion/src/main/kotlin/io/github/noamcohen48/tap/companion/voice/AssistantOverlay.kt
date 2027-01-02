@@ -16,13 +16,15 @@ import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.animation.DecelerateInterpolator
 import io.github.noamcohen48.tap.companion.R
+import io.github.noamcohen48.tap.companion.control.PhoneControlService
 import io.github.noamcohen48.tap.companion.ui.TapUi
 
 /**
  * Tap over other apps: a card while it listens, asks or answers, and a bubble while it works. The bubble
  * takes no touches, because the driver refuses a tap under a window that does.
  *
- * Every call may come from any thread. Without Android's permission to draw over apps nothing is shown.
+ * Every call may come from any thread. Phone control through Accessibility may show it; otherwise Android's
+ * permission to draw over apps is needed, and without both nothing is shown.
  */
 internal class AssistantOverlay(context: Context, private val onCancel: () -> Unit) : Hearing {
     private val main = Handler(Looper.getMainLooper())
@@ -36,6 +38,7 @@ internal class AssistantOverlay(context: Context, private val onCancel: () -> Un
     private val card by lazy { AssistantCard(ui, onCancel) }
     private val bubble by lazy { WorkingBubble(ui) }
     private var shown: View? = null
+    private var shownIn: WindowManager = windows
 
     fun listening() = onCard {
         mute(false)
@@ -77,10 +80,15 @@ internal class AssistantOverlay(context: Context, private val onCancel: () -> Un
     }
 
     private fun show(view: View, place: (LayoutParams) -> Unit) {
-        if (shown === view || !Settings.canDrawOverlays(themed)) return
+        val service = PhoneControlService.running.value
+        // Android takes down what a service showed when that is switched off.
+        if (shown === view && (service != null || shownIn === windows)) return
+        if (service == null && !Settings.canDrawOverlays(themed)) return
         remove()
+        val manager = service?.getSystemService(WindowManager::class.java) ?: windows
         val params = LayoutParams(
-            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, LayoutParams.TYPE_APPLICATION_OVERLAY,
+            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+            if (service != null) LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else LayoutParams.TYPE_APPLICATION_OVERLAY,
             LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -88,11 +96,12 @@ internal class AssistantOverlay(context: Context, private val onCancel: () -> Un
             place(this)
         }
         try {
-            windows.addView(view, params)
+            manager.addView(view, params)
         } catch (_: WindowManager.BadTokenException) {
             return // The permission was taken back a moment ago. The notification still tells the state.
         }
         shown = view
+        shownIn = manager
         if (ValueAnimator.areAnimatorsEnabled()) {
             view.alpha = 0f
             view.translationY = -ui.dp(16).toFloat()
@@ -105,7 +114,7 @@ internal class AssistantOverlay(context: Context, private val onCancel: () -> Un
             it.animate().cancel()
             it.alpha = 1f
             it.translationY = 0f
-            windows.removeViewImmediate(it)
+            shownIn.removeViewImmediate(it)
         }
         shown = null
     }

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.awaitCancellation
@@ -14,8 +13,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -40,16 +41,32 @@ class MicWatchDeviceTest {
         }
     }
 
-    private fun watch(listen: suspend (Int, Channel<Boolean>) -> Unit) = runBlocking<Unit> {
-        for (app in listOf(runtime.packageName, instrumentation.context.packageName)) {
-            instrumentation.uiAutomation.grantRuntimePermission(app, Manifest.permission.RECORD_AUDIO)
+    @Test
+    fun withPhoneControlOnTapGoesOnHearing() = runBlocking<Unit> {
+        PhoneControlSwitch.on()
+        try {
+            allowMicrophone()
+            val told = Channel<Boolean>(Channel.UNLIMITED)
+            record { session ->
+                val listening = launch { runtime.mic.whileRecording(session, told::send) { awaitCancellation() } }
+                assertEquals(false, withTimeout(5_000) { told.receive() })
+                openOtherRecorder()
+                assertNull("Another app silenced Tap", withTimeoutOrNull(3_000) { told.receive() })
+                listening.cancel()
+            }
+        } finally {
+            PhoneControlSwitch.off()
         }
+    }
+
+    private fun watch(listen: suspend (Int, Channel<Boolean>) -> Unit) = runBlocking<Unit> {
+        PhoneControlSwitch.off()
+        allowMicrophone()
         val told = Channel<Boolean>(Channel.UNLIMITED)
         record { session ->
             val listening = launch { listen(session, told) }
             assertEquals(false, withTimeout(5_000) { told.receive() })
-            runtime.startActivity(Intent().setClassName(instrumentation.context.packageName, OtherRecorder::class.java.name)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            openOtherRecorder()
             assertEquals(true, withTimeout(5_000) { told.receive() })
             goHome()
             assertEquals(false, withTimeout(5_000) { told.receive() })
@@ -69,7 +86,14 @@ class MicWatchDeviceTest {
         }
     }
 
+    private fun allowMicrophone() = listOf(runtime.packageName, instrumentation.context.packageName)
+        .forEach { PhoneControlSwitch.shell("pm grant $it ${Manifest.permission.RECORD_AUDIO}") }
+
+    private fun openOtherRecorder() = runtime.startActivity(
+        Intent().setClassName(instrumentation.context.packageName, OtherRecorder::class.java.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
     private fun goHome() {
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("input keyevent HOME")).use { it.readBytes() }
+        PhoneControlSwitch.shell("input keyevent HOME")
     }
 }

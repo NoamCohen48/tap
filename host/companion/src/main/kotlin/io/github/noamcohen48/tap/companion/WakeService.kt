@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import io.github.noamcohen48.tap.companion.control.PhoneControlService
 import io.github.noamcohen48.tap.companion.voice.AssistantOverlay
 import io.github.noamcohen48.tap.companion.voice.BuiltInSpeech
 import io.github.noamcohen48.tap.companion.voice.Conversation
@@ -21,7 +22,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vosk.LibVosk
@@ -75,7 +79,7 @@ class WakeService : Service() {
         runtime.wakeState.value = WakeState.PREPARING
         manager.cancel(FAILURE_ID)
         scope.launch(Dispatchers.IO) { keepReady() }
-        scope.launch { runtime.wirelessHost.problem.collect { show() } }
+        scope.launch { runtime.phone.problem.collect { show() } }
         session = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -97,10 +101,14 @@ class WakeService : Service() {
     }
 
     /**
-     * Connects now and whenever debugging is switched on or off, so a lost connection is shown at once and comes
-     * back by itself. A new version brings a new driver, which takes Android up to a minute to install.
+     * Without phone control through Accessibility, connects now and whenever debugging is switched on or off, so a
+     * lost connection is shown at once and comes back by itself. A new version brings a new driver, which takes
+     * Android up to a minute to install.
      */
-    private suspend fun keepReady() = debuggingChanges(this).collectLatest {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun keepReady() = PhoneControlService.running.flatMapLatest { service ->
+        if (service != null || !runtime.wirelessHost.paired) emptyFlow() else debuggingChanges(this)
+    }.collectLatest {
         delay(1_500) // Android flips it back at once when it does not trust the network.
         try {
             runtime.wirelessHost.withBridge(wait = true) { TapLog.add("phone", "Ready for requests") }
@@ -147,7 +155,7 @@ class WakeService : Service() {
     }
 
     private fun notification(state: WakeState): Notification {
-        val problem = runtime.wirelessHost.problem.value.takeIf { state == WakeState.LISTENING }
+        val problem = runtime.phone.currentProblem.takeIf { state == WakeState.LISTENING }
         return builder(problem ?: getString(state.label))
             .setOnlyAlertOnce(true)
             .setOngoing(true)

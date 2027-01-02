@@ -6,21 +6,20 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import io.github.noamcohen48.tap.companion.AppAccess
 import io.github.noamcohen48.tap.companion.MainActivity
-import io.github.noamcohen48.tap.companion.PairingReply
 import io.github.noamcohen48.tap.companion.R
+import io.github.noamcohen48.tap.companion.control.PhoneControlService
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** First run: what Tap is, then the three things it needs. */
 class OnboardingActivity : TapScreen() {
     private enum class Step { WELCOME, PHONE, ACCOUNT, APPS }
 
-    private val guide by lazy { PairingGuide(this) { status.fail(getString(it)) } }
     private val wake by lazy { WakeStarter(this, blocked = { status.fail(getString(it)) }, started = ::finishSetup) }
     private val back by lazy { if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback(::previous) else null }
     private lateinit var status: TextView
@@ -33,17 +32,12 @@ class OnboardingActivity : TapScreen() {
         step = Step.entries[state?.getInt("step") ?: 0]
         go(step)
         scope.launch {
-            PairingReply.status.collect { text ->
-                if (step != Step.PHONE) return@collect
-                if (runtime.wirelessHost.paired && text == getString(R.string.paired)) go(Step.ACCOUNT)
-                else text?.let { status.say(it) }
-            }
+            PhoneControlService.running.drop(1).collect { if (step == Step.PHONE) go(if (it == null) Step.PHONE else Step.ACCOUNT) }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (step == Step.PHONE) guide.refresh()
         if (step == Step.APPS) refreshApps()
         if (choosing) {
             choosing = false
@@ -59,7 +53,6 @@ class OnboardingActivity : TapScreen() {
     @Deprecated("Called by Android to deliver the permission result.")
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, permissions, grants)
-        guide.onPermissionResult(code)
         wake.onPermissionResult(code)
     }
 
@@ -101,16 +94,11 @@ class OnboardingActivity : TapScreen() {
     }
 
     private fun phone() {
-        if (!runtime.wirelessHost.supported) return step(R.string.phone_title, R.string.phone_controls_unsupported)
-        if (runtime.wirelessHost.paired) {
+        if (runtime.phone.setUp) {
             return step(R.string.setup_done_title, R.string.setup_done_text, ui.button(getString(R.string.next)) { go(Step.ACCOUNT) })
         }
-        listOf(guide.view, guide.button).forEach { (it.parent as? LinearLayout)?.removeView(it) }
-        guide.refresh()
-        val page = page()
-        page.put(guide.view, ui.dp(30))
-        page.put(status)
-        show(page, progress(), footer(guide.button))
+        val guide = AccessibilityGuide(this)
+        step(R.string.control_switch, R.string.control_text, ui.button(getString(R.string.control_open)) { guide.open() }, content = guide.view)
     }
 
     private fun account() {

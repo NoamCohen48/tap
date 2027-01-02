@@ -1,5 +1,6 @@
 package io.github.noamcohen48.tap.companion
 
+import io.github.noamcohen48.tap.companion.control.PhoneControl
 import io.github.noamcohen48.tap.host.CommandTransportException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -14,7 +15,7 @@ import org.json.JSONObject
 
 /** One driver for a whole conversation: starting it takes longer than most steps. It ends with [scope]. */
 internal class PhoneLink(
-    private val host: WirelessHost,
+    private val phone: PhoneControl,
     private val scope: CoroutineScope,
     private val apps: () -> List<InstalledApp>,
 ) {
@@ -33,9 +34,9 @@ internal class PhoneLink(
         session = scope.launch(Dispatchers.IO) {
             val started = System.nanoTime()
             try {
-                host.withDriver(wait = true) { bridge, driver ->
+                phone.use(wait = true) { driver ->
                     TapLog.add("phone", "Driver ready after ${(System.nanoTime() - started) / 1_000_000} ms")
-                    next.complete(AgentPhoneTools(apps(), bridge::openApp, driver))
+                    next.complete(AgentPhoneTools(apps(), driver))
                     awaitCancellation()
                 }
             } catch (cancelled: CancellationException) {

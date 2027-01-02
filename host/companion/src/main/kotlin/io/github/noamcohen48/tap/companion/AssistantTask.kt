@@ -35,7 +35,7 @@ internal fun interface Assistant {
 /** One conversation: the model remembers it, and works through Tap in the apps allowed when it began. */
 internal class PhoneAssistant(private val runtime: CompanionApplication, scope: CoroutineScope) : Assistant {
     private val apps by lazy { runtime.access.read().let { access -> installedApps(runtime).filter { access.allows(it.packageName) } } }
-    private val phone = PhoneLink(runtime.wirelessHost, scope) { apps }.also { it.prepare() }
+    private val phone = PhoneLink(runtime.phone, scope) { apps }.also { it.prepare() }
     private var agent: TaskAgent? = null
 
     override suspend fun ready() = phone.awaitReady()

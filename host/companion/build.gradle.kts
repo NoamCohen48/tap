@@ -25,11 +25,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {
     // The phone hosts a local Tap session. Reuse the host's authenticated driver client.
     implementation(project(":host:core"))
+    // The driver's commands, run by the accessibility service.
+    implementation(project(":device:driver:screen"))
     implementation(libs.coroutines.android)
     implementation(libs.wadb)
     implementation(libs.okhttp)

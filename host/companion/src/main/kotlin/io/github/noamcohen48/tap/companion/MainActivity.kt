@@ -72,7 +72,7 @@ class MainActivity : TapScreen() {
         page.put(overlay, ui.dp(8))
         val trouble = Group(ui)
         val reason = trouble.row(getString(R.string.phone_problem), R.drawable.ic_phone) { open<PhoneControlActivity>() }
-        broken = trouble.view
+        broken = trouble.view.apply { visibility = View.GONE }
         page.put(broken, ui.dp(8))
         page.put(section(R.string.home_assistant))
         page.put(Group(ui).apply {
@@ -94,7 +94,7 @@ class MainActivity : TapScreen() {
         show(page)
         scope.launch { runtime.wakeState.collect { refreshWake(it) } }
         scope.launch {
-            runtime.wirelessHost.problem.collect {
+            runtime.phone.problem.collect {
                 reason.detail = it.orEmpty()
                 broken.visibility = if (it == null) View.GONE else View.VISIBLE
             }
@@ -108,7 +108,11 @@ class MainActivity : TapScreen() {
         listener.value = getString(runtime.voice.listener.label)
         speaker.value = getString(if (runtime.voice.speaks) R.string.voice_on_phone else R.string.voice_off)
         apps.value = accessLabel(runtime.access.read())
-        phone.value = getString(if (runtime.wirelessHost.paired) R.string.phone_connected else R.string.phone_not_connected)
+        phone.value = getString(when {
+            runtime.phone.serviceOn -> R.string.control_value_on
+            runtime.phone.setUp -> R.string.wireless_title
+            else -> R.string.control_value_off
+        })
         attempt(problem) {
             val current = runtime.providers.current
             account = current.account()
@@ -125,15 +129,14 @@ class MainActivity : TapScreen() {
     }
 
     private fun refreshOverlay() {
-        overlay.visibility = if (Settings.canDrawOverlays(this)) View.GONE else View.VISIBLE
+        overlay.visibility = if (runtime.phone.serviceOn || Settings.canDrawOverlays(this)) View.GONE else View.VISIBLE
     }
 
     private fun toggleWake() {
         problem.say(null)
         if (runtime.wakeState.value.active) return wake.stop()
         val missing = when {
-            !runtime.wirelessHost.supported -> R.string.phone_controls_unsupported
-            !runtime.wirelessHost.paired -> R.string.wake_needs_phone
+            !runtime.phone.setUp -> R.string.wake_needs_phone
             account == null -> R.string.wake_needs_account
             !runtime.access.read().granted -> R.string.task_choose_app
             else -> null

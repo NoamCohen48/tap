@@ -18,7 +18,7 @@ internal suspend fun phoneReport(runtime: CompanionApplication): String {
         "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}",
         "Network: ${network(runtime)}",
         "${provider.brand.name}: ${if (provider.account() == null) "signed out" else "signed in"}, model ${provider.model().slug}",
-        "Phone: ${if (runtime.wirelessHost.paired) "paired" else "not paired"}, driver ${driver.state} ${driver.version.orEmpty()}, " +
+        "Phone control: ${onOff(runtime.phone.serviceOn)}, ${if (runtime.wirelessHost.paired) "paired" else "not paired"}, driver ${driver.state} ${driver.version.orEmpty()}, " +
             "over other apps ${if (Settings.canDrawOverlays(runtime)) "on" else "off"}",
         "Debugging: wireless ${onOff(runtime.wirelessHost.debuggingOn())}, " +
             "USB ${onOff(runtime.wirelessHost.debuggingOn(WirelessHost.USB_DEBUGGING))}",
