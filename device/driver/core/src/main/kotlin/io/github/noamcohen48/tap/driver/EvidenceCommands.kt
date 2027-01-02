@@ -85,7 +85,7 @@ internal class EvidenceCommands(
     ): Pair<ScreenReads.Pending<Shot>?, ScreenReads.Pending<String>> {
         // Asked on the thread of the reads: an app that hangs does not answer this either.
         val front = FrontApp(command.packagesList) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() }
-        val dump = front.guard { artifacts.dumpHierarchy() }
+        val dump = front.guard { artifacts.dump.read() }
         val shoot = front.guardPicture(::shoot)
         if (command.image && command.imageLast) {
             val (hierarchy, picture) = reads.start(dump, shoot)

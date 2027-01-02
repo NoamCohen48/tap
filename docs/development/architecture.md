@@ -76,7 +76,7 @@ The view of one run is `web/run`: `tap-test` shows it, and the server bundles a 
 | Part | Directory | Gradle modules / packages |
 |---|---|---|
 | Contracts | `contracts/` | `contracts/proto` is the one protobuf schema. `:contracts:schema` (messages), `:contracts:api` (gRPC stubs), `:contracts:protocol` (TAP1 framing, handshake, validation) |
-| Driver | `device/driver/` | `:device:driver` (the instrumentation APKs), `:device:driver:core` (Android code), `:device:driver:command-engine` (pure-JVM command pipeline) |
+| Driver | `device/driver/` | `:device:driver` (the instrumentation APKs), `:device:driver:screen` (reading and touching the screen, shared with Ask Tap), `:device:driver:core` (the rest of the Android code), `:device:driver:command-engine` (pure-JVM command pipeline) |
 | App library | `device/sync-sdk/` | `:device:sync-sdk`, an optional library an app can ship to report when it is busy (experimental) |
 | Bounds library | `device/bounds-sdk/` | `:device:bounds-sdk`, an optional library for debug builds that records the app's View bounds while a video is captured (experimental) |
 | Server | `host/` | `:host:core` (ADB, sessions, journals, driver client, app lifecycle), `:host:daemon` (the `tap` server and CLI), `:host:validation` (device fault-injection suite) |

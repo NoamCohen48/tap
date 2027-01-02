@@ -131,8 +131,8 @@ jobs:
         run: >
           ./gradlew
           :contracts:protocol:test :host:core:test :host:daemon:test
-          :device:driver:command-engine:test :device:driver:core:test
-          :device:driver:core:lint :clients:kotlin:sdk:test
+          :device:driver:command-engine:test :device:driver:screen:test :device:driver:core:test
+          :device:driver:screen:lint :device:driver:core:lint :clients:kotlin:sdk:test
           :clients:kotlin:junit5:test
       - name: Assemble driver, fixture, daemon and validation
         run: >

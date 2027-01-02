@@ -46,7 +46,8 @@ No device needed. Run them before every pull request:
 
 ```bash
 ./gradlew :contracts:protocol:test :host:core:test :host:daemon:test \
-  :device:driver:command-engine:test :device:driver:core:test :device:driver:core:lint \
+  :device:driver:command-engine:test :device:driver:screen:test :device:driver:screen:lint \
+  :device:driver:core:test :device:driver:core:lint \
   :clients:kotlin:sdk:test :clients:kotlin:junit5:test
 .venv/bin/pytest -n auto clients/python/tests/unit clients/agent/tests
 .venv/bin/pytest clients/studio/tests

@@ -37,7 +37,8 @@ Android driver instrumentation  (package io.github.noamcohen48.tap.driver, own U
 +-- DriverConnection    handshake, framing, reader lane, heartbeat
 +-- CommandPipeline     bounded queue -> single executor -> writer, watchdog   (pure JVM, device/driver/command-engine)
 +-- DriverCommandEngine request/selector validation, dispatch
-+-- SelectorCompiler    AST -> BySelector | traversal predicate (all windows)
++-- ScreenEngine        commands on what the screen shows, over `Screen` (device/driver/screen; Ask Tap runs it too)
++-- NativeSelectorCompiler AST -> BySelector | traversal predicate (all windows)
 +-- UiObjectAccess      limit-aware resolution, no retained handles
 +-- UiAutomationCommands taps, gestures, text, waits, scroll, screenshot
 +-- SyncProviderClient  reads AUT busy state over ContentResolver.call
@@ -57,7 +58,7 @@ These are the invariants the code is organized around (see `CONTRIBUTING.md` for
 | Principle | Where it is enforced |
 |---|---|
 | Driver is a separate package from the AUT and survives AUT force-stop/clear-data | `device/driver/` manifest; lifecycle checks in `AutLifecycleTest` (validation deviceTest) and `LifecycleTest` |
-| No hierarchy dump or XPath on the selector hot path | `SelectorCompiler` + `UiObjectAccess` use `BySelector`/tree walk only; `DUMP_HIERARCHY` is diagnostic |
+| No hierarchy dump or XPath on the selector hot path | `NativeSelectorCompiler` + `UiObjectAccess` use `BySelector`/tree walk only; `DUMP_HIERARCHY` is diagnostic |
 | No persistent `UiObject2` handles across commands | every command resolves its selector again (`UiObjectAccess`) |
 | Mutations require exactly one match; `AMBIGUOUS`/`NOT_FOUND` before input | `UiObjectAccess.resolve(EXACTLY_ONE)` fetches two matches; checked before the mutation gate |
 | Never replay a transmitted mutation; transport loss after acceptance is `INDETERMINATE` | `PendingCommand` transmission state + `DriverTransport` failure routing; `CommandTransportException` |
@@ -76,7 +77,8 @@ These are the invariants the code is organized around (see `CONTRIBUTING.md` for
 |---|---|
 | `contracts/proto` | The one protobuf schema: `tap.v1` (server API), `tap.wire.v1` (device) |
 | `contracts/schema`, `api`, `protocol` | Generated messages; gRPC stubs; TAP1 framing, handshake and validation shared by host and driver |
-| `device/driver`, `driver/core`, `driver/command-engine` | The instrumentation APKs; the Android driver code; its pure-JVM command pipeline |
+| `device/driver`, `driver/core`, `driver/command-engine` | The instrumentation APKs; the Android driver code on UiAutomation and UiAutomator; its pure-JVM command pipeline |
+| `device/driver/screen` | Every command on what the screen shows, over the `Screen` interface. `driver/core` implements it with UiAutomation, Ask Tap (`host/companion`) with an accessibility service, so selectors, checks and gestures exist once |
 | `device/sync-sdk`, `bounds-sdk` | Optional libraries an app ships in its test build |
 | `host/core` | ADB, journals, device locks, driver and app lifecycle, the driver client |
 | `host/daemon` | The `tap` server and CLI (JVM distribution and native image) |
@@ -133,7 +135,7 @@ socket -> DriverConnection.reader ---enqueue---> CommandPipeline.queue(16)
 ### Selector execution
 
 ```text
-Selector ---SelectorCompiler.compile---> CompiledSelector.Native(pick, BySelector)
+Selector ---NativeSelectorCompiler.compile---> CompiledSelector.Native(pick, BySelector)
                                        | CompiledSelector.Traversal(pick, NodePredicate)
 UiObjectAccess.findObjects (every window; PACKAGE_NAME is By.pkg / a node predicate):
   Native    -> device.findObjects(by)

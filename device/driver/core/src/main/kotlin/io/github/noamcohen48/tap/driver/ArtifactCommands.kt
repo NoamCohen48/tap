@@ -9,8 +9,6 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.test.uiautomator.StaleObjectException
-import androidx.test.uiautomator.UiDevice
 import io.github.noamcohen48.tap.api.v1.Bounds
 import io.github.noamcohen48.tap.api.v1.ErrorCode
 import io.github.noamcohen48.tap.api.v1.ImageFormat
@@ -30,21 +28,11 @@ import java.io.OutputStream
 /** Diagnostic artifacts: the screenshot blob and the (diagnostic-only) hierarchy dump. */
 internal class ArtifactCommands(
     private val instrumentation: Instrumentation,
-    private val device: UiDevice,
-    private val objects: UiObjectAccess,
+    val dump: ScreenDump,
+    private val objects: ElementAccess,
     private val visibleBounds: VisibleBounds,
 ) {
     fun bitmap(): Bitmap? = instrumentation.uiAutomation.takeScreenshot()
-
-    fun dumpHierarchy(forScreenshot: Boolean = false): String =
-        try {
-            LimitedOutputStream(MAX_HIERARCHY_BYTES).use { output ->
-                HierarchyDump.write(device, output, instrumentation.context.resources.displayMetrics.densityDpi, forScreenshot)
-                output.content()
-            }
-        } catch (_: OutputLimitExceeded) {
-            throw CommandFailure(ErrorCode.ERR_PAYLOAD_TOO_LARGE, message = "Hierarchy exceeded $MAX_HIERARCHY_BYTES bytes")
-        }
 
     /**
      * Screenshot streamed as a blob ahead of the response. Pure query: an aborted transfer
@@ -53,7 +41,7 @@ internal class ArtifactCommands(
     fun screenshot(context: CommandContext, target: CompiledSelector?, includeSnapshot: Boolean, format: ImageFormat): ArtifactInfo {
         context.checkpoint()
         val display = if (target != null || includeSnapshot) displayFrame() else null
-        val hierarchy = if (includeSnapshot) dumpHierarchy(forScreenshot = true) else null
+        val hierarchy = if (includeSnapshot) dump.read(forScreenshot = true) else null
         val crop = target?.let { readCrop(it, requireNotNull(display).region) }
         var bitmap: Bitmap? = null
         var image: Bitmap? = null
@@ -80,7 +68,7 @@ internal class ArtifactCommands(
                             after.recycle()
                         }
                     }
-                    if (hierarchy != null && dumpHierarchy(forScreenshot = true) != hierarchy) {
+                    if (hierarchy != null && dump.read(forScreenshot = true) != hierarchy) {
                         invalidFrame("Screen hierarchy changed while taking the screenshot")
                     }
                     if (displayFrame() != display) invalidFrame("Display geometry changed while taking the screenshot")
@@ -130,18 +118,8 @@ internal class ArtifactCommands(
         }
     }
 
-    private data class DisplayFrame(val width: Int, val height: Int, val rotation: Int) {
-        val region get() = Rect(0, 0, width, height)
-    }
-
-    private fun displayFrame(): DisplayFrame {
-        val displays = instrumentation.context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-        val display = displays.getDisplay(Display.DEFAULT_DISPLAY) ?: invalidFrame("Default display is unavailable")
-        val size = Point()
-        @Suppress("DEPRECATION")
-        display.getRealSize(size)
-        return DisplayFrame(size.x, size.y, display.rotation)
-    }
+    private fun displayFrame(): DisplayGeometry =
+        DisplayGeometry.of(instrumentation.context) ?: invalidFrame("Default display is unavailable")
 
     private data class Crop(val node: AccessibilityNodeInfo, val raw: Rect, val region: Rect) {
         @Suppress("DEPRECATION")
@@ -158,7 +136,7 @@ internal class ArtifactCommands(
             val raw = Rect().also(node::getBoundsInScreen)
             val region = visibleBounds.forScreenshot(node, display)
             if (!node.isVisibleToUser || region.isEmpty) invalidFrame("Target has no visible area in the screenshot")
-            // Copy the identity before recycling the UiObject2 and its node.
+            // Copy the identity before recycling the element and its node.
             @Suppress("DEPRECATION")
             return Crop(AccessibilityNodeInfo.obtain(node), raw, region)
         } finally {
@@ -172,7 +150,7 @@ internal class ArtifactCommands(
         } catch (error: CommandFailure) {
             if (error.code != ErrorCode.ERR_NOT_FOUND && error.code != ErrorCode.ERR_AMBIGUOUS) throw error
             invalidFrame("Target changed while taking the screenshot")
-        } catch (_: StaleObjectException) {
+        } catch (_: StaleElementException) {
             invalidFrame("Target changed while taking the screenshot")
         }
 
@@ -185,39 +163,5 @@ internal class ArtifactCommands(
     private companion object {
         /** Small text stays readable; see `docs/guide/artifacts.md`. */
         const val JPEG_QUALITY = 90
-
-        /** The dump travels as a UTF-8 string inside one control frame, with headroom for the envelope. */
-        const val MAX_HIERARCHY_BYTES = (MAX_CONTROL_PAYLOAD - 1_024) / 2
     }
 }
-
-/** An in-memory stream that refuses to grow past [limit] bytes ([OutputLimitExceeded]). */
-internal class LimitedOutputStream(
-    private val limit: Int,
-) : OutputStream() {
-    private val output = ByteArrayOutputStream()
-
-    override fun write(value: Int) {
-        ensureCapacity(1)
-        output.write(value)
-    }
-
-    override fun write(
-        bytes: ByteArray,
-        offset: Int,
-        length: Int,
-    ) {
-        ensureCapacity(length)
-        output.write(bytes, offset, length)
-    }
-
-    fun content(): String = output.toString(Charsets.UTF_8.name())
-
-    private fun ensureCapacity(additionalBytes: Int) {
-        if (additionalBytes < 0 || output.size() > limit - additionalBytes) {
-            throw OutputLimitExceeded()
-        }
-    }
-}
-
-internal class OutputLimitExceeded : IOException()
