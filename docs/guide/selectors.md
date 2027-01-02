@@ -110,7 +110,7 @@ better, and it builds exactly the same selector: `text("Add").clickable()` is
 - `.clickable()`, `.long_clickable()`, `.scrollable()`, `.checkable()`, `.checked()`,
   `.enabled()`, `.focusable()`, `.focused()`, `.selected()`, `.editable()`, each with an optional
   `bool`; `editable` is editable text whatever its class (an `EditText`, a Compose text field,
-  a WebView input), matched by walking the tree since `BySelector` has no such predicate
+  a [web page](web-views.md) input), matched by walking the tree since `BySelector` has no such predicate
 
 ```python
 text("Remember me").checkable().checked(False)   # an unchecked checkbox labelled "Remember me"

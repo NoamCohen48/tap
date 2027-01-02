@@ -10,7 +10,8 @@ import io.github.noamcohen48.tap.protocol.MAX_MATCH_COUNT
 /**
  * Selector evaluation against all visible windows. Selectors arrive compiled (once per
  * request); objects are resolved per call and recycled by the caller, so
- * nothing here outlives one command.
+ * nothing here outlives one command. An element of a web page that is scrolled out of its container
+ * is no match ([WebNodes]).
  */
 internal class UiObjectAccess(
     private val device: UiDevice,
@@ -49,7 +50,12 @@ internal class UiObjectAccess(
         try {
             val needed = target.pick.present
             if (needed == 1 && target is CompiledSelector.Native) {
-                device.hasObject(target.by)
+                val first = device.findObject(target.by)
+                when {
+                    first == null -> false
+                    !WebNodes.scrolledOut(first).also { first.recycle() } -> true
+                    else -> findObjects(target, needed).onEach(UiObject2::recycle).size == needed
+                }
             } else {
                 findObjects(target, needed).onEach(UiObject2::recycle).size == needed
             }
@@ -87,7 +93,9 @@ internal class UiObjectAccess(
             is CompiledSelector.Native -> {
                 val children = container.children
                 try {
-                    children.any { it.hasObject(target.by) }
+                    children.any { child ->
+                        keepShown(child.findObjects(target.by), limit = 1, WebNodes::scrolledOut, ::recycleQuietly).onEach(::recycleQuietly).isNotEmpty()
+                    }
                 } finally {
                     children.forEach(UiObject2::recycle)
                 }
@@ -95,7 +103,7 @@ internal class UiObjectAccess(
 
             is CompiledSelector.Traversal -> {
                 val children = container.children
-                val matches = postOrderMatches(children, UiObject2::getChildren, target.predicate::matches, ::recycleQuietly, limit = 1)
+                val matches = postOrderMatches(children, UiObject2::getChildren, { shownMatch(target, it) }, ::recycleQuietly, limit = 1)
                 matches.forEach(UiObject2::recycle)
                 matches.isNotEmpty()
             }
@@ -116,8 +124,7 @@ internal class UiObjectAccess(
                 val found = device.findObjects(compiled.by)
                 try {
                     val all = if (compiled.mayRepeat) distinct(found) else found
-                    all.drop(limit).forEach(UiObject2::recycle)
-                    all.take(limit)
+                    keepShown(all, limit, WebNodes::scrolledOut, UiObject2::recycle)
                 } catch (error: Throwable) {
                     // Equality refreshes nodes during de-duplication and can itself go stale.
                     found.forEach(::recycleQuietly)
@@ -127,10 +134,15 @@ internal class UiObjectAccess(
 
             is CompiledSelector.Traversal -> {
                 // Depth 0 is each window's root, in the order the accessibility service reports windows.
-                postOrderMatches(device.findObjects(By.depth(0)), UiObject2::getChildren, compiled.predicate::matches, ::recycleQuietly, limit)
+                postOrderMatches(device.findObjects(By.depth(0)), UiObject2::getChildren, { shownMatch(compiled, it) }, ::recycleQuietly, limit)
             }
         }
     }
+
+    private fun shownMatch(
+        target: CompiledSelector.Traversal,
+        element: UiObject2,
+    ): Boolean = target.predicate.matches(element) && !WebNodes.scrolledOut(element)
 
     /**
      * [found] without repeats, first occurrence kept, the repeats recycled. `ByMatcher` searches

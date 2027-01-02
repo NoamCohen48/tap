@@ -66,11 +66,20 @@ internal object HierarchyDump {
         xml.startNode(attributes(node, index, display, frame, strict) + extra)
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            if (child.isVisibleToUser) dumpNode(child, xml, i, display, frame, strict)
+            if (isShown(child)) dumpNode(child, xml, i, display, frame, strict)
             @Suppress("DEPRECATION")
             child.recycle()
         }
         xml.endNode()
+    }
+
+    /**
+     * Selectors do not match an element that is scrolled out of its container in a web page ([WebNodes]), so the
+     * dump leaves it out too, unless something in it still shows.
+     */
+    private fun isShown(node: AccessibilityNodeInfo): Boolean {
+        if (!node.isVisibleToUser) return false
+        return !WebNodes.scrolledOut(node) || (0 until node.childCount).any { i -> node.getChild(i)?.let(::isShown) == true }
     }
 
     private fun attributes(

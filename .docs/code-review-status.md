@@ -95,7 +95,7 @@ which is unfinished. `Won't fix`: a risk accepted under the trusted-host threat 
     window's package the app's?) and that `OBSCURED` does not fire on them.
   - Text that changes after an action ("Save" → "Saved"): the action reports success and a
     follow-up wait sees the new text, per "the driver assumes nothing".
-  - WebView (local page, no network): find and tap an HTML button by text once loaded.
+  - WebView: done (`WebActivity`, `test_web.py`, 2027-01-02).
 
 ## Open items
 
@@ -113,7 +113,7 @@ which is unfinished. `Won't fix`: a risk accepted under the trusted-host threat 
 | DR-25 | L | Backlog | `AccessibilityNodeInfoDumper` writes a control character (C0 but tab/LF/CR, C1, U+FDD0–FDDF) as `.`, so a synthesised `text`/`desc`/`hint` selector of such a value never matches on the device. Needs the driver's own dumper | M |
 | SY-1 | L | Deferred | `processStartUuid` and `sessionIdentity` have the same lifetime | S |
 | SY-2 | N | Deferred | `require(method == "state")` throws IAE across binder | S |
-| SY-3 | M | Backlog | No password, WebView, popup/spinner or text-changing-selector fixtures. TODO plan in decisions above | M |
+| SY-3 | M | Backlog | No password, popup/spinner or text-changing-selector fixtures. TODO plan in decisions above | M |
 | SY-4 | L | Deferred | `FixtureFaultProvider` reuses the sync signature permission | S |
 
 ### Protocol and command engine (contracts/protocol, device/driver/command-engine)
