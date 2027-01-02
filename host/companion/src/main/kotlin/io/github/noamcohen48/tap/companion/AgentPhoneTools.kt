@@ -1,10 +1,10 @@
 package io.github.noamcohen48.tap.companion
 
 import io.github.noamcohen48.tap.host.CommandException
+import io.github.noamcohen48.tap.host.CommandTransportException
 import io.github.noamcohen48.tap.host.DriverClient
 import io.github.noamcohen48.tap.protocol.Commands
-import io.github.noamcohen48.tap.protocol.Nodes
-import io.github.noamcohen48.tap.protocol.Selectors
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -19,16 +19,14 @@ internal class AgentPhoneTools(
 
     suspend fun execute(name: String, args: JSONObject): JSONObject = try {
         if (name == "list_apps") {
-            JSONObject().put("apps", JSONArray(allowed.values.map {
-                JSONObject().put("name", it.name).put("package_name", it.packageName)
-            }))
+            listApps(allowed.values)
         } else {
             val packageName = args.getString("package_name")
             val app = allowed[packageName] ?: throw IllegalArgumentException("The user did not allow this app.")
             when (name) {
                 "open_app" -> {
                     openApp(app.launcher)
-                    focus(app, 5_000)
+                    focus(app, 8_000)
                     JSONObject().put("opened", app.name)
                 }
                 "read_screen" -> {
@@ -44,6 +42,8 @@ internal class AgentPhoneTools(
                 else -> throw IllegalArgumentException("Unknown Tap tool.")
             }
         }
+    } catch (lost: CommandTransportException) {
+        throw lost // The driver has to be started again.
     } catch (failure: CommandException) {
         if (failure.mayHaveMutated) error("Tap lost the result of an action. The task stopped without retrying it.")
         JSONObject().put("error", failure.code.name).put("message", failure.message?.take(300))
@@ -53,28 +53,40 @@ internal class AgentPhoneTools(
         JSONObject().put("error", "Missing or invalid tool arguments.")
     }
 
-    private suspend fun focus(app: InstalledApp, timeoutMs: Long = 1_500) {
-        driver.execute(Commands.waitAppVisible(app.packageName), timeoutMs)
+    private suspend fun focus(app: InstalledApp, timeoutMs: Long = 3_000) {
+        driver.execute(Commands.waitAppVisible(app.packageName).toBuilder().setResponsiveUi(true).build(), timeoutMs)
     }
 
+    /**
+     * Does not wait for the app to go quiet: one that keeps moving, like a map, never does. Instead it reads
+     * until two reads agree, and takes what is there when they do not in time.
+     */
     private suspend fun read(app: InstalledApp): JSONObject {
-        val scope = Selectors.of(Nodes.packageName(app.packageName))
-        val snapshot = driver.execute(Commands.snapshots(scope), 3_000).snapshots
-        val nodes = snapshot.elementsList.mapNotNull { node ->
-            val item = JSONObject()
-            if (node.resourceName.isNotBlank()) item.put("resource_id", node.resourceName.take(160))
-            if (!node.editable && node.text.isNotBlank()) item.put("text", node.text.take(180))
-            if (!node.editable && node.contentDescription.isNotBlank()) {
-                item.put("description", node.contentDescription.take(180))
-            }
-            if (node.hint.isNotBlank()) item.put("hint", node.hint.take(100))
-            if (item.length() == 0) return@mapNotNull null
-            item.put("clickable", node.clickable).put("scrollable", node.scrollable).put("enabled", node.enabled)
-            if (node.editable) item.put("editable", true).put("focused", node.focused)
-            if (node.checkable) item.put("checked", node.checked)
-            item
+        val deadline = System.nanoTime() + SETTLE_MS * 1_000_000
+        delay(PAUSE_MS)
+        var seen = look(app)
+        while (System.nanoTime() < deadline) {
+            delay(PAUSE_MS)
+            val next = look(app)
+            val still = next.toString() == seen.toString()
+            seen = next
+            if (still && next.getJSONArray("elements").length() > 0) break
         }
-        return JSONObject().put("app", app.packageName)
-            .put("elements", JSONArray(nodes.take(48))).put("truncated", nodes.size > 48)
+        return seen
+    }
+
+    private suspend fun look(app: InstalledApp): JSONObject {
+        val dump = Commands.dumpHierarchy().toBuilder().setResponsiveUi(true).build()
+        return ScreenText.of(app.packageName, driver.execute(dump, READ_TIMEOUT_MS).text)
+    }
+
+    private companion object {
+        const val PAUSE_MS = 250L
+        const val SETTLE_MS = 1_500L
+        const val READ_TIMEOUT_MS = 10_000L
     }
 }
+
+internal fun listApps(apps: Collection<InstalledApp>): JSONObject = JSONObject().put("apps", JSONArray(apps.map {
+    JSONObject().put("name", it.name).put("package_name", it.packageName)
+}))
