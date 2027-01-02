@@ -6,8 +6,8 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * What Ask Tap did and what failed, for the person to read and send. It stays on the phone. Callers leave
- * out what was said, what a screen showed and who is signed in; [scrub] catches what an error repeats.
+ * What Ask Tap heard, did and failed at, for the person to read and send. It stays on the phone. Callers
+ * leave out what a screen showed and who is signed in; [scrub] catches what an error repeats.
  */
 internal object TapLog {
     private const val LIMIT = 200_000

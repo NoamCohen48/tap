@@ -145,7 +145,7 @@
 
     <!-- Logs -->
     <string name="logs_title">Logs</string>
-    <string name="logs_explain">What Ask Tap did last, and why something failed. It leaves out what you said, what was on the screen and your account. It stays on this phone until you share it.</string>
+    <string name="logs_explain">What Ask Tap did last, and why something failed. It includes what you said to Tap, but not what was on the screen or your account. It stays on this phone until you share it.</string>
     <string name="logs_test">Test ChatGPT</string>
     <string name="logs_test_help">Sends one short message on your plan, without using the phone</string>
     <string name="logs_testing">Waiting for ChatGPT…</string>

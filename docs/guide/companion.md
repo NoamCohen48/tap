@@ -90,8 +90,9 @@ that makes it, often Google.
 
 **Logs**, at the end of the home page, shows what Ask Tap did last and why something failed, such as the
 reason ChatGPT gave for refusing a request. **Copy logs** adds the app version, phone model, network and
-settings, so you can paste it all into a bug report. The log leaves out what you said, what was on the
-screen, your account and its credentials, and it stays on the phone until you share it. **Test ChatGPT**
+settings, so you can paste it all into a bug report. The log includes what Tap heard during a
+conversation, which can be other people too, so read it before you share it. It leaves out what was on
+the screen, your account and its credentials, and it stays on the phone until you share it. **Test ChatGPT**
 sends one short message on your plan without using the phone. If it passes, look at **Phone control**.
 
 **Phone control → Test the connection** opens Android Settings and reads the screen without changing
