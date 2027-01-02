@@ -1,0 +1,357 @@
+# Flags of the run on old
+
+How often, (program, check, what), the states, and the first example. Written by `runner/rep.py`.
+
+```
+678 runs 6747 s
+55 ('sort', 'sort', 'shown 0 times, not 1') [4, 4, 4, 4, 4, 4, 4, 4]
+      ('sort modified True, group 3 True, subtasks list', 'Alpha', False)
+18 ('rotate', 'rotate', 'the form lost something') [1, 2, 3, 4, 5, 6, 7, 8]
+      ('repeat week', ['Alpha 🧑\u200d🚀 שלום é', 'Save', 'Delete task', 'No start date', 'Tuesday 3:30 PM', 'Repeats weekly'], [])
+15 ('new', 'new', 'form reads otherwise after saving') [0, 1, 4, 5, 6, 9, 10, 11]
+      ('due 0 start 0 prio 0 repeat None ring 0 cal False from list', ['When due', 'Delete', 'Ring once'], [])
+15 ('look', 'look', 'list tags') [1, 3, 5, 6, 7, 8, 9, 10]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+12 ('custom', 'custom repeat', 'list tags') [1, 3, 5, 6, 9, 10, 12, 13]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+11 ('clear', 'clear completed', 'left a completed task') [1, 3, 4, 9, 10, 11, 13, 14]
+      ('Alpha 🧑\u200d🚀 של', 'COUNT=3;FREQ=DAILY;INTERVAL=3')
+11 ('sort', 'crash', 'AppDeathKind.CRASH') [4, 4, 7, 12, 12, 12, 12, 12]
+      AppDeath(sequence=1, kind=<AppDeathKind.CRASH: 'crash'>, package_name='org.tasks', process_name='org.tasks', pid=35173, at=1798857722.626, exception_class='android.database.sqlite.SQLiteException', message='no such column: cdl_order (code 1 SQLITE_ERROR)
+10 ('zone', 'zone while open', 'list due text') [0, 1, 3, 8, 8, 9, 11, 17]
+      'Tue 3:30 PM' is not 12:30
+9 ('copy', 'copy', 'no event of its own') [0, 6, 8, 12, 13, 18, 19, 20]
+      (('Alpha tomorrow 5pm !! #x @y', '1798576200000', '1798581600000', '0'), None)
+8 ('list', 'after completing', 'list tags') [5, 6, 7, 8, 12, 16, 19, 20]
+      (['2 subtasks', 'Feb 1 7:15 AM', 'Default list'], ['tag1'])
+8 ('notif', 'after completing', 'list tags') [5, 6, 7, 8, 12, 16, 19, 20]
+      (['2 subtasks', 'Feb 1 7:15 AM', 'Default list'], ['tag1'])
+7 ('zone', 'zone while open', 'list tags') [1, 3, 8, 9, 10, 16, 19]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+5 ('multi', 'multi tags', 'list tags') [0, 5, 10, 15, 20]
+      (['2 subtasks', 'Default list'], ['tag3'])
+5 ('new', 'new', 'default due date') [4, 6, 11, 12, 14]
+      ('4', 7, 0)
+5 ('form', 'after completing', 'list tags') [6, 12, 16, 19, 20]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+5 ('reopen', 'after reopening', 'list tags') [10, 12, 13, 14, 16]
+      (['Sun', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+4 ('widget', 'widget', 'widget and list show other tasks') [0, 8, 12, 19]
+      ('widget', ['', 'KidA', 'GrandC', 'KidB'], 'list', ['Alpha tom', 'KidA', 'GrandC', 'KidB'])
+4 ('filters', 'lists', 'number in the drawer') [0, 6, 7, 19]
+      ('My Tasks', [1], ['Alpha tomorr', 'KidA', 'GrandC', 'KidB'])
+4 ('multi', 'multi priority', 'list tags') [1, 6, 16, 21]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+4 ('zone', 'zone while open', 'form due text') [2, 10, 11, 18]
+      'Thursday, February 11' is not Wed Feb 10
+4 ('new', 'new', 'default ring') [4, 10, 11, 14]
+      ('16', 0)
+4 ('list', 'complete, undo', 'not restored: completed') [5, 8, 12, 12]
+      ('KidA', True, False)
+4 ('zone', 'zone', 'list due text') [6, 7, 14, 15]
+      'Today' is not Fri Jan 01
+3 ('copy', 'copy', 'reminders not copied') [1, 19, 20]
+      ([(1, 0, 0, 0), (2, 0, 0, 0), (2, 86400000, 6, 86400000)], [(1, 0, 0, 0), (2, 0, 0, 0), (2, 86400000, 0, 0)])
+3 ('multi', 'multi reschedule', 'list tags') [3, 8, 13]
+      (['2 subtasks', 'Default list'], ['tag1'])
+3 ('new', 'new', 'default priority') [4, 11, 12]
+      ('0', 2)
+3 ('search', 'search', '% finds everything') [5, 11, 17]
+      ['Alpha longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword lon
+3 ('zone', 'zone', 'form due text') [6, 7, 14]
+      'Today' is not Fri Jan 01
+3 ('subform', 'subtask form', 'event changed too') [6, 8, 12]
+      ('Alpha tomorr', ('Alpha tomorrow 5pm !! #x @y', '1798761600000', '1798848000000', '1'), ('Alpha tomorrow 5pm !! #x @y', '1798761600000', '1798761600000', '1'))
+3 ('custom', 'custom repeat', 'list shows it 0 times') [8, 11, 15]
+      
+2 ('subform', 'subtask form', "the parent's change is lost") [0, 12]
+      prio 0
+2 ('stale', 'completed outside, then form saved', 'dueDate undone') [2, 20]
+      ('repeat off', 'Alpha', 1802278800000, 1802300401000, 1802278800000)
+2 ('stale', 'completed outside, then form saved', 'hideUntil undone') [2, 20]
+      ('repeat off', 'Alpha', 1798952400000, 1798974001000, 1798952400000)
+2 ('seq', 'undo, round 3', 'not restored: completed') [5, 5]
+      ('KidA', False, True)
+2 ('backsaves', 'back saves notes', 'list shows subtask 0 times') [6, 6]
+      KidA
+2 ('stale', 'completed outside, then form saved', 'completed undone') [7, 12]
+      ('start none', '(empty)', False, True, False)
+2 ('multi', 'multi move', 'list tags') [7, 12]
+      (['Tmrw'], ['tag1'])
+2 ('list', 'complete, undo', 'not restored: dueDate') [8, 8]
+      ('(empty)', 1798864201000, 3597728402001)
+2 ('backsaves', 'back saves due no time', 'list shows subtask 0 times') [8, 8]
+      KidA
+2 ('stale', 'completed outside, then form saved', 'event undone') [8, 20]
+      ('repeat from', '(empty)', ('(none)', '1798864200000', '1798869600000', '0'), ('', '1798864201000', '1798869601000', '0'), ('(No title)', '1798864201000', '1798869601000', '0'))
+2 ('seq', 'undo, round 3', 'not restored: dueDate') [8, 8]
+      ('(empty)', 1798864201000, 3597728402001)
+2 ('backsaves', 'edit', 'cannot open') [9, 14]
+      
+2 ('subform', 'subtask form', 'elapsedSeconds changed too') [9, 11]
+      ('Alpha longwo', 2400, 2705)
+2 ('subform', 'subtask form', 'timerStart changed too') [9, 11]
+      ('Alpha longwo', True, False)
+2 ('reopen', 'reopen', 'changed event') [12, 13]
+      ('Alpha', ('Alpha', '1798855200000', '1798860600000', '0'), ('Alpha', '1798855201000', '1798860601000', '0'))
+2 ('seq', 'undo, round 1', 'not restored: completed') [12, 12]
+      ('KidA', False, True)
+2 ('backsaves', 'back saves prio 0', 'list shows subtask 0 times') [16, 16]
+      KidA
+2 ('backsaves', 'back saves due today', 'list shows subtask 0 times') [19, 19]
+      KidA
+1 ('edit0', 'edit due no time', 'form reads otherwise after saving') [1]
+      ('due no time', 'before:', ['When started'], 'after:', [])
+1 ('edit0', 'edit due no time', 'list tags') [1]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit1', 'edit reminder random', 'form reads otherwise after saving') [1]
+      ('reminder random', 'before:', ['When started'], 'after:', [])
+1 ('edit1', 'edit reminder random', 'list tags') [1]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit2', 'edit due today', 'form reads otherwise after saving') [1]
+      ('due today', 'before:', ['When started'], 'after:', [])
+1 ('edit2', 'edit due today', 'list tags') [1]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('kill', 'killed behind subtask', 'alarms changed too') [1]
+      ('subtask', 'Alpha 🧑\u200d🚀 של', [(1, 0, 0, 0), (2, 0, 0, 0), (2, 86400000, 6, 86400000)], [(2, 0, 0, 0), (2, 86400000, 6, 86400000)])
+1 ('kill', 'killed behind subtask', 'form reads otherwise after saving') [1]
+      ('subtask', 'before:', ['When started'], 'after:', [])
+1 ('kill', 'killed behind subtask', 'list tags') [1]
+      (['3 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('subform', 'subtask form', 'alarms changed too') [1]
+      ('Alpha 🧑\u200d🚀 של', [(1, 0, 0, 0), (2, 0, 0, 0), (2, 86400000, 6, 86400000)], [(2, 0, 0, 0), (2, 86400000, 6, 86400000)])
+1 ('list', 'complete', 'start did not move with due') [2]
+      (datetime.datetime(2027, 1, 3, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 2, 10, 12, 0, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 3, 6, 0, 1, tzinfo=zoneinfo.ZoneInfo(key='America/
+1 ('form', 'complete', 'start did not move with due') [2]
+      (datetime.datetime(2027, 1, 3, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 2, 10, 12, 0, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 3, 6, 0, 1, tzinfo=zoneinfo.ZoneInfo(key='America/
+1 ('notif', 'complete', 'start did not move with due') [2]
+      (datetime.datetime(2027, 1, 3, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 2, 10, 12, 0, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 3, 6, 0, 1, tzinfo=zoneinfo.ZoneInfo(key='America/
+1 ('edit0', 'edit start none', 'rings on or not, against the setting') [2]
+      (8, 'ks|1|null|10087: Notification(channel=notifications shortcut=null contentView=null vibrate=null sound=null tick defaults=0 flags=0 color=0xffffc107 category=reminder groupKey=1 actions=2 vis=PRIVATE))')
+1 ('edit2', 'edit start =due time', 'form reads otherwise after saving') [2]
+      ('start =due time', 'before:', ['Due time'], 'after:', ['Due date'])
+1 ('pickers', 'open repeat and agree', 'form changed') [2]
+      (['Repeats every 6 hours, ends on February 5, 2028'], ['Repeats every 6 hours, ends on March 10'])
+1 ('pickers', 'open repeat and agree', 'stored: recurrence') [2]
+      ('Alpha', 'FREQ=HOURLY;INTERVAL=6;UNTIL=20280205', 'FREQ=HOURLY;INTERVAL=6;UNTIL=20270310')
+1 ('seq', 'complete, round 1', 'start did not move with due') [2]
+      (datetime.datetime(2027, 1, 3, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 2, 10, 12, 0, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 3, 6, 0, 1, tzinfo=zoneinfo.ZoneInfo(key='America/
+1 ('seq', 'complete, round 2', 'start did not move with due') [2]
+      (datetime.datetime(2027, 1, 3, 6, 0, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 2, 10, 18, 0, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 3, 12, 0, 1, tzinfo=zoneinfo.ZoneInfo(key='A
+1 ('edit0', 'edit repeat from', 'list tags') [3]
+      (['2 subtasks', 'Default list'], ['tag1'])
+1 ('edit1', 'edit place', 'list tags') [3]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1'])
+1 ('edit2', 'edit repeat week', 'list tags') [3]
+      (['2 subtasks', 'Default list'], ['tag1'])
+1 ('backsaves', 'back saves start week before', 'list tags') [3]
+      (['2 subtasks', 'Default list'], ['tag1'])
+1 ('kill', 'killed behind start =due', 'list tags') [3]
+      (['2 subtasks', 'Default list'], ['tag1'])
+1 ('backsaves', 'back saves repeat off', 'the change was not stored') [4]
+      ('repeat off', ['Does not repeat'])
+1 ('edit0', 'edit subtask', 'form reads otherwise after saving') [5]
+      ('subtask', 'before:', [], 'after:', [])
+1 ('edit0', 'edit subtask', 'list tags') [5]
+      (['3 subtasks', 'Tmrw 7:15 AM', 'Default list'], ['tag1'])
+1 ('edit1', 'edit start week before', 'list tags') [5]
+      (['2 subtasks', 'Default list'], ['tag1'])
+1 ('edit2', 'edit tag', 'list tags') [5]
+      (['2 subtasks', 'Tmrw 7:15 AM', 'Default list'], ['tag1', 'tag3'])
+1 ('backsaves', 'back saves reminder off', 'the change was not stored') [5]
+      ('reminder off', [])
+1 ('kill', 'killed behind prio 0', 'list tags') [5]
+      (['2 subtasks', 'Tmrw 7:15 AM', 'Default list'], ['tag1'])
+1 ('edit0', 'edit title', 'list tags') [6]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit1', 'edit repeat off', 'list tags') [6]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('backsaves', 'back saves notes', 'the change was not stored') [6]
+      ('notes', ['one\ntwo http://x.orgNn\n* three'])
+1 ('backsaves', 'back saves notes', 'list shows it 0 times') [6]
+      Alpha tomorrow 5pm !! #x @y
+1 ('kill', 'killed behind list', 'list tags') [6]
+      (['2 subtasks', 'Home'], ['tag1', 'tag2', 'tag3'])
+1 ('multi', 'multi priority', 'event changed too') [6]
+      ('Alpha tomorr', ('Alpha tomorrow 5pm !! #x @y', '1798761600000', '1798848000000', '1'), ('Alpha tomorrow 5pm !! #x @y', '1798761600000', '1798761600000', '1'))
+1 ('edit0', 'edit start =due', 'list tags') [7]
+      (['Tmrw', 'Default list'], ['tag1'])
+1 ('edit2', 'edit due tomorrow', 'list tags') [7]
+      (['Tmrw', 'Default list'], ['tag1'])
+1 ('timer', 'timer', 'complete: notification stays') [7]
+      [('Tasks', 'Timers Active for 1 task!')]
+1 ('filters', 'lists', 'does not belong in Default list') [7]
+      Alpha
+1 ('list', 'complete', 'still open, should be done (repeat has ended)') [8]
+      ('FREQ=DAILY;INTERVAL=3;UNTIL=20270102', 1, datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')))
+1 ('list', 'complete', 'completing changed dueDate') [8]
+      ('KidA', 1798864201000, 1798950601000)
+1 ('list', 'complete, undo', 'not restored: hideUntil') [8]
+      ('(empty)', 1798347600000, 3597211801001)
+1 ('list', 'complete, undo', 'not restored: event') [8]
+      ('(empty)', ('(none)', '1798864200000', '1798869600000', '0'), ('', '3597728402001', '3597733802001', '0'))
+1 ('list', 'complete, undo', 'not restored: alarms') [8]
+      ('(empty)', [(0, 1798685990716, 0, 0)], [(0, 3597550191717, 0, 0)])
+1 ('form', 'complete', 'still open, should be done (repeat has ended)') [8]
+      ('FREQ=DAILY;INTERVAL=3;UNTIL=20270102', 1, datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')))
+1 ('form', 'complete', 'completing changed dueDate') [8]
+      ('KidA', 1798864201000, 1798950601000)
+1 ('form', 'after completing', 'list shows it 0 times') [8]
+      
+1 ('notif', 'complete', 'still open, should be done (repeat has ended)') [8]
+      ('FREQ=DAILY;INTERVAL=3;UNTIL=20270102', 1, datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')))
+1 ('notif', 'complete', 'completing changed dueDate') [8]
+      ('KidA', 1798864201000, 1798950601000)
+1 ('edit0', 'edit repeat day', 'list shows it 0 times') [8]
+      
+1 ('edit1', 'edit notes', 'list shows it 0 times') [8]
+      
+1 ('edit2', 'edit start day before', 'list shows it 0 times') [8]
+      
+1 ('backsaves', 'back saves due no time', 'the change was not stored') [8]
+      ('due no time', ['Today'])
+1 ('backsaves', 'back saves due no time', 'list shows it 0 times') [8]
+      
+1 ('kill', 'killed behind due today', 'list tags') [8]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('seq', 'complete, round 1', 'still open, should be done (repeat has ended)') [8]
+      ('FREQ=DAILY;INTERVAL=3;UNTIL=20270102', 1, datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')))
+1 ('seq', 'complete, round 1', 'completing changed dueDate') [8]
+      ('KidA', 1798864201000, 1798950601000)
+1 ('seq', 'complete, round 2', 'still open, should be done (repeat has ended)') [8]
+      ('FREQ=DAILY;INTERVAL=3;UNTIL=20270102', 1, datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')))
+1 ('seq', 'complete, round 2', 'completing changed dueDate') [8]
+      ('KidA', 1798950601000, 1799037001000)
+1 ('seq', 'complete, round 3', 'still open, should be done (repeat has ended)') [8]
+      ('FREQ=DAILY;INTERVAL=3;UNTIL=20270102', 1, datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')), datetime.datetime(2027, 1, 1, 23, 30, 1, tzinfo=zoneinfo.ZoneInfo(key='America/New_York')))
+1 ('seq', 'complete, round 3', 'completing changed dueDate') [8]
+      ('KidA', 1799037001000, 1799123401000)
+1 ('seq', 'undo, round 3', 'not restored: hideUntil') [8]
+      ('(empty)', 1798347600000, 3597211801001)
+1 ('seq', 'undo, round 3', 'not restored: event') [8]
+      ('(empty)', ('', '1798864201000', '1798869601000', '0'), ('', '3597728402001', '3597733802001', '0'))
+1 ('seq', 'undo, round 3', 'not restored: alarms') [8]
+      ('(empty)', [(0, 1798686253418, 0, 0)], [(0, 3597550454419, 0, 0)])
+1 ('edit0', 'edit prio 0', 'list tags') [9]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1'])
+1 ('edit2', 'edit repeat month', 'elapsedSeconds changed too') [9]
+      ('repeat month', 'Alpha longwo', 2400, 2706)
+1 ('edit2', 'edit repeat month', 'timerStart changed too') [9]
+      ('repeat month', 'Alpha longwo', True, False)
+1 ('edit2', 'edit repeat month', 'list tags') [9]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1'])
+1 ('kill', 'killed behind start =due time', 'elapsedSeconds changed too') [9]
+      ('start =due time', 'Alpha longwo', 2400, 2712)
+1 ('kill', 'killed behind start =due time', 'timerStart changed too') [9]
+      ('start =due time', 'Alpha longwo', True, False)
+1 ('kill', 'killed behind start =due time', 'list tags') [9]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1'])
+1 ('edit0', 'edit list', 'list tags') [10]
+      (['Sun', 'Home'], ['tag1', 'tag2', 'tag3'])
+1 ('edit1', 'edit due no time', 'list tags') [10]
+      (['Sun', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit2', 'edit reminder random', 'list tags') [10]
+      (['Sun', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('backsaves', 'back saves repeat from', 'the change was not stored') [10]
+      ('repeat from', ['completion date'])
+1 ('edit1', 'edit start none', 'elapsedSeconds changed too') [11]
+      ('start none', '(empty)', 2400, 2709)
+1 ('edit1', 'edit start none', 'timerStart changed too') [11]
+      ('start none', '(empty)', True, False)
+1 ('kill', 'killed behind prio 2', 'elapsedSeconds changed too') [11]
+      ('prio 2', '(empty)', 2400, 2708)
+1 ('kill', 'killed behind prio 2', 'timerStart changed too') [11]
+      ('prio 2', '(empty)', True, False)
+1 ('subform', 'subtask form', 'recurrence changed too') [11]
+      ('(empty)', 'BYDAY=1FR;FREQ=MONTHLY', 'BYDAY=1SA;FREQ=MONTHLY')
+1 ('edit0', 'edit due today', 'list tags') [12]
+      (['2 subtasks', 'Tmrw 7:15 AM', 'Home', 'Default list'], ['tag1'])
+1 ('edit1', 'edit repeat from', 'list tags') [12]
+      (['2 subtasks', 'Tmrw 7:15 AM', 'Home', 'Default list'], ['tag1'])
+1 ('backsaves', 'back saves subtask', 'the change was not stored') [12]
+      ('subtask', ['Newkid'])
+1 ('kill', 'killed behind tag', 'list tags') [12]
+      (['2 subtasks', 'Tmrw 7:15 AM', 'Home', 'Default list'], ['tag1', 'tag3'])
+1 ('edit0', 'edit start =due time', 'list tags') [13]
+      (['2 subtasks', 'Tmrw 9 AM', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit1', 'edit ring', 'list tags') [13]
+      (['2 subtasks', 'Sun', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('backsaves', 'back saves title', 'the change was not stored') [13]
+      ('title', ['Alpha 🧑\u200d🚀 שלום éZz'])
+1 ('multi', 'multi reschedule', 'nothing changed') [13]
+      
+1 ('edit0', 'edit repeat week', 'list tags') [14]
+      (['2 subtasks', 'Tmrw', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit1', 'edit subtask', 'form reads otherwise after saving') [14]
+      ('subtask', 'before:', [], 'after:', [])
+1 ('edit1', 'edit subtask', 'list tags') [14]
+      (['3 subtasks', 'Tmrw', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit2', 'edit start week before', 'list tags') [14]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('kill', 'killed behind due tomorrow', 'list tags') [14]
+      (['2 subtasks', 'Tmrw', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('backsaves', 'back saves repeat day', 'the change was not stored') [15]
+      ('repeat day', ['Today', 'Repeats daily', 'When due', 'Delete', 'Ring once'])
+1 ('edit0', 'edit tag', 'list tags') [16]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag3'])
+1 ('edit1', 'edit start =due', 'form reads otherwise after saving') [16]
+      ('start =due', 'before:', ['Due date', 'When started', 'Delete', 'Ring five times'], 'after:', ['No start date'])
+1 ('edit1', 'edit start =due', 'list tags') [16]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1'])
+1 ('edit2', 'edit reminder off', 'list tags') [16]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1'])
+1 ('backsaves', 'back saves prio 0', 'list shows it 0 times') [16]
+      Alpha
+1 ('kill', 'killed behind repeat month', 'list tags') [16]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1'])
+1 ('snooze', 'snooze', 'notification while snoozed') [16]
+      Alpha
+1 ('timer', 'timer', 'stop: notification stays') [16]
+      [('Tasks', 'Timers Active for 1 task!')]
+1 ('edit0', 'edit event', 'form reads otherwise after saving') [17]
+      ('event', 'before:', [], 'after:', [])
+1 ('backsaves', 'back saves list', 'the change was not stored') [17]
+      ('list', ['Second'])
+1 ('edit0', 'edit due tomorrow, form', 'event day') [18]
+      (('Alpha longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword lo
+1 ('backsaves', 'back saves no event', 'the change was not stored') [18]
+      ('no event', ["Don't add to calendar"])
+1 ('multi', 'multi reschedule', 'event day') [18]
+      (('Alpha longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword lo
+1 ('edit0', 'edit start day before', 'list tags') [19]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit1', 'edit list', 'list tags') [19]
+      (['2 subtasks', 'Home'], ['tag1', 'tag2', 'tag3'])
+1 ('edit2', 'edit due no time', 'list tags') [19]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('backsaves', 'back saves due today', 'the change was not stored') [19]
+      ('due today', ['11:59 PM'])
+1 ('backsaves', 'back saves due today', 'list shows it 0 times') [19]
+      Alpha tomorrow 5pm !! #x @y
+1 ('edit0', 'edit repeat month', 'list tags') [20]
+      (['Default list'], ['tag1'])
+1 ('edit1', 'edit no event', 'list tags') [20]
+      (['Default list'], ['tag1'])
+1 ('edit2', 'edit start none', 'form reads otherwise after saving') [20]
+      ('start none', 'before:', ['When started'], 'after:', [])
+1 ('edit2', 'edit start none', 'list tags') [20]
+      (['Default list'], ['tag1'])
+1 ('backsaves', 'back saves start =due time', 'the change was not stored') [20]
+      ('start =due time', ['Due time'])
+1 ('backsaves', 'back saves start =due time', 'list shows it 0 times') [20]
+      Alpha longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longword longw
+1 ('rotate', 'rotate ring', 'list tags') [20]
+      (['Default list'], ['tag1'])
+1 ('edit0', 'edit reminder random', 'list tags') [21]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit1', 'edit due today', 'list tags') [21]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('edit2', 'edit repeat from', 'list tags') [21]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('backsaves', 'back saves repeat week', 'the change was not stored') [21]
+      ('repeat week', ['Repeats weekly'])
+1 ('kill', 'killed behind start week before', 'list tags') [21]
+      (['2 subtasks', 'Home', 'Default list'], ['tag1', 'tag2', 'tag3'])
+1 ('doors', 'form against list', 'event') [8]
+      [(('(empty)', 'event', ''), 'list'), (('(empty)', 'event', '(No title)'), 'form')]
+```
