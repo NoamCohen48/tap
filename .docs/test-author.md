@@ -1,6 +1,7 @@
 # Test author: from the app map to a proven test
 
-Design proposal, 2026-12-25. **Not approved, and nothing here is built.** Slides:
+Design proposal, 2026-12-25. **Dropped on 2027-01-02, nothing here is built:** see
+[`finding-test-cases-rejected.md`](finding-test-cases-rejected.md). Slides:
 [`test-author-deck/`](test-author-deck/README.md). Names of commands, files and fields are
 suggestions unless the text says "today".
 

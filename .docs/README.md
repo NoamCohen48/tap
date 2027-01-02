@@ -18,6 +18,8 @@ mock or superseded decision. Move what is still open to `framework-gaps.md` firs
 - `product-ideas.md` — suggested new clients and what could come next for `tap-test`; not approved work.
 - `run-comparison.md` — proposal: compare a failed test run with the last one that passed. Not built.
 - `app-rules.md` — proposal: rules that must always hold, which Tap tries to break by exploring. Not built.
+- `finding-test-cases-rejected.md` — **rejected:** finding a feature's edge cases automatically and turning them into
+  tests. Five trials, what failed and why. Read it before trying again.
 - `code-review-status.md` — what is left of the full code review, and the decisions taken on it.
 - `upstream-reference-audit.md` — what to adopt, adapt or not copy from other tools, with pinned commits.
 - `release-engineering.md` — one version for everything, CI jobs, releases.
