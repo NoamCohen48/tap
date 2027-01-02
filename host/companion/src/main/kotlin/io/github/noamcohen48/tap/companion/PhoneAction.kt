@@ -34,8 +34,8 @@ internal data class PhoneAction(val command: Command, val timeoutMs: Long) {
             }
             val timeoutMs = when (type) {
                 "multi_tap", "hold" -> 35_000L
-                "fling", "scroll" -> 8_000L
-                else -> 5_000L
+                "fling", "scroll" -> 12_000L
+                else -> 10_000L
             }
             return PhoneAction(command, timeoutMs)
         }
