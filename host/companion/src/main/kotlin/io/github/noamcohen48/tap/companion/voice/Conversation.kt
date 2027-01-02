@@ -73,7 +73,7 @@ internal class Conversation(
         val open = Ears(input, overlay).also { ears = it }
         launch {
             open.listen { text ->
-                TapLog.add("voice", "Heard ${text.length} characters with ${runtime.voice.listener}")
+                TapLog.add("voice", "Heard “$text” with ${runtime.voice.listener}")
                 val working = turn
                 when {
                     Phrases.isGoodbye(latin(text)) -> {

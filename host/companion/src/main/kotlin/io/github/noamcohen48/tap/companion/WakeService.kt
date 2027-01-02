@@ -40,7 +40,7 @@ internal enum class WakeState(val active: Boolean, val label: Int) {
     val busy: Boolean get() = this == CAPTURING || this == RUNNING || this == ASKING
 }
 
-/** User-started foreground microphone session. Neither recordings nor transcripts are stored. */
+/** User-started foreground microphone session. Recordings are not stored; what was said to Tap is in [TapLog]. */
 class WakeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val runtime get() = application as CompanionApplication
