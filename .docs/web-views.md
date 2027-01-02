@@ -23,6 +23,12 @@ Run on API 35 with WebView 128; no other version has run. The Chromium facts bel
 - **Passwords** follow the system setting `show_password`: in clear text while it is on. The node says it is a password, which is
   what step evidence masks by.
 
+## Telling web from native
+
+`web` on `ElementSnapshot` and `ScreenNode` is whether Chromium's `AccessibilityNodeInfo.chromeRole` extra is there. Every node of a page
+has it, the page's root included; the `WebView` around it, and every native view seen, does not. It is a fact about the node and not a selector
+property: a test should not choose an element by how the app drew it. `is_checked()` still answers `False` for a web checkbox.
+
 ## Not built: the page itself
 
 CSS selectors, attributes, the address, JavaScript, element state and a real hit test (`elementFromPoint`) need Chromium's

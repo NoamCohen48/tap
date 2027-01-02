@@ -20,6 +20,12 @@ internal object WebNodes {
     /** `AccessibilityNodeInfoBuilder.EXTRAS_KEY_OFFSCREEN` in Chromium: set only on a node that is scrolled out of sight. */
     private const val OFFSCREEN = "AccessibilityNodeInfo.offscreen"
 
+    /** `EXTRAS_KEY_CHROME_ROLE`: set on every node of a page, and on none of a native view. */
+    private const val CHROME_ROLE = "AccessibilityNodeInfo.chromeRole"
+
+    /** Whether [node] is part of a page. The `WebView` around the page is a native view and is not. */
+    fun isWeb(node: AccessibilityNodeInfo): Boolean = node.extras.containsKey(CHROME_ROLE)
+
     fun scrolledOut(node: AccessibilityNodeInfo): Boolean = node.extras.getBoolean(OFFSCREEN)
 
     /** A node that is gone is not called scrolled out: what reads it next reports it as stale. */

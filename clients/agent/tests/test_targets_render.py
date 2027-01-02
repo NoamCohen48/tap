@@ -112,6 +112,8 @@ def test_node_line():
     assert render.node_line(foreign) == '@e5  "x"  id=android:id/content  (no selector)'
     secret = _node("e6", text="hunter2", password=True, by_index=True, interactive=True, flags=frozenset())
     assert render.node_line(secret) == "@e6  password  disabled  (by index)"
+    web = _node("e7", class_name="android.widget.CheckBox", resource_name="agree", text="I agree", web=True)
+    assert render.node_line(web) == '@e7  [CheckBox]  "I agree"  id=agree  web'
 
 
 def test_field_state_distinguishes_hint_from_value_and_keeps_errors_in_diff():

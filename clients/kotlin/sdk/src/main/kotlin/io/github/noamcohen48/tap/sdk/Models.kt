@@ -537,6 +537,8 @@ data class ElementSnapshot(
     val range: Range? = null,
     /** Editable text (`isEditable`), whatever its class. */
     val editable: Boolean = false,
+    /** Part of a web page. [checked] then says nothing, and a cover inside the page is not seen (`docs/guide/web-views.md`). */
+    val web: Boolean = false,
 )
 
 /** A process of an app as the host sees it: PID plus the `/proc` start token that tells reused PIDs apart. */

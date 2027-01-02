@@ -44,6 +44,8 @@ name the components affected. Earlier releases used independent version lines. T
 - **Server**: an element of a web page that is scrolled out of its box, such as a row further down a scrolling `<div>`, is no longer found
   until it is scrolled to, as in native lists. Before, it counted as on screen, `scroll_until` stopped at once, and a tap
   on it pressed whatever else the page shows at that place.
+- **Server, SDKs, tap-agent and Studio**: snapshots say which elements are part of a web page: `web` on `ElementSnapshot` and `ScreenNode`, in
+  Kotlin and Python, a `web` word in `tap-agent snapshot` and a tag in Studio. Whether such an element is checked is not known.
 - **Docs**: a guide to web pages in an app, `docs/guide/web-views.md`: which selectors find what in the HTML, and what Tap cannot see there.
 - **Server**: a command no longer stalls now and then, for up to a second, while the history is written to disk.
 - **Server**: `tap doctor` no longer exits 1 with `port forward … has no session` or `the driver is running with no session`

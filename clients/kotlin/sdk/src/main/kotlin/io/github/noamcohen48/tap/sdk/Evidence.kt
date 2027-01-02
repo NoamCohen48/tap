@@ -236,6 +236,8 @@ data class ScreenNode(
     val windowKind: WindowKind,
     val actions: List<StandardAction>,
     val customActions: List<String>,
+    /** Part of a web page, as [ElementSnapshot.web]. */
+    val web: Boolean = false,
 )
 
 /** The structured screen of a [ScreenEvidence]. Password fields and text named as sensitive are masked. */
@@ -478,4 +480,5 @@ private fun ScreenNodeProto.toModel(): ScreenNode =
         windowKind = WindowKind.entries.firstOrNull { "WINDOW_KIND_${it.name}" == windowKind.name } ?: WindowKind.UNKNOWN,
         actions = actionsList.mapNotNull { action -> StandardAction.entries.find { "A11Y_${it.name}" == action.name } },
         customActions = customActionsList,
+        web = web,
     )

@@ -233,6 +233,8 @@ contextual controls in the affected window, because the removed list is only a p
 
 An empty field showing its hint prints `empty  hint="Name"`, rather than presenting the hint
 as a typed value. App validation state prints `invalid` and `error="Cannot be blank"`.
+An element of a [web page](../guide/web-views.md) prints `web`: no `checked` on it then says nothing, and a tap can reach
+what covers it inside the page.
 
 ## Read a collection
 

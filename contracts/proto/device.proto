@@ -675,6 +675,8 @@ message ScreenNode {
   // Only on the root of a window that lies partly outside the display, usually because it is
   // sliding in or out: where all of it is. `bounds` is the part on the display.
   optional Bounds full_bounds = 25;
+  // Part of a web page, as `ElementSnapshot.web`.
+  bool web = 26;
 }
 
 // What a window is. 1..6 are Android's AccessibilityWindowInfo types; STATUS_BAR and

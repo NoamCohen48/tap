@@ -197,6 +197,7 @@ def test_nodes_go_back_to_the_message_unchanged():
         change=tap.NODE_ADDED,
         showing_hint=True,
         content_invalid=True,
+        web=True,
         error="Required",
         candidates=[
             tap.SelectorCandidate(selector=res("login").to_proto(), kind=tap.SELECTOR_KIND_PLAIN),

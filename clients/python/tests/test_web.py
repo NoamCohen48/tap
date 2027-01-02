@@ -6,7 +6,7 @@ native text above it, which the page writes to.
 """
 
 import pytest  # type: ignore[import-not-found]
-from conftest import launch
+from conftest import PACKAGE, launch
 from tap_e2e import CommandError, ErrorCode, hint, res, text
 
 
@@ -63,6 +63,16 @@ def test_a_link_opens_the_next_page(controls):
     # Both pages have this id: nothing of the page before is kept.
     controls.element(res("web_save")).tap()
     logged(controls, "save on the second page")
+
+
+def test_snapshots_mark_what_is_part_of_the_page(tap_device, controls):
+    assert controls.element(res("web_save")).snapshot().web
+    assert not controls.element(res("web_log")).snapshot().web
+    web = {n.resource_name or n.text: n.web for n in tap_device.screen_snapshot().nodes}
+    # The page's root, a plain element, one in a frame and one in a shadow root.
+    assert all(web[name] for name in ("Controls", "web_title", "web_framed", "web_shadowed"))
+    assert not web[f"{PACKAGE}:id/web_log"]
+    assert [n.web for n in tap_device.screen_snapshot().nodes if n.class_name == "android.webkit.WebView"] == [False, True]
 
 
 # --- text -----------------------------------------------------------------------------------------

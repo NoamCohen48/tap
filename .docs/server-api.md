@@ -185,8 +185,8 @@ the app, or the build, allows it).
 `Command.snapshots` (field 51, `Snapshots`) is an additive read-only command through
 `DeviceService.Execute`. Its selector must not use `first` / `at` (`INVALID_REQUEST`).
 `CommandResult.snapshots` (field 19, `ElementSnapshotList`) contains repeated `elements` using
-existing `ElementSnapshot` values, including `checkable`, `checked`, `enabled`, `selected` and
-`editable`.
+existing `ElementSnapshot` values, including `checkable`, `checked`, `enabled`, `selected`,
+`editable` and `web` (part of a web page; also on `ScreenNode`).
 Capability discovery lists `CAPABILITY_SNAPSHOTS` (91).
 
 Each call resolves afresh once, in the same scope and accessibility order as singular reads:

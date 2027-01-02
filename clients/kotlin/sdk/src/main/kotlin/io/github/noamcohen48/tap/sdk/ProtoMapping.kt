@@ -88,6 +88,7 @@ internal fun ElementSnapshotProto.toModel(): ElementSnapshot =
         actions = actionsList.mapNotNull { action -> StandardAction.entries.find { "A11Y_${it.name}" == action.name } },
         customActions = customActionsList,
         editable = editable,
+        web = web,
         range =
             if (hasRange()) {
                 Range(RangeType.entries.find { "RANGE_${it.name}" == range.type.name } ?: RangeType.UNKNOWN, range.min, range.max, range.current)

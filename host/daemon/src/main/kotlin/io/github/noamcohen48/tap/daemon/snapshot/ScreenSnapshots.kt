@@ -63,6 +63,7 @@ internal object ScreenSnapshots {
                 password = node.password
                 showingHint = node.showingHint
                 contentInvalid = node.contentInvalid
+                web = node.web
                 node.error?.let { error = it }
                 val actions = node.actions.mapNotNull(::standardAction)
                 addAllActions(actions)
