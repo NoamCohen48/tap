@@ -40,7 +40,8 @@ prefer a `<queries><intent>` with a provider action that `sync-sdk` declares.
 
 ## Smaller gaps
 
-- **Drag** needs a target element; nothing can be dropped into empty space.
+- **Drag** needs a target element; nothing can be dropped into empty space. Proposed:
+  `drag_by`, a distance in screen percentages or dp (`drag-displacement.md`).
 - **Gestures** with several fingers: only pinch.
 - **`type_text`** sends keys, so it is limited to the keyboard's key map (`UNSUPPORTED_CHARACTERS`).
   `set_text` handles all Unicode text.
