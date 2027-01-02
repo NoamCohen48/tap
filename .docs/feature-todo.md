@@ -50,10 +50,6 @@ Ideas for later, not approved work, in no order. The ranked list of what is miss
   and Compose lists, and is unknown for `RecyclerView`, which reports item numbers without a
   position or direction (`bounded-scanning.md`). Define what an answer would prove before adding
   one. The existing answers have not run on API 29.
-- [ ] **WebView accessibility boundaries.** Document and test accessibility-visible HTML
-  controls and provide clear limitations for inaccessible content. Keep the accessibility-only
-  boundary: no WebDriver surface, XPath hot path or persistent element handles. Follow the
-  existing decision records; seek approval for any departure.
 - [ ] **Recover a lost command response.** Today a connection lost after a mutation was sent
   fails the command `INDETERMINATE` (the session goes `BROKEN`, and the next attach recovers it;
   it does not quarantine). The driver could keep each request's terminal response so that,

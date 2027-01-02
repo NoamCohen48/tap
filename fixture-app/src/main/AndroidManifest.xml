@@ -150,6 +150,10 @@
             android:name=".FieldStateActivity"
             android:exported="true"
             android:windowSoftInputMode="stateAlwaysHidden" />
+        <activity
+            android:name=".WebActivity"
+            android:exported="true"
+            android:windowSoftInputMode="stateHidden" />
         <!-- Deep links: tapfixture://link/anything. -->
         <activity
             android:name=".LinkActivity"

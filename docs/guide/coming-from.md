@@ -69,6 +69,7 @@ fixtures, helpers and assertions come from pytest / JUnit.
 | `mobile: shell` | `device.shell(...)` | returns stdout, stderr and the [exit code](shell.md), including non-zero exits |
 | `StaleElementReferenceException` | — | there are no references to go stale |
 | implicit wait | — | none; write the wait |
+| `driver.context("WEBVIEW_…")`, CSS selectors | no contexts: the same selectors find what a [web page](web-views.md) tells accessibility | no CSS, no JavaScript |
 | Grid / parallel sessions | `@pytest.mark.tap_devices("a", "b")`, per-device locks shared by every process | sessions opened in serial order, so no deadlocks |
 
 Appium's strength is breadth (iOS, web, many drivers). Tap trades that for one platform done

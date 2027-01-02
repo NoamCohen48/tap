@@ -41,6 +41,10 @@ name the components affected. Earlier releases used independent version lines. T
     - Off by default. An input still needs exactly one match that nothing covers, and is never sent twice.
     - The app gets no time to react to the step before: after one that opens a page or slides something in, wait for
       the new screen first, without `fast`. See `docs/guide/waits.md`.
+- **Server**: an element of a web page that is scrolled out of its box, such as a row further down a scrolling `<div>`, is no longer found
+  until it is scrolled to, as in native lists. Before, it counted as on screen, `scroll_until` stopped at once, and a tap
+  on it pressed whatever else the page shows at that place.
+- **Docs**: a guide to web pages in an app, `docs/guide/web-views.md`: which selectors find what in the HTML, and what Tap cannot see there.
 - **Server**: a command no longer stalls now and then, for up to a second, while the history is written to disk.
 - **Server**: `tap doctor` no longer exits 1 with `port forward … has no session` or `the driver is running with no session`
   when it runs just as the server ends an idle driver (`--driver-idle-timeout-ms`).

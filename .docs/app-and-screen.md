@@ -116,6 +116,8 @@ after a cold boot), and until then the target was reachable.
   touches without exposing itself as actionable (a custom `onTouchEvent`, a custom scrim) is not
   seen. A Compose `ModalNavigationDrawer` leaves the content out of the tree while open, so
   it is `NOT_FOUND`.
+- Inside a web page no cover is seen: Chromium reports neither importance for accessibility nor a drawing order
+  (`web-views.md`).
 - Another display's windows are not checked for covers, though gestures there do touch that
   display: tap, long tap, scroll, swipe, fling and pinch through `UiObject2`, double tap,
   multi-tap, hold and drag through `PointerGestures`. Both name the display with the test API

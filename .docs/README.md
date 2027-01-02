@@ -35,6 +35,7 @@ mock or superseded decision. Move what is still open to `framework-gaps.md` firs
 
 - `app-and-screen.md` — attached devices name no app; selectors have no scope; covered touch points
   are refused (`OBSCURED`).
+- `web-views.md` — web pages through accessibility: what Chromium reports, what Tap corrects, and the limits.
 - `device-actions.md` — rotation, screen, app lifecycle, permissions, gestures, and the backlog.
 - `system-controls.md` — typed Android inspection, controls and intents.
 - `shell-commands.md` — `device.shell`: how a command is ended, what is recorded.

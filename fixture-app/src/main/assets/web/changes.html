@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changes</title>
+<style>
+  body { font: 16px sans-serif; margin: 8px; }
+  button { font-size: 16px; margin: 4px; }
+  #web_sheet { background: #0006; inset: 0; position: fixed; }
+  #web_sheet div { background: #fff; bottom: 0; height: 160px; left: 0; position: absolute; right: 0; }
+  .cell { height: 60px; position: relative; width: 300px; }
+  .cell > * { box-sizing: border-box; height: 60px; left: 0; margin: 0; position: absolute; top: 0; width: 300px; }
+</style>
+</head>
+<body>
+<button id="web_load" onclick="load()">Load</button>
+<p id="web_status">Ready</p>
+<button id="web_remove" onclick="this.remove()">Remove me</button>
+<button id="web_toggle" onclick="this.textContent = this.textContent === 'Follow' ? 'Following' : 'Follow'">Follow</button>
+<button id="web_open" onclick="document.getElementById('web_sheet').hidden = false">Open sheet</button>
+<button id="web_under_sheet" onclick="tapLog.say('under the sheet')">Under the sheet</button>
+<div class="cell">
+  <button id="web_covered" onclick="tapLog.say('covered')">Covered</button>
+  <button id="web_cover" style="left: 75px; width: 150px" onclick="tapLog.say('cover')">Cover</button>
+</div>
+<div id="web_sheet" hidden onclick="tapLog.say('backdrop'); this.hidden = true">
+  <div role="dialog" aria-label="Sheet" onclick="event.stopPropagation()">
+    <button id="web_confirm" onclick="tapLog.say('confirm')">Confirm</button>
+  </div>
+</div>
+<script>
+  function load() {
+    const status = document.getElementById('web_status');
+    status.textContent = 'Loading';
+    setTimeout(() => {
+      status.textContent = 'Loaded';
+      const late = document.createElement('button');
+      late.id = 'web_late';
+      late.textContent = 'Late button';
+      late.onclick = () => tapLog.say('late');
+      document.body.append(late);
+    }, 1000);
+  }
+</script>
+</body>
+</html>

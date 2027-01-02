@@ -19,7 +19,7 @@ Size: **S** is one small change in one or two modules, **M** crosses the server 
 | 3 | **No control of an app's network traffic.** Tap turns networks on and off, joins Wi-Fi and limits an emulator's speed. It cannot show the requests an app made, answer them with a fake response, or make one fail. See [Network](#network). | Error, empty and slow states are hard to test without changing the backend. | L |
 | 4 | **`tap-agent` has no guard rails.** It cannot be limited to chosen apps, paused by a person, or made to ask before a risky action. `tap-explorer run` does hold back harmful controls, but only in its own crawl. | An agent on a real phone can buy, delete or send something. | M |
 | 5 | **`tap-test` is for pytest first.** Kotlin tests show no steps, because the Kotlin SDK never calls `BeginTest`. There is no ready-made JUnit setup, and no live video during a run. | Kotlin users do not get the new test page. | M |
-| 6 | **WebView content is only what accessibility exposes.** No page structure, no DOM actions, no fixture page and no tests that state the limits. | Hybrid apps are common, and four of the compared tools read web content. | M to test and document today's limits, L for page reading |
+| 6 | **WebView content is only what accessibility exposes.** What that gives is tested (`test_web.py`) and in `docs/guide/web-views.md`. Left out: CSS selectors, attributes, the address, JavaScript, whether a checkbox is on, and what covers an element inside the page (`web-views.md`). | Hybrid apps are common, and four of the compared tools read web content. A tap on a covered web element presses the cover. | L: needs the page's DevTools socket, so a debuggable app |
 | 7 | **No time zone control.** The device clock is a separate matter, excluded by decision. | Wrong dates across time zones are a common bug, and the setting can be restored on detach like the others. | S |
 | 8 | **No accessibility checks.** A snapshot does not report controls without a name or touch targets that are too small. | Cheap to compute from a snapshot Tap already takes, and three compared tools have it. | M |
 | 9 | **Lists: no scrolling to a Compose item by key, and `RecyclerView` never says whether it is at its end.** Compose is read through accessibility only: no semantics tree, no unmerged tree. `ScrollView`, `ListView` and Compose lists do report their end. | Long lists need a scroll limit and a visible target. | M |
@@ -105,7 +105,7 @@ These come from Android or from a decision. They are here so nobody reports them
   waiting is no ANR to Android.
 - **Covered targets** (`app-and-screen.md`): covers are found from the window list and the drawing order
   inside a window, on the default display only. A cover that takes touches without saying so to
-  accessibility is not seen. `set_text` and `clear_text` are not touches and are not checked.
+  accessibility is not seen, nor is any cover inside a web page (`web-views.md`). `set_text` and `clear_text` are not touches and are not checked.
 - **Private data**: text typed without `sensitive` is written to history and logs unless a redaction
   pattern matches. Sensitive values under four characters are not searched for elsewhere. Pictures
   and video are never redacted.

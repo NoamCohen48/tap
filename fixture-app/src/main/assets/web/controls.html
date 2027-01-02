@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controls</title>
+<style>
+  body { font: 16px sans-serif; margin: 8px; }
+  button, input, select, textarea, .plain { font-size: 16px; margin: 2px; padding: 4px; }
+  .upper { text-transform: uppercase; }
+  iframe { border: 1px solid; height: 44px; width: 95%; }
+</style>
+</head>
+<body>
+<h1 id="web_title">Web controls</h1>
+<div>
+  <button id="web_save" data-testid="save" onclick="tapLog.say('save')">Save</button>
+  <button id="web_disabled" disabled>Archive</button>
+  <button id="web_icon" aria-label="Close panel" onclick="tapLog.say('close')">&#10005;</button>
+  <button class="upper" onclick="tapLog.say('upper')">Sign in</button>
+</div>
+<div>
+  <a id="web_link" href="second.html">Next page</a>
+  <span id="web_plain" class="plain" onclick="tapLog.say('plain')">Plain span</span>
+  <span id="web_hidden" class="plain" aria-hidden="true" onclick="tapLog.say('hidden')">Hidden span</span>
+</div>
+<div><label for="web_name">Name</label> <input id="web_name" oninput="tapLog.say('name=' + value)"></div>
+<div><input id="web_email" type="email" placeholder="Email"
+  onkeydown="if (event.key === 'Enter') tapLog.say('enter=' + value)"></div>
+<div><input id="web_password" type="password" placeholder="Password" oninput="tapLog.say('password=' + value)"></div>
+<div><textarea id="web_notes" aria-label="Notes" rows="1" oninput="tapLog.say('notes=' + value)"></textarea></div>
+<div id="web_rich" contenteditable="true" role="textbox" aria-label="Rich text"
+  oninput="tapLog.say('rich=' + textContent)">Draft</div>
+<div>
+  <label><input id="web_agree" type="checkbox" onchange="tapLog.say('agree=' + checked)"> I agree</label>
+  <label><input id="web_small" type="radio" name="size" onchange="tapLog.say('size=small')"> Small</label>
+</div>
+<select id="web_color" aria-label="Color" onchange="tapLog.say('color=' + value)">
+  <option>Red</option><option>Green</option>
+</select>
+<div id="web_shadow"></div>
+<iframe title="Frame" srcdoc="<button id='web_framed' onclick=&quot;parent.tapLog.say('framed')&quot;>In the frame</button>"></iframe>
+<canvas id="web_canvas" width="200" height="30"></canvas>
+<script>
+  document.getElementById('web_shadow').attachShadow({ mode: 'closed' }).innerHTML =
+    '<button id="web_shadowed" onclick="tapLog.say(\'shadowed\')">In the shadow</button>';
+  const drawing = document.getElementById('web_canvas').getContext('2d');
+  drawing.font = '20px sans-serif';
+  drawing.fillText('Drawn text', 0, 20);
+</script>
+</body>
+</html>

@@ -126,6 +126,7 @@ nav:
       - Finding elements:
           - Selectors: guide/selectors.md
           - App or screen: guide/app-or-screen.md
+          - Web pages in an app: guide/web-views.md
       - Acting and waiting:
           - Elements and text: guide/elements.md
           - Gestures: guide/gestures.md

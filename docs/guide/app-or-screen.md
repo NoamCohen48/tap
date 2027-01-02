@@ -57,7 +57,7 @@ badge on top that takes no touches is no reason to fail; the touch goes through 
 
 A cover that handles touches without telling accessibility it can be clicked (a custom scrim, a
 sheet whose own background only swallows touches) is not seen, so the node under it still counts as
-uncovered.
+uncovered. Neither is a cover inside a web page: see [Web pages in an app](web-views.md#limits).
 
 To ask without a gesture whether a node is covered, use `element.is_reachable()` or
 `app.wait(sel).reachable()`: it is how a test tells the screen on top from

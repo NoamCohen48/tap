@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- WebActivity's views; the ids inside the page are the HTML ones in assets/web. -->
+    <item name="web_log" type="id" />
+    <item name="web_view" type="id" />
+</resources>

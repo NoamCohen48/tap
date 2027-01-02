@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Long</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; padding-top: 64px; }
+  #web_bar { background: #ddd; height: 56px; left: 0; position: fixed; right: 0; top: 0; }
+  #web_rows button { display: block; height: 56px; width: 100%; }
+  #web_box { border: 1px solid; height: 120px; overflow-y: scroll; }
+  #web_box button { display: block; height: 48px; }
+</style>
+</head>
+<body>
+<div id="web_bar"><button id="web_menu" style="height: 56px; width: 100%" onclick="tapLog.say('menu')">Menu</button></div>
+<div id="web_box"></div>
+<div id="web_rows"></div>
+<script>
+  function fill(id, name, count) {
+    for (let i = 1; i <= count; i++) {
+      const row = document.createElement('button');
+      row.id = id + '_' + i;
+      row.textContent = name + ' ' + i;
+      row.onclick = () => tapLog.say(name.toLowerCase() + ' ' + i);
+      document.getElementById(id === 'web_row' ? 'web_rows' : 'web_box').append(row);
+    }
+  }
+  fill('web_row', 'Row', 60);
+  fill('web_boxed', 'Boxed', 20);
+</script>
+</body>
+</html>
