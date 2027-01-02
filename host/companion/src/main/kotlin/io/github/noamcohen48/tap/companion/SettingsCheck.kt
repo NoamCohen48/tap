@@ -9,10 +9,12 @@ import kotlinx.coroutines.withContext
 
 internal suspend fun runSettingsCheck(host: WirelessHost) = host.withDriver { bridge, driver ->
     bridge.openSettings()
-    val network = settingsText("Network & internet")
-    driver.execute(Commands.waitVisible(network))
-    driver.execute(Commands.tap(network))
-    driver.execute(Commands.waitVisible(settingsText("Airplane mode")))
+    driver.execute(Commands.waitAppVisible(SETTINGS_PACKAGE), 5_000)
+    // Any text will do: each maker names and orders its settings differently.
+    val texts = driver.execute(Commands.snapshots(Selectors.of(Nodes.packageName(SETTINGS_PACKAGE))), 3_000)
+        .snapshots.elementsList.count { it.text.isNotBlank() }
+    TapLog.add("phone", "Read $texts texts in Settings")
+    check(texts > 0) { "Tap opened Settings but could not read the screen." }
 }
 
 internal suspend fun <T> WirelessHost.withDriver(block: suspend (ShellBridge, DriverClient) -> T): T =
@@ -34,5 +36,4 @@ internal suspend fun <T> WirelessHost.withDriver(block: suspend (ShellBridge, Dr
         }
     }
 
-private fun settingsText(text: String) =
-    Selectors.of(Nodes.allOf(Nodes.packageName("com.android.settings"), Nodes.text(text)))
+internal const val SETTINGS_PACKAGE = "com.android.settings"
