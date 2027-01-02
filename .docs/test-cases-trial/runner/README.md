@@ -16,3 +16,7 @@ that the result can be checked. It needs a running `tap` daemon, the Python clie
 | `rep.py` | groups the flags | no |
 
 `setup.sh SERIAL`, `onb.py SERIAL`, `widget.py SERIAL`, then `run.py SERIAL OUT PROGRAMS FROM:TO`.
+
+**For 13.9.9** only the way to reach a control changed: `ui13.py` gives its nodes the newer names (called from
+`UI.nodes`), and completing in the form taps the round button (`form_done`). The widget was added through the
+launcher. No value, action, place or check changed.
